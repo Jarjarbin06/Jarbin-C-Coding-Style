@@ -1,4 +1,19 @@
-.idea
-__pycache__
+# --- FOLDERS --- #
+perso/
+dist/
+dist_done/
+htmlcov/
+__pycache__/
+.idea/
+.obsidian/
+.run/
+.venv/
+
+# --- FILES --- #
+trace
 *.jar-log
 *.json
+*.egg-info
+coverage.xml
+.coverage
+uv.lock

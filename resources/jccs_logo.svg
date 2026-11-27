@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="159" height="159" viewBox="0 0 159 159">
+<g transform="translate(-19,12)"><g aria-labelledby="logo-title">
+  <title id="logo-title">C code style checker logo</title>
+
+  <defs>
+    <linearGradient id="pageGradient" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0091D3"></stop>
+      <stop offset="1" stop-color="#1F485E"></stop>
+    </linearGradient>
+  </defs>
+
+  
+  <rect x="30" y="-1" width="137" height="137" rx="20" fill="none" stroke="#0091D3" stroke-width="5"></rect>
+
+  <g id="emblem" transform="translate(41,0)">
+    
+    <path d="M24 16 H78 L100 38 V98 H24 Z" fill="#1F485E"></path>
+    <path d="M78 16 V38 H100" fill="none" stroke="#0091D3" stroke-width="2.5" stroke-linejoin="round"></path>
+
+    
+    <path d="M17 23 H71 L93 45 V105 H17 Z" fill="#2A7896"></path>
+    <path d="M71 23 V45 H93" fill="none" stroke="#7CC4DE" stroke-width="2" stroke-linejoin="round"></path>
+
+    
+    <path d="M10 30 H64 L86 52 V112 H10 Z" fill="url(#pageGradient)"></path>
+    <path d="M64 30 V52 H86 Z" fill="#7CC4DE" opacity="0.55"></path>
+
+    
+    <g fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M38 63 L31 71 L38 79" transform="translate(1,0)"></path>
+      <path d="M49 62 L44 80" transform="translate(1,0)"></path>
+      <path d="M58 63 L65 71 L58 79" transform="translate(-2,0)"></path>
+    </g>
+
+    
+    <path d="M20 96 H48 M20 103 H38" fill="none" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"></path>
+
+    
+    <circle cx="86" cy="100" r="19" fill="#FFFFFF"></circle>
+    <circle cx="86" cy="100" r="14" fill="#2E8B57"></circle>
+    <path d="M79 100 L84 105 L93 95" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"></path>
+  </g>
+</g></g>
+</svg>
