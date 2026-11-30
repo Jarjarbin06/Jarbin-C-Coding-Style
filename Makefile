@@ -11,7 +11,7 @@
 
 UV				:= uv
 VENV			:= .venv
-PYTHON			:= python3
+PYTHON			:= python3.12
 SHELL           := /bin/bash
 SCRIPT_DIR      := scripts
 SCRIPT_NAME		:= Jarbin-C-Coding-Style
