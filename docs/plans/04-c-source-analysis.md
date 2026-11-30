@@ -1,12 +1,12 @@
 # 04 — C Source Analysis
 
-| | |
-|---|---|
-| **Status** | Draft v0.1 — proposal for review; **contains a go/no-go spike (S1)** |
-| **Date** | 2026-11-30 |
-| **Depends on** | 01 Core architecture |
-| **Feeds** | 03, 06, 07, 09, 11 |
-| **Decision prefix** | `SRC-` |
+|                     |                                                                      |
+|---------------------|----------------------------------------------------------------------|
+| **Status**          | Draft v0.1 — proposal for review; **contains a go/no-go spike (S1)** |
+| **Date**            | 2026-11-30                                                           |
+| **Depends on**      | 01 Core architecture                                                 |
+| **Feeds**           | 03, 06, 07, 09, 11                                                   |
+| **Decision prefix** | `SRC-`                                                               |
 
 ## 1. Purpose and scope
 
@@ -18,40 +18,40 @@ JCCS is a **style** checker, not a compiler or a bug finder. The analysis layer 
 
 ## 2. Requirements
 
-| # | Requirement | Why |
-|---|---|---|
-| R1 | **Lossless**: whitespace, comments, newlines and directives are visible | Layout rules (indentation, spacing, trailing blanks, line length, braces) |
-| R2 | Works on **incomplete, non-compiling code** and code with unknown macros | Students and CI run on work in progress |
-| R3 | No dependency on headers, `-I` flags or a compilation database | Zero-config checking |
-| R4 | Exact source positions (line, column, offset, end) | Diagnostics, SARIF, fixes |
-| R5 | Deterministic and side-effect free | Caching, parallelism (plan 09) |
-| R6 | Easy to install on Epitech machines, CI images and laptops | Adoption |
-| R7 | Fast enough for 100k LOC in seconds, in Python | Plan 09 budgets |
-| R8 | Structural facts: functions, parameters, bodies, declarations, control statements, includes, macros | Rules in `functions`, `variables`, `naming`, `headers`, `pointers` |
+| #  | Requirement                                                                                         | Why                                                                       |
+|----|-----------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
+| R1 | **Lossless**: whitespace, comments, newlines and directives are visible                             | Layout rules (indentation, spacing, trailing blanks, line length, braces) |
+| R2 | Works on **incomplete, non-compiling code** and code with unknown macros                            | Students and CI run on work in progress                                   |
+| R3 | No dependency on headers, `-I` flags or a compilation database                                      | Zero-config checking                                                      |
+| R4 | Exact source positions (line, column, offset, end)                                                  | Diagnostics, SARIF, fixes                                                 |
+| R5 | Deterministic and side-effect free                                                                  | Caching, parallelism (plan 09)                                            |
+| R6 | Easy to install on Epitech machines, CI images and laptops                                          | Adoption                                                                  |
+| R7 | Fast enough for 100k LOC in seconds, in Python                                                      | Plan 09 budgets                                                           |
+| R8 | Structural facts: functions, parameters, bodies, declarations, control statements, includes, macros | Rules in `functions`, `variables`, `naming`, `headers`, `pointers`        |
 
 ## 3. Analysis layers
 
 Layers are computed **lazily**, and only up to the layer needed by the selected rules (plan 03 scopes).
 
-| Layer | Name | Content | Typical rules |
-|---|---|---|---|
-| L0 | File | path, size, encoding, BOM, EOL style, extension, basename | file naming, forbidden files |
-| L1 | Text | physical lines, line index, visual-column map | line length, trailing spaces, final newline |
-| L2 | Tokens | lossless token stream | spacing, keywords, operators, indentation |
-| L3 | Syntax | concrete syntax tree with error nodes | function length, nesting, braces, declarations |
-| L4 | Model | symbol facts: functions, params, globals, typedefs, structs, enums, macros, includes, comments | naming, argument counts, header contents |
-| P | Project | file list and small cross-file facts (include graph, header/source pairing) | repository contents, file coherence |
+| Layer | Name    | Content                                                                                        | Typical rules                                  |
+|-------|---------|------------------------------------------------------------------------------------------------|------------------------------------------------|
+| L0    | File    | path, size, encoding, BOM, EOL style, extension, basename                                      | file naming, forbidden files                   |
+| L1    | Text    | physical lines, line index, visual-column map                                                  | line length, trailing spaces, final newline    |
+| L2    | Tokens  | lossless token stream                                                                          | spacing, keywords, operators, indentation      |
+| L3    | Syntax  | concrete syntax tree with error nodes                                                          | function length, nesting, braces, declarations |
+| L4    | Model   | symbol facts: functions, params, globals, typedefs, structs, enums, macros, includes, comments | naming, argument counts, header contents       |
+| P     | Project | file list and small cross-file facts (include graph, header/source pairing)                    | repository contents, file coherence            |
 
 ## 4. Options considered
 
-| Option | Layout fidelity | Comments | Tolerates macros/errors | Needs headers/flags | Install friction | Semantic power | Verdict |
-|---|---|---|---|---|---|---|---|
-| A. Regex / line-based only | poor structure | partial | yes | no | none | none | Too fragile beyond line rules |
-| B. **Custom lossless lexer** + heuristic structure scanner | excellent | yes | yes | no | none | low-medium | Needed regardless (L1-L2) |
-| C. **tree-sitter-c** (Python bindings) | good (needs mapping) | yes | **yes** (error nodes) | no | native wheels (verify per platform) | medium | Strong candidate for L3 |
-| D. `pycparser` | loses layout | **dropped** | rejects non-standard code | needs preprocessed input | pure Python | medium | Unsuitable (R1, R2, R3) |
-| E. libclang / clang frontend | loses layout | partial | needs flags | **yes** | heavy native dependency | high | Unsuitable (R3, R6) |
-| F. External token-based tool (Vera++-style) | good | yes | yes | no | external binary | low | Reference point only; the official Epitech checker is understood to be token-based on such a tool (verify before citing) |
+| Option                                                     | Layout fidelity      | Comments    | Tolerates macros/errors   | Needs headers/flags      | Install friction                    | Semantic power | Verdict                                                                                                                  |
+|------------------------------------------------------------|----------------------|-------------|---------------------------|--------------------------|-------------------------------------|----------------|--------------------------------------------------------------------------------------------------------------------------|
+| A. Regex / line-based only                                 | poor structure       | partial     | yes                       | no                       | none                                | none           | Too fragile beyond line rules                                                                                            |
+| B. **Custom lossless lexer** + heuristic structure scanner | excellent            | yes         | yes                       | no                       | none                                | low-medium     | Needed regardless (L1-L2)                                                                                                |
+| C. **tree-sitter-c** (Python bindings)                     | good (needs mapping) | yes         | **yes** (error nodes)     | no                       | native wheels (verify per platform) | medium         | Strong candidate for L3                                                                                                  |
+| D. `pycparser`                                             | loses layout         | **dropped** | rejects non-standard code | needs preprocessed input | pure Python                         | medium         | Unsuitable (R1, R2, R3)                                                                                                  |
+| E. libclang / clang frontend                               | loses layout         | partial     | needs flags               | **yes**                  | heavy native dependency             | high           | Unsuitable (R3, R6)                                                                                                      |
+| F. External token-based tool (Vera++-style)                | good                 | yes         | yes                       | no                       | external binary                     | low            | Reference point only; the official Epitech checker is understood to be token-based on such a tool (verify before citing) |
 
 ## 5. Recommendation (pending spike S1)
 
@@ -65,30 +65,30 @@ Layers are computed **lazily**, and only up to the layer needed by the selected 
 
 ### Spike S1 (timebox: 2-3 days) — acceptance criteria
 
-| Check | Pass condition |
-|---|---|
-| Installation | Prebuilt wheels install with pip on: Linux x86_64 and arm64, macOS arm64, and the Epitech target environment (confirm which OS/Python is used); no compiler needed |
-| Speed | Parse >= 200k LOC/min single core on the benchmark corpus (plan 09) |
-| Error tolerance | On the "hostile" corpus (section 9), error nodes stay local; function boundaries remain correct for >= 95% of functions |
-| Macros | Statement-like macros and `FOR_EACH(x) { ... }` do not corrupt neighbouring functions |
-| Positions | Byte-to-code-point column mapping verified on non-ASCII identifiers/strings |
-| Memory | Peak RSS growth per file is bounded (tree released after rules run) |
-| Packaging | Works in the Docker image and zipapp/standalone options (plan 12) |
+| Check           | Pass condition                                                                                                                                                     |
+|-----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Installation    | Prebuilt wheels install with pip on: Linux x86_64 and arm64, macOS arm64, and the Epitech target environment (confirm which OS/Python is used); no compiler needed |
+| Speed           | Parse >= 200k LOC/min single core on the benchmark corpus (plan 09)                                                                                                |
+| Error tolerance | On the "hostile" corpus (section 9), error nodes stay local; function boundaries remain correct for >= 95% of functions                                            |
+| Macros          | Statement-like macros and `FOR_EACH(x) { ... }` do not corrupt neighbouring functions                                                                              |
+| Positions       | Byte-to-code-point column mapping verified on non-ASCII identifiers/strings                                                                                        |
+| Memory          | Peak RSS growth per file is bounded (tree released after rules run)                                                                                                |
+| Packaging       | Works in the Docker image and zipapp/standalone options (plan 12)                                                                                                  |
 
 Decision gate: all "must" rows pass -> adopt; otherwise fall back as described.
 
 ## 6. Reading sources
 
-| Concern | Decision |
-|---|---|
-| Read mode | Read bytes, detect BOM, decode (UTF-8 expected) |
-| Invalid UTF-8 | Decode with `surrogateescape`; emit `jccs/encoding` diagnostic (severity configurable); never crash (SRC-05) |
-| EOL | Detect LF / CRLF / CR / mixed; expose per-line EOL; line splitting uses the detected style, never `str.splitlines` (which also splits on form feed etc.) |
-| Tabs | Tabs are preserved in tokens; **visual column** is computed with a configurable `tab_width` |
-| Size / binary | Skip files above a size cap (default 1 MiB, configurable) and files containing NUL bytes; emit an `info` diagnostic (SRC-07) |
-| Generated files | Skip files whose first lines match configurable "generated / do not edit" markers |
-| Symlinks | Not followed by default; cycles impossible; links pointing outside root ignored (SRC-08) |
-| File kinds | `.c`, `.h` by default; additional extensions via config; `Makefile` handled only by project-scope rules |
+| Concern         | Decision                                                                                                                                                 |
+|-----------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Read mode       | Read bytes, detect BOM, decode (UTF-8 expected)                                                                                                          |
+| Invalid UTF-8   | Decode with `surrogateescape`; emit `jccs/encoding` diagnostic (severity configurable); never crash (SRC-05)                                             |
+| EOL             | Detect LF / CRLF / CR / mixed; expose per-line EOL; line splitting uses the detected style, never `str.splitlines` (which also splits on form feed etc.) |
+| Tabs            | Tabs are preserved in tokens; **visual column** is computed with a configurable `tab_width`                                                              |
+| Size / binary   | Skip files above a size cap (default 1 MiB, configurable) and files containing NUL bytes; emit an `info` diagnostic (SRC-07)                             |
+| Generated files | Skip files whose first lines match configurable "generated / do not edit" markers                                                                        |
+| Symlinks        | Not followed by default; cycles impossible; links pointing outside root ignored (SRC-08)                                                                 |
+| File kinds      | `.c`, `.h` by default; additional extensions via config; `Makefile` handled only by project-scope rules                                                  |
 
 ## 7. Positions
 
@@ -145,38 +145,38 @@ Units are **not cached or pickled** (tree-sitter objects are not picklable); wor
 
 ## 12. Test corpus
 
-| Corpus | Content | Purpose |
-|---|---|---|
-| Clean | Style-compliant projects | No false positives |
-| Violations | One violation per rule, annotated | True positives (plan 11 markers) |
-| Hostile | K&R definitions, GNU extensions, statement-like macros, `#include` inside functions, unterminated comments/strings, huge lines, deeply nested blocks, CRLF/CR/mixed EOL, BOM, UTF-8 identifiers, form feeds, empty files | Robustness |
-| Real-world | Pinned open-source C projects (downloaded by script, not committed) | Regression and performance |
-| Student-style | Typical Epitech-style projects (`my_*` functions, `libmy`, Makefiles) | Target audience |
+| Corpus        | Content                                                                                                                                                                                                                  | Purpose                          |
+|---------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------|
+| Clean         | Style-compliant projects                                                                                                                                                                                                 | No false positives               |
+| Violations    | One violation per rule, annotated                                                                                                                                                                                        | True positives (plan 11 markers) |
+| Hostile       | K&R definitions, GNU extensions, statement-like macros, `#include` inside functions, unterminated comments/strings, huge lines, deeply nested blocks, CRLF/CR/mixed EOL, BOM, UTF-8 identifiers, form feeds, empty files | Robustness                       |
+| Real-world    | Pinned open-source C projects (downloaded by script, not committed)                                                                                                                                                      | Regression and performance       |
+| Student-style | Typical Epitech-style projects (`my_*` functions, `libmy`, Makefiles)                                                                                                                                                    | Target audience                  |
 
 Differential testing against the official Epitech checker is described in plans 10 and 11.
 
 ## 13. Decisions register
 
-| ID | Decision | Options | Recommendation | Status |
-|---|---|---|---|---|
-| SRC-01 | Parsing strategy | Custom only / tree-sitter / pycparser / libclang / hybrid | Hybrid: custom lossless lexer + tree-sitter-c, pending S1 | Proposed |
-| SRC-02 | tree-sitter availability | Optional with fallback / hard dependency | Hard dependency, no silent degraded mode | Proposed |
-| SRC-03 | Preprocessor | Expand macros / analyse as written | As written | Proposed |
-| SRC-04 | Column semantics | Bytes / code points / visual | Code points publicly; visual column as a separate metric with `tab_width` | Proposed |
-| SRC-05 | Encoding policy | Strict failure / tolerant + diagnostic | Tolerant, `jccs/encoding` diagnostic | Proposed |
-| SRC-06 | Layer computation | Eager / lazy by required layer | Lazy | Proposed |
-| SRC-07 | File size cap | None / 1 MiB default | 1 MiB default, configurable | Proposed |
-| SRC-08 | Symlinks | Follow / ignore | Ignore by default | Proposed |
+| ID     | Decision                 | Options                                                   | Recommendation                                                            | Status   |
+|--------|--------------------------|-----------------------------------------------------------|---------------------------------------------------------------------------|----------|
+| SRC-01 | Parsing strategy         | Custom only / tree-sitter / pycparser / libclang / hybrid | Hybrid: custom lossless lexer + tree-sitter-c, pending S1                 | Proposed |
+| SRC-02 | tree-sitter availability | Optional with fallback / hard dependency                  | Hard dependency, no silent degraded mode                                  | Proposed |
+| SRC-03 | Preprocessor             | Expand macros / analyse as written                        | As written                                                                | Proposed |
+| SRC-04 | Column semantics         | Bytes / code points / visual                              | Code points publicly; visual column as a separate metric with `tab_width` | Proposed |
+| SRC-05 | Encoding policy          | Strict failure / tolerant + diagnostic                    | Tolerant, `jccs/encoding` diagnostic                                      | Proposed |
+| SRC-06 | Layer computation        | Eager / lazy by required layer                            | Lazy                                                                      | Proposed |
+| SRC-07 | File size cap            | None / 1 MiB default                                      | 1 MiB default, configurable                                               | Proposed |
+| SRC-08 | Symlinks                 | Follow / ignore                                           | Ignore by default                                                         | Proposed |
 
 ## 14. Risks
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| tree-sitter wheels unavailable on a target platform | Blocks adoption there | Spike S1; document supported platforms; standalone build bundling wheels |
-| Grammar updates change trees between versions | Behaviour drift | Pin exact versions; upgrade only with corpus regression run |
-| Heuristic structure scanner (fallback) rots | False positives | Keep it minimal; prefer dropping a rule to guessing |
-| Column mapping bugs on multibyte text | Wrong locations, wrong fixes | Property tests on random Unicode |
-| Pure-Python lexer too slow | Misses plan 09 budgets | Master-regex design first; measure before optimising |
+| Risk                                                | Impact                       | Mitigation                                                               |
+|-----------------------------------------------------|------------------------------|--------------------------------------------------------------------------|
+| tree-sitter wheels unavailable on a target platform | Blocks adoption there        | Spike S1; document supported platforms; standalone build bundling wheels |
+| Grammar updates change trees between versions       | Behaviour drift              | Pin exact versions; upgrade only with corpus regression run              |
+| Heuristic structure scanner (fallback) rots         | False positives              | Keep it minimal; prefer dropping a rule to guessing                      |
+| Column mapping bugs on multibyte text               | Wrong locations, wrong fixes | Property tests on random Unicode                                         |
+| Pure-Python lexer too slow                          | Misses plan 09 budgets       | Master-regex design first; measure before optimising                     |
 
 ## 15. Planning tasks and exit criteria
 

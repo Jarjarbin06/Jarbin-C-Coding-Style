@@ -1,12 +1,12 @@
 # 06 — Diagnostic System
 
-| | |
-|---|---|
-| **Status** | Draft v0.1 — proposal for review |
-| **Date** | 2026-11-30 |
-| **Depends on** | 03 Rule system, 04 C source analysis |
-| **Feeds** | 07, 08, 09, 10, 11 |
-| **Decision prefix** | `DIAG-` |
+|                     |                                      |
+|---------------------|--------------------------------------|
+| **Status**          | Draft v0.1 — proposal for review     |
+| **Date**            | 2026-11-30                           |
+| **Depends on**      | 03 Rule system, 04 C source analysis |
+| **Feeds**           | 07, 08, 09, 10, 11                   |
+| **Decision prefix** | `DIAG-`                              |
 
 ## 1. Purpose and scope
 
@@ -18,18 +18,18 @@ The diagnostic system is the **data model and post-processing** between rules an
 
 Frozen dataclass with `__slots__` (cheap to create by the million, safe to pickle across workers, plan 09).
 
-| Field | Type | Notes |
-|---|---|---|
-| `rule_id` | str | `category/name` or an internal `jccs/*` code; **this is the diagnostic code** (DIAG-02) |
-| `severity` | `Severity` | Effective severity after config (plan 03) |
-| `message` | str | Rendered from the rule's message template |
-| `location` | `Location` | Primary span |
-| `related` | tuple[`Location`, ...] | Optional secondary spans (e.g. the opening brace) |
-| `data` | mapping | Structured payload, e.g. `{"actual": 25, "limit": 20}` (DIAG-09) for JSON/SARIF consumers |
-| `fix` | `Fix \| None` | Edits and applicability (plan 07) |
-| `fingerprint` | str | Stable identity for baselines (section 6) |
-| `suppressed` | `SuppressionState` | `none`, `inline`, `baseline`, with reason text when given |
-| `tags` | tuple[str, ...] | From rule metadata |
+| Field         | Type                   | Notes                                                                                     |
+|---------------|------------------------|-------------------------------------------------------------------------------------------|
+| `rule_id`     | str                    | `category/name` or an internal `jccs/*` code; **this is the diagnostic code** (DIAG-02)   |
+| `severity`    | `Severity`             | Effective severity after config (plan 03)                                                 |
+| `message`     | str                    | Rendered from the rule's message template                                                 |
+| `location`    | `Location`             | Primary span                                                                              |
+| `related`     | tuple[`Location`, ...] | Optional secondary spans (e.g. the opening brace)                                         |
+| `data`        | mapping                | Structured payload, e.g. `{"actual": 25, "limit": 20}` (DIAG-09) for JSON/SARIF consumers |
+| `fix`         | `Fix \| None`          | Edits and applicability (plan 07)                                                         |
+| `fingerprint` | str                    | Stable identity for baselines (section 6)                                                 |
+| `suppressed`  | `SuppressionState`     | `none`, `inline`, `baseline`, with reason text when given                                 |
+| `tags`        | tuple[str, ...]        | From rule metadata                                                                        |
 
 `Location`: `path` (relative to the analysis root, POSIX separators — DIAG-07), `line`, `column`, `end_line`, `end_column` (1-based, code points; plan 04) and an optional `byte_range` for fixers. For files outside the root (e.g. `--stdin-filelist`), the path is relative to the working directory, or absolute when no relative form exists.
 
@@ -37,12 +37,12 @@ Frozen dataclass with `__slots__` (cheap to create by the million, safe to pickl
 
 `info < minor < major < fatal` (definitions in plan 03). Severity mapping used by renderers:
 
-| JCCS | SARIF `level` | GitHub annotation | JUnit |
-|---|---|---|---|
-| info | `note` | `notice` | `failure` only if counted, otherwise recorded as system-out |
-| minor | `warning` | `warning` | `failure` |
-| major | `error` | `error` | `failure` |
-| fatal | `error` | `error` | `error` |
+| JCCS  | SARIF `level` | GitHub annotation | JUnit                                                       |
+|-------|---------------|-------------------|-------------------------------------------------------------|
+| info  | `note`        | `notice`          | `failure` only if counted, otherwise recorded as system-out |
+| minor | `warning`     | `warning`         | `failure`                                                   |
+| major | `error`       | `error`           | `failure`                                                   |
+| fatal | `error`       | `error`           | `error`                                                     |
 
 **Optional style score (DIAG-08).** Epitech grading is understood to weight findings (major heavier than minor, info free); a derived `summary.score` could help students. Weights must be **confirmed against the official specification** before implementation and shipped as a preset-defined table, never hard-coded.
 
@@ -50,16 +50,16 @@ Frozen dataclass with `__slots__` (cheap to create by the million, safe to pickl
 
 Rule findings use the rule ID as code. Findings about JCCS's own operation use the reserved namespace `jccs/`:
 
-| Code | Meaning | Default severity | Counts toward exit 84? |
-|---|---|---|---|
-| `jccs/internal-error` | A rule or analysis step crashed | fatal | No — run exits **1** (never masked) |
-| `jccs/rule-timeout` | Rule exceeded its time budget on a file | major | Yes |
-| `jccs/syntax-error` | File only partially parsed (error regions) | info | By threshold |
-| `jccs/encoding` | Invalid UTF-8 / BOM / mixed EOL notes | minor | By threshold |
-| `jccs/unreadable-file` | Permission or I/O error on a file | major | Run exits 4 if no result at all |
-| `jccs/file-skipped` | Oversize, binary, generated | info | No |
-| `jccs/unused-suppression` | A suppression comment matched nothing | minor | By threshold |
-| `jccs/invalid-suppression` | Malformed or unknown rule in a suppression comment | minor | By threshold |
+| Code                       | Meaning                                            | Default severity | Counts toward exit 84?              |
+|----------------------------|----------------------------------------------------|------------------|-------------------------------------|
+| `jccs/internal-error`      | A rule or analysis step crashed                    | fatal            | No — run exits **1** (never masked) |
+| `jccs/rule-timeout`        | Rule exceeded its time budget on a file            | major            | Yes                                 |
+| `jccs/syntax-error`        | File only partially parsed (error regions)         | info             | By threshold                        |
+| `jccs/encoding`            | Invalid UTF-8 / BOM / mixed EOL notes              | minor            | By threshold                        |
+| `jccs/unreadable-file`     | Permission or I/O error on a file                  | major            | Run exits 4 if no result at all     |
+| `jccs/file-skipped`        | Oversize, binary, generated                        | info             | No                                  |
+| `jccs/unused-suppression`  | A suppression comment matched nothing              | minor            | By threshold                        |
+| `jccs/invalid-suppression` | Malformed or unknown rule in a suppression comment | minor            | By threshold                        |
 
 Internal codes are documented in `resources/rules.md` like rules, but live in code, not `.ini`.
 
@@ -108,15 +108,15 @@ foo(a,b); // jccs-disable-line formatting/space-after-comma -- legacy macro styl
 // jccs-disable-file headers/include-guard -- vendored header
 ```
 
-| Aspect | Rule |
-|---|---|
-| Targets | Rule IDs, aliases, `category/*`; comma-separated |
-| Reason | After `--`; mandatory when config `require_suppression_reason = true` |
-| Scope | `-line`, `-next-line`, block `disable`/`enable` pairs (unterminated = until end of file, reported), `-file` |
-| `fatal` | Never inline-suppressible; the attempt yields `jccs/invalid-suppression` |
-| Project-scope rules | Not suppressible inline (no meaningful location); use config exclusion |
-| **Policy** | The `epitech` preset sets `allow_inline_suppression = false`: the official grader has no such escape hatch, and students could otherwise silence findings the grader will still count. Other presets enable it |
-| Unused | `report_unused_suppressions` yields `jccs/unused-suppression` |
+| Aspect              | Rule                                                                                                                                                                                                           |
+|---------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Targets             | Rule IDs, aliases, `category/*`; comma-separated                                                                                                                                                               |
+| Reason              | After `--`; mandatory when config `require_suppression_reason = true`                                                                                                                                          |
+| Scope               | `-line`, `-next-line`, block `disable`/`enable` pairs (unterminated = until end of file, reported), `-file`                                                                                                    |
+| `fatal`             | Never inline-suppressible; the attempt yields `jccs/invalid-suppression`                                                                                                                                       |
+| Project-scope rules | Not suppressible inline (no meaningful location); use config exclusion                                                                                                                                         |
+| **Policy**          | The `epitech` preset sets `allow_inline_suppression = false`: the official grader has no such escape hatch, and students could otherwise silence findings the grader will still count. Other presets enable it |
+| Unused              | `report_unused_suppressions` yields `jccs/unused-suppression`                                                                                                                                                  |
 
 Order of filtering: inline suppression (before caching, it depends only on file content) -> baseline -> severity threshold (plan 02 section 4.3).
 
@@ -131,37 +131,37 @@ Order of filtering: inline suppression (before caching, it depends only on file 
 
 `RunResult` carries everything renderers need:
 
-| Group | Contents |
-|---|---|
-| Identity | tool name/version, root, config hash, preset, rule-set hash, arguments (sanitised) |
-| Files | scanned / skipped / failed / cache-hit counts, per-file status |
+| Group    | Contents                                                                                                |
+|----------|---------------------------------------------------------------------------------------------------------|
+| Identity | tool name/version, root, config hash, preset, rule-set hash, arguments (sanitised)                      |
+| Files    | scanned / skipped / failed / cache-hit counts, per-file status                                          |
 | Findings | totals by severity, by rule, by category; suppressed (inline/baseline); fixed (plan 07); truncated flag |
-| Outcome | exit code, reason string (e.g. `3 findings >= minor exceeded max_errors 0`) |
-| Timing | durations by phase and per rule (omitted under `--ci`, plan 08) |
-| Errors | non-diagnostic errors (unreadable baseline, failed report write) |
+| Outcome  | exit code, reason string (e.g. `3 findings >= minor exceeded max_errors 0`)                             |
+| Timing   | durations by phase and per rule (omitted under `--ci`, plan 08)                                         |
+| Errors   | non-diagnostic errors (unreadable baseline, failed report write)                                        |
 
 ## 10. Decisions register
 
-| ID | Decision | Options | Recommendation | Status |
-|---|---|---|---|---|
-| DIAG-01 | Model shape | Free-form dict / frozen dataclass | Frozen dataclass with slots (section 2) | Proposed |
-| DIAG-02 | Diagnostic code | Separate numeric codes / rule ID | Rule ID; reserved `jccs/*` namespace for internals | Proposed |
-| DIAG-03 | Fingerprint | Line-based / content-based | Content-based, line-independent (section 6) | Proposed |
-| DIAG-04 | Inline suppression | None / comments | Comments; disabled by default in `epitech` preset | Proposed |
-| DIAG-05 | Unused suppressions | Ignore / report | Report (`jccs/unused-suppression`) | Proposed |
-| DIAG-06 | Ordering and caps | Arrival order / sorted + deduped + capped | Sorted, deduped, capped; true totals preserved | Proposed |
-| DIAG-07 | Paths in reports | Absolute / root-relative POSIX | Root-relative POSIX | Proposed |
-| DIAG-08 | Style score | None / derived from preset weights | Optional, only after weights are confirmed | Proposed |
-| DIAG-09 | Structured data | Message only / `data` payload | `data` payload | Proposed |
+| ID      | Decision            | Options                                   | Recommendation                                     | Status   |
+|---------|---------------------|-------------------------------------------|----------------------------------------------------|----------|
+| DIAG-01 | Model shape         | Free-form dict / frozen dataclass         | Frozen dataclass with slots (section 2)            | Proposed |
+| DIAG-02 | Diagnostic code     | Separate numeric codes / rule ID          | Rule ID; reserved `jccs/*` namespace for internals | Proposed |
+| DIAG-03 | Fingerprint         | Line-based / content-based                | Content-based, line-independent (section 6)        | Proposed |
+| DIAG-04 | Inline suppression  | None / comments                           | Comments; disabled by default in `epitech` preset  | Proposed |
+| DIAG-05 | Unused suppressions | Ignore / report                           | Report (`jccs/unused-suppression`)                 | Proposed |
+| DIAG-06 | Ordering and caps   | Arrival order / sorted + deduped + capped | Sorted, deduped, capped; true totals preserved     | Proposed |
+| DIAG-07 | Paths in reports    | Absolute / root-relative POSIX            | Root-relative POSIX                                | Proposed |
+| DIAG-08 | Style score         | None / derived from preset weights        | Optional, only after weights are confirmed         | Proposed |
+| DIAG-09 | Structured data     | Message only / `data` payload             | `data` payload                                     | Proposed |
 
 ## 11. Risks
 
-| Risk | Mitigation |
-|---|---|
-| Fingerprint collisions or false matches hide real violations | Include occurrence index; property tests; stale-entry reporting |
-| Inline suppression abused in the school context | Preset policy; `fatal` unsuppressible; visible counts in summary |
-| Large diagnostic volumes cost memory | Slots, caps, streaming collection |
-| Cache holds stale diagnostics | Cache key includes rule-set and config hashes (plan 09) |
+| Risk                                                         | Mitigation                                                       |
+|--------------------------------------------------------------|------------------------------------------------------------------|
+| Fingerprint collisions or false matches hide real violations | Include occurrence index; property tests; stale-entry reporting  |
+| Inline suppression abused in the school context              | Preset policy; `fatal` unsuppressible; visible counts in summary |
+| Large diagnostic volumes cost memory                         | Slots, caps, streaming collection                                |
+| Cache holds stale diagnostics                                | Cache key includes rule-set and config hashes (plan 09)          |
 
 ## 12. Planning tasks and exit criteria
 

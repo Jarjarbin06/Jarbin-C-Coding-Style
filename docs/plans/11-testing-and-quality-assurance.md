@@ -1,13 +1,13 @@
 # 11 — Testing and Quality Assurance
 
-| | |
-|---|---|
-| **Status** | Draft v0.1 — proposal for review |
-| **Date** | 2026-11-30 |
-| **Depends on** | all previous plans (it tests their contracts) |
-| **Feeds** | 12 |
-| **Decision prefix** | `QA-` |
-| **Start early** | The golden-file and fixture infrastructure should exist before the first rule is written |
+|                     |                                                                                          |
+|---------------------|------------------------------------------------------------------------------------------|
+| **Status**          | Draft v0.1 — proposal for review                                                         |
+| **Date**            | 2026-11-30                                                                               |
+| **Depends on**      | all previous plans (it tests their contracts)                                            |
+| **Feeds**           | 12                                                                                       |
+| **Decision prefix** | `QA-`                                                                                    |
+| **Start early**     | The golden-file and fixture infrastructure should exist before the first rule is written |
 
 ## 1. Purpose and scope
 
@@ -29,28 +29,28 @@ tests/
 sources/selftest/  packaged subset executed by `jccs test` (see section 8)
 ```
 
-| Level | Scope | Speed target |
-|---|---|---|
-| Unit | one module, no I/O (fakes via `Services`, plan 01) | whole suite < 30 s |
-| Rule | one rule on annotated fixtures | with unit |
-| Integration | engine + config + rules + renderers on small projects | < 2 min |
-| End-to-end | real process, real files | < 3 min |
-| Parity / perf / fuzz | scheduled, not per commit | nightly |
+| Level                | Scope                                                 | Speed target       |
+|----------------------|-------------------------------------------------------|--------------------|
+| Unit                 | one module, no I/O (fakes via `Services`, plan 01)    | whole suite < 30 s |
+| Rule                 | one rule on annotated fixtures                        | with unit          |
+| Integration          | engine + config + rules + renderers on small projects | < 2 min            |
+| End-to-end           | real process, real files                              | < 3 min            |
+| Parity / perf / fuzz | scheduled, not per commit                             | nightly            |
 
 ## 3. Unit tests
 
 Priority modules and what must be pinned down:
 
-| Module | Key tests |
-|---|---|
-| `analysis/lexer` | Losslessness (concatenated tokens == source), never raises, line splices, unterminated strings/comments, EOL variants, BOM, multibyte columns |
-| `configs/ini` | Dialect violations, `file:line` provenance, byte-exact round trip, single-line edits, append (`key+`) semantics |
-| `configs/resolver` | Precedence matrix, list merge, `extends` cycles and depth, unknown keys |
-| `rules` loader | Metadata validation, argument coercion/ranges, selector resolution, aliases |
-| `diagnostics` | Ordering, de-duplication, caps, fingerprints (test vectors), suppression grammar, baseline matching |
-| `fixers` | Overlap resolution, edit application, whitespace-only invariant, journal and rollback |
-| `engine/outcome` | Threshold/budget/`--exit-zero` truth table (plan 02 section 4.3) |
-| `cli` | Every conflict row K1-K15, env mapping, "did you mean", help golden output |
+| Module             | Key tests                                                                                                                                     |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| `analysis/lexer`   | Losslessness (concatenated tokens == source), never raises, line splices, unterminated strings/comments, EOL variants, BOM, multibyte columns |
+| `configs/ini`      | Dialect violations, `file:line` provenance, byte-exact round trip, single-line edits, append (`key+`) semantics                               |
+| `configs/resolver` | Precedence matrix, list merge, `extends` cycles and depth, unknown keys                                                                       |
+| `rules` loader     | Metadata validation, argument coercion/ranges, selector resolution, aliases                                                                   |
+| `diagnostics`      | Ordering, de-duplication, caps, fingerprints (test vectors), suppression grammar, baseline matching                                           |
+| `fixers`           | Overlap resolution, edit application, whitespace-only invariant, journal and rollback                                                         |
+| `engine/outcome`   | Threshold/budget/`--exit-zero` truth table (plan 02 section 4.3)                                                                              |
+| `cli`              | Every conflict row K1-K15, env mapping, "did you mean", help golden output                                                                    |
 
 ## 4. Rule tests (QA-02)
 
@@ -64,12 +64,12 @@ int f(int a,int b)   //~ formatting/space-after-comma
 //~^ is not used here; `//~^` refers to the previous line when the marker cannot share the line
 ```
 
-| Marker | Meaning |
-|---|---|
-| `//~ <rule-id>` | A diagnostic of that rule is expected on this line |
-| `//~^ <rule-id>` | ...on the previous line |
-| `//~ <rule-id> @<col>` | ...at that column |
-| (no marker) | No diagnostic expected on the line (any extra finding fails the test) |
+| Marker                 | Meaning                                                               |
+|------------------------|-----------------------------------------------------------------------|
+| `//~ <rule-id>`        | A diagnostic of that rule is expected on this line                    |
+| `//~^ <rule-id>`       | ...on the previous line                                               |
+| `//~ <rule-id> @<col>` | ...at that column                                                     |
+| (no marker)            | No diagnostic expected on the line (any extra finding fails the test) |
 
 - One directory per rule: `tests/fixtures/rules/<category>/<rule>/{pass,fail}/*.c`; `pass` files carry no markers.
 - `[example:*]` sections inside rule `.ini` files (plan 03) are executed by the same runner, so documentation cannot rot.
@@ -82,16 +82,16 @@ int f(int a,int b)   //~ formatting/space-after-comma
 
 **End-to-end** (subprocess `python -m jccs ...`): table-driven cases `(args, files, env) -> (exit code, stdout, stderr)`.
 
-| Suite | Examples |
-|---|---|
-| Exit codes | One case per code in plan 02 section 8 |
-| Conflicts | One case per K1-K15 row, asserting exit 2 and message |
-| Streams | `check --format json` prints **only** JSON on stdout; warnings only on stderr |
+| Suite       | Examples                                                                         |
+|-------------|----------------------------------------------------------------------------------|
+| Exit codes  | One case per code in plan 02 section 8                                           |
+| Conflicts   | One case per K1-K15 row, asserting exit 2 and message                            |
+| Streams     | `check --format json` prints **only** JSON on stdout; warnings only on stderr    |
 | Determinism | `--ci` run twice, and with `--parallel 1` vs `4`, produce byte-identical reports |
-| Environment | `NO_COLOR`, `FORCE_COLOR`, `CI`, `GITHUB_ACTIONS` behaviours |
-| Git | `--changed-only` with renames, shallow clone, detached HEAD, `:staged` |
-| Fix | `--fix`, `--fix --diff`, rollback, interrupted write |
-| Update | Offline behaviour, unsupported install method (mocked network) |
+| Environment | `NO_COLOR`, `FORCE_COLOR`, `CI`, `GITHUB_ACTIONS` behaviours                     |
+| Git         | `--changed-only` with renames, shallow clone, detached HEAD, `:staged`           |
+| Fix         | `--fix`, `--fix --diff`, rollback, interrupted write                             |
+| Update      | Offline behaviour, unsupported install method (mocked network)                   |
 
 Golden files are updated with an explicit script (`scripts/update_golden.py` / `pytest --update-golden`) and **every golden diff is reviewed in the pull request** (QA-03).
 
@@ -104,12 +104,12 @@ Golden files are updated with an explicit script (`scripts/update_golden.py` / `
 
 ## 7. Property-based, fuzz and differential testing
 
-| Technique | Targets | Properties |
-|---|---|---|
-| Property-based (`hypothesis`, QA-07) | Lexer, INI, edits, fingerprints, column mapping | Losslessness; no exceptions on arbitrary text/bytes; INI round trip; fix idempotence; edit application inverse; fingerprint stability under line shifts |
-| Fuzzing (optional, nightly) | Lexer, tree-sitter integration, suppression and config parsers | No crash, no hang beyond budget, bounded memory |
-| Differential (QA-06) | JCCS vs the official Epitech checker (plan 10, S4) | Per-rule agreement, false positive/negative lists; parity percentage tracked over time; **never gating**, informs the coverage matrix |
-| Metamorphic | Fixers, formatters | Applying `safe` fixes never changes the non-whitespace token stream; running twice changes nothing |
+| Technique                            | Targets                                                        | Properties                                                                                                                                              |
+|--------------------------------------|----------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Property-based (`hypothesis`, QA-07) | Lexer, INI, edits, fingerprints, column mapping                | Losslessness; no exceptions on arbitrary text/bytes; INI round trip; fix idempotence; edit application inverse; fingerprint stability under line shifts |
+| Fuzzing (optional, nightly)          | Lexer, tree-sitter integration, suppression and config parsers | No crash, no hang beyond budget, bounded memory                                                                                                         |
+| Differential (QA-06)                 | JCCS vs the official Epitech checker (plan 10, S4)             | Per-rule agreement, false positive/negative lists; parity percentage tracked over time; **never gating**, informs the coverage matrix                   |
+| Metamorphic                          | Fixers, formatters                                             | Applying `safe` fixes never changes the non-whitespace token stream; running twice changes nothing                                                      |
 
 ## 8. Self-test shipped with the program (`jccs test`)
 
@@ -119,12 +119,12 @@ Golden files are updated with an explicit script (`scripts/update_golden.py` / `
 - a small curated set of golden fixtures (lexer, config, one project run),
 - an environment check (tree-sitter available, encoding round trips).
 
-| Aspect | Decision |
-|---|---|
+| Aspect | Decision                                                                                                                                                                                                                                           |
+|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Runner | Standard-library `unittest` machinery so no dev dependencies are required (QA-01); JUnit XML via a tiny in-house writer; the legacy custom runner (`tests.JT_main.JTT`, run with `n=2`) is retired unless it is wanted as an independent framework |
-| Flags | `--filter` (glob on test ids), `--list`, `--seed` (shuffle order reproducibly), `--timeout` (per test), `-f` text/json/junit, `-o` file (plan 02) |
-| Exit | 0 pass, 84 failures, 4 environment problem |
-| Scope | Fast (< 10 s); proves *the installed tool works*, not full development coverage |
+| Flags  | `--filter` (glob on test ids), `--list`, `--seed` (shuffle order reproducibly), `--timeout` (per test), `-f` text/json/junit, `-o` file (plan 02)                                                                                                  |
+| Exit   | 0 pass, 84 failures, 4 environment problem                                                                                                                                                                                                         |
+| Scope  | Fast (< 10 s); proves *the installed tool works*, not full development coverage                                                                                                                                                                    |
 
 The full suite (pytest, development only) remains the source of truth for CI of the repository itself.
 
@@ -134,32 +134,32 @@ Owned by plan 09; integrated here as CI jobs: benchmark harness on fixed corpora
 
 ## 10. Compatibility matrix (QA-05)
 
-| Dimension | Values |
-|---|---|
-| Python | All supported non-EOL versions, from the minimum in plan 01 up to the latest |
-| OS | Linux x86_64 (required), Linux arm64, macOS arm64; Windows only if supported by plan 01 |
-| Install method | wheel via pip/pipx, editable dev install, Docker image, standalone build (if any) |
-| Locale/encoding | UTF-8 and `C`/POSIX locale; piped vs tty stdout |
-| Git | Minimum supported 2.x, newest stable; shallow and full clones |
-| Line endings | Fixtures checked out with LF and CRLF (`autocrlf`) |
-| Dependencies | Lowest and latest allowed versions of tree-sitter and in-house libraries (resolution matrix) |
-| Terminals | tty, dumb, CI log |
+| Dimension       | Values                                                                                       |
+|-----------------|----------------------------------------------------------------------------------------------|
+| Python          | All supported non-EOL versions, from the minimum in plan 01 up to the latest                 |
+| OS              | Linux x86_64 (required), Linux arm64, macOS arm64; Windows only if supported by plan 01      |
+| Install method  | wheel via pip/pipx, editable dev install, Docker image, standalone build (if any)            |
+| Locale/encoding | UTF-8 and `C`/POSIX locale; piped vs tty stdout                                              |
+| Git             | Minimum supported 2.x, newest stable; shallow and full clones                                |
+| Line endings    | Fixtures checked out with LF and CRLF (`autocrlf`)                                           |
+| Dependencies    | Lowest and latest allowed versions of tree-sitter and in-house libraries (resolution matrix) |
+| Terminals       | tty, dumb, CI log                                                                            |
 
 PR runs: latest and oldest Python on Linux. Nightly/release: the full matrix.
 
 ## 11. Quality gates (QA-04)
 
-| Gate | Tool | Threshold |
-|---|---|---|
-| Lint/format | `ruff` | clean |
-| Types | `mypy --strict` on `sources/` | clean |
-| Architecture | `import-linter` contracts (plan 01) | clean |
-| Coverage | `coverage.py` | >= 90% lines and >= 80% branches on `analysis`, `configs`, `diagnostics`, `fixers`, `engine`; >= 85% overall; every rule fixture-covered by the meta-test |
-| Generated docs | regenerate `resources/flags.md`, `resources/rules.md`, schemas, completions | no diff |
-| Help | golden `--help` output | no unreviewed diff |
-| Security | `bandit`, `pip-audit` | no high findings |
-| Licences | licence checker over dependencies | allowed list |
-| Mutation testing (optional) | `mutmut` on `diagnostics`, `fixers`, `engine/outcome` | tracked, not gating |
+| Gate                        | Tool                                                                        | Threshold                                                                                                                                                 |
+|-----------------------------|-----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Lint/format                 | `ruff`                                                                      | clean                                                                                                                                                     |
+| Types                       | `mypy --strict` on `sources/`                                               | clean                                                                                                                                                     |
+| Architecture                | `import-linter` contracts (plan 01)                                         | clean                                                                                                                                                     |
+| Coverage                    | `coverage.py`                                                               | >= 90% lines and >= 80% branches on `analysis`, `configs`, `diagnostics`, `fixers`, `engine`; >= 85% overall; every rule fixture-covered by the meta-test |
+| Generated docs              | regenerate `resources/flags.md`, `resources/rules.md`, schemas, completions | no diff                                                                                                                                                   |
+| Help                        | golden `--help` output                                                      | no unreviewed diff                                                                                                                                        |
+| Security                    | `bandit`, `pip-audit`                                                       | no high findings                                                                                                                                          |
+| Licences                    | licence checker over dependencies                                           | allowed list                                                                                                                                              |
+| Mutation testing (optional) | `mutmut` on `diagnostics`, `fixers`, `engine/outcome`                       | tracked, not gating                                                                                                                                       |
 
 ## 12. Test data and hygiene
 
@@ -170,12 +170,12 @@ PR runs: latest and oldest Python on Linux. Nightly/release: the full matrix.
 
 ## 13. Pipeline stages
 
-| Stage | Trigger | Contents | Budget |
-|---|---|---|---|
-| Fast | every push | lint, types, import contracts, unit, rule tests | < 5 min |
-| PR | pull request | Fast + integration + e2e on oldest/latest Python, generated-docs diff, coverage | < 10 min |
-| Nightly | schedule | full matrix, corpus regression, parity, fuzz, benchmarks | < 60 min |
-| Release | tag | full matrix, build artifacts, install-from-wheel smoke tests, Docker image test, `jccs test` on installed package | see plan 12 |
+| Stage   | Trigger      | Contents                                                                                                          | Budget      |
+|---------|--------------|-------------------------------------------------------------------------------------------------------------------|-------------|
+| Fast    | every push   | lint, types, import contracts, unit, rule tests                                                                   | < 5 min     |
+| PR      | pull request | Fast + integration + e2e on oldest/latest Python, generated-docs diff, coverage                                   | < 10 min    |
+| Nightly | schedule     | full matrix, corpus regression, parity, fuzz, benchmarks                                                          | < 60 min    |
+| Release | tag          | full matrix, build artifacts, install-from-wheel smoke tests, Docker image test, `jccs test` on installed package | see plan 12 |
 
 ## 14. Definition of done
 
@@ -186,25 +186,25 @@ PR runs: latest and oldest Python on Linux. Nightly/release: the full matrix.
 
 ## 15. Decisions register
 
-| ID | Decision | Options | Recommendation | Status |
-|---|---|---|---|---|
-| QA-01 | Test runners | one runner / pytest for development + `unittest` for packaged self-test | pytest (dev) + stdlib `unittest` (shipped) | Proposed |
-| QA-02 | Rule fixtures | Sidecar expectation files / inline markers | Inline `//~` markers, plus golden assertions for messages | Proposed |
-| QA-03 | Golden files | Ad hoc / scripted update with reviewed diffs | Scripted update, reviewed in PRs | Proposed |
-| QA-04 | Gates | Minimal / defined thresholds | Section 11 | Proposed |
-| QA-05 | Supported matrix | Linux only / wider | Section 10; Windows pending plan 01 | Proposed |
-| QA-06 | Official-checker parity | None / nightly differential | Nightly, non-gating | Proposed |
-| QA-07 | Property-based testing | None / `hypothesis` on core invariants | `hypothesis` (dev dependency) | Proposed |
+| ID    | Decision                | Options                                                                 | Recommendation                                            | Status   |
+|-------|-------------------------|-------------------------------------------------------------------------|-----------------------------------------------------------|----------|
+| QA-01 | Test runners            | one runner / pytest for development + `unittest` for packaged self-test | pytest (dev) + stdlib `unittest` (shipped)                | Proposed |
+| QA-02 | Rule fixtures           | Sidecar expectation files / inline markers                              | Inline `//~` markers, plus golden assertions for messages | Proposed |
+| QA-03 | Golden files            | Ad hoc / scripted update with reviewed diffs                            | Scripted update, reviewed in PRs                          | Proposed |
+| QA-04 | Gates                   | Minimal / defined thresholds                                            | Section 11                                                | Proposed |
+| QA-05 | Supported matrix        | Linux only / wider                                                      | Section 10; Windows pending plan 01                       | Proposed |
+| QA-06 | Official-checker parity | None / nightly differential                                             | Nightly, non-gating                                       | Proposed |
+| QA-07 | Property-based testing  | None / `hypothesis` on core invariants                                  | `hypothesis` (dev dependency)                             | Proposed |
 
 ## 16. Risks
 
-| Risk | Mitigation |
-|---|---|
-| Golden files rubber-stamped | Required review, small focused fixtures |
-| Flaky filesystem/git/parallel tests | Injected seams, deterministic ordering, quarantine policy |
-| Corpus licence or availability issues | Download scripts with pinned commits; keep only licence-clean fixtures in the repository |
-| Parity job unstable (network, Docker) | Non-gating, cached image, clear failure labelling |
-| Self-test diverges from real behaviour | Shares `[example:*]` fixtures and the same runner core as the full suite |
+| Risk                                   | Mitigation                                                                               |
+|----------------------------------------|------------------------------------------------------------------------------------------|
+| Golden files rubber-stamped            | Required review, small focused fixtures                                                  |
+| Flaky filesystem/git/parallel tests    | Injected seams, deterministic ordering, quarantine policy                                |
+| Corpus licence or availability issues  | Download scripts with pinned commits; keep only licence-clean fixtures in the repository |
+| Parity job unstable (network, Docker)  | Non-gating, cached image, clear failure labelling                                        |
+| Self-test diverges from real behaviour | Shares `[example:*]` fixtures and the same runner core as the full suite                 |
 
 ## 17. Planning tasks and exit criteria
 

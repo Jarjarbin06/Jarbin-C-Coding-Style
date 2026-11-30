@@ -1,12 +1,12 @@
 # 10 — Integrations
 
-| | |
-|---|---|
-| **Status** | Draft v0.1 — proposal for review; **contains a probe (S4) of the official checker** |
-| **Date** | 2026-11-30 |
-| **Depends on** | 02 CLI, 06 Diagnostics, 08 Output |
-| **Feeds** | 11, 12 |
-| **Decision prefix** | `INT-` |
+|                     |                                                                                     |
+|---------------------|-------------------------------------------------------------------------------------|
+| **Status**          | Draft v0.1 — proposal for review; **contains a probe (S4) of the official checker** |
+| **Date**            | 2026-11-30                                                                          |
+| **Depends on**      | 02 CLI, 06 Diagnostics, 08 Output                                                   |
+| **Feeds**           | 11, 12                                                                              |
+| **Decision prefix** | `INT-`                                                                              |
 
 ## 1. Purpose and scope
 
@@ -22,60 +22,60 @@ Integrations are **thin adapters** around the CLI contract (flags, exit codes, r
 
 ## 2. Capability matrix
 
-| Integration | Needs from the CLI | Release |
-|---|---|---|
-| Git helpers (`--changed-only`, tracked files) | git ref handling, `--stdin-filelist` | v1 |
-| Generic CI contract | `--ci`, `--format`, `--report`, exit codes | v1 |
-| GitHub Actions (composite action + docs) | `--format github`, SARIF, step summary | v1 |
-| Docker image | entrypoint `jccs` | v1 |
-| pre-commit hook | positional `PATH ...` | v1 |
-| GitLab CI / Jenkins / others | JUnit, (optional) `gitlab` format | v1 docs, formats on demand |
-| Editors via output formats | stable text line format, `--stdin` | v1 docs |
-| LSP server | `--stdin`, JSON diagnostics | v2 |
-| Epitech parity/compat | parity tests, optional compat format | v1 (tests), later (format) |
+| Integration                                   | Needs from the CLI                         | Release                    |
+|-----------------------------------------------|--------------------------------------------|----------------------------|
+| Git helpers (`--changed-only`, tracked files) | git ref handling, `--stdin-filelist`       | v1                         |
+| Generic CI contract                           | `--ci`, `--format`, `--report`, exit codes | v1                         |
+| GitHub Actions (composite action + docs)      | `--format github`, SARIF, step summary     | v1                         |
+| Docker image                                  | entrypoint `jccs`                          | v1                         |
+| pre-commit hook                               | positional `PATH ...`                      | v1                         |
+| GitLab CI / Jenkins / others                  | JUnit, (optional) `gitlab` format          | v1 docs, formats on demand |
+| Editors via output formats                    | stable text line format, `--stdin`         | v1 docs                    |
+| LSP server                                    | `--stdin`, JSON diagnostics                | v2                         |
+| Epitech parity/compat                         | parity tests, optional compat format       | v1 (tests), later (format) |
 
 ## 3. Git integration (INT-01)
 
 Implemented in `integrations/git/` by calling the `git` executable (no libgit2 dependency).
 
-| Capability | Behaviour |
-|---|---|
-| Repo detection | `git rev-parse --show-toplevel`; absence of git or a repo is **not an error** unless a git-dependent flag is used (then exit 4) |
-| Tracked files | `git ls-files -z` (and `-co --exclude-standard` when untracked files count) |
-| Changed files | `git diff --name-only -z --diff-filter=ACMR <ref>...HEAD` (merge-base semantics) plus working-tree changes; renames reported under the new path |
-| Staged files | Special ref `:staged` -> `git diff --cached ...` (candidate, for hooks) |
-| Shallow clones | If the base ref is missing: exit 4 with remediation text (`fetch-depth: 0` in GitHub Actions, or `git fetch origin <ref>`) |
-| Submodules | Skipped by default |
-| Safety | `subprocess` with an argument list (never `shell=True`), `--end-of-options`/`rev-parse --verify` for ref arguments so a ref beginning with `-` cannot inject options, timeouts on every call, `GIT_*` environment sanitised, output parsed as NUL-separated |
-| Performance | One or two git calls per run, never per file |
+| Capability     | Behaviour                                                                                                                                                                                                                                                   |
+|----------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Repo detection | `git rev-parse --show-toplevel`; absence of git or a repo is **not an error** unless a git-dependent flag is used (then exit 4)                                                                                                                             |
+| Tracked files  | `git ls-files -z` (and `-co --exclude-standard` when untracked files count)                                                                                                                                                                                 |
+| Changed files  | `git diff --name-only -z --diff-filter=ACMR <ref>...HEAD` (merge-base semantics) plus working-tree changes; renames reported under the new path                                                                                                             |
+| Staged files   | Special ref `:staged` -> `git diff --cached ...` (candidate, for hooks)                                                                                                                                                                                     |
+| Shallow clones | If the base ref is missing: exit 4 with remediation text (`fetch-depth: 0` in GitHub Actions, or `git fetch origin <ref>`)                                                                                                                                  |
+| Submodules     | Skipped by default                                                                                                                                                                                                                                          |
+| Safety         | `subprocess` with an argument list (never `shell=True`), `--end-of-options`/`rev-parse --verify` for ref arguments so a ref beginning with `-` cannot inject options, timeouts on every call, `GIT_*` environment sanitised, output parsed as NUL-separated |
+| Performance    | One or two git calls per run, never per file                                                                                                                                                                                                                |
 
 ## 4. Generic CI contract
 
 A provider-independent, documented recipe: install pinned version -> run `jccs check --ci ...` -> publish artifacts -> interpret the exit code.
 
-| Concern | Contract |
-|---|---|
-| Invocation | `jccs check --ci --format <fmt> --report json:jccs.json --report sarif:jccs.sarif` |
-| Exit codes | Table in plan 02; `--exit-zero` only for report-only stages |
-| Determinism | `--ci` reports are byte-reproducible (plan 08) |
-| Pull requests | `--changed-only <base-sha>` for speed; periodic full scans on the default branch |
-| Trust | Run with a protected config (`--config` from the base branch or an organisation repo) when PR authors must not be able to weaken the gate (plan 05 section 11) |
-| Cache | Restore only from protected branches (plan 09, PERF-08) |
-| Preflight | `jccs info --check-env` then `jccs info --json` for diagnostics |
+| Concern       | Contract                                                                                                                                                       |
+|---------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Invocation    | `jccs check --ci --format <fmt> --report json:jccs.json --report sarif:jccs.sarif`                                                                             |
+| Exit codes    | Table in plan 02; `--exit-zero` only for report-only stages                                                                                                    |
+| Determinism   | `--ci` reports are byte-reproducible (plan 08)                                                                                                                 |
+| Pull requests | `--changed-only <base-sha>` for speed; periodic full scans on the default branch                                                                               |
+| Trust         | Run with a protected config (`--config` from the base branch or an organisation repo) when PR authors must not be able to weaken the gate (plan 05 section 11) |
+| Cache         | Restore only from protected branches (plan 09, PERF-08)                                                                                                        |
+| Preflight     | `jccs info --check-env` then `jccs info --json` for diagnostics                                                                                                |
 
 ## 5. GitHub Actions (INT-02)
 
 **Composite action** (separate repo or `.github/actions/jccs/` in this one):
 
-| Input | Maps to |
-|---|---|
-| `version` | pinned install (`pipx install jccs==<version>`), cached |
-| `path` | positional paths / `--root` |
-| `config` | `--config` |
-| `fail-on`, `max-errors` | same flags |
-| `changed-only` | `--changed-only` (default: PR base SHA on `pull_request` events) |
-| `sarif` (bool) | adds `--report sarif:jccs.sarif` and uploads it |
-| `exit-zero` | `--exit-zero` |
+| Input                   | Maps to                                                          |
+|-------------------------|------------------------------------------------------------------|
+| `version`               | pinned install (`pipx install jccs==<version>`), cached          |
+| `path`                  | positional paths / `--root`                                      |
+| `config`                | `--config`                                                       |
+| `fail-on`, `max-errors` | same flags                                                       |
+| `changed-only`          | `--changed-only` (default: PR base SHA on `pull_request` events) |
+| `sarif` (bool)          | adds `--report sarif:jccs.sarif` and uploads it                  |
+| `exit-zero`             | `--exit-zero`                                                    |
 
 Behaviour:
 
@@ -91,12 +91,12 @@ Minimal workflow documented in `docs/user/ci-github.md`; the action itself is ve
 
 ## 6. Other CI systems (INT-07)
 
-| System | Mechanism |
-|---|---|
-| GitLab CI | `--report junit:...xml` as `artifacts:reports:junit`; Code Quality widget needs the `gitlab` format (backlog, plan 08) |
-| Jenkins | JUnit publisher; SARIF/Checkstyle via the warnings plugin if wanted |
-| Azure DevOps, CircleCI, Bitbucket | JUnit + generic contract; documented one-liners |
-| Docker-based pipelines | Official image (section 8) |
+| System                            | Mechanism                                                                                                              |
+|-----------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| GitLab CI                         | `--report junit:...xml` as `artifacts:reports:junit`; Code Quality widget needs the `gitlab` format (backlog, plan 08) |
+| Jenkins                           | JUnit publisher; SARIF/Checkstyle via the warnings plugin if wanted                                                    |
+| Azure DevOps, CircleCI, Bitbucket | JUnit + generic contract; documented one-liners                                                                        |
+| Docker-based pipelines            | Official image (section 8)                                                                                             |
 
 ## 7. pre-commit and git hooks (INT-03)
 
@@ -114,11 +114,11 @@ Minimal workflow documented in `docs/user/ci-github.md`; the action itself is ve
 
 ## 9. Editors (INT-04)
 
-| Stage | Approach |
-|---|---|
+| Stage          | Approach                                                                                                                                                                              |
+|----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | v1 (docs only) | The stable text line format is regex-friendly: VS Code `problemMatcher`, Vim `errorformat`, Emacs `compilation-error-regexp-alist`, CLion file watchers; JSON for richer integrations |
-| v1.x | `check --stdin --stdin-filename <name>` to lint unsaved buffers (candidate flags) and `--fix --diff` for code actions |
-| v2 | `jccs lsp` language server (new subcommand) providing diagnostics and quick fixes; thin VS Code extension and Neovim config as separate repositories |
+| v1.x           | `check --stdin --stdin-filename <name>` to lint unsaved buffers (candidate flags) and `--fix --diff` for code actions                                                                 |
+| v2             | `jccs lsp` language server (new subcommand) providing diagnostics and quick fixes; thin VS Code extension and Neovim config as separate repositories                                  |
 
 Editors never apply fixes without an explicit user action.
 
@@ -126,15 +126,15 @@ Editors never apply fixes without an explicit user action.
 
 JCCS is an **unofficial** tool inspired by the official Epitech coding style; documentation and output must never claim equivalence with the official grader.
 
-| Topic | Plan |
-|---|---|
-| Official checker | Understood to be distributed as a Docker image producing a line-based report (`path:line: SEVERITY:CODE` style) and used by Epitech's own CI templates. **Spike S4:** confirm the image name, invocation, output file name and format before relying on any of this |
-| Parity testing | Nightly job runs the official checker and JCCS on the same corpus, produces a **parity report** per rule (agree / false positive / false negative) and tracks the percentage over time (plan 11) |
-| Compatibility output | Optional `epitech`-style report (same line format and file name) so existing student CI templates could swap the checker; backlog (plan 08, OUT-06) pending S4 |
-| Preset | `epitech` preset aims at parity; deviations documented rule by rule in the coverage matrix (plan 03) |
-| Grading context | Inline suppression disabled in the `epitech` preset (plan 06); documentation explains that JCCS results are advisory |
-| Licensing | Check the licence/permission of the official specification text before reproducing any wording; refer to rule codes only |
-| Coordination | Consider contacting the Epitech pedagogical team about listing JCCS as a community tool; track official specification updates (plan 12 maintenance) |
+| Topic                | Plan                                                                                                                                                                                                                                                                |
+|----------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Official checker     | Understood to be distributed as a Docker image producing a line-based report (`path:line: SEVERITY:CODE` style) and used by Epitech's own CI templates. **Spike S4:** confirm the image name, invocation, output file name and format before relying on any of this |
+| Parity testing       | Nightly job runs the official checker and JCCS on the same corpus, produces a **parity report** per rule (agree / false positive / false negative) and tracks the percentage over time (plan 11)                                                                    |
+| Compatibility output | Optional `epitech`-style report (same line format and file name) so existing student CI templates could swap the checker; backlog (plan 08, OUT-06) pending S4                                                                                                      |
+| Preset               | `epitech` preset aims at parity; deviations documented rule by rule in the coverage matrix (plan 03)                                                                                                                                                                |
+| Grading context      | Inline suppression disabled in the `epitech` preset (plan 06); documentation explains that JCCS results are advisory                                                                                                                                                |
+| Licensing            | Check the licence/permission of the official specification text before reproducing any wording; refer to rule codes only                                                                                                                                            |
+| Coordination         | Consider contacting the Epitech pedagogical team about listing JCCS as a community tool; track official specification updates (plan 12 maintenance)                                                                                                                 |
 
 ## 11. Security model for integrations
 
@@ -145,37 +145,37 @@ JCCS is an **unofficial** tool inspired by the official Epitech coding style; do
 
 ## 12. CLI gaps found (feed back to plan 02)
 
-| Gap | Needed by |
-|---|---|
-| Positional `PATH ...` for `check` | pre-commit, editors |
-| `--changed-only :staged` | git hooks |
-| `--stdin` + `--stdin-filename` | editors, LSP |
-| `--color always\|never\|auto` | CI logs that render ANSI |
-| `--max-annotations <n>` | GitHub caps |
-| `--log-dir` / `--log-file` | CI artifact collection |
-| `--write-baseline` | onboarding in CI |
+| Gap                               | Needed by                |
+|-----------------------------------|--------------------------|
+| Positional `PATH ...` for `check` | pre-commit, editors      |
+| `--changed-only :staged`          | git hooks                |
+| `--stdin` + `--stdin-filename`    | editors, LSP             |
+| `--color always\|never\|auto`     | CI logs that render ANSI |
+| `--max-annotations <n>`           | GitHub caps              |
+| `--log-dir` / `--log-file`        | CI artifact collection   |
+| `--write-baseline`                | onboarding in CI         |
 
 ## 13. Decisions register
 
-| ID | Decision | Options | Recommendation | Status |
-|---|---|---|---|---|
-| INT-01 | Git access | libgit2/GitPython / `git` subprocess | `git` subprocess with strict argument handling | Proposed |
-| INT-02 | GitHub Actions | Docs only / official composite action | Official composite action + docs + Docker image | Proposed |
-| INT-03 | pre-commit | Docs only / hook definitions | Ship `.pre-commit-hooks.yaml` | Proposed |
-| INT-04 | Editors | Extensions now / output formats now, LSP later | Formats + stdin first, LSP in v2 | Proposed |
-| INT-05 | Epitech | None / parity tests + optional compat output | Parity tests in v1; compat output after S4 | Proposed |
-| INT-06 | CI trust model | Implicit / explicit documented model | Explicit (section 11) | Proposed |
-| INT-07 | Other CI systems | Dedicated plugins / generic formats | Generic formats and docs; formats added on demand | Proposed |
+| ID     | Decision         | Options                                        | Recommendation                                    | Status   |
+|--------|------------------|------------------------------------------------|---------------------------------------------------|----------|
+| INT-01 | Git access       | libgit2/GitPython / `git` subprocess           | `git` subprocess with strict argument handling    | Proposed |
+| INT-02 | GitHub Actions   | Docs only / official composite action          | Official composite action + docs + Docker image   | Proposed |
+| INT-03 | pre-commit       | Docs only / hook definitions                   | Ship `.pre-commit-hooks.yaml`                     | Proposed |
+| INT-04 | Editors          | Extensions now / output formats now, LSP later | Formats + stdin first, LSP in v2                  | Proposed |
+| INT-05 | Epitech          | None / parity tests + optional compat output   | Parity tests in v1; compat output after S4        | Proposed |
+| INT-06 | CI trust model   | Implicit / explicit documented model           | Explicit (section 11)                             | Proposed |
+| INT-07 | Other CI systems | Dedicated plugins / generic formats            | Generic formats and docs; formats added on demand | Proposed |
 
 ## 14. Risks
 
-| Risk | Mitigation |
-|---|---|
-| Official checker details differ from assumptions | Spike S4 before committing to compat output |
-| Provider limits (annotations, SARIF size) | Caps, summaries, artifacts as fallback |
-| Hook slowness annoys users | Cache, changed-only, serial mode, budgets |
-| Untrusted PR weakens the gate via config | Protected config guidance, `epitech` preset policy |
-| Maintaining many integrations | Keep them thin; contract tests; formats via registry |
+| Risk                                             | Mitigation                                           |
+|--------------------------------------------------|------------------------------------------------------|
+| Official checker details differ from assumptions | Spike S4 before committing to compat output          |
+| Provider limits (annotations, SARIF size)        | Caps, summaries, artifacts as fallback               |
+| Hook slowness annoys users                       | Cache, changed-only, serial mode, budgets            |
+| Untrusted PR weakens the gate via config         | Protected config guidance, `epitech` preset policy   |
+| Maintaining many integrations                    | Keep them thin; contract tests; formats via registry |
 
 ## 15. Planning tasks and exit criteria
 

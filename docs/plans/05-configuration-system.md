@@ -1,13 +1,13 @@
 # 05 — Configuration System
 
-| | |
-|---|---|
-| **Status** | Draft v0.1 — proposal for review; **contains a prototype spike (S2)** |
-| **Date** | 2026-11-30 |
-| **Depends on** | 01 Core architecture, 02 CLI (flag <-> key mapping), 03 Rules (arguments) |
-| **Feeds** | 03, 06, 09, 10, 12 |
-| **Decision prefix** | `CFG-` |
-| **Iterates with** | 03 Rule system |
+|                     |                                                                           |
+|---------------------|---------------------------------------------------------------------------|
+| **Status**          | Draft v0.1 — proposal for review; **contains a prototype spike (S2)**     |
+| **Date**            | 2026-11-30                                                                |
+| **Depends on**      | 01 Core architecture, 02 CLI (flag <-> key mapping), 03 Rules (arguments) |
+| **Feeds**           | 03, 06, 09, 10, 12                                                        |
+| **Decision prefix** | `CFG-`                                                                    |
+| **Iterates with**   | 03 Rule system                                                            |
 
 ## 1. Purpose and scope
 
@@ -19,15 +19,15 @@ Out of scope: rule definition schema (03, though both use the same INI dialect),
 
 ## 2. Files and locations
 
-| Artifact | Default location | Format | Committed? |
-|---|---|---|---|
-| Project config | `.jccs.ini` in the project root (found by discovery) | INI | yes |
-| User config | `$XDG_CONFIG_HOME/jccs/config.ini` (`~/.config/jccs/config.ini`) | INI | no |
-| Presets | shipped in the package (`configs/presets/*.ini`) | INI | n/a |
-| Custom rules | `.jccs/rules/<category>/<name>.ini` | INI | yes |
-| Baseline | `.jccs/baseline.json` (path configurable) | JSON (plan 06) | yes |
-| Cache | `.jccs/cache/` | binary/SQLite (plan 09) | no (git-ignored) |
-| Logs | `.jccs/logs/` | JAR-LOG / JSON | no (git-ignored) |
+| Artifact       | Default location                                                 | Format                  | Committed?       |
+|----------------|------------------------------------------------------------------|-------------------------|------------------|
+| Project config | `.jccs.ini` in the project root (found by discovery)             | INI                     | yes              |
+| User config    | `$XDG_CONFIG_HOME/jccs/config.ini` (`~/.config/jccs/config.ini`) | INI                     | no               |
+| Presets        | shipped in the package (`configs/presets/*.ini`)                 | INI                     | n/a              |
+| Custom rules   | `.jccs/rules/<category>/<name>.ini`                              | INI                     | yes              |
+| Baseline       | `.jccs/baseline.json` (path configurable)                        | JSON (plan 06)          | yes              |
+| Cache          | `.jccs/cache/`                                                   | binary/SQLite (plan 09) | no (git-ignored) |
+| Logs           | `.jccs/logs/`                                                    | JAR-LOG / JSON          | no (git-ignored) |
 
 `jccs --paths` and `info --config-path` print the resolved locations. The `.jccs/` project state directory is created lazily and never before a command needs it.
 
@@ -35,18 +35,18 @@ Out of scope: rule definition schema (03, though both use the same INI dialect),
 
 A **strict, documented subset**, shared by config files and rule definitions:
 
-| Aspect | Rule |
-|---|---|
-| Encoding | UTF-8, no BOM required (BOM tolerated) |
-| Comments | Lines starting with `#` or `;`; **no inline comments** (values may legitimately contain `#` and `;`, e.g. regexes) |
-| Keys | lower-case `snake_case`; case-sensitive; duplicates in a section are an **error** |
-| Sections | Duplicated sections are an **error**; names may contain `:` and glob characters (`[rule:functions/max-lines]`, `[override:tests/**]`) |
-| Interpolation | **Disabled** (`%` is literal) |
-| Booleans | `true` / `false` only |
-| Lists | One item per line (continuation lines, indented); blank lines ignored; commas are *not* separators (globs contain commas) |
-| Empty value | `key =` means **not set** -> the next layer / default applies |
-| Append syntax | `key+ =` appends to a list inherited from a lower layer; `key =` replaces it |
-| Multi-line text | Indented continuation lines; common indent stripped |
+| Aspect          | Rule                                                                                                                                  |
+|-----------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| Encoding        | UTF-8, no BOM required (BOM tolerated)                                                                                                |
+| Comments        | Lines starting with `#` or `;`; **no inline comments** (values may legitimately contain `#` and `;`, e.g. regexes)                    |
+| Keys            | lower-case `snake_case`; case-sensitive; duplicates in a section are an **error**                                                     |
+| Sections        | Duplicated sections are an **error**; names may contain `:` and glob characters (`[rule:functions/max-lines]`, `[override:tests/**]`) |
+| Interpolation   | **Disabled** (`%` is literal)                                                                                                         |
+| Booleans        | `true` / `false` only                                                                                                                 |
+| Lists           | One item per line (continuation lines, indented); blank lines ignored; commas are *not* separators (globs contain commas)             |
+| Empty value     | `key =` means **not set** -> the next layer / default applies                                                                         |
+| Append syntax   | `key+ =` appends to a list inherited from a lower layer; `key =` replaces it                                                          |
+| Multi-line text | Indented continuation lines; common indent stripped                                                                                   |
 
 **Reader/writer (CFG-01).** Python's `configparser` cannot give line numbers, preserve comments on write, or tell "empty" from "absent" cleanly. Both **provenance** (section 6) and the mutating rule actions (`--set`, `--enable`, `--disable`, `--reset`) need those. Proposal: a small in-house `configs/ini.py` (reader with line numbers + a surgical, comment-preserving line editor), validated with round-trip property tests.
 
@@ -135,13 +135,13 @@ Monorepos: use `[override:<glob>]`; nested per-directory config files are **not*
 
 **Merge semantics (CFG-04)**
 
-| Value kind | Rule |
-|---|---|
-| Scalar | Highest layer wins; an empty value does not override |
-| List | Replaced by default; `key+` appends |
-| `[rule:<id>]` | Merged per key (deep merge by key, not by section) |
+| Value kind          | Rule                                                           |
+|---------------------|----------------------------------------------------------------|
+| Scalar              | Highest layer wins; an empty value does not override           |
+| List                | Replaced by default; `key+` appends                            |
+| `[rule:<id>]`       | Merged per key (deep merge by key, not by section)             |
 | `[override:<glob>]` | Concatenated; later sections win on conflicts for a given file |
-| `extends` | Resolved depth-first; cycle detection; maximum depth 10 |
+| `extends`           | Resolved depth-first; cycle detection; maximum depth 10        |
 
 **Provenance (CFG-06).** `ResolvedConfig` is immutable and records, for every value, `(layer, file, line)`. Consumers: `-V` prints non-default values with origin; `rule --show` shows where each argument value came from; error messages cite `file:line`; the `config explain` candidate (section 10) exposes it directly.
 
@@ -151,39 +151,39 @@ Monorepos: use `[override:<glob>]`; nested per-directory config files are **not*
 
 Phases, in order; stop at the first failing phase and report **all** problems found within it:
 
-| Phase | Checks |
-|---|---|
-| 1. Syntax | Dialect violations (section 3) with `file:line` |
+| Phase        | Checks                                                                                                                                                                                |
+|--------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1. Syntax    | Dialect violations (section 3) with `file:line`                                                                                                                                       |
 | 2. Structure | Unknown sections/keys -> **error by default** (CFG-05). A typo such as `max-line` silently disabling a limit is worse than a failed run; message includes a "did you mean" suggestion |
-| 3. Types | Booleans, integers, enums, globs, regexes; ranges from the rule schema |
-| 4. Semantics | Rule IDs exist (via `RuleCatalog`), arguments belong to the rule, paths exist where required, `min_jccs_version` satisfied, selectors resolve |
-| 5. Graph | `extends` cycles/depth, conflicting rules (plan 03 `conflicts_with`) |
+| 3. Types     | Booleans, integers, enums, globs, regexes; ranges from the rule schema                                                                                                                |
+| 4. Semantics | Rule IDs exist (via `RuleCatalog`), arguments belong to the rule, paths exist where required, `min_jccs_version` satisfied, selectors resolve                                         |
+| 5. Graph     | `extends` cycles/depth, conflicting rules (plan 03 `conflicts_with`)                                                                                                                  |
 
 Exit 3 on any failure. Warnings (deprecated keys, unused sections) go to stderr and never change the exit code. Machine-readable schema lives in `configs/schema/` and is the source for generated documentation and `info --schema`-style output.
 
 ## 8. Flag <-> config <-> environment mapping
 
-| `check` flag | Config key | Env var | Notes |
-|---|---|---|---|
-| `--root` | — | `JCCS_ROOT` | CLI/env only |
-| `--exclude` / `--include` | `exclude` / `include` | — | lists |
-| `--only`, `--override` | — | — | CLI only (ephemeral) |
-| `--fail-on`, `--max-errors`, `--strict` | `fail_on`, `max_errors` | `JCCS_FAIL_ON`, `JCCS_MAX_ERRORS`, `JCCS_STRICT` | |
-| `--format` | `format` | `JCCS_FORMAT` | |
-| `--parallel`, `--timeout` | `parallel`, `timeout` | `JCCS_PARALLEL`, `JCCS_TIMEOUT` | |
-| `--cache` / `--no-cache` | `[paths] cache_dir` | `JCCS_CACHE`, `JCCS_NO_CACHE` | |
-| `--baseline` | `baseline` | `JCCS_BASELINE` | |
-| `--no-color`, `--ci` | — | `NO_COLOR`, `JCCS_NO_COLOR`, `JCCS_CI` | |
-| `--fix`, `--diff`, `--changed-only`, `--stdin-filelist` | — | never | CLI only (side effects / run-specific) |
+| `check` flag                                            | Config key              | Env var                                          | Notes                                  |
+|---------------------------------------------------------|-------------------------|--------------------------------------------------|----------------------------------------|
+| `--root`                                                | —                       | `JCCS_ROOT`                                      | CLI/env only                           |
+| `--exclude` / `--include`                               | `exclude` / `include`   | —                                                | lists                                  |
+| `--only`, `--override`                                  | —                       | —                                                | CLI only (ephemeral)                   |
+| `--fail-on`, `--max-errors`, `--strict`                 | `fail_on`, `max_errors` | `JCCS_FAIL_ON`, `JCCS_MAX_ERRORS`, `JCCS_STRICT` |                                        |
+| `--format`                                              | `format`                | `JCCS_FORMAT`                                    |                                        |
+| `--parallel`, `--timeout`                               | `parallel`, `timeout`   | `JCCS_PARALLEL`, `JCCS_TIMEOUT`                  |                                        |
+| `--cache` / `--no-cache`                                | `[paths] cache_dir`     | `JCCS_CACHE`, `JCCS_NO_CACHE`                    |                                        |
+| `--baseline`                                            | `baseline`              | `JCCS_BASELINE`                                  |                                        |
+| `--no-color`, `--ci`                                    | —                       | `NO_COLOR`, `JCCS_NO_COLOR`, `JCCS_CI`           |                                        |
+| `--fix`, `--diff`, `--changed-only`, `--stdin-filelist` | —                       | never                                            | CLI only (side effects / run-specific) |
 
 ## 9. Presets (CFG-07)
 
-| Preset | Intent |
-|---|---|
+| Preset                | Intent                                                                                                                   |
+|-----------------------|--------------------------------------------------------------------------------------------------------------------------|
 | `epitech` *(default)* | Closest to the official style; inline suppression **off**; no per-rule exemptions for `major`/`fatal`; `fail_on = minor` |
-| `strict` | `epitech` plus preview-stable extras; `fail_on = info` |
-| `relaxed` | Layout rules as `minor`/`info`; suppression allowed; for adoption in existing code bases |
-| `minimal` | Only mechanical whitespace/EOL rules (pairs well with `--fix`) |
+| `strict`              | `epitech` plus preview-stable extras; `fail_on = info`                                                                   |
+| `relaxed`             | Layout rules as `minor`/`info`; suppression allowed; for adoption in existing code bases                                 |
+| `minimal`             | Only mechanical whitespace/EOL rules (pairs well with `--fix`)                                                           |
 
 Presets are plain `.ini` files shipped in the wheel and **versioned with the program**; semantics follow plan 12 (DIST-04): changing what a preset enforces is a breaking change. Presets can be pinned (`preset:epitech@1`) so upgrading JCCS does not change results unexpectedly.
 
@@ -200,27 +200,27 @@ No flag in `flags.md` creates `.jccs.ini`. Candidate **`config` subcommand** (CF
 
 ## 12. Decisions register
 
-| ID | Decision | Options | Recommendation | Status |
-|---|---|---|---|---|
-| CFG-01 | INI implementation | stdlib `configparser` / `configparser`+`configupdater` / in-house strict reader+editor | In-house strict reader + comment-preserving editor, pending spike S2 | Proposed |
-| CFG-02 | Names and locations | — | `.jccs.ini`, `.jccs/`, XDG user config (section 2) | Proposed |
-| CFG-03 | Precedence chain | — | Section 6 order | Proposed |
-| CFG-04 | List merging | Always replace / always append / explicit | Replace by default, `key+` appends | Proposed |
-| CFG-05 | Unknown keys | Warn / error | Error | Proposed |
-| CFG-06 | Provenance | None / per-value (layer, file, line) | Per value | Proposed |
-| CFG-07 | Presets | One default / several, versioned | `epitech` (default), `strict`, `relaxed`, `minimal`; pinnable | Proposed |
-| CFG-08 | Monorepo support | Nested config files / `[override:<glob>]` | `[override:<glob>]` only in v1 | Proposed |
-| CFG-09 | Config creation | None / `config` subcommand | Add `config` subcommand | Proposed |
-| CFG-10 | Empty value meaning | Empty string / unset | Unset | Proposed |
+| ID     | Decision            | Options                                                                                | Recommendation                                                       | Status   |
+|--------|---------------------|----------------------------------------------------------------------------------------|----------------------------------------------------------------------|----------|
+| CFG-01 | INI implementation  | stdlib `configparser` / `configparser`+`configupdater` / in-house strict reader+editor | In-house strict reader + comment-preserving editor, pending spike S2 | Proposed |
+| CFG-02 | Names and locations | —                                                                                      | `.jccs.ini`, `.jccs/`, XDG user config (section 2)                   | Proposed |
+| CFG-03 | Precedence chain    | —                                                                                      | Section 6 order                                                      | Proposed |
+| CFG-04 | List merging        | Always replace / always append / explicit                                              | Replace by default, `key+` appends                                   | Proposed |
+| CFG-05 | Unknown keys        | Warn / error                                                                           | Error                                                                | Proposed |
+| CFG-06 | Provenance          | None / per-value (layer, file, line)                                                   | Per value                                                            | Proposed |
+| CFG-07 | Presets             | One default / several, versioned                                                       | `epitech` (default), `strict`, `relaxed`, `minimal`; pinnable        | Proposed |
+| CFG-08 | Monorepo support    | Nested config files / `[override:<glob>]`                                              | `[override:<glob>]` only in v1                                       | Proposed |
+| CFG-09 | Config creation     | None / `config` subcommand                                                             | Add `config` subcommand                                              | Proposed |
+| CFG-10 | Empty value meaning | Empty string / unset                                                                   | Unset                                                                | Proposed |
 
 ## 13. Risks
 
-| Risk | Mitigation |
-|---|---|
+| Risk                                                         | Mitigation                                                                                                        |
+|--------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
 | INI is too weak for growing needs (nested data, typed lists) | Keep the dialect small; if needed, bump `[jccs] version` and add a second format later without changing semantics |
-| In-house parser bugs | Round-trip and fuzz tests; strict dialect keeps it tiny |
-| Strict unknown-key errors break users on downgrade | `min_jccs_version`, clear "update JCCS" hint in the message |
-| Preset changes break CI | Versioned, pinnable presets; new rules start as `preview` (plan 03) |
+| In-house parser bugs                                         | Round-trip and fuzz tests; strict dialect keeps it tiny                                                           |
+| Strict unknown-key errors break users on downgrade           | `min_jccs_version`, clear "update JCCS" hint in the message                                                       |
+| Preset changes break CI                                      | Versioned, pinnable presets; new rules start as `preview` (plan 03)                                               |
 
 ## 14. Planning tasks and exit criteria
 

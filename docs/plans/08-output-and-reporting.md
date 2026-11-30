@@ -1,12 +1,12 @@
 # 08 — Output and Reporting
 
-| | |
-|---|---|
-| **Status** | Draft v0.1 — proposal for review |
-| **Date** | 2026-11-30 |
-| **Depends on** | 02 CLI, 06 Diagnostic system |
-| **Feeds** | 09, 10, 11, 12 |
-| **Decision prefix** | `OUT-` |
+|                     |                                  |
+|---------------------|----------------------------------|
+| **Status**          | Draft v0.1 — proposal for review |
+| **Date**            | 2026-11-30                       |
+| **Depends on**      | 02 CLI, 06 Diagnostic system     |
+| **Feeds**           | 09, 10, 11, 12                   |
+| **Decision prefix** | `OUT-`                           |
 
 ## 1. Purpose and scope
 
@@ -16,22 +16,22 @@ Two audiences, one data model: **developers** want readable, colourful, fast fee
 
 **Three distinct channels — never mixed**
 
-| Channel | Purpose | Where | Stability |
-|---|---|---|---|
-| **Report** | The findings and summary | stdout (or `--output`, `--report`) | Public contract, versioned |
-| **Console chatter** | Progress, warnings, verbose trace, errors | stderr | Human-oriented, not parsed |
-| **Log file** | Execution trace (JAR-LOG or JSON, `--json-log`) | `.jccs/logs/` | Diagnostic aid, not a contract |
+| Channel             | Purpose                                         | Where                              | Stability                      |
+|---------------------|-------------------------------------------------|------------------------------------|--------------------------------|
+| **Report**          | The findings and summary                        | stdout (or `--output`, `--report`) | Public contract, versioned     |
+| **Console chatter** | Progress, warnings, verbose trace, errors       | stderr                             | Human-oriented, not parsed     |
+| **Log file**        | Execution trace (JAR-LOG or JSON, `--json-log`) | `.jccs/logs/`                      | Diagnostic aid, not a contract |
 
 ## 2. Console verbosity (maps the legacy semantics)
 
-| Flag | Console level | What is printed |
-|---|---|---|
-| (default) | normal | Per-file findings, per-rule summaries, final result |
-| `-s` | silent 1 | Rule summaries and final result |
-| `--super-silent` | silent 2 | Final result line only |
-| `--extreme-silent` | silent 3 | Nothing (exit code only) |
-| `-V` | verbose 1 | Adds category/rule execution debug on stderr |
-| `--super-verbose` | verbose 2 | Full trace including per-rule timings on stderr |
+| Flag               | Console level | What is printed                                     |
+|--------------------|---------------|-----------------------------------------------------|
+| (default)          | normal        | Per-file findings, per-rule summaries, final result |
+| `-s`               | silent 1      | Rule summaries and final result                     |
+| `--super-silent`   | silent 2      | Final result line only                              |
+| `--extreme-silent` | silent 3      | Nothing (exit code only)                            |
+| `-V`               | verbose 1     | Adds category/rule execution debug on stderr        |
+| `--super-verbose`  | verbose 2     | Full trace including per-rule timings on stderr     |
 
 - Silent levels govern the **console view only**; `--summary-only` governs **report content** (plan 02, CLI-14).
 - Non-text formats written to stdout are **never** suppressed by silent levels 1-2 (they are the payload). Level 3 requires `--output` (plan 02, K3).
@@ -110,25 +110,25 @@ One document per run, UTF-8, keys in a fixed order, arrays sorted deterministica
 
 Target: SARIF **2.1.0** (the version GitHub code scanning accepts).
 
-| SARIF element | Source |
-|---|---|
-| `runs[0].tool.driver` | name, version, `informationUri`, `rules[]` built from rule metadata (id, short/full description, help URI, default level, tags) |
-| `results[]` | one per diagnostic: `ruleId`, `level` (plan 06 mapping), `message.text`, `locations[0].physicalLocation` with `artifactLocation.uri` (relative, `uriBaseId: "%SRCROOT%"`) and `region` (startLine, startColumn, endLine, endColumn) |
-| `partialFingerprints` | `{"jccs/v1": "<fingerprint>"}` so GitHub tracks results across commits |
-| `suppressions[]` | `kind: inSource` (inline) or `external` (baseline) when suppressed items are requested |
-| `invocations[0]` | `executionSuccessful`, `exitCode`, tool notifications for `jccs/*` runtime issues |
-| `originalUriBaseIds` | `%SRCROOT%` |
+| SARIF element         | Source                                                                                                                                                                                                                              |
+|-----------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `runs[0].tool.driver` | name, version, `informationUri`, `rules[]` built from rule metadata (id, short/full description, help URI, default level, tags)                                                                                                     |
+| `results[]`           | one per diagnostic: `ruleId`, `level` (plan 06 mapping), `message.text`, `locations[0].physicalLocation` with `artifactLocation.uri` (relative, `uriBaseId: "%SRCROOT%"`) and `region` (startLine, startColumn, endLine, endColumn) |
+| `partialFingerprints` | `{"jccs/v1": "<fingerprint>"}` so GitHub tracks results across commits                                                                                                                                                              |
+| `suppressions[]`      | `kind: inSource` (inline) or `external` (baseline) when suppressed items are requested                                                                                                                                              |
+| `invocations[0]`      | `executionSuccessful`, `exitCode`, tool notifications for `jccs/*` runtime issues                                                                                                                                                   |
+| `originalUriBaseIds`  | `%SRCROOT%`                                                                                                                                                                                                                         |
 
 Notes: GitHub imposes limits on results per upload and on annotations per step/job — **verify current limits** before fixing defaults, and truncate deterministically with a visible notice (candidate `--max-annotations`, plan 02). `fixes[]` (SARIF) is a later extension once plan 07 stabilises.
 
 ## 6. Other formats
 
-| Format | v1? | Design |
-|---|---|---|
-| `junit` (OUT-07) | yes | `<testsuites>`; one `<testsuite>` per **file**; one `<testcase>` per diagnostic with `<failure type="<rule-id>" message="...">` and location in the body; clean files get one passing `<testcase name="clean">` so counts reflect files; severity mapping per plan 06 |
-| `github` | yes | Workflow commands `::error|warning|notice file=...,line=...,col=...,endLine=...,endColumn=...,title=<rule-id>::<message>` with proper escaping (`%`, CR, LF in data; additionally `:` and `,` in properties); respects annotation caps; the **step summary** (markdown table) is written by `integrations/ci` when `GITHUB_STEP_SUMMARY` exists |
-| `html` (via `--report x.html`) | yes, minimal | Single self-contained file (inline CSS/JS, no network): summary, filters by severity/rule/file, source excerpts, embedded JSON data; accessible and printable |
-| `gitlab` (Code Quality JSON), `checkstyle`, `jsonl` (streaming), `markdown` (PR comment body), an Epitech-compatible log (plan 10) | backlog (OUT-06) | Not in the `--format` enum today; add when a concrete CI need appears. A renderer registry makes each one a small addition |
+| Format                                                                                                                             | v1?              | Design                                                                                                                                                                                                                                                                |
+|------------------------------------------------------------------------------------------------------------------------------------|------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `junit` (OUT-07)                                                                                                                   | yes              | `<testsuites>`; one `<testsuite>` per **file**; one `<testcase>` per diagnostic with `<failure type="<rule-id>" message="...">` and location in the body; clean files get one passing `<testcase name="clean">` so counts reflect files; severity mapping per plan 06 |
+| `github`                                                                                                                           | yes              | Workflow commands `::error                                                                                                                                                                                                                                            |warning|notice file=...,line=...,col=...,endLine=...,endColumn=...,title=<rule-id>::<message>` with proper escaping (`%`, CR, LF in data; additionally `:` and `,` in properties); respects annotation caps; the **step summary** (markdown table) is written by `integrations/ci` when `GITHUB_STEP_SUMMARY` exists |
+| `html` (via `--report x.html`)                                                                                                     | yes, minimal     | Single self-contained file (inline CSS/JS, no network): summary, filters by severity/rule/file, source excerpts, embedded JSON data; accessible and printable                                                                                                         |
+| `gitlab` (Code Quality JSON), `checkstyle`, `jsonl` (streaming), `markdown` (PR comment body), an Epitech-compatible log (plan 10) | backlog (OUT-06) | Not in the `--format` enum today; add when a concrete CI need appears. A renderer registry makes each one a small addition                                                                                                                                            |
 
 ## 7. Summaries and statistics
 
@@ -136,15 +136,15 @@ Always available in JSON (and a subset in text): totals by severity/rule/categor
 
 ## 8. Machine-readable interfaces for CI
 
-| Interface | Output | Notes |
-|---|---|---|
-| `check --format json/sarif/junit/github` | report | Plus `--report` for several artifacts at once |
-| `check` exit code | 0 / 84 / 1-5 | Table in plan 02 |
-| `info --json` | version, build, rule counts, `schema_version`s supported | Preflight and diagnostics |
-| `info --schema` | JSON Schema of the report | Validate/parse reports |
-| `rule --list --json` | full rule catalog | Introspect available rules/arguments |
-| `info --check-env` | exit 0/4 + per-check lines | Pipeline preflight |
-| CI environment extras | `$GITHUB_OUTPUT` (`findings`, `exit_reason`), `$GITHUB_STEP_SUMMARY` | Written by `integrations/ci` only when those variables exist |
+| Interface                                | Output                                                               | Notes                                                        |
+|------------------------------------------|----------------------------------------------------------------------|--------------------------------------------------------------|
+| `check --format json/sarif/junit/github` | report                                                               | Plus `--report` for several artifacts at once                |
+| `check` exit code                        | 0 / 84 / 1-5                                                         | Table in plan 02                                             |
+| `info --json`                            | version, build, rule counts, `schema_version`s supported             | Preflight and diagnostics                                    |
+| `info --schema`                          | JSON Schema of the report                                            | Validate/parse reports                                       |
+| `rule --list --json`                     | full rule catalog                                                    | Introspect available rules/arguments                         |
+| `info --check-env`                       | exit 0/4 + per-check lines                                           | Pipeline preflight                                           |
+| CI environment extras                    | `$GITHUB_OUTPUT` (`findings`, `exit_reason`), `$GITHUB_STEP_SUMMARY` | Written by `integrations/ci` only when those variables exist |
 
 ## 9. Output writing rules
 
@@ -174,26 +174,26 @@ class Renderer(Protocol):
 
 ## 12. Decisions register
 
-| ID | Decision | Options | Recommendation | Status |
-|---|---|---|---|---|
-| OUT-01 | v1 formats | text only / full set | `text`, `json`, `junit`, `sarif`, `github`, plus minimal `html` via `--report` | Proposed |
-| OUT-02 | JSON structure | Nested by file / flat diagnostics | Flat diagnostics + summary, `schema_version` | Proposed |
-| OUT-03 | CI reproducibility | Timestamps included / isolated and omitted under `--ci` | Isolated in `run.timing`, omitted under `--ci` | Proposed |
-| OUT-04 | Colour and glyphs | Always rich / adaptive | Adaptive (tty, `NO_COLOR`, `FORCE_COLOR`) with ASCII fallback | Proposed |
-| OUT-05 | SARIF version | 2.1.0 / other | 2.1.0 | Proposed |
-| OUT-06 | Extra formats | Now / backlog | Backlog behind the renderer registry | Proposed |
-| OUT-07 | JUnit mapping | Per rule / per file | Suite per file, case per diagnostic | Proposed |
-| OUT-08 | Contract versioning | Implicit / explicit `schema_version` | Explicit, additive-compatible | Proposed |
+| ID     | Decision            | Options                                                 | Recommendation                                                                 | Status   |
+|--------|---------------------|---------------------------------------------------------|--------------------------------------------------------------------------------|----------|
+| OUT-01 | v1 formats          | text only / full set                                    | `text`, `json`, `junit`, `sarif`, `github`, plus minimal `html` via `--report` | Proposed |
+| OUT-02 | JSON structure      | Nested by file / flat diagnostics                       | Flat diagnostics + summary, `schema_version`                                   | Proposed |
+| OUT-03 | CI reproducibility  | Timestamps included / isolated and omitted under `--ci` | Isolated in `run.timing`, omitted under `--ci`                                 | Proposed |
+| OUT-04 | Colour and glyphs   | Always rich / adaptive                                  | Adaptive (tty, `NO_COLOR`, `FORCE_COLOR`) with ASCII fallback                  | Proposed |
+| OUT-05 | SARIF version       | 2.1.0 / other                                           | 2.1.0                                                                          | Proposed |
+| OUT-06 | Extra formats       | Now / backlog                                           | Backlog behind the renderer registry                                           | Proposed |
+| OUT-07 | JUnit mapping       | Per rule / per file                                     | Suite per file, case per diagnostic                                            | Proposed |
+| OUT-08 | Contract versioning | Implicit / explicit `schema_version`                    | Explicit, additive-compatible                                                  | Proposed |
 
 ## 13. Risks
 
-| Risk | Mitigation |
-|---|---|
-| Report schema churn breaks CI consumers | Versioned schema, additive rule, contract tests |
-| Huge reports (SARIF size, annotation caps) | Deterministic truncation with notice; `--summary-only`; compressed artifacts in CI docs |
-| Colour/Unicode garbage in logs | Adaptive colour, ASCII fallback |
-| Non-determinism creeping in (timing, ordering) | Determinism test in CI |
-| Renderer duplication | Shared `RunResult`, golden tests, small interface |
+| Risk                                           | Mitigation                                                                              |
+|------------------------------------------------|-----------------------------------------------------------------------------------------|
+| Report schema churn breaks CI consumers        | Versioned schema, additive rule, contract tests                                         |
+| Huge reports (SARIF size, annotation caps)     | Deterministic truncation with notice; `--summary-only`; compressed artifacts in CI docs |
+| Colour/Unicode garbage in logs                 | Adaptive colour, ASCII fallback                                                         |
+| Non-determinism creeping in (timing, ordering) | Determinism test in CI                                                                  |
+| Renderer duplication                           | Shared `RunResult`, golden tests, small interface                                       |
 
 ## 14. Planning tasks and exit criteria
 

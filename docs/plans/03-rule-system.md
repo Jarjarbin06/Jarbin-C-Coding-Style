@@ -1,13 +1,13 @@
 # 03 — Rule System
 
-| | |
-|---|---|
-| **Status** | Draft v0.1 — proposal for review |
-| **Date** | 2026-11-30 |
-| **Depends on** | 01 Core architecture, 02 CLI (selectors), 04 C analysis (scopes) |
-| **Feeds** | 05, 06, 07, 09, 11 |
-| **Decision prefix** | `RULE-` |
-| **Iterates with** | 05 Configuration (rule arguments live in config) |
+|                     |                                                                  |
+|---------------------|------------------------------------------------------------------|
+| **Status**          | Draft v0.1 — proposal for review                                 |
+| **Date**            | 2026-11-30                                                       |
+| **Depends on**      | 01 Core architecture, 02 CLI (selectors), 04 C analysis (scopes) |
+| **Feeds**           | 05, 06, 07, 09, 11                                               |
+| **Decision prefix** | `RULE-`                                                          |
+| **Iterates with**   | 05 Configuration (rule arguments live in config)                 |
 
 ## 1. Purpose and scope
 
@@ -34,12 +34,12 @@ Out of scope: how source is parsed (04), how config files merge (05), the diagno
 
 ## 4. Severity
 
-| Level | Meaning | Default effect | Inline-suppressible |
-|---|---|---|---|
-| `info` | Advisory, readability; no penalty | Never fails by default | yes |
-| `minor` | Style deviation | Fails at default threshold | yes (policy-dependent) |
-| `major` | Clear violation of a mandatory rule | Fails | yes (policy-dependent) |
-| `fatal` | Hard constraint, or the code cannot be meaningfully checked | Fails | **no** |
+| Level   | Meaning                                                     | Default effect             | Inline-suppressible    |
+|---------|-------------------------------------------------------------|----------------------------|------------------------|
+| `info`  | Advisory, readability; no penalty                           | Never fails by default     | yes                    |
+| `minor` | Style deviation                                             | Fails at default threshold | yes (policy-dependent) |
+| `major` | Clear violation of a mandatory rule                         | Fails                      | yes (policy-dependent) |
+| `fatal` | Hard constraint, or the code cannot be meaningfully checked | Fails                      | **no**                 |
 
 - Each rule has a default severity; config may override per rule (plan 05).
 - The effective severity is resolved once at bind time (plan 01, phase 6) and stored in the diagnostic.
@@ -127,11 +127,11 @@ code =
 
 ## 6. Rule types
 
-| Type | Implementation | Capabilities | Trust model |
-|---|---|---|---|
-| `builtin` | `.ini` + Python class in `rules/categories/...` | Everything | Shipped with JCCS |
-| `pattern` | `.ini` only (`[pattern]`) | Regex on lines; token patterns; syntax queries when available | Data only; no code execution |
-| `plugin` | `.ini` pointing at a Python module/class | Everything | **Executes code.** Off by default; honoured only from the **user-level** config (or an explicit flag), never from a repository config, so a pull request cannot execute code in CI (RULE-02) |
+| Type      | Implementation                                  | Capabilities                                                  | Trust model                                                                                                                                                                                  |
+|-----------|-------------------------------------------------|---------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `builtin` | `.ini` + Python class in `rules/categories/...` | Everything                                                    | Shipped with JCCS                                                                                                                                                                            |
+| `pattern` | `.ini` only (`[pattern]`)                       | Regex on lines; token patterns; syntax queries when available | Data only; no code execution                                                                                                                                                                 |
+| `plugin`  | `.ini` pointing at a Python module/class        | Everything                                                    | **Executes code.** Off by default; honoured only from the **user-level** config (or an explicit flag), never from a repository config, so a pull request cannot execute code in CI (RULE-02) |
 
 Regex safety for `pattern` rules: patterns are compiled at load time, length-capped, and executed with a per-file time budget; a runaway pattern becomes a `jccs/rule-timeout` diagnostic and a config error on the next `rule --validate` run (plan 09).
 
@@ -139,14 +139,14 @@ Regex safety for `pattern` rules: patterns are compiled at load time, length-cap
 
 Typed schema replaces the legacy `VAR_<name>` convention.
 
-| Type | Config syntax | Notes |
-|---|---|---|
-| `int`, `float` | `80`, `0.5` | `min`/`max` enforced |
-| `bool` | `true` / `false` | Nothing else accepted |
-| `str` | text | |
-| `enum` | one of `choices` | |
-| `regex` | pattern | Compiled and validated |
-| `list` | one item per line | Item type from `item_type` |
+| Type           | Config syntax           | Notes                                    |
+|----------------|-------------------------|------------------------------------------|
+| `int`, `float` | `80`, `0.5`             | `min`/`max` enforced                     |
+| `bool`         | `true` / `false`        | Nothing else accepted                    |
+| `str`          | text                    |                                          |
+| `enum`         | one of `choices`        |                                          |
+| `regex`        | pattern                 | Compiled and validated                   |
+| `list`         | one item per line       | Item type from `item_type`               |
 | `glob`, `path` | pattern / relative path | Paths resolved against the defining file |
 
 - CLI values (`check --override`), config values and defaults are coerced and validated by the **same** code path.
@@ -177,12 +177,12 @@ Contract (RULE-04): a rule is a **pure, deterministic function** of its view and
 
 In v1 there are **no rule-to-rule dependencies** (RULE-05); rules share work through *analysis facts*, not each other.
 
-| Kind | Field | Meaning |
-|---|---|---|
-| Analysis requirement | `requires = symbols, includes` | Engine guarantees these facts exist in the view |
-| Tool version | `requires_jccs = >=1.2` | Rule is skipped with a warning on older versions |
-| Overlap | `supersedes = other/rule` | If both are enabled, the superseded rule is auto-disabled with a log note |
-| Conflict | `conflicts_with = other/rule` | Selecting both is a config error (exit 3) |
+| Kind                 | Field                          | Meaning                                                                   |
+|----------------------|--------------------------------|---------------------------------------------------------------------------|
+| Analysis requirement | `requires = symbols, includes` | Engine guarantees these facts exist in the view                           |
+| Tool version         | `requires_jccs = >=1.2`        | Rule is skipped with a warning on older versions                          |
+| Overlap              | `supersedes = other/rule`      | If both are enabled, the superseded rule is auto-disabled with a log note |
+| Conflict             | `conflicts_with = other/rule`  | Selecting both is a config error (exit 3)                                 |
 
 ## 10. Configuration of a rule
 
@@ -219,29 +219,29 @@ From coarse to fine:
 
 ## 14. Decisions register
 
-| ID | Decision | Options | Recommendation | Status |
-|---|---|---|---|---|
-| RULE-01 | Rule identity | Numeric codes / `category/name` | `category/name`, immutable; official codes as aliases | Proposed |
-| RULE-02 | Rule types | Python-only / declarative + plugin | `builtin`, `pattern`, `plugin`; plugin off by default and user-config-only | Proposed |
-| RULE-03 | Scopes | Implicit / declared | Declared scope drives which layers are built | Proposed |
-| RULE-04 | Rule purity | Free-form / pure functions | Pure and deterministic | Proposed |
-| RULE-05 | Rule dependencies | Rule graph / shared facts | Shared facts only in v1 | Proposed |
-| RULE-06 | Arguments | `VAR_` tuples / typed schema | Typed schema, shared coercion | Proposed |
-| RULE-07 | Where `--set` & co. write | Rule `.ini` / config layer | Config layer | Proposed |
-| RULE-08 | Taxonomy | Keep 8 / add `control-flow` (+ maybe `preprocessor`, `comments`) | Add `control-flow`; decide others after the coverage matrix | Proposed |
-| RULE-09 | Introducing new rules | Enable immediately / `preview` first | `preview` first | Proposed |
-| RULE-10 | Name collisions | Custom may override built-in / forbidden | Forbidden | Proposed |
-| RULE-11 | Examples in `.ini` | Docs only / executable tests | Executable (feeds `jccs test`) | Proposed |
+| ID      | Decision                  | Options                                                          | Recommendation                                                             | Status   |
+|---------|---------------------------|------------------------------------------------------------------|----------------------------------------------------------------------------|----------|
+| RULE-01 | Rule identity             | Numeric codes / `category/name`                                  | `category/name`, immutable; official codes as aliases                      | Proposed |
+| RULE-02 | Rule types                | Python-only / declarative + plugin                               | `builtin`, `pattern`, `plugin`; plugin off by default and user-config-only | Proposed |
+| RULE-03 | Scopes                    | Implicit / declared                                              | Declared scope drives which layers are built                               | Proposed |
+| RULE-04 | Rule purity               | Free-form / pure functions                                       | Pure and deterministic                                                     | Proposed |
+| RULE-05 | Rule dependencies         | Rule graph / shared facts                                        | Shared facts only in v1                                                    | Proposed |
+| RULE-06 | Arguments                 | `VAR_` tuples / typed schema                                     | Typed schema, shared coercion                                              | Proposed |
+| RULE-07 | Where `--set` & co. write | Rule `.ini` / config layer                                       | Config layer                                                               | Proposed |
+| RULE-08 | Taxonomy                  | Keep 8 / add `control-flow` (+ maybe `preprocessor`, `comments`) | Add `control-flow`; decide others after the coverage matrix                | Proposed |
+| RULE-09 | Introducing new rules     | Enable immediately / `preview` first                             | `preview` first                                                            | Proposed |
+| RULE-10 | Name collisions           | Custom may override built-in / forbidden                         | Forbidden                                                                  | Proposed |
+| RULE-11 | Examples in `.ini`        | Docs only / executable tests                                     | Executable (feeds `jccs test`)                                             | Proposed |
 
 ## 15. Risks
 
-| Risk | Mitigation |
-|---|---|
+| Risk                                                               | Mitigation                                                                                                                                    |
+|--------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
 | Declarative `pattern` rules are too weak for most real style rules | Keep `builtin` as the main path; add syntax queries if tree-sitter is adopted; measure what share of the Epitech matrix `pattern` can express |
-| INI cannot express nested data | Flat sections with `[argument.<name>]` and `[example:<id>]`; keep multi-line values small |
-| User regexes cause denial of service | Time budget, length cap, validation (section 6) |
-| Rule explosion hurts performance | Trigger-based dispatch, per-rule timing in `--super-verbose`, budgets in plan 09 |
-| Identifier churn breaks user configs | Immutable IDs, aliases, deprecation policy (plan 12) |
+| INI cannot express nested data                                     | Flat sections with `[argument.<name>]` and `[example:<id>]`; keep multi-line values small                                                     |
+| User regexes cause denial of service                               | Time budget, length cap, validation (section 6)                                                                                               |
+| Rule explosion hurts performance                                   | Trigger-based dispatch, per-rule timing in `--super-verbose`, budgets in plan 09                                                              |
+| Identifier churn breaks user configs                               | Immutable IDs, aliases, deprecation policy (plan 12)                                                                                          |
 
 ## 16. Planning tasks and exit criteria
 

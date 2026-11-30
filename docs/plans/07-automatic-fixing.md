@@ -1,12 +1,12 @@
 # 07 — Automatic Fixing
 
-| | |
-|---|---|
-| **Status** | Draft v0.1 — proposal for review |
-| **Date** | 2026-11-30 |
-| **Depends on** | 03 Rule system, 04 C source analysis, 06 Diagnostic system |
-| **Feeds** | 08, 09, 10, 11 |
-| **Decision prefix** | `FIX-` |
+|                     |                                                            |
+|---------------------|------------------------------------------------------------|
+| **Status**          | Draft v0.1 — proposal for review                           |
+| **Date**            | 2026-11-30                                                 |
+| **Depends on**      | 03 Rule system, 04 C source analysis, 06 Diagnostic system |
+| **Feeds**           | 08, 09, 10, 11                                             |
+| **Decision prefix** | `FIX-`                                                     |
 
 ## 1. Purpose and scope
 
@@ -40,11 +40,11 @@ class Fix:
 
 ## 3. Applicability (FIX-01)
 
-| Level | Applied by | Meaning | Examples |
-|---|---|---|---|
-| `safe` | `--fix` | Whitespace/layout only; the non-whitespace token stream is provably unchanged | trailing spaces, final newline, CRLF -> LF, tabs -> spaces in leading indentation, spacing after `,` and keywords |
-| `unsafe` | `--fix --unsafe-fixes` *(candidate flag)* | Token stream changes but semantics are very likely preserved | adding braces around single-statement bodies, adding an include guard |
-| `suggestion` | never; shown in `--diff`/reports only | Human judgement needed | rename a variable, shorten a function |
+| Level        | Applied by                                | Meaning                                                                       | Examples                                                                                                          |
+|--------------|-------------------------------------------|-------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
+| `safe`       | `--fix`                                   | Whitespace/layout only; the non-whitespace token stream is provably unchanged | trailing spaces, final newline, CRLF -> LF, tabs -> spaces in leading indentation, spacing after `,` and keywords |
+| `unsafe`     | `--fix --unsafe-fixes` *(candidate flag)* | Token stream changes but semantics are very likely preserved                  | adding braces around single-statement bodies, adding an include guard                                             |
+| `suggestion` | never; shown in `--diff`/reports only     | Human judgement needed                                                        | rename a variable, shorten a function                                                                             |
 
 v1 ships **only `safe` fixes** (FIX-07). `unsafe` and `suggestion` exist in the model so rules can start emitting them later without schema changes.
 
@@ -66,12 +66,12 @@ v1 ships **only `safe` fixes** (FIX-07). `unsafe` and `suggestion` exist in the 
 
 Within one file, edits conflict when their ranges overlap or touch ambiguously (same insertion point).
 
-| Situation | Resolution |
-|---|---|
-| Identical edits (same range, same replacement) | Merge into one |
-| Overlapping edits from different fixes | Keep the fix with the higher priority: `safe` before `unsafe`; then rule order by `rule_id`; then earlier start offset. Drop the other **whole group** (never half a group) |
-| Two insertions at the same offset | Allowed; order by `rule_id`, then fix order |
-| Fix groups whose union is invalid (e.g. one deletes the line another edits) | Treated as overlap |
+| Situation                                                                   | Resolution                                                                                                                                                                  |
+|-----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Identical edits (same range, same replacement)                              | Merge into one                                                                                                                                                              |
+| Overlapping edits from different fixes                                      | Keep the fix with the higher priority: `safe` before `unsafe`; then rule order by `rule_id`; then earlier start offset. Drop the other **whole group** (never half a group) |
+| Two insertions at the same offset                                           | Allowed; order by `rule_id`, then fix order                                                                                                                                 |
+| Fix groups whose union is invalid (e.g. one deletes the line another edits) | Treated as overlap                                                                                                                                                          |
 
 Dropped groups are not lost: the next pass re-analyzes the file and the finding reappears if still relevant. The conflict policy is deterministic so repeated runs produce identical output.
 
@@ -79,14 +79,14 @@ Dropped groups are not lost: the next pass re-analyzes the file and the finding 
 
 After applying edits to the in-memory copy and before writing:
 
-| Check | Applies to | Pass condition |
-|---|---|---|
+| Check                     | Applies to   | Pass condition                                                                        |
+|---------------------------|--------------|---------------------------------------------------------------------------------------|
 | Whitespace-only invariant | `safe` fixes | Token stream with whitespace/newline tokens removed is **identical** before and after |
-| Syntax health | all | tree-sitter error-node count does not increase; function count unchanged |
-| Targeted effect | all | The diagnostic that produced the fix no longer fires at that location |
-| No regressions | all | No **new** diagnostics of the same rule appear |
-| Encoding round-trip | all | File re-encodes to bytes with the original encoding/BOM/EOL conventions |
-| Idempotence (test-time) | all | Running the fixer on its own output changes nothing (plan 11) |
+| Syntax health             | all          | tree-sitter error-node count does not increase; function count unchanged              |
+| Targeted effect           | all          | The diagnostic that produced the fix no longer fires at that location                 |
+| No regressions            | all          | No **new** diagnostics of the same rule appear                                        |
+| Encoding round-trip       | all          | File re-encodes to bytes with the original encoding/BOM/EOL conventions               |
+| Idempotence (test-time)   | all          | Running the fixer on its own output changes nothing (plan 11)                         |
 
 A fix that cannot be verified is rejected, never "applied anyway".
 
@@ -118,55 +118,55 @@ A fix that cannot be verified is rejected, never "applied anyway".
 
 ## 10. Catalog of fix classes for v1
 
-| Fix class | Mechanism | Applicability | Verification emphasis |
-|---|---|---|---|
-| Trailing whitespace | Strip at end of line | safe | token stream, targeted effect |
-| Trailing blank lines / missing final newline | Normalize file ending | safe | encoding round-trip |
-| Line endings | Convert to LF (or configured) | safe | encoding round-trip, mixed-EOL files |
-| Indentation characters | Tabs <-> spaces in leading whitespace | safe | token stream unchanged |
-| Operator/keyword/comma spacing | Insert/remove single spaces | safe | token stream unchanged |
-| Brace placement | Move `{` to configured line | safe if whitespace-only | syntax health |
-| Re-indentation by nesting depth | Recompute leading whitespace from syntax tree | safe once proven on corpus; otherwise unsafe | needs L3; corpus regression |
-| Header include guard | Insert/rename guard | unsafe | syntax health |
-| Everything else | — | not fixable in v1 | — |
+| Fix class                                    | Mechanism                                     | Applicability                                | Verification emphasis                |
+|----------------------------------------------|-----------------------------------------------|----------------------------------------------|--------------------------------------|
+| Trailing whitespace                          | Strip at end of line                          | safe                                         | token stream, targeted effect        |
+| Trailing blank lines / missing final newline | Normalize file ending                         | safe                                         | encoding round-trip                  |
+| Line endings                                 | Convert to LF (or configured)                 | safe                                         | encoding round-trip, mixed-EOL files |
+| Indentation characters                       | Tabs <-> spaces in leading whitespace         | safe                                         | token stream unchanged               |
+| Operator/keyword/comma spacing               | Insert/remove single spaces                   | safe                                         | token stream unchanged               |
+| Brace placement                              | Move `{` to configured line                   | safe if whitespace-only                      | syntax health                        |
+| Re-indentation by nesting depth              | Recompute leading whitespace from syntax tree | safe once proven on corpus; otherwise unsafe | needs L3; corpus regression          |
+| Header include guard                         | Insert/rename guard                           | unsafe                                       | syntax health                        |
+| Everything else                              | —                                             | not fixable in v1                            | —                                    |
 
 The exact rule-to-fix mapping is finalized together with the rule list (plan 03).
 
 ## 11. Interactions with other features
 
-| Feature | Behaviour |
-|---|---|
-| `--changed-only`, positional paths | Only those files are fixed |
-| `--cache` | Entries for rewritten files are invalidated naturally (content hash changes) |
-| `--baseline` | Baselined findings are never fixed |
-| `--ci` | `--fix` is allowed but emits a notice; the exit code reflects **remaining** findings |
-| `--diff` | Exit code reflects the findings **before** fixing (so CI can fail on "would change") |
-| `--exit-zero` | Same rules as `check` |
-| `--format` | Reports describe the post-fix state; `data.fixed` lists applied fixes (plan 08) |
-| Inline suppression | Suppressed findings are not fixed |
-| Editors (plan 10) | `--stdin` + `--diff` provides code-action material; fixes are never applied by the editor integration without the user's action |
+| Feature                            | Behaviour                                                                                                                       |
+|------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
+| `--changed-only`, positional paths | Only those files are fixed                                                                                                      |
+| `--cache`                          | Entries for rewritten files are invalidated naturally (content hash changes)                                                    |
+| `--baseline`                       | Baselined findings are never fixed                                                                                              |
+| `--ci`                             | `--fix` is allowed but emits a notice; the exit code reflects **remaining** findings                                            |
+| `--diff`                           | Exit code reflects the findings **before** fixing (so CI can fail on "would change")                                            |
+| `--exit-zero`                      | Same rules as `check`                                                                                                           |
+| `--format`                         | Reports describe the post-fix state; `data.fixed` lists applied fixes (plan 08)                                                 |
+| Inline suppression                 | Suppressed findings are not fixed                                                                                               |
+| Editors (plan 10)                  | `--stdin` + `--diff` provides code-action material; fixes are never applied by the editor integration without the user's action |
 
 ## 12. Decisions register
 
-| ID | Decision | Options | Recommendation | Status |
-|---|---|---|---|---|
-| FIX-01 | Applicability levels | Single level / safe, unsafe, suggestion | Three levels; v1 emits `safe` only | Proposed |
-| FIX-02 | Verification | Trust rules / mandatory pipeline | Mandatory; reject unverifiable fixes | Proposed |
-| FIX-03 | Passes | Single pass / bounded fixpoint | Up to 5 passes | Proposed |
-| FIX-04 | Overlaps | First wins / deterministic priority | Deterministic priority; drop whole groups | Proposed |
-| FIX-05 | Safety net | Git only / journal | Journal by default (opt-out) plus git guidance | Proposed |
-| FIX-06 | Writing | In-place / atomic replace | Atomic replace, preserve mode/encoding/EOL | Proposed |
-| FIX-07 | v1 fix scope | Broad / whitespace class | Whitespace/layout/EOL class only | Proposed |
+| ID     | Decision             | Options                                 | Recommendation                                 | Status   |
+|--------|----------------------|-----------------------------------------|------------------------------------------------|----------|
+| FIX-01 | Applicability levels | Single level / safe, unsafe, suggestion | Three levels; v1 emits `safe` only             | Proposed |
+| FIX-02 | Verification         | Trust rules / mandatory pipeline        | Mandatory; reject unverifiable fixes           | Proposed |
+| FIX-03 | Passes               | Single pass / bounded fixpoint          | Up to 5 passes                                 | Proposed |
+| FIX-04 | Overlaps             | First wins / deterministic priority     | Deterministic priority; drop whole groups      | Proposed |
+| FIX-05 | Safety net           | Git only / journal                      | Journal by default (opt-out) plus git guidance | Proposed |
+| FIX-06 | Writing              | In-place / atomic replace               | Atomic replace, preserve mode/encoding/EOL     | Proposed |
+| FIX-07 | v1 fix scope         | Broad / whitespace class                | Whitespace/layout/EOL class only               | Proposed |
 
 ## 13. Risks
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| A fix corrupts code | Loss of trust | Mandatory verification, token-stream invariant, journal, extensive golden tests |
-| Fixes of different rules fight each other (indent vs braces) | Oscillation | Pass cap, deterministic priority, conflict tests on corpus |
-| Mixed line endings and encodings | Wrong rewrites | Dominant-EOL policy, encoding round-trip check |
-| Journal grows or leaks sources | Disk use, privacy | Retention limit, git-ignore guidance, `--no-backup` |
-| Rule authors mark risky fixes `safe` | Bad edits | `safe` requires the whitespace-only invariant to hold in CI for every fixture |
+| Risk                                                         | Impact            | Mitigation                                                                      |
+|--------------------------------------------------------------|-------------------|---------------------------------------------------------------------------------|
+| A fix corrupts code                                          | Loss of trust     | Mandatory verification, token-stream invariant, journal, extensive golden tests |
+| Fixes of different rules fight each other (indent vs braces) | Oscillation       | Pass cap, deterministic priority, conflict tests on corpus                      |
+| Mixed line endings and encodings                             | Wrong rewrites    | Dominant-EOL policy, encoding round-trip check                                  |
+| Journal grows or leaks sources                               | Disk use, privacy | Retention limit, git-ignore guidance, `--no-backup`                             |
+| Rule authors mark risky fixes `safe`                         | Bad edits         | `safe` requires the whitespace-only invariant to hold in CI for every fixture   |
 
 ## 14. Planning tasks and exit criteria
 
