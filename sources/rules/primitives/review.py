@@ -6,6 +6,28 @@ from sources.rules.arguments import ArgumentSpec
 from sources.rules.primitives.base import CheckRun, Finding, Primitive, node_finding
 
 
+def _typedef_name(node: Node) -> str:
+    """
+        Name of an anonymous struct/union: the first name declared with it (`typedef struct {...} point_t;`).
+
+        Parameters
+        ----------
+        node : Node
+            A struct or union specifier.
+
+        Returns
+        ----------
+        str
+            The name, or "<anonymous>".
+    """
+    parent: Node | None = node.parent
+    if parent is not None and parent.kind in (NodeKind.TYPE_DEFINITION, NodeKind.DECLARATION, NodeKind.FIELD_DECLARATION):
+        for item in parent.fields.get("declarators", ()):
+            if item.name:
+                return item.name
+    return "<anonymous>"
+
+
 class ManualReview(Primitive):
     """
         Emit one review item per target, carrying a question for the human reviewer. Review items never count
@@ -61,5 +83,5 @@ class ManualReview(Primitive):
                 items = [(node, frozenset()) for node in unit.nodes(NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER) if node.fields["has_body"]]
             for node, storage in sorted(items, key=lambda pair: pair[0].start_offset):
                 if run.node_selected(unit, node, storage):
-                    name: str = node.name or ""
+                    name: str = node.name or _typedef_name(node)
                     yield node_finding(unit.path, node, review=True, data={"question": question.replace("{name}", name)})

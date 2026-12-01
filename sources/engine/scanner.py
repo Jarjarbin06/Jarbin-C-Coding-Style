@@ -33,6 +33,31 @@ class LoadedFiles:
     skipped: dict[str, str]
 
 
+def _root_ignored(root: Path) -> bool:
+    """
+        Whether the project root is ignored by the git repository that contains it (e.g. a project copied into a
+        git-ignored folder of another repository). Its .gitignore rules must not hide the whole project.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+
+        Returns
+        ----------
+        bool
+            True when git ignores the root directory.
+    """
+    try:
+        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "-q", "--", "."],
+            capture_output=True, timeout=GIT_TIMEOUT, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return completed.returncode == 0
+
+
 def _git_files(root: Path) -> list[str] | None:
     """
         Files of a git work tree that git does not ignore (tracked and untracked).
@@ -45,8 +70,11 @@ def _git_files(root: Path) -> list[str] | None:
         Returns
         ----------
         list[str] | None
-            Relative POSIX paths, or None when git is unavailable or the root is not in a work tree.
+            Relative POSIX paths, or None when git is unavailable, the root is not in a work tree, or the root
+            itself is ignored by the enclosing repository (its files are then listed from the filesystem).
     """
+    if _root_ignored(root):
+        return None
     try:
         completed: subprocess.CompletedProcess[bytes] = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],

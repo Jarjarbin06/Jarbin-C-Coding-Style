@@ -277,7 +277,10 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
         None
             Nothing.
     """
-    for warning in report.plan.warnings:
+    warnings: list[str] = list(report.plan.warnings)
+    if not report.result.files_analyzed:
+        warnings.append(f"no file to analyse under '{report.root}' (check the include/exclude settings and .gitignore)")
+    for warning in warnings:
         services.stderr.write(f"jccs: warning: {warning}\n")
         log.log("WARNING", warning, scope="engine")
     _trace(services, settings, log, "INFO", f"project root: {report.root}")

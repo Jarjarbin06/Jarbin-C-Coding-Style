@@ -694,3 +694,34 @@ class MissingCommandError(UsageError):
         """
         super().__init__("Missing subcommand.", usage)
         self.usage: str = usage
+
+
+class UnknownRuleError(UsageError):
+    """
+        A `<category> <rule>` pair given on the command line names no known rule.
+        (JException -> JccsError -> UsageError)
+
+        Attributes
+        ----------
+        rule_id : str
+            The rule ID as typed by the user.
+    """
+
+    def __init__(self, rule_id: str, suggestions: Sequence[str] = ()) -> None:
+        """
+            Create the error.
+
+            Parameters
+            ----------
+            rule_id : str
+                The rule ID as typed by the user.
+            suggestions : Sequence[str]
+                Close matches among the known rules.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__(f"Unknown rule '{rule_id}'.", _suggestion_hint(suggestions))
+        self.rule_id: str = rule_id

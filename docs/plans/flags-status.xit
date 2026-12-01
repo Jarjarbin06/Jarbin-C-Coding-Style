@@ -1,0 +1,91 @@
+JCCS flags - implementation status (from sources/constants.py) - x: done, @: started, empty: not started
+
+Global (jccs)
+[x] -h - Print short usage line and exit
+[x] --help - Print full help documentation and exit
+[x] -v, --version - Print program name, version, author and exit
+[x] --no-color - Disable ANSI colors globally, inherited by every subcommand
+[@] --completion <bash|zsh|fish> - Print a shell completion script to stdout (refused: generator not written)
+[x] --paths - Print resolved config, rule, and log directories JCCS will use
+
+jccs check
+[x] [<path> ...] Files or directories to check
+[x] -r, --root <path> - Root directory to analyze
+[x] -e, --exclude <path> ... - Exclude one or more paths from scanning
+[x] -R, --only <category> <rule> ... - Restrict this run to specific rule(s)
+[x] -S, --override <category> <rule> <arg> <value> - Override a rule argument for this run only, not persisted
+[x] -s, --silent - Minimal output (summaries only)
+[x] --super-silent - Only the final result
+[x] --extreme-silent - No output at all
+[x] -V, --verbose - Debug-level execution output
+[x] --super-verbose - Full execution trace with timings
+[x] -j, --json-log - Write the run log in JSON instead of JAR-LOG
+[x] --no-log - Disable log file creation
+[x] --show-log - Print the generated log at termination
+[x] -c, --config <path> - Use a specific .ini rule config file/dir instead of defaults
+[@] -f, --format <text|json|junit|sarif|github> - Machine-readable output format for CI parsing/annotations (text and json done; junit, sarif, github refused)
+[x] -o, --output <path> - Write the report to a file instead of stdout
+[ ] --report <path> - Produce a full report artifact (html/json) regardless of console mode (refused)
+[@] --ci - Bundle: no-color, non-interactive, deterministic exit codes (no colour, flat lines and no timing done; GitHub auto-format pending)
+[x] --fail-on <info|minor|major|fatal> - Only return non-zero exit for violations at/above this level
+[x] --max-errors <n> - Allow up to N errors before failing (progressive adoption)
+[ ] --changed-only <git-ref> - Scan only files changed vs a git ref (fast PR checks) (refused: needs git integration)
+[ ] --baseline <path> - Ignore pre-existing violations listed in a baseline snapshot (refused: needs baselines (plan 06))
+[x] --summary-only - Print just the pass/fail summary line
+[x] --strict - Treat warnings as errors
+[x] --include <glob> ... - Only scan files matching the given glob(s)
+[ ] -p, --parallel <n> - Number of worker threads/processes for scanning large projects ('auto' by default) (refused: single process for now)
+[ ] --timeout <seconds> - Abort the scan if it exceeds this time budget (CI pipeline safety) (refused)
+[ ] --cache <path> - Store/reuse scan results between runs for incremental checking (refused: no cache yet (plan 09))
+[ ] --no-cache - Force a full rescan, ignoring any cache (refused)
+[ ] --stdin-filelist - Read the list of files to scan from stdin (refused)
+[x] --exit-zero - Always exit 0 regardless of violations found
+[ ] --fix - Automatically fix violations that are mechanically fixable (refused: needs fixers (plan 07))
+[ ] --diff - With --fix, print a unified diff instead of writing changes (refused: needs fixers (plan 07))
+
+jccs rule
+[x] -l, --list - Show all categories, rules and configurable arguments
+[x] -c, --create <category> <name> - Generate a new custom rule .ini with every available customization field present
+[x] --show <category> <rule> - Display one rule's full config and metadata
+[x] -s, --set <category> <rule> <arg> <value> - Persist an argument value into the rule's .ini
+[x] --enable <category> <rule> - Turn a rule on by default
+[x] --disable <category> <rule> - Turn a rule off by default
+[x] --delete <category> <rule> - Remove a custom rule definition
+[x] --validate <path> - Check a .ini rule file for schema/syntax errors
+[x] --category <name> - Scope --list/--show to one category
+[x] --json - Emit rule listing/details as JSON
+[x] --reset <category> <rule> - Restore a rule's .ini to its default template values
+[x] --duplicate <category> <rule> <new-name> - Clone an existing rule under a new name as a starting point
+[x] --export <category> <rule> <path> - Write a rule's current config out to a given path
+[x] --import <path> - Add a rule from an external .ini file
+[x] --search <keyword> - Find rules by keyword in their name or description
+
+jccs info
+[ ] --version - Print program version
+[ ] --json - Emit version, author, contact, build, rule counts as JSON
+[ ] --author - Print author name only
+[ ] --contact - Print contact email only
+[ ] --build - Print build date, commit hash, compiler/runtime info
+[ ] --rules-count - Print number of available categories/rules
+[ ] --plain - Force uncolored single-line output for log scraping
+[ ] --schema - Print the JSON schema used by `check --format json`
+[ ] --config-path - Print the resolved config/rule path(s) in effect
+[ ] --check-env - Verify runtime dependencies and environment setup
+[ ] --license - Print license information
+
+jccs update
+[ ] --check - Check for an available update without installing
+[ ] --channel <stable|beta> - Choose the update channel
+[ ] -y, --yes - Skip the confirmation prompt
+[ ] --json - Report update availability/result as JSON
+[ ] --pin <version> - Lock the installation to a specific version
+[ ] --rollback - Revert to the previously installed version
+[ ] --notes - Print the changelog for the latest (or --pin'd) version
+
+jccs test
+[ ] --filter <pattern> - Run only tests matching a name pattern
+[ ] -f, --format <text|json|junit> - Choose test report format for CI dashboards
+[ ] -o, --output <path> - Write the test report to a file
+[ ] --list - List available internal test suites without running them
+[ ] --seed <n> - Seed for reproducible randomized test ordering
+[ ] --timeout <seconds> - Fail a test if it exceeds this duration

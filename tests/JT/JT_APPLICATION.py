@@ -4,6 +4,8 @@ from .helpers import suite_exit_code
 
 from .APPLICATION.JT_APPLICATION_JCCS_Entry import JTT_JCCS_APPLICATION_Entry
 from .APPLICATION.JT_APPLICATION_JCCS_Check import JTT_JCCS_APPLICATION_Check
+from .APPLICATION.JT_APPLICATION_JCCS_Rule import JTT_JCCS_APPLICATION_Rule
+from .APPLICATION.JT_APPLICATION_JCCS_Completion import JTT_JCCS_APPLICATION_Completion
 
 
 # ---------------------------------------------------------------------------

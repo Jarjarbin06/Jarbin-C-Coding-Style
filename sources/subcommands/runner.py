@@ -80,8 +80,6 @@ def _global_action(arguments: ParsedArguments, services: Services) -> ExitCode:
 
         Raises
         ----------
-        FeatureUnavailableError
-            `--completion` was given.
         MissingCommandError
             No action and no subcommand were given.
         ProjectConfigError
@@ -94,7 +92,11 @@ def _global_action(arguments: ParsedArguments, services: Services) -> ExitCode:
         _write(services, _paths(services))
         return ExitCode.OK
     if arguments.flag("completion").is_called:
-        raise FeatureUnavailableError("--completion")
+        from sources.cli.completion import generate_completion
+        from sources.enums import Shell
+
+        services.stdout.write(generate_completion(ROOT_COMMAND, Shell(arguments.value("completion"))))
+        return ExitCode.OK
     raise MissingCommandError(f"{render_usage((ROOT_COMMAND,))}\nRun '{PROGRAM_NAME} --help' for the list of commands.")
 
 

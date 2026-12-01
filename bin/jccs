@@ -1,0 +1,56 @@
+#!/bin/sh
+# ============================================================
+# jccs - launcher of Jarbin-C-Coding-Style
+# ============================================================
+# Runs JCCS from its installation directory with the Python of its
+# virtual environment, in isolated mode (-I): environment variables
+# (PYTHONPATH, PYTHONHOME...), user site-packages and the current
+# directory are ignored, so the project being checked can never
+# inject Python modules into JCCS.
+#
+# Installed copies (make install-bin) have JCCS_HOME written below;
+# the copy inside the repository finds the repository by itself.
+# ============================================================
+
+set -eu
+
+# Installation directory of JCCS, written by bin/install-launcher.sh.
+JCCS_HOME='@JCCS_HOME@'
+
+# Exit code of JCCS for environment problems (plan 02, section 8).
+EXIT_ENVIRONMENT=4
+
+fail() {
+    printf 'jccs: error: %s\n' "$1" >&2
+    if [ -n "${2:-}" ]; then
+        printf 'hint: %s\n' "$2" >&2
+    fi
+    exit "$EXIT_ENVIRONMENT"
+}
+
+if [ "$JCCS_HOME" = '@JCCS_HOME@' ]; then
+    # Not installed: this file is bin/jccs inside the repository.
+    script="$0"
+    if command -v readlink >/dev/null 2>&1 && readlink -f "$script" >/dev/null 2>&1; then
+        script=$(readlink -f "$script")
+    fi
+    JCCS_HOME=$(CDPATH= cd -- "$(dirname -- "$script")/.." && pwd -P)
+fi
+
+[ -f "$JCCS_HOME/sources/application.py" ] \
+    || fail "JCCS was not found in '$JCCS_HOME'." "The repository was moved or deleted: run 'make install' again from it."
+
+python="$JCCS_HOME/.venv/bin/python"
+[ -x "$python" ] \
+    || fail "The virtual environment of JCCS is missing ('$python')." "Run 'make install' in '$JCCS_HOME'."
+
+# jarbin-toolkit-console prints a banner and sleeps at import unless this is set.
+JARBIN_CONSOLE_NO_BANNER=1
+export JARBIN_CONSOLE_NO_BANNER
+
+exec "$python" -I -c '
+import sys
+sys.path.insert(0, sys.argv.pop(1))
+from sources.application import run
+run()
+' "$JCCS_HOME" "$@"

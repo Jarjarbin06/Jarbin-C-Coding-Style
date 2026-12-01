@@ -1,3 +1,4 @@
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -97,6 +98,26 @@ def JT_discover_and_load() -> None:
         Assertion.eq(paths, ["a.c", "big.c"], "invalid discovery")
         loaded = load_files(root, paths, max_file_size=10)
         Assertion.eq((list(loaded.contents), list(loaded.skipped)), (["a.c"], ["big.c"]), "size cap ignored")
+
+
+def JT_discover_ignored_root() -> None:
+    """
+        A project inside a git-ignored folder of another repository is listed from the filesystem, while
+        ignored files of a normal repository stay hidden.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        repository = Path(directory)
+        if subprocess.run(["git", "init", "-q", str(repository)], capture_output=True, check=False).returncode != 0:
+            Assertion(True, "git unavailable: test skipped")
+            return
+        _write(repository, {".gitignore": "perso/\nbuild/\n", "a.c": "x", "build/b.c": "x", "perso/c.c": "x"})
+        Assertion.eq(discover_files(repository, use_gitignore=True), [".gitignore", "a.c"], "ignored files listed in a repository")
+        Assertion.eq(discover_files(repository / "perso", use_gitignore=True), ["c.c"], "ignored project root hid every file")
 
 
 # ---------------------------------------------------------------------------

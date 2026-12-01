@@ -9,6 +9,7 @@ __pycache__/
 .run/
 .venv/
 .claude/
+.tmp/
 
 # --- FILES --- #
 trace

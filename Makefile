@@ -2,7 +2,9 @@
 # Jarbin-C-Coding-Style – Makefile
 # ============================================================
 # Usage:
-#   make install
+#   make install                         (venv + jccs launcher in ~/.local/bin)
+#   make install PREFIX=/usr/local/bin   (launcher elsewhere; may need sudo)
+#   make install-bin / uninstall-bin     (launcher only)
 # ============================================================
 
 # ------------------------------------------------------------
@@ -15,6 +17,9 @@ PYTHON			:= python3.12
 SHELL           := /bin/bash
 SCRIPT_DIR      := scripts
 SCRIPT_NAME		:= Jarbin-C-Coding-Style
+# Directory the `jccs` launcher is installed in (override: make install PREFIX=/usr/local/bin).
+# Default: ~/.local/bin for a user, /usr/local/bin when run as root (sudo), never root's own home.
+PREFIX			?= $(if $(filter 0,$(shell id -u)),/usr/local/bin,$(HOME)/.local/bin)
 
 # Colors (safe for most terminals)
 GREEN           := \033[0;32m
@@ -40,6 +45,7 @@ install:
 	fi
 	@$(UV) venv $(VENV)
 	@$(UV) sync
+	@make --no-print-directory install-bin
 	@echo -e "$(GREEN) [INSTALL] ($(SCRIPT_NAME)) Script installed$(NC)"
 
 update:
@@ -49,6 +55,7 @@ update:
 
 uninstall:
 	@echo -e "$(YELLOW) [UNINSTALL] ($(SCRIPT_NAME)) Uninstalling package$(NC)"
+	@make --no-print-directory uninstall-bin
 	@rm -rf .venv
 	@echo -e "$(GREEN) [UNINSTALL] ($(SCRIPT_NAME)) Package uninstalled$(NC)"
 
@@ -56,6 +63,16 @@ reinstall:
 	@echo -e "$(YELLOW) [REINSTALL] ($(SCRIPT_NAME)) Reinstalling package$(NC)"
 	@make --no-print-directory uninstall install
 	@echo -e "$(GREEN) [REINSTALL] ($(SCRIPT_NAME)) Package reinstalled$(NC)"
+
+install-bin:
+	@echo -e "$(YELLOW) [INSTALL] ($(SCRIPT_NAME)) Installing the jccs launcher in $(PREFIX)$(NC)"
+	@sh bin/install-launcher.sh install "$(CURDIR)" "$(PREFIX)"
+	@echo -e "$(GREEN) [INSTALL] ($(SCRIPT_NAME)) Launcher installed$(NC)"
+
+uninstall-bin:
+	@echo -e "$(YELLOW) [UNINSTALL] ($(SCRIPT_NAME)) Removing the jccs launcher from $(PREFIX)$(NC)"
+	@sh bin/install-launcher.sh uninstall "$(PREFIX)"
+	@echo -e "$(GREEN) [UNINSTALL] ($(SCRIPT_NAME)) Launcher removed$(NC)"
 
 # ------------------------------------------------------------
 # TESTS
@@ -81,6 +98,6 @@ clean:
 # ------------------------------------------------------------
 
 .PHONY: \
-	install update uninstall reinstall \
+	install update uninstall reinstall install-bin uninstall-bin \
 	tests \
 	clean

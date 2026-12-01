@@ -8,6 +8,7 @@ from sources.subcommands.base import Command
 # subcommand runs, so `--help` and `--version` never load the engine (plan 01, P8).
 COMMANDS: MappingProxyType[str, str] = MappingProxyType({
     "check": "sources.subcommands.check.command:CheckCommand",
+    "rule": "sources.subcommands.rule.command:RuleCommand",
 })
 
 
