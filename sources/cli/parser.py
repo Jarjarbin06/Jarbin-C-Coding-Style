@@ -13,6 +13,7 @@ from sources.errors.exceptions import (
     ConflictingFlagsError,
     DuplicateFlagError,
     InvalidFlagValueError,
+    InvalidOperandError,
     MissingFlagValueError,
     MissingRequiredFlagError,
     UnexpectedArgumentError,
@@ -97,10 +98,13 @@ class _CommandState:
             Definition of the command.
         called : dict[str, _FlagState]
             Called flags, by name.
+        operands : list[Any]
+            Converted positional arguments.
     """
 
     spec: CommandSpec
     called: dict[str, _FlagState] = field(default_factory=dict)
+    operands: list[Any] = field(default_factory=list)
 
     def record(self, flag: FlagSpec, token: str, value: Any) -> None:
         """
@@ -157,7 +161,7 @@ class _CommandState:
                 flags[flag.name] = FlagValue(
                     name=flag.name, value=state.value, is_called=True, count=state.count, token=state.token
                 )
-        return CommandArguments(name=self.spec.name, flags=MappingProxyType(flags))
+        return CommandArguments(name=self.spec.name, flags=MappingProxyType(flags), operands=tuple(self.operands))
 
 
 class _ParseSession:
@@ -337,7 +341,8 @@ class _ParseSession:
 
     def _handle_positional(self, token: str) -> None:
         """
-            Handle a non-flag token: it must select a subcommand of the deepest selected command.
+            Handle a non-flag token: it selects a subcommand of the deepest selected command, or is one of its
+            operands when it takes some.
 
             Parameters
             ----------
@@ -355,8 +360,16 @@ class _ParseSession:
                 The current command has subcommands but none matches.
             UnexpectedArgumentError
                 The current command takes no positional argument.
+            InvalidOperandError
+                The operand converter rejected the token.
         """
         current: CommandSpec = self._chain[-1].spec
+        if current.operands is not None:
+            try:
+                self._chain[-1].operands.append(current.operands.convert(token))
+            except ValueConversionError as error:
+                raise InvalidOperandError(current.operands.metavar, token, error.reason) from None
+            return
         subcommand: CommandSpec | None = None if self._options_ended else current.find_subcommand(token)
         if subcommand is not None:
             self._chain.append(_CommandState(subcommand))

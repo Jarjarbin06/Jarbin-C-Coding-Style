@@ -509,15 +509,15 @@ def _read_rule_settings(reader: _ConfigReader, section: str) -> RuleSettings:
     )
 
 
-def _open_config(directory: Path) -> ConfigParser:
+def _open_config(path: Path) -> ConfigParser:
     """
-        Open `.jccs.ini` with jarbin-toolkit-config and return the underlying parser (the toolkit has no public
-        way to list sections and keys, which unknown-key detection needs).
+        Open a project config file with jarbin-toolkit-config and return the underlying parser (the toolkit has
+        no public way to list sections and keys, which unknown-key detection needs).
 
         Parameters
         ----------
-        directory : Path
-            JCCS directory.
+        path : Path
+            The config file (`.ini` extension optional).
 
         Returns
         ----------
@@ -531,9 +531,9 @@ def _open_config(directory: Path) -> ConfigParser:
         ProjectEnvironmentError
             The file cannot be read.
     """
-    path: Path = directory / CONFIG_FILE_NAME
+    has_extension: bool = path.suffix == ".ini"
     try:
-        config: Config = Config.open(directory, CONFIG_FILE_STEM)
+        config: Config = Config.open(path.parent, path.stem if has_extension else path.name, has_extension=has_extension)
     except ConfigParserError as error:
         raise ProjectConfigError(f"Invalid INI syntax: {error}", path=str(path)) from None
     except (ConfigFileNotFoundJError, ConfigRuntimeJError, OSError) as error:
@@ -566,8 +566,61 @@ def load_project_config(directory: Path | None) -> ProjectConfig:
     """
     if directory is None or not (directory / CONFIG_FILE_NAME).is_file():
         return ProjectConfig(directory=directory)
-    path: str = str(directory / CONFIG_FILE_NAME)
-    reader: _ConfigReader = _ConfigReader(path, _open_config(directory))
+    return load_project_config_file(directory / CONFIG_FILE_NAME)
+
+
+def resolve_config_argument(argument: Path) -> Path:
+    """
+        Config file named by `--config`: the file itself, or `.jccs.ini` inside a directory (a `.JCCS` directory,
+        or a project root holding one).
+
+        Parameters
+        ----------
+        argument : Path
+            Value of `--config`.
+
+        Returns
+        ----------
+        Path
+            The config file.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            No config file exists there.
+    """
+    candidates: list[Path] = [argument] if not argument.is_dir() else [argument / CONFIG_FILE_NAME, argument / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise ProjectEnvironmentError(f"No config file at '{argument}'.")
+
+
+def load_project_config_file(config_file: Path) -> ProjectConfig:
+    """
+        Load a project config file. Relative paths it holds (custom rules directory) are resolved against the
+        directory of the file.
+
+        Parameters
+        ----------
+        config_file : Path
+            The config file.
+
+        Returns
+        ----------
+        ProjectConfig
+            The configuration.
+
+        Raises
+        ----------
+        ProjectConfigError
+            The file has an unknown section or key, or an invalid value.
+        ProjectEnvironmentError
+            The file cannot be read.
+    """
+    directory: Path = config_file.parent
+    path: str = str(config_file)
+    reader: _ConfigReader = _ConfigReader(path, _open_config(config_file))
     rules: dict[str, RuleSettings] = {}
     overrides: list[PathOverride] = []
     for section in reader.parser.sections():

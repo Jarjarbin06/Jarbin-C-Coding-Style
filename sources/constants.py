@@ -24,6 +24,9 @@ PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech coding style
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
 PROGRAM_VERSION: str = "2.0.0"
 
+# Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
+PROGRAM_AUTHOR: str = "NathanAMARAGGI"
+
 
 # ============================================================
 # REUSABLE FLAG VALUES
@@ -362,6 +365,7 @@ CHECK_COMMAND: CommandSpec = CommandSpec(
     description="Scan the project against rules.",
     flags=CHECK_FLAGS,
     exclusive_groups=CHECK_EXCLUSIVE_GROUPS,
+    operands=VALUE_PATH,
 )
 
 

@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from dataclasses import dataclass
 
 from sources.diagnostics.model import INTERNAL_ERROR_CODE, SEVERITY_RANK, Diagnostic
 from sources.enums import Detection, ExitCode, SeverityLevel
@@ -58,3 +59,54 @@ def evaluate_outcome(diagnostics: Iterable[Diagnostic], *, fail_on: SeverityLeve
         if counts_toward_failure(diagnostic, fail_on, strict_heuristics):
             failing += 1
     return ExitCode.FINDINGS if failing > max_errors else ExitCode.OK
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """
+        Exit code of a run and why (plan 06, section 9).
+        (dataclass)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            The exit code.
+        counted : int
+            Number of diagnostics that count toward failure.
+        reason : str
+            Human-readable explanation, e.g. "3 findings >= minor exceeded max_errors 0".
+    """
+
+    exit_code: ExitCode
+    counted: int
+    reason: str
+
+
+def describe_outcome(diagnostics: Iterable[Diagnostic], *, fail_on: SeverityLevel, max_errors: int, strict_heuristics: bool) -> Outcome:
+    """
+        Exit code of a run with its explanation (same logic as evaluate_outcome).
+
+        Parameters
+        ----------
+        diagnostics : Iterable[Diagnostic]
+            Every diagnostic of the run.
+        fail_on : SeverityLevel
+            Lowest failing severity.
+        max_errors : int
+            Tolerated failing diagnostics.
+        strict_heuristics : bool
+            Whether heuristic findings count.
+
+        Returns
+        ----------
+        Outcome
+            The outcome.
+    """
+    items: list[Diagnostic] = list(diagnostics)
+    crashes: int = sum(1 for diagnostic in items if diagnostic.rule_id == INTERNAL_ERROR_CODE)
+    counted: int = sum(1 for diagnostic in items if counts_toward_failure(diagnostic, fail_on, strict_heuristics))
+    if crashes:
+        return Outcome(ExitCode.INTERNAL, counted, f"{crashes} check(s) crashed")
+    comparison: str = "exceeded" if counted > max_errors else "within"
+    reason: str = f"{counted} finding(s) >= {fail_on.value} {comparison} max_errors {max_errors}"
+    return Outcome(ExitCode.FINDINGS if counted > max_errors else ExitCode.OK, counted, reason)

@@ -45,10 +45,13 @@ class CommandArguments:
             Command name.
         flags : Mapping[str, FlagValue[Any]]
             Parsed flags, by name (read-only).
+        operands : tuple[Any, ...]
+            Converted positional arguments, in command-line order.
     """
 
     name: str
     flags: Mapping[str, FlagValue[Any]]
+    operands: tuple[Any, ...] = ()
 
     def __contains__(self, name: object) -> bool:
         """
@@ -152,6 +155,18 @@ class ParsedArguments:
                 The selected command.
         """
         return self.commands[-1]
+
+    @property
+    def operands(self) -> tuple[Any, ...]:
+        """
+            Positional arguments of the selected command.
+
+            Returns
+            ----------
+            tuple[Any, ...]
+                The converted operands (empty when none was given).
+        """
+        return self.command.operands
 
     @property
     def path(self) -> tuple[str, ...]:

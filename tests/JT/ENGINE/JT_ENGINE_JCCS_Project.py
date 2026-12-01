@@ -10,7 +10,7 @@ from sources.configs.project import (
     find_project_root,
     load_project_config,
 )
-from sources.engine.api import check_project
+from sources.engine.api import CheckOptions, check_project
 from sources.engine.scanner import discover_files, load_files
 from sources.enums import ExitCode, SeverityLevel
 from sources.errors.exceptions import ProjectConfigError, ProjectEnvironmentError, UnknownSelectorError
@@ -225,9 +225,9 @@ def JT_check_project_end_to_end() -> None:
         relaxed = check_project(root)
         Assertion.eq({(item.location.path, item.code, item.severity) for item in relaxed.result.diagnostics if not item.review and item.code in watched},
                      {("src/a.c", "C-C3", SeverityLevel.INFO)}, "invalid relaxed findings")
-        only_watched = check_project(root, only=("C-C3",))
+        only_watched = check_project(root, CheckOptions(only=("C-C3",)))
         Assertion(only_watched.exit_code is ExitCode.OK, "info findings failed the run")
-        targeted = check_project(root, targets=[root / "tests"])
+        targeted = check_project(root, CheckOptions(targets=(root / "tests",)))
         Assertion(all(item.location.path.startswith("tests/") for item in targeted.result.diagnostics), "targets ignored")
         Assertion("src/a.c" in targeted.project.files, "context lost non-target files")
 
@@ -246,9 +246,9 @@ def JT_check_project_custom_rules() -> None:
         _write(root, {"a.c": "int main(void)\n{\n    return 0; // TODO\n}\n"})
         ensure_project_directory(root)
         _write(root, {".JCCS/rules/team/no_todo.ini": "[rule]\nschema = 2\nid = team/no_todo\nseverity = major\n[check:todo]\nkind = token_forbid\nkinds = comment\nwhere.name = TODO\n"})
-        report = check_project(root, only=("team/no_todo",))
+        report = check_project(root, CheckOptions(only=("team/no_todo",)))
         Assertion.eq([(item.code, item.location.line) for item in report.result.diagnostics], [("team/no_todo", 3)], "custom rule did not run")
-        expect_error(ProjectEnvironmentError, check_project, root, targets=[Path("/")])
+        expect_error(ProjectEnvironmentError, check_project, root, CheckOptions(targets=(Path("/"),)))
         _append_config(root, "[rule:team/no_tdo]\nenabled = true\n")
         expect_error(UnknownSelectorError, check_project, root)
 

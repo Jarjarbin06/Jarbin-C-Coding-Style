@@ -1,17 +1,68 @@
+import time
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 
 from sources.analysis.project import ProjectContext, build_project_context
-from sources.configs.project import ProjectConfig, ensure_project_directory, find_project_root, load_project_config
-from sources.engine.outcome import evaluate_outcome
+from sources.configs.project import (
+    ProjectConfig,
+    ensure_project_directory,
+    find_project_root,
+    load_project_config,
+    load_project_config_file,
+    resolve_config_argument,
+)
+from sources.engine.outcome import Outcome, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files
-from sources.enums import ExitCode
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.enums import ExitCode, SeverityLevel
+from sources.errors.exceptions import ProjectConfigError, ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_any_glob
+
+
+@dataclass(frozen=True, slots=True)
+class CheckOptions:
+    """
+        Settings of a check run that do not come from the project config (command line, API callers).
+        (dataclass)
+
+        Attributes
+        ----------
+        targets : tuple[Path, ...]
+            Files or directories to analyse (empty: the whole project); the context always holds every file.
+        only : tuple[str, ...]
+            Selectors replacing the active rule set.
+        argument_overrides : Mapping[str, Mapping[str, str]]
+            Raw rule argument values by rule ID or alias.
+        config_file : Path | None
+            Config file or directory replacing the discovered `.JCCS/.jccs.ini`.
+        include : tuple[str, ...]
+            Globs added to the config `include` list.
+        exclude : tuple[str, ...]
+            Globs added to the config `exclude` list.
+        fail_on : SeverityLevel | None
+            Overrides the config failure threshold.
+        max_errors : int | None
+            Overrides the config error budget.
+        strict_heuristics : bool | None
+            Overrides the config value.
+        create_project_directory : bool
+            Whether `.JCCS` is created when missing.
+    """
+
+    targets: tuple[Path, ...] = ()
+    only: tuple[str, ...] = ()
+    argument_overrides: Mapping[str, Mapping[str, str]] = field(default_factory=lambda: MappingProxyType({}))
+    config_file: Path | None = None
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+    fail_on: SeverityLevel | None = None
+    max_errors: int | None = None
+    strict_heuristics: bool | None = None
+    create_project_directory: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,8 +85,16 @@ class CheckReport:
             The project, as loaded in memory.
         result : RunResult
             Diagnostics and counters.
-        exit_code : ExitCode
-            Outcome of the run.
+        outcome : Outcome
+            Exit code and its explanation.
+        fail_on : SeverityLevel
+            Failure threshold used.
+        max_errors : int
+            Error budget used.
+        strict_heuristics : bool
+            Whether heuristic findings counted.
+        timing : Mapping[str, float]
+            Duration of each phase, in milliseconds.
     """
 
     root: Path
@@ -44,7 +103,23 @@ class CheckReport:
     plan: ActivePlan
     project: ProjectContext
     result: RunResult
-    exit_code: ExitCode
+    outcome: Outcome
+    fail_on: SeverityLevel
+    max_errors: int
+    strict_heuristics: bool
+    timing: Mapping[str, float]
+
+    @property
+    def exit_code(self) -> ExitCode:
+        """
+            Exit code of the run.
+
+            Returns
+            ----------
+            ExitCode
+                The exit code.
+        """
+        return self.outcome.exit_code
 
 
 def _relative_targets(root: Path, targets: Iterable[Path]) -> list[str]:
@@ -66,11 +141,13 @@ def _relative_targets(root: Path, targets: Iterable[Path]) -> list[str]:
         Raises
         ----------
         ProjectEnvironmentError
-            A target is outside the project.
+            A target does not exist or is outside the project.
     """
     relative: list[str] = []
     for target in targets:
         resolved: Path = target.resolve()
+        if not resolved.exists():
+            raise ProjectEnvironmentError(f"'{target}' does not exist.")
         try:
             part: str = resolved.relative_to(root).as_posix()
         except ValueError:
@@ -79,34 +156,59 @@ def _relative_targets(root: Path, targets: Iterable[Path]) -> list[str]:
     return relative
 
 
-def check_project(
-        start: Path,
-        *,
-        targets: Iterable[Path] = (),
-        only: Iterable[str] = (),
-        argument_overrides: Mapping[str, Mapping[str, str]] | None = None,
-        strict_heuristics: bool | None = None,
-        create_project_directory: bool = True,
-    ) -> CheckReport:
+class _Stopwatch:
+    """
+        Measures the duration of the phases of a run.
+
+        Attributes
+        ----------
+        phases : dict[str, float]
+            Duration of each finished phase, in milliseconds.
+    """
+
+    def __init__(self) -> None:
+        """
+            Start measuring.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.phases: dict[str, float] = {}
+        self._last: float = time.perf_counter()
+
+    def lap(self, phase: str) -> None:
+        """
+            End a phase.
+
+            Parameters
+            ----------
+            phase : str
+                Name of the phase.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        now: float = time.perf_counter()
+        self.phases[phase] = round((now - self._last) * 1000, 3)
+        self._last = now
+
+
+def check_project(start: Path, options: CheckOptions | None = None) -> CheckReport:
     """
         Check a project end to end: find the root, create `.JCCS` if needed, load the config and the rules,
         load every project file in memory (project context), run the active rules on the files to analyse and
-        compute the exit code.
+        compute the outcome.
 
         Parameters
         ----------
         start : Path
             Directory inside the project.
-        targets : Iterable[Path]
-            Files or directories to analyse (default: the whole project); the context always holds every file.
-        only : Iterable[str]
-            Selectors replacing the active rule set.
-        argument_overrides : Mapping[str, Mapping[str, str]] | None
-            Raw rule argument values by rule ID or alias.
-        strict_heuristics : bool | None
-            Overrides the config value when not None.
-        create_project_directory : bool
-            Whether `.JCCS` is created when missing.
+        options : CheckOptions | None
+            Run settings (defaults when None).
 
         Returns
         ----------
@@ -116,7 +218,7 @@ def check_project(
         Raises
         ----------
         ProjectConfigError
-            The project config is invalid.
+            The project config is invalid, or no rule is active.
         RuleDefinitionError
             A rule file is invalid.
         UnknownSelectorError
@@ -124,23 +226,40 @@ def check_project(
         ProjectEnvironmentError
             The project cannot be read or `.JCCS` cannot be created.
     """
+    settings: CheckOptions = options or CheckOptions()
+    watch: _Stopwatch = _Stopwatch()
+    if not start.is_dir():
+        raise ProjectEnvironmentError(f"Project directory '{start}' does not exist.")
     root: Path = find_project_root(start)
     builtin: RuleCatalog = RuleCatalog.load()
-    directory: Path | None = ensure_project_directory(root, builtin.rules.values()) if create_project_directory else None
-    config: ProjectConfig = load_project_config(directory)
+    directory: Path | None = ensure_project_directory(root, builtin.rules.values()) if settings.create_project_directory else None
+    if settings.config_file is not None:
+        config: ProjectConfig = load_project_config_file(resolve_config_argument(settings.config_file))
+    else:
+        config = load_project_config(directory)
     custom: Path | None = config.custom_rules_directory
     catalog: RuleCatalog = RuleCatalog.load([custom]) if custom is not None and custom.is_dir() else builtin
-    plan: ActivePlan = build_plan(catalog, config, only=only, argument_overrides=argument_overrides)
-    paths: list[str] = discover_files(root, exclude=config.exclude, use_gitignore=config.use_gitignore)
+    plan: ActivePlan = build_plan(catalog, config, only=settings.only, argument_overrides=settings.argument_overrides)
+    if not plan.rules and not plan.dormant:
+        raise ProjectConfigError("No active rule.", "Check the [rules] selection of the config and --only.", path=config.source)
+    watch.lap("configure")
+    exclude: tuple[str, ...] = config.exclude + settings.exclude
+    include: tuple[str, ...] = config.include + settings.include
+    paths: list[str] = discover_files(root, exclude=exclude, use_gitignore=config.use_gitignore)
     loaded: LoadedFiles = load_files(root, paths, max_file_size=config.max_file_size)
+    watch.lap("discover")
     project: ProjectContext = build_project_context(loaded.contents, root=str(root), skipped=loaded.skipped)
-    prefixes: list[str] = _relative_targets(root, targets)
+    watch.lap("analyze")
+    prefixes: list[str] = _relative_targets(root, settings.targets)
     analysed: list[str] = [
         path for path in project.files
         if (not prefixes or any(not prefix or path == prefix or path.startswith(prefix + "/") for prefix in prefixes))
-        and (not config.include or match_any_glob(path, config.include))
+        and (not include or match_any_glob(path, include))
     ]
     result: RunResult = run_plan(plan, project, analysed)
-    strict: bool = config.strict_heuristics if strict_heuristics is None else strict_heuristics
-    exit_code: ExitCode = evaluate_outcome(result.diagnostics, fail_on=config.fail_on, max_errors=config.max_errors, strict_heuristics=strict)
-    return CheckReport(root, config, catalog, plan, project, result, exit_code)
+    watch.lap("rules")
+    fail_on: SeverityLevel = settings.fail_on or config.fail_on
+    max_errors: int = config.max_errors if settings.max_errors is None else settings.max_errors
+    strict: bool = config.strict_heuristics if settings.strict_heuristics is None else settings.strict_heuristics
+    outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict)
+    return CheckReport(root, config, catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases))

@@ -598,3 +598,99 @@ class ProjectEnvironmentError(JccsError):
     """
 
     exit_code: ExitCode = ExitCode.ENVIRONMENT
+
+
+class InvalidOperandError(UsageError):
+    """
+        A positional argument could not be converted to the type expected by its command.
+        (JException -> JccsError -> UsageError)
+
+        Attributes
+        ----------
+        metavar : str
+            Name of the expected operand, e.g. "path".
+        raw : str
+            The operand as typed by the user.
+    """
+
+    def __init__(self, metavar: str, raw: str, reason: str) -> None:
+        """
+            Create the error.
+
+            Parameters
+            ----------
+            metavar : str
+                Name of the expected operand.
+            raw : str
+                The operand as typed by the user.
+            reason : str
+                Why the conversion failed.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__(f"Invalid <{metavar}> argument '{raw}': {reason}")
+        self.metavar: str = metavar
+        self.raw: str = raw
+
+
+class FeatureUnavailableError(UsageError):
+    """
+        A flag or subcommand exists in the specification but is not implemented yet.
+        (JException -> JccsError -> UsageError)
+
+        Attributes
+        ----------
+        feature : str
+            The flag or subcommand as typed by the user.
+    """
+
+    def __init__(self, feature: str, hint: str | None = None) -> None:
+        """
+            Create the error.
+
+            Parameters
+            ----------
+            feature : str
+                The flag or subcommand as typed by the user.
+            hint : str | None
+                Optional suggestion (e.g. a working alternative).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__(f"'{feature}' is not available yet in this version of JCCS.", hint)
+        self.feature: str = feature
+
+
+class MissingCommandError(UsageError):
+    """
+        No subcommand and no global action was given.
+        (JException -> JccsError -> UsageError)
+
+        Attributes
+        ----------
+        usage : str
+            Short usage of the program.
+    """
+
+    def __init__(self, usage: str) -> None:
+        """
+            Create the error.
+
+            Parameters
+            ----------
+            usage : str
+                Short usage of the program.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__("Missing subcommand.", usage)
+        self.usage: str = usage

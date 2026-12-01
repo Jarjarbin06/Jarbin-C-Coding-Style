@@ -299,6 +299,9 @@ class CommandSpec:
             Nested commands; at most one of them is selected per level.
         exclusive_groups : tuple[tuple[str, ...], ...]
             Groups of flag names of which at most one may be called.
+        operands : ValueSpec | None
+            Positional arguments taken by the command (any number of them, each converted by this spec), or None
+            when the command takes none. A command cannot have both operands and subcommands.
     """
 
     name: str
@@ -306,6 +309,7 @@ class CommandSpec:
     flags: tuple[FlagSpec, ...] = ()
     subcommands: tuple[CommandSpec, ...] = ()
     exclusive_groups: tuple[tuple[str, ...], ...] = ()
+    operands: ValueSpec | None = None
     _flags_by_name: Mapping[str, FlagSpec] = field(init=False, repr=False, compare=False)
     _flags_by_token: Mapping[str, FlagSpec] = field(init=False, repr=False, compare=False)
     _subcommands_by_name: Mapping[str, CommandSpec] = field(init=False, repr=False, compare=False)
@@ -322,7 +326,8 @@ class CommandSpec:
             Raises
             ----------
             FlagDefinitionError
-                Invalid name, duplicate flag name/token, duplicate subcommand or invalid exclusive group.
+                Invalid name, duplicate flag name/token, duplicate subcommand, invalid exclusive group, or operands
+                together with subcommands.
         """
         if not COMMAND_NAME_PATTERN.fullmatch(self.name):
             raise FlagDefinitionError(f"Invalid command name '{self.name}': expected kebab-case.")
@@ -348,6 +353,8 @@ class CommandSpec:
         for group in self.exclusive_groups:
             if len(group) < 2 or len(set(group)) != len(group):
                 raise FlagDefinitionError(f"Invalid exclusive group {group} in command '{self.name}'.")
+        if self.operands is not None and self.subcommands:
+            raise FlagDefinitionError(f"Command '{self.name}' cannot take both operands and subcommands.")
         object.__setattr__(self, "_flags_by_name", MappingProxyType(by_name))
         object.__setattr__(self, "_flags_by_token", MappingProxyType(by_token))
         object.__setattr__(self, "_subcommands_by_name", MappingProxyType(subcommands))

@@ -10,6 +10,7 @@ from .JT.JT_CLI import JTT_JCCS_CLI
 from .JT.JT_ANALYSIS import JTT_JCCS_ANALYSIS
 from .JT.JT_RULES import JTT_JCCS_RULES
 from .JT.JT_ENGINE import JTT_JCCS_ENGINE
+from .JT.JT_APPLICATION import JTT_JCCS_APPLICATION
 
 
 # ---------------------------------------------------------------------------

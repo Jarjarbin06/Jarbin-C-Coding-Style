@@ -1,0 +1,19 @@
+from jarbin_toolkit_jartest import JarTest
+
+from .helpers import suite_exit_code
+
+from .APPLICATION.JT_APPLICATION_JCCS_Entry import JTT_JCCS_APPLICATION_Entry
+from .APPLICATION.JT_APPLICATION_JCCS_Check import JTT_JCCS_APPLICATION_Check
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+# Test group of the application entry point and the subcommands.
+JTT_JCCS_APPLICATION: JarTest = JarTest()
+JTT_JCCS_APPLICATION.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_APPLICATION))

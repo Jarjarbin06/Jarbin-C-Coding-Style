@@ -1,0 +1,172 @@
+import os
+import tempfile
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+from sources.diagnostics.model import Diagnostic
+from sources.engine.api import CheckReport
+from sources.enums import SeverityLevel
+from sources.errors.exceptions import ProjectEnvironmentError
+
+
+# Severity names, from the most to the least severe (report order of the totals).
+SEVERITY_ORDER: tuple[SeverityLevel, ...] = (SeverityLevel.FATAL, SeverityLevel.MAJOR, SeverityLevel.MINOR, SeverityLevel.INFO)
+
+
+@dataclass(frozen=True, slots=True)
+class ReportView:
+    """
+        Read-only view of a check report shared by every renderer: findings split from review items, display
+        codes and totals.
+        (dataclass)
+
+        Attributes
+        ----------
+        report : CheckReport
+            The report.
+        findings : tuple[Diagnostic, ...]
+            Diagnostics that are not review items, sorted.
+        review_items : tuple[Diagnostic, ...]
+            Heuristic findings and manual review items, sorted.
+        multi_check_rules : frozenset[str]
+            Rules that have several checks (their display code includes the check ID).
+    """
+
+    report: CheckReport
+    findings: tuple[Diagnostic, ...]
+    review_items: tuple[Diagnostic, ...]
+    multi_check_rules: frozenset[str]
+
+    @classmethod
+    def build(cls, report: CheckReport) -> "ReportView":
+        """
+            Build the view of a report.
+
+            Parameters
+            ----------
+            report : CheckReport
+                The report.
+
+            Returns
+            ----------
+            ReportView
+                The view.
+        """
+        diagnostics: tuple[Diagnostic, ...] = report.result.diagnostics
+        return cls(
+            report=report,
+            findings=tuple(item for item in diagnostics if not item.review),
+            review_items=tuple(item for item in diagnostics if item.review),
+            multi_check_rules=frozenset(rule.id for rule in report.catalog.rules.values() if len(rule.checks) > 1),
+        )
+
+    def code(self, diagnostic: Diagnostic) -> str:
+        """
+            Code shown for a diagnostic: the rule code, plus the check ID when the rule has several checks
+            (plan 03, section 3.1).
+
+            Parameters
+            ----------
+            diagnostic : Diagnostic
+                The diagnostic.
+
+            Returns
+            ----------
+            str
+                e.g. "C-F4" or "C-L1:assignment_in_condition".
+        """
+        if diagnostic.rule_id in self.multi_check_rules and diagnostic.check_id:
+            return f"{diagnostic.code}:{diagnostic.check_id}"
+        return diagnostic.code
+
+    @staticmethod
+    def message(diagnostic: Diagnostic) -> str:
+        """
+            Message of a diagnostic without the leading "<code>: " most rule templates start with.
+
+            Parameters
+            ----------
+            diagnostic : Diagnostic
+                The diagnostic.
+
+            Returns
+            ----------
+            str
+                The message.
+        """
+        prefix: str = f"{diagnostic.code}: "
+        return diagnostic.message[len(prefix):] if diagnostic.message.startswith(prefix) else diagnostic.message
+
+    def severity_totals(self, diagnostics: tuple[Diagnostic, ...]) -> dict[str, int]:
+        """
+            Number of diagnostics per severity, most severe first.
+
+            Parameters
+            ----------
+            diagnostics : tuple[Diagnostic, ...]
+                The diagnostics.
+
+            Returns
+            ----------
+            dict[str, int]
+                Counts by severity name.
+        """
+        counts: Counter[SeverityLevel] = Counter(item.severity for item in diagnostics)
+        return {level.value: counts.get(level, 0) for level in SEVERITY_ORDER}
+
+    def rule_totals(self) -> list[tuple[str, str, SeverityLevel, int]]:
+        """
+            Number of findings per rule, rules with the most findings first.
+
+            Returns
+            ----------
+            list[tuple[str, str, SeverityLevel, int]]
+                (code, title, highest severity, count) for every rule with at least one finding.
+        """
+        counts: Counter[str] = Counter(item.rule_id for item in self.findings)
+        rows: list[tuple[str, str, SeverityLevel, int]] = []
+        order: dict[SeverityLevel, int] = {level: rank for rank, level in enumerate(SEVERITY_ORDER)}
+        for rule_id, count in counts.items():
+            items: list[Diagnostic] = [item for item in self.findings if item.rule_id == rule_id]
+            worst: SeverityLevel = min((item.severity for item in items), key=lambda level: order[level])
+            rule = self.report.catalog.rules.get(rule_id)
+            rows.append((items[0].code, rule.title if rule is not None else rule_id, worst, count))
+        rows.sort(key=lambda row: (-row[3], row[0]))
+        return rows
+
+
+def write_atomically(path: Path, content: str) -> None:
+    """
+        Write a text file atomically (temporary file in the same directory, then replace), creating the parent
+        directories (plan 08, section 9).
+
+        Parameters
+        ----------
+        path : Path
+            Destination.
+        content : str
+            Text to write.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            The file cannot be written.
+    """
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(content)
+            os.replace(temporary, path)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+    except OSError as error:
+        raise ProjectEnvironmentError(f"Cannot write '{path}': {error.strerror}.") from None
