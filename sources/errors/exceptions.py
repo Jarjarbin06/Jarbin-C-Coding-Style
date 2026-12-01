@@ -448,3 +448,153 @@ class MissingRequiredFlagError(UsageError):
         super().__init__(f"Flag '{token}' requires '{required}'.")
         self.token: str = token
         self.required: str = required
+
+
+def _located(message: str, path: str | None, line: int | None) -> str:
+    """
+        Prefix a message with "path:line: " when a location is known.
+
+        Parameters
+        ----------
+        message : str
+            Description of the problem.
+        path : str | None
+            File the problem was found in.
+        line : int | None
+            1-based line of the problem in that file.
+
+        Returns
+        ----------
+        str
+            The located message.
+    """
+    if path is None:
+        return message
+    if line is None:
+        return f"{path}: {message}"
+    return f"{path}:{line}: {message}"
+
+
+class ConfigError(JccsError):
+    """
+        A configuration file or a rule definition file is invalid.
+        (JException -> JccsError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.CONFIG.
+        path : str | None
+            File the problem was found in.
+        line : int | None
+            1-based line of the problem in that file.
+    """
+
+    exit_code: ExitCode = ExitCode.CONFIG
+
+    def __init__(self, message: str, hint: str | None = None, *, path: str | None = None, line: int | None = None) -> None:
+        """
+            Create the error.
+
+            Parameters
+            ----------
+            message : str
+                Description of the problem.
+            hint : str | None
+                Optional suggestion on how to fix the problem.
+            path : str | None
+                File the problem was found in.
+            line : int | None
+                1-based line of the problem in that file.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__(_located(message, path, line), hint)
+        self.path: str | None = path
+        self.line: int | None = line
+
+
+class IniSyntaxError(ConfigError):
+    """
+        A rule file breaks the strict INI dialect (duplicate key, stray line, bad code line...).
+        (JException -> JccsError -> ConfigError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.CONFIG.
+    """
+
+
+class RuleDefinitionError(ConfigError):
+    """
+        A rule file is syntactically valid INI but its content is not a valid rule (schema 2).
+        (JException -> JccsError -> ConfigError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.CONFIG.
+    """
+
+
+class ProjectConfigError(ConfigError):
+    """
+        The project configuration (`.JCCS/.jccs.ini`) is invalid.
+        (JException -> JccsError -> ConfigError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.CONFIG.
+    """
+
+
+class UnknownSelectorError(ConfigError):
+    """
+        A rule selector matches no known rule, category or check.
+        (JException -> JccsError -> ConfigError)
+
+        Attributes
+        ----------
+        selector : str
+            The selector as written by the user.
+    """
+
+    def __init__(self, selector: str, suggestions: Sequence[str] = (), *, path: str | None = None) -> None:
+        """
+            Create the error.
+
+            Parameters
+            ----------
+            selector : str
+                The selector as written by the user.
+            suggestions : Sequence[str]
+                Close matches among the known selectors.
+            path : str | None
+                File the selector was found in.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__(f"Unknown rule selector '{selector}'.", _suggestion_hint(suggestions), path=path)
+        self.selector: str = selector
+
+
+class ProjectEnvironmentError(JccsError):
+    """
+        The project cannot be read or its JCCS directory cannot be created (filesystem, git...).
+        (JException -> JccsError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.ENVIRONMENT.
+    """
+
+    exit_code: ExitCode = ExitCode.ENVIRONMENT

@@ -8,6 +8,7 @@ __pycache__/
 .obsidian/
 .run/
 .venv/
+.claude/
 
 # --- FILES --- #
 trace

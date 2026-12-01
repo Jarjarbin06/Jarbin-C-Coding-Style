@@ -2,13 +2,25 @@
 
 |                     |                                                                               |
 |---------------------|-------------------------------------------------------------------------------|
-| **Status**          | Draft v0.2 — proposal for review                                              |
+| **Status**          | v0.3 — implemented (42 rule files, 22 primitives)                             |
 | **Date**            | 2026-12-01                                                                    |
 | **Depends on**      | 01 Core architecture, 02 CLI (selectors), 04 C analysis (facts and layers)    |
 | **Feeds**           | 04 (required facts, section 9), 05, 06 (review diagnostics), 07, 09, 11       |
 | **Decision prefix** | `RULE-`                                                                       |
 | **Iterates with**   | 05 Configuration (rule arguments live in config)                              |
 | **Reference**       | Epitech C Coding Style **v8** (`resources/epitech_c_coding_style.pdf`)        |
+
+### Changes since v0.2
+
+| Area | v0.2 | v0.3 |
+|------|------|------|
+| Rules | 7 pilot rules described | All 41 numbered rules + language extensions shipped as `.ini` files, written from the letter of the v8 document |
+| Catalogue | 26 primitives, some only sketched | 22 implemented primitives (section 6.3); `text_template` dropped (C-G1 uses an anchored `text_regex`), `line_statement_count` / `declaration_placement` / `brace_placement` details folded into `node_forbid` virtual fields and `brace_placement` |
+| Spacing | `space.<class>.before/after` table | `classes` list of fixed classes, one per sentence of C-L3 / C-V3 (section 6.4) |
+| `node_forbid` | many named predicates | `pattern.parent/not_parent/ancestor/not_ancestor` + generic `pattern.fields` conditions with virtual fields (section 6.5) |
+| Naming | `classes.<class>` | `case.<class>` full-match regex per class, `require_word` / `forbid_names` word sets |
+| Heuristic / manual checks | severity of the rule | always `severity = info` (RULE-18) |
+| Template | — | unchanged (section 5.2): every primitive key is a primitive-specific parameter |
 
 ### Changes since v0.1
 
@@ -96,58 +108,58 @@ Review items let `jccs` produce the checklist a human grader goes through, so "m
 
 ## 4. Epitech v8 coverage matrix
 
-Legend. **Sev:** F fatal, Ma major, Mi minor, I info. **Banana:** ✓ full, ◐ partial, ✗ manual. **Det:** A automatic, H heuristic, M manual (one letter per check). **Layer** (plan 04): R repository, T text, K tokens, S syntax, P project.
+Generated from the shipped rule files (`sources/rules/categories/`), which are the source of truth.
 
-| Code  | Rule ID (`category/name`)                              | Sev | Banana | Layer | Checks (`id`: primitive, key parameters)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Det       |
-|-------|--------------------------------------------------------|-----|--------|-------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
-| C-O1  | `files_organization/contents_of_the_repository`        | Ma  | ✓     | R     | `compiled`: `path_pattern` forbid `*.o *.a *.so *.so.* *.gch *.dll *.dylib *.out a.out` + `content_sniff = elf, mach_o, pe`; `temporary`: `path_pattern` forbid `*~ #*# .#* *.swp *.swo vgcore.* *.gcno *.gcda`; `unnecessary`: `manual_review` per unknown non-source file. Source of files: `@file_source` (`git_tracked` default, `filesystem`)                                                                                                                                                                                                                                                                                                             | A A M     |
-| C-O2  | `files_organization/file_extension`                    | Ma  | ✗     | R     | `c_like_extension`: `path_pattern` forbid `@forbidden_extensions` (`.cpp .cc .cxx .hpp .hh .inc .tpp .i`); `c_content`: `content_sniff = c_source` on files with other extensions                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A H       |
-| C-O3  | `files_organization/file_coherence`                    | Ma  | ◐      | S     | `functions_per_file`: `node_metric` target `file`, count `function_definition`, max `@max_functions` (10); `exported_per_file`: same with `where.storage = not static`, max `@max_non_static` (5); `coherence`: `manual_review` per file                                                                                                                                                                                                                                                                                                                                                                                                                       | A A M     |
-| C-O4  | `files_organization/naming_files_and_folders`          | Mi  | ◐      | R     | `case`: `naming` target `path_component` (files kind `c,h` and their directories), case `snake`, extension excluded, `@exempt_names` (`Makefile`, dot-directories); `english`: `naming` dictionary check; `vague`: `naming` denylist `@vague_names` (`string algo utils misc`); `meaning`: `manual_review`                                                                                                                                                                                                                                                                                                                                                     | A H H M   |
-| C-G1  | `global_scope/file_header`                             | Mi  | ✓     | T     | `c_header`: `text_template` at `file_start`, kinds `c,h`, template `@c_header_template` (placeholders `{year}` = 4 digits, `{project}` = non-empty, `{description}` = 1+ non-empty lines); `make_header`: same for kind `make` with `@make_header_template`; `description_quality`: `manual_review`                                                                                                                                                                                                                                                                                                                                                            | A A M     |
-| C-G2  | `global_scope/separation_of_functions`                 | Mi  | ✓     | S     | `between_functions`: `blank_lines` region `between:function_definition`, exact `1` (a comment block directly above a definition belongs to that definition)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | A         |
-| C-G3  | `global_scope/indentation_of_preprocessor`             | Mi  | ✓     | K     | `directive_indent`: `indentation` mode `preprocessor` (level = depth of `#if*` nesting; `#else/#elif` at the opening level; independent of C nesting), unit `@indent_unit` (4), tabs forbidden, `@ignore_include_guard` (true)                                                                                                                                                                                                                                                                                                                                                                                                                                 | A         |
-| C-G4  | `global_scope/global_variables`                        | Ma  | ✓     | S     | `mutable_global`: `global_mutability` targets file-scope variable definitions **and** `static` locals; a variable is constant only if its own top-level declarator is `const` (`char *const p` constant, `const char *p` not)                                                                                                                                                                                                                                                                                                                                                                                                                                  | A         |
-| C-G5  | `global_scope/include`                                 | Ma  | ✓     | K     | `header_only`: `directive` kind `include`, operand must match `@include_pattern` (`\.h$`, both `<...>` and `"..."`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | A         |
-| C-G6  | `global_scope/line_endings`                            | Mi  | ✓     | T     | `carriage_return`: `text_regex` on raw bytes, forbid `\r` anywhere; `backslash_end`: `text_regex` per line, forbid `\\$` (also inside macros and strings)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | A A       |
-| C-G7  | `global_scope/trailing_spaces`                         | Mi  | ✓     | T     | `trailing`: `text_regex` per line, forbid `[ \t]+$`; fix `safe`: `strip_trailing_whitespace`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | A         |
-| C-G8  | `global_scope/leading_trailing_lines`                  | Mi  | ✓     | T     | `leading`: `blank_lines` region `file_start` max `0`; `trailing`: `blank_lines` region `file_end` max `1` (after the last non-blank line); fixes `safe`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | A A       |
-| C-G9  | `global_scope/constant_values`                         | Mi  | ✗     | S     | `magic_literal`: `literal_usage` numeric (+ optional string) literals outside `const` file-scope initialisers, `#define` bodies and enum values; allowlist `@allowed_values` (`0 1 -1 2`); exempt contexts `@exempt_contexts` (`array_size_in_declaration`); `triviality`: `manual_review`                                                                                                                                                                                                                                                                                                                                                                     | H M       |
-| C-G10 | `global_scope/inline_assembly`                         | F   | ✓     | K     | `asm`: `token_forbid` identifiers/keywords `asm __asm__ __asm` (statement and declaration forms)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | A         |
-| C-F1  | `functions/coherence_of_functions`                     | Mi  | ✗     | S     | `single_responsibility`: `manual_review` per function definition (optional hint: calls spanning `@abstraction_levels` heuristics off by default)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | M         |
-| C-F2  | `functions/naming_functions`                           | Mi  | ◐      | S     | `case`: `naming` target `function_name`, case `snake`; `verb`: `naming` `require_verb` with `@verb_list` (word list, any word of the name), `@exempt_names` (`main`); `english`: dictionary; `meaning`: `manual_review`                                                                                                                                                                                                                                                                                                                                                                                                                                        | A H H M   |
-| C-F3  | `functions/number_of_columns`                          | Ma  | ✓     | T     | `columns`: `line_metric` measure `visual_columns` (tab expands to next multiple of `@tab_width`), max `@max_columns` (80), kinds `c,h,make`, newline excluded                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | A         |
-| C-F4  | `functions/number_of_lines`                            | Ma  | ✓     | S     | `body_lines`: `node_metric` target `function_definition`, measure `body_lines` (lines strictly between the opening and closing brace lines), max `@max_lines` (20), report `once_per_node`                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | A         |
-| C-F5  | `functions/number_of_parameters`                       | Ma  | ✓     | S     | `parameters`: `node_metric` target `function_declarator` (definitions and prototypes), measure `named_parameters`, max `@max_parameters` (4); `variadic_bypass`: `manual_review` on variadic functions                                                                                                                                                                                                                                                                                                                                                                                                                                                         | A M       |
-| C-F6  | `functions/functions_without_parameters`               | Ma  | ✓     | S     | `empty_list`: `node_forbid` `function_declarator` with empty parameter list, contexts definition, prototype **and** function-pointer declarator (not calls); fix `safe`: `insert_void`                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | A         |
-| C-F7  | `functions/structures_as_parameters`                   | Ma  | ✓     | S+P   | `by_copy`: `node_forbid` parameter whose resolved type is `struct`/`union` with pointer depth 0; typedefs resolved through the project typedef map (unknown typedefs ignored)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | A         |
-| C-F8  | `functions/comments_inside_a_function`                 | Mi  | ✓     | K     | `comment_in_body`: `token_forbid` kind `comment`, `where.context = function_body`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A         |
-| C-L1  | `layout_inside_a_function_scope/code_line_content`     | Ma  | ◐      | S     | `statements_per_line`: `line_statement_count` max `1` (`for` header = 3 slots, one statement each); `chained_assignment`: `node_forbid` assignment whose value is an assignment; `assignment_in_condition`: `node_forbid` assignment inside condition of `if/while/do/switch` and `for` condition; `condition_and_statement`: `node_forbid` control statement whose body starts on the header line; `for_comma`: `node_forbid` comma operator in `for` init/update; `side_effect_in_expression`: `node_forbid` `++/--` not at statement top level (except `for` update); `logic_as_statement`: `node_forbid` expression statement whose top operator is `&&`/` |           |`; `bypass`: `manual_review` off by default | A A A A A A A M |
-| C-L2  | `layout_inside_a_function_scope/indentation`           | Mi  | ◐      | K+S   | `tabs`: `text_regex` forbid tab in leading whitespace; `unit`: `indentation` mode `multiple_of` `@indent_unit` (4); `level`: `indentation` mode `block` (expected = 4 × scope depth; continuation lines of call argument lists = +1 level or more, `@continuation` = `at_least`); block-comment bodies, string continuations and preprocessor lines exempt                                                                                                                                                                                                                                                                                                     | A A H     |
-| C-L3  | `layout_inside_a_function_scope/spaces`                | Mi  | ✓     | K+S   | `spacing` table (section 6.4): single space as separator; no tab as separator; space after `,`; space after keyword with argument (`if while for switch return case`), `else` surrounded; no space between function name and `(`; no space after unary operator (`sizeof` is unary); no space before `;` and `,`; `for` `;` followed by space unless followed by `;`; binary and ternary operators surrounded (member access `.` `->` excluded)                                                                                                                                                                                                                | A         |
-| C-L4  | `layout_inside_a_function_scope/curly_brackets`        | Mi  | ✓     | S     | `brace_placement`: opening brace end of line for control/struct/union/enum/initialiser, own line for function definitions; closing brace alone except followed by `else`, `while` (do-while), `;` or a declarator list of `struct/union/enum/typedef`; `@allow_braceless_single_statement` (true); applies outside functions and in headers                                                                                                                                                                                                                                                                                                                    | A         |
-| C-L5  | `layout_inside_a_function_scope/variable_declarations` | Ma  | ✓     | S     | `position`: `declaration_placement` declarations only before the first statement of the function body (`@allow_nested_block_start` false), `for` init declaration allowed; `one_per_statement`: `node_forbid` declaration with more than one declarator                                                                                                                                                                                                                                                                                                                                                                                                        | A A       |
-| C-L6  | `layout_inside_a_function_scope/blank_lines`           | Mi  | ✓     | S     | `after_declarations`: `blank_lines` region `after:declaration_block` exact `1` (only when declarations exist); `elsewhere`: `blank_lines` region `function_body` max `0` outside that slot                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | A A       |
-| C-V1  | `variables_and_types/naming_identifiers`               | Mi  | ◐      | S     | `naming` classes: `variable parameter function field struct_tag union_tag enum_tag label` → `snake`; `typedef` → `snake` + suffix `_t`; `macro`, `global_constant`, `enum_constant` → `upper_snake`; macro parameters → `snake` or `upper_snake`; `english`: dictionary (H); `abbreviation`: `manual_review`                                                                                                                                                                                                                                                                                                                                                   | A A A H M |
-| C-V2  | `variables_and_types/structures`                       | Ma  | ✗     | S     | `coherence`: `manual_review` per struct definition; `size`: `node_metric` fields per struct, max `@max_fields` (disabled by default, H)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | M H       |
-| C-V3  | `variables_and_types/pointers`                         | Mi  | ✓     | S     | `spacing` table restricted to `*` in pointer context (declarator, dereference, cast, function-pointer declarator): attached to the right operand; preceded by a space unless after `(` or `*`; cast form `(type *)`; multiplication left to C-L3                                                                                                                                                                                                                                                                                                                                                                                                               | A         |
-| C-C1  | `control_structures/conditional_branching`             | Ma  | ✓     | S     | `depth`: `nesting_depth` counted `if for while do switch`, `unfold_else_if = true` (an `else if` is an `if` inside the `else`), max `@max_depth` (2: depth 3 is a violation), report on the first node over the limit                                                                                                                                                                                                                                                                                                                                                                                                                                          | A         |
-| C-C2  | `control_structures/ternary_operators`                 | Ma  | ◐      | S     | `nested`: `nesting_depth` counted `conditional_expression` in any operand, max `1`; `unused_value`: `node_forbid` conditional expression whose value is discarded (expression statement, or comma operand); `readability`: `manual_review`                                                                                                                                                                                                                                                                                                                                                                                                                     | A A M     |
-| C-C3  | `control_structures/goto`                              | Ma  | ✓     | K     | `goto`: `token_forbid` keyword `goto`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | A         |
-| C-H1  | `header_files/content`                                 | Ma  | ◐      | S     | `header_items`: `top_level_items` in kind `h`, allowed `@header_allowed` (`prototype typedef struct union enum global_declaration macro static_inline_function include directive`); `source_items`: in kind `c`, forbidden `@source_forbidden` (`prototype typedef struct_definition union_definition enum_definition macro static_inline_function`), `@allow_static_prototypes_in_source`; `conditional_in_source`: `directive` kinds `if ifdef ifndef elif` in kind `c` (severity override `info`); `needed_include`: `manual_review`                                                                                                                        | A A A M   |
-| C-H2  | `header_files/include_guard`                           | Ma  | ✓     | K     | `guard`: `include_guard` in kind `h`: first directive `#ifndef X`, next `#define X`, matching `#endif` is the last directive, nothing but comments/blank lines outside; `#pragma once` does not count                                                                                                                                                                                                                                                                                                                                                                                                                                                          | A         |
-| C-H3  | `header_files/macros`                                  | Ma  | ✓     | K     | `single_line`: `directive` kind `define` with line continuation forbidden; `single_statement`: `directive` kind `define`, body must not contain `;` or a braced block (`@forbid_tokens`); `shortening`: `manual_review`                                                                                                                                                                                                                                                                                                                                                                                                                                        | A A M     |
-| C-A1  | `advanced/constant_pointers`                           | I   | ✗     | S+P   | `const_candidate`: `const_correctness` pointer parameters (and locals) whose pointee is never written, never passed to a non-`const` pointer parameter of a known prototype, never returned as non-`const`                                                                                                                                                                                                                                                                                                                                                                                                                                                     | H         |
-| C-A2  | `advanced/typing`                                      | I   | ✗     | S     | `accuracy`: `type_accuracy` hints (`int` used only as non-negative counter/size, `int` assigned from `size_t`-returning calls such as `strlen`/`sizeof`); `review`: `manual_review`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | H M       |
-| C-A3  | `advanced/line_break_at_end_of_file`                   | I   | ✓     | T     | `final_newline`: `text_regex` on raw bytes, non-empty file must end with `\n`; fix `safe`: `ensure_final_newline`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A         |
-| C-A4  | `advanced/static`                                      | I   | ✗     | P     | `should_be_static`: `symbol_linkage` non-`static` functions and file-scope variables defined in a `.c` and referenced by no other translation unit; `@exempt_names` (`main`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | H         |
-| —     | `extensions/language_extensions`                       | I*  | —      | K+S   | `extension`: `token_forbid` / `node_forbid` from `@forbidden_constructs` (`__attribute__`, `#pragma once`, `\e` escape, `typeof`/`__typeof__`, statement expressions `({ })`, case ranges `...`, `__extension__`, zero-length arrays)                                                                                                                                                                                                                                                                                                                                                                                                                          | A         |
-| —     | *Multiline statements*                                 | —   | —      | —     | No separate rule: backslash continuation is covered by C-G6 `backslash_end`, indentation of continuation lines by C-L2 `level`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | —         |
-| —     | *Implicit rules*                                       | I   | ✗     | —     | Not enumerable. Category `implicit` is reserved for custom `manual_review` rules teams want to add                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | M         |
+Legend. **Sev:** F fatal, Ma major, Mi minor, I info. **Banana:** ✓ full, ◐ partial, ✗ manual. **Det:** A automatic, H heuristic, M manual (one letter per check). Checks without a severity in brackets use the rule severity; heuristic and manual checks always report at `info` (decision RULE-18).
 
-\* The document gives the *Language extensions* section no severity. Unwritten rules default to `info`, but Banana may misbehave on extensions, so `info` is a starting value (open question 5).
+| Code | Rule ID | Sev | Banana | Files | Checks (`id`: primitive — parameters [selection]) | Det |
+|------|---------|-----|--------|-------|----------------------------------------------------|-----|
+| C-O1 | `files_organization/contents_of_the_repository` | Ma | ✓ | any | `compiled`: `path_pattern` — `patterns`=@compiled_patterns<br>`compiled_content`: `content_sniff` — `formats`=elf, mach_o, pe, archive<br>`temporary`: `path_pattern` — `patterns`=@temporary_patterns<br>`unnecessary`: `manual_review` (info) — `question`=Is '{name}' necessary in the repository? [target `file`; kind other] | A A A M |
+| C-O2 | `files_organization/file_extension` | Ma | ✗ | any | `c_like_extension`: `path_pattern` (info) — `patterns`=@source_patterns<br>`c_content`: `content_sniff` (info) — `formats`=c_source [kind other] | H H |
+| C-O3 | `files_organization/file_coherence` | Ma | ◐ | c, h | `functions_per_file`: `node_metric` — `measure`=count:function_definition, `max`=@max_functions [target `file`]<br>`non_static_per_file`: `node_metric` — `measure`=count:function_definition, `max`=@max_non_static [target `file`; storage not static]<br>`logical_entity`: `manual_review` (info) — `question`=Does {name} match a single logical entity, grouping only related functions? [target `file`] | A A M |
+| C-O4 | `files_organization/naming_files_and_folders` | Mi | ◐ | c, h | `snake_case`: `naming` — `case.file`=[a-z0-9_]+, `case.directory`=[a-z0-9_]+ [target `path_component`]<br>`vague_name`: `naming` (info) — `forbid_names`=@vague_names, `forbid_names_in`=file [target `path_component`]<br>`meaning`: `manual_review` (info) — `question`=Is the name of {name} (and of its folders) English, clear, precise, explicit and unambiguous? [target `file`] | A H M |
+| C-G1 | `global_scope/file_header` | Mi | ✓ | c, h, make | `c_header`: `text_regex` — `on`=text, `mode`=require, `anchor`=file_start, `pattern`=\A/\*\n\*\* EPITECH PROJECT, \d{4}\n\*\* \S.*\n\*\* File description:\n(?:\*\* .*\S.*\n)+\*/(?:\n\|\Z) [kind c/h]<br>`makefile_header`: `text_regex` — `on`=text, `mode`=require, `anchor`=file_start, `pattern`=\A##\n## EPITECH PROJECT, \d{4}\n## \S.*\n## File description:\n(?:## .*\S.*\n)+##(?:\n\|\Z) [kind make] | A A |
+| C-G2 | `global_scope/separation_of_functions` | Mi | ✓ | c, h | `between_functions`: `blank_lines` — `region`=between:function_definition, `exact`=1 | A |
+| C-G3 | `global_scope/indentation_of_preprocessor` | Mi | ✓ | c, h | `directive_indent`: `indentation` — `mode`=preprocessor, `unit`=@indent_unit | A |
+| C-G4 | `global_scope/global_variables` | Ma | ✓ | c, h | `mutable_global`: `global_mutability` — `include_static_locals`=true | A |
+| C-G5 | `global_scope/include` | Ma | ✓ | c, h | `header_only`: `directive` — `names`=include, `operand_pattern`=^(?:<[^>]*\.h>\|"[^"]*\.h")$ | A |
+| C-G6 | `global_scope/line_endings` | Mi | ✓ | c, h | `carriage_return`: `text_regex` — `on`=bytes, `pattern`=\r<br>`backslash_end`: `text_regex` — `on`=line, `pattern`=\\$ | A A |
+| C-G7 | `global_scope/trailing_spaces` | Mi | ✓ | c, h | `trailing`: `text_regex` — `on`=line, `pattern`=[ \t]+$ | A |
+| C-G8 | `global_scope/leading_trailing_lines` | Mi | ✓ | c, h | `leading`: `blank_lines` — `region`=file_start, `max`=0<br>`trailing`: `blank_lines` — `region`=file_end, `max`=1 | A A |
+| C-G9 | `global_scope/constant_values` | Mi | ✗ | c, h | `magic_number`: `literal_usage` (info) — `allowed`=@trivial_values | H |
+| C-G10 | `global_scope/inline_assembly` | F | ✓ | c, h | `asm`: `token_forbid` — `values`=asm, __asm__, __asm | A |
+| C-F1 | `functions/coherence_of_functions` | Mi | ✗ | c, h | `single_responsibility`: `manual_review` (info) — `question`=Does '{name}' do only one thing, at one level of abstraction, with a single reason to change? [target `function_definition`] | M |
+| C-F2 | `functions/naming_functions` | Mi | ◐ | c, h | `snake_case`: `naming` — `case.function`=[a-z0-9_]+ [target `identifier`]<br>`verb`: `naming` (info) — `require_word`=@verbs, `require_word_in`=function, `exempt`=@exempt_names [target `identifier`]<br>`meaning`: `manual_review` (info) — `question`=Does the name '{name}' define the task the function executes, in English? [target `function_definition`] | A H M |
+| C-F3 | `functions/number_of_columns` | Ma | ✓ | c, h, make | `columns`: `line_metric` — `measure`=visual_columns, `tab_width`=@tab_width, `max`=@max_columns | A |
+| C-F4 | `functions/number_of_lines` | Ma | ✓ | c, h | `body_lines`: `node_metric` — `measure`=body_lines, `max`=@max_lines [target `function_definition`] | A |
+| C-F5 | `functions/number_of_parameters` | Ma | ✓ | c, h | `parameters`: `node_metric` — `measure`=named_parameters, `max`=@max_parameters [target `function_declarator`]<br>`variadic_bypass`: `manual_review` (info) — `variadic_only`=true, `question`=Is the variadic function '{name}' used to circumvent the limit of parameters? [target `function_declarator`] | A M |
+| C-F6 | `functions/functions_without_parameters` | Ma | ✓ | c, h | `empty_list`: `node_forbid` — `node`=parameter_list, `pattern.fields`=empty=true | A |
+| C-F7 | `functions/structures_as_parameters` | Ma | ✓ | c, h | `by_copy`: `node_forbid` — `node`=parameter, `pattern.fields`=record_by_copy=true | A |
+| C-F8 | `functions/comments_inside_a_function` | Mi | ✓ | c, h | `comment_in_body`: `token_forbid` — `kinds`=comment [context function_body] | A |
+| C-L1 | `layout_inside_a_function_scope/code_line_content` | Ma | ◐ | c, h | `several_statements`: `node_forbid` — `node`=expression_statement, return_statement, break_statement, continue_statement, goto_statement, declaration, type_definition, if_statement, for_statement, while_statement, do_statement, switch_statement, compound_statement, `pattern.fields`=shares_line_with_previous=true<br>`several_assignments`: `node_forbid` — `node`=assignment_expression, `pattern.parent`=assignment_expression, init_declarator<br>`assignment_in_condition`: `node_forbid` — `node`=assignment_expression, `pattern.ancestor`=condition<br>`assignment_in_expression`: `node_forbid` — `node`=assignment_expression, `pattern.not_parent`=assignment_expression, init_declarator, `pattern.not_ancestor`=condition, `pattern.fields`=value_used=true<br>`condition_and_statement`: `node_forbid` — `node`=if_statement, while_statement, for_statement, switch_statement, `pattern.fields`=body_on_header_line=true<br>`for_part`: `node_forbid` — `node`=comma_expression, `pattern.parent`=for_init, for_update<br>`side_effect`: `node_forbid` — `node`=update_expression, `pattern.fields`=value_used=true<br>`logic_statement`: `node_forbid` — `node`=logical_expression, `pattern.parent`=expression_statement | A A A A A A A A |
+| C-L2 | `layout_inside_a_function_scope/indentation` | Mi | ◐ | c, h | `tabulation`: `indentation` — `mode`=tabs<br>`unit`: `indentation` — `mode`=multiple_of, `unit`=@indent_unit<br>`level`: `indentation` (info) — `mode`=block, `unit`=@indent_unit | A A H |
+| C-L3 | `layout_inside_a_function_scope/spaces` | Mi | ✓ | c, h | `separator`: `spacing` — `classes`=separator, tab_separator<br>`comma`: `spacing` — `classes`=comma<br>`semicolon`: `spacing` — `classes`=semicolon, for_semicolon<br>`keyword`: `spacing` — `classes`=keyword, else<br>`function_bracket`: `spacing` — `classes`=call_paren<br>`unary_operator`: `spacing` — `classes`=unary_operator<br>`binary_operator`: `spacing` — `classes`=binary_operator, ternary_operator | A A A A A A A |
+| C-L4 | `layout_inside_a_function_scope/curly_brackets` | Mi | ✓ | c, h | `opening`: `brace_placement` — `check_close`=false<br>`closing`: `brace_placement` — `check_open`=false | A A |
+| C-L5 | `layout_inside_a_function_scope/variable_declarations` | Ma | ✓ | c, h | `beginning_of_function`: `node_forbid` — `node`=declaration, type_definition, `pattern.fields`=misplaced_declaration=true<br>`one_per_statement`: `node_forbid` — `node`=declaration, `pattern.fields`=declarator_count>1, in_function=true | A A |
+| C-L6 | `layout_inside_a_function_scope/blank_lines` | Mi | ✓ | c, h | `after_declarations`: `blank_lines` — `region`=after:declarations, `exact`=1<br>`other_blank_line`: `blank_lines` — `region`=function_body | A A |
+| C-V1 | `variables_and_types/naming_identifiers` | Mi | ◐ | c, h | `snake_case`: `naming` — `case.variable`=[a-z0-9_]+, `case.parameter`=[a-z0-9_]+, `case.field`=[a-z0-9_]+, `case.tag`=[a-z0-9_]+, `case.label`=[a-z0-9_]+, `case.macro_parameter`=[a-z0-9_]+ [target `identifier`]<br>`typedef`: `naming` — `case.typedef`=[a-z0-9_]*_t [target `identifier`]<br>`upper_snake_case`: `naming` — `case.macro`=[A-Z0-9_]+, `case.constant`=[A-Z0-9_]+, `case.enumerator`=[A-Z0-9_]+ [target `identifier`] | A A A |
+| C-V2 | `variables_and_types/structures` | Ma | ✗ | c, h | `coherent_entity`: `manual_review` (info) — `question`=Do the fields of '{name}' form a coherent entity, kept as small as possible? [target `struct_definition`] | M |
+| C-V3 | `variables_and_types/pointers` | Mi | ✓ | c, h | `asterisk`: `spacing` — `classes`=pointer_star | A |
+| C-C1 | `control_structures/conditional_branching` | Ma | ✓ | c, h | `depth`: `nesting_depth` — `counted`=if_statement, for_statement, while_statement, do_statement, switch_statement, `max`=@max_depth | A |
+| C-C2 | `control_structures/ternary_operators` | Ma | ◐ | c, h | `nested`: `node_forbid` — `node`=conditional_expression, `pattern.ancestor`=conditional_expression<br>`unused_value`: `node_forbid` — `node`=conditional_expression, `pattern.fields`=value_used=false | A A |
+| C-C3 | `control_structures/goto` | Ma | ✓ | c, h | `goto`: `token_forbid` — `kinds`=keyword, `values`=goto | A |
+| C-H1 | `header_files/content` | Ma | ◐ | c, h | `header_items`: `top_level_items` — `forbidden`=function_definition [kind h]<br>`source_items`: `top_level_items` — `forbidden`=prototype, typedef, record_declaration, extern_variable, macro, static_inline_function [kind c]<br>`conditional_in_source`: `top_level_items` (info) — `forbidden`=conditional_directive [kind c]<br>`needed_include`: `manual_review` (info) — `question`=Does {name} only include the headers it needs itself? [target `file`; kind h] | A A A M |
+| C-H2 | `header_files/include_guard` | Ma | ✓ | h | `guard`: `include_guard` | A |
+| C-H3 | `header_files/macros` | Ma | ✓ | c, h | `single_line`: `directive` — `names`=define, `forbid_continuation`=true<br>`single_statement`: `directive` — `names`=define, `body_forbid`=;<br>`shortening`: `directive` (info) — `names`=define, `require_literal_body`=true | A A H |
+| C-A1 | `advanced/constant_pointers` | I | ✗ | c, h | `const_candidate`: `const_correctness` (info) | H |
+| C-A2 | `advanced/typing` | I | ✗ | c, h | `size_type`: `type_accuracy` (info) | H |
+| C-A3 | `advanced/line_break_at_end_of_file` | I | ✓ | c, h | `final_newline`: `text_regex` — `on`=bytes, `pattern`=\n\Z, `mode`=require, `anchor`=file_end | A |
+| C-A4 | `advanced/static` | I | ✗ | c | `should_be_static`: `symbol_linkage` (info) — `symbol_kinds`=function, variable, `exempt`=@exempt_names | H |
+| — | `extensions/language_extensions` | I | — | c, h | `keyword`: `token_forbid` — `values`=@extension_keywords<br>`pragma_once`: `directive` — `names`=pragma, `operand_forbid`=^once\b<br>`escape_e`: `token_forbid` — `kinds`=string, char [name `(?<!\\)(?:\\\\)*\\e`]<br>`statement_expression`: `node_forbid` — `node`=parenthesized_expression, `pattern.fields`=statement_expression=true | A A A A |
+| — | *Multiline statements* | — | — | — | No separate rule: backslash continuation is C-G6 `backslash_end`, continuation indentation is C-L2 `level` | — |
+| — | *Implicit rules* | I | ✗ | — | Not enumerable; the `implicit` category is reserved for custom `manual_review` rules | M |
 
-**Totals:** 41 numbered rules. Banana checks 26 fully, 8 partially and 7 not at all. In JCCS, 22 are fully automatic, 13 combine automatic checks with heuristic or manual ones, and 6 are heuristic or manual only (C-G9, C-F1, C-V2, C-A1, C-A2, C-A4). Every numbered rule maps to at least one check, so every rule *runs*.
+**Totals:** 42 rule files (41 numbered rules + language extensions), 85 checks. Every numbered rule runs; manual parts produce review items.
 
 ## 5. Rule definition file (`.ini`) — schema 2
 
@@ -317,83 +329,80 @@ CLI overrides (`check --override`), config values and defaults go through the **
 
 ### 6.2 Selection (`target` and `where.*`)
 
-| Key                 | Values                                                                                                                                                                                                                      |
-|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `target`            | `repository_file`, `path_component`, `file`, `line`, `token`, `directive`, `function_definition`, `function_declarator`, `parameter`, `declaration`, `statement`, `expression`, `struct_definition`, `identifier`, `symbol` |
-| `where.file_kind`   | `c`, `h`, `make`, `other`                                                                                                                                                                                                   |
-| `where.context`     | `file_scope`, `function_body`, `function_header`, `control_header`, `for_header`, `condition`, `preprocessor`, `macro_body`, `comment`, `string`, `block_comment_body`                                                      |
-| `where.not_context` | same values (default for token/text checks: `comment, string`)                                                                                                                                                              |
-| `where.node`        | node kinds from plan 04 L3/L4 (e.g. `if_statement`, `conditional_expression`)                                                                                                                                               |
-| `where.name`        | regex on the target's name                                                                                                                                                                                                  |
-| `where.storage`     | `static`, `extern`, `none`, `not static`                                                                                                                                                                                    |
+| Key | Values |
+|-----|--------|
+| `target` | Primitive-specific (column *Targets* below); the first one is the default |
+| `where.file_kind` | `c`, `h`, `make`, `other` — accepted by every primitive (intersected with `applies_to`) |
+| `where.context` / `where.not_context` | `file_scope`, `function_body`, `function_header`, `control_header`, `for_header`, `condition`, `preprocessor`, `macro_body`, `comment`, `string` (token checks exclude `comment` and `string` by default) |
+| `where.node` | Node kinds (`NodeKind` values, e.g. `if_statement`) |
+| `where.name` | Regular expression searched in the item name |
+| `where.storage` | `static`, `extern`, `none`, `not static` |
+
+A `where.*` key a primitive does not list is a load error. For `node_metric` with a `count:<node>` measure, `where.*` filters the counted nodes.
 
 ### 6.3 Catalogue
 
-| Primitive               | Layer | Purpose                                                  | Main parameters                                                                                                        | Used by                                                                                  |
-|-------------------------|-------|----------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|
-| `path_pattern`          | R     | Forbid/require paths by glob or regex                    | `mode` (forbid/require), `patterns`, `match_on` (name/path), `source` (git_tracked/filesystem)                         | C-O1, C-O2                                                                               |
-| `content_sniff`         | R     | Classify file content                                    | `formats` (`elf`, `mach_o`, `pe`, `binary`, `c_source`), `mode`                                                        | C-O1, C-O2                                                                               |
-| `text_regex`            | T     | Regex on raw bytes, decoded text, or per line            | `on` (bytes/text/line), `pattern`, `mode`, `anchor` (any/file_start/file_end)                                          | C-G6, C-G7, C-A3, C-L2                                                                   |
-| `text_template`         | T     | Block of lines matching a template with placeholders     | `template`, `at` (file_start), `placeholders.<name>` regex                                                             | C-G1                                                                                     |
-| `line_metric`           | T     | Measure each line                                        | `measure` (visual_columns/characters/bytes), `tab_width`, `max`                                                        | C-F3                                                                                     |
-| `blank_lines`           | T+S   | Count blank lines in a region                            | `region` (`file_start`, `file_end`, `between:<node>`, `after:declaration_block`, `function_body`), `min`/`max`/`exact` | C-G2, C-G8, C-L6                                                                         |
-| `token_forbid`          | K     | Forbid tokens by kind/value in contexts                  | `kinds`, `values`                                                                                                      | C-G10, C-C3, C-F8, extensions                                                            |
-| `spacing`               | K+S   | Whitespace before/after token classes (section 6.4)      | `table`, `token_class`, `context`                                                                                      | C-L3, C-V3                                                                               |
-| `indentation`           | K+S   | Leading whitespace                                       | `mode` (multiple_of/block/preprocessor), `unit`, `tabs`, `continuation`, `exempt`                                      | C-L2, C-G3                                                                               |
-| `directive`             | K     | Constraints on preprocessor directives                   | `kinds`, `operand_pattern`, `forbid_continuation`, `forbid_tokens`                                                     | C-G5, C-H1, C-H3                                                                         |
-| `include_guard`         | K     | Header guard structure                                   | `guard_pattern` (optional naming regex)                                                                                | C-H2                                                                                     |
-| `node_forbid`           | S     | Forbid nodes that match a structural pattern             | `node`, `pattern` (section 6.5)                                                                                        | C-F6, C-F7, C-L1, C-L5, C-C2                                                             |
-| `node_metric`           | S     | Measure a node and compare it to a limit                 | `measure` (body_lines, named_parameters, count:<node>, fields), `max`/`min`                                            | C-O3, C-F4, C-F5, C-V2                                                                   |
-| `nesting_depth`         | S     | Depth of nested node kinds                               | `counted`, `unfold_else_if`, `max`                                                                                     | C-C1, C-C2                                                                               |
-| `line_statement_count`  | S     | Statements per physical line                             | `max`, `for_header_slots`                                                                                              | C-L1                                                                                     |
-| `brace_placement`       | S     | Position of `{` / `}` per construct                      | `open.<construct>`, `close.<construct>`, `allow_braceless_single_statement`                                            | C-L4                                                                                     |
-| `declaration_placement` | S     | Declarations at function start                           | `allow_nested_block_start`, `allow_for_init`                                                                           | C-L5                                                                                     |
-| `top_level_items`       | S     | Kinds of top-level items allowed/forbidden per file kind | `allowed`, `forbidden`, `allow_static_prototypes`                                                                      | C-H1                                                                                     |
-| `naming`                | R+S   | Names of identifiers and paths                           | `classes.<class>` = case/regex/prefix/suffix, `dictionary`, `require_verb`, `verbs`, `denylist`, `exempt`              | C-O4, C-F2, C-V1                                                                         |
-| `global_mutability`     | S     | Non-constant globals and static locals                   | `include_static_locals`, `const_semantics` (top_level_declarator)                                                      | C-G4                                                                                     |
-| `literal_usage`         | S     | Magic literals                                           | `literal_kinds`, `allowed_values`, `exempt_contexts`                                                                   | C-G9                                                                                     |
-| `const_correctness`     | S+P   | Pointers whose pointee is never modified                 | `targets` (parameters/locals), `unknown_calls` (assume_modifies/assume_reads)                                          | C-A1                                                                                     |
-| `type_accuracy`         | S     | Hints that a more precise type fits                      | `hints` (enabled heuristic names)                                                                                      | C-A2                                                                                     |
-| `symbol_linkage`        | P     | External symbols unused outside their translation unit   | `symbol_kinds`, `exempt`                                                                                               | C-A4                                                                                     |
-| `manual_review`         | any   | Emit a review item per target                            | `target`, `question` (text shown to the reviewer)                                                                      | C-O1, C-O3, C-O4, C-G1, C-G9, C-F1, C-F2, C-F5, C-L1, C-V1, C-V2, C-C2, C-H1, C-H3, C-A2 |
-| `python`                | any   | Built-in custom code                                     | `entry`                                                                                                                | none planned                                                                             |
-| `plugin`                | any   | User Python code (section 7.3)                           | `entry`                                                                                                                | custom only                                                                              |
+Generated from `sources/rules/primitives/registry.py` (22 primitives).
 
-### 6.4 Spacing table (C-L3, C-V3)
+| Primitive | Layer | Purpose | Parameters | Targets | `where.*` | Used by |
+|-----------|-------|---------|------------|---------|-----------|---------|
+| `blank_lines` | syntax | Count blank lines in a region (start of file, end of file, between two function definitions) and compare the count with `exact`, `min` and `max`. | `region`, `exact`, `min`, `max` | — | — | C-G2, C-G8, C-L6 |
+| `brace_placement` | syntax | Position of curly brackets: an opening bracket is at the end of the line of the content it follows, except for function definitions where it is alone on its line; a closing bracket is alone on its line, except before `else` / `while` (do-while) and at the end of struct, union and enum declarations. | `check_open`, `check_close` | — | — | C-L4 |
+| `const_correctness` | project | Pointer parameters of function definitions whose pointed data is never modified by the function (nor handed to code that may modify it) but is not declared `const`. | — | — | `name` | C-A1 |
+| `content_sniff` | repository | Forbid files whose content has one of the given formats (compiled binaries, or C code in a file that does not have a C extension). | `formats` | — | `name` | C-O1, C-O2 |
+| `directive` | tokens | Constraints on preprocessor directives: required or forbidden operand, no line continuation, forbidden tokens in macro bodies, literal-only bodies for object-like macros. | `names`, `operand_pattern`, `operand_forbid`, `forbid_continuation`, `body_forbid`, `require_literal_body`, `any_directive` | — | — | C-G5, C-H3, ext |
+| `global_mutability` | syntax | Report global variables that are not constant: file-scope variables and (optionally) `static` local variables whose own top-level declarator is not `const` (`char *const p` is constant, `const char *p` is not). | `include_static_locals` | — | `name` | C-G4 |
+| `include_guard` | tokens | Headers are wrapped in `#ifndef X` / `#define X` / ... / `#endif`: the guard is the first directive, its `#endif` is the last one, and only comments and blank lines are outside it (`#pragma once` does not count). | — | — | — | C-H2 |
+| `indentation` | syntax | Leading whitespace of lines. Modes: `tabs` (no tab in the indentation), `multiple_of` (whole number of `unit` spaces), `block` (level of each line from the syntax tree; continuation lines one level deeper at least), `preprocessor` (directives indented by their conditional nesting depth, independently of the code). Block comment bodies and string continuations are never checked. | `mode`, `unit` | — | — | C-G3, C-L2 |
+| `line_metric` | text | Measure every line of a file and compare the measure with a maximum. | `measure`, `tab_width`, `max` | — | — | C-F3 |
+| `literal_usage` | syntax | Number literals written inside function bodies that are not in an allowlist of trivial values (they should be named constants or macros). | `allowed` | — | — | C-G9 |
+| `manual_review` | syntax | Emit one review item per target, carrying a question for the human reviewer. Review items never count toward failure (plan 03, RULE-13). | `question`, `variadic_only` | `file`, `function_definition`, `function_declarator`, `struct_definition` | `context`, `name`, `not_context`, `storage` | C-F1, C-F2, C-F5, C-H1, C-O1, C-O3, C-O4, C-V2 |
+| `naming` | syntax | Names of identifiers or paths. Each class can be given a full-match regular expression (`case.<class>`); a word list can be required in the names of some classes (any word of the name, split on `_` and case changes, must be in `require_word`, e.g. a verb in function names) and a list of names can be forbidden (`forbid_names`, e.g. vague file names). | `case.function`, `case.variable`, `case.constant`, `case.parameter`, `case.field`, `case.tag`, `case.typedef`, `case.enumerator`, `case.macro`, `case.macro_parameter`, `case.label`, `case.file`, `case.directory`, `require_word`, `require_word_in`, `forbid_names`, `forbid_names_in`, `exempt` | `identifier`, `path_component` | `name` | C-F2, C-O4, C-V1 |
+| `nesting_depth` | syntax | Depth of nested node kinds: a node of a counted kind is at depth 1 + the number of its ancestors of a counted kind (inside the same function). The first node deeper than `max` on each branch is reported. An `else if` is an `if` inside the `else`, so it is one level deeper than its `if`. | `counted`, `max` | — | — | C-C1 |
+| `node_forbid` | project | Forbid syntax nodes that match a structural pattern: node kind, parent / ancestor constraints, and conditions on node fields (real ones such as `operator` or `empty`, or virtual ones such as `value_used`, `declarator_count`, `body_on_header_line`, `misplaced_declaration`, `record_by_copy`). | `node`, `pattern.parent`, `pattern.not_parent`, `pattern.ancestor`, `pattern.not_ancestor`, `pattern.fields`, `location` | — | `context`, `name`, `not_context`, `storage` | C-C2, C-F6, C-F7, C-L1, C-L5, ext |
+| `node_metric` | syntax | Measure syntax items (function body lines, parameter count, struct fields, number of descendant nodes of a kind) and compare the measure with `max` / `min`. For `count:<node>` measures, `where.*` filters the counted nodes; otherwise it filters the measured items. | `measure`, `max`, `min` | `function_definition`, `function_declarator`, `struct_definition`, `file` | `context`, `name`, `node`, `not_context`, `storage` | C-F4, C-F5, C-O3 |
+| `path_pattern` | repository | Forbid repository files whose path matches one of a list of globs (a glob without `/` matches the file name anywhere in the tree). | `patterns` | — | `name` | C-O1, C-O2 |
+| `spacing` | syntax | Whitespace around tokens, by token class: commas, semicolons (and the `for` header rule), keywords with arguments, `else`, function call/declaration parentheses, unary, binary and ternary operators, separators (one space, never a tab), and pointer asterisks (attached to their right, preceded by a space unless after `(` or `*`). | `classes` | — | — | C-L3, C-V3 |
+| `symbol_linkage` | project | Report non-`static` functions and file-scope variables defined in a `.c` file and used by no other file of the project (they could be `static`). Uses the project context (cross-file references). | `symbol_kinds`, `exempt` | — | `name` | C-A4 |
+| `text_regex` | text | Search a regular expression in the raw bytes, the decoded text or each line of a file, and forbid or require it. | `on`, `pattern`, `mode`, `anchor`, `skip_empty_files` | — | — | C-A3, C-G1, C-G6, C-G7 |
+| `token_forbid` | tokens | Forbid tokens by kind and/or exact text, in the selected contexts. Comments and strings are skipped by default, unless the forbidden kinds are comments or strings themselves. | `kinds`, `values` | — | `context`, `name`, `not_context` | C-C3, C-F8, C-G10, ext |
+| `top_level_items` | syntax | Kinds of top-level items allowed or forbidden in a file: function_definition, static_inline_function, prototype, typedef, record_declaration, extern_variable, variable_definition, macro, conditional_directive. | `forbidden` | — | — | C-H1 |
+| `type_accuracy` | syntax | Hints that a more accurate type fits: plain integer types used for names that hold a size or a length, or initialised from a size (strlen, sizeof). | — | — | `name` | C-A2 |
+| `python` / `plugin` | — | Reserved; rejected at load (decision of 2026-12-01) | `entry` | — | — | — |
 
-`spacing` takes rows `space.<token_class>.before` and `space.<token_class>.after` with values `none`, `one`, `any`, `one_or_newline`. Token classes come from plan 04 tokens plus syntax context:
+### 6.4 Spacing classes (C-L3, C-V3)
 
-| Token class             | Before                            | After                                 | Notes                                                   |
-|-------------------------|-----------------------------------|---------------------------------------|---------------------------------------------------------|
-| `comma`                 | `none`                            | `one_or_newline`                      |                                                         |
-| `semicolon`             | `none`                            | `any`                                 |                                                         |
-| `for_semicolon`         | `none`                            | `one`, or `none` when followed by `;` | Inside a `for` header                                   |
-| `keyword_with_argument` | `any`                             | `one`                                 | `if while for switch return case`; `return;` exempt     |
-| `else`                  | `one`                             | `one_or_newline`                      |                                                         |
-| `call_paren`            | `none`                            | `any`                                 | `(` after a function name in calls and declarators      |
-| `unary_operator`        | `any`                             | `none`                                | `! ~ - + & * ++ -- sizeof` in unary position            |
-| `binary_operator`       | `one`                             | `one_or_newline`                      | Arithmetic, comparison, logical, bitwise, assignment    |
-| `ternary_operator`      | `one`                             | `one_or_newline`                      | `?` and `:`                                             |
-| `member_access`         | `none`                            | `none`                                | `.` `->` (not binary operators for this rule)           |
-| `pointer_star`          | `one`, or `none` after `(` or `*` | `none`                                | C-V3: declarators, dereference, function pointers       |
-| `cast_star`             | `one`                             | `none`                                | C-V3: `(int *)ptr`                                      |
-| `separator`             | —                                 | exactly one space; never a tab        | Between any two tokens outside indentation and comments |
+`spacing` takes `classes`, a list of the token classes to check. Each class encodes one sentence of the coding style; positions come from the token stream, operator roles from the syntax tree.
 
-Telling unary from binary operators, and a pointer `*` from multiplication, needs syntax (plan 04 L3). On syntax-error regions the check falls back to token heuristics, and its findings there are flagged `review`.
+| Class | Rule |
+|-------|------|
+| `separator` | Whitespace between two code tokens on a line is exactly one space; several spaces are accepted before a comment and inside directives (the coding style's own examples align them) |
+| `tab_separator` | A tabulation is never a separator (directives and comments included) |
+| `comma` | No space before a comma; one space (or end of line) after it |
+| `semicolon` | No space before a semicolon |
+| `for_semicolon` | Inside a `for` header, a semicolon not immediately followed by another semicolon is followed by one space (`for (;;)` is therefore reported: the second `;` is followed by `)`) |
+| `keyword` | `if while for switch case return goto` are followed by a space when they have an argument (`return;` is fine) |
+| `else` | `else` is surrounded by spaces (or a line break) |
+| `call_paren` | No space between a function name and its bracket (calls and function declarators) |
+| `unary_operator` | No space after `! ~ - + &`, prefix `++ --`, `sizeof` before `(`; no space before postfix `++ --` |
+| `binary_operator` | Binary and assignment operators have one space (or a line break) on both sides; `*` multiplication included |
+| `ternary_operator` | `?` and `:` have one space (or a line break) on both sides |
+| `pointer_star` | Pointer `*` (declarators, casts, dereference) is attached to its right, and preceded by one space unless it follows `(` or `*` |
 
 ### 6.5 Structural patterns (`node_forbid`)
-
-A small declarative pattern over syntax nodes, using flat keys:
 
 ```ini
 node = assignment_expression
 pattern.ancestor = condition
-pattern.ancestor_of = if_statement, while_statement, do_statement, switch_statement
-pattern.not_ancestor = for_update
+pattern.not_parent = for_init
+pattern.fields = value_used=true, operator!==
 ```
 
-Supported predicates: `ancestor`, `ancestor_of`, `not_ancestor`, `parent`, `child`, `has_child`, `same_line_as`, `value_used` (true/false), `resolved_type` (struct/union/...), `pointer_depth`, `parameter_count`, `declarator_count`. If tree-sitter is adopted (plan 04, SRC-01), `pattern.query =` may also hold a tree-sitter query; the flat predicates stay the portable form.
-
+- `node`: forbidden node kinds (list).
+- `pattern.parent` / `pattern.not_parent`: kinds the direct parent must / must not have.
+- `pattern.ancestor` / `pattern.not_ancestor`: some ancestor must have / no ancestor may have one of these kinds.
+- `pattern.fields`: comma-separated `<field><op><value>` conditions (`=`, `!=`, `>`, `<`, `>=`, `<=`). Fields are the node fields of the parser (`operator`, `empty`, `void`, `variadic`, `statement_expression`...) or virtual fields: `value_used`, `declarator_count`, `shares_line_with_previous`, `body_on_header_line`, `misplaced_declaration`, `record_by_copy` (resolves typedefs through the project context), `in_function`.
+- `location`: `node` (default), `operator` or `name`.
 ## 7. Execution model
 
 ### 7.1 Scopes and layers
@@ -433,414 +442,202 @@ User regexes and templates are compiled at load, length-capped, and run with a p
 
 ## 8. Worked rule files
 
-These files are complete, valid schema-2 files; together they cover the hardest shapes of section 4. The remaining 34 rules follow the matrix row by row (section 16 task).
+The shipped files under `sources/rules/categories/<category>/<name>.ini` are the reference examples (one per rule of section 4, each with good and bad examples run by the self-tests). Two of them show the hardest shapes:
 
-### 8.1 C-G8 — file-level, two checks, safe fixes
-
-```ini
-[rule]
-schema = 2
-id = global_scope/leading_trailing_lines
-title = Leading/trailing lines
-summary = A file starts with no empty line and ends with at most one empty line.
-applies_to = c, h
-severity = minor
-detection = automatic
-status = stable
-suppressible = true
-
-[epitech]
-ref = C-G8
-version = 8
-banana = full
-
-[argument:max_trailing]
-type = int
-default = 1
-min = 0
-description = Maximum number of empty lines allowed at the end of the file.
-
-[check:leading]
-kind = blank_lines
-region = file_start
-max = 0
-message = {code}: the file starts with {value} empty line(s).
-fix = safe
-fix.kind = remove_leading_blank_lines
-
-[check:trailing]
-kind = blank_lines
-region = file_end
-max = @max_trailing
-report = once_per_file
-message = {code}: {value} empty lines at the end of the file (max {limit}).
-fix = safe
-fix.kind = trim_trailing_blank_lines
-
-[example:good_1]
-kind = good
-
-[example:good_1:file:ok.c]
-code =
-    |int main(void)
-    |{
-    |    return 0;
-    |}
-
-[example:bad_1]
-kind = bad
-expect =
-    1:1:leading
-    7:1:trailing
-
-[example:bad_1:file:bad.c]
-code =
-    |
-    |int main(void)
-    |{
-    |    return 0;
-    |}
-    |
-    |
-```
-
-### 8.2 C-F4 — metric with a tunable argument
-
-```ini
-[rule]
-schema = 2
-id = functions/number_of_lines
-title = Number of lines
-summary = The body of a function must stay short and never exceed a fixed number of lines.
-applies_to = c, h
-severity = major
-status = stable
-
-[epitech]
-ref = C-F4
-version = 8
-banana = full
-
-[argument:max_lines]
-type = int
-default = 20
-min = 1
-description = Maximum number of lines between the opening and closing braces.
-
-[check:body_lines]
-kind = node_metric
-target = function_definition
-measure = body_lines
-max = @max_lines
-report = once_per_node
-message = {code}: function '{name}' has {value} lines (max {limit}).
-
-[example:bad_1]
-kind = bad
-expect = 1:1:body_lines
-
-[example:bad_1:file:long.c]
-code =
-    |void count_up(void)
-    |{
-    |    my_put_nbr(1);
-    |    my_put_nbr(2);
-    |    my_put_nbr(3);
-    |    my_put_nbr(4);
-    |    my_put_nbr(5);
-    |    my_put_nbr(6);
-    |    my_put_nbr(7);
-    |    my_put_nbr(8);
-    |    my_put_nbr(9);
-    |    my_put_nbr(10);
-    |    my_put_nbr(11);
-    |    my_put_nbr(12);
-    |    my_put_nbr(13);
-    |    my_put_nbr(14);
-    |    my_put_nbr(15);
-    |    my_put_nbr(16);
-    |    my_put_nbr(17);
-    |    my_put_nbr(18);
-    |    my_put_nbr(19);
-    |    my_put_nbr(20);
-    |    my_put_nbr(21);
-    |}
-```
-
-### 8.3 C-C1 — nesting with `else if` unfolding
-
-```ini
-[rule]
-schema = 2
-id = control_structures/conditional_branching
-title = Conditional branching
-summary = Nested branches must not reach a depth of three; an else-if counts as an if nested in an else.
-applies_to = c, h
-severity = major
-status = stable
-
-[epitech]
-ref = C-C1
-version = 8
-banana = full
-
-[argument:max_depth]
-type = int
-default = 2
-min = 1
-description = Deepest allowed nesting level of counted control structures.
-
-[check:depth]
-kind = nesting_depth
-target = function_definition
-counted = if_statement, for_statement, while_statement, do_statement, switch_statement
-unfold_else_if = true
-max = @max_depth
-report = once_per_node
-message = {code}: branching depth {value} (max {limit}).
-
-[example:bad_1]
-kind = bad
-expect = 7:12:depth
-
-[example:bad_1:file:depth.c]
-code =
-    |void pick(int a)
-    |{
-    |    if (a == 1) {
-    |        do_one();
-    |    } else if (a == 2) {
-    |        do_two();
-    |    } else if (a == 3) {
-    |        do_three();
-    |    }
-    |}
-```
-
-### 8.4 C-L1 — several checks under one rule
+### 8.1 C-L1 — several structural checks under one rule
 
 ```ini
 [rule]
 schema = 2
 id = layout_inside_a_function_scope/code_line_content
 title = Code line content
-summary = One statement per line; the for header may hold one statement in each of its three parts.
+summary = A line corresponds to only one statement; the for loop allows one statement in each of its three parts.
 applies_to = c, h
 severity = major
+detection = automatic
 status = stable
 
 [epitech]
 ref = C-L1
 version = 8
 banana = partial
-manual_part = Constructs that merge two statements in another way than the listed patterns.
+manual_part = Other ways to blend several statements into one.
 
-[check:statements_per_line]
-kind = line_statement_count
-max = 1
-for_header_slots = 3
-message = {code}: {value} statements on one line.
+[check:several_statements]
+kind = node_forbid
+node = expression_statement, return_statement, break_statement, continue_statement, goto_statement, declaration, type_definition, if_statement, for_statement, while_statement, do_statement, switch_statement, compound_statement
+pattern.fields = shares_line_with_previous=true
+message = {code}: several statements on the same line
 
-[check:chained_assignment]
+[check:several_assignments]
 kind = node_forbid
 node = assignment_expression
-pattern.parent = assignment_expression
-message = {code}: chained assignment.
+pattern.parent = assignment_expression, init_declarator
+report = once_per_line
+message = {code}: several assignments on the same line
 
 [check:assignment_in_condition]
 kind = node_forbid
 node = assignment_expression
 pattern.ancestor = condition
-pattern.not_ancestor = for_update, for_init
-message = {code}: assignment inside a control structure condition.
+message = {code}: assignment in a control structure expression
+
+[check:assignment_in_expression]
+kind = node_forbid
+node = assignment_expression
+pattern.not_parent = assignment_expression, init_declarator
+pattern.not_ancestor = condition
+pattern.fields = value_used=true
+message = {code}: assignment inside another statement
 
 [check:condition_and_statement]
 kind = node_forbid
-node = control_statement
-pattern.same_line_as = body_first_statement
-message = {code}: condition and statement on the same line.
+node = if_statement, while_statement, for_statement, switch_statement
+pattern.fields = body_on_header_line=true
+message = {code}: a condition and a statement on the same line
 
-[check:for_comma]
+[check:for_part]
 kind = node_forbid
 node = comma_expression
-pattern.ancestor = for_init, for_update
-message = {code}: several statements in one part of a for header.
+pattern.parent = for_init, for_update
+message = {code}: more than one statement in a part of a for loop
 
-[check:side_effect_in_expression]
+[check:side_effect]
 kind = node_forbid
 node = update_expression
-pattern.value_used = true
-pattern.not_ancestor = for_update
-message = {code}: increment/decrement inside another expression.
+pattern.fields = value_used=true
+message = {code}: increment or decrement inside another statement
 
-[check:logic_as_statement]
+[check:logic_statement]
 kind = node_forbid
 node = logical_expression
 pattern.parent = expression_statement
-message = {code}: logical operator used as a statement.
+message = {code}: logical operator used to blend several statements
+
+[example:good_1]
+kind = good
+
+[example:good_1:file:ok.c]
+code =
+    |int fill(char *str, int *ptr)
+    |{
+    |    int a = 0;
+    |
+    |    a++;
+    |    if (ptr != NULL)
+    |        a = 1;
+    |    for (int i = 0; i < 42; i++)
+    |        str[i] = 'A';
+    |    return my_strlen(str);
+    |}
 
 [example:bad_1]
 kind = bad
 expect =
-    5:5:chained_assignment
-    6:10:statements_per_line
+    5:9:several_assignments
+    6:10:several_statements
     7:10:assignment_in_condition
     8:5:condition_and_statement
-    9:9:side_effect_in_expression
+    9:9:side_effect
+    10:25:for_part
+    11:5:logic_statement
+    12:18:several_assignments
 
-[example:bad_1:file:lines.c]
+[example:bad_1:file:bad.c]
 code =
     |void fill(char *str, int *ptr)
     |{
     |    int a;
     |
-    |    a = *ptr = 0;
-    |    a++; a--;
-    |    if ((ptr = get_ptr()) != NULL)
-    |    if (a) return;
-    |    str[a++] = 'A';
+    |    a = b = c = 0;
+    |    a++; b++;
+    |    if ((ptr = malloc(42)) != NULL)
+    |    if (cond) return (ptr);
+    |    str[i++] = 'A';
+    |    for (i = 0; i < 42; i++, j--)
+    |    ((a != c) || (b != c)) && printf("Hello, world!\\n");
+    |    for (int i = j = 0; i < 42; i++)
+    |        a--;
     |}
 ```
 
-### 8.5 C-V1 — naming classes and a word list
+### 8.2 C-O4 — path naming, heuristic word list and manual review
 
 ```ini
 [rule]
 schema = 2
-id = variables_and_types/naming_identifiers
-title = Naming identifiers
-summary = Identifiers use English snake_case; typedef names end with _t; macros, global constants and enum members use UPPER_SNAKE_CASE.
+id = files_organization/naming_files_and_folders
+title = Naming files and folders
+summary = File and folder names are clear, precise, explicit and unambiguous, in English, according to the snake_case convention.
 applies_to = c, h
 severity = minor
+detection = automatic
 status = stable
 
 [epitech]
-ref = C-V1
+ref = C-O4
 version = 8
 banana = partial
-manual_part = English wording and acceptable abbreviations.
+manual_part = Whether names are English, clear, precise, explicit and unambiguous; tolerated abbreviations.
 
-[argument:dictionary]
+[argument:vague_names]
 type = word_set
-default = file:../data/english_words.txt
-description = Words accepted as English (snake_case parts are checked one by one).
+default = string, algo, utils, util, misc, tools, helpers, functions, stuff
+description = File names that probably do not define their logical entity.
 
-[check:case]
+[check:snake_case]
 kind = naming
-target = identifier
-classes.variable = snake
-classes.parameter = snake
-classes.function = snake
-classes.field = snake
-classes.struct_tag = snake
-classes.union_tag = snake
-classes.enum_tag = snake
-classes.typedef = snake, suffix:_t
-classes.macro = upper_snake
-classes.macro_parameter = snake | upper_snake
-classes.global_constant = upper_snake
-classes.enum_constant = upper_snake
-message = {code}: '{name}' should be {expected}.
+target = path_component
+case.file = [a-z0-9_]+
+case.directory = [a-z0-9_]+
+message = {code}: {class} name '{name}' is not in snake_case
 
-[check:english]
+[check:vague_name]
 kind = naming
-target = identifier
+target = path_component
+forbid_names = @vague_names
+forbid_names_in = file
 detection = heuristic
-dictionary = @dictionary
-message = {code}: '{name}' contains words that are not recognised as English.
-
-[check:abbreviation]
-kind = manual_review
-target = identifier
-where.name = ^.{1,2}$
-question = Is this short name a meaningful, well-known abbreviation?
-```
-
-### 8.6 C-A4 — project scope, heuristic
-
-```ini
-[rule]
-schema = 2
-id = advanced/static
-title = static
-summary = Functions and globals not used outside their translation unit should be static.
-applies_to = c
 severity = info
-detection = heuristic
-status = stable
+message = {code}: file name '{name}' does not define the logical entity it represents
 
-[epitech]
-ref = C-A4
-version = 8
-banana = none
-
-[argument:exempt_names]
-type = list
-item_type = str
-default = main
-description = Symbols that never need to be static.
-
-[check:should_be_static]
-kind = symbol_linkage
-symbol_kinds = function, variable
-exempt = @exempt_names
-message = {code}: '{name}' is not used outside {path}; mark it static.
-
-[example:bad_1]
-kind = bad
-expect = src/tools.c:1:5:should_be_static
-
-[example:bad_1:file:src/tools.c]
-code =
-    |int add_numbers(int a, int b)
-    |{
-    |    return a + b;
-    |}
-
-[example:bad_1:file:src/main.c]
-code =
-    |int main(void)
-    |{
-    |    return 0;
-    |}
-```
-
-### 8.7 C-F1 — manual rule that still runs
-
-```ini
-[rule]
-schema = 2
-id = functions/coherence_of_functions
-title = Coherence of functions
-summary = A function does one thing at one level of abstraction.
-applies_to = c, h
-severity = minor
-detection = manual
-status = stable
-
-[epitech]
-ref = C-F1
-version = 8
-banana = none
-manual_part = Entire rule.
-
-[check:single_responsibility]
+[check:meaning]
 kind = manual_review
-target = function_definition
-question = Does '{name}' do a single thing, at a single level of abstraction?
+target = file
+detection = manual
+severity = info
+question = Is the name of {name} (and of its folders) English, clear, precise, explicit and unambiguous?
 
 [example:good_1]
 kind = good
-description = Manual checks produce review items, never diagnostics.
 expect =
-    1:1:single_responsibility
+    src/string_toolbox.c:1:1:meaning
 
-[example:good_1:file:one.c]
+[example:good_1:file:src/string_toolbox.c]
 code =
-    |int get_answer(void)
-    |{
-    |    return 42;
-    |}
+    |int get_length(char const *text);
+
+[example:bad_1]
+kind = bad
+expect =
+    src/MyFile.c:1:1:snake_case
+    src/MyFile.c:1:1:meaning
+    Lib-Dir/pathfinding.c:1:1:snake_case
+    Lib-Dir/pathfinding.c:1:1:meaning
+    src/algo.c:1:1:vague_name
+    src/algo.c:1:1:meaning
+
+[example:bad_1:file:src/MyFile.c]
+code =
+    |int get_one(void);
+
+[example:bad_1:file:Lib-Dir/pathfinding.c]
+code =
+    |int get_one(void);
+
+[example:bad_1:file:src/algo.c]
+code =
+    |int get_one(void);
 ```
 
 ## 9. Analysis facts required (contract with plan 04)
@@ -946,6 +743,8 @@ Selection:
 | RULE-15 | Linking checks to arguments | Duplicate values / `@argument` references                       | `@argument` references, type-checked at load                                                        | New            |
 | RULE-16 | Coding-style versions       | Track latest only / pin per rule                                | `[epitech] version` per rule + one preset per document version                                      | New            |
 | RULE-17 | Report granularity          | Every occurrence / configurable                                 | `report = each \| once_per_line \| once_per_node \| once_per_file`                                  | New            |
+| RULE-18 | Severity of non-decidable checks | Rule severity / info | Heuristic and manual checks report at `info`, whatever the rule severity | Decided (2026-12-01) |
+| RULE-19 | Reading of the document | Banana-compatible / letter of the text | Letter of the v8 text; documented consequences: `for (;;)` reported by C-L3, `while (i--)` by C-L1, prototypes and macros in `.c` files by C-H1, declarations in nested blocks by C-L5, include-guard content indented by C-G3 | Decided (2026-12-01) |
 
 ## 15. Risks
 
@@ -982,14 +781,14 @@ Selection:
 
 Ambiguities found while mapping the document. Each one is an argument with a provisional default until confirmed with Epitech or measured against Banana.
 
-1. **C-F3 tab width:** a tab counts as one character but several columns; how many? Provisional `tab_width = 8`.
-2. **C-G3 include guards:** must the content of an include guard be indented like any other conditional block? Provisional: no (`ignore_include_guard = true`), which matches common practice; the document's example only shows a non-guard `#ifndef`.
+1. **C-F3 tab width:** a tab counts as one character but several columns; how many? **Decided: 4** (argument `tab_width`).
+2. **C-G3 include guards:** must the content of an include guard be indented like any other conditional block? **Decided: yes**, the text has no exception.
 3. **C-L2 details:** indentation of `case` labels inside `switch`, and the exact rule for continuation lines (the document shows *two* extra levels after an open call parenthesis). Provisional: `case` one level deeper than `switch`, continuations at least one extra level.
-4. **Makefiles:** besides C-G1 and C-F3, which file-hygiene rules (C-G6, C-G7, C-G8, C-A3) apply to Makefiles? Provisional: none; `applies_to` lets a preset add them.
+4. **Makefiles:** besides C-G1 and C-F3, which file-hygiene rules (C-G6, C-G7, C-G8, C-A3) apply to Makefiles? **Decided: none.**
 5. **Language extensions:** severity and exact list. Provisional: `info`, the list in section 4.
-6. **C-H1 in source files:** are `static` prototypes (forward declarations) allowed in `.c` files? Are `const` definitions with initialisers allowed in headers? Provisional: yes and yes (`allow_static_prototypes_in_source = true`).
-7. **C-L5 nested blocks:** are declarations at the start of a nested block (e.g. inside an `if`) violations? Provisional: yes (`allow_nested_block_start = false`).
-8. **C-O3 and headers:** do `static inline` functions in headers count toward the 10/5 limits? Provisional: limits apply to `.c` files only.
+6. **C-H1 in source files:** are `static` prototypes (forward declarations) allowed in `.c` files? Are `const` definitions with initialisers allowed in headers? **Decided by the letter:** no prototype in `.c` files; variable/constant declarations allowed in headers.
+7. **C-L5 nested blocks:** are declarations at the start of a nested block (e.g. inside an `if`) violations? **Decided: yes** ("at the beginning of the function").
+8. **C-O3 and headers:** do `static inline` functions in headers count toward the 10/5 limits? **Decided: yes**, the limits are "per file".
 9. **C-O4 scope:** which files and folders? The text says all of them, which would include `Makefile` and `README.md`. Provisional: `.c`/`.h` files and the folders that contain them, with exemptions.
 10. **C-C1 `switch`:** does a `switch` count as a branching level? Provisional: yes.
 11. **C-G8 vs C-A3:** "at most 1 trailing empty line" together with "must end with a line break". Provisional: after the last non-empty line's `\n`, at most one more `\n`.

@@ -21,6 +21,9 @@ PROGRAM_NAME: str = "jccs"
 # One-line description of the program, used by help output.
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech coding style (or your own rules)."
 
+# Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
+PROGRAM_VERSION: str = "2.0.0"
+
 
 # ============================================================
 # REUSABLE FLAG VALUES
