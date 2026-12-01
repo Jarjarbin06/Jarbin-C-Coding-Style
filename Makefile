@@ -58,6 +58,15 @@ reinstall:
 	@echo -e "$(GREEN) [REINSTALL] ($(SCRIPT_NAME)) Package reinstalled$(NC)"
 
 # ------------------------------------------------------------
+# TESTS
+# ------------------------------------------------------------
+
+tests:
+	@echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Running unit tests (JarTest)$(NC)"
+	@$(UV) run python -m tests
+	@echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Unit tests passed$(NC)"
+
+# ------------------------------------------------------------
 # CLEANUP
 # ------------------------------------------------------------
 
@@ -73,4 +82,5 @@ clean:
 
 .PHONY: \
 	install update uninstall reinstall \
+	tests \
 	clean
