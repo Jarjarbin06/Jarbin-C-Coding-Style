@@ -14,7 +14,7 @@ from sources.cli.arguments import (
 from sources.cli.converters import non_empty_path, positive_int
 from sources.enums import RepeatPolicy, SeverityLevel
 from sources.errors.exceptions import FlagDefinitionError, ValueConversionError
-from tests.JT.helpers import expect_error
+from tests.JT.helpers import expect_error, suite_exit_code
 
 
 def _flag(**overrides: Any) -> FlagSpec:
@@ -626,3 +626,7 @@ def JT_flag_spec_default_not_converted() -> None:
 # Test group of sources/cli/arguments.py.
 JTT_JCCS_CLI_Arguments: JarTest = JarTest()
 JTT_JCCS_CLI_Arguments.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_CLI_Arguments.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_CLI_Arguments))

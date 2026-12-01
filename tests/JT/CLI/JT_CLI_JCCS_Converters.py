@@ -13,7 +13,7 @@ from sources.cli.converters import (
     positive_int_or_auto,
 )
 from sources.errors.exceptions import ValueConversionError
-from tests.JT.helpers import expect_error
+from tests.JT.helpers import expect_error, suite_exit_code
 
 
 # ---------------------------------------------------------------------------
@@ -216,3 +216,7 @@ def JT_positive_float_invalid() -> None:
 # Test group of sources/cli/converters.py.
 JTT_JCCS_CLI_Converters: JarTest = JarTest()
 JTT_JCCS_CLI_Converters.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_CLI_Converters.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_CLI_Converters))

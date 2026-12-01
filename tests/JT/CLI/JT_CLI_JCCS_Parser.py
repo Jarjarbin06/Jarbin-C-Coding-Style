@@ -21,7 +21,7 @@ from sources.errors.exceptions import (
     UnknownCommandError,
     UnknownFlagError,
 )
-from tests.JT.helpers import expect_error
+from tests.JT.helpers import expect_error, suite_exit_code
 
 
 # Subcommand exercising every flag shape, repeat policy and relation.
@@ -794,3 +794,7 @@ def JT_parser_accepts_any_sequence() -> None:
 # Test group of sources/cli/parser.py.
 JTT_JCCS_CLI_Parser: JarTest = JarTest()
 JTT_JCCS_CLI_Parser.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_CLI_Parser.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_CLI_Parser))

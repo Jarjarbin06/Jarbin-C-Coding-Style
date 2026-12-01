@@ -6,7 +6,7 @@ from jarbin_toolkit_error import JErrorKey
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.cli.context import CommandArguments, FlagValue, ParsedArguments
-from tests.JT.helpers import expect_error
+from tests.JT.helpers import expect_error, suite_exit_code
 
 
 def _command(name: str, *flags: FlagValue[Any]) -> CommandArguments:
@@ -247,3 +247,7 @@ def JT_parsed_arguments_unknown_flag() -> None:
 # Test group of sources/cli/context.py.
 JTT_JCCS_CLI_Context: JarTest = JarTest()
 JTT_JCCS_CLI_Context.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_CLI_Context.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_CLI_Context))

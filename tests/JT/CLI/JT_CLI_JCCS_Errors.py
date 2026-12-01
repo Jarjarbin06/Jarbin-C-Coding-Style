@@ -18,6 +18,7 @@ from sources.errors.exceptions import (
     UsageError,
     ValueConversionError,
 )
+from tests.JT.helpers import suite_exit_code
 
 
 # ---------------------------------------------------------------------------
@@ -326,3 +327,7 @@ def JT_missing_required_flag() -> None:
 # Test group of sources/errors/exceptions.py.
 JTT_JCCS_CLI_Errors: JarTest = JarTest()
 JTT_JCCS_CLI_Errors.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_CLI_Errors.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_CLI_Errors))

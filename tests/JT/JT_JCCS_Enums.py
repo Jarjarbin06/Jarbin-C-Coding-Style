@@ -1,5 +1,7 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from .helpers import suite_exit_code
+
 from sources.enums import ExitCode, OutputFormat, RepeatPolicy, SelfTestFormat, SeverityLevel, Shell, UpdateChannel
 
 
@@ -164,3 +166,7 @@ def JT_str_enum_compare_as_str() -> None:
 # Test group of sources/enums.py.
 JTT_JCCS_Enums: JarTest = JarTest()
 JTT_JCCS_Enums.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_Enums.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_Enums))

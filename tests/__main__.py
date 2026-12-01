@@ -12,7 +12,7 @@ from .JT.JT_JCCS_Enums import JTT_JCCS_Enums
 # ---------------------------------------------------------------------------
 
 # Main test group: collects every JT_JCCS_* group imported above.
-JTT: JarTest = JarTest(
+JTT_JCCS: JarTest = JarTest(
     context=Context(
         output={
             "show_context": False,
@@ -20,10 +20,9 @@ JTT: JarTest = JarTest(
         }
     )
 )
-JTT.fetch()
-JTT.update_context()
-JTT_EXIT_CODE: int = JTT.run()
-
+JTT_JCCS.fetch()
+JTT_JCCS.update_context()
 
 if __name__ == "__main__":
-    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT))
+    JTT_EXIT_CODE: int = JTT_JCCS.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS))

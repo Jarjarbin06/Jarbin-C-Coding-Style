@@ -2,6 +2,8 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from .helpers import suite_exit_code
+
 from sources.cli.arguments import CommandSpec, FlagSpec
 from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
@@ -423,3 +425,7 @@ def JT_test_flags() -> None:
 # Test group of sources/constants.py (the real command tree).
 JTT_JCCS_Constants: JarTest = JarTest()
 JTT_JCCS_Constants.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_Constants.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_Constants))
