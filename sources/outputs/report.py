@@ -6,6 +6,7 @@ from pathlib import Path
 
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckReport
+from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
 from sources.errors.exceptions import ProjectEnvironmentError
 
@@ -97,6 +98,57 @@ class ReportView:
         """
         prefix: str = f"{diagnostic.code}: "
         return diagnostic.message[len(prefix):] if diagnostic.message.startswith(prefix) else diagnostic.message
+
+    def counted(self, diagnostic: Diagnostic) -> bool:
+        """
+            Whether a diagnostic counts toward failure with the thresholds of this run.
+
+            Parameters
+            ----------
+            diagnostic : Diagnostic
+                The diagnostic.
+
+            Returns
+            ----------
+            bool
+                True when it counts.
+        """
+        return counts_toward_failure(diagnostic, self.report.fail_on, self.report.strict_heuristics)
+
+    def line_text(self, path: str, number: int) -> str | None:
+        """
+            Text of a source line, for excerpts.
+
+            Parameters
+            ----------
+            path : str
+                File, relative POSIX path.
+            number : int
+                1-based line number.
+
+            Returns
+            ----------
+            str | None
+                The line, or None when the file or the line is not loaded.
+        """
+        source = self.report.project.files.get(path)
+        if source is None or source.skipped is not None or not 1 <= number <= len(source.lines):
+            return None
+        return source.line(number).text
+
+    def fixed_line(self) -> str | None:
+        """
+            Summary of the fixes of a `--fix` run.
+
+            Returns
+            ----------
+            str | None
+                e.g. "Fixed: 12 fix(es) in 3 file(s)", or None when the run did not fix.
+        """
+        if not self.report.fixing:
+            return None
+        files: int = len({record.path for record in self.report.fixes})
+        return f"Fixed: {len(self.report.fixes)} fix(es) in {files} file(s)"
 
     def severity_totals(self, diagnostics: tuple[Diagnostic, ...]) -> dict[str, int]:
         """

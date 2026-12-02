@@ -1,0 +1,226 @@
+import dataclasses
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from sources.diagnostics.fingerprint import assign_fingerprints
+from sources.diagnostics.model import FIX_REJECTED_CODE, Diagnostic, Location
+from sources.engine.api import CheckReport, FixRecord
+from sources.engine.outcome import describe_outcome
+from sources.engine.runner import RunResult
+from sources.enums import SeverityLevel
+from sources.fixers.diff import project_diff
+from sources.fixers.engine import FileFixResult, FixOutcome, fix_project
+from sources.fixers.journal import JournalFile, create_journal
+from sources.fixers.writer import inside, replace_file
+
+
+# Longest time given to git to report the state of the working tree, in seconds.
+GIT_TIMEOUT: float = 10.0
+
+
+@dataclass(frozen=True, slots=True)
+class FixRun:
+    """
+        What `check --fix` (or `--fix --diff`) did.
+        (dataclass)
+
+        Attributes
+        ----------
+        report : CheckReport
+            Report to render: the state after fixing, or the original report with `--diff`.
+        outcome : FixOutcome
+            Result of the fix engine.
+        diff : str | None
+            Unified diff (`--diff` only).
+        journal_id : str | None
+            Journal written before rewriting files.
+        written : tuple[str, ...]
+            Files rewritten.
+        failed : tuple[tuple[str, str], ...]
+            Files that could not be rewritten, with the reason.
+    """
+
+    report: CheckReport
+    outcome: FixOutcome
+    diff: str | None
+    journal_id: str | None
+    written: tuple[str, ...]
+    failed: tuple[tuple[str, str], ...]
+
+
+def dirty_files(root: Path, paths: list[str]) -> list[str]:
+    """
+        Files with uncommitted changes in git (plan 07, section 7: warn, but proceed).
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        paths : list[str]
+            Files about to be rewritten.
+
+        Returns
+        ----------
+        list[str]
+            The dirty ones (empty outside a git work tree).
+    """
+    if not paths:
+        return []
+    try:
+        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "-z", "--", *paths],
+            capture_output=True, timeout=GIT_TIMEOUT, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if completed.returncode != 0:
+        return []
+    entries: list[str] = [entry for entry in completed.stdout.decode("utf-8", "surrogateescape").split("\0") if entry]
+    return sorted({entry[3:] for entry in entries if len(entry) > 3} & set(paths))
+
+
+def _rejected(file: FileFixResult) -> list[Diagnostic]:
+    """
+        `jccs/fix-rejected` diagnostics of the fixes the verification refused.
+
+        Parameters
+        ----------
+        file : FileFixResult
+            Fixes of one file.
+
+        Returns
+        ----------
+        list[Diagnostic]
+            One info diagnostic per rejected fix.
+    """
+    diagnostics: list[Diagnostic] = []
+    for rejected in file.rejected:
+        origin: Diagnostic = rejected.fix.diagnostic
+        diagnostics.append(Diagnostic(
+            rule_id=FIX_REJECTED_CODE,
+            check_id=None,
+            code=FIX_REJECTED_CODE,
+            severity=SeverityLevel.INFO,
+            message=f"fix '{rejected.fix.kind}' for {origin.display_code} not applied: {rejected.reason}",
+            location=Location(origin.location.path, origin.location.line, origin.location.column),
+        ))
+    return diagnostics
+
+
+def _records(files: list[FileFixResult], codes: dict[str, str]) -> tuple[FixRecord, ...]:
+    """
+        Records of the applied fixes.
+
+        Parameters
+        ----------
+        files : list[FileFixResult]
+            Files actually rewritten.
+        codes : dict[str, str]
+            Display code by rule ID.
+
+        Returns
+        ----------
+        tuple[FixRecord, ...]
+            The records, sorted by path, line and rule.
+    """
+    records: list[FixRecord] = [
+        FixRecord(file.path, fix.rule_id, fix.check_id, codes.get(fix.rule_id, fix.diagnostic.code), fix.kind, fix.diagnostic.location.line)
+        for file in files for fix in file.applied
+    ]
+    return tuple(sorted(records, key=lambda record: (record.path, record.line, record.rule_id, record.check_id or "", record.kind)))
+
+
+def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) -> CheckReport:
+    """
+        Report of the state after fixing: remaining diagnostics (the original ones for files that could not be
+        rewritten), rejected fixes as info diagnostics, outcome recomputed, applied fixes listed.
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report before fixing.
+        outcome : FixOutcome
+            Result of the fix engine.
+        failed : set[str]
+            Files that could not be rewritten.
+
+        Returns
+        ----------
+        CheckReport
+            The new report.
+    """
+    kept: list[Diagnostic] = [item for item in outcome.result.diagnostics if item.location.path not in failed]
+    kept.extend(item for item in report.result.diagnostics if item.location.path in failed)
+    written: list[FileFixResult] = [file for file in outcome.files if file.path not in failed]
+    for file in outcome.files:
+        kept.extend(_rejected(file))
+    project = outcome.project
+
+    def line_text(path: str, number: int) -> str:
+        source = project.files.get(path)
+        return source.line(number).text if source is not None and 1 <= number <= len(source.lines) else ""
+
+    diagnostics: tuple[Diagnostic, ...] = assign_fingerprints(sorted(kept, key=Diagnostic.sort_key), line_text)
+    result: RunResult = dataclasses.replace(outcome.result, diagnostics=diagnostics)
+    codes: dict[str, str] = {rule.id: rule.code for rule in report.catalog.rules.values()}
+    return dataclasses.replace(
+        report,
+        project=project,
+        result=result,
+        outcome=describe_outcome(diagnostics, fail_on=report.fail_on, max_errors=report.max_errors, strict_heuristics=report.strict_heuristics),
+        fixing=True,
+        fixes=_records(written, codes),
+    )
+
+
+def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_directory: Path) -> FixRun:
+    """
+        `check --fix`: fix the analysed files in memory, then either return the diff (`--diff`, nothing is
+        written, no journal) or save a journal and rewrite the changed files atomically (plan 07, sections 4, 8
+        and 9). A file that cannot be written does not stop the others.
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report of the analysis.
+        diff_only : bool
+            `--diff`: compute the diff only.
+        backup : bool
+            Whether a journal is written before rewriting files (`--no-backup` turns it off).
+        project_directory : Path
+            The .JCCS directory of the project.
+
+        Returns
+        ----------
+        FixRun
+            What was done, and the report to render.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            The journal cannot be written (then nothing is rewritten).
+    """
+    files = report.project.files
+    contents: dict[str, bytes] = {path: source.raw for path, source in files.items() if source.skipped is None}
+    skipped: dict[str, str] = {path: source.skipped for path, source in files.items() if source.skipped is not None}
+    outcome: FixOutcome = fix_project(report.plan, contents, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root)
+    changed: list[FileFixResult] = [file for file in outcome.files if file.changed]
+    if diff_only:
+        diff: str = project_diff((file.path, file.original, file.fixed) for file in changed)
+        return FixRun(report, outcome, diff, None, (), ())
+    journal_id: str | None = None
+    if backup and changed:
+        journal_id = create_journal(project_directory, [
+            JournalFile(file.path, file.original, file.fixed, tuple(fix.rule_id for fix in file.applied)) for file in changed
+        ])
+    written: list[str] = []
+    failed: list[tuple[str, str]] = []
+    for file in changed:
+        target: Path = report.root / file.path
+        problem: str | None = "outside the project root" if not inside(report.root, target) else replace_file(target, file.fixed, expected=file.original)
+        if problem is None:
+            written.append(file.path)
+        else:
+            failed.append((file.path, problem))
+    return FixRun(_fixed_report(report, outcome, {path for path, _ in failed}), outcome, None, journal_id, tuple(written), tuple(failed))

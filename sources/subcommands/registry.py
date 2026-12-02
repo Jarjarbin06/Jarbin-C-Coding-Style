@@ -9,6 +9,8 @@ from sources.subcommands.base import Command
 COMMANDS: MappingProxyType[str, str] = MappingProxyType({
     "check": "sources.subcommands.check.command:CheckCommand",
     "rule": "sources.subcommands.rule.command:RuleCommand",
+    "info": "sources.subcommands.info.command:InfoCommand",
+    "test": "sources.subcommands.test.command:TestCommand",
 })
 
 

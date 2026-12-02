@@ -2,7 +2,7 @@
 
 |                     |                                                            |
 |---------------------|------------------------------------------------------------|
-| **Status**          | Draft v0.1 — proposal for review                           |
+| **Status**          | v0.2 — implemented (safe fixes, `--fix`, `--diff`, journal) |
 | **Date**            | 2026-11-30                                                 |
 | **Depends on**      | 03 Rule system, 04 C source analysis, 06 Diagnostic system |
 | **Feeds**           | 08, 09, 10, 11                                             |
@@ -109,6 +109,8 @@ A fix that cannot be verified is rejected, never "applied anyway".
 
 ## 9. Backups and rollback (FIX-05)
 
+> **Implemented (2026-12-02).** Journal at `.JCCS/fix-journal/<YYYYMMDDTHHMMSSZ>-<6 hex>/` (originals under `originals/`, `manifest.json` with the SHA-256 before/after and the rules applied); the 5 most recent are kept. `--no-backup` skips it. `check --rollback <ID|latest>` takes a required value (an optional one would be ambiguous with positional paths); it restores a file only when its SHA-256 equals the recorded "after" hash, reports files edited since as kept, and exits 4 in that case. `--fix --diff` replaces the report on stdout (or `--output`) with the diff; `--report` artifacts describe the state before fixing, like the exit code; `--diff` cannot be combined with a non-text `--format`. After `--fix`, reports describe the state after fixing: `Fixed: N fix(es) in M file(s)` in text, `summary.fixed` and a `fixes` array in JSON; rejected fixes become `jccs/fix-rejected` info diagnostics that never count.
+
 - Before the first write of a run, create a **fix journal**: `.jccs/fix-journal/<UTC-timestamp>-<short-id>/` holding a copy of each original file and `manifest.json` (path, sha256 before, sha256 after, rules applied, JCCS version).
 - **Rollback** restores originals from a journal after verifying each current file's sha256 equals the recorded "after" hash; a file edited since is **not** overwritten (reported instead). Candidate command surface: `check --rollback [journal-id]` (plan 02, section 9.2).
 - Retention: keep the last 5 journals (configurable); delete older ones at the start of the next fixing run.
@@ -154,9 +156,9 @@ The exact rule-to-fix mapping is finalized together with the rule list (plan 03)
 | FIX-02 | Verification         | Trust rules / mandatory pipeline        | Mandatory; reject unverifiable fixes           | Proposed |
 | FIX-03 | Passes               | Single pass / bounded fixpoint          | Up to 5 passes                                 | Proposed |
 | FIX-04 | Overlaps             | First wins / deterministic priority     | Deterministic priority; drop whole groups      | Proposed |
-| FIX-05 | Safety net           | Git only / journal                      | Journal by default (opt-out) plus git guidance | Proposed |
+| FIX-05 | Safety net           | Git only / journal                      | Journal by default (opt-out) plus git guidance | Accepted: journal in `.JCCS/fix-journal/`, retention 5, `--no-backup`, `--rollback <ID\|latest>` |
 | FIX-06 | Writing              | In-place / atomic replace               | Atomic replace, preserve mode/encoding/EOL     | Proposed |
-| FIX-07 | v1 fix scope         | Broad / whitespace class                | Whitespace/layout/EOL class only               | Proposed |
+| FIX-07 | v1 fix scope         | Broad / whitespace class                | Whitespace/layout/EOL class only               | Accepted (plan 03, section 4.1) |
 
 ## 13. Risks
 

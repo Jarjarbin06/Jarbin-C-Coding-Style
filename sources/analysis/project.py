@@ -232,7 +232,13 @@ class ProjectContext:
         return matches[0] if len(matches) == 1 else None
 
 
-def build_project_context(contents: Mapping[str, bytes], *, root: str = ".", skipped: Mapping[str, str] | None = None) -> ProjectContext:
+def build_project_context(
+        contents: Mapping[str, bytes],
+        *,
+        root: str = ".",
+        skipped: Mapping[str, str] | None = None,
+        extra_type_names: Iterable[str] = (),
+) -> ProjectContext:
     """
         Load a whole project in memory: decode every file, then lex all C/H files, collect the typedef names
         of the whole project, and parse every C/H file with them (so a file can use a type declared in
@@ -246,6 +252,8 @@ def build_project_context(contents: Mapping[str, bytes], *, root: str = ".", ski
             Display name of the project root.
         skipped : Mapping[str, str] | None
             Files listed without content, with the reason (e.g. too large).
+        extra_type_names : Iterable[str]
+            Typedef names declared outside these files (re-analysis of one file of a larger project).
 
         Returns
         ----------
@@ -257,7 +265,7 @@ def build_project_context(contents: Mapping[str, bytes], *, root: str = ".", ski
         reason: str | None = (skipped or {}).get(path)
         files[path] = build_source_file(path, b"" if reason else contents[path], skipped=reason)
     tokens: dict[str, tuple[Token, ...]] = {path: lex_unit(source) for path, source in files.items() if source.is_c_like}
-    type_names: set[str] = set()
+    type_names: set[str] = set(extra_type_names)
     for stream in tokens.values():
         type_names.update(collect_typedef_names(stream))
     units: dict[str, CUnit] = {path: build_unit(files[path], type_names, stream) for path, stream in tokens.items()}

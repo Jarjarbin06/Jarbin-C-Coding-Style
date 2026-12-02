@@ -22,6 +22,7 @@ from sources.enums import (
     StorageFilter,
 )
 from sources.errors.exceptions import RuleDefinitionError, ValueConversionError
+from sources.fixers.kinds import FIX_KINDS
 from sources.rules.arguments import ARGUMENT_NAME_PATTERN, ArgumentSpec, adapt_reference_value, types_compatible
 from sources.rules.definition import (
     CheckDefinition,
@@ -602,6 +603,10 @@ class RuleFileReader:
             fix_kind: str | None = section.text("fix.kind")
             if fix is not FixApplicability.NONE and fix_kind is None:
                 raise self._error(f"Check '{check_id}' has fix = {fix} but no fix.kind.", section.line)
+            if fix_kind is not None and fix_kind not in FIX_KINDS:
+                close: list[str] = difflib.get_close_matches(fix_kind, sorted(FIX_KINDS), n=1)
+                hint: str = f"Did you mean '{close[0]}'?" if close else "Known fix kinds: " + ", ".join(sorted(FIX_KINDS)) + "."
+                raise self._error(f"Check '{check_id}' has an unknown fix.kind '{fix_kind}'.", section.entries["fix.kind"].line, hint)
             check: CheckDefinition = CheckDefinition(
                 id=check_id,
                 kind=kind,

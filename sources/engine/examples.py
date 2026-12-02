@@ -7,6 +7,7 @@ from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import RunResult, run_plan
 from sources.enums import ExampleKind
+from sources.fixers.engine import FixOutcome, fix_project
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import ExampleDefinition, RuleDefinition
 
@@ -71,6 +72,41 @@ def _key(diagnostic: Diagnostic) -> str:
     return f"{location.path}:{location.line}:{location.column}:{diagnostic.check_id}"
 
 
+def _fix_problems(plan: ActivePlan, contents: dict[str, bytes], produced: list[Diagnostic]) -> list[str]:
+    """
+        Verify the fixes of an example (plan 07, section 6): when the rule finds something fixable, fixing the
+        example must reach a fixpoint without any rejected fix (every fix is whitespace-only and has an effect),
+        and fixing the fixed files again must change nothing (idempotence).
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            Plan of the rule alone.
+        contents : dict[str, bytes]
+            Files of the example.
+        produced : list[Diagnostic]
+            Findings of the rule on the example.
+
+        Returns
+        ----------
+        list[str]
+            Problems found (empty when the fixes behave).
+    """
+    if not any(diagnostic.fix_kind and not diagnostic.review for diagnostic in produced):
+        return []
+    outcome: FixOutcome = fix_project(plan, contents)
+    problems: list[str] = [
+        f"fix {rejected.fix.kind} rejected at {_key(rejected.fix.diagnostic)}: {rejected.reason}"
+        for file in outcome.files for rejected in file.rejected
+    ]
+    if not outcome.converged:
+        problems.append(f"fixes did not converge in {outcome.passes} passes")
+    again: FixOutcome = fix_project(plan, dict(outcome.contents))
+    if any(file.changed for file in again.files):
+        problems.append("fixing the fixed example changes it again")
+    return problems
+
+
 def run_example(rule: RuleDefinition, example: ExampleDefinition) -> ExampleResult:
     """
         Run one example: build an in-memory project from its files, run only this rule (default arguments,
@@ -100,6 +136,7 @@ def run_example(rule: RuleDefinition, example: ExampleDefinition) -> ExampleResu
     problems.extend(f"unexpected {key}" for key in sorted((actual - expected).elements()))
     if example.kind is ExampleKind.GOOD:
         problems.extend(f"good example reports a violation at {_key(diagnostic)}" for diagnostic in produced if not diagnostic.review)
+    problems.extend(_fix_problems(plan, {file.path: file.content for file in example.files}, produced))
     return ExampleResult(rule.id, example.id, example.kind, tuple(sorted(expected.elements())), tuple(sorted(actual.elements())), tuple(problems))
 
 

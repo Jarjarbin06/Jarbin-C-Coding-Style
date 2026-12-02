@@ -197,7 +197,7 @@ class Renderer(Protocol):
 
 ## 14. Planning tasks and exit criteria
 
-- [ ] Freeze JSON schema v1 and publish it in `configs/schema/` (or `outputs/json/`).
+- [x] Freeze JSON schema v1 and publish it in `configs/schema/` (or `outputs/json/`). Done: `sources/outputs/json/report.schema.json` (draft 2020-12), printed by `info --schema`, real reports validated against it by a contract test.
 - [ ] Define the exact text layouts (tty vs flat) with examples.
 - [ ] Define the SARIF mapping table including rule metadata fields.
 - [ ] Verify GitHub annotation/SARIF limits and decide the cap defaults.

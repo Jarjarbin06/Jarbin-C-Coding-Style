@@ -1,0 +1,132 @@
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import PurePath
+
+from sources.enums import ReportFormat
+from sources.errors.exceptions import UsageError
+from sources.outputs.github.renderer import render_github
+from sources.outputs.html.renderer import render_html
+from sources.outputs.json.renderer import render_json
+from sources.outputs.junit.renderer import render_junit
+from sources.outputs.report import ReportView
+from sources.outputs.sarif.renderer import render_sarif
+from sources.outputs.terminal.renderer import LEVEL_NORMAL, TextOptions, render_text
+from sources.outputs.terminal.style import Style
+
+
+# Report format inferred from the extension of a `--report` path (plan 02, section 4.1).
+FORMAT_BY_EXTENSION: dict[str, ReportFormat] = {
+    ".txt": ReportFormat.TEXT,
+    ".json": ReportFormat.JSON,
+    ".xml": ReportFormat.JUNIT,
+    ".sarif": ReportFormat.SARIF,
+    ".html": ReportFormat.HTML,
+    ".htm": ReportFormat.HTML,
+}
+
+# Separator between the format and the path in `--report [FORMAT:]PATH`.
+FORMAT_SEPARATOR: str = ":"
+
+
+@dataclass(frozen=True, slots=True)
+class RenderOptions:
+    """
+        Options shared by every machine renderer (plan 08, section 10).
+        (dataclass)
+
+        Attributes
+        ----------
+        include_timing : bool
+            Whether wall-clock data is written (False under `--ci`).
+        summary_only : bool
+            Totals only, no individual findings.
+    """
+
+    include_timing: bool
+    summary_only: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ReportTarget:
+    """
+        One `--report` artifact.
+        (dataclass)
+
+        Attributes
+        ----------
+        format : ReportFormat
+            Format of the artifact.
+        path : str
+            Destination as typed ("-" for stdout).
+    """
+
+    format: ReportFormat
+    path: str
+
+
+# Renderer of each format (pure functions: view and options in, text out).
+RENDERERS: dict[ReportFormat, Callable[[ReportView, RenderOptions], str]] = {
+    ReportFormat.TEXT: lambda view, options: render_text(view, TextOptions(LEVEL_NORMAL, False, options.summary_only, Style(False))),
+    ReportFormat.JSON: lambda view, options: render_json(view, include_timing=options.include_timing, summary_only=options.summary_only),
+    ReportFormat.JUNIT: lambda view, options: render_junit(view, summary_only=options.summary_only),
+    ReportFormat.SARIF: lambda view, options: render_sarif(view, summary_only=options.summary_only),
+    ReportFormat.GITHUB: lambda view, options: render_github(view, summary_only=options.summary_only),
+    ReportFormat.HTML: lambda view, options: render_html(view, include_timing=options.include_timing, summary_only=options.summary_only),
+}
+
+
+def render_report(view: ReportView, report_format: ReportFormat, options: RenderOptions) -> str:
+    """
+        Render a report in a machine format (the coloured, grouped terminal view stays in the check handler).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        report_format : ReportFormat
+            The format.
+        options : RenderOptions
+            Shared options.
+
+        Returns
+        ----------
+        str
+            The rendered report.
+    """
+    return RENDERERS[report_format](view, options)
+
+
+def parse_report_target(raw: str) -> ReportTarget:
+    """
+        Parse a `--report [FORMAT:]PATH` value. The prefix is a format only when it names one (so `a:b.json`
+        is a path); without a prefix the format comes from the extension.
+
+        Parameters
+        ----------
+        raw : str
+            The value as typed.
+
+        Returns
+        ----------
+        ReportTarget
+            Format and path.
+
+        Raises
+        ----------
+        UsageError
+            Empty path, or a format that cannot be inferred.
+    """
+    prefix, separator, rest = raw.partition(FORMAT_SEPARATOR)
+    if separator and prefix.lower() in tuple(item.value for item in ReportFormat):
+        if not rest:
+            raise UsageError(f"Missing path in --report '{raw}'.", f"Write it as --report {prefix}:PATH.")
+        return ReportTarget(ReportFormat(prefix.lower()), rest)
+    report_format: ReportFormat | None = FORMAT_BY_EXTENSION.get(PurePath(raw).suffix.lower())
+    if report_format is None:
+        known: str = ", ".join(FORMAT_BY_EXTENSION)
+        formats: str = ", ".join(item.value for item in ReportFormat)
+        raise UsageError(
+            f"Cannot infer the format of --report '{raw}' (known extensions: {known}).",
+            f"Prefix the path with a format ({formats}), e.g. --report json:{raw}.",
+        )
+    return ReportTarget(report_format, raw)

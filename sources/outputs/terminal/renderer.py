@@ -170,6 +170,9 @@ def render_text(view: ReportView, options: TextOptions) -> str:
         totals: dict[str, int] = view.severity_totals(view.findings)
         summary: str = ", ".join(f"{count} {name}" for name, count in totals.items())
         lines.append(f"Files analysed: {len(report.result.files_analyzed)}  |  Findings: {len(view.findings)} ({summary})  |  To review: {len(view.review_items)}")
+        fixed: str | None = view.fixed_line()
+        if fixed is not None:
+            lines.append(fixed)
     exit_code: ExitCode = report.exit_code
     if exit_code is ExitCode.OK:
         verdict: str = style.success("PASSED")

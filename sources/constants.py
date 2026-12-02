@@ -27,6 +27,30 @@ PROGRAM_VERSION: str = "2.0.0"
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
 
+# Home page of the program (SARIF `informationUri`, plan 12).
+PROGRAM_URL: str = "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style"
+
+# Contact address of the program (pyproject.toml, authors).
+PROGRAM_CONTACT: str = "nathan.amaraggi@epitech.eu"
+
+# License of the program (SPDX identifier, pyproject.toml).
+PROGRAM_LICENSE: str = "GPL-3.0-or-later"
+
+# Full text of the license.
+PROGRAM_LICENSE_URL: str = "https://www.gnu.org/licenses/gpl-3.0.html"
+
+# Oldest supported Python version (pyproject.toml, requires-python).
+MINIMUM_PYTHON: tuple[int, int] = (3, 12)
+
+# Runtime dependencies and their pinned versions (pyproject.toml, dependencies), checked by `info --check-env`.
+RUNTIME_DEPENDENCIES: dict[str, str] = {
+    "jarbin-toolkit-error": "1.0.1.2",
+    "jarbin-toolkit-config": "1.0.0.2",
+    "jarbin-toolkit-time": "1.0.0.2",
+    "jarbin-toolkit-log": "1.0.1.2",
+    "jarbin-toolkit-console": "1.0.0.2",
+}
+
 
 # ============================================================
 # REUSABLE FLAG VALUES
@@ -234,7 +258,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="report",
         long="--report",
-        description="Produce a full report artifact (html/json) regardless of console mode.",
+        description="Write an extra report artifact, [FORMAT:]PATH (format from .txt/.json/.xml/.sarif/.html otherwise); repeatable.",
         values=(VALUE_PATH,),
         repeat=RepeatPolicy.ACCUMULATE,
         default=(),
@@ -351,6 +375,22 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         long="--diff",
         description="With --fix, print a unified diff instead of writing changes.",
         requires=("fix",),
+    ),
+    # Fix without saving the originals.
+    FlagSpec(
+        name="no_backup",
+        long="--no-backup",
+        description="With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/).",
+        requires=("fix",),
+        conflicts=("diff",),
+    ),
+    # Undo a fixing run.
+    FlagSpec(
+        name="rollback",
+        long="--rollback",
+        description="Restore the files of a fix journal (an ID, or 'latest'); files edited since the fix are kept.",
+        values=(ValueSpec("id", non_empty_str),),
+        conflicts=("fix", "diff"),
     ),
 )
 
@@ -690,7 +730,8 @@ TEST_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="list",
         long="--list",
-        description="List available internal test suites without running them."
+        description="List available internal test suites without running them.",
+        conflicts=("seed", "timeout"),
     ),
     # Ordering seed.
     FlagSpec(

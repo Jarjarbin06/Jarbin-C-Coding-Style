@@ -83,7 +83,7 @@ def JT_entry_errors() -> None:
     Assertion(code == 2 and "hint: Did you mean 'check'?" in err, "missing suggestion")
     code, _, err = run_main(["check", "-v"])
     Assertion(code == 2 and "'-V'" in err, "missing -V hint")
-    code, _, err = run_main(["info"])
+    code, _, err = run_main(["update"])
     Assertion(code == 2 and "not available yet" in err, "unavailable subcommand not reported")
     code, out, _ = run_main(["--completion", "bash"])
     Assertion(code == 0 and "complete -F _jccs jccs" in out, "bash completion not printed")

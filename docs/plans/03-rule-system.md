@@ -2,13 +2,19 @@
 
 |                     |                                                                               |
 |---------------------|-------------------------------------------------------------------------------|
-| **Status**          | v0.3 — implemented (42 rule files, 22 primitives)                             |
-| **Date**            | 2026-12-01                                                                    |
+| **Status**          | v0.4 — implemented (42 rule files, 22 primitives, 13 fix primitives)          |
+| **Date**            | 2026-12-02                                                                    |
 | **Depends on**      | 01 Core architecture, 02 CLI (selectors), 04 C analysis (facts and layers)    |
 | **Feeds**           | 04 (required facts, section 9), 05, 06 (review diagnostics), 07, 09, 11       |
 | **Decision prefix** | `RULE-`                                                                       |
 | **Iterates with**   | 05 Configuration (rule arguments live in config)                              |
 | **Reference**       | Epitech C Coding Style **v8** (`resources/epitech_c_coding_style.pdf`)        |
+
+### Changes since v0.3
+
+| Area | v0.3 | v0.4 |
+|------|------|------|
+| Fixes | 4 checks declared a `fix.kind` that nothing implemented | 13 fix primitives (`sources/fixers/`), 21 fixable checks across C-G2, C-G3, C-G6, C-G7, C-G8, C-L2, C-L3, C-L4, C-L6, C-V3, C-A3 (section 4.1); unknown `fix.kind` refused by the loader; examples verify their fixes |
 
 ### Changes since v0.2
 
@@ -161,6 +167,29 @@ Legend. **Sev:** F fatal, Ma major, Mi minor, I info. **Banana:** ✓ full, ◐ 
 
 **Totals:** 42 rule files (41 numbered rules + language extensions), 85 checks. Every numbered rule runs; manual parts produce review items.
 
+### 4.1 Fixable checks (plan 07)
+
+Checks that declare `fix = safe` and the fix primitive (`fix.kind`) that resolves their findings. Every fix only changes whitespace and line breaks; the fix engine verifies it (the non-whitespace token stream must be identical, parse errors must not increase) and rejects it otherwise. Heuristic and manual checks never carry a fix.
+
+| Code | Check | `fix.kind` | What the fix does |
+|------|-------|------------|-------------------|
+| C-G2 | `between_functions` | `separate_functions` | Exactly one empty line right after the previous function; other empty lines of the gap removed (comments kept) |
+| C-G3 | `directive_indent` | `indent_directive` | Leading whitespace of the directive set to its nesting depth × `indent_unit` spaces |
+| C-G6 | `carriage_return` | `normalize_line_endings` | `\r\n` / `\r` line ending replaced by `\n` (a `\r` that is not a line ending is left alone; `backslash_end` is not fixable) |
+| C-G7 | `trailing` | `strip_trailing_whitespace` | Trailing spaces and tabs removed |
+| C-G8 | `leading` | `remove_leading_blank_lines` | Empty lines at the start of the file removed |
+| C-G8 | `trailing` | `trim_trailing_blank_lines` | Empty lines at the end of the file beyond `max` removed |
+| C-L2 | `tabulation` | `indent_with_spaces` | Tabulations of the indentation replaced by spaces (tab stops every 4 columns) |
+| C-L2 | `unit` | `round_indentation` | Indentation set to the nearest whole level the syntax tree accepts for the line (deeper level on a tie); `level` (heuristic) is not fixed |
+| C-L3 | `separator`, `comma`, `semicolon`, `keyword`, `function_bracket`, `unary_operator`, `binary_operator` | `fix_spacing` | Whitespace around the token set as its spacing class requires (section 6.4); a gap that spans lines is left alone |
+| C-L4 | `opening`, `closing` | `place_braces` | Bracket moved: alone on its line for a function body, at the end of the statement line otherwise, closing bracket alone or followed by `else` / `while`; never across a `//` comment or a directive |
+| C-L6 | `after_declarations` | `blank_after_declarations` | Exactly one blank line right after the last declaration |
+| C-L6 | `other_blank_line` | `remove_blank_line` | The blank line removed |
+| C-V3 | `asterisk` | `fix_spacing` | Asterisk attached to its right, preceded by a space unless after `(` or `*` |
+| C-A3 | `final_newline` | `ensure_final_newline` | Line break (the file's dominant end of line) added at the end |
+
+The loader refuses a `fix.kind` that is not in this catalogue (`sources/fixers/kinds.py`). Rule examples that produce fixable findings are also fixed when the examples run: the fixes must reach a fixpoint without any rejected fix, and fixing the result again must change nothing.
+
 ## 5. Rule definition file (`.ini`) — schema 2
 
 ### 5.1 Dialect
@@ -266,7 +295,7 @@ report = each
 message =
 # none | safe | unsafe
 fix = none
-# Fix primitive (plan 07), e.g. strip_trailing_whitespace.
+# Fix primitive (plan 07, catalogue in section 4.1), e.g. strip_trailing_whitespace.
 fix.kind =
 
 [example:<example_id>]

@@ -16,6 +16,7 @@ from sources.diagnostics.model import (
     Diagnostic,
     Location,
 )
+from sources.diagnostics.fingerprint import assign_fingerprints
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule
 from sources.enums import Detection, Layer, ReportMode, SeverityLevel
 from sources.rules.primitives.base import CheckRun, Finding
@@ -317,4 +318,28 @@ def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] |
     for diagnostic in diagnostics:
         unique.setdefault((diagnostic.rule_id, diagnostic.check_id, diagnostic.location, diagnostic.message), diagnostic)
     ordered: list[Diagnostic] = sorted(unique.values(), key=Diagnostic.sort_key)
-    return RunResult(tuple(ordered), tuple(source.path for source in sources), checks_run, internal_errors)
+    return RunResult(assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line)), tuple(source.path for source in sources), checks_run, internal_errors)
+
+
+def _line_text(project: ProjectContext, path: str, number: int) -> str:
+    """
+        Text of a project line, for fingerprints.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project.
+        path : str
+            File, relative POSIX path.
+        number : int
+            1-based line number.
+
+        Returns
+        ----------
+        str
+            The line text, or "" when the file or the line does not exist.
+    """
+    source: SourceFile | None = project.files.get(path)
+    if source is None or not 1 <= number <= len(source.lines):
+        return ""
+    return source.line(number).text

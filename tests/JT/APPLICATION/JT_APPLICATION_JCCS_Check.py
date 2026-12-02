@@ -148,7 +148,7 @@ def JT_check_usage_errors() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE})
-        for argv in (["check", "--fix"], ["check", "--baseline", "b.json"], ["check", "-f", "sarif"], ["check", "-p", "2"]):
+        for argv in (["check", "--no-cache"], ["check", "--baseline", "b.json"], ["check", "--timeout", "5"], ["check", "-p", "2"]):
             code, _, err = run_main(argv, root)
             Assertion(code == 2 and "not available yet" in err, f"{argv} not refused")
         Assertion.eq(run_main(["check", "--strict", "--fail-on", "major"], root)[0], 2, "--strict conflict accepted")

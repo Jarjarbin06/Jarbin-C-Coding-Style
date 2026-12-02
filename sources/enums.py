@@ -98,6 +98,42 @@ class OutputFormat(StrEnum):
     GITHUB = "github"
 
 
+class ReportFormat(StrEnum):
+    """
+        Formats of the report artifacts written by `check --report [FORMAT:]PATH` (every `--format` value, plus
+        the HTML page, plan 08 section 6).
+        (StrEnum)
+
+        Attributes
+        ----------
+        TEXT : str
+            Flat text lines.
+        JSON : str
+            JSON report (contract v1).
+        JUNIT : str
+            JUnit XML report.
+        SARIF : str
+            SARIF 2.1.0 report.
+        GITHUB : str
+            GitHub Actions workflow annotations.
+        HTML : str
+            Self-contained HTML page.
+    """
+
+    # Flat text lines.
+    TEXT = "text"
+    # JSON report.
+    JSON = "json"
+    # JUnit XML report.
+    JUNIT = "junit"
+    # SARIF 2.1.0 report.
+    SARIF = "sarif"
+    # GitHub Actions workflow annotations.
+    GITHUB = "github"
+    # Self-contained HTML page.
+    HTML = "html"
+
+
 class SelfTestFormat(StrEnum):
     """
         Report formats available for `test --format`.

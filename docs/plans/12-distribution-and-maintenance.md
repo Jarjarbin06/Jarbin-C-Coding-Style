@@ -222,6 +222,8 @@ jccs test
 
 A successful installation must not depend on the presence of the source repository.
 
+Release builds (PyPI, GitHub releases) must run `python scripts/write_build_info.py --source pypi|github-release --date <ISO 8601> --commit <sha>` before packaging, so that `jccs info --build` knows where an installation without git comes from (`sources/build_info.json`, git-ignored).
+
 ## 6. Standalone executable distribution
 
 **Objective:** allow users to run JCCS without installing Python or manually managing its dependencies.

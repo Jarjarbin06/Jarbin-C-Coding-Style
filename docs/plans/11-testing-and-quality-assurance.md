@@ -128,6 +128,12 @@ Golden files are updated with an explicit script (`scripts/update_golden.py` / `
 
 The full suite (pytest, development only) remains the source of truth for CI of the repository itself.
 
+> **Implemented (2026-12-02).** `jccs test` runs two suites with IDs `selftest/...` and `jartest/...`:
+> - `selftest/` (`sources/selftest/cases.py`, shipped): environment checks (Python, pinned dependencies, built-in rules), every `[example:*]` of every rule (findings and fixes), and golden runs (lossless lexer, config template, sample project findings and exit code, every report format with the JSON report validated against the shipped schema, fix round trip).
+> - `jartest/`: the development JarTest suite of `tests/` (the source of truth for the repository CI, instead of pytest), run when this installation has `tests/` and `jarbin-toolkit-jartest`; otherwise it is skipped with a notice (exit 4 when `--filter` targets it).
+>
+> Both run through one JCCS runner built on the JarTest objects (no output parsing): `--filter` is a glob on IDs or a group prefix (`jartest/CLI`), `--seed` shuffles reproducibly, `--timeout` is enforced per test with `SIGALRM` (POSIX only, exit 2 elsewhere), output is captured per test, `-f text|json|junit`, `-o` file. `--list` conflicts with `--seed` and `--timeout`, and cannot be JUnit. Exit 0 pass, 84 any failure or error, 2 empty selection.
+
 ## 9. Performance tests
 
 Owned by plan 09; integrated here as CI jobs: benchmark harness on fixed corpora with trend recording, startup import-time budget test, peak-memory check. Initially warn-only at ±15%, gating after baselines stabilise.

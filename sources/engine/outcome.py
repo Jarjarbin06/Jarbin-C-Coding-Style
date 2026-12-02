@@ -1,14 +1,14 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sources.diagnostics.model import INTERNAL_ERROR_CODE, SEVERITY_RANK, Diagnostic
+from sources.diagnostics.model import INTERNAL_ERROR_CODE, NEVER_COUNTED_CODES, SEVERITY_RANK, Diagnostic
 from sources.enums import Detection, ExitCode, SeverityLevel
 
 
 def counts_toward_failure(diagnostic: Diagnostic, fail_on: SeverityLevel, strict_heuristics: bool) -> bool:
     """
         Whether a diagnostic counts toward failure: severity at or above `fail_on`, never for manual review
-        items, and for heuristic findings only with `strict_heuristics`.
+        items nor informational internal codes, and for heuristic findings only with `strict_heuristics`.
 
         Parameters
         ----------
@@ -24,7 +24,7 @@ def counts_toward_failure(diagnostic: Diagnostic, fail_on: SeverityLevel, strict
         bool
             True when it counts.
     """
-    if diagnostic.detection is Detection.MANUAL:
+    if diagnostic.detection is Detection.MANUAL or diagnostic.rule_id in NEVER_COUNTED_CODES:
         return False
     if diagnostic.review and not strict_heuristics:
         return False

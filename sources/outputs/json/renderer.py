@@ -50,7 +50,8 @@ def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
         "column": location.column,
         "end_line": location.end_line,
         "end_column": location.end_column,
-        "data": {key: value if isinstance(value, (int, float, str, bool, type(None))) else str(value) for key, value in item.data.items()},
+        "fingerprint": item.fingerprint,
+        "data": json_data(item.data),
         "suppressed": None,
         "fix": None if item.fix.value == "none" else {"applicability": item.fix.value, "kind": item.fix_kind},
     }
@@ -73,6 +74,44 @@ def render_json(view: ReportView, *, include_timing: bool, summary_only: bool) -
         ----------
         str
             The JSON document, with a final newline.
+    """
+    return json.dumps(json_document(view, include_timing=include_timing, summary_only=summary_only), indent=2, ensure_ascii=False) + "\n"
+
+
+def json_data(data: Any) -> dict[str, Any]:
+    """
+        JSON-safe copy of a diagnostic payload: scalars kept, anything else turned into text.
+
+        Parameters
+        ----------
+        data : Any
+            The `data` mapping of a diagnostic.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The payload.
+    """
+    return {str(key): value if isinstance(value, (int, float, str, bool, type(None))) else str(value) for key, value in data.items()}
+
+
+def json_document(view: ReportView, *, include_timing: bool, summary_only: bool) -> dict[str, Any]:
+    """
+        JSON report as a Python object (also embedded in the HTML report).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        include_timing : bool
+            Whether `run.timing` is written.
+        summary_only : bool
+            Whether the `diagnostics` array is left empty.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The document (fixed key order).
     """
     report = view.report
     files = report.project.files
@@ -102,9 +141,14 @@ def render_json(view: ReportView, *, include_timing: bool, summary_only: bool) -
             "diagnostics": {"total": len(view.findings), **view.severity_totals(view.findings)},
             "review": len(view.review_items),
             "counted": report.outcome.counted,
+            "fixed": len(report.fixes),
             "by_rule": dict(sorted(by_rule.items())),
         },
         "diagnostics": [] if summary_only else [_diagnostic(view, item) for item in report.result.diagnostics],
+        "fixes": [] if summary_only else [
+            {"path": record.path, "rule": record.rule_id, "check": record.check_id, "code": record.code, "kind": record.kind, "line": record.line}
+            for record in report.fixes
+        ],
         "errors": [],
     }
-    return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+    return document

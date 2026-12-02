@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -5,9 +6,9 @@ from typing import Any
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import PROJECT_DIRECTORY_NAME, find_project_root
 from sources.engine.api import CheckOptions, CheckReport, check_project
-from sources.enums import ExitCode, OutputFormat, SeverityLevel
+from sources.enums import ExitCode, OutputFormat, ReportFormat, SeverityLevel
 from sources.errors.exceptions import ConflictingFlagsError, FeatureUnavailableError, JccsError, ProjectEnvironmentError, UsageError
-from sources.outputs.json.renderer import render_json
+from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
 from sources.outputs.report import ReportView, write_atomically
 from sources.outputs.terminal.renderer import (
     LEVEL_EXTREME_SILENT,
@@ -18,20 +19,22 @@ from sources.outputs.terminal.renderer import (
     render_text,
 )
 from sources.outputs.terminal.style import Style
+from sources.fixers.journal import LATEST_JOURNAL, RollbackResult, rollback
+from sources.subcommands.check.fixing import FixRun, dirty_files, run_fixes
 from sources.services import Services
 from sources.utils.logging import RunLog
 
 
 # `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
 UNAVAILABLE_FLAGS: tuple[str, ...] = (
-    "report", "changed_only", "baseline", "parallel", "timeout", "cache", "no_cache", "stdin_filelist", "fix", "diff",
+    "changed_only", "baseline", "parallel", "timeout", "cache", "no_cache", "stdin_filelist",
 )
 
-# Report formats implemented so far.
-AVAILABLE_FORMATS: tuple[OutputFormat, ...] = (OutputFormat.TEXT, OutputFormat.JSON)
-
-# Value of `--output` meaning standard output.
+# Value of `--output` / `--report` meaning standard output.
 STDOUT_PATH: str = "-"
+
+# Environment variable GitHub Actions sets to "true" (selects `--format github` under `--ci`, plan 02 section 4.3).
+GITHUB_ACTIONS_VARIABLE: str = "GITHUB_ACTIONS"
 
 # Rule name meaning "every rule of the category" in `--only <category> <rule>`.
 ANY_RULE: str = "*"
@@ -60,6 +63,8 @@ class CheckSettings:
             Report format.
         output : Path | None
             Report file, or None for stdout.
+        reports : tuple[ReportTarget, ...]
+            Extra report artifacts (`--report`).
         ci : bool
             Deterministic, uncoloured output without timing.
         no_color : bool
@@ -74,12 +79,21 @@ class CheckSettings:
             Whether the log file is JSON lines.
         show_log : bool
             Whether the log is printed on stderr at the end.
+        fix : bool
+            Whether mechanically fixable findings are fixed (`--fix`).
+        diff : bool
+            Whether the fixes are printed as a unified diff instead of written (`--diff`).
+        backup : bool
+            Whether a fix journal is written before rewriting files (off with `--no-backup`).
+        rollback : str | None
+            Journal to restore (`--rollback`), or None.
     """
 
     level: int
     verbosity: int
     output_format: OutputFormat
     output: Path | None
+    reports: tuple[ReportTarget, ...]
     ci: bool
     no_color: bool
     summary_only: bool
@@ -87,18 +101,20 @@ class CheckSettings:
     log_enabled: bool
     json_log: bool
     show_log: bool
+    fix: bool = False
+    diff: bool = False
+    backup: bool = True
+    rollback: str | None = None
 
 
-def _reject_unavailable(flags: CommandArguments, output_format: OutputFormat) -> None:
+def _reject_unavailable(flags: CommandArguments) -> None:
     """
-        Refuse the flags and formats that are not implemented yet.
+        Refuse the flags that are not implemented yet.
 
         Parameters
         ----------
         flags : CommandArguments
             Parsed `check` flags.
-        output_format : OutputFormat
-            Requested format.
 
         Returns
         ----------
@@ -108,16 +124,72 @@ def _reject_unavailable(flags: CommandArguments, output_format: OutputFormat) ->
         Raises
         ----------
         FeatureUnavailableError
-            An unavailable flag or format was requested.
+            An unavailable flag was requested.
     """
     for name in UNAVAILABLE_FLAGS:
         if flags[name].is_called:
             raise FeatureUnavailableError(str(flags[name].token))
-    if output_format not in AVAILABLE_FORMATS:
-        raise FeatureUnavailableError(f"--format {output_format.value}", "Available formats: " + ", ".join(item.value for item in AVAILABLE_FORMATS) + ".")
 
 
-def read_settings(arguments: ParsedArguments) -> CheckSettings:
+def _destination(cwd: Path, path: Path | str | None) -> str:
+    """
+        Comparable form of a report destination ("-" for stdout, else the absolute normalised path).
+
+        Parameters
+        ----------
+        cwd : Path
+            Working directory.
+        path : Path | str | None
+            Destination, or None for stdout.
+
+        Returns
+        ----------
+        str
+            The key.
+    """
+    if path is None or str(path) == STDOUT_PATH:
+        return STDOUT_PATH
+    return os.path.normpath(cwd / Path(path))
+
+
+def _read_reports(flags: CommandArguments, output: Path | None, level: int, cwd: Path) -> tuple[ReportTarget, ...]:
+    """
+        Parse the `--report` artifacts and refuse two writers on the same destination (plan 02, K9).
+
+        Parameters
+        ----------
+        flags : CommandArguments
+            Parsed `check` flags.
+        output : Path | None
+            Main report file, or None for stdout.
+        level : int
+            Console level (the main report does not use stdout at `--extreme-silent`).
+        cwd : Path
+            Working directory.
+
+        Returns
+        ----------
+        tuple[ReportTarget, ...]
+            The artifacts, in command-line order.
+
+        Raises
+        ----------
+        UsageError
+            Invalid value, or a destination used twice.
+    """
+    targets: tuple[ReportTarget, ...] = tuple(parse_report_target(str(raw)) for raw in flags["report"].value)
+    used: dict[str, str] = {}
+    if output is not None or level < LEVEL_EXTREME_SILENT:
+        used[_destination(cwd, output)] = "--output" if output is not None else "the report on stdout"
+    for target in targets:
+        key: str = _destination(cwd, target.path)
+        if key in used:
+            raise UsageError(f"--report {target.path} writes to the same destination as {used[key]}.", "Give every report its own path.")
+        used[key] = f"--report {target.path}"
+    return targets
+
+
+def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettings:
     """
         Read and validate the output, console and logging flags of `check` (plan 02, section 4.1).
 
@@ -125,6 +197,8 @@ def read_settings(arguments: ParsedArguments) -> CheckSettings:
         ----------
         arguments : ParsedArguments
             Parsed command line.
+        services : Services
+            Process seams (environment, working directory).
 
         Returns
         ----------
@@ -134,11 +208,17 @@ def read_settings(arguments: ParsedArguments) -> CheckSettings:
         Raises
         ----------
         UsageError
-            Unavailable flag, or invalid combination (K3, K8).
+            Unavailable flag, or invalid combination (K3, K8, K9).
     """
     flags: CommandArguments = arguments.command
+    _reject_unavailable(flags)
+    ci: bool = flags["ci"].is_called
+    diff: bool = flags["diff"].is_called
     output_format: OutputFormat = OutputFormat(flags["format"].value)
-    _reject_unavailable(flags, output_format)
+    if diff and output_format is not OutputFormat.TEXT:
+        raise UsageError(f"--diff prints a unified diff; it cannot be combined with --format {output_format.value}.", "Use --report FORMAT:PATH for a machine-readable report next to the diff.")
+    if ci and not diff and not flags["format"].is_called and services.env.get(GITHUB_ACTIONS_VARIABLE) == "true":
+        output_format = OutputFormat.GITHUB
     level: int = LEVEL_NORMAL
     for name, value in SILENT_LEVELS:
         if flags[name].is_called:
@@ -156,13 +236,18 @@ def read_settings(arguments: ParsedArguments) -> CheckSettings:
         verbosity=verbosity,
         output_format=output_format,
         output=output,
-        ci=flags["ci"].is_called,
+        reports=_read_reports(flags, output, level, services.cwd),
+        ci=ci,
         no_color=bool(arguments.value("no_color")),
         summary_only=flags["summary_only"].is_called,
         exit_zero=flags["exit_zero"].is_called,
         log_enabled=not flags["no_log"].is_called,
         json_log=flags["json_log"].is_called,
         show_log=flags["show_log"].is_called,
+        fix=flags["fix"].is_called,
+        diff=diff,
+        backup=not flags["no_backup"].is_called,
+        rollback=str(flags["rollback"].value) if flags["rollback"].is_called else None,
     )
 
 
@@ -249,8 +334,8 @@ def _render(report: CheckReport, settings: CheckSettings, services: Services) ->
             The rendered report.
     """
     view: ReportView = ReportView.build(report)
-    if settings.output_format is OutputFormat.JSON:
-        return render_json(view, include_timing=not settings.ci, summary_only=settings.summary_only)
+    if settings.output_format is not OutputFormat.TEXT:
+        return render_report(view, ReportFormat(settings.output_format.value), RenderOptions(not settings.ci, settings.summary_only))
     to_terminal: bool = settings.output is None
     colored: bool = to_terminal and services.color_enabled(services.stdout, disabled=settings.no_color or settings.ci)
     grouped: bool = to_terminal and not settings.ci and services.is_tty(services.stdout)
@@ -294,6 +379,51 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
         _trace(services, settings, log, "DEBUG", f"rule {bound.rule.code} ({bound.rule.id}): {count} diagnostic(s)", verbosity=2)
 
 
+def _write_reports(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
+    """
+        Write the `--report` artifacts, whatever the console level (plan 08, section 9). A failed write prints
+        the outcome on stderr first, so the result is never silently lost, then exits 4.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+        settings : CheckSettings
+            Output settings.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            An artifact cannot be written.
+    """
+    if not settings.reports:
+        return
+    view: ReportView = ReportView.build(report)
+    options: RenderOptions = RenderOptions(not settings.ci, settings.summary_only)
+    for target in settings.reports:
+        content: str = render_report(view, target.format, options)
+        if target.path == STDOUT_PATH:
+            services.stdout.write(content)
+            continue
+        try:
+            write_atomically(services.cwd / target.path, content)
+        except ProjectEnvironmentError as error:
+            services.stderr.write(f"jccs: {report.outcome.reason}\n")
+            log.log("ERROR", str(error.args[0]), scope="check")
+            log.close(result="FAILURE")
+            raise
+        _trace(services, settings, log, "INFO", f"{target.format.value} report written to {target.path}")
+
+
 def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
     """
         `jccs check`: load the project, run the active rules, write the report and compute the exit code
@@ -316,13 +446,15 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
         JccsError
             Usage, configuration or environment errors.
     """
-    settings: CheckSettings = read_settings(arguments)
+    settings: CheckSettings = read_settings(arguments, services)
     options: CheckOptions = read_options(arguments, services)
     start: Path = services.cwd / Path(arguments.command["root"].value)
     if not start.is_dir():
         raise ProjectEnvironmentError(f"Root directory '{start}' does not exist.")
     log_directory: Path | None = find_project_root(start) / PROJECT_DIRECTORY_NAME / "logs" if settings.log_enabled else None
     log: RunLog = RunLog(log_directory, json_format=settings.json_log)
+    if settings.rollback is not None:
+        return _run_rollback(find_project_root(start), settings, services, log)
     _trace(services, settings, log, "INFO", "check started")
     try:
         report: CheckReport = check_project(start, options)
@@ -331,6 +463,18 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
         log.close(result="FAILURE")
         raise
     _trace_report(report, settings, services, log)
+    write_failed: bool = False
+    if settings.fix:
+        try:
+            run: FixRun = _run_fix(report, settings, services, log)
+        except JccsError as error:
+            log.log("ERROR", str(error.args[0]) if error.args else type(error).__name__, scope="fix")
+            log.close(result="FAILURE")
+            raise
+        if run.diff is not None:
+            return _finish_diff(run, settings, services, log)
+        report = run.report
+        write_failed = bool(run.failed)
     rendered: str = _render(report, settings, services)
     if settings.output is not None:
         write_atomically(services.cwd / settings.output, rendered)
@@ -339,10 +483,152 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
             services.stderr.write(f"jccs: {report.outcome.reason}\n")
     elif rendered:
         services.stdout.write(rendered)
+    _write_reports(report, settings, services, log)
     exit_code: ExitCode = report.exit_code
     if settings.exit_zero and exit_code is ExitCode.FINDINGS:
         exit_code = ExitCode.OK
+    if write_failed and exit_code is not ExitCode.INTERNAL:
+        exit_code = ExitCode.ENVIRONMENT
+    return _close(exit_code, settings, services, log)
+
+
+def _close(exit_code: ExitCode, settings: CheckSettings, services: Services, log: RunLog) -> ExitCode:
+    """
+        Close the run log (and print it with --show-log).
+
+        Parameters
+        ----------
+        exit_code : ExitCode
+            Exit code of the run.
+        settings : CheckSettings
+            Settings.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        ExitCode
+            The same exit code.
+    """
     log.close(result="SUCCESS" if exit_code is ExitCode.OK else "FAILURE")
     if settings.show_log and log.enabled:
         services.stderr.write(log.read())
     return exit_code
+
+
+def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> FixRun:
+    """
+        Run the fixes and trace what they did (plan 07).
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report of the analysis.
+        settings : CheckSettings
+            Settings.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        FixRun
+            What was done.
+    """
+    if settings.ci and not settings.diff:
+        services.stderr.write("jccs: notice: --fix rewrites files in a CI run; the exit code reflects the remaining findings\n")
+    run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME)
+    changed: list[str] = [file.path for file in run.outcome.files if file.changed]
+    _trace(services, settings, log, "INFO", f"fix: {len(changed)} file(s) changed in {run.outcome.passes} pass(es){'' if run.outcome.converged else ' (pass limit reached)'}")
+    if not settings.diff:
+        for path in dirty_files(report.root, list(run.written)):
+            _trace(services, settings, log, "WARNING", f"{path} had uncommitted changes before the fix")
+    if run.journal_id is not None:
+        _trace(services, settings, log, "INFO", f"fix journal: {run.journal_id} (undo with: jccs check --rollback {run.journal_id})")
+    for file in run.outcome.files:
+        for rejected in file.rejected:
+            _trace(services, settings, log, "WARNING", f"{file.path}: fix {rejected.fix.kind} rejected: {rejected.reason}")
+    for path in run.written:
+        count: int = sum(1 for record in run.report.fixes if record.path == path)
+        _trace(services, settings, log, "INFO", f"fixed {path} ({count} fix(es))")
+    for path, reason in run.failed:
+        services.stderr.write(f"jccs: error: cannot rewrite {path}: {reason}\n")
+        log.log("ERROR", f"cannot rewrite {path}: {reason}", scope="fix")
+    return run
+
+
+def _finish_diff(run: FixRun, settings: CheckSettings, services: Services, log: RunLog) -> ExitCode:
+    """
+        `--fix --diff`: print the diff (stdout or --output), write the --report artifacts of the original
+        analysis, and exit as the original analysis does (plan 07, section 11).
+
+        Parameters
+        ----------
+        run : FixRun
+            The fix run (with its diff).
+        settings : CheckSettings
+            Settings.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        ExitCode
+            Exit code of the analysis before fixing.
+    """
+    diff: str = run.diff or ""
+    if settings.output is not None:
+        write_atomically(services.cwd / settings.output, diff)
+        _trace(services, settings, log, "INFO", f"diff written to {settings.output}")
+    elif settings.level < LEVEL_EXTREME_SILENT:
+        services.stdout.write(diff)
+    _write_reports(run.report, settings, services, log)
+    changed: int = sum(1 for file in run.outcome.files if file.changed)
+    if settings.level < LEVEL_EXTREME_SILENT:
+        services.stderr.write(f"jccs: {changed} file(s) would change; {run.report.outcome.reason}\n")
+    exit_code: ExitCode = run.report.exit_code
+    if settings.exit_zero and exit_code is ExitCode.FINDINGS:
+        exit_code = ExitCode.OK
+    return _close(exit_code, settings, services, log)
+
+
+def _run_rollback(root: Path, settings: CheckSettings, services: Services, log: RunLog) -> ExitCode:
+    """
+        `--rollback <ID|latest>`: restore the files of a fix journal; files edited since the fix are reported
+        and kept (plan 07, section 9).
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        settings : CheckSettings
+            Settings.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        ExitCode
+            OK when every file is back, ENVIRONMENT when some file was kept.
+    """
+    try:
+        result: RollbackResult = rollback(root, root / PROJECT_DIRECTORY_NAME, settings.rollback or LATEST_JOURNAL)
+    except JccsError as error:
+        log.log("ERROR", str(error.args[0]) if error.args else type(error).__name__, scope="rollback")
+        log.close(result="FAILURE")
+        raise
+    lines: list[str] = [f"restored {path}" for path in result.restored]
+    lines.extend(f"kept {path} ({reason})" for path, reason in result.skipped)
+    for line in lines:
+        log.log("INFO", line, scope="rollback")
+    summary: str = f"jccs: rollback of {result.journal_id}: {len(result.restored)} restored, {len(result.unchanged)} already original, {len(result.skipped)} kept"
+    if settings.level < LEVEL_EXTREME_SILENT:
+        services.stdout.write("".join(f"{line}\n" for line in lines) + summary + "\n")
+    return _close(ExitCode.ENVIRONMENT if result.skipped else ExitCode.OK, settings, services, log)

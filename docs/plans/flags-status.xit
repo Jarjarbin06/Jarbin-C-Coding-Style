@@ -5,7 +5,7 @@ Global (jccs)
 [x] --help - Print full help documentation and exit
 [x] -v, --version - Print program name, version, author and exit
 [x] --no-color - Disable ANSI colors globally, inherited by every subcommand
-[@] --completion <bash|zsh|fish> - Print a shell completion script to stdout (refused: generator not written)
+[x] --completion <bash|zsh|fish> - Print a shell completion script to stdout (refused: generator not written)
 [x] --paths - Print resolved config, rule, and log directories JCCS will use
 
 jccs check
@@ -23,9 +23,9 @@ jccs check
 [x] --no-log - Disable log file creation
 [x] --show-log - Print the generated log at termination
 [x] -c, --config <path> - Use a specific .ini rule config file/dir instead of defaults
-[@] -f, --format <text|json|junit|sarif|github> - Machine-readable output format for CI parsing/annotations (text and json done; junit, sarif, github refused)
+[x] -f, --format <text|json|junit|sarif|github> - Machine-readable output format for CI parsing/annotations (text and json done; junit, sarif, github refused)
 [x] -o, --output <path> - Write the report to a file instead of stdout
-[ ] --report <path> - Produce a full report artifact (html/json) regardless of console mode (refused)
+[x] --report <path> - Produce a full report artifact (html/json) regardless of console mode (refused)
 [@] --ci - Bundle: no-color, non-interactive, deterministic exit codes (no colour, flat lines and no timing done; GitHub auto-format pending)
 [x] --fail-on <info|minor|major|fatal> - Only return non-zero exit for violations at/above this level
 [x] --max-errors <n> - Allow up to N errors before failing (progressive adoption)
@@ -40,8 +40,10 @@ jccs check
 [ ] --no-cache - Force a full rescan, ignoring any cache (refused)
 [ ] --stdin-filelist - Read the list of files to scan from stdin (refused)
 [x] --exit-zero - Always exit 0 regardless of violations found
-[ ] --fix - Automatically fix violations that are mechanically fixable (refused: needs fixers (plan 07))
-[ ] --diff - With --fix, print a unified diff instead of writing changes (refused: needs fixers (plan 07))
+[x] --fix - Automatically fix violations that are mechanically fixable (refused: needs fixers (plan 07))
+[x] --diff - With --fix, print a unified diff instead of writing changes (refused: needs fixers (plan 07))
+[x] --no-backup - With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)
+[x] --rollback <id|latest> - Restore the files of a fix journal; files edited since the fix are kept
 
 jccs rule
 [x] -l, --list - Show all categories, rules and configurable arguments
@@ -61,17 +63,17 @@ jccs rule
 [x] --search <keyword> - Find rules by keyword in their name or description
 
 jccs info
-[ ] --version - Print program version
-[ ] --json - Emit version, author, contact, build, rule counts as JSON
-[ ] --author - Print author name only
-[ ] --contact - Print contact email only
-[ ] --build - Print build date, commit hash, compiler/runtime info
-[ ] --rules-count - Print number of available categories/rules
-[ ] --plain - Force uncolored single-line output for log scraping
-[ ] --schema - Print the JSON schema used by `check --format json`
-[ ] --config-path - Print the resolved config/rule path(s) in effect
-[ ] --check-env - Verify runtime dependencies and environment setup
-[ ] --license - Print license information
+[x] --version - Print program version
+[x] --json - Emit version, author, contact, build, rule counts as JSON
+[x] --author - Print author name only
+[x] --contact - Print contact email only
+[x] --build - Print build date, commit hash, compiler/runtime info
+[x] --rules-count - Print number of available categories/rules
+[x] --plain - Force uncolored single-line output for log scraping
+[x] --schema - Print the JSON schema used by `check --format json`
+[x] --config-path - Print the resolved config/rule path(s) in effect
+[x] --check-env - Verify runtime dependencies and environment setup
+[x] --license - Print license information
 
 jccs update
 [ ] --check - Check for an available update without installing
@@ -83,9 +85,9 @@ jccs update
 [ ] --notes - Print the changelog for the latest (or --pin'd) version
 
 jccs test
-[ ] --filter <pattern> - Run only tests matching a name pattern
-[ ] -f, --format <text|json|junit> - Choose test report format for CI dashboards
-[ ] -o, --output <path> - Write the test report to a file
-[ ] --list - List available internal test suites without running them
-[ ] --seed <n> - Seed for reproducible randomized test ordering
-[ ] --timeout <seconds> - Fail a test if it exceeds this duration
+[x] --filter <pattern> - Run only tests matching a name pattern
+[x] -f, --format <text|json|junit> - Choose test report format for CI dashboards
+[x] -o, --output <path> - Write the test report to a file
+[x] --list - List available internal test suites without running them
+[x] --seed <n> - Seed for reproducible randomized test ordering
+[x] --timeout <seconds> - Fail a test if it exceeds this duration

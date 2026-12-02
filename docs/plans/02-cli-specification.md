@@ -83,6 +83,8 @@ Positional arguments: `[PATH ...]` — files or directories to scan (default: `-
 | `--exit-zero`      | flag                                    | off                                        | `JCCS_EXIT_ZERO`            | no         | Masks **only** exit 84                                                                            |
 | `--fix`            | flag                                    | off                                        | never                       | no         | Apply safe fixes (plan 07)                                                                        |
 | `--diff`           | flag                                    | off                                        | never                       | no         | Requires `--fix`; print unified diff, write nothing                                               |
+| `--no-backup`      | flag                                    | off                                        | never                       | no         | Requires `--fix`, conflicts with `--diff`; no fix journal (plan 07, section 9)                    |
+| `--rollback`       | `ID\|latest`                            | none                                       | never                       | no         | Restore a fix journal; conflicts with `--fix`/`--diff`; exit 4 when a file edited since is kept   |
 
 ### 4.1 Combination and conflict rules
 
@@ -139,6 +141,7 @@ Exactly one **action** per invocation; with none, the default action is `--list`
 - `--json` alone: full object. `--json` with a query flag: object with just that key.
 - `--check-env`: exit 0 healthy, 4 on a missing/incompatible dependency (each check listed).
 - Output carries `schema_version`; `--plain` forces uncoloured single-line records.
+- **Implemented (2026-12-02).** `--plain` prints one `key=value` record per line (nested keys joined with dots). `--build` reads git when JCCS runs from its repository (commit, commit date, dirty), otherwise `sources/build_info.json` written by the release pipeline (`scripts/write_build_info.py`, source `pypi` or `github-release`), otherwise `unknown`; never the network. `--rules-count` counts the project catalog (built-in and custom rules). `--config-path` prints the same entries as `jccs --paths`. `--check-env` fails (exit 4) on the Python version, a pinned dependency or the built-in rule catalog; a missing git or an invalid project config only warns. The summary and `--json` never fail on an invalid project config (those keys are `null`).
 
 ## 7. `update` and `test`
 
@@ -204,7 +207,7 @@ Exactly one **action** per invocation; with none, the default action is `--list`
 | `--stdin` + `--stdin-filename <name>`                           | `check`          | unsaved-buffer linting (10)                                                 | Should                                 |
 | `--write-baseline <path>`                                       | `check`          | creating baselines (06)                                                     | Must (baseline is unusable without it) |
 | `--color auto\|always\|never`                                   | global           | CI logs that render ANSI without a tty (08); `--no-color` = `--color never` | Should                                 |
-| `--unsafe-fixes`, `--no-backup`, `--rollback [id]`              | `check`          | fixing safety (07)                                                          | Should                                 |
+| `--unsafe-fixes`                                                | `check`          | fixing safety (07); `--no-backup` and `--rollback <ID\|latest>` shipped     | Should                                 |
 | `--scope project\|user`                                         | `rule`           | where mutations are written (03, 05)                                        | Must                                   |
 | `--force`                                                       | `rule`           | overwrite on `--create`/`--import`                                          | Should                                 |
 | `--dry-run`                                                     | `rule`, `update` | safe previews                                                               | Should                                 |

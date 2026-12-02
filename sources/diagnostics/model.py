@@ -26,6 +26,12 @@ ENCODING_CODE: str = "jccs/encoding"
 # Code of the diagnostic emitted for files whose content was not loaded.
 FILE_SKIPPED_CODE: str = "jccs/file-skipped"
 
+# Code of the diagnostic emitted for a fix the verification rejected (plan 07, section 4).
+FIX_REJECTED_CODE: str = "jccs/fix-rejected"
+
+# Internal codes that never count toward failure, whatever the threshold (plan 06, section 4).
+NEVER_COUNTED_CODES: frozenset[str] = frozenset({FILE_SKIPPED_CODE, FIX_REJECTED_CODE})
+
 
 @dataclass(frozen=True, slots=True)
 class Location:
@@ -86,6 +92,8 @@ class Diagnostic:
             Fix primitive of the check (plan 07).
         tags : tuple[str, ...]
             Tags of the rule.
+        fingerprint : str
+            Stable identity across unrelated edits (plan 06, DIAG-03); "" until assigned by the runner.
     """
 
     rule_id: str
@@ -100,6 +108,7 @@ class Diagnostic:
     fix: FixApplicability = FixApplicability.NONE
     fix_kind: str | None = None
     tags: tuple[str, ...] = ()
+    fingerprint: str = field(default="", compare=False)
 
     @property
     def is_manual(self) -> bool:

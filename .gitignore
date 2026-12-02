@@ -10,11 +10,13 @@ __pycache__/
 .venv/
 .claude/
 .tmp/
+.JCCS/
 
 # --- FILES --- #
 trace
 *.jar-log
 *.json
+!sources/outputs/json/report.schema.json
 *.egg-info
 coverage.xml
 .coverage

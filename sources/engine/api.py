@@ -66,6 +66,36 @@ class CheckOptions:
 
 
 @dataclass(frozen=True, slots=True)
+class FixRecord:
+    """
+        One fix applied by `check --fix` (reported in the summary and the JSON `fixes` array).
+        (dataclass)
+
+        Attributes
+        ----------
+        path : str
+            File, relative POSIX path.
+        rule_id : str
+            Rule of the fixed diagnostic.
+        check_id : str | None
+            Check of the fixed diagnostic.
+        code : str
+            Display code of the rule.
+        kind : str
+            Fix primitive.
+        line : int
+            Line of the diagnostic before fixing.
+    """
+
+    path: str
+    rule_id: str
+    check_id: str | None
+    code: str
+    kind: str
+    line: int
+
+
+@dataclass(frozen=True, slots=True)
 class CheckReport:
     """
         Everything a `check` run produced, for the output layer.
@@ -95,6 +125,10 @@ class CheckReport:
             Whether heuristic findings counted.
         timing : Mapping[str, float]
             Duration of each phase, in milliseconds.
+        fixing : bool
+            Whether the report describes the state after `--fix`.
+        fixes : tuple[FixRecord, ...]
+            Fixes applied, sorted by path, line and rule.
     """
 
     root: Path
@@ -108,6 +142,8 @@ class CheckReport:
     max_errors: int
     strict_heuristics: bool
     timing: Mapping[str, float]
+    fixing: bool = False
+    fixes: tuple[FixRecord, ...] = ()
 
     @property
     def exit_code(self) -> ExitCode:
