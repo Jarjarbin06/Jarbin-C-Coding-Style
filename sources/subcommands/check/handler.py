@@ -27,7 +27,7 @@ from sources.utils.logging import RunLog
 
 # `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
 UNAVAILABLE_FLAGS: tuple[str, ...] = (
-    "changed_only", "baseline", "parallel", "timeout", "cache", "no_cache", "stdin_filelist",
+    "baseline", "parallel", "timeout", "cache", "no_cache",
 )
 
 # Value of `--output` / `--report` meaning standard output.
@@ -87,6 +87,8 @@ class CheckSettings:
             Whether a fix journal is written before rewriting files (off with `--no-backup`).
         rollback : str | None
             Journal to restore (`--rollback`), or None.
+        max_annotations : int | None
+            Largest number of GitHub annotations (`--max-annotations`), or None.
     """
 
     level: int
@@ -105,6 +107,7 @@ class CheckSettings:
     diff: bool = False
     backup: bool = True
     rollback: str | None = None
+    max_annotations: int | None = None
 
 
 def _reject_unavailable(flags: CommandArguments) -> None:
@@ -248,7 +251,57 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         diff=diff,
         backup=not flags["no_backup"].is_called,
         rollback=str(flags["rollback"].value) if flags["rollback"].is_called else None,
+        max_annotations=int(flags["max_annotations"].value) if flags["max_annotations"].is_called else None,
     )
+
+
+def _read_stdin_bytes(services: Services) -> bytes:
+    """
+        Everything on standard input, as bytes (binary stream when there is one, so encodings are kept).
+
+        Parameters
+        ----------
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        bytes
+            The content.
+    """
+    stream: Any = getattr(services.stdin, "buffer", None)
+    if stream is not None:
+        return stream.read()
+    return services.stdin.read().encode("utf-8", "surrogateescape")
+
+
+def _stdin_filelist(services: Services, *, nul: bool) -> list[Path]:
+    """
+        Paths read from standard input (`--stdin-filelist`): one per line, or NUL-separated with `--null`;
+        blank entries are ignored, relative paths start from the working directory.
+
+        Parameters
+        ----------
+        services : Services
+            Process seams.
+        nul : bool
+            Whether entries are NUL-separated.
+
+        Returns
+        ----------
+        list[Path]
+            The paths, in input order, without duplicates.
+    """
+    text: str = _read_stdin_bytes(services).decode("utf-8", "surrogateescape")
+    entries: list[str] = text.split("\0") if nul else text.splitlines()
+    paths: list[Path] = []
+    for entry in entries:
+        cleaned: str = entry if nul else entry.strip()
+        if cleaned:
+            path: Path = services.cwd / Path(cleaned)
+            if path not in paths:
+                paths.append(path)
+    return paths
 
 
 def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions:
@@ -274,8 +327,27 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         overrides.setdefault(f"{category}/{rule}", {})[name] = value
     config: Any = flags["config"].value
     strict: bool = flags["strict"].is_called
+    targets: list[Path] = [services.cwd / Path(operand) for operand in arguments.operands]
+    if flags["stdin_filelist"].is_called:
+        targets.extend(_stdin_filelist(services, nul=flags["null"].is_called))
+        if not targets:
+            raise UsageError("--stdin-filelist read no path.", "Pipe the files to check, e.g. git diff --name-only | jccs check --stdin-filelist")
+    restrict_to: tuple[Path, ...] | None = None
+    if flags["changed_only"].is_called:
+        from sources.integrations.git.repository import changed_files
+
+        restrict_to = tuple(changed_files(services.cwd / Path(flags["root"].value), str(flags["changed_only"].value), services.env or None))
+    buffer: tuple[Path, bytes] | None = None
+    if flags["stdin"].is_called:
+        if arguments.operands:
+            raise UsageError("--stdin analyses one buffer; it cannot be combined with paths.", "Name the buffer with --stdin-filename only.")
+        if flags["fix"].is_called and not flags["diff"].is_called:
+            raise UsageError("--fix cannot rewrite a buffer read from stdin.", "Use --fix --diff to get the changes as a diff.")
+        buffer = (services.cwd / Path(flags["stdin_filename"].value), _read_stdin_bytes(services))
     return CheckOptions(
-        targets=tuple(services.cwd / Path(operand) for operand in arguments.operands),
+        targets=tuple(targets),
+        restrict_to=restrict_to,
+        buffer=buffer,
         only=tuple(only),
         argument_overrides=overrides,
         config_file=services.cwd / Path(config) if config is not None else None,
@@ -315,6 +387,55 @@ def _trace(services: Services, settings: CheckSettings, log: RunLog, level: str,
         services.stderr.write(f"jccs: {level.lower()}: {message}\n")
 
 
+def _render_options(settings: CheckSettings) -> RenderOptions:
+    """
+        Options shared by the machine renderers of a run.
+
+        Parameters
+        ----------
+        settings : CheckSettings
+            Settings.
+
+        Returns
+        ----------
+        RenderOptions
+            The options.
+    """
+    return RenderOptions(not settings.ci, settings.summary_only, settings.max_annotations)
+
+
+def _github_files(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
+    """
+        Under `--ci` in GitHub Actions, append the job summary and the step outputs (plan 10, section 5).
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report to describe.
+        settings : CheckSettings
+            Settings.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.integrations.ci.github import in_github_actions, write_github_files
+    from sources.outputs.json.renderer import json_document
+
+    if not settings.ci or not in_github_actions(services.env):
+        return
+    document = json_document(ReportView.build(report), include_timing=False, summary_only=False)
+    codes: dict[str, str] = {rule.id: rule.code for rule in report.catalog.rules.values()}
+    for problem in write_github_files(services.env, document, codes):
+        services.stderr.write(f"jccs: warning: {problem}\n")
+        log.log("WARNING", problem, scope="ci")
+
+
 def _render(report: CheckReport, settings: CheckSettings, services: Services) -> str:
     """
         Render the report in the requested format.
@@ -335,7 +456,7 @@ def _render(report: CheckReport, settings: CheckSettings, services: Services) ->
     """
     view: ReportView = ReportView.build(report)
     if settings.output_format is not OutputFormat.TEXT:
-        return render_report(view, ReportFormat(settings.output_format.value), RenderOptions(not settings.ci, settings.summary_only))
+        return render_report(view, ReportFormat(settings.output_format.value), _render_options(settings))
     to_terminal: bool = settings.output is None
     colored: bool = to_terminal and services.color_enabled(services.stdout, disabled=settings.no_color or settings.ci)
     grouped: bool = to_terminal and not settings.ci and services.is_tty(services.stdout)
@@ -408,7 +529,7 @@ def _write_reports(report: CheckReport, settings: CheckSettings, services: Servi
     if not settings.reports:
         return
     view: ReportView = ReportView.build(report)
-    options: RenderOptions = RenderOptions(not settings.ci, settings.summary_only)
+    options: RenderOptions = _render_options(settings)
     for target in settings.reports:
         content: str = render_report(view, target.format, options)
         if target.path == STDOUT_PATH:
@@ -447,10 +568,10 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
             Usage, configuration or environment errors.
     """
     settings: CheckSettings = read_settings(arguments, services)
-    options: CheckOptions = read_options(arguments, services)
     start: Path = services.cwd / Path(arguments.command["root"].value)
     if not start.is_dir():
         raise ProjectEnvironmentError(f"Root directory '{start}' does not exist.")
+    options: CheckOptions = read_options(arguments, services)
     log_directory: Path | None = find_project_root(start) / PROJECT_DIRECTORY_NAME / "logs" if settings.log_enabled else None
     log: RunLog = RunLog(log_directory, json_format=settings.json_log)
     if settings.rollback is not None:
@@ -484,6 +605,7 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
     elif rendered:
         services.stdout.write(rendered)
     _write_reports(report, settings, services, log)
+    _github_files(report, settings, services, log)
     exit_code: ExitCode = report.exit_code
     if settings.exit_zero and exit_code is ExitCode.FINDINGS:
         exit_code = ExitCode.OK
@@ -588,6 +710,7 @@ def _finish_diff(run: FixRun, settings: CheckSettings, services: Services, log: 
     elif settings.level < LEVEL_EXTREME_SILENT:
         services.stdout.write(diff)
     _write_reports(run.report, settings, services, log)
+    _github_files(run.report, settings, services, log)
     changed: int = sum(1 for file in run.outcome.files if file.changed)
     if settings.level < LEVEL_EXTREME_SILENT:
         services.stderr.write(f"jccs: {changed} file(s) would change; {run.report.outcome.reason}\n")

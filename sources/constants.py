@@ -355,7 +355,37 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="stdin_filelist",
         long="--stdin-filelist",
-        description="Read the list of files to scan from stdin.",
+        description="Read the list of files to scan from stdin (one per line).",
+    ),
+    # NUL-separated file list.
+    FlagSpec(
+        name="null",
+        long="--null",
+        description="With --stdin-filelist, paths are separated by NUL characters (git -z, find -print0).",
+        requires=("stdin_filelist",),
+    ),
+    # Analyse a buffer read from stdin.
+    FlagSpec(
+        name="stdin",
+        long="--stdin",
+        description="Analyse the content read from stdin as the file named by --stdin-filename (unsaved editor buffer).",
+        requires=("stdin_filename",),
+        conflicts=("stdin_filelist", "changed_only"),
+    ),
+    # Name of the stdin buffer.
+    FlagSpec(
+        name="stdin_filename",
+        long="--stdin-filename",
+        description="Path the --stdin content belongs to (decides the file kind, the rules and the reported path).",
+        values=(VALUE_PATH,),
+        requires=("stdin",),
+    ),
+    # GitHub annotation cap.
+    FlagSpec(
+        name="max_annotations",
+        long="--max-annotations",
+        description="With the github format, emit at most N annotations (most severe first).",
+        values=(ValueSpec("n", non_negative_int),),
     ),
     # Never fail on findings.
     FlagSpec(

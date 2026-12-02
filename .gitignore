@@ -17,6 +17,7 @@ trace
 *.jar-log
 *.json
 !sources/outputs/json/report.schema.json
+!sources/build_info.json
 *.egg-info
 coverage.xml
 .coverage

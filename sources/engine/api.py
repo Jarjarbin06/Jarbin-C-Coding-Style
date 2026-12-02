@@ -51,6 +51,11 @@ class CheckOptions:
             Overrides the config value.
         create_project_directory : bool
             Whether `.JCCS` is created when missing.
+        restrict_to : tuple[Path, ...] | None
+            When set, only these files are analysed (e.g. files changed since a git ref); combined with `targets`.
+        buffer : tuple[Path, bytes] | None
+            A file whose content comes from the caller instead of the disk (unsaved editor buffer); it is the only
+            file analysed.
     """
 
     targets: tuple[Path, ...] = ()
@@ -63,6 +68,8 @@ class CheckOptions:
     max_errors: int | None = None
     strict_heuristics: bool | None = None
     create_project_directory: bool = True
+    restrict_to: tuple[Path, ...] | None = None
+    buffer: tuple[Path, bytes] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,6 +199,37 @@ def _relative_targets(root: Path, targets: Iterable[Path]) -> list[str]:
     return relative
 
 
+def _relative_file(root: Path, path: Path) -> str:
+    """
+        Project-relative POSIX path of a file that may not exist on disk (the `--stdin-filename` of a buffer).
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        path : Path
+            Absolute path of the file.
+
+        Returns
+        ----------
+        str
+            The relative path.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            The path is outside the project.
+    """
+    resolved: Path = path.parent.resolve() / path.name
+    try:
+        relative: str = resolved.relative_to(root).as_posix()
+    except ValueError:
+        raise ProjectEnvironmentError(f"'{path}' is outside the project root '{root}'.") from None
+    if relative in ("", "."):
+        raise ProjectEnvironmentError(f"'{path}' is not a file name.")
+    return relative
+
+
 class _Stopwatch:
     """
         Measures the duration of the phases of a run.
@@ -283,15 +321,31 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     include: tuple[str, ...] = config.include + settings.include
     paths: list[str] = discover_files(root, exclude=exclude, use_gitignore=config.use_gitignore)
     loaded: LoadedFiles = load_files(root, paths, max_file_size=config.max_file_size)
+    contents: dict[str, bytes] = dict(loaded.contents)
+    buffered: str | None = None
+    if settings.buffer is not None:
+        buffered = _relative_file(root, settings.buffer[0])
+        contents[buffered] = settings.buffer[1]
     watch.lap("discover")
-    project: ProjectContext = build_project_context(loaded.contents, root=str(root), skipped=loaded.skipped)
+    project: ProjectContext = build_project_context(contents, root=str(root), skipped={path: reason for path, reason in loaded.skipped.items() if path != buffered})
     watch.lap("analyze")
     prefixes: list[str] = _relative_targets(root, settings.targets)
+    allowed: set[str] | None = None
+    if settings.restrict_to is not None:
+        allowed = set()
+        for item in settings.restrict_to:
+            try:
+                allowed.add(item.resolve().relative_to(root).as_posix())
+            except ValueError:
+                continue
     analysed: list[str] = [
         path for path in project.files
         if (not prefixes or any(not prefix or path == prefix or path.startswith(prefix + "/") for prefix in prefixes))
         and (not include or match_any_glob(path, include))
+        and (allowed is None or path in allowed)
     ]
+    if buffered is not None:
+        analysed = [buffered]
     result: RunResult = run_plan(plan, project, analysed)
     watch.lap("rules")
     fail_on: SeverityLevel = settings.fail_on or config.fail_on

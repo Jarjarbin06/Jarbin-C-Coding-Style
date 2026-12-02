@@ -325,6 +325,24 @@ The container is primarily intended for CI/CD and reproducible execution environ
 
 It is not a replacement for the Python package.
 
+## 7.1 Self-update (`jccs update`) — implemented 2026-12-02
+
+The install method comes from `info --build` (git checkout, `sources/build_info.json` with source `pypi` or `github-release`, else unknown).
+
+| Method         | Versions from                                   | Install                                                                                                                                         | Rollback                          |
+|----------------|-------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------|
+| git checkout   | `v*` tags of `origin` (`git ls-remote`)         | `git fetch --tags origin`, checkout of the tag (detached HEAD), `uv sync`; refused when the working tree has changes                             | checkout of the previous commit   |
+| PyPI           | PyPI JSON API (yanked releases ignored)         | the owning installer: `pipx install --force`, `uv tool install --force`, or the venv's `pip install`; system Python refused (no sudo), exit 4 | reinstall of the previous version |
+| GitHub release | GitHub Releases API (drafts ignored)            | asset `jccs-<version>-<os>` (`linux`, `macos`, `windows.exe`), single PyInstaller binary, verified against `<asset>.sha256`, atomic replace | the kept binary                   |
+
+- **Release asset convention:** every GitHub release publishes `jccs-<version>-linux`, `jccs-<version>-macos`, `jccs-<version>-windows.exe`, each with a `<asset>.sha256` file (`<hex>` or `<hex>  <name>`). A release without the checksum is refused.
+- **Channels:** `stable` (no pre-release) or `beta` (pre-releases included: `vX.Y.Z-beta.N`, `-rc.N`, PEP 440 `a`/`b`/`rc`, GitHub pre-releases). `--channel` is remembered when an update runs; `--check` and `--notes` only use it for that run.
+- **Pin:** `--pin X` installs X and locks it (`update` then does nothing and `--check` exits 0); `--pin latest` installs the latest version of the channel and removes the pin. `--rollback` removes the pin.
+- **Notes:** `--notes` prints the section of `CHANGELOG.md` at the tag of the target version (`## X.Y.Z` / `## [X.Y.Z] - date`). The changelog must therefore be kept up to date at every release.
+- **State:** `$XDG_STATE_HOME/jccs/update.json` (default `~/.local/state/jccs/`), with `backups/` for the kept binaries. Per user, never per project.
+- **Network:** standard library only, TLS verified, proxies from the environment, 15 s timeout; `GITHUB_TOKEN` is sent to the GitHub API only. Service URLs can be replaced by `JCCS_PYPI_URL`, `JCCS_GITHUB_API_URL`, `JCCS_GITHUB_RAW_URL` (mirrors).
+- **Exit codes:** `--check` 0 / 10 (update available); no terminal without `--yes`: 2; network, unsupported method, write permission, checksum: 4.
+
 ## 8. Versioning and compatibility
 
 **Semantic Versioning (DIST-07)**

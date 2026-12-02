@@ -5,7 +5,7 @@ Global (jccs)
 [x] --help - Print full help documentation and exit
 [x] -v, --version - Print program name, version, author and exit
 [x] --no-color - Disable ANSI colors globally, inherited by every subcommand
-[x] --completion <bash|zsh|fish> - Print a shell completion script to stdout (refused: generator not written)
+[x] --completion <bash|zsh|fish> - Print a shell completion script to stdout
 [x] --paths - Print resolved config, rule, and log directories JCCS will use
 
 jccs check
@@ -23,13 +23,13 @@ jccs check
 [x] --no-log - Disable log file creation
 [x] --show-log - Print the generated log at termination
 [x] -c, --config <path> - Use a specific .ini rule config file/dir instead of defaults
-[x] -f, --format <text|json|junit|sarif|github> - Machine-readable output format for CI parsing/annotations (text and json done; junit, sarif, github refused)
+[x] -f, --format <text|json|junit|sarif|github> - Machine-readable output format for CI parsing/annotations
 [x] -o, --output <path> - Write the report to a file instead of stdout
-[x] --report <path> - Produce a full report artifact (html/json) regardless of console mode (refused)
-[@] --ci - Bundle: no-color, non-interactive, deterministic exit codes (no colour, flat lines and no timing done; GitHub auto-format pending)
+[x] --report [<format>:]<path> - Write an extra report artifact (text/json/junit/sarif/github/html), repeatable
+[x] --ci - Bundle: no-color, non-interactive, deterministic exit codes (github format, job summary and outputs under GitHub Actions)
 [x] --fail-on <info|minor|major|fatal> - Only return non-zero exit for violations at/above this level
 [x] --max-errors <n> - Allow up to N errors before failing (progressive adoption)
-[ ] --changed-only <git-ref> - Scan only files changed vs a git ref (fast PR checks) (refused: needs git integration)
+[x] --changed-only <git-ref|:staged> - Scan only files changed vs a git ref, or the staged files (fast PR checks, hooks)
 [ ] --baseline <path> - Ignore pre-existing violations listed in a baseline snapshot (refused: needs baselines (plan 06))
 [x] --summary-only - Print just the pass/fail summary line
 [x] --strict - Treat warnings as errors
@@ -38,10 +38,14 @@ jccs check
 [ ] --timeout <seconds> - Abort the scan if it exceeds this time budget (CI pipeline safety) (refused)
 [ ] --cache <path> - Store/reuse scan results between runs for incremental checking (refused: no cache yet (plan 09))
 [ ] --no-cache - Force a full rescan, ignoring any cache (refused)
-[ ] --stdin-filelist - Read the list of files to scan from stdin (refused)
+[x] --stdin-filelist - Read the list of files to scan from stdin
+[x] --null - With --stdin-filelist, paths are NUL-separated (git -z, find -print0)
+[x] --stdin - Analyse the content read from stdin as the file named by --stdin-filename (editor buffers)
+[x] --stdin-filename <path> - Path the --stdin content belongs to
+[x] --max-annotations <n> - With the github format, emit at most N annotations (most severe first)
 [x] --exit-zero - Always exit 0 regardless of violations found
-[x] --fix - Automatically fix violations that are mechanically fixable (refused: needs fixers (plan 07))
-[x] --diff - With --fix, print a unified diff instead of writing changes (refused: needs fixers (plan 07))
+[x] --fix - Automatically fix violations that are mechanically fixable
+[x] --diff - With --fix, print a unified diff instead of writing changes
 [x] --no-backup - With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)
 [x] --rollback <id|latest> - Restore the files of a fix journal; files edited since the fix are kept
 

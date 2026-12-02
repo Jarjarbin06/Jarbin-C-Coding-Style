@@ -40,10 +40,13 @@ class RenderOptions:
             Whether wall-clock data is written (False under `--ci`).
         summary_only : bool
             Totals only, no individual findings.
+        max_annotations : int | None
+            Largest number of GitHub annotations, or None for all.
     """
 
     include_timing: bool
     summary_only: bool
+    max_annotations: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +73,7 @@ RENDERERS: dict[ReportFormat, Callable[[ReportView, RenderOptions], str]] = {
     ReportFormat.JSON: lambda view, options: render_json(view, include_timing=options.include_timing, summary_only=options.summary_only),
     ReportFormat.JUNIT: lambda view, options: render_junit(view, summary_only=options.summary_only),
     ReportFormat.SARIF: lambda view, options: render_sarif(view, summary_only=options.summary_only),
-    ReportFormat.GITHUB: lambda view, options: render_github(view, summary_only=options.summary_only),
+    ReportFormat.GITHUB: lambda view, options: render_github(view, summary_only=options.summary_only, max_annotations=options.max_annotations),
     ReportFormat.HTML: lambda view, options: render_html(view, include_timing=options.include_timing, summary_only=options.summary_only),
 }
 

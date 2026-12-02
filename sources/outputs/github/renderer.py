@@ -91,7 +91,7 @@ def _annotation(view: ReportView, item: Diagnostic) -> str:
     return f"::{command} {rendered}::{escape_data(view.message(item))}"
 
 
-def render_github(view: ReportView, *, summary_only: bool) -> str:
+def render_github(view: ReportView, *, summary_only: bool, max_annotations: int | None = None) -> str:
     """
         Render GitHub Actions workflow annotations (plan 08, section 6): one command per diagnostic, most severe
         first, then a plain summary line. Every annotation is emitted; past the per-job limit a notice says that
@@ -103,6 +103,8 @@ def render_github(view: ReportView, *, summary_only: bool) -> str:
             The report.
         summary_only : bool
             Whether only the summary line is written.
+        max_annotations : int | None
+            Largest number of annotations emitted (`--max-annotations`), or None for all.
 
         Returns
         ----------
@@ -115,10 +117,14 @@ def render_github(view: ReportView, *, summary_only: bool) -> str:
             view.report.result.diagnostics,
             key=lambda item: (item.review, -SEVERITY_RANK[item.severity], item.sort_key()),
         )
-        lines.extend(_annotation(view, item) for item in items)
-        if len(items) > GITHUB_ANNOTATIONS_PER_JOB:
+        emitted: list[Diagnostic] = items if max_annotations is None else items[:max_annotations]
+        lines.extend(_annotation(view, item) for item in emitted)
+        if len(emitted) < len(items):
+            hidden: str = f"{len(items) - len(emitted)} more finding(s) not annotated (--max-annotations {max_annotations}); see the full report (--report)"
+            lines.append(f"::notice title={escape_property('jccs')}::{escape_data(hidden)}")
+        elif len(emitted) > GITHUB_ANNOTATIONS_PER_JOB:
             notice: str = (
-                f"{len(items)} annotations emitted; GitHub displays at most {GITHUB_ANNOTATIONS_PER_JOB} per job, "
+                f"{len(emitted)} annotations emitted; GitHub displays at most {GITHUB_ANNOTATIONS_PER_JOB} per job, "
                 "the others are only in this log (use --report for a full artifact)"
             )
             lines.append(f"::notice title={escape_property('jccs')}::{escape_data(notice)}")

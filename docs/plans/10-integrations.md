@@ -2,7 +2,7 @@
 
 |                     |                                                                                     |
 |---------------------|-------------------------------------------------------------------------------------|
-| **Status**          | Draft v0.1 — proposal for review; **contains a probe (S4) of the official checker** |
+| **Status**          | v0.2 — implemented except Docker, LSP and the Epitech compat output (S4 pending)    |
 | **Date**            | 2026-11-30                                                                          |
 | **Depends on**      | 02 CLI, 06 Diagnostics, 08 Output                                                   |
 | **Feeds**           | 11, 12                                                                              |
@@ -155,13 +155,21 @@ JCCS is an **unofficial** tool inspired by the official Epitech coding style; do
 | `--log-dir` / `--log-file`        | CI artifact collection   |
 | `--write-baseline`                | onboarding in CI         |
 
+## 12.1 Implementation notes (2026-12-02)
+
+- `sources/integrations/git/repository.py`: `--changed-only <ref>` (merge base `<ref>...HEAD`, plus staged, unstaged and untracked files; `ACMR` filter; submodules ignored) and `--changed-only :staged`. git runs with an argument list, a timeout, `GIT_*` removed from the environment, and `rev-parse --verify --end-of-options` for refs. The whole project stays loaded; findings are reported for the changed files only (same mechanism as positional paths). No git, no work tree, or unknown ref (with the shallow-clone hint): exit 4.
+- `--stdin-filelist` (lines, or NUL-separated with `--null`), combined with positional paths. `--stdin` + `--stdin-filename` analyse an unsaved buffer (the rest of the project from disk); `--fix` needs `--diff` there.
+- `sources/integrations/ci/github.py`: under `--ci` with `GITHUB_ACTIONS=true`, the markdown job summary is appended to `$GITHUB_STEP_SUMMARY` and `findings`, `counted`, `exit_code`, `exit_reason` to `$GITHUB_OUTPUT`. `--max-annotations` caps the `github` format with a notice.
+- Shipped files: `action.yml` (composite action at the repository root, inputs passed through environment variables, never interpolated into scripts; installs from PyPI, so it works once JCCS is published), `.pre-commit-hooks.yaml` (`language: system`; `jccs-fix` on the manual stage), user documentation in `docs/user/` (GitHub, other CI, git hooks, editors, trust model).
+- Not done: Docker image (decided 2026-12-02: no Docker), LSP (v2), Epitech compat output and parity job (spike S4).
+
 ## 13. Decisions register
 
 | ID     | Decision         | Options                                        | Recommendation                                    | Status   |
 |--------|------------------|------------------------------------------------|---------------------------------------------------|----------|
-| INT-01 | Git access       | libgit2/GitPython / `git` subprocess           | `git` subprocess with strict argument handling    | Proposed |
-| INT-02 | GitHub Actions   | Docs only / official composite action          | Official composite action + docs + Docker image   | Proposed |
-| INT-03 | pre-commit       | Docs only / hook definitions                   | Ship `.pre-commit-hooks.yaml`                     | Proposed |
+| INT-01 | Git access       | libgit2/GitPython / `git` subprocess           | `git` subprocess with strict argument handling    | Accepted |
+| INT-02 | GitHub Actions   | Docs only / official composite action          | Official composite action + docs + Docker image   | Accepted without Docker; action in this repository |
+| INT-03 | pre-commit       | Docs only / hook definitions                   | Ship `.pre-commit-hooks.yaml`                     | Accepted |
 | INT-04 | Editors          | Extensions now / output formats now, LSP later | Formats + stdin first, LSP in v2                  | Proposed |
 | INT-05 | Epitech          | None / parity tests + optional compat output   | Parity tests in v1; compat output after S4        | Proposed |
 | INT-06 | CI trust model   | Implicit / explicit documented model           | Explicit (section 11)                             | Proposed |

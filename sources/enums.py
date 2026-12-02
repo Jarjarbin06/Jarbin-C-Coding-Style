@@ -20,6 +20,8 @@ class ExitCode(IntEnum):
             Environment problem (filesystem, git, network, missing dependency).
         TIMEOUT : int
             The run exceeded its time budget.
+        UPDATE_AVAILABLE : int
+            `update --check` found a newer version.
         FINDINGS : int
             Coding style violations were found (Epitech convention).
         INTERRUPTED : int
@@ -38,6 +40,8 @@ class ExitCode(IntEnum):
     ENVIRONMENT = 4
     # Time budget exceeded.
     TIMEOUT = 5
+    # `update --check`: a newer version is available (range 10-19: command-specific informational statuses).
+    UPDATE_AVAILABLE = 10
     # Coding style violations found (Epitech convention).
     FINDINGS = 84
     # Interrupted by the user (128 + SIGINT).
