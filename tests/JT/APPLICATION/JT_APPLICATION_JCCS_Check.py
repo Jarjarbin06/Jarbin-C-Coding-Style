@@ -137,6 +137,28 @@ def JT_check_selection_and_targets() -> None:
         Assertion("[C-C3]" not in out and "[C-G7]" not in out, "--config ignored")
 
 
+def JT_check_strict_counts_heuristics() -> None:
+    """
+        --strict counts heuristic review items toward failure (and says so in the result line); without it, they
+        never fail the run. Manual review items never count.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    source: str = HEADER + "int helper(void)\n{\n    return 0;\n}\n\nint main(void)\n{\n    return helper();\n}\n"
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": source})
+        code, out, _ = run_main(["check", "--no-log", "--only", "advanced", "static"], root)
+        Assertion("C-A4" in out and code == 0, "heuristic review item failed the run without --strict")
+        code, out, _ = run_main(["check", "--no-log", "--strict", "--only", "advanced", "static"], root)
+        Assertion.eq(code, 84, "--strict did not count the heuristic review item")
+        Assertion("heuristic review item(s)" in out, "result line does not explain the counted review items")
+        code, _, _ = run_main(["check", "--no-log", "--strict", "--only", "functions", "coherence_of_functions"], root)
+        Assertion.eq(code, 0, "--strict counted a manual review item")
+
+
 def JT_check_usage_errors() -> None:
     """
         Unavailable flags, invalid combinations and missing paths are refused with the right exit codes.

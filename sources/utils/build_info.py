@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from sources.constants import PROGRAM_VERSION
+from sources.utils.git import git_run
 
 
 # Root of the JCCS installation (the directory that holds `sources/`).
@@ -95,9 +96,7 @@ def _git(root: Path, *arguments: str) -> str | None:
             Standard output, stripped, or None on failure.
     """
     try:
-        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
-            ["git", "-C", str(root), *arguments], capture_output=True, timeout=GIT_TIMEOUT, check=False,
-        )
+        completed: subprocess.CompletedProcess[bytes] = git_run(root, *arguments, timeout=GIT_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return None
     return completed.stdout.decode("utf-8", "replace").strip() if completed.returncode == 0 else None

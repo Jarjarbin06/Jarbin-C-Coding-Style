@@ -1,0 +1,167 @@
+# scripts
+
+Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py
+Plans:   devs/plans/12-distribution-and-maintenance.md
+Checked: 2026-12-03
+
+Maintenance scripts run by maintainers or by the release pipeline, never by `jccs` itself.
+
+## 1. Responsibility
+
+`scripts/` holds standalone Python programs for release and maintenance tasks. A script:
+
+- MUST be run from a checkout, with the Python of the checkout (`.venv/bin/python` or `uv run python`).
+- MUST NOT be imported by `sources/` or by the tests.
+- MAY import `sources.*`: it inserts the repository root at the front of `sys.path` itself.
+
+| File                  | Role                                                                    |
+|-----------------------|-------------------------------------------------------------------------|
+| `write_build_info.py` | Writes `sources/build_info.json`, the build record of a release install |
+| `generate_docs.py`    | Generates the reference pages of `docs/` from the code                  |
+
+## 2. write_build_info.py
+
+### 2.1 Why it exists
+
+`jccs info --build` and `jccs update` need to know where the running JCCS comes from
+(`sources/utils/build_info.py:collect_build_info`):
+
+1. `.git` exists in the installation root: source `git`, data read from git.
+2. else `sources/build_info.json` is valid: source and data read from it.
+3. else source `unknown`.
+
+PyPI and GitHub release installs have no `.git`, so the release pipeline writes the file before packaging.
+
+### 2.2 Usage
+
+```bash
+.venv/bin/python scripts/write_build_info.py --source pypi --date 2026-12-02T10:00:00Z --commit <sha>
+```
+
+| Option      | Required | Default                                | Value                      |
+|-------------|----------|----------------------------------------|----------------------------|
+| `--source`  | yes      | -                                      | `pypi` or `github-release` |
+| `--version` | no       | `sources/constants.py:PROGRAM_VERSION` | Released version           |
+| `--date`    | no       | current UTC time                       | Release date, ISO 8601     |
+| `--commit`  | no       | `unknown`                              | Released commit            |
+| `--output`  | no       | `sources/build_info.json`              | Destination file           |
+
+On success the script prints the destination path on stdout and exits `0`. Argument errors exit `2` (`argparse`).
+
+### 2.3 Output
+
+```json
+{
+  "source": "pypi",
+  "version": "2.0.0",
+  "date": "2026-12-02T10:00:00Z",
+  "commit": "<sha>"
+}
+```
+
+Written by `sources/utils/build_info.py:write_build_info` (indented JSON, final line break). Read back by
+`sources/utils/build_info.py:_from_file`, which accepts the file only when `source` is one of
+`sources/utils/build_info.py:RELEASE_SOURCES` and replaces empty fields with `unknown`.
+
+### 2.4 Consumers
+
+| Consumer                                                   | Uses                                                  |
+|------------------------------------------------------------|-------------------------------------------------------|
+| `jccs info --build`, `jccs info --json`                    | `source`, `version`, `date`, `commit`                 |
+| `sources/integrations/update/installers.py:detect_install` | `source` selects the update method                    |
+| `sources/subcommands/update/handler.py:_context`           | `version` is the running version compared to releases |
+
+## 3. Data flow
+
+```text
+release pipeline
+  -> scripts/write_build_info.py --source <s> --commit <sha>
+  -> sources/utils/build_info.py:write_build_info      sources/build_info.json
+  -> packaging (wheel or binary)
+
+installed jccs
+  -> sources/utils/build_info.py:collect_build_info    no .git: reads sources/build_info.json
+  -> jccs info --build / jccs update
+```
+
+## 4. generate_docs.py
+
+### 4.1 Why it exists
+
+The flag and rule reference pages of `docs/` describe data that already lives in the code. Writing them by hand
+would let them drift at every new flag or rule change, so they are generated (`docs/STYLE.md`, "Generated pages").
+
+### 4.2 Usage
+
+```bash
+make docs
+.venv/bin/python scripts/generate_docs.py --check
+```
+
+| Option     | Default | Effect                                                                    |
+|------------|---------|---------------------------------------------------------------------------|
+| (none)     | -       | Writes the pages that changed, removes stale generated pages, lists both  |
+| `--check`  | off     | Writes nothing; prints `missing:`, `out of date:`, `stale:` lines, exit 1 |
+| `--output` | `docs/` | Documentation directory (the tests generate into a temporary directory)   |
+
+Exit `0` on success, `1` when `--check` finds a difference or the code cannot be documented (`GenerationError`,
+message on stderr).
+
+### 4.3 Pages and sources
+
+| Page                                 | Built from                                                                       |
+|--------------------------------------|----------------------------------------------------------------------------------|
+| `docs/reference/flags.md`            | `sources/constants.py:ROOT_COMMAND` (every `FlagSpec` of every command)          |
+| `docs/reference/cli/<command>.md`    | the same, plus `sources/cli/help.py:render_usage` and `EXIT_CODES`               |
+| `docs/reference/rules/README.md`     | `sources/rules/catalog.py:RuleCatalog.load` (built-in rules)                     |
+| `docs/reference/rules/<category>.md` | each `RuleDefinition`: properties, checks, arguments, first good and bad example |
+
+- Flag paragraphs: the `FlagSpec` description, choices, `variadic`, `repeat`, `inherited`, `requires`, `conflicts`
+  (declared on either side), exclusive groups, then `FLAG_NOTES` for rules enforced by the handlers only.
+- `check` flags in `sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS` get a `[!WARNING]` callout.
+- Examples: `EXAMPLE_OVERRIDES`, else the command, the required flags and `SAMPLE_VALUES`. Each example is parsed
+  with `sources/cli/parser.py:ArgumentParser` (the part after a `|`, before a `<`); a failure stops the generation.
+- Example files: CR characters and trailing whitespace are removed from the block and announced in a sentence
+  above it, so the pages keep LF line endings and no trailing spaces.
+- Category page names come from `CATEGORY_PAGES` (Epitech order); a new category gets its kebab-case name.
+
+### 4.4 Data held by the generator
+
+| Name                | Holds                                                          | Update when                      |
+|---------------------|----------------------------------------------------------------|----------------------------------|
+| `EXAMPLE_OVERRIDES` | Full example lines for flags that need context                 | A flag needs a better example    |
+| `SAMPLE_VALUES`     | One sample per value name (`<path>`, `<n>`...)                 | A flag uses a new value name     |
+| `SAMPLE_RULE`       | Rule and argument used by rule examples                        | That rule or argument is renamed |
+| `DEFAULT_TEXTS`     | Default text when the spec default is `None` but means a value | A flag gets such a default       |
+| `FLAG_NOTES`        | Constraints checked by handlers, not by the parser             | A handler adds a constraint      |
+| `EXIT_CODES`        | Exit codes each command returns, and their meanings            | A command returns a new code     |
+| `CATEGORY_PAGES`    | Page name and order of the built-in categories                 | A category is added or renamed   |
+| `DETECTION_TEXTS`   | Meaning of each `Detection` level                              | A level is added                 |
+
+A missing sample value, flag, rule or detection text raises `GenerationError` instead of writing a wrong page.
+
+## 5. Adding a script
+
+1. Create `scripts/<verb>_<object>.py` with a module docstring that shows one example command.
+2. Insert the repository root in `sys.path` before importing `sources.*`, as `write_build_info.py` does.
+3. Keep the logic in `sources/` when `jccs` or the tests need it; the script only parses arguments and calls it.
+4. Add a row to the table of section 1 and a section to this page.
+5. A script the tests need is run as a program (`subprocess`), never imported (`JT_APPLICATION_JCCS_Docs`).
+
+## 6. Invariants and limits
+
+INVARIANT: `--source` only accepts `pypi` and `github-release` (`argparse` choices and
+`sources/utils/build_info.py:write_build_info`).
+INVARIANT: a checkout never uses the file: `.git` is checked first (`sources/utils/build_info.py:collect_build_info`).
+LIMIT:     `--version`, `--date` and `--commit` are not validated; any text is written as given.
+LIMIT:     a write error (missing directory, permissions) ends with a Python traceback and exit `1`.
+LIMIT:     `.gitignore` has `!sources/build_info.json`, so a file written in a checkout shows as untracked and can be
+committed; plan 12 §5.5 still describes it as git-ignored.
+TODO:      no release pipeline calls the script yet (plan 12).
+INVARIANT: generated pages start with `GENERATED_MARKER`; only such files are removed as stale, and only inside
+`docs/reference/cli/` and `docs/reference/rules/`.
+INVARIANT: the output does not depend on the hash seed (sets are sorted before rendering); a second run writes nothing
+(`JT_APPLICATION_JCCS_Docs`).
+LIMIT:     the "Since" column of flags is always `FIRST_VERSION` (`2.0.0`): `FlagSpec` records no version.
+LIMIT:     only the first good and the first bad example of a rule are shown.
+LIMIT:     links from generated pages to hand-written pages (`docs/README.md`) are not checked by the tests.

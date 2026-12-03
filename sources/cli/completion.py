@@ -4,11 +4,8 @@ from pathlib import Path
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
 from sources.enums import Shell
+from sources.rules.paths import BUILTIN_RULES_DIRECTORY
 
-
-# Directory of the built-in rule files; read as a plain directory listing so that generating a completion script
-# never imports the rule engine (plan 01, P8).
-BUILTIN_RULES_DIRECTORY: Path = Path(__file__).resolve().parent.parent / "rules" / "categories"
 
 # Words allowed in generated scripts: tokens, command names, choices, categories and rule names. Anything else is
 # refused, so that no generated script can contain shell syntax coming from the specifications.

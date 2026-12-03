@@ -1,0 +1,110 @@
+# Frequently asked questions
+
+[Documentation](README.md) › FAQ
+
+Short answers about what **JCCS** is, what it covers, where it runs and how to get help. For an error message, see
+[Troubleshooting](troubleshooting.md) instead.
+
+## Contents
+
+- [Relation with the official checker](#relation-with-the-official-checker)
+- [Covered version of the coding style](#covered-version-of-the-coding-style)
+- [Supported platforms and Python](#supported-platforms-and-python)
+- [Licence](#licence)
+- [Files written without fix](#files-written-without-fix)
+- [What to commit from .JCCS](#what-to-commit-from-jccs)
+- [Offline use](#offline-use)
+- [Reporting a bug](#reporting-a-bug)
+- [See also](#see-also)
+
+## Relation with the official checker
+
+**JCCS** is an unofficial tool: it is not the official **Epitech** checker and does not claim to give the same
+results. Its results are advisory: a project that passes `jccs check` can still get remarks from the official
+checker or from a reviewer, and the reverse.
+
+Use **JCCS** to find and fix style problems early. Treat its review items as questions for you, not as verdicts.
+
+## Covered version of the coding style
+
+Each built-in rule records the item of the **Epitech C Coding Style** it implements and the version of the document
+it follows. `jccs rule --show <category> <rule>` prints them on its `epitech:` line:
+
+```bash
+jccs rule --show layout_inside_a_function_scope spaces
+```
+
+The [rule reference](reference/rules/README.md) lists every rule of the current version. `jccs info` prints the
+number of rules and checks your installation has.
+
+## Supported platforms and Python
+
+| Requirement        | Why                                                                         |
+|--------------------|-----------------------------------------------------------------------------|
+| **Python**         | Version set by `requires-python` in `pyproject.toml`, see `--check-env`     |
+| A POSIX shell      | The `jccs` launcher is a `sh` script                                        |
+| `make` and `bash`  | `make install` creates the virtual environment and the launcher             |
+| **uv**             | Installs the pinned dependencies; `make install` installs it if missing     |
+| **git** (optional) | `.gitignore` support and `--changed-only`                                   |
+
+**JCCS** supports **Linux** only. macOS is not tested yet, the launcher does not run on native **Windows**, and no
+binary release exists yet.
+
+## Licence
+
+**JCCS** is free software under the **GNU General Public License**, version 3 or later (`GPL-3.0-or-later`). The full
+text is in [LICENSE](../LICENSE). To print the licence and the path of that file:
+
+```bash
+jccs info --license
+```
+
+## Files written without fix
+
+`jccs check` never changes your sources without `--fix` or `--rollback`. It does write these files:
+
+| File                                        | When                                                 |
+|---------------------------------------------|------------------------------------------------------|
+| `.JCCS/`, `.JCCS/.jccs.ini`, `.JCCS/rules/` | First run in a project, when `.JCCS/` does not exist |
+| `.JCCS/logs/`                               | Every run, unless `--no-log`                         |
+| Report files                                | `--output` and `--report`                            |
+| GitHub job summary and outputs              | `--ci` inside **GitHub Actions**                     |
+
+`jccs rule` changes `.JCCS/.jccs.ini` or the rule files of `.JCCS/rules/` when you ask it to (`--set`, `--enable`,
+`--create`...). `jccs check --fix --diff` prints the changes and writes nothing.
+
+## What to commit from .JCCS
+
+Commit `.JCCS/.jccs.ini` and `.JCCS/rules/`: they hold the settings and custom rules every member of the project
+shares. The `.JCCS/.gitignore` that **JCCS** creates keeps the local state out of git: run logs, fix journals and
+cache.
+
+## Offline use
+
+`jccs check`, `jccs rule`, `jccs info` and `jccs test` never use the network. Only `jccs update` contacts the release
+server, so **JCCS** works on a machine without network access once it is installed.
+
+## Reporting a bug
+
+`jccs info` prints the project home page and the contact address of the author:
+
+```bash
+jccs info
+jccs info --contact
+```
+
+Report the bug on the project home page, or by mail to the contact address. Include:
+
+- the output of `jccs info --json`, which gives the version, the build and the runtime;
+- the command you ran and its full output, with `NO_COLOR=1` set;
+- a small C file that shows the problem, or the line of the finding.
+
+When `jccs` prints `jccs: internal error`, run the command again with `JCCS_DEBUG=1` set to get the Python traceback,
+and add it to the report.
+
+## See also
+
+- [Troubleshooting](troubleshooting.md): error messages, their cause and their fix
+- [Findings and review items](concepts/findings-and-review-items.md): what the results mean and what fails a run
+- [Installation](getting-started/installation.md): install **JCCS** from the checkout
+- [Rules](reference/rules/README.md): every rule and the item of the coding style it covers

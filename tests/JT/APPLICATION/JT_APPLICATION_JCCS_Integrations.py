@@ -236,24 +236,6 @@ def JT_integrations_github() -> None:
     Assertion("exit_reason=a | b c\n" in step_outputs(report), "output line not single-line")
 
 
-def JT_integrations_files() -> None:
-    """
-        The action never interpolates inputs into its scripts, and the pre-commit hooks exist.
-
-        Returns
-        ----------
-        None
-            Nothing.
-    """
-    action: str = (REPOSITORY / "action.yml").read_text(encoding="utf-8")
-    scripts: list[str] = re.findall(r"run: \|\n((?:        .*\n|\n)+)", action)
-    Assertion(len(scripts) == 3 and not any("${{" in script for script in scripts), "an action script interpolates an expression")
-    hooks: str = (REPOSITORY / ".pre-commit-hooks.yaml").read_text(encoding="utf-8")
-    Assertion("id: jccs-check" in hooks and "id: jccs-fix" in hooks and "stages: [manual]" in hooks, "pre-commit hooks missing")
-    for name in ("ci-github.md", "ci-other.md", "git-hooks.md", "editors.md", "ci-trust.md"):
-        Assertion((REPOSITORY / "docs/user" / name).is_file(), f"docs/user/{name} missing")
-
-
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

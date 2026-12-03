@@ -108,5 +108,7 @@ def describe_outcome(diagnostics: Iterable[Diagnostic], *, fail_on: SeverityLeve
     if crashes:
         return Outcome(ExitCode.INTERNAL, counted, f"{crashes} check(s) crashed")
     comparison: str = "exceeded" if counted > max_errors else "within"
-    reason: str = f"{counted} finding(s) >= {fail_on.value} {comparison} max_errors {max_errors}"
+    reviewed: int = sum(1 for diagnostic in items if diagnostic.review and counts_toward_failure(diagnostic, fail_on, strict_heuristics))
+    included: str = f" (including {reviewed} heuristic review item(s))" if reviewed else ""
+    reason: str = f"{counted} finding(s) >= {fail_on.value}{included} {comparison} max_errors {max_errors}"
     return Outcome(ExitCode.FINDINGS if counted > max_errors else ExitCode.OK, counted, reason)

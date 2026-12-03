@@ -7,10 +7,8 @@ from types import MappingProxyType
 from sources.errors.exceptions import RuleDefinitionError, UnknownSelectorError
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file
+from sources.rules.paths import BUILTIN_RULES_DIRECTORY
 
-
-# Directory of the built-in rule files (`<category>/<name>.ini`).
-BUILTIN_RULES_DIRECTORY: Path = Path(__file__).parent / "categories"
 
 # Selector matching every rule.
 ALL_RULES_SELECTOR: str = "*"

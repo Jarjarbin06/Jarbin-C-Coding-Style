@@ -12,6 +12,7 @@ from .APPLICATION.JT_APPLICATION_JCCS_Info import JTT_JCCS_APPLICATION_Info
 from .APPLICATION.JT_APPLICATION_JCCS_Test import JTT_JCCS_APPLICATION_Test
 from .APPLICATION.JT_APPLICATION_JCCS_Integrations import JTT_JCCS_APPLICATION_Integrations
 from .APPLICATION.JT_APPLICATION_JCCS_Update import JTT_JCCS_APPLICATION_Update
+from .APPLICATION.JT_APPLICATION_JCCS_Docs import JTT_JCCS_APPLICATION_Docs
 
 
 # ---------------------------------------------------------------------------

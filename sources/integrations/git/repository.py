@@ -1,9 +1,9 @@
-import os
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
 from sources.errors.exceptions import ProjectEnvironmentError
+from sources.utils.git import git_run
 
 
 # Longest time given to one git call, in seconds.
@@ -14,30 +14,6 @@ STAGED_REF: str = ":staged"
 
 # Changes kept: added, copied, modified, renamed (reported under the new path); deletions are not files to check.
 DIFF_FILTER: str = "--diff-filter=ACMR"
-
-# Variables forced for every git call: stable messages, no optional locks, never prompt.
-GIT_ENVIRONMENT: dict[str, str] = {"LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0", "GIT_TERMINAL_PROMPT": "0"}
-
-
-def _environment(base: Mapping[str, str]) -> dict[str, str]:
-    """
-        Environment of a git call: the process environment without any GIT_* variable (GIT_DIR, GIT_WORK_TREE...
-        could redirect git to another repository), plus GIT_ENVIRONMENT (plan 10, section 3).
-
-        Parameters
-        ----------
-        base : Mapping[str, str]
-            Process environment.
-
-        Returns
-        ----------
-        dict[str, str]
-            The sanitised environment.
-    """
-    clean: dict[str, str] = {key: value for key, value in base.items() if not key.startswith("GIT_")}
-    clean.update(GIT_ENVIRONMENT)
-    return clean
-
 
 def run_git(directory: Path, *arguments: str, environment: Mapping[str, str] | None = None) -> bytes:
     """
@@ -63,10 +39,7 @@ def run_git(directory: Path, *arguments: str, environment: Mapping[str, str] | N
             git is missing, timed out or failed.
     """
     try:
-        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
-            ["git", "-C", str(directory), *arguments],
-            capture_output=True, timeout=GIT_TIMEOUT, check=False, env=_environment(environment if environment is not None else os.environ),
-        )
+        completed: subprocess.CompletedProcess[bytes] = git_run(directory, *arguments, environment=environment, timeout=GIT_TIMEOUT)
     except FileNotFoundError:
         raise ProjectEnvironmentError("git is not installed.", "--changed-only needs the git executable.") from None
     except subprocess.TimeoutExpired:

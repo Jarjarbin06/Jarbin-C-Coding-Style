@@ -1,0 +1,468 @@
+# Report formats
+
+[Documentation](../README.md) › Reference › Report formats
+
+What each report format of `jccs check` contains, field by field for JSON, with a real sample of each. To choose and
+write reports in practice, read [Write reports](../guides/reports.md).
+
+## Contents
+
+- [Formats](#formats)
+- [Text](#text)
+- [JSON](#json)
+- [JUnit](#junit)
+- [SARIF](#sarif)
+- [GitHub](#github)
+- [HTML](#html)
+- [Flags that change reports](#flags-that-change-reports)
+- [See also](#see-also)
+
+## Formats
+
+| Format   | [`--format`](cli/check.md#--format) | [`--report`](cli/check.md#--report) | Extension inferred | Content                              |
+|----------|-------------------------------------|-------------------------------------|--------------------|--------------------------------------|
+| `text`   | Yes (default)                       | Yes                                 | `.txt`             | Human-readable lines and totals      |
+| `json`   | Yes                                 | Yes                                 | `.json`            | Contract v1, every field below       |
+| `junit`  | Yes                                 | Yes                                 | `.xml`             | JUnit XML, one test suite per file   |
+| `sarif`  | Yes                                 | Yes                                 | `.sarif`           | SARIF 2.1.0                          |
+| `github` | Yes                                 | Yes                                 | -                  | **GitHub Actions** workflow commands |
+| `html`   | No                                  | Yes                                 | `.html`, `.htm`    | One self-contained page              |
+
+- `--format` sets what goes to standard output, or to the file of [`--output`](cli/check.md#--output).
+- `--report [<format>:]<path>` writes one more file and can be repeated. Without a `<format>:` prefix, the format
+  comes from the extension; another extension is a usage error (exit code `2`).
+- Every format holds both findings and review items. Review items never count toward failure.
+- Paths in reports are relative to the project root, with `/` separators. Lines and columns start at `1`.
+
+## Text
+
+The default output. On a terminal, findings are grouped by file with the source line and a caret; review items
+follow under **To review**.
+
+```bash
+jccs check
+```
+
+The output looks like this:
+
+```text
+src/main.c
+  14:13    minor  C-L3:binary_operator  operator '+' must have one space on both sides
+            return x+1;
+                    ^
+  14:16    minor  C-G7  trailing space(s)
+            return x+1;
+                       ^^^
+
+To review (8):
+include/demo.h
+  1:1      info   C-O3:logical_entity  Does include/demo.h match a single logical entity, grouping only related functions?
+...
+
+Findings by rule:
+  C-G7     1  Trailing spaces
+  C-L3     1  Spaces
+
+Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 8
+Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
+```
+
+When standard output is not a terminal, with `--ci`, with `--output`, and in `--report text:<path>`, each diagnostic
+is one stable line without colour, `<path>:<line>:<column>: <severity> [<code>] <message>`:
+
+```text
+src/main.c:14:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
+src/main.c:14:16: minor [C-G7] trailing space(s)
+include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a single logical entity, grouping only related functions? (to review)
+...
+```
+
+| Part             | Content                                                                     |
+|------------------|-----------------------------------------------------------------------------|
+| Findings         | One entry per finding, by file                                              |
+| Review items     | Same layout; flat lines end with `(to review)`                              |
+| Findings by rule | Code, count and title of each rule with findings, most findings first       |
+| Totals line      | Files analysed, findings per severity, review items                         |
+| Fixed line       | After `--fix`: `Fixed: <n> fix(es) in <m> file(s)`                          |
+| Result line      | `PASSED` or `FAILED`, with the number of counted findings and the threshold |
+
+`<code>` is the rule code, followed by `:<check>` when the rule has several checks. The verbosity flags
+([`--silent`](cli/check.md#--silent) and the others) remove parts of this output.
+
+## JSON
+
+A single JSON object, contract version `1`, with keys in a fixed order. The JSON Schema (draft 2020-12) is printed by
+`jccs info --schema`. New fields can be added without changing `schema_version`: ignore keys you do not know.
+
+```bash
+jccs check --format json --output jccs.json
+```
+
+A shortened sample:
+
+```json
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "jccs",
+    "version": "2.0.0"
+  },
+  "run": {
+...
+    "status": "findings",
+    "exit_code": 84,
+    "exit_reason": "2 finding(s) >= minor exceeded max_errors 0",
+    "fail_on": "minor",
+    "max_errors": 0
+  },
+  "summary": {
+    "files": {
+      "scanned": 2,
+      "skipped": 0,
+      "failed": 0
+    },
+    "diagnostics": {
+      "total": 2,
+      "fatal": 0,
+      "major": 0,
+      "minor": 2,
+      "info": 0
+    },
+    "review": 8,
+    "counted": 2,
+    "fixed": 0,
+    "by_rule": {
+      "global_scope/trailing_spaces": 1,
+      "layout_inside_a_function_scope/spaces": 1
+    }
+  },
+  "diagnostics": [
+...
+    {
+      "rule": "global_scope/trailing_spaces",
+      "check": "trailing",
+      "code": "C-G7",
+      "severity": "minor",
+      "detection": "automatic",
+      "review": false,
+      "message": "trailing space(s)",
+      "path": "src/main.c",
+      "line": 14,
+      "column": 16,
+      "end_line": 14,
+      "end_column": 19,
+      "fingerprint": "2ee27e0935f06d2542d8be3a8daad06a",
+      "data": {
+        "value": "   "
+      },
+      "suppressed": null,
+      "fix": {
+        "applicability": "safe",
+        "kind": "strip_trailing_whitespace"
+      }
+    }
+  ],
+  "fixes": [],
+  "errors": []
+}
+```
+
+### Top level
+
+| Field            | Type    | Content                                   |
+|------------------|---------|-------------------------------------------|
+| `schema_version` | integer | Always `1` for this contract              |
+| `tool`           | object  | `name` (`jccs`) and `version` of **JCCS** |
+| `run`            | object  | How the run went                          |
+| `summary`        | object  | Totals                                    |
+| `diagnostics`    | array   | Findings and review items                 |
+| `fixes`          | array   | Fixes applied by `--fix`                  |
+| `errors`         | array   | Reserved; always empty                    |
+
+### `run`
+
+| Field         | Type           | Content                                                                          |
+|---------------|----------------|----------------------------------------------------------------------------------|
+| `root`        | string         | Absolute path of the project root                                                |
+| `config`      | string or null | Configuration file used; `null` when none was read                               |
+| `status`      | string         | `ok`, `findings` or `error`; the schema also allows `timeout`, `interrupted`     |
+| `exit_code`   | integer        | Exit code of the analysis: `0`, `84`, or `1` when a check crashed                |
+| `exit_reason` | string         | Same text as the result line, e.g. `2 finding(s) >= minor exceeded max_errors 0` |
+| `fail_on`     | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                         |
+| `max_errors`  | integer        | Tolerated counted findings in effect                                             |
+| `timing`      | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                      |
+
+`run.exit_code` ignores [`--exit-zero`](cli/check.md#--exit-zero): with that flag, the process exits `0` while the
+report still says `84`.
+
+### `summary`
+
+| Field                                            | Type    | Content                                                         |
+|--------------------------------------------------|---------|-----------------------------------------------------------------|
+| `files.scanned`                                  | integer | Files analysed                                                  |
+| `files.skipped`                                  | integer | Analysed files not loaded (over `max_file_size`)                |
+| `files.failed`                                   | integer | Reserved; always `0`                                            |
+| `diagnostics.total`                              | integer | Findings (review items excluded)                                |
+| `diagnostics.fatal`, `.major`, `.minor`, `.info` | integer | Findings per severity                                           |
+| `review`                                         | integer | Review items                                                    |
+| `counted`                                        | integer | Findings that count toward failure with the threshold in effect |
+| `fixed`                                          | integer | Fixes applied by `--fix`                                        |
+| `by_rule`                                        | object  | Findings per rule ID; rules without findings are left out       |
+
+### `diagnostics[]`
+
+| Field         | Type            | Content                                                                             |
+|---------------|-----------------|-------------------------------------------------------------------------------------|
+| `rule`        | string          | Rule ID, `<category>/<name>`, or an internal `jccs/*` code                          |
+| `check`       | string or null  | Check ID inside the rule                                                            |
+| `code`        | string          | Display code: rule code, plus `:<check>` when the rule has several checks           |
+| `severity`    | string          | `info`, `minor`, `major` or `fatal`                                                 |
+| `detection`   | string          | `automatic`, `heuristic` or `manual`                                                |
+| `review`      | boolean         | `true` for a review item                                                            |
+| `message`     | string          | Message, without the leading code                                                   |
+| `path`        | string          | File, relative to the root                                                          |
+| `line`        | integer         | Start line                                                                          |
+| `column`      | integer         | Start column                                                                        |
+| `end_line`    | integer or null | End line, when known                                                                |
+| `end_column`  | integer or null | End column, when known                                                              |
+| `fingerprint` | string          | Stable identifier of the diagnostic across runs                                     |
+| `data`        | object          | Values of the message (`value`, `limit`, `name`, `question`...)                     |
+| `suppressed`  | null            | Reserved; always `null`                                                             |
+| `fix`         | object or null  | `applicability` (`safe`, `unsafe`) and `kind` of the fixer; `null` when not fixable |
+
+### `fixes[]`
+
+| Field   | Type           | Content                   |
+|---------|----------------|---------------------------|
+| `path`  | string         | Fixed file                |
+| `rule`  | string         | Rule ID                   |
+| `check` | string or null | Check ID                  |
+| `code`  | string         | Rule code, without check  |
+| `kind`  | string         | Fixer that ran            |
+| `line`  | integer        | Line of the fixed finding |
+
+After `jccs check --fix --format json`, the array looks like this:
+
+```json
+  "fixes": [
+    {
+      "path": "src/main.c",
+      "rule": "global_scope/trailing_spaces",
+      "check": "trailing",
+      "code": "C-G7",
+      "kind": "strip_trailing_whitespace",
+      "line": 14
+    },
+...
+  ],
+```
+
+## JUnit
+
+JUnit XML for test dashboards. Each analysed file is a `testsuite`; each diagnostic is a `testcase` named
+`<code> <line>:<column>`.
+
+| Diagnostic                      | Test case                             |
+|---------------------------------|---------------------------------------|
+| Counted finding, `fatal`        | `<error>`                             |
+| Counted finding, other severity | `<failure>`                           |
+| Not counted, or review item     | Passes; the line is in `<system-out>` |
+| File without diagnostic         | One passing case named `clean`        |
+
+With `--summary-only`, each file has a single case named `summary`, failed when the file has a counted finding.
+
+```bash
+jccs check --report junit:jccs.xml
+```
+
+A shortened sample:
+
+```text
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="jccs" tests="10" failures="2" errors="0">
+  <testsuite name="include/demo.h" tests="3" failures="0" errors="0" skipped="0">
+    <testcase name="C-O3:logical_entity 1:1" classname="include/demo.h">
+      <system-out>include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a single logical entity, grouping only related functions? (to review)</system-out>
+    </testcase>
+...
+  <testsuite name="src/main.c" tests="7" failures="2" errors="0" skipped="0">
+...
+    <testcase name="C-G7 14:16" classname="src/main.c">
+      <failure type="C-G7" message="trailing space(s)">src/main.c:14:16: minor [C-G7] trailing space(s)</failure>
+    </testcase>
+  </testsuite>
+</testsuites>
+```
+
+## SARIF
+
+SARIF 2.1.0, one run, for code-scanning tools. The output has no timestamp: two runs on the same input give the same
+file.
+
+| Element                         | Content                                                                                     |
+|---------------------------------|---------------------------------------------------------------------------------------------|
+| `tool.driver`                   | `name`, `version`, `informationUri`, and `rules` sorted by rule ID                          |
+| `tool.driver.rules[]`           | `id` (rule ID), `name` (code), descriptions, `help`, `helpUri`, default level, `properties` |
+| `results[].ruleId`, `ruleIndex` | Rule of the result                                                                          |
+| `results[].kind`                | `fail` for a finding, `review` for a review item                                            |
+| `results[].level`               | `note` (`info`), `warning` (`minor`), `error` (`major`, `fatal`); `none` for review items   |
+| `results[].locations`           | Path relative to `%SRCROOT%`, start and end line and column                                 |
+| `results[].partialFingerprints` | `jccs/v1`: the fingerprint of the JSON report                                               |
+| `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                          |
+| `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                        |
+| `invocations[]`                 | `executionSuccessful` (`false` when a check crashed), `exitCode`, `exitCodeDescription`     |
+| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`                                      |
+
+`tool.driver.rules` lists the active rules and every rule with a result. Rule `properties` hold `tags`, `category`
+and `detection`; `help` and `helpUri` come from `rationale` and `docs_url` of the [rule file](rule-file-format.md#rule).
+
+```bash
+jccs check --report sarif:jccs.sarif
+```
+
+One result of the report:
+
+```json
+{
+  "ruleId": "global_scope/trailing_spaces",
+  "ruleIndex": 29,
+  "kind": "fail",
+  "level": "warning",
+  "message": {
+    "text": "C-G7: trailing space(s)"
+  },
+  "locations": [
+    {
+      "physicalLocation": {
+        "artifactLocation": {
+          "uri": "src/main.c",
+          "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+          "startLine": 14,
+          "startColumn": 16,
+          "endLine": 14,
+          "endColumn": 19
+        }
+      }
+    }
+  ],
+  "partialFingerprints": {
+    "jccs/v1": "2ee27e0935f06d2542d8be3a8daad06a"
+  },
+  "properties": {
+    "severity": "minor",
+    "code": "C-G7",
+    "detection": "automatic",
+    "counted": true,
+    "data": {
+      "value": "   "
+    }
+  }
+}
+```
+
+## GitHub
+
+**GitHub Actions** workflow commands: one annotation per diagnostic, most severe first, then one summary line.
+
+| Diagnostic                 | Command     | Title                |
+|----------------------------|-------------|----------------------|
+| `major` or `fatal` finding | `::error`   | `<code>`             |
+| `minor` finding            | `::warning` | `<code>`             |
+| `info` finding             | `::notice`  | `<code>`             |
+| Review item                | `::notice`  | `<code> (to review)` |
+
+- Properties are `file`, `line`, `col`, and `endLine`, `endColumn` when known.
+- `%` and line breaks are escaped; in properties, `:` and `,` too.
+- With [`--max-annotations`](cli/check.md#--max-annotations), the extra diagnostics are left out and one `::notice`
+  says how many.
+- Without it, every diagnostic is emitted; past 50, a `::notice` says that **GitHub** displays only 50 per job.
+
+```bash
+jccs check --format github
+```
+
+The output looks like this:
+
+```text
+::warning file=src/main.c,line=14,col=13,endLine=14,endColumn=14,title=C-L3%3Abinary_operator::operator '+' must have one space on both sides
+::warning file=src/main.c,line=14,col=16,endLine=14,endColumn=19,title=C-G7::trailing space(s)
+::notice file=include/demo.h,line=1,col=1,title=C-O3%3Alogical_entity (to review)::Does include/demo.h match a single logical entity, grouping only related functions?
+...
+jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 8 to review; 2 finding(s) >= minor exceeded max_errors 0
+```
+
+With [`--ci`](cli/check.md#--ci) inside **GitHub Actions** (`GITHUB_ACTIONS=true`), `github` is the default format,
+and **JCCS** also appends a job summary to `$GITHUB_STEP_SUMMARY` and step outputs to `$GITHUB_OUTPUT`:
+
+| Step output   | Content                                   |
+|---------------|-------------------------------------------|
+| `findings`    | `summary.diagnostics.total` of the report |
+| `counted`     | Findings counted toward failure           |
+| `exit_code`   | Exit code of the analysis                 |
+| `exit_reason` | Text of the result line                   |
+
+The job summary is a **Markdown** heading `jccs: passed` or `jccs: failed`, the result text, a totals table, and a
+table of findings per rule. A file that cannot be written gives a warning on standard error; the exit code does not
+change. See [Environment variables](environment-variables.md).
+
+## HTML
+
+One self-contained page to open in a browser. Its style and script are inline: it loads nothing from the network and
+opens from disk. Only `--report` writes it.
+
+```bash
+jccs check --report html:jccs.html
+```
+
+| Part        | Content                                                                                          |
+|-------------|--------------------------------------------------------------------------------------------------|
+| Header      | `PASSED` or `FAILED` badge, project root, **JCCS** version, number of files analysed             |
+| Summary     | One card per count (findings, each severity, review items, fixes), a severity bar, the result    |
+| By rule     | Code, title, worst severity and number of findings of each rule; sortable by any column          |
+| Fixes       | With `--fix`: the fixes applied, in one dropdown per file                                        |
+| Items       | Every finding and review item, in one dropdown per file                                          |
+| Data        | The JSON report, embedded in `<script type="application/json" id="jccs-report">`                 |
+
+Each item shows its severity, code, location, message, and whether it is a review item or counts toward failure. Its
+**Source and rule** dropdown shows the source lines around the location, with a caret under the column, and the
+title, summary and rationale of the rule.
+
+The page works without JavaScript: every file dropdown is open. With JavaScript, it adds these controls:
+
+| Control             | Effect                                                                                 |
+|---------------------|----------------------------------------------------------------------------------------|
+| Search              | Keeps the items whose path, code, rule title, message or severity contain the text     |
+| Severity            | One check box per severity present in the report                                       |
+| Show                | Findings and review items, findings only, or review items only                         |
+| Group by            | One dropdown per file, one per rule, or a flat list                                    |
+| Expand, Collapse    | Opens or closes every dropdown                                                         |
+| Summary cards       | Show only the items of that card                                                       |
+| Rule codes          | Group by rule and show only the items of that rule                                     |
+| Copy                | Copies the `path:line:column` of an item                                               |
+| Theme               | Switches between the system theme, light and dark; the choice is kept in the browser   |
+| Download JSON       | Saves the embedded JSON report as `jccs-report.json`                                   |
+
+Press <kbd>/</kbd> to go to the search field and <kbd>Esc</kbd> to clear it. Printing the page opens every dropdown.
+With `--summary-only`, the page has no item list.
+
+## Flags that change reports
+
+| Flag                                                  | Effect on reports                                                                             |
+|-------------------------------------------------------|-----------------------------------------------------------------------------------------------|
+| [`--summary-only`](cli/check.md#--summary-only)       | Text and GitHub: totals only; JSON: empty `diagnostics` and `fixes`; JUnit: one case per file |
+| [`--ci`](cli/check.md#--ci)                           | No colour, flat text, no `run.timing`: reports are byte-identical between runs                |
+| [`--max-annotations`](cli/check.md#--max-annotations) | GitHub format: at most that many annotations                                                  |
+| [`--fix`](cli/check.md#--fix)                         | Reports describe the files after the fix; `fixes` and `fixed` are filled                      |
+| [`--diff`](cli/check.md#--diff)                       | With `--fix`: standard output is the diff; `--report` files describe the files before the fix |
+| [`--no-color`](cli/global.md#--no-color)              | Text format without colour                                                                    |
+
+`jccs test` has its own `text`, `json` and `junit` reports: see [`jccs test`](cli/test.md#--format).
+
+## See also
+
+- [Write reports](../guides/reports.md): pick formats and files for a local run or a pipeline
+- [GitHub Actions](../integrations/ci-github.md): annotations, job summary and SARIF upload in a workflow
+- [`jccs check`](cli/check.md): `--format`, `--report` and `--output`
+- [Exit codes](exit-codes.md): what `run.exit_code` and `run.status` mean

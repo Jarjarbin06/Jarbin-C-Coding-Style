@@ -1,0 +1,126 @@
+# Run JCCS in GitLab CI
+
+[Documentation](../README.md) › Integrations › GitLab CI
+
+Check the C sources of a project in every **GitLab CI** pipeline, and show the findings in the test report of merge
+requests.
+
+**JCCS** has no dedicated **GitLab** integration: it does not detect **GitLab CI** and has no **Code Quality** report
+format. It works through its generic CI contract: `jccs check --ci`, a JUnit report, and the exit code.
+
+## Contents
+
+- [Before you start](#before-you-start)
+- [Add the job](#add-the-job)
+- [Read the test report](#read-the-test-report)
+- [Gate or report only](#gate-or-report-only)
+- [Check the result](#check-the-result)
+- [See also](#see-also)
+
+## Before you start
+
+- The project holds the C sources to check, and its `.JCCS/.jccs.ini` if you tuned the rules.
+- The runner can reach **GitHub** to clone **JCCS**, and **PyPI** to install its dependencies.
+- You know the **JCCS** release to install: a tag of the
+  [JCCS repository](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style).
+
+## Add the job
+
+Add this job to `.gitlab-ci.yml`:
+
+```yaml
+jccs:
+  image: python:3.12
+  variables:
+    GIT_DEPTH: "0"
+    JCCS_REF: "v2.0.0"
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - pip install uv
+    - git clone --depth 1 --branch "$JCCS_REF" https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git /opt/jccs
+    - make -C /opt/jccs install
+    - jccs info --check-env
+  script:
+    - |
+      if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]; then
+        jccs check --ci --report junit:jccs-junit.xml --report json:jccs.json \
+            --changed-only "$CI_MERGE_REQUEST_DIFF_BASE_SHA"
+      else
+        jccs check --ci --report junit:jccs-junit.xml --report json:jccs.json
+      fi
+  artifacts:
+    when: always
+    reports:
+      junit: jccs-junit.xml
+    paths:
+      - jccs.json
+```
+
+How the job works:
+
+- **`image: python:3.12`:** provides **Python** 3.12, `git` and `make`, which the install needs.
+- **`GIT_DEPTH: "0"`:** clones the full history. `--changed-only` needs the merge request base commit.
+- **`JCCS_REF`:** the tag to install. Pin it so that a new release never changes your gate without a commit.
+- **`make -C /opt/jccs install`:** creates the virtual environment in the clone and, because the job runs as `root`,
+  puts the `jccs` launcher in `/usr/local/bin`.
+- **`CI_MERGE_REQUEST_DIFF_BASE_SHA`:** set in merge request pipelines only. The merge request job reports on the
+  changed files; the default branch job checks the whole project.
+- **`when: always`:** keeps the reports when `jccs check` fails the job with exit code `84`.
+
+> [!WARNING]
+> `pipx install jarbin-c-coding-style` does not work yet: the package is not on **PyPI**. Install from a clone, as in
+> the job above.
+
+## Read the test report
+
+The JUnit report has one test suite per file and one test case per finding and per review item:
+
+| Diagnostic                                          | JUnit result                  |
+|-----------------------------------------------------|-------------------------------|
+| Finding at or above `--fail-on`, severity `fatal`   | `<error>`                     |
+| Finding at or above `--fail-on`, other severities   | `<failure>`                   |
+| Finding below `--fail-on`, review item              | Passed, text in `system-out`  |
+| File without diagnostic                             | One passed case named `clean` |
+
+A failing test case looks like this:
+
+```text
+<testcase name="C-G7 12:18" classname="src/add.c">
+  <failure type="C-G7" message="trailing space(s)">src/add.c:12:18: minor [C-G7] trailing space(s)</failure>
+</testcase>
+```
+
+**GitLab** shows the failed cases in the test summary of the merge request and in the **Tests** tab of the
+pipeline. With [`--summary-only`](../reference/cli/check.md#--summary-only), the report holds one test case per file
+instead, which keeps the test report short on large projects.
+
+## Gate or report only
+
+The job fails when `jccs check` exits with a non-zero code. Choose how strict it is:
+
+| Goal                                  | Add to `jccs check`                                          |
+|---------------------------------------|--------------------------------------------------------------|
+| Fail only on serious findings         | [`--fail-on major`](../reference/cli/check.md#--fail-on)     |
+| Tolerate existing findings for a time | [`--max-errors <n>`](../reference/cli/check.md#--max-errors) |
+| Never fail on findings                | [`--exit-zero`](../reference/cli/check.md#--exit-zero)       |
+
+`<n>` is the number of counted findings the job tolerates. `--exit-zero` turns exit code `84` into `0` only: a crash
+(`1`), a bad command line (`2`), a bad configuration (`3`) or an environment problem (`4`) still fails the job.
+
+## Check the result
+
+1. Open a merge request that changes a C file.
+2. Open the pipeline and the `jccs` job: the log ends with the `Result:` line of `jccs check`.
+3. Open the merge request: the test summary lists the failing findings, and the `jccs.json` artifact is attached to
+   the job.
+
+If `--changed-only` stops with exit code `4` and `This is a shallow clone`, `GIT_DEPTH` is not `"0"`.
+
+## See also
+
+- [CI trust model](ci-trust.md): protect the configuration before you gate untrusted merge requests
+- [Other CI](ci-other.md): the generic CI contract, for **Jenkins** and other services
+- [Reports](../guides/reports.md): the other report formats you can keep as artifacts
+- [Exit codes](../reference/exit-codes.md): what each exit code of `jccs check` means

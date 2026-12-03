@@ -1,0 +1,183 @@
+# fixers
+
+Code:    sources/fixers/
+Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md
+Checked: 2026-12-03
+
+Automatic fixes: fix primitives, conflict resolution, verification, passes, diff, atomic writes, journal and rollback.
+
+## 1. Responsibility
+
+`sources/fixers/` turns diagnostics into verified text edits and applies them in memory (`fix_project`). It also
+provides the I/O pieces `--fix` needs: unified diff, atomic file replacement, fix journal and rollback. Deciding when
+to write, diff or journal is done by `sources/subcommands/check/fixing.py:run_fixes`.
+
+Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`, `errors`; they MUST NOT import
+`outputs` or `cli`. See section 8 for the current exceptions.
+
+## 2. Files
+
+| File           | Holds                                                                                                  |
+|----------------|--------------------------------------------------------------------------------------------------------|
+| `kinds.py`     | `FIX_KINDS`: names accepted in `fix.kind`, without imports (read by the rule loader)                   |
+| `model.py`     | `Edit`, `Fix`, `FixContext`                                                                            |
+| `base.py`      | `Fixer` (abstract), `INDENT_WIDTH`, gap and line helpers (`set_gap_before`, `delete_line`)             |
+| `text.py`      | Line and file fixers (`StripTrailingWhitespace` ... `RemoveBlankLine`), `expand_tabs`                  |
+| `layout.py`    | Token and tree fixers (`FixSpacing`, `PlaceBraces`, `SeparateFunctions`, `BlankAfterDeclarations`)     |
+| `registry.py`  | `FIXERS`, `get_fixer`                                                                                  |
+| `conflicts.py` | `resolve_conflicts`, `conflicts`, `priority`, `apply_edits`, `Resolution`                              |
+| `verify.py`    | `whitespace_only`, `significant_stream`, `syntax_health`, `fixable_file`, `encode_text`                |
+| `engine.py`    | `fix_project`, `fix_file`, `collect_fixes`, `FixOptions`, `FixOutcome`, `FileFixResult`, `RejectedFix` |
+| `diff.py`      | `unified_diff`, `project_diff`                                                                         |
+| `writer.py`    | `replace_file`, `inside`, `sha256_hex`                                                                 |
+| `journal.py`   | `create_journal`, `list_journals`, `prune_journals`, `rollback`, `JournalFile`, `RollbackResult`       |
+
+## 3. Data flow
+
+```text
+CheckReport (plan, project, diagnostics)
+  |
+  v
+fixers.engine.fix_project                                   up to MAX_PASSES passes
+  |  per pass:
+  |    collect_fixes      diagnostic -> registry.get_fixer(fix_kind) -> Fixer.propose(FixContext) -> Fix
+  |    per file: fix_file
+  |      conflicts.resolve_conflicts -> conflicts.apply_edits -> new text
+  |      verify (one-file project): whitespace_only, syntax_health, rule counts decrease
+  |      rejected batch -> retry fix by fix
+  |    analysis.project.build_project_context + engine.runner.run_plan on the new contents
+  v
+FixOutcome (new contents, per-file applied/rejected, passes, converged, final RunResult)
+  |
+  v
+subcommands.check.fixing.run_fixes
+  |-- --diff: fixers.diff.project_diff -> stdout
+  |-- write:  fixers.journal.create_journal (unless --no-backup) -> fixers.writer.replace_file per file
+  v
+CheckReport after fixing (fixes listed, rejected fixes as jccs/fix-rejected)
+```
+
+## 4. Fix model
+
+- `Edit`: replace the character range `[start, end)` of the decoded text with `replacement`; `start == end` is an
+  insertion. Offsets are character offsets in `SourceFile.text` (no BOM).
+- `Fix`: the edits that resolve one diagnostic, applied together or not at all, with its applicability (`safe`
+  only today), rule, check, fix kind and the source diagnostic.
+- `FixContext`: what a fixer receives: the `SourceFile`, its `CUnit` (C/H files), the diagnostic and the bound
+  check parameters. `FixContext.eol` is the dominant end of line of the file, used for inserted line breaks.
+
+A fixer (`sources/fixers/base.py:Fixer`) has a `kind` (its `fix.kind` name), a `description`, and `propose`, which
+returns edits or an empty tuple when the diagnostic cannot be fixed mechanically. Fixers never write.
+
+## 5. Fixers
+
+| `fix.kind`                   | Class                     | Rule checks                      | File   |
+|------------------------------|---------------------------|----------------------------------|--------|
+| `strip_trailing_whitespace`  | `StripTrailingWhitespace` | C-G7 `trailing`                  | text   |
+| `remove_leading_blank_lines` | `RemoveLeadingBlankLines` | C-G8 `leading`                   | text   |
+| `trim_trailing_blank_lines`  | `TrimTrailingBlankLines`  | C-G8 `trailing`                  | text   |
+| `ensure_final_newline`       | `EnsureFinalNewline`      | C-A3 `final_newline`             | text   |
+| `normalize_line_endings`     | `NormalizeLineEndings`    | C-G6 `carriage_return`           | text   |
+| `indent_with_spaces`         | `IndentWithSpaces`        | C-L2 `tabulation`                | text   |
+| `round_indentation`          | `RoundIndentation`        | C-L2 `unit`                      | text   |
+| `indent_directive`           | `IndentDirective`         | C-G3 `directive_indent`          | text   |
+| `remove_blank_line`          | `RemoveBlankLine`         | C-L6 `other_blank_line`          | text   |
+| `fix_spacing`                | `FixSpacing`              | C-L3 (7 checks), C-V3 `asterisk` | layout |
+| `place_braces`               | `PlaceBraces`             | C-L4 `opening`, `closing`        | layout |
+| `separate_functions`         | `SeparateFunctions`       | C-G2 `between_functions`         | layout |
+| `blank_after_declarations`   | `BlankAfterDeclarations`  | C-L6 `after_declarations`        | layout |
+
+Fixers locate their target from the diagnostic: the line (`FixContext.line`), the token at the diagnostic column
+(`base.py:token_at`), or the syntax node starting there. `FixSpacing` reads the spacing class from
+`diagnostic.data["value"]`; blank-line and indentation fixers read the limit from `data["limit"]` or the check
+parameters.
+
+## 6. Pipeline details
+
+### 6.1 Collection
+
+`sources/fixers/engine.py:collect_fixes` skips review diagnostics, diagnostics whose applicability is not in
+`FixOptions.applicability` (`safe` by default), kinds without a fixer, and files that `verify.py:fixable_file`
+refuses (skipped, binary, invalid UTF-8).
+
+### 6.2 Conflicts
+
+`sources/fixers/conflicts.py:resolve_conflicts` sorts fixes by `priority` (applicability, rule ID, first offset,
+check, kind) and keeps a fix when none of its edits conflicts with an edit already kept:
+
+- identical edits do not conflict (merged);
+- two insertions at the same offset do not conflict (kept in priority order);
+- an insertion inside or at the edge of a replaced range conflicts;
+- overlapping ranges conflict.
+
+A dropped fix is dropped whole and comes back in the next pass if its diagnostic remains. `apply_edits` applies the
+kept edits in order.
+
+### 6.3 Verification
+
+`sources/fixers/engine.py:fix_file` verifies the result of a file against a one-file project parsed with the
+typedef names of the whole project (`_single_file`, `build_project_context(extra_type_names=...)`):
+
+1. Safe fixes: the significant token stream is unchanged (`verify.py:whitespace_only`). Whitespace and newlines are
+   ignored, comments are compared without trailing spaces and line-ending style, and inside directives the
+   presence of a space before a token is kept (`#define F(x)` differs from `#define F (x)`).
+2. Parse error regions do not increase and the function count is unchanged (`verify.py:syntax_health`).
+3. For each rule with an applied fix, its non-review diagnostic count in the file decreases (`_rule_counts`, run
+   with a plan reduced to those rules).
+
+If the whole batch fails, each fix is tried alone, then accumulated; fixes failing alone become `RejectedFix`
+entries with the reason.
+
+### 6.4 Passes
+
+`fix_project` re-analyses the whole project after each pass (`build_project_context`, `run_plan`) and stops when no
+fix is collected, when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5).
+
+### 6.5 Writing
+
+`sources/fixers/writer.py:replace_file` writes a temporary file in the same directory, `fsync`s it, keeps the file
+mode and replaces the target with `os.replace`. It refuses symbolic links and files whose current content differs
+from the content that was analysed (concurrent change). `inside` refuses paths outside the project root.
+
+### 6.6 Journal and rollback
+
+`sources/fixers/journal.py:create_journal` runs before any write: it prunes to `JOURNAL_RETENTION - 1` journals,
+then writes `.JCCS/fix-journal/<YYYYMMDDTHHMMSSZ>-<6 hex>/originals/<path>` and `manifest.json` (SHA-256 before and
+after, rules applied). `rollback` restores a file only when its current SHA-256 equals the recorded "after" hash;
+files already original are counted as unchanged, others are reported and kept. Manifest paths outside the project
+are refused.
+
+### 6.7 Diff
+
+`sources/fixers/diff.py:project_diff` concatenates `unified_diff` per file in path order: `a/<path>`, `b/<path>`,
+`CONTEXT_LINES` (3) lines of context, git's `\ No newline at end of file` marker.
+
+## 7. Extension points
+
+| Change                  | Where                                                                                                                                                                     |
+|-------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| New fixer               | Class in `text.py` or `layout.py`, entry in `registry.py:FIXERS`, name in `kinds.py:FIX_KINDS`, `fix = safe` and `fix.kind` in the rule `.ini` (see `howto/add-fixer.md`) |
+| New applicability level | `sources/enums.py:FixApplicability`, `conflicts.py:APPLICABILITY_RANK`, `FixOptions`                                                                                      |
+| New verification        | `verify.py`, called from `engine.py:_health` or `_try`                                                                                                                    |
+
+`JT_FIXERS_JCCS_Fixers` checks that `FIX_KINDS`, `FIXERS` and the `fix.kind` values of the built-in rules are the
+same set.
+
+## 8. Invariants and limits
+
+INVARIANT: a safe fix never changes the significant token stream; the batch or the fix is rejected otherwise
+(`verify.py:whitespace_only`, `engine.py:_health`).
+INVARIANT: the edits of one fix are applied together or not at all (`conflicts.py:resolve_conflicts`).
+INVARIANT: nothing is written by `fix_project`; writes happen only through `writer.py:replace_file`.
+INVARIANT: the journal is written before the first file is replaced (`subcommands/check/fixing.py:run_fixes`).
+INVARIANT: rollback never overwrites a file edited after the fix (`journal.py:rollback`).
+LIMIT:     only `safe` fixers exist; `FixOptions.applicability` accepts `unsafe` but no fixer emits it.
+LIMIT:     verification re-runs the rules of the file for every tried fix, so a file with many rejected fixes is slow.
+LIMIT:     a `jccs/fix-rejected` diagnostic carries the location of the diagnostic in the pass where it was rejected,
+which may be shifted by later passes.
+LIMIT:     a C-L4 fix can lengthen a function and create a C-F4 finding; only the fixed rule is checked for regressions.
+HACK:      `engine.py` imports `sources/engine/plan.py` and `sources/engine/runner.py` to re-run checks, outside the
+allowed dependencies of plan 01.
+HACK:      `text.py` and `layout.py` import helpers from `sources/rules/primitives/` (`indentation._Layout`,
+`braces._required_follower`, `layout.next_code`), including private names, to compute the same layout as the checks.
+TODO:      `--unsafe-fixes` (plan 02 §9) once an unsafe fixer exists.

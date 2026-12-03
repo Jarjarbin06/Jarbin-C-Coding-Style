@@ -151,6 +151,34 @@ def JT_formats_report_artifacts() -> None:
         Assertion.eq(run_main(["check", "--no-log", "--report", "r.pdf"], root)[0], 2, "unknown extension accepted")
 
 
+def JT_formats_html_page() -> None:
+    """
+        The HTML report is one self-contained page: no external resource, one item per diagnostic grouped by file in
+        dropdowns, filters, source excerpts, escaped project text, and no item list with --summary-only.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    hostile: str = DIRTY_SOURCE.replace("    return 0; \n", "    return 0; // <script>alert(1)</script> & \"x\"\n")
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as reports:
+        root = _project(directory, {"src/main.c": hostile, "src/other.c": CLEAN_SOURCE})
+        target: Path = Path(reports) / "r.html"
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--report", f"html:{target}", "--report", f"json:{Path(reports) / 'r.json'}"], root)[0], 84, "run failed")
+        page: str = target.read_text(encoding="utf-8")
+        HTMLParser().feed(page)
+        total: int = len(json.loads((Path(reports) / "r.json").read_text(encoding="utf-8"))["diagnostics"])
+        Assertion.eq(page.count('<article class="item"'), total, "one item per diagnostic")
+        Assertion('<details class="group" open><summary><span class="group-name">src/main.c</span>' in page, "items not grouped by file")
+        for part in ('class="badge failed"', 'id="filters"', 'name="search"', 'name="severity"', 'name="group"', 'id="rules-table"', 'class="code mono"', 'id="jccs-report"'):
+            Assertion(part in page, f"html page lacks {part}")
+        Assertion("<script>alert" not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page, "project text not escaped")
+        Assertion(page.count("<script") == 2 and "<link" not in page and " src=" not in page and "http" not in page.split("<main>")[0], "page loads external resources")
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--summary-only", "--report", f"html:{target}"], root)[0], 84, "summary-only run failed")
+        Assertion('id="items"' not in target.read_text(encoding="utf-8"), "--summary-only kept the item list")
+
+
 def JT_formats_ci_github_actions() -> None:
     """
         `--ci` selects the github format under GitHub Actions, unless --format is given.

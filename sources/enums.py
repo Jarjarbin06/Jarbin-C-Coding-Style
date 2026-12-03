@@ -3,7 +3,7 @@ from enum import Enum, IntEnum, StrEnum, auto
 
 class ExitCode(IntEnum):
     """
-        Process exit codes returned by JCCS (see docs/plans/02-cli-specification.md, section 8).
+        Process exit codes returned by JCCS (see devs/plans/02-cli-specification.md, section 8).
         (IntEnum)
 
         Attributes

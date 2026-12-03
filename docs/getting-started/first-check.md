@@ -1,0 +1,227 @@
+# First check
+
+[Documentation](../README.md) › [Getting started](README.md) › First check
+
+Create a small C project with a few deliberate mistakes, check it with `jccs check`, and read the report line by
+line. You need a working `jccs` command: see [Installation](installation.md).
+
+## Contents
+
+- [Create a sample project](#create-a-sample-project)
+- [Run the check](#run-the-check)
+- [Read the findings](#read-the-findings)
+- [Read the review items](#read-the-review-items)
+- [Read the summary](#read-the-summary)
+- [Understand the exit code](#understand-the-exit-code)
+- [Find the project state](#find-the-project-state)
+- [See also](#see-also)
+
+## Create a sample project
+
+1. Create the project directories and move into the project:
+
+   ```bash
+   mkdir -p my-project/src my-project/include
+   cd my-project
+   ```
+
+2. Create `include/my.h`:
+
+   ```c
+   /*
+   ** EPITECH PROJECT, 2026
+   ** my-project
+   ** File description:
+   ** Shared declarations
+   */
+
+   #ifndef MY_H_
+       #define MY_H_
+
+   int add(int a, int b);
+
+   #endif /* MY_H_ */
+   ```
+
+3. Create `src/add.c`. The line `return a+b;` breaks rule `C-L3`: a binary operator needs one space on each side.
+
+   ```c
+   /*
+   ** EPITECH PROJECT, 2026
+   ** my-project
+   ** File description:
+   ** Addition
+   */
+
+   #include "my.h"
+
+   int add(int a, int b)
+   {
+       return a+b;
+   }
+   ```
+
+4. Create `src/main.c`. It breaks rule `C-L4` (the opening brace of a function goes on its own line) and rule `C-V1`
+   (`myResult` is not in snake_case).
+
+   ```c
+   /*
+   ** EPITECH PROJECT, 2026
+   ** my-project
+   ** File description:
+   ** Entry point
+   */
+
+   #include <stdio.h>
+   #include "my.h"
+
+   int main(void) {
+       int myResult = add(2, 3);
+
+       printf("%d\n", myResult);
+       return 0;
+   }
+   ```
+
+## Run the check
+
+From the root of the project, run:
+
+```bash
+jccs check
+```
+
+Without a path, `jccs check` checks the whole project from the current directory. The output looks like this:
+
+```text
+src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
+src/main.c:11:16: minor [C-L4:opening] the opening bracket of a function must be alone on its line
+src/main.c:12:9: minor [C-V1:snake_case] variable name 'myResult' is not in snake_case
+include/my.h:1:1: info [C-O3:logical_entity] Does include/my.h match a single logical entity, grouping only related functions? (to review)
+include/my.h:1:1: info [C-O4:meaning] Is the name of include/my.h (and of its folders) English, clear, precise, explicit and unambiguous? (to review)
+include/my.h:1:1: info [C-H1:needed_include] Does include/my.h only include the headers it needs itself? (to review)
+src/add.c:1:1: info [C-O3:logical_entity] Does src/add.c match a single logical entity, grouping only related functions? (to review)
+src/add.c:1:1: info [C-O4:meaning] Is the name of src/add.c (and of its folders) English, clear, precise, explicit and unambiguous? (to review)
+src/add.c:10:1: info [C-F1] Does 'add' do only one thing, at one level of abstraction, with a single reason to change? (to review)
+src/add.c:10:1: info [C-F2:meaning] Does the name 'add' define the task the function executes, in English? (to review)
+src/main.c:1:1: info [C-O3:logical_entity] Does src/main.c match a single logical entity, grouping only related functions? (to review)
+src/main.c:1:1: info [C-O4:meaning] Is the name of src/main.c (and of its folders) English, clear, precise, explicit and unambiguous? (to review)
+src/main.c:11:1: info [C-F1] Does 'main' do only one thing, at one level of abstraction, with a single reason to change? (to review)
+src/main.c:11:1: info [C-F2:meaning] Does the name 'main' define the task the function executes, in English? (to review)
+src/main.c:12:27: info [C-G9] '3' should be defined as a global constant or a macro (to review)
+
+Findings by rule:
+  C-L3     1  Spaces
+  C-L4     1  Curly brackets
+  C-V1     1  Naming identifiers
+
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 12
+Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+```
+
+The report has three parts: the findings, the review items, and the summary.
+
+## Read the findings
+
+The first three lines are findings: results **JCCS** decided from the source. Take the first one:
+
+```text
+src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
+```
+
+| Part                              | Meaning                                                           |
+|-----------------------------------|-------------------------------------------------------------------|
+| `src/add.c`                       | File, relative to the project root                                |
+| `12:13`                           | Line and column: the `+` of `return a+b;`                         |
+| `minor`                           | Severity: `info`, `minor`, `major` or `fatal`                     |
+| `C-L3`                            | Rule code, as in the **Epitech C Coding Style**                   |
+| `binary_operator`                 | Check of the rule that found the problem                          |
+| `operator '+' must have one ...`  | Message: what is wrong                                            |
+
+To read the full description of a rule, look it up in the [rules reference](../reference/rules/README.md), for
+example [`C-L3`](../reference/rules/layout.md#c-l3-spaces).
+
+## Read the review items
+
+The lines that end with `(to review)` are review items. **JCCS** cannot decide them from the source: they are
+questions for you, or heuristic guesses. Take this one:
+
+```text
+src/main.c:12:27: info [C-G9] '3' should be defined as a global constant or a macro (to review)
+```
+
+Read each review item and decide yourself. Review items never fail the run by default.
+
+## Read the summary
+
+The last lines summarise the run:
+
+```text
+Findings by rule:
+  C-L3     1  Spaces
+  C-L4     1  Curly brackets
+  C-V1     1  Naming identifiers
+
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 12
+Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+```
+
+- **Findings by rule:** the number of findings per rule, with the rule name.
+- **Files analysed:** the files checked, the findings by severity, and the review items.
+- **Result:** `PASSED` or `FAILED`, and why.
+
+The `Result` line names the two settings that decide failure: the run fails when the number of findings at or above
+the `fail_on` severity (here `minor`) exceeds `max_errors` (here `0`). Review items are not counted. Both settings
+live in the [configuration file](../reference/configuration-file.md).
+
+## Understand the exit code
+
+Print the exit code of the last command:
+
+```bash
+echo $?
+```
+
+The output is:
+
+```text
+84
+```
+
+| Exit code | Meaning                            |
+|----------:|------------------------------------|
+| `0`       | No failing finding                 |
+| `84`      | Findings at or above the threshold |
+
+Scripts and CI jobs read this exit code to pass or fail. Other exit codes report a problem with the command line,
+the configuration or the environment: see [Exit codes](../reference/exit-codes.md).
+
+## Find the project state
+
+The first `jccs check` creates a `.JCCS/` directory at the root of the project:
+
+```text
+.JCCS/
+├── .gitignore
+├── .jccs.ini
+├── logs/
+└── rules/
+```
+
+| Path                | Content                                       | Commit it |
+|---------------------|-----------------------------------------------|-----------|
+| `.JCCS/.jccs.ini`   | Project configuration, commented              | Yes       |
+| `.JCCS/rules/`      | Custom rules of the project, empty by default | Yes       |
+| `.JCCS/logs/`       | One log file per run                          | No        |
+| `.JCCS/.gitignore`  | Keeps the local state out of git              | Yes       |
+
+`.JCCS/.gitignore` already ignores `logs/` and the other local directories, so you can commit `.JCCS/` as it is.
+
+The project has three findings. Continue with [First fix](first-fix.md) to correct them.
+
+## See also
+
+- [First fix](first-fix.md): correct the findings of this tutorial
+- [Findings and review items](../concepts/findings-and-review-items.md): what is counted and why
+- [`jccs check`](../reference/cli/check.md): every flag of the command
+- [Configuration file](../reference/configuration-file.md): every key of `.JCCS/.jccs.ini`

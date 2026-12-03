@@ -13,6 +13,7 @@ from sources.fixers.diff import project_diff
 from sources.fixers.engine import FileFixResult, FixOutcome, fix_project
 from sources.fixers.journal import JournalFile, create_journal
 from sources.fixers.writer import inside, replace_file
+from sources.utils.git import git_run
 
 
 # Longest time given to git to report the state of the working tree, in seconds.
@@ -68,10 +69,7 @@ def dirty_files(root: Path, paths: list[str]) -> list[str]:
     if not paths:
         return []
     try:
-        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
-            ["git", "-C", str(root), "status", "--porcelain", "-z", "--", *paths],
-            capture_output=True, timeout=GIT_TIMEOUT, check=False,
-        )
+        completed: subprocess.CompletedProcess[bytes] = git_run(root, "status", "--porcelain", "-z", "--", *paths, timeout=GIT_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return []
     if completed.returncode != 0:

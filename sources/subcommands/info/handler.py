@@ -133,7 +133,7 @@ def _config_path(services: Services) -> dict[str, str]:
         JccsError
             Invalid project config.
     """
-    from sources.subcommands.runner import project_paths
+    from sources.configs.project import project_paths
 
     return {name: str(path) for name, path in project_paths(services.cwd)}
 

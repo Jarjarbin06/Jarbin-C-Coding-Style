@@ -23,7 +23,6 @@ JTT_JCCS: JarTest = JarTest(
     context=Context(
         output={
             "show_context": False,
-            "show_test": True,
         }
     )
 )

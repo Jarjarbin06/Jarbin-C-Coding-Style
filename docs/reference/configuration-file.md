@@ -1,0 +1,286 @@
+# Configuration file
+
+[Documentation](../README.md) › Reference › Configuration file
+
+Every section and key of the project configuration file `.JCCS/.jccs.ini`, where **JCCS** finds it, and how
+command-line flags override it. For a task-oriented introduction, read [Configure a project](../guides/configuration.md).
+
+## Contents
+
+- [Location](#location)
+- [Syntax](#syntax)
+- [`[jccs]`](#jccs)
+- [`[paths]`](#paths)
+- [`[rules]`](#rules)
+- [`[rule:<id>]`](#ruleid)
+- [`[override:<glob>]`](#overrideglob)
+- [Selectors and globs](#selectors-and-globs)
+- [Precedence with flags](#precedence-with-flags)
+- [Invalid files](#invalid-files)
+- [Full example](#full-example)
+- [See also](#see-also)
+
+## Location
+
+| Item               | Path                                    | Notes                                                      |
+|--------------------|-----------------------------------------|------------------------------------------------------------|
+| Project root       | First directory with `.JCCS/` or `.git` | Searched upward from `--root` (default: current directory) |
+| Project directory  | `<root>/.JCCS/`                         | Created by `jccs check` when missing                       |
+| Configuration file | `<root>/.JCCS/.jccs.ini`                | Created with every key and its default when missing        |
+| Custom rules       | `<root>/.JCCS/<rules_dir>/`             | `rules_dir` of [`[paths]`](#paths)                         |
+| Explicit file      | `jccs check --config <path>`            | Replaces `.JCCS/.jccs.ini` for this run                    |
+
+- The upward search stops at the first directory holding a `.JCCS` directory or a `.git` entry. Without either, the
+  start directory is the root.
+- A missing `.jccs.ini` means every default applies.
+- [`--config`](cli/check.md#--config) accepts a file, or a directory holding `.jccs.ini` or `.JCCS/.jccs.ini`. The
+  project file is then not read at all: the two files are never merged. Relative paths of that file (`rules_dir`)
+  start from its own directory.
+
+Print the paths in use with `jccs --paths` or `jccs info --config-path`:
+
+```bash
+jccs --paths
+```
+
+Each line is `<name>: <absolute path>`:
+
+| Name             | Path                                            |
+|------------------|-------------------------------------------------|
+| `root`           | Project root                                    |
+| `jccs_directory` | `<root>/.JCCS`                                  |
+| `config`         | `<root>/.JCCS/.jccs.ini`                        |
+| `custom_rules`   | Directory named by `rules_dir`                  |
+| `builtin_rules`  | Built-in rule files of the running **JCCS**     |
+| `logs`           | `<root>/.JCCS/logs`, run logs of `jccs check`   |
+| `fix_journal`    | `<root>/.JCCS/fix-journal`, journals of `--fix` |
+
+## Syntax
+
+The file uses Python **configparser** syntax.
+
+| Element        | Form                                                          |
+|----------------|---------------------------------------------------------------|
+| Section        | `[name]`, lowercase, case-sensitive                           |
+| Key            | `key = value` or `key: value`; key names are case-insensitive |
+| Comment        | A whole line starting with `#` or `;`                         |
+| Inline comment | Not supported: `fail_on = major # text` is read as the value  |
+| Empty value    | `key =` means "not set": the default applies                  |
+| List           | Comma-separated on one line, or one item per indented line    |
+| Boolean        | `true` or `false`, lowercase                                  |
+| Duplicate key  | Refused (exit code `3`)                                       |
+
+Unknown sections and unknown keys are refused, with a suggestion for close spellings.
+
+## `[jccs]`
+
+Run settings.
+
+| Key                 | Type                              | Default   | Effect                                                                    |
+|---------------------|-----------------------------------|-----------|---------------------------------------------------------------------------|
+| `version`           | integer, `1` to `1`               | `1`       | Schema version of the file; a higher value is refused                     |
+| `min_jccs_version`  | version, e.g. `2.0.0`             | not set   | An older **JCCS** refuses to check the project                            |
+| `include`           | list of globs                     | empty     | Only matching files are analysed; every file stays in the project context |
+| `exclude`           | list of globs                     | empty     | Matching files are removed from the project entirely                      |
+| `max_file_size`     | integer, at least `1`             | `1048576` | Files larger than this many bytes are listed but not loaded               |
+| `use_gitignore`     | boolean                           | `true`    | In a git repository, only files git does not ignore are considered        |
+| `fail_on`           | `info`, `minor`, `major`, `fatal` | `minor`   | Lowest severity of a finding that counts toward failure                   |
+| `max_errors`        | integer, at least `0`             | `0`       | Counted findings tolerated before the run fails                           |
+| `strict_heuristics` | boolean                           | `false`   | Heuristic review items count toward failure                               |
+
+- **`include`:** files outside the globs are still read, so project-wide rules see them, but they get no
+  diagnostic.
+- **`exclude`:** excluded files are neither analysed nor read. The `.git` and `.JCCS` directories are always
+  excluded.
+- **`max_file_size`:** each skipped file gets one `jccs/file-skipped` diagnostic of severity `info`.
+- **`use_gitignore`:** outside a git repository, or with `false`, **JCCS** walks every file under the root.
+- **`fail_on`, `max_errors`:** the run fails (exit code `84`) when the number of counted findings is greater
+  than `max_errors`. See [Exit codes](exit-codes.md).
+- **`strict_heuristics`:** manual review items never count, whatever this value.
+
+## `[paths]`
+
+| Key         | Type | Default | Effect                                                                         |
+|-------------|------|---------|--------------------------------------------------------------------------------|
+| `rules_dir` | path | `rules` | Directory of custom rules, relative to the directory of the configuration file |
+
+Custom rule files are stored as `<rules_dir>/<category>/<name>.ini`. Their format is in
+[Rule file format](rule-file-format.md).
+
+## `[rules]`
+
+Rule selection for the whole project.
+
+| Key       | Type              | Default | Effect                                                              |
+|-----------|-------------------|---------|---------------------------------------------------------------------|
+| `enable`  | list of selectors | empty   | Rules turned on in addition to the stable rules (preview rules too) |
+| `disable` | list of selectors | empty   | Rules, or single checks, turned off                                 |
+
+Without these keys, every rule whose status is not `preview` runs. A selector that matches nothing is refused.
+
+## `[rule:<id>]`
+
+Settings of one rule. `<id>` is any rule selector that names one rule: `layout_inside_a_function_scope/spaces`,
+`C-L3`, or an alias. Two sections that name the same rule are refused.
+
+| Key                         | Type                              | Default   | Effect                                         |
+|-----------------------------|-----------------------------------|-----------|------------------------------------------------|
+| `enabled`                   | boolean                           | not set   | Forces the rule on or off; wins over `[rules]` |
+| `severity`                  | `info`, `minor`, `major`, `fatal` | not set   | Severity of every check of the rule            |
+| `include`                   | list of globs                     | empty     | The rule checks only matching files            |
+| `exclude`                   | list of globs                     | empty     | The rule never checks matching files           |
+| `check.<check_id>.enabled`  | boolean                           | not set   | Turns one check on or off                      |
+| `check.<check_id>.severity` | `info`, `minor`, `major`, `fatal` | not set   | Severity of one check; wins over `severity`    |
+| `<argument>`                | type of the argument              | rule file | Value of one rule argument                     |
+
+- The arguments of a rule, their types and defaults are printed by `jccs rule --show <category> <rule>`, and listed
+  as commented blocks in the generated `.jccs.ini`.
+- An unknown argument, an unknown check ID or a value of the wrong type is refused.
+- A relative `path` argument starts from the directory of the configuration file.
+
+`jccs rule --set`, `--enable` and `--disable` write these keys for you: see [`jccs rule`](cli/rule.md#--set).
+
+## `[override:<glob>]`
+
+Rule selection for the files matching `<glob>`.
+
+| Key       | Type              | Default | Effect                                        |
+|-----------|-------------------|---------|-----------------------------------------------|
+| `enable`  | list of selectors | empty   | Rules or checks turned on for matching files  |
+| `disable` | list of selectors | empty   | Rules or checks turned off for matching files |
+
+Overrides apply in file order; for a file matched by several of them, the last one wins. An override can turn on, for
+some paths, a rule that is off for the rest of the project.
+
+## Selectors and globs
+
+| Selector            | Selects                                               |
+|---------------------|-------------------------------------------------------|
+| `*`                 | Every rule                                            |
+| `<category>`        | Every rule of a category, e.g. `functions`            |
+| `<category>/*`      | Same as `<category>`                                  |
+| `<category>/<name>` | One rule, e.g. `functions/number_of_lines`            |
+| `<ref>`, `<alias>`  | One rule by its Epitech code or an alias, e.g. `C-F4` |
+| `<rule>:<check_id>` | One check of one rule, e.g. `C-L3:binary_operator`    |
+
+Category names, rule names and check IDs are printed by `jccs rule --list` and `jccs rule --show`.
+
+Globs match paths relative to the project root, with `/` separators:
+
+| Pattern   | Matches                                                         |
+|-----------|-----------------------------------------------------------------|
+| `*`, `?`  | Any characters, or one character, never across `/`              |
+| `**`      | Any number of directories                                       |
+| `[abc]`   | One of the characters; `[!abc]` for none of them                |
+| `name`    | A file or directory with that name at any depth (no `/` inside) |
+| `dir/`    | Everything below `dir`                                          |
+| `src/*.c` | A path from the root (a `/` inside anchors the pattern)         |
+
+## Precedence with flags
+
+A flag given on the command line wins over the configuration file for that run. Nothing is written to the file.
+
+| Setting            | Configuration                    | Flag                                        | Combination                  |
+|--------------------|----------------------------------|---------------------------------------------|------------------------------|
+| Whole file         | `.JCCS/.jccs.ini`                | [`--config`](cli/check.md#--config)         | Flag replaces the file       |
+| Failure threshold  | `fail_on`                        | [`--fail-on`](cli/check.md#--fail-on)       | Flag replaces                |
+| Failure threshold  | `fail_on`, `strict_heuristics`   | [`--strict`](cli/check.md#--strict)         | `info`, heuristics count     |
+| Tolerated findings | `max_errors`                     | [`--max-errors`](cli/check.md#--max-errors) | Flag replaces                |
+| Exit code          | -                                | [`--exit-zero`](cli/check.md#--exit-zero)   | `84` becomes `0`             |
+| Analysed files     | `include`                        | [`--include`](cli/check.md#--include)       | Globs are added              |
+| Project files      | `exclude`                        | [`--exclude`](cli/check.md#--exclude)       | Globs are added              |
+| Active rules       | `[rules]`, `[rule:<id>] enabled` | [`--only`](cli/check.md#--only)             | Flag replaces the selection  |
+| Rule arguments     | `[rule:<id>] <argument>`         | [`--override`](cli/check.md#--override)     | Flag wins for that argument  |
+
+- With `--only`, the other keys of `[rule:<id>]` (severity, arguments, checks) still apply.
+- A file that matches both an `include` and an `exclude` glob is excluded.
+
+## Invalid files
+
+Every problem in the configuration file stops the command with exit code `3` and a message naming the file:
+
+```bash
+jccs check
+```
+
+With `fail_on = huge`, the output looks like this:
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+```
+
+| Problem                                                  | Exit code |
+|----------------------------------------------------------|----------:|
+| Unknown section or key, value of the wrong type or range | `3`       |
+| Malformed INI (line outside a section, duplicate key)    | `3`       |
+| Unknown selector, rule configured twice, unknown check   | `3`       |
+| `min_jccs_version` newer than the running **JCCS**       | `3`       |
+| No active rule left                                      | `3`       |
+| File that cannot be read, `--config` path without a file | `4`       |
+
+`jccs --paths`, `jccs info --config-path` and `jccs rule` read the file too and stop the same way.
+
+## Full example
+
+Every key, with a comment on what it changes. It was checked with `jccs check` on a project holding the custom rule
+`my_rules/no_todo`.
+
+```ini
+# Project configuration of JCCS.
+
+[jccs]
+# Schema version of this file.
+version = 1
+# Refuse to run with an older JCCS.
+min_jccs_version = 2.0.0
+# Analyse only the sources; other files stay in the project context.
+include =
+    src/**
+    include/**
+# Remove vendored code and build output from the project.
+exclude =
+    vendor/
+    build/
+# Files above 512 KiB are listed but not loaded.
+max_file_size = 524288
+# Skip the files git ignores.
+use_gitignore = true
+# Fail on major and fatal findings only.
+fail_on = major
+# Tolerate up to 5 failing findings while the project adopts the style.
+max_errors = 5
+# Heuristic review items never fail the run.
+strict_heuristics = false
+
+[paths]
+# Custom rules live in .JCCS/rules/<category>/<name>.ini.
+rules_dir = rules
+
+[rules]
+# Turn on a preview rule.
+enable = my_rules/no_todo
+# Turn off a whole rule and one check of another rule.
+disable = C-G9, C-L3:unary_operator
+
+[rule:C-F4]
+# Allow longer function bodies, and ignore the tests.
+max_lines = 25
+exclude = tests/**
+
+[rule:layout_inside_a_function_scope/spaces]
+# Raise the rule to major, but keep one check at minor.
+severity = major
+check.binary_operator.severity = minor
+
+[override:tests/**]
+# No function rules in the tests.
+disable = functions
+```
+
+## See also
+
+- [Configure a project](../guides/configuration.md): the common changes, step by step
+- [Select rules](../guides/selecting-rules.md): selectors in practice
+- [Rule file format](rule-file-format.md): the custom rules that `rules_dir` points to
+- [`jccs check`](cli/check.md): every flag that overrides this file
+- [Exit codes](exit-codes.md): what `fail_on` and `max_errors` change

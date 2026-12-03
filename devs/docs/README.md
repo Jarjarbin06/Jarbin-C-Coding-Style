@@ -1,0 +1,55 @@
+# Developer documentation
+
+Code:    -
+Plans:   -
+Checked: 2026-12-03
+
+Index of `devs/docs/`. Pages follow `STYLE.md`. Plans (intent and decisions) are in `devs/plans/`.
+
+## 1. General
+
+| Page              | Covers                                                                           |
+|-------------------|----------------------------------------------------------------------------------|
+| `STYLE.md`        | How developer documentation is written                                           |
+| `architecture.md` | Layers, dependency rules and deviations, data flow of `jccs check`, side effects |
+| `conventions.md`  | Code conventions: types, docstrings, constants, enums, errors, dataclasses       |
+| `glossary.md`     | One line per internal term                                                       |
+
+## 2. Repository folders
+
+| Page            | Covers                                                                                    |
+|-----------------|-------------------------------------------------------------------------------------------|
+| `bin.md`        | `bin/jccs` launcher, `bin/install-launcher.sh`, Makefile install targets                  |
+| `scripts.md`    | Maintenance scripts: `scripts/write_build_info.py` and `build_info.json`                  |
+| `tests.md`      | JarTest suite: layout, groups, collection, `jccs test` bridge, adding tests               |
+| `repository.md` | Root files: pyproject, Makefile, VERSION, CHANGELOG, .gitignore, pre-commit hooks, action |
+
+## 3. sources
+
+| Page                      | Covers                                                                               |
+|---------------------------|--------------------------------------------------------------------------------------|
+| `sources/README.md`       | Top-level modules (`__main__`, `application`, `services`, `constants`, `enums`), map |
+| `sources/analysis.md`     | Source files, lossless lexer, directives, parser, units, project context             |
+| `sources/cli.md`          | Flag and command specs, converters, parser, parsed arguments, help, completion       |
+| `sources/configs.md`      | Strict INI reader, comment-preserving editor, project configuration                  |
+| `sources/diagnostics.md`  | Diagnostic model, internal codes, fingerprints                                       |
+| `sources/engine.md`       | `check_project` phases, plan, runner, scanner, outcome, rule examples                |
+| `sources/errors.md`       | Exception hierarchy, messages and hints, exit codes, reporting                       |
+| `sources/fixers.md`       | Fix model, fixers, conflicts, verification, passes, diff, writer, journal            |
+| `sources/integrations.md` | git, GitHub Actions files, self-update releases, state and installers                |
+| `sources/outputs.md`      | Report view, renderer registry, text, JSON and schema, JUnit, SARIF, GitHub, HTML    |
+| `sources/rules.md`        | Rule definitions, `.ini` loader, catalog, primitives catalogue, categories           |
+| `sources/selftest.md`     | Self-test shipped with the program                                                   |
+| `sources/subcommands.md`  | Command registry, global actions, `check`, `rule`, `info`, `test`, `update`          |
+| `sources/utils.md`        | Globs, version constraints, run log, build information, JSON schema validation       |
+
+## 4. How-to
+
+| Page                         | Covers                  |
+|------------------------------|-------------------------|
+| `howto/add-flag.md`          | Add a flag to a command |
+| `howto/add-rule.md`          | Add a built-in rule     |
+| `howto/add-primitive.md`     | Add a check primitive   |
+| `howto/add-fixer.md`         | Add a fix primitive     |
+| `howto/add-output-format.md` | Add a report format     |
+| `howto/add-subcommand.md`    | Add a subcommand        |

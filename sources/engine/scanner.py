@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sources.configs.project import PROJECT_DIRECTORY_NAME
 from sources.errors.exceptions import ProjectEnvironmentError
+from sources.utils.git import git_run
 from sources.utils.globs import match_any_glob
 
 
@@ -49,10 +50,7 @@ def _root_ignored(root: Path) -> bool:
             True when git ignores the root directory.
     """
     try:
-        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
-            ["git", "-C", str(root), "check-ignore", "-q", "--", "."],
-            capture_output=True, timeout=GIT_TIMEOUT, check=False,
-        )
+        completed: subprocess.CompletedProcess[bytes] = git_run(root, "check-ignore", "-q", "--", ".", timeout=GIT_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return False
     return completed.returncode == 0
@@ -76,10 +74,7 @@ def _git_files(root: Path) -> list[str] | None:
     if _root_ignored(root):
         return None
     try:
-        completed: subprocess.CompletedProcess[bytes] = subprocess.run(
-            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-            capture_output=True, timeout=GIT_TIMEOUT, check=False,
-        )
+        completed = git_run(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", timeout=GIT_TIMEOUT)
     except (OSError, subprocess.SubprocessError):
         return None
     if completed.returncode != 0:

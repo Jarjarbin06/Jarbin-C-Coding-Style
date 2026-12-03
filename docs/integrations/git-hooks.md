@@ -1,0 +1,120 @@
+# Check staged files with git hooks
+
+[Documentation](../README.md) › Integrations › Git hooks
+
+Run **JCCS** on the files you commit, before each commit, with the **pre-commit** framework or with a plain git
+hook.
+
+## Before you start
+
+- `jccs` is on your `PATH`: see [Installation](../getting-started/installation.md). The hooks run the `jccs` command
+  they find there; they install nothing.
+- For the first method, **pre-commit** is installed: see the [pre-commit documentation](https://pre-commit.com/).
+
+## Use pre-commit
+
+The **JCCS** repository ships two hooks in [.pre-commit-hooks.yaml](../../.pre-commit-hooks.yaml):
+
+| Hook         | Runs                                       | Stage  | Effect                                   |
+|--------------|--------------------------------------------|--------|------------------------------------------|
+| `jccs-check` | `jccs check --ci --no-log`                 | commit | Checks the staged `.c` and `.h` files    |
+| `jccs-fix`   | `jccs check --fix --no-backup --no-log -s` | manual | Applies the safe fixes to the same files |
+
+1. Add the hooks to `.pre-commit-config.yaml` at the root of your project:
+
+   ```yaml
+   repos:
+     - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
+       rev: v2.0.0
+       hooks:
+         - id: jccs-check
+         - id: jccs-fix
+   ```
+
+   `rev` is a release tag or a commit of the **JCCS** repository. Use the release you installed.
+
+2. Install the git hook of **pre-commit**:
+
+   ```bash
+   pre-commit install
+   ```
+
+3. Commit as usual. When a staged file has findings, the commit stops and the output looks like this:
+
+   ```text
+   jccs check (Epitech C coding style)......................................Failed
+   - hook id: jccs-check
+   - exit code: 84
+
+   src/add.c:12:18: minor [C-G7] trailing space(s)
+   src/add.c:14:5: major [C-G4] 'x' is a global variable, not a constant
+   ...
+   Files analysed: 1  |  Findings: 3 (0 fatal, 1 major, 2 minor, 0 info)  |  To review: 5
+   Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+   ```
+
+**pre-commit** passes the staged C files to `jccs check` as paths. **JCCS** still loads the whole project, so rules
+that look across files stay right, and it reports on the staged files only.
+
+### Apply the safe fixes
+
+`jccs-fix` is on the `manual` stage: a plain `git commit` never runs it, because a hook that rewrites files
+unannounced surprises people. Run it yourself on the staged files:
+
+```bash
+pre-commit run jccs-fix --hook-stage manual
+```
+
+It rewrites the files and fails while findings remain. Review the changes with `git diff`, stage them, and commit.
+
+> [!WARNING]
+> `jccs-fix` uses `--no-backup`: it writes no fix journal, so `jccs check --rollback` cannot undo it. Use
+> `git diff` and `git restore` to review or drop its changes.
+
+## Use a plain git hook
+
+Without **pre-commit**, write the hook yourself.
+
+1. Create `.git/hooks/pre-commit` with this content:
+
+   ```bash
+   #!/bin/sh
+   exec jccs check --changed-only :staged --ci
+   ```
+
+2. Make it executable:
+
+   ```bash
+   chmod +x .git/hooks/pre-commit
+   ```
+
+[`--changed-only :staged`](../reference/cli/check.md#--changed-only) reports on the files staged in the index. A
+commit that stages no C file passes.
+
+> [!NOTE]
+> `:staged` selects the staged files but reads their content from the working tree. If you edit a file after
+> `git add`, the hook checks the edited version, not the staged one.
+
+## Select files in other ways
+
+The same selection works outside hooks:
+
+```bash
+jccs check --changed-only main
+git diff --name-only -z --diff-filter=d main | jccs check --stdin-filelist --null
+find src -name '*.c' | jccs check --stdin-filelist
+```
+
+- **`--changed-only main`:** the files changed since the merge base with `main`, plus staged, unstaged and untracked
+  files that git does not ignore. Deleted files are left out, renamed files are checked under their new name, and
+  submodules are ignored.
+- **`--stdin-filelist`:** the paths read from standard input, one per line, or separated by NUL characters with
+  `--null`. An empty list stops with exit code `2`, and a path that does not exist with exit code `4`:
+  `--diff-filter=d` keeps deleted files out of the list.
+
+## See also
+
+- [Fixing](../guides/fixing.md): what the safe fixes change and how to undo them
+- [`jccs check` reference](../reference/cli/check.md): `--changed-only`, `--stdin-filelist` and the other flags
+- [GitHub Actions](ci-github.md): run the same check on every pull request
+- [Configuration](../guides/configuration.md): tune the rules the hooks apply

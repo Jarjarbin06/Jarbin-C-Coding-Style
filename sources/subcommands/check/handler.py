@@ -8,6 +8,8 @@ from sources.configs.project import PROJECT_DIRECTORY_NAME, find_project_root
 from sources.engine.api import CheckOptions, CheckReport, check_project
 from sources.enums import ExitCode, OutputFormat, ReportFormat, SeverityLevel
 from sources.errors.exceptions import ConflictingFlagsError, FeatureUnavailableError, JccsError, ProjectEnvironmentError, UsageError
+from sources.fixers.journal import LATEST_JOURNAL, RollbackResult, rollback
+from sources.integrations.ci.github import in_github_actions
 from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
 from sources.outputs.report import ReportView, write_atomically
 from sources.outputs.terminal.renderer import (
@@ -19,9 +21,8 @@ from sources.outputs.terminal.renderer import (
     render_text,
 )
 from sources.outputs.terminal.style import Style
-from sources.fixers.journal import LATEST_JOURNAL, RollbackResult, rollback
-from sources.subcommands.check.fixing import FixRun, dirty_files, run_fixes
 from sources.services import Services
+from sources.subcommands.check.fixing import FixRun, dirty_files, run_fixes
 from sources.utils.logging import RunLog
 
 
@@ -33,8 +34,6 @@ UNAVAILABLE_FLAGS: tuple[str, ...] = (
 # Value of `--output` / `--report` meaning standard output.
 STDOUT_PATH: str = "-"
 
-# Environment variable GitHub Actions sets to "true" (selects `--format github` under `--ci`, plan 02 section 4.3).
-GITHUB_ACTIONS_VARIABLE: str = "GITHUB_ACTIONS"
 
 # Rule name meaning "every rule of the category" in `--only <category> <rule>`.
 ANY_RULE: str = "*"
@@ -220,7 +219,7 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
     output_format: OutputFormat = OutputFormat(flags["format"].value)
     if diff and output_format is not OutputFormat.TEXT:
         raise UsageError(f"--diff prints a unified diff; it cannot be combined with --format {output_format.value}.", "Use --report FORMAT:PATH for a machine-readable report next to the diff.")
-    if ci and not diff and not flags["format"].is_called and services.env.get(GITHUB_ACTIONS_VARIABLE) == "true":
+    if ci and not diff and not flags["format"].is_called and in_github_actions(services.env):
         output_format = OutputFormat.GITHUB
     level: int = LEVEL_NORMAL
     for name, value in SILENT_LEVELS:
@@ -355,6 +354,7 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         exclude=tuple(Path(pattern).as_posix() for pattern in flags["exclude"].value),
         fail_on=SeverityLevel.INFO if strict else (SeverityLevel(flags["fail_on"].value) if flags["fail_on"].is_called else None),
         max_errors=flags["max_errors"].value if flags["max_errors"].is_called else None,
+        strict_heuristics=True if strict else None,
     )
 
 
@@ -424,7 +424,7 @@ def _github_files(report: CheckReport, settings: CheckSettings, services: Servic
         None
             Nothing.
     """
-    from sources.integrations.ci.github import in_github_actions, write_github_files
+    from sources.integrations.ci.github import write_github_files
     from sources.outputs.json.renderer import json_document
 
     if not settings.ci or not in_github_actions(services.env):

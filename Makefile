@@ -84,6 +84,15 @@ tests:
 	@echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Unit tests passed$(NC)"
 
 # ------------------------------------------------------------
+# DOCUMENTATION
+# ------------------------------------------------------------
+
+docs:
+	@echo -e "$(YELLOW) [DOCS] ($(SCRIPT_NAME)) Generating the reference pages of docs/$(NC)"
+	@$(UV) run python scripts/generate_docs.py
+	@echo -e "$(GREEN) [DOCS] ($(SCRIPT_NAME)) Reference pages up to date$(NC)"
+
+# ------------------------------------------------------------
 # CLEANUP
 # ------------------------------------------------------------
 
@@ -99,5 +108,5 @@ clean:
 
 .PHONY: \
 	install update uninstall reinstall install-bin uninstall-bin \
-	tests \
+	tests docs \
 	clean

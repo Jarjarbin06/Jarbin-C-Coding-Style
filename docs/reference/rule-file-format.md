@@ -1,0 +1,359 @@
+# Rule file format
+
+[Documentation](../README.md) › Reference › Rule file format
+
+The schema of rule files: every section and key, the value types, the check primitives, and what **JCCS** verifies
+when it loads a rule. Built-in rules and custom rules use the same format. For a walkthrough, read
+[Write a custom rule](../guides/custom-rules.md).
+
+## Contents
+
+- [Files and names](#files-and-names)
+- [Syntax](#syntax)
+- [`[rule]`](#rule)
+- [`[epitech]`](#epitech)
+- [`[argument:<name>]`](#argumentname)
+- [`[check:<id>]`](#checkid)
+- [Primitives](#primitives)
+- [Value lists](#value-lists)
+- [`[example:<id>]`](#exampleid)
+- [Load-time checks](#load-time-checks)
+- [Complete example](#complete-example)
+- [See also](#see-also)
+
+## Files and names
+
+| Item                   | Rule                                                                                                            |
+|------------------------|-----------------------------------------------------------------------------------------------------------------|
+| Location               | `<directory>/<category>/<name>.ini`, exactly one level of category folders                                      |
+| Custom rules           | `<directory>` is `rules_dir` of the [configuration file](configuration-file.md#paths), `.JCCS/rules` by default |
+| Built-in rules         | `sources/rules/categories/` of the **JCCS** checkout (`jccs --paths` prints it)                                 |
+| `<category>`, `<name>` | snake_case: a lowercase letter, then lowercase letters, digits, `_`                                             |
+| Rule ID                | `<category>/<name>`; the `id` key must repeat it                                                                |
+| Encoding               | UTF-8                                                                                                           |
+
+A custom rule cannot reuse the `<name>` of a built-in rule, even in another category, and no two rules may share an
+ID, an `[epitech] ref` or an alias. `jccs rule --create <category> <name>` writes a valid skeleton with every key
+present.
+
+## Syntax
+
+Rule files use a strict INI dialect, different from the configuration file.
+
+| Element          | Form                                                                         |
+|------------------|------------------------------------------------------------------------------|
+| Section          | `[name]`; a section name appears once                                        |
+| Key              | `key = value`; lowercase, dotted parts allowed (`fix.kind`, `where.node`)    |
+| Comment          | A whole line starting with `#` or `;`                                        |
+| Empty value      | `key =` means "not set": the default applies                                 |
+| List             | Comma-separated on one line, or one item per indented line                   |
+| Boolean          | `true` or `false`                                                            |
+| Multi-line value | Following lines indented with spaces or a tab                                |
+| Code line        | Indented line starting with `\|`: the rest of the line is kept byte for byte |
+| Code escapes     | `\t` tab, `\r` carriage return, `\s` space, `\\` backslash                   |
+
+- A value is either all code lines or all plain lines; mixing them is refused.
+- Duplicate sections, duplicate keys, keys outside a section and indented lines outside a value are refused.
+- In code lines, braces are literal: write `{` and `}` as is.
+
+## `[rule]`
+
+Required. Metadata of the rule.
+
+| Key              | Type                               | Default                    | Effect                                                     |
+|------------------|------------------------------------|----------------------------|------------------------------------------------------------|
+| `schema`         | `2`                                | required                   | Schema version; any other value is refused                 |
+| `id`             | `<category>/<name>`                | required                   | Must match the file location                               |
+| `code`           | text                               | `[epitech] ref`, else `id` | Code shown in reports                                      |
+| `title`          | text                               | `<name>`, capitalised      | Short title in lists and reports                           |
+| `summary`        | text                               | empty                      | One-paragraph description                                  |
+| `rationale`      | text                               | empty                      | Why the rule exists; SARIF `help`                          |
+| `applies_to`     | list of [file kinds](#value-lists) | `c, h`                     | Files the checks run on                                    |
+| `severity`       | `info`, `minor`, `major`, `fatal`  | required                   | Severity of every check that does not set its own          |
+| `detection`      | `automatic`, `heuristic`, `manual` | `automatic`                | Default detection of the checks                            |
+| `status`         | `preview`, `stable`, `deprecated`  | `preview`                  | `preview` rules are off until enabled                      |
+| `since`          | text                               | empty                      | Version that added the rule                                |
+| `deprecated_by`  | text                               | empty                      | Rule that replaces this one                                |
+| `aliases`        | list                               | empty                      | Extra selectors, e.g. an older code                        |
+| `tags`           | list                               | empty                      | Keywords for `jccs rule --search` and SARIF                |
+| `docs_url`       | text                               | empty                      | SARIF `helpUri`                                            |
+| `suppressible`   | boolean                            | `true`                     | Recorded; forced to `false` for `fatal` rules              |
+| `requires_jccs`  | version constraint, e.g. `>=2.1`   | empty                      | With an older **JCCS**, the rule is skipped with a warning |
+| `supersedes`     | list of rule IDs                   | empty                      | Rules turned off while this one is active                  |
+| `conflicts_with` | list of rule IDs                   | empty                      | Rules that cannot be active together with this one         |
+
+- A rule with `status = stable` needs at least one `good` and one `bad` example.
+- `deprecated` rules stay active by default.
+- `suppressible` has no effect yet: **JCCS** has no inline suppression nor baseline.
+
+## `[epitech]`
+
+Optional. Link to the **Epitech C Coding Style**.
+
+| Key           | Type                      | Default | Effect                                                |
+|---------------|---------------------------|---------|-------------------------------------------------------|
+| `ref`         | text, e.g. `C-F4`         | empty   | Official code; also a selector and the default `code` |
+| `version`     | integer                   | empty   | Version of the coding-style document                  |
+| `banana`      | `full`, `partial`, `none` | empty   | Support level stated by the document                  |
+| `manual_part` | text                      | empty   | What a human still has to check                       |
+
+## `[argument:<name>]`
+
+Optional, repeatable. A typed value that users can change in `[rule:<id>]` of the
+[configuration file](configuration-file.md#ruleid) or with [`--override`](cli/check.md#--override). `<name>` is
+snake_case.
+
+| Key           | Type                            | Default  | Effect                                                                   |
+|---------------|---------------------------------|----------|--------------------------------------------------------------------------|
+| `type`        | one of the argument types below | required | Type of the value                                                        |
+| `default`     | value of that type              | required | Value when nobody changes it; may be empty for `str`, `list`, `word_set` |
+| `min`         | number                          | empty    | Smallest accepted number (`int`, `float`, their lists)                   |
+| `max`         | number                          | empty    | Largest accepted number                                                  |
+| `choices`     | list                            | empty    | Accepted values; required for `enum`, also applied to list items         |
+| `item_type`   | argument type                   | `str`    | Type of each item of a `list`                                            |
+| `description` | text                            | empty    | Shown by `jccs rule --show`                                              |
+
+| Type       | Value                                                                                           |
+|------------|-------------------------------------------------------------------------------------------------|
+| `int`      | Integer, optional sign                                                                          |
+| `float`    | Finite number                                                                                   |
+| `bool`     | `true` or `false`                                                                               |
+| `str`      | Text, surrounding spaces removed                                                                |
+| `enum`     | One of `choices`                                                                                |
+| `regex`    | Python regular expression, at most 1000 characters                                              |
+| `list`     | Items of `item_type`                                                                            |
+| `glob`     | Non-empty path glob                                                                             |
+| `path`     | Non-empty path, relative to the directory of the defining file                                  |
+| `template` | Multi-line text with `{name}` placeholders; `{{` and `}}` are literal braces                    |
+| `word_set` | Words, lowercased; or `file:<path>`, one word per line, `#` comments, relative to the rule file |
+
+## `[check:<id>]`
+
+Required, at least one, repeatable. One check run by a primitive. `<id>` is snake_case and unique in the rule.
+
+| Key           | Type                                                      | Default           | Effect                                          |
+|---------------|-----------------------------------------------------------|-------------------|-------------------------------------------------|
+| `kind`        | [primitive](#primitives)                                  | required          | What the check runs                             |
+| `entry`       | -                                                         | empty             | Reserved; must stay empty                       |
+| `description` | text                                                      | empty             | Shown by `jccs rule --show`                     |
+| `severity`    | `info`, `minor`, `major`, `fatal`                         | rule `severity`   | Severity of this check                          |
+| `detection`   | `automatic`, `heuristic`, `manual`                        | rule `detection`  | `manual` requires `kind = manual_review`        |
+| `applies_to`  | list of [file kinds](#value-lists)                        | rule `applies_to` | Files this check runs on                        |
+| `target`      | target of the primitive                                   | primitive default | What the primitive looks at                     |
+| `where.<key>` | see below                                                 | empty             | Narrows the selection                           |
+| `report`      | `each`, `once_per_line`, `once_per_node`, `once_per_file` | `each`            | How many diagnostics one place can get          |
+| `message`     | text with placeholders                                    | primitive message | Text of the diagnostic                          |
+| `fix`         | `none`, `safe`, `unsafe`                                  | `none`            | Whether the check can be fixed by `--fix`       |
+| `fix.kind`    | fix kind                                                  | empty             | Fixer to run; required when `fix` is not `none` |
+| `<parameter>` | type of the primitive parameter                           | primitive default | Primitive-specific setting                      |
+
+**Parameters.** A parameter value is a literal of the parameter type, or `@<argument>` to use the effective value of
+an argument of the rule. The types must be compatible; this is checked when the rule loads.
+
+**`where.*` keys.** Each primitive accepts the subset listed in [Primitives](#primitives); `where.file_kind` is
+accepted by every primitive.
+
+| Key                 | Value                                              |
+|---------------------|----------------------------------------------------|
+| `where.file_kind`   | List of [file kinds](#value-lists)                 |
+| `where.context`     | List of [contexts](#value-lists): only inside them |
+| `where.not_context` | List of contexts: never inside them                |
+| `where.node`        | List of [node kinds](#value-lists)                 |
+| `where.name`        | Regular expression on the name of the item         |
+| `where.storage`     | `static`, `extern`, `none`, `not static`           |
+
+**Message placeholders.** `{code}`, `{check}`, `{path}`, `{line}`, `{column}`, `{name}`, `{value}`, `{limit}`, the data
+keys of the primitive, and the argument names of the rule. Write a literal brace as `{{` or `}}`. An unknown
+placeholder is refused.
+
+**Fix kinds.** `blank_after_declarations`, `ensure_final_newline`, `fix_spacing`, `indent_directive`,
+`indent_with_spaces`, `normalize_line_endings`, `place_braces`, `remove_blank_line`, `remove_leading_blank_lines`,
+`round_indentation`, `separate_functions`, `strip_trailing_whitespace`, `trim_trailing_blank_lines`.
+
+## Primitives
+
+The values of `kind`. Parameters marked *required* must be set in the check. `kind = python` and `kind = plugin` are
+reserved and refused.
+
+| `kind`              | Layer      | `target`                                                                  | `where.*` (besides `file_kind`)                     | Parameters                                                                                                                                                                                                          |
+|---------------------|------------|---------------------------------------------------------------------------|-----------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `path_pattern`      | repository | -                                                                         | `name`                                              | `patterns` (list of globs, *required*)                                                                                                                                                                              |
+| `content_sniff`     | repository | -                                                                         | `name`                                              | `formats` (list of `elf`, `mach_o`, `pe`, `archive`, `c_source`, *required*)                                                                                                                                        |
+| `text_regex`        | text       | -                                                                         | -                                                   | `pattern` (regex, *required*), `on` (`bytes`, `text`, `line`), `mode` (`forbid`, `require`), `anchor` (`any`, `file_start`, `file_end`), `skip_empty_files` (bool)                                                  |
+| `line_metric`       | text       | -                                                                         | -                                                   | `max` (int, *required*), `measure` (`visual_columns`, `characters`, `bytes`), `tab_width` (int)                                                                                                                     |
+| `blank_lines`       | syntax     | -                                                                         | -                                                   | `region` (`file_start`, `file_end`, `between:function_definition`, `after:declarations`, *required*), `exact`, `min`, `max` (int)                                                                                   |
+| `token_forbid`      | tokens     | -                                                                         | `context`, `not_context`, `name`                    | `kinds` (list of token kinds), `values` (list)                                                                                                                                                                      |
+| `directive`         | tokens     | -                                                                         | -                                                   | `names` (list, *required*), `operand_pattern`, `operand_forbid` (regex), `forbid_continuation`, `require_literal_body`, `any_directive` (bool), `body_forbid` (list)                                                |
+| `include_guard`     | tokens     | -                                                                         | -                                                   | -                                                                                                                                                                                                                   |
+| `node_metric`       | syntax     | `function_definition`, `function_declarator`, `struct_definition`, `file` | `name`, `storage`, `node`, `context`, `not_context` | `measure` (`body_lines`, `named_parameters`, `fields` or `count:<node kind>`, *required*), `min`, `max` (int)                                                                                                       |
+| `manual_review`     | syntax     | `file`, `function_definition`, `function_declarator`, `struct_definition` | `name`, `storage`, `context`, `not_context`         | `question` (text), `variadic_only` (bool)                                                                                                                                                                           |
+| `nesting_depth`     | syntax     | -                                                                         | -                                                   | `counted` (list of node kinds, *required*), `max` (int, *required*)                                                                                                                                                 |
+| `top_level_items`   | syntax     | -                                                                         | -                                                   | `forbidden` (list of `function_definition`, `static_inline_function`, `prototype`, `typedef`, `record_declaration`, `extern_variable`, `variable_definition`, `macro`, `conditional_directive`, *required*)         |
+| `global_mutability` | syntax     | -                                                                         | `name`                                              | `include_static_locals` (bool)                                                                                                                                                                                      |
+| `spacing`           | syntax     | -                                                                         | -                                                   | `classes` (list of `comma`, `semicolon`, `for_semicolon`, `keyword`, `else`, `call_paren`, `unary_operator`, `binary_operator`, `ternary_operator`, `separator`, `tab_separator`, `pointer_star`, *required*)       |
+| `brace_placement`   | syntax     | -                                                                         | -                                                   | `check_open`, `check_close` (bool)                                                                                                                                                                                  |
+| `indentation`       | syntax     | -                                                                         | -                                                   | `mode` (`tabs`, `multiple_of`, `block`, `preprocessor`, *required*), `unit` (int)                                                                                                                                   |
+| `naming`            | syntax     | `identifier`, `path_component`                                            | `name`                                              | `case.<class>` (regex), `require_word`, `forbid_names` (word set), `require_word_in`, `forbid_names_in` (list of classes), `exempt` (list)                                                                          |
+| `literal_usage`     | syntax     | -                                                                         | `name`                                              | `allowed` (list)                                                                                                                                                                                                    |
+| `type_accuracy`     | syntax     | -                                                                         | `name`                                              | -                                                                                                                                                                                                                   |
+| `node_forbid`       | project    | -                                                                         | `name`, `storage`, `context`, `not_context`         | `node` (list of node kinds, *required*), `pattern.parent`, `pattern.not_parent`, `pattern.ancestor`, `pattern.not_ancestor` (lists of node kinds), `pattern.fields` (list), `location` (`node`, `operator`, `name`) |
+| `symbol_linkage`    | project    | -                                                                         | `name`                                              | `symbol_kinds` (list of `function`, `variable`), `exempt` (list)                                                                                                                                                    |
+| `const_correctness` | project    | -                                                                         | `name`                                              | -                                                                                                                                                                                                                   |
+
+- Naming classes (`case.<class>`, `require_word_in`, `forbid_names_in`): `function`, `variable`, `constant`,
+  `parameter`, `field`, `tag`, `typedef`, `enumerator`, `macro`, `macro_parameter`, `label`, `file`, `directory`.
+- Data keys usable as placeholders: `question` (`manual_review`), `class` and `expected` (`naming`), `type`
+  (`type_accuracy`).
+- To see how a built-in rule combines these keys, open its file under the `builtin_rules` path of `jccs --paths`.
+
+## Value lists
+
+| Value       | Accepted values                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+|-------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| File kinds  | `c`, `h`, `make`, `other`, or `any` for all of them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Contexts    | `file_scope`, `function_body`, `function_header`, `control_header`, `for_header`, `condition`, `preprocessor`, `macro_body`, `comment`, `string`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Token kinds | `identifier`, `keyword`, `number`, `string`, `char`, `punctuator`, `whitespace`, `newline`, `comment`, `directive`, `header_name`, `line_splice`, `unknown`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Node kinds  | `translation_unit`, `function_definition`, `declaration`, `type_definition`, `declarator`, `function_declarator`, `init_declarator`, `parameter_list`, `parameter`, `struct_specifier`, `union_specifier`, `enum_specifier`, `field_declaration`, `enumerator`, `type_name`, `compound_statement`, `if_statement`, `for_statement`, `while_statement`, `do_statement`, `switch_statement`, `case_statement`, `labeled_statement`, `return_statement`, `break_statement`, `continue_statement`, `goto_statement`, `expression_statement`, `condition`, `for_init`, `for_update`, `assignment_expression`, `conditional_expression`, `logical_expression`, `binary_expression`, `unary_expression`, `update_expression`, `cast_expression`, `sizeof_expression`, `call_expression`, `subscript_expression`, `member_expression`, `comma_expression`, `parenthesized_expression`, `compound_literal`, `initializer_list`, `identifier`, `number_literal`, `string_literal`, `char_literal`, `error` |
+| Storage     | `static`, `extern`, `none`, `not static`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+## `[example:<id>]`
+
+Examples are small projects that the rule must pass (`good`) or fail (`bad`). `jccs rule --validate` runs the examples
+of a file; `jccs test` runs those of the built-in rules. `<id>` is snake_case.
+
+| Key           | Type                     | Default  | Effect                                                           |
+|---------------|--------------------------|----------|------------------------------------------------------------------|
+| `kind`        | `good`, `bad`            | required | Whether the example must produce no finding or the expected ones |
+| `description` | text                     | empty    | Free text for readers of the file                                |
+| `expect`      | list, one entry per line | empty    | Expected findings; required for `bad`                            |
+
+An `expect` entry is `<path>:<line>:<column>:<check_id>`. With a single file in the example, `<path>:` may be left
+out.
+
+Each example has one or more file sections `[example:<id>:file:<path>]`, where `<path>` is relative and stays inside
+the example:
+
+| Key             | Type       | Default | Effect                                               |
+|-----------------|------------|---------|------------------------------------------------------|
+| `code`          | code lines | -       | File content, one `\|` line per source line          |
+| `fixture`       | path       | -       | File copied byte for byte, relative to the rule file |
+| `final_newline` | boolean    | `true`  | Whether a line break is appended to `code`           |
+
+Exactly one of `code` and `fixture` is set.
+
+## Load-time checks
+
+**JCCS** refuses a rule file, with its path and line, in these cases. The command stops with exit code `3`.
+`jccs rule --validate` reports the first load problem, or every example whose result differs from `expect`.
+
+| Problem                                                                         | Example message                                                                      |
+|---------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schema 2.)`                                |
+| `id` different from the location                                                | `the file must be named other.ini to match id my_rules/other`                        |
+| Unknown section or key, with a suggestion                                       | `Unknown key 'mde' for text_regex in [check:forbidden_word]. (Did you mean 'mode'?)` |
+| Invalid enumerated value                                                        | `Invalid severity 'high'. (Expected one of: info, minor, major, fatal.)`             |
+| Unknown or reserved `kind`                                                      | `kind = python is not supported yet. (Use a primitive of the catalogue.)`            |
+| `target` or `where.*` not supported by the primitive                            | `Invalid target 'file' for check 'forbidden_word'. (text_regex takes no target.)`    |
+| Required parameter missing, invalid literal, unknown `@argument`                | `text_regex requires 'pattern' in [check:forbidden_word].`                           |
+| Unknown message placeholder                                                     | `Unknown placeholder '{nope}' in message.`                                           |
+| `fix` without `fix.kind`, unknown `fix.kind`                                    | `Check 'forbidden_word' has fix = safe but no fix.kind.`                             |
+| Manual check whose `kind` is not `manual_review`                                | `Check '<id>' is manual but its kind is '<kind>'.`                                   |
+| Argument without type or default, enum without choices                          | `Argument '<name>' has no default value.`                                            |
+| Example without file, `bad` example without `expect`, unknown check in `expect` | `Expect entry '1:4:nope' names an unknown check.`                                    |
+| `stable` rule without a good and a bad example                                  | `A stable rule needs at least one good and one bad example.`                         |
+| Example whose result differs from `expect` (`--validate` only)                  | `example '<id>': ...`                                                                |
+
+Check a file before using it:
+
+```bash
+jccs rule --validate .JCCS/rules/my_rules/no_todo.ini
+```
+
+## Complete example
+
+The built-in rule `functions/number_of_lines` (`C-F4`), as shipped in `sources/rules/categories/functions/`:
+
+```ini
+[rule]
+schema = 2
+id = functions/number_of_lines
+title = Number of lines
+summary = The body of a function is as short as possible and does not exceed 20 lines.
+applies_to = c, h
+severity = major
+detection = automatic
+status = stable
+
+[epitech]
+ref = C-F4
+version = 8
+banana = full
+
+[argument:max_lines]
+type = int
+default = 20
+min = 1
+description = Maximum number of lines of a function body (lines between its braces).
+
+[check:body_lines]
+kind = node_metric
+target = function_definition
+measure = body_lines
+max = @max_lines
+report = once_per_node
+message = {code}: the body of '{name}' is {value} lines long (max {limit})
+
+[example:good_1]
+kind = good
+
+[example:good_1:file:short.c]
+code =
+    |int main(void)
+    |{
+    |    printf("hello, world\\n");
+    |    return 0;
+    |}
+
+[example:bad_1]
+kind = bad
+expect = 1:1:body_lines
+
+[example:bad_1:file:long.c]
+code =
+    |void count_up(void)
+    |{
+    |    my_put_nbr(1);
+    |    my_put_nbr(2);
+    |    my_put_nbr(3);
+    |    my_put_nbr(4);
+    |    my_put_nbr(5);
+    |    my_put_nbr(6);
+    |    my_put_nbr(7);
+    |    my_put_nbr(8);
+    |    my_put_nbr(9);
+    |    my_put_nbr(10);
+    |    my_put_nbr(11);
+    |    my_put_nbr(12);
+    |    my_put_nbr(13);
+    |    my_put_nbr(14);
+    |    my_put_nbr(15);
+    |    my_put_nbr(16);
+    |    my_put_nbr(17);
+    |    my_put_nbr(18);
+    |    my_put_nbr(19);
+    |    my_put_nbr(20);
+    |    my_put_nbr(21);
+    |}
+```
+
+- `max = @max_lines` feeds the argument to the `node_metric` primitive, so `max_lines = 25` in
+  `[rule:C-F4]` of `.jccs.ini` changes the limit.
+- `{code}`, `{name}`, `{value}` and `{limit}` are filled for each finding.
+- `\\n` in a code line is the two characters `\n` of the C string.
+
+## See also
+
+- [Write a custom rule](../guides/custom-rules.md): create, validate and enable a rule step by step
+- [`jccs rule`](cli/rule.md): `--create`, `--validate`, `--show` and the other rule commands
+- [Configuration file](configuration-file.md): set rule arguments and severities per project
+- [Rules](rules/README.md): every built-in rule with its checks and arguments

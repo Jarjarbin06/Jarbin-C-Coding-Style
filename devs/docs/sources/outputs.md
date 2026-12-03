@@ -1,0 +1,168 @@
+# outputs
+
+Code:    sources/outputs/
+Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md
+Checked: 2026-12-03
+
+Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
+
+## 1. Responsibility
+
+`sources/outputs/` turns a `CheckReport` into a string. Renderers are pure: no I/O, no clock, no environment. The
+only writer is `report.py:write_atomically`. Deciding where a report goes (stdout, `--output`, `--report`) and
+writing GitHub job files is done by `sources/subcommands/check/handler.py`; GitHub job files are written by
+`sources/integrations/ci/github.py`.
+
+Dependency rules (plan 01): outputs MAY import `diagnostics`, `utils`, `errors`; they MUST NOT import `engine` or
+`rules`. See section 9 for the current exceptions.
+
+## 2. Files
+
+| File                      | Holds                                                                                |
+|---------------------------|--------------------------------------------------------------------------------------|
+| `report.py`               | `ReportView` (shared read-only view), `SEVERITY_ORDER`, `write_atomically`           |
+| `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target` |
+| `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`                               |
+| `terminal/style.py`       | `Style`: the only adapter over `jarbin_toolkit_console`                              |
+| `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `JSON_SCHEMA_VERSION`                   |
+| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v1                          |
+| `junit/renderer.py`       | `render_junit`                                                                       |
+| `sarif/renderer.py`       | `render_sarif` (SARIF 2.1.0)                                                         |
+| `github/renderer.py`      | `render_github`, `escape_data`, `escape_property`                                    |
+| `html/renderer.py`        | `render_html` (one self-contained page)                                              |
+
+## 3. Data flow
+
+```text
+CheckReport
+  |
+  v
+outputs.report.ReportView.build          findings / review items split, multi-check rules
+  |
+  +-- --format text --------------> outputs.terminal.renderer.render_text (TextOptions, Style)
+  |
+  +-- --format json|junit|sarif|github, --report <format>:<path>
+        |
+        v
+      outputs.registry.render_report(view, ReportFormat, RenderOptions)
+        |
+        v
+      RENDERERS[format] -> str
+  |
+  v
+subcommands.check.handler: stdout, or outputs.report.write_atomically(--output / --report path)
+```
+
+## 4. Shared view
+
+`sources/outputs/report.py:ReportView` is built once per render and gives every renderer the same answers:
+
+| Member            | Gives                                                                     |
+|-------------------|---------------------------------------------------------------------------|
+| `findings`        | Non-review diagnostics, in report order                                   |
+| `review_items`    | Heuristic, manual and uncertain diagnostics                               |
+| `code`            | Display code: rule code, plus `:<check>` when the rule has several checks |
+| `message`         | Message without the leading `<code>: ` of rule templates                  |
+| `counted`         | Whether a diagnostic counts toward failure with the run's thresholds      |
+| `line_text`       | Source line for excerpts, or None when the file was not loaded            |
+| `fixed_line`      | `Fixed: N fix(es) in M file(s)` after `--fix`, else None                  |
+| `severity_totals` | Counts per severity, most severe first (`SEVERITY_ORDER`)                 |
+| `rule_totals`     | Per rule: code, title, worst severity, count, most findings first         |
+
+## 5. Registry
+
+`sources/outputs/registry.py:RENDERERS` maps each `sources/enums.py:ReportFormat` to a function
+`(ReportView, RenderOptions) -> str`. `RenderOptions` carries `include_timing` (false under `--ci`), `summary_only`
+and `max_annotations`. Text through the registry is always flat and uncoloured (`--report text:<path>`).
+
+`parse_report_target` reads `--report [FORMAT:]PATH`: a prefix is a format only when it names one; otherwise the
+format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.html`, `.htm`). Errors are
+`UsageError` (exit `2`).
+
+## 6. Formats
+
+### 6.1 Text
+
+`sources/outputs/terminal/renderer.py:render_text`, driven by `TextOptions`:
+
+| Level                  | Prints                                                    |
+|------------------------|-----------------------------------------------------------|
+| `LEVEL_NORMAL`         | Findings, review items, rule summary, totals line, result |
+| `LEVEL_SILENT`         | Rule summary, totals line, result                         |
+| `LEVEL_SUPER_SILENT`   | Result line                                               |
+| `LEVEL_EXTREME_SILENT` | Nothing                                                   |
+
+`grouped` (terminal, no `--ci`) groups by file with source excerpts and carets; otherwise every finding is one
+stable line `<path>:<line>:<column>: <severity> [<code>] <message>`. Colours come only from
+`terminal/style.py:Style`; a disabled `Style` returns text unchanged.
+
+### 6.2 JSON
+
+`sources/outputs/json/renderer.py:json_document` builds the contract v1 object (`schema_version`, `tool`, `run`,
+`summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. `run.timing` is
+omitted when `include_timing` is false. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
+The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
+and the self-test (`selftest/golden/report_formats`).
+
+### 6.3 JUnit
+
+`render_junit`: one `testsuite` per analysed file, one `testcase` per diagnostic; counted diagnostics are `failure`
+(`error` for `fatal`), others are recorded in `system-out` and pass; a file without diagnostics gets one passing
+`clean` case. Text is cleaned of characters XML 1.0 forbids (`INVALID_XML_CHARACTERS`).
+
+### 6.4 SARIF
+
+`render_sarif`: one run, `tool.driver.rules` sorted by rule ID (active rules plus rules with results; internal
+`jccs/*` codes from `INTERNAL_RULES`), one result per diagnostic with `partialFingerprints["jccs/v1"]`. Review items
+are `kind: review` with `level: none`, as SARIF requires. No timestamp: the output is deterministic.
+
+### 6.5 GitHub
+
+`render_github`: one workflow command per diagnostic, most severe first (`::error`, `::warning`, `::notice`; review
+items are notices), then one plain summary line. Messages and properties are escaped (`DATA_ESCAPES`,
+`PROPERTY_ESCAPES`). Past `max_annotations`, or past `GITHUB_ANNOTATIONS_PER_JOB` (50) emitted, a `::notice` says
+what GitHub does not show.
+
+### 6.6 HTML
+
+`render_html`: one page with inline `STYLE` and `SCRIPT` (no network): outcome badge, summary cards and severity bar,
+sortable per-rule table (`_rules_section`), fixes of a `--fix` run (`_fixes_section`), and one `<article class="item">`
+per diagnostic (`_item`) inside one open `<details class="group">` per file (`_file_groups`). Each item has a
+"Source and rule" dropdown: `_excerpt` (`CONTEXT_LINES` around the line, caret under the column, tabs expanded to
+`TAB_SIZE`) and `_about` (rule title, summary, rationale, Epitech reference). The JSON document is embedded in
+`<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped).
+
+- Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
+- `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind), regrouping (file, rule, none) by moving
+  the existing articles, expand and collapse, card and rule-code shortcuts, table sorting, copy, theme (kept in
+  `localStorage`, guarded by `try`), JSON download, and opening every dropdown before printing.
+- Without JavaScript, the `no-js` class on `<html>` hides the controls (`.js-only`) and the file groups stay open.
+- The output is deterministic: no date, and timing only in the embedded JSON with `include_timing`.
+
+## 7. Writing
+
+`sources/outputs/report.py:write_atomically` writes text to a temporary file in the target directory, creates the
+parent directories, then replaces the target; any `OSError` becomes `ProjectEnvironmentError` (exit `4`). Also used
+by `jccs rule` and `jccs test` for their `--output` files.
+
+## 8. Extension points
+
+| Change         | Where                                                                                                                                                                           |
+|----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| New format     | `sources/enums.py:ReportFormat` (and `OutputFormat` for `--format`), `<format>/renderer.py`, `RENDERERS`, extension in `FORMAT_BY_EXTENSION` (see `howto/add-output-format.md`) |
+| New JSON field | `json_document` and `report.schema.json` in the same change; additive changes keep `JSON_SCHEMA_VERSION`                                                                        |
+| New colour     | A method of `terminal/style.py:Style`                                                                                                                                           |
+
+## 9. Invariants and limits
+
+INVARIANT: renderers do no I/O; `write_atomically` is the only writer of the package.
+INVARIANT: no renderer reads the clock; with `include_timing` false, two runs on the same input give the same
+report (SARIF checked byte for byte by `JT_APPLICATION_JCCS_Formats`).
+INVARIANT: real JSON reports validate against `json/report.schema.json` (`JT_APPLICATION_JCCS_Info`).
+INVARIANT: `jarbin_toolkit_console` is imported only by `terminal/style.py`, which first sets
+`JARBIN_CONSOLE_NO_BANNER=1`.
+LIMIT:     `report.py` imports `sources/engine/api.py:CheckReport` and `sources/engine/outcome.py`, and
+`sarif/renderer.py` imports `sources/rules/definition.py:RuleDefinition`, against the plan 01 dependency rules.
+LIMIT:     HTML and SARIF reports of large projects are built in memory as one string.
+TODO:      `gitlab`, `checkstyle`, `jsonl` and `markdown` formats are backlog (plan 08, OUT-06).
+TODO:      SARIF `fixes[]` once fixes are exported with their edits (plan 08 §5).

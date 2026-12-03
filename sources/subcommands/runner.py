@@ -30,43 +30,6 @@ def _write(services: Services, text: str) -> None:
     services.stdout.write(text if text.endswith("\n") else text + "\n")
 
 
-def project_paths(cwd: Path) -> list[tuple[str, Path]]:
-    """
-        Directories and files JCCS uses for the project of a directory (`--paths`, `info --config-path`).
-
-        Parameters
-        ----------
-        cwd : Path
-            Directory inside the project.
-
-        Returns
-        ----------
-        list[tuple[str, Path]]
-            (name, path) entries.
-
-        Raises
-        ----------
-        ProjectConfigError
-            The project config is invalid.
-    """
-    from sources.configs.project import CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME, find_project_root, load_project_config
-    from sources.rules.catalog import BUILTIN_RULES_DIRECTORY
-
-    root: Path = find_project_root(cwd)
-    directory: Path = root / PROJECT_DIRECTORY_NAME
-    config = load_project_config(directory if directory.is_dir() else None)
-    custom: Path = config.custom_rules_directory or directory / "rules"
-    return [
-        ("root", root),
-        ("jccs_directory", directory),
-        ("config", directory / CONFIG_FILE_NAME),
-        ("custom_rules", custom),
-        ("builtin_rules", BUILTIN_RULES_DIRECTORY),
-        ("logs", directory / "logs"),
-        ("fix_journal", directory / "fix-journal"),
-    ]
-
-
 def _paths(services: Services) -> str:
     """
         Directories and files JCCS uses for the project of the working directory (`--paths`).
@@ -81,6 +44,8 @@ def _paths(services: Services) -> str:
         str
             One "name: path" line per entry.
     """
+    from sources.configs.project import project_paths
+
     return "\n".join(f"{name}: {path}" for name, path in project_paths(services.cwd))
 
 

@@ -19,7 +19,7 @@ from sources.enums import OutputFormat, RepeatPolicy, SelfTestFormat, SeverityLe
 PROGRAM_NAME: str = "jccs"
 
 # One-line description of the program, used by help output.
-PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech coding style (or your own rules)."
+PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
 PROGRAM_VERSION: str = "2.0.0"
@@ -120,7 +120,7 @@ GLOBAL_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="paths",
         long="--paths",
-        description="Print resolved config, rule, and log directories JCCS will use."
+        description="Print the resolved config, rule and log directories in use."
     ),
 )
 
@@ -242,7 +242,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         name="format",
         short="-f",
         long="--format",
-        description="Machine-readable output format for CI parsing/annotations.",
+        description="Report format written to stdout or to --output.",
         values=(ValueSpec("format", OutputFormat),),
         default=OutputFormat.TEXT,
     ),
@@ -258,7 +258,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="report",
         long="--report",
-        description="Write an extra report artifact, [FORMAT:]PATH (format from .txt/.json/.xml/.sarif/.html otherwise); repeatable.",
+        description="Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html).",
         values=(VALUE_PATH,),
         repeat=RepeatPolicy.ACCUMULATE,
         default=(),
@@ -273,7 +273,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="fail_on",
         long="--fail-on",
-        description="Only return non-zero exit for violations at/above this level.",
+        description="Fail only on findings at or above this severity.",
         values=(ValueSpec("level", SeverityLevel),),
         default=SeverityLevel.MINOR,
     ),
@@ -281,7 +281,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="max_errors",
         long="--max-errors",
-        description="Allow up to N errors before failing (progressive adoption).",
+        description="Allow up to N counted findings before failing (progressive adoption).",
         values=(ValueSpec("n", non_negative_int),),
         default=0,
     ),
@@ -289,7 +289,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="changed_only",
         long="--changed-only",
-        description="Scan only files changed vs a git ref (fast PR checks).",
+        description="Report only on files changed since a git ref, or ':staged' for the index (fast PR checks).",
         values=(ValueSpec("git-ref", non_empty_str),),
         conflicts=("stdin_filelist",),
     ),
@@ -297,7 +297,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="baseline",
         long="--baseline",
-        description="Ignore pre-existing violations listed in a baseline snapshot.",
+        description="Ignore known findings listed in a baseline file.",
         values=(VALUE_PATH,),
     ),
     # Totals only.
@@ -310,7 +310,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="strict",
         long="--strict",
-        description="Treat warnings as errors."
+        description="Count heuristic review items toward failure."
     ),
     # Files to scan.
     FlagSpec(
@@ -391,13 +391,13 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="exit_zero",
         long="--exit-zero",
-        description="Always exit 0 regardless of violations found."
+        description="Always exit 0, whatever the findings."
     ),
     # Apply safe fixes.
     FlagSpec(
         name="fix",
         long="--fix",
-        description="Automatically fix violations that are mechanically fixable."
+        description="Apply the safe fixes (whitespace and layout only) and rewrite the files."
     ),
     # Show fixes as a diff.
     FlagSpec(
