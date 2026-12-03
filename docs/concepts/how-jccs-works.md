@@ -1,0 +1,134 @@
+# How JCCS works
+
+[Documentation](../README.md) › Concepts › How it works
+
+What happens between `jccs check` and its exit code: how **JCCS** finds the project, reads it, runs the rules and
+decides whether the run fails. Read it to understand why a file is or is not checked, and why a result is what it is.
+
+## Contents
+
+- [The run at a glance](#the-run-at-a-glance)
+- [The project and its root](#the-project-and-its-root)
+- [File discovery](#file-discovery)
+- [The whole project in memory](#the-whole-project-in-memory)
+- [Analysis without a compiler](#analysis-without-a-compiler)
+- [Rules and checks](#rules-and-checks)
+- [Findings and the exit code](#findings-and-the-exit-code)
+- [See also](#see-also)
+
+## The run at a glance
+
+```mermaid
+flowchart TD
+    A[Find the project root] --> B[Load .JCCS/.jccs.ini and the rules]
+    B --> C[Select the active rules]
+    C --> D[Discover and read every file]
+    D --> E[Analyse the whole project]
+    E --> F[Run the checks on the analysed files]
+    F --> G{Counted findings above max_errors?}
+    G -- No --> H[Exit code 0]
+    G -- Yes --> I[Exit code 84]
+    F -. a check crashed .-> J[Exit code 1]
+    classDef step fill:#1f6feb,color:#ffffff,stroke:#1f6feb
+    classDef ok fill:#1a7f37,color:#ffffff,stroke:#1a7f37
+    classDef fail fill:#cf222e,color:#ffffff,stroke:#cf222e
+    class A,B,C,D,E,F,G step
+    class H ok
+    class I,J fail
+```
+
+Every `jccs check` runs these phases in one process, in this order. `--fix`, the report formats and the CI outputs
+come after the last phase and work on its result.
+
+## The project and its root
+
+**JCCS** checks a project, not a list of files. It walks up from the current directory (or `--root`) and stops at the
+first directory that holds a `.JCCS/` directory or a `.git` entry. Without either, the start directory is the root.
+
+On the first run, **JCCS** creates `.JCCS/` at the root, with the project configuration `.JCCS/.jccs.ini`, a `rules/`
+directory for custom rules and a `.gitignore` for its local state (logs, fix journals). Every path in a report is
+relative to that root, and a path outside it is refused with exit code `4`.
+
+## File discovery
+
+**JCCS** lists the files of the project in one of two ways:
+
+- **In a git work tree:** the files git knows or does not ignore, as `git ls-files --cached --others --exclude-standard`
+  prints them. A file listed in `.gitignore` is not part of the project.
+- **Elsewhere, or with `use_gitignore = false`:** a walk of the directory tree that never follows symbolic links.
+
+`.git/` and `.JCCS/` are always skipped, and the `exclude` globs of the configuration (or `--exclude`) remove files
+last. When git is missing or fails, **JCCS** falls back to the walk.
+
+Files larger than `max_file_size` bytes, or that cannot be read, are not loaded: each one gets a `jccs/file-skipped`
+item instead of being silently ignored.
+
+## The whole project in memory
+
+Every discovered file is read and analysed, even when you name only some files on the command line. A rule such as
+`C-A4` needs to know whether other files use a function, so the rules always see the whole project.
+
+What you select narrows the **analysed files**, the only files that receive findings:
+
+| Selection                         | Effect on the analysed files                      |
+|-----------------------------------|---------------------------------------------------|
+| Positional paths                  | Only files under these paths                      |
+| `include` globs, `--include`      | Only files matching a glob                        |
+| `--changed-only <git-ref>`        | Only files changed since the ref                  |
+| `--stdin` with `--stdin-filename` | Only the buffer, read in place of the file        |
+
+A file that is excluded (`exclude`, `.gitignore`) is gone from the project. A file that is not analysed stays in the
+project and still informs the other files.
+
+## Analysis without a compiler
+
+**JCCS** reads C as written: it does not run the preprocessor, does not expand macros, does not read included system
+headers and parses both branches of an `#if`. Each `.c` and `.h` file becomes four models, each built from the
+previous one:
+
+- **Decoded text:** UTF-8, with lines and their ends. An invalid file is still analysed and gets a `jccs/encoding`
+  finding.
+- **Tokens:** a lossless stream, comments and whitespace included.
+- **Syntax tree:** error-tolerant. A region the parser cannot read becomes an error region, reported once per file as
+  `jccs/syntax-error`; checks that need the tree skip that region.
+- **Facts:** functions, prototypes, variables, typedefs, calls and includes, indexed across the project.
+
+Typedef names are collected from every file before any file is parsed, so a type declared in one header is known in
+every source file. A type from a header outside the project is known only if its name ends in `_t` or is a standard
+name. Makefiles and other files are read as text only.
+
+## Rules and checks
+
+A **rule** matches one item of the **Epitech C Coding Style**, such as rule `C-L3`, or an extension. Each rule is an
+`.ini` file made of one or more **checks**; a check names a built-in detection routine and its parameters, so
+`C-L3:binary_operator` is one check of rule `C-L3`.
+
+The active rules are the stable rules, plus what `[rules] enable` adds, minus what `[rules] disable` removes. `--only`
+replaces this selection for one run. Custom rules from `.JCCS/rules/` are loaded with the built-in ones and follow the
+same format. `jccs rule --list` prints the rules of your version and whether each is active.
+
+Each check runs on the analysed files of the kinds it targets. A check that crashes produces one `jccs/internal-error`
+item; the other checks still run. Results are sorted by path, line, column and rule, and duplicates are removed, so two
+runs on the same input give the same report.
+
+## Findings and the exit code
+
+Each result carries a severity (`info`, `minor`, `major`, `fatal`) and a detection kind. A result from an automatic
+check is a **finding**; a result that needs a human decision is a **review item** and never fails the run by default.
+
+**JCCS** counts the findings at or above the `fail_on` threshold, then picks the exit code:
+
+| Exit code | When                                                   |
+|----------:|--------------------------------------------------------|
+| `1`       | A check crashed, whatever the findings                 |
+| `84`      | More counted findings than `max_errors`                |
+| `0`       | Counted findings within `max_errors`                   |
+
+The last line of the text output gives the reason, for example `3 finding(s) >= minor exceeded max_errors 0`.
+
+## See also
+
+- [Findings and review items](findings-and-review-items.md): severities, detection kinds and what counts
+- [Safe fixes](safe-fixes.md): what `--fix` changes and how it checks its own work
+- [Selecting rules](../guides/selecting-rules.md): enable, disable and restrict rules
+- [`jccs check`](../reference/cli/check.md): every flag of the command

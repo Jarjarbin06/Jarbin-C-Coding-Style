@@ -1,0 +1,148 @@
+# Update JCCS
+
+[Documentation](../README.md) › Guides › Updating
+
+Check for a new version of **JCCS**, read its release notes, install it, pin a version, and go back to the previous
+one with `jccs update`.
+
+## Contents
+
+- [Before you start](#before-you-start)
+- [Check for an update](#check-for-an-update)
+- [Read the release notes](#read-the-release-notes)
+- [Install the update](#install-the-update)
+- [Choose a channel](#choose-a-channel)
+- [Pin a version](#pin-a-version)
+- [Roll back](#roll-back)
+- [See also](#see-also)
+
+## Before you start
+
+- `jccs update` is the only command of **JCCS** that uses the network. Behind a proxy, set `HTTPS_PROXY`.
+- Find out how **JCCS** was installed; `jccs update` works differently for each method:
+
+  ```bash
+  jccs info --build
+  ```
+
+  The `source` line gives the method:
+
+  ```text
+  source: git
+  version: 2.0.0
+  ...
+  ```
+
+| `source`         | Releases come from               | `jccs update` installs with                                |
+|------------------|----------------------------------|------------------------------------------------------------|
+| `git`            | `v*` tags of the `origin` remote | `git fetch --tags`, `git checkout` of the tag, `uv sync`   |
+| `pypi`           | **PyPI**                         | The installer that owns it: **pipx**, **uv** or **pip**    |
+| `github-release` | **GitHub** releases              | Download of the binary, checked against its `.sha256` file |
+| `unknown`        | Nothing                          | Nothing: update **JCCS** by hand                           |
+
+> [!IMPORTANT]
+> On a git checkout, commit or stash your changes to **JCCS** first: `jccs update` refuses to move a checkout with
+> local changes. A **JCCS** installed in the system **Python** is never modified either.
+
+## Check for an update
+
+Compare the running version with the latest release of the channel:
+
+```bash
+jccs update --check
+```
+
+It prints one line and changes nothing:
+
+| Line                                                                      | Exit code |
+|---------------------------------------------------------------------------|----------:|
+| `jccs <version> (<method>): up to date (<channel>)`                       | `0`       |
+| `jccs <version> (<method>): update available: <latest> (<channel>)`       | `10`      |
+| `jccs <version> (<method>): pinned to <pin> (latest <channel>: <latest>)` | `0`       |
+| `jccs <version> (<method>): no release on the <channel> channel`          | `0`       |
+
+Exit code `10` lets a script react to a new version. Add `--json` for an object with `current`, `latest`,
+`channel`, `pinned`, `install` and `update_available`. A network or **git** failure exits with exit code `4`.
+
+## Read the release notes
+
+Print the `CHANGELOG.md` section of the latest release, or of one version with `--pin`:
+
+```bash
+jccs update --notes
+jccs update --notes --pin 2.0.0
+```
+
+The notes are downloaded from **GitHub**, whatever the install method. `--notes` installs nothing.
+
+## Install the update
+
+1. Run the update:
+
+   ```bash
+   jccs update
+   ```
+
+2. Read the question, for example `Update jccs 2.0.0 (git) to 2.1.0? [y/N]`, and answer `y`.
+3. Check the new version:
+
+   ```bash
+   jccs --version
+   ```
+
+Without a terminal (CI, scripts), `jccs update` cannot ask and stops with exit code `2`: add `--yes` (`-y`) to skip
+the question. When the installed version is already the latest, `jccs update` says so and changes nothing.
+
+## Choose a channel
+
+| Channel  | Installs                                                |
+|----------|---------------------------------------------------------|
+| `stable` | Final releases only (default)                           |
+| `beta`   | Pre-releases too (`2.1.0-beta.1`, `2.1.0rc1`)           |
+
+```bash
+jccs update --channel beta
+```
+
+The channel is remembered for the next runs once an update or a pin runs with it. `--check` and `--notes` use it for
+one run only: `jccs update --check --channel beta`.
+
+## Pin a version
+
+Install one version and stay on it:
+
+```bash
+jccs update --pin 2.0.0
+```
+
+- While pinned, `jccs update` installs nothing and `jccs update --check` exits with exit code `0`.
+- Remove the pin and install the latest release of the channel with `jccs update --pin latest`.
+- An unknown version stops with exit code `2` and lists the most recent releases in the hint.
+
+> [!NOTE]
+> There is no flag to list every release. `jccs update --check` gives the latest one; on a git checkout,
+> `git ls-remote --tags origin` lists the tags.
+
+## Roll back
+
+Go back to the version installed before the last update:
+
+```bash
+jccs update --rollback
+```
+
+- The rollback asks for confirmation like an update, and removes the pin.
+- The two versions swap: a second `jccs update --rollback` returns to the newer version.
+- Without a recorded update, it stops with exit code `4`: `Nothing to roll back to`.
+- It works only with the install method used for the update (a `git` update cannot be rolled back after a switch
+  to **pipx**).
+
+Channel, pin and previous version are stored per user in `$XDG_STATE_HOME/jccs/update.json` (by default
+`~/.local/state/jccs/update.json`), with the kept binaries of `github-release` updates in `backups/` next to it.
+
+## See also
+
+- [`jccs update`](../reference/cli/update.md): every flag and exit code of the command
+- [Installation](../getting-started/installation.md): install methods and how to install by hand
+- [Environment variables](../reference/environment-variables.md): proxies, mirrors and the state directory
+- [Troubleshooting](../troubleshooting.md): network and permission errors

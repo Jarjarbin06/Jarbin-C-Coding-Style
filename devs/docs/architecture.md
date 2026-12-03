@@ -1,0 +1,160 @@
+# Architecture
+
+Code:    sources/
+Plans:   devs/plans/01-core-architecture.md
+Checked: 2026-12-03
+
+The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
+the outside world.
+
+## 1. Layers
+
+```text
+                 application.py   (entry, error -> exit code, sys.exit)
+                        |
+                 cli  ->  subcommands/runner.py, registry.py
+                        |
+                 subcommands/<name>/   (check, rule, info, test, update)
+          +-------------+--------------+---------------+---------------+
+          |             |              |               |               |
+        engine        fixers        outputs       integrations      selftest
+          |             |              |               |
+          +------+------+------+-------+               |
+                 |             |                       |
+               rules        configs                    |
+                 |             |                       |
+             analysis     diagnostics                  |
+                 |             |                       |
+       enums  constants  errors  utils  services  <---+
+```
+
+| Layer   | Packages and modules                                              | Role                                        |
+|---------|-------------------------------------------------------------------|---------------------------------------------|
+| Entry   | `application.py`, `__main__.py`                                   | Process boundary                            |
+| Command | `cli`, `subcommands`                                              | Parse argv, run one command                 |
+| Domain  | `engine`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects                    |
+| Edges   | `outputs`, `integrations`, `selftest`                             | Serialise results, talk to git, CI, network |
+| Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`      | Shared definitions                          |
+
+## 2. Dependencies
+
+Imports between packages of `sources/` (module-level and function-level), as found in the code:
+
+| Package        | Imports from                                                                                                            |
+|----------------|-------------------------------------------------------------------------------------------------------------------------|
+| `analysis`     | `enums`                                                                                                                 |
+| `diagnostics`  | `enums`                                                                                                                 |
+| `errors`       | `enums`                                                                                                                 |
+| `cli`          | `enums`, `errors`                                                                                                       |
+| `utils`        | `constants`, `errors`                                                                                                   |
+| `integrations` | `constants`, `errors`                                                                                                   |
+| `configs`      | `constants`, `enums`, `errors`, `rules`, `utils`                                                                        |
+| `rules`        | `analysis`, `configs`, `enums`, `errors`, `fixers`, `utils`                                                             |
+| `engine`       | `analysis`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`                        |
+| `fixers`       | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
+| `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
+| `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils` |
+| `subcommands`  | every package except `analysis` directly                                                                                |
+
+Command to regenerate the table:
+
+```bash
+for p in analysis cli configs diagnostics engine errors fixers integrations outputs rules selftest subcommands utils; do
+    echo "$p: $(grep -rhoE '^\s*(from|import) sources\.[a-z_]+' sources/$p | sed -E 's/.*sources\.//' | sort -u | grep -v "^$p$" | tr '\n' ' ')"
+done
+```
+
+Rules followed by the code:
+
+- `cli` MUST NOT import `subcommands`, `engine` or `rules`: the parser and the generated help and completion only
+  read `sources/constants.py`. `sources/cli/completion.py:builtin_rule_names` lists rule files from the directory
+  instead of loading the catalog.
+- `analysis` and `diagnostics` import nothing but `enums`.
+- `integrations` MUST NOT import the domain packages: it receives plain data (paths, JSON documents, environment).
+- No package imports `application`.
+- A subcommand package MUST NOT import another subcommand package. Shared helpers live in a domain package:
+  `--paths` and `info --config-path` both use `sources/configs/project.py:project_paths`.
+
+## 3. Lazy imports
+
+Commands that do not scan (`--help`, `--version`, `--paths`, `--completion`, `info`) never import the engine or the
+styling library (plan 01, P8). `--paths` reads the built-in rules directory from `sources/rules/paths.py`, which has
+no imports; the `info` summary loads the rule catalog, not the engine.
+
+| Mechanism                                      | Effect                                                               |
+|------------------------------------------------|----------------------------------------------------------------------|
+| `sources/subcommands/registry.py:COMMANDS`     | `"name": "module:Class"` strings, imported by `load_command`         |
+| `<Command>.run` in each `command.py`           | Imports its `handler` inside `run`                                   |
+| `sources/application.py:main`                  | Imports `sources/subcommands/runner.py:dispatch` inside the function |
+| `sources/application.py:report_error`          | Imports `sources/outputs/terminal/style.py:Style` on error only      |
+| `sources/subcommands/info/handler.py:_Painter` | Imports `Style` only when colours are on                             |
+| `sources/subcommands/test/handler.py:_cases`   | Loads `tests.__main__` only when the filter can select `jartest/`    |
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py:JT_info_startup` checks that `info --plain` loads neither
+`sources.engine` nor `jarbin_toolkit_console`.
+
+## 4. Data flow of jccs check
+
+```text
+argv
+ -> application.main
+ -> cli.parser.ArgumentParser.parse                       ParsedArguments
+ -> subcommands.runner.dispatch -> registry.load_command("check")
+ -> subcommands.check.handler.run_check
+      read_settings, read_options                         CheckSettings, CheckOptions
+      (integrations.git.repository.changed_files)         --changed-only
+ -> engine.api.check_project
+      configs.project.find_project_root, ensure_project_directory, load_project_config
+      rules.catalog.RuleCatalog.load
+      engine.plan.build_plan                              ActivePlan
+      engine.scanner.discover_files, load_files           file contents
+      analysis.project.build_project_context              ProjectContext
+      engine.runner.run_plan                              RunResult (diagnostics with fingerprints)
+      engine.outcome.describe_outcome                     Outcome
+    <- CheckReport
+ -> (subcommands.check.fixing.run_fixes)                  --fix, --diff
+ -> subcommands.check.handler._render                     outputs.registry.render_report or terminal renderer
+ -> stdout or --output, then _write_reports (--report), _github_files (--ci in GitHub Actions)
+ -> ExitCode returned to application.main
+```
+
+Other commands follow the same path up to `dispatch`, then their own handler.
+
+## 5. Side effects
+
+Every place where JCCS leaves the process:
+
+| Effect             | Where                                                                                                                                                                                                                      |
+|--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Network            | `sources/integrations/update/releases.py:http_fetcher` (only `jccs update`)                                                                                                                                                |
+| git subprocess     | `sources/utils/git.py:git_run`, the only call site of git (sanitised environment, timeout)                                                                                                                                 |
+| Other subprocesses | `sources/integrations/update/installers.py:run_command` (pipx, uv, pip)                                                                                                                                                    |
+| Source rewrites    | `sources/fixers/writer.py:replace_file` (`--fix`, `--rollback`)                                                                                                                                                            |
+| Report files       | `sources/outputs/report.py:write_atomically` (`--output`, `--report`)                                                                                                                                                      |
+| Project state      | `sources/configs/project.py:ensure_project_directory`, `sources/utils/logging.py:RunLog`, `sources/fixers/journal.py:create_journal`, `sources/subcommands/rule/handler.py` (custom rules)                                 |
+| User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                                                            |
+| CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                                                     |
+| Process exit       | `sources/application.py:run`                                                                                                                                                                                               |
+
+## 6. Invariants and limits
+
+INVARIANT: the only network access is in `sources/integrations/update/` and is reached only by `jccs update`.
+INVARIANT: every subprocess runs with an argument list and a timeout, never through a shell.
+INVARIANT: every git call goes through `sources/utils/git.py:git_run`, so no `GIT_*` variable of the caller reaches
+git.
+INVARIANT: `cli` builds help, parsing and completion from `sources/constants.py` alone.
+LIMIT:     `rules` imports `configs` (`sources/rules/loader.py` uses `sources/configs/ini.py:parse_ini`); plan 01
+forbids it.
+LIMIT:     `rules` imports `fixers` (`sources/rules/loader.py` uses `sources/fixers/kinds.py:FIX_KINDS`) to validate
+`fix.kind`; `kinds.py` has no imports, so no cycle at module level.
+LIMIT:     `engine` and `fixers` import each other: `sources/engine/examples.py` uses `sources/fixers/engine.py`, which
+uses `sources/engine/plan.py` and `sources/engine/runner.py`; there is no module-level cycle.
+LIMIT:     `fixers` imports private helpers of `rules` (`sources/rules/primitives/indentation.py:_Layout`,
+`sources/rules/primitives/braces.py:_required_follower`).
+LIMIT:     `outputs` imports `engine` (`sources/outputs/report.py` uses `sources/engine/api.py:CheckReport`); plan 01
+says `outputs` MUST NOT depend on `engine`.
+LIMIT:     `utils` and `integrations` import `sources/constants.py` (version, program name); plan 01 lists `utils` as
+standard library only.
+LIMIT:     `selftest` imports `sources/subcommands/info/handler.py` (environment checks, schema path).
+LIMIT:     plan 01 names the dispatcher `cli`; the code has it in `sources/subcommands/runner.py`.
+LIMIT:     there is no import-linter contract; the table of section 2 is the only check.

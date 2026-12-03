@@ -1,0 +1,366 @@
+import hashlib
+import io
+import json
+import os
+import subprocess
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+
+from jarbin_toolkit_jartest import JarTest, Assertion
+
+from sources.cli.parser import ArgumentParser
+from sources.constants import ROOT_COMMAND
+from sources.enums import ExitCode
+from sources.errors.exceptions import ProjectEnvironmentError, UsageError
+from sources.integrations.update.installers import InstallTarget, asset_name, detect_install
+from sources.integrations.update.releases import (
+    DEFAULT_GITHUB_API_URL,
+    DEFAULT_GITHUB_RAW_URL,
+    DEFAULT_PYPI_URL,
+    DISTRIBUTION_NAME,
+    GITHUB_REPOSITORY,
+    Release,
+    changelog_section,
+    parse_release_version,
+    select_latest,
+)
+from sources.integrations.update.state import load_state
+from sources.services import Services
+from sources.subcommands.update.handler import run_update
+from sources.utils.build_info import BuildInfo
+from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
+from tests.JT.helpers import suite_exit_code
+
+
+# CHANGELOG.md published with the fake releases.
+CHANGELOG: str = "# Changelog\n\n## [2.1.0] - 2026-12-20\n\n- New rules.\n\n## 2.0.0\n\n- First release.\n"
+
+
+def _build(source: str, version: str = "2.0.0") -> BuildInfo:
+    """
+        Build information of a fake installation.
+
+        Parameters
+        ----------
+        source : str
+            Install method.
+        version : str
+            Installed version.
+
+        Returns
+        ----------
+        BuildInfo
+            The information.
+    """
+    return BuildInfo(source, version, "2026-12-01", "abc", None, "CPython", "3.12", "Linux x86_64")
+
+
+def _fetcher(extra: dict[str, bytes] | None = None) -> Callable[[str], bytes]:
+    """
+        Fake network: PyPI has 2.0.0, 2.1.0, 2.2.0b1 and a yanked 2.3.0; the changelog is published at v2.1.0.
+
+        Parameters
+        ----------
+        extra : dict[str, bytes] | None
+            More URLs.
+
+        Returns
+        ----------
+        Callable[[str], bytes]
+            The fetcher.
+    """
+    files: dict[str, bytes] = {
+        f"{DEFAULT_PYPI_URL}/{DISTRIBUTION_NAME}/json": json.dumps({"releases": {
+            "2.0.0": [{"yanked": False}], "2.1.0": [{"yanked": False}], "2.2.0b1": [{"yanked": False}],
+            "2.3.0": [{"yanked": True}], "not-a-version": [{"yanked": False}],
+        }}).encode(),
+        f"{DEFAULT_GITHUB_RAW_URL}/{GITHUB_REPOSITORY}/v2.1.0/CHANGELOG.md": CHANGELOG.encode(),
+        **(extra or {}),
+    }
+
+    def fetch(url: str) -> bytes:
+        if url not in files:
+            raise ProjectEnvironmentError(f"Cannot download {url}: HTTP 404.")
+        return files[url]
+
+    return fetch
+
+
+class _Runner:
+    """
+        Fake command runner recording the commands.
+
+        Attributes
+        ----------
+        commands : list[list[str]]
+            Commands run.
+    """
+
+    def __init__(self) -> None:
+        """
+            Create the runner.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.commands: list[list[str]] = []
+
+    def __call__(self, arguments: list[str], directory: Path | None) -> tuple[int, str]:
+        """
+            Record a command.
+
+            Parameters
+            ----------
+            arguments : list[str]
+                Command.
+            directory : Path | None
+                Working directory.
+
+            Returns
+            ----------
+            tuple[int, str]
+                Success.
+        """
+        self.commands.append(arguments)
+        return 0, ""
+
+
+def _update(argv: list[str], state_home: str, *, build: BuildInfo, target: InstallTarget, fetch: Callable[[str], bytes], runner: _Runner) -> tuple[ExitCode, str]:
+    """
+        Run `jccs update` with fakes.
+
+        Parameters
+        ----------
+        argv : list[str]
+            Arguments after `update`.
+        state_home : str
+            XDG_STATE_HOME.
+        build : BuildInfo
+            Installed build.
+        target : InstallTarget
+            Install method.
+        fetch : Callable[[str], bytes]
+            Fake network.
+        runner : _Runner
+            Fake runner.
+
+        Returns
+        ----------
+        tuple[ExitCode, str]
+            Exit code and stdout.
+    """
+    stdout: io.StringIO = io.StringIO()
+    environment: dict[str, str] = {"XDG_STATE_HOME": state_home, "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": state_home}
+    services: Services = Services(io.StringIO(), stdout, io.StringIO(), environment, Path(state_home))
+    parsed = ArgumentParser(ROOT_COMMAND).parse(["update", *argv])
+    code: ExitCode = run_update(parsed, services, fetch=fetch, runner=runner, build=build, target=target)
+    return code, stdout.getvalue()
+
+
+def JT_update_versions() -> None:
+    """
+        Release versions: semver and PEP 440 pre-releases ordered before the final release; channels; changelog.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    ordered = [parse_release_version(text) for text in ("2.0.0", "v2.1.0-alpha.1", "2.1.0b1", "2.1.0-rc.2", "2.1.0", "v10.0.0")]
+    Assertion(all(item is not None for item in ordered) and ordered == sorted(ordered), "version order wrong")  # type: ignore[type-var]
+    Assertion(parse_release_version("2.1.0-beta.1").prerelease and not parse_release_version("2.1.0").prerelease, "pre-release flag")  # type: ignore[union-attr]
+    Assertion(parse_release_version("latest") is None and parse_release_version("2.1") is None, "invalid version accepted")
+    releases = [Release(parse_release_version(text), f"v{text}", parse_release_version(text).prerelease) for text in ("2.0.0", "2.1.0", "2.2.0rc1")]  # type: ignore[arg-type,union-attr]
+    Assertion(select_latest(releases, beta=False).tag == "v2.1.0" and select_latest(releases, beta=True).tag == "v2.2.0rc1", "channels")  # type: ignore[union-attr]
+    section = changelog_section(CHANGELOG, parse_release_version("2.1.0"))  # type: ignore[arg-type]
+    Assertion(section is not None and section.startswith("## [2.1.0]") and "New rules" in section and "First release" not in section, "changelog section")
+
+
+def JT_update_detect() -> None:
+    """
+        Install method and installer detection.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    root: Path = Path("/opt/jccs")
+    Assertion.eq(detect_install("pypi", root, prefix="/home/u/.local/pipx/venvs/jarbin-c-coding-style", base_prefix="/usr").installer, "pipx", "pipx")
+    Assertion.eq(detect_install("pypi", root, prefix="/home/u/.local/share/uv/tools/jarbin-c-coding-style", base_prefix="/usr").installer, "uv", "uv")
+    Assertion.eq(detect_install("pypi", root, prefix="/home/u/venv", base_prefix="/usr").installer, "pip", "venv")
+    Assertion("system Python" in (detect_install("pypi", root, prefix="/usr", base_prefix="/usr").problem or ""), "system install accepted")
+    Assertion(detect_install("github-release", root, frozen=False).problem is not None, "non-binary release accepted")
+    Assertion(detect_install("github-release", root, frozen=True, executable="/opt/jccs/jccs").problem is None, "binary release refused")
+    Assertion(detect_install("unknown", root).problem is not None and detect_install("git", root).method == "git", "git/unknown")
+
+
+def JT_update_pypi() -> None:
+    """
+        PyPI: --check (exit 10), channel, confirmation, install command, pin, unpin, rollback, notes.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as state_home:
+        venv: InstallTarget = InstallTarget("pypi", "pip", Path(state_home) / "venv")
+        runner: _Runner = _Runner()
+        options = {"build": _build("pypi"), "target": venv, "fetch": _fetcher(), "runner": runner}
+        code, out = _update(["--check"], state_home, **options)
+        Assertion(code == ExitCode.UPDATE_AVAILABLE and "update available: 2.1.0 (stable)" in out, "stable check")
+        code, out = _update(["--check", "--channel", "beta", "--json"], state_home, **options)
+        Assertion(json.loads(out)["latest"] == "2.2.0b1" and load_state(Path(state_home) / "jccs").channel == "stable", "beta check, or --check saved the channel")
+        try:
+            _update([], state_home, **options)
+        except UsageError as error:
+            Assertion("--yes" in str(error), "no hint")
+        else:
+            Assertion(False, "updated without a terminal and without --yes")
+        code, out = _update(["--yes"], state_home, **options)
+        Assertion(code == ExitCode.OK and "from 2.0.0 to 2.1.0" in out, "update result")
+        Assertion(runner.commands[-1][1:] == ["-m", "pip", "install", f"{DISTRIBUTION_NAME}==2.1.0"], f"install command {runner.commands[-1]}")
+        state = load_state(Path(state_home) / "jccs")
+        Assertion(state.previous is not None and state.previous.version == "2.0.0", "previous install not recorded")
+        options["build"] = _build("pypi", "2.1.0")
+        _update(["--pin", "2.1.0"], state_home, **options)
+        Assertion(load_state(Path(state_home) / "jccs").pinned == "2.1.0" and len(runner.commands) == 1, "pin on the current version")
+        code, out = _update(["--yes", "--channel", "beta"], state_home, **options)
+        Assertion("pinned to 2.1.0" in out and len(runner.commands) == 1, "pinned install moved")
+        Assertion.eq(_update(["--check", "--channel", "beta"], state_home, **options)[0], ExitCode.OK, "pinned --check not 0")
+        code, out = _update(["--pin", "latest", "--channel", "beta", "--yes"], state_home, **options)
+        state = load_state(Path(state_home) / "jccs")
+        Assertion("to 2.2.0b1" in out and state.pinned is None and state.channel == "beta", "unpin")
+        try:
+            _update(["--pin", "9.9.9", "--yes"], state_home, **options)
+        except UsageError as error:
+            Assertion("2.2.0b1" in (error.hint or ""), "recent releases not listed")
+        else:
+            Assertion(False, "unknown pin accepted")
+        options["build"] = _build("pypi", "2.2.0b1")
+        code, out = _update(["--rollback", "--yes"], state_home, **options)
+        Assertion("to 2.1.0" in out and runner.commands[-1][-1] == f"{DISTRIBUTION_NAME}==2.1.0", "rollback")
+        code, out = _update(["--notes", "--channel", "stable"], state_home, **options)
+        Assertion(out.startswith("## [2.1.0]") and "New rules" in out, "notes")
+        try:
+            _update(["--rollback", "--yes"], tempfile.mkdtemp(dir=state_home), **options)
+        except ProjectEnvironmentError as error:
+            Assertion("Nothing to roll back" in str(error), "empty rollback message")
+        else:
+            Assertion(False, "rollback without history accepted")
+
+
+def JT_update_release_binary() -> None:
+    """
+        GitHub release: the binary is replaced only when its SHA-256 matches, the old one is kept for --rollback.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    name: str | None = asset_name("2.1.0")
+    if name is None:
+        return
+    with tempfile.TemporaryDirectory() as state_home, tempfile.TemporaryDirectory() as install_dir:
+        executable: Path = Path(install_dir) / "jccs"
+        executable.write_bytes(b"old binary")
+        executable.chmod(0o755)
+        new: bytes = b"new binary"
+        api: str = f"{DEFAULT_GITHUB_API_URL}/repos/{GITHUB_REPOSITORY}/releases?per_page=100"
+        release = {"tag_name": "v2.1.0", "prerelease": False, "draft": False, "assets": [
+            {"name": name, "browser_download_url": "https://dl.test/bin"},
+            {"name": f"{name}.sha256", "browser_download_url": "https://dl.test/sum"},
+        ]}
+        good: dict[str, bytes] = {api: json.dumps([release]).encode(), "https://dl.test/bin": new, "https://dl.test/sum": f"{hashlib.sha256(new).hexdigest()}  {name}\n".encode()}
+        target: InstallTarget = InstallTarget("github-release", None, executable)
+        options = {"build": _build("github-release"), "target": target, "runner": _Runner()}
+        bad: dict[str, bytes] = {**good, "https://dl.test/sum": ("0" * 64).encode()}
+        try:
+            _update(["--yes"], state_home, fetch=_fetcher(bad), **options)
+        except ProjectEnvironmentError as error:
+            Assertion("Checksum mismatch" in str(error) and executable.read_bytes() == b"old binary", "tampered binary installed")
+        else:
+            Assertion(False, "checksum mismatch accepted")
+        code, _ = _update(["--yes"], state_home, fetch=_fetcher(good), **options)
+        Assertion(code == ExitCode.OK and executable.read_bytes() == new and os.access(executable, os.X_OK), "binary not replaced")
+        options["build"] = _build("github-release", "2.1.0")
+        _update(["--rollback", "--yes"], state_home, fetch=_fetcher(good), **options)
+        Assertion(executable.read_bytes() == b"old binary", "rollback did not restore the binary")
+
+
+def JT_update_git_checkout() -> None:
+    """
+        git checkout: moves to the release tag of the remote, refuses local changes, rolls back to the commit.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        base: Path = Path(directory)
+
+        def git(cwd: Path, *arguments: str) -> str:
+            return subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t", *arguments], check=True, capture_output=True, text=True).stdout.strip()
+
+        origin: Path = base / "origin"
+        origin.mkdir()
+        git(origin, "init", "-q", "-b", "main")
+        (origin / "version.txt").write_text("2.0.0\n", encoding="utf-8")
+        git(origin, "add", ".")
+        git(origin, "commit", "-qm", "2.0.0")
+        git(origin, "tag", "v2.0.0")
+        subprocess.run(["git", "clone", "-q", str(origin), str(base / "jccs")], check=True, capture_output=True)
+        checkout: Path = base / "jccs"
+        (origin / "version.txt").write_text("2.1.0\n", encoding="utf-8")
+        git(origin, "commit", "-qam", "2.1.0")
+        git(origin, "tag", "v2.1.0")
+        state_home: str = str(base / "state")
+        options = {"build": _build("git"), "target": InstallTarget("git", None, checkout), "fetch": _fetcher(), "runner": _Runner()}
+        code, out = _update(["--check"], state_home, **options)
+        Assertion(code == ExitCode.UPDATE_AVAILABLE and "2.1.0" in out, "git check")
+        before: str = git(checkout, "rev-parse", "HEAD")
+        (checkout / "version.txt").write_text("local change\n", encoding="utf-8")
+        try:
+            _update(["--yes"], state_home, **options)
+        except ProjectEnvironmentError as error:
+            Assertion("local changes" in str(error), "dirty message")
+        else:
+            Assertion(False, "dirty checkout updated")
+        git(checkout, "checkout", "--", "version.txt")
+        _update(["--yes"], state_home, **options)
+        Assertion((checkout / "version.txt").read_text(encoding="utf-8") == "2.1.0\n" and git(checkout, "describe", "--tags") == "v2.1.0", "tag not checked out")
+        options["build"] = _build("git", "2.1.0")
+        _update(["--rollback", "--yes"], state_home, **options)
+        Assertion(git(checkout, "rev-parse", "HEAD") == before, "rollback did not restore the commit")
+
+
+def JT_update_usage() -> None:
+    """
+        Flag combinations refused with exit 2.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    for argv in (["update", "--rollback", "--pin", "2.0.0"], ["update", "--check", "--notes"], ["update", "--rollback", "--channel", "beta"]):
+        Assertion.eq(run_main(argv)[0], 2, f"{argv} accepted")
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+# Test group of the `update` subcommand.
+JTT_JCCS_APPLICATION_Update: JarTest = JarTest()
+JTT_JCCS_APPLICATION_Update.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION_Update.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_APPLICATION_Update))

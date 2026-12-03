@@ -1,0 +1,98 @@
+# Documentation
+
+[Documentation](README.md)
+
+**JCCS** checks that C sources follow the **Epitech C Coding Style**, or your own rules, and fixes the safe cases.
+This page is the entry point: start with the section that matches what you need.
+
+> [!NOTE]
+> **JCCS** is an unofficial tool. Its results are advisory and may differ from the official Epitech checker.
+
+## Contents
+
+- [Start here](#start-here)
+- [Guides](#guides)
+- [Integrations](#integrations)
+- [Reference](#reference)
+- [Concepts](#concepts)
+- [Help](#help)
+
+## Start here
+
+Tutorials, to read in order the first time you use `jccs`.
+
+| Page                                                 | You learn to                                        |
+|------------------------------------------------------|-----------------------------------------------------|
+| [Installation](getting-started/installation.md)      | Install `jccs` and check that it works              |
+| [First check](getting-started/first-check.md)        | Run `jccs check` on a project and read the report   |
+| [First fix](getting-started/first-fix.md)            | Preview, apply and undo the safe fixes              |
+
+## Guides
+
+How-to guides, one task per page.
+
+| Page                                              | Task                                                        |
+|---------------------------------------------------|-------------------------------------------------------------|
+| [Configuration](guides/configuration.md)          | Configure a project with `.JCCS/.jccs.ini`                  |
+| [Selecting rules](guides/selecting-rules.md)      | Run only some rules, or change their arguments              |
+| [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
+| [Reports](guides/reports.md)                      | Choose report formats and files, and run the same way in CI |
+| [Fixing](guides/fixing.md)                        | Fix files safely and undo a fix run                         |
+| [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
+| [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
+| [Shell completion](guides/shell-completion.md)    | Complete commands and flags in bash, zsh and fish           |
+
+## Integrations
+
+How-to guides for the tools around your code.
+
+| Page                                              | Tool                                                      |
+|---------------------------------------------------|-----------------------------------------------------------|
+| [GitHub Actions](integrations/ci-github.md)       | Check every push and pull request on GitHub               |
+| [GitLab CI](integrations/ci-gitlab.md)            | Check every pipeline on GitLab                            |
+| [Other CI](integrations/ci-other.md)              | Any other CI service                                      |
+| [CI trust model](integrations/ci-trust.md)        | What a CI run can and cannot be trusted with              |
+| [Git hooks](integrations/git-hooks.md)            | Check staged files before each commit                     |
+| [Editors](integrations/editors.md)                | See findings in your editor                               |
+
+## Reference
+
+Exact descriptions, looked up rather than read. The pages marked generated are built from the code.
+
+| Page                                                          | Describes                                           |
+|---------------------------------------------------------------|-----------------------------------------------------|
+| [Flags](reference/flags.md)                                   | Every flag of every command (generated)             |
+| [Global flags](reference/cli/global.md)                       | Flags accepted before any subcommand (generated)    |
+| [`jccs check`](reference/cli/check.md)                        | The check command (generated)                       |
+| [`jccs rule`](reference/cli/rule.md)                          | The rule command (generated)                        |
+| [`jccs info`](reference/cli/info.md)                          | The info command (generated)                        |
+| [`jccs update`](reference/cli/update.md)                      | The update command (generated)                      |
+| [`jccs test`](reference/cli/test.md)                          | The test command (generated)                        |
+| [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
+| [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
+| [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |
+| [Report formats](reference/report-formats.md)                 | What each report format contains                    |
+| [Exit codes](reference/exit-codes.md)                         | What each exit code means                           |
+| [Environment variables](reference/environment-variables.md)   | The variables `jccs` reads                          |
+
+## Concepts
+
+Explanations of why **JCCS** works the way it does.
+
+| Page                                                                | Explains                                          |
+|---------------------------------------------------------------------|---------------------------------------------------|
+| [How JCCS works](concepts/how-jccs-works.md)                        | From the files on disk to the exit code           |
+| [Findings and review items](concepts/findings-and-review-items.md)  | Severities, detection and what fails a run        |
+| [Safe fixes](concepts/safe-fixes.md)                                | Why only some fixes are applied, and how          |
+
+## Help
+
+- [Troubleshooting](troubleshooting.md): symptoms, their cause and the fix.
+- [FAQ](faq.md): short answers on the official checker, compatibility and the licence.
+- [Style guide](STYLE.md): the rules these pages follow, for contributors.
+
+## See also
+
+- [Installation](getting-started/installation.md): the first step if `jccs` is not installed yet
+- [Flags](reference/flags.md): every flag on one page
+- [Troubleshooting](troubleshooting.md): when something does not work

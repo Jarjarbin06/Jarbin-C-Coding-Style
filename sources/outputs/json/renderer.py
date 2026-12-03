@@ -1,0 +1,154 @@
+import json
+from collections import Counter
+from typing import Any
+
+from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
+from sources.diagnostics.model import Diagnostic
+from sources.enums import ExitCode
+from sources.outputs.report import ReportView
+
+
+# Version of the JSON report contract (plan 08, OUT-08).
+JSON_SCHEMA_VERSION: int = 1
+
+# `run.status` value of each exit code (plan 08, section 4).
+STATUS_BY_EXIT_CODE: dict[ExitCode, str] = {
+    ExitCode.OK: "ok",
+    ExitCode.FINDINGS: "findings",
+    ExitCode.TIMEOUT: "timeout",
+    ExitCode.INTERRUPTED: "interrupted",
+}
+
+
+def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
+    """
+        JSON object of one diagnostic.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        item : Diagnostic
+            The diagnostic.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The object (fixed key order).
+    """
+    location = item.location
+    return {
+        "rule": item.rule_id,
+        "check": item.check_id,
+        "code": view.code(item),
+        "severity": item.severity.value,
+        "detection": item.detection.value,
+        "review": item.review,
+        "message": view.message(item),
+        "path": location.path,
+        "line": location.line,
+        "column": location.column,
+        "end_line": location.end_line,
+        "end_column": location.end_column,
+        "fingerprint": item.fingerprint,
+        "data": json_data(item.data),
+        "suppressed": None,
+        "fix": None if item.fix.value == "none" else {"applicability": item.fix.value, "kind": item.fix_kind},
+    }
+
+
+def render_json(view: ReportView, *, include_timing: bool, summary_only: bool) -> str:
+    """
+        Render the JSON report, contract v1 (plan 08, section 4).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        include_timing : bool
+            Whether `run.timing` is written (omitted under `--ci` for byte-identical reports).
+        summary_only : bool
+            Whether the `diagnostics` array is left empty.
+
+        Returns
+        ----------
+        str
+            The JSON document, with a final newline.
+    """
+    return json.dumps(json_document(view, include_timing=include_timing, summary_only=summary_only), indent=2, ensure_ascii=False) + "\n"
+
+
+def json_data(data: Any) -> dict[str, Any]:
+    """
+        JSON-safe copy of a diagnostic payload: scalars kept, anything else turned into text.
+
+        Parameters
+        ----------
+        data : Any
+            The `data` mapping of a diagnostic.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The payload.
+    """
+    return {str(key): value if isinstance(value, (int, float, str, bool, type(None))) else str(value) for key, value in data.items()}
+
+
+def json_document(view: ReportView, *, include_timing: bool, summary_only: bool) -> dict[str, Any]:
+    """
+        JSON report as a Python object (also embedded in the HTML report).
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        include_timing : bool
+            Whether `run.timing` is written.
+        summary_only : bool
+            Whether the `diagnostics` array is left empty.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The document (fixed key order).
+    """
+    report = view.report
+    files = report.project.files
+    analysed: tuple[str, ...] = report.result.files_analyzed
+    run: dict[str, Any] = {
+        "root": str(report.root),
+        "config": report.config.source,
+        "status": STATUS_BY_EXIT_CODE.get(report.exit_code, "error"),
+        "exit_code": int(report.exit_code),
+        "exit_reason": report.outcome.reason,
+        "fail_on": report.fail_on.value,
+        "max_errors": report.max_errors,
+    }
+    if include_timing:
+        run["timing"] = {"total_ms": round(sum(report.timing.values()), 3), "phases_ms": dict(report.timing)}
+    by_rule: Counter[str] = Counter(item.rule_id for item in view.findings)
+    document: dict[str, Any] = {
+        "schema_version": JSON_SCHEMA_VERSION,
+        "tool": {"name": PROGRAM_NAME, "version": PROGRAM_VERSION},
+        "run": run,
+        "summary": {
+            "files": {
+                "scanned": len(analysed),
+                "skipped": sum(1 for path in analysed if files[path].skipped is not None),
+                "failed": 0,
+            },
+            "diagnostics": {"total": len(view.findings), **view.severity_totals(view.findings)},
+            "review": len(view.review_items),
+            "counted": report.outcome.counted,
+            "fixed": len(report.fixes),
+            "by_rule": dict(sorted(by_rule.items())),
+        },
+        "diagnostics": [] if summary_only else [_diagnostic(view, item) for item in report.result.diagnostics],
+        "fixes": [] if summary_only else [
+            {"path": record.path, "rule": record.rule_id, "check": record.check_id, "code": record.code, "kind": record.kind, "line": record.line}
+            for record in report.fixes
+        ],
+        "errors": [],
+    }
+    return document

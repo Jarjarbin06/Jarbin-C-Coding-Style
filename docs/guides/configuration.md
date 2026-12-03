@@ -1,0 +1,213 @@
+# Configure a project
+
+[Documentation](../README.md) › Guides › Configuration
+
+Set the files, thresholds, rule arguments and active rules of a project in `.JCCS/.jccs.ini`, so that every run and
+every team member uses the same settings.
+
+## Contents
+
+- [Before you start](#before-you-start)
+- [Create the configuration file](#create-the-configuration-file)
+- [Choose the files to check](#choose-the-files-to-check)
+- [Set the failure threshold](#set-the-failure-threshold)
+- [Change rule arguments](#change-rule-arguments)
+- [Turn rules on and off](#turn-rules-on-and-off)
+- [Check the resolved configuration](#check-the-resolved-configuration)
+- [Combine with command-line flags](#combine-with-command-line-flags)
+- [See also](#see-also)
+
+## Before you start
+
+- **JCCS** runs in your project: see [Installation](../getting-started/installation.md).
+- You know the rule IDs you want to change: `jccs rule --list` prints them, with their arguments and current values.
+
+## Create the configuration file
+
+**JCCS** creates the `.JCCS/` directory the first time `jccs check` or `jccs rule` runs in a project. It never
+overwrites a file that already exists there.
+
+```bash
+jccs rule --list
+```
+
+The directory then holds:
+
+```text
+.JCCS/
+├── .gitignore      Local state never committed: cache/, logs/, fix-journal/
+├── .jccs.ini       Project configuration
+└── rules/          Custom rules, <category>/<name>.ini
+```
+
+The generated `.jccs.ini` lists every key of `[jccs]`, `[paths]` and `[rules]` with its default value, then one
+commented `[rule:<id>]` block per built-in rule with its arguments and defaults. Uncomment and edit what you need.
+Commit `.JCCS/.jccs.ini` and `.JCCS/rules/` with your code.
+
+**JCCS** looks for the project root from the working directory upwards: the first directory that holds `.JCCS/` or
+`.git` is the root. The search stops at the root of the git repository, so a `.JCCS/` above it is never used.
+
+> [!NOTE]
+> The file is read with **Python** `configparser` syntax: write a literal `%` as `%%`. A list is either one item per
+> indented line or comma-separated on one line. An empty value means "not set": the default applies.
+
+The [configuration file reference](../reference/configuration-file.md) lists every section and key.
+
+## Choose the files to check
+
+Use the `[jccs]` keys `exclude` and `include`, with globs relative to the project root:
+
+```ini
+[jccs]
+exclude =
+    lib/vendor/**
+include =
+```
+
+| Key             | Effect                                                                         |
+|-----------------|--------------------------------------------------------------------------------|
+| `exclude`       | Files removed from the project entirely (vendored code, build output)          |
+| `include`       | Only files matching these globs are analysed; the others stay in the context   |
+| `use_gitignore` | In a git repository, skip the files git ignores                                |
+| `max_file_size` | Files larger than this number of bytes are listed but not loaded               |
+
+Files outside `include` are still read, so rules that look across files (such as unused functions) see the whole
+project. Excluded files are not read at all.
+
+## Set the failure threshold
+
+The `[jccs]` keys `fail_on` and `max_errors` decide when `jccs check` returns exit code `84`:
+
+```ini
+[jccs]
+fail_on = major
+max_errors = 10
+```
+
+- **`fail_on`:** the lowest severity that counts: `info`, `minor`, `major` or `fatal`.
+- **`max_errors`:** the number of counted findings tolerated before the run fails. Raise it while you adopt
+  **JCCS** on an existing project, then lower it.
+- **`strict_heuristics`:** `true` lets heuristic findings count. Manual review items never count.
+
+## Change rule arguments
+
+Rules with arguments (a line limit, a nesting depth) read them from a `[rule:<id>]` section. The section name is the
+rule ID (`control_structures/conditional_branching`) or one of its aliases (`C-C1`):
+
+```ini
+[rule:C-C1]
+max_depth = 4
+```
+
+You can also write the value from the command line. `jccs rule --set` validates it, adds the key to the right section
+and keeps the rest of the file as it is:
+
+```bash
+jccs rule --set control_structures conditional_branching max_depth 4
+```
+
+A `[rule:<id>]` section also accepts universal keys:
+
+| Key                          | Effect                                                  |
+|------------------------------|---------------------------------------------------------|
+| `enabled`                    | `true` or `false`: force the rule on or off             |
+| `severity`                   | `info`, `minor`, `major` or `fatal` for the whole rule  |
+| `include`                    | The rule only checks files matching these globs         |
+| `exclude`                    | The rule never checks files matching these globs        |
+| `check.<check_id>.enabled`   | Turn one check of the rule on or off                    |
+| `check.<check_id>.severity`  | Severity of one check                                   |
+
+`jccs rule --show <category> <rule>` prints the arguments of a rule, their types, defaults and check IDs.
+
+## Turn rules on and off
+
+Every stable rule runs by default. Change the set with selectors in `[rules]`, and per path with `[override:<glob>]`
+sections:
+
+```ini
+[rules]
+enable =
+disable = C-F1
+
+[override:tests/**]
+disable = C-L6
+```
+
+- **`[rules] enable`:** adds rules, preview rules included.
+- **`[rules] disable`:** removes rules, or one check with `<rule>:<check_id>`.
+- **`[override:<glob>]`:** `enable` and `disable` for the matching files only. Later sections win.
+
+A selector is an alias (`C-F1`), a rule ID (`functions/coherence_of_functions`), a category (`functions`) or `*`.
+[Select rules](selecting-rules.md) covers selectors and the matching command-line flags.
+
+## Check the resolved configuration
+
+`jccs --paths` prints the locations **JCCS** uses for the project of the working directory. `jccs info --config-path`
+prints the same list, and `jccs info --config-path --plain` prints it as `config_path.<key>=<path>` lines for
+scripts.
+
+| Key              | Location                                  |
+|------------------|-------------------------------------------|
+| `root`           | Project root                              |
+| `jccs_directory` | The `.JCCS/` directory                    |
+| `config`         | The `.jccs.ini` file                      |
+| `custom_rules`   | Directory of custom rules (`rules_dir`)   |
+| `builtin_rules`  | Built-in rule files of the installation   |
+| `logs`           | Run logs                                  |
+| `fix_journal`    | Backups written by `jccs check --fix`     |
+
+To see the values in effect for a rule, list its category. A `(configured)` mark shows a value set in `.jccs.ini`,
+and the `on` / `off` column shows whether the rule runs:
+
+```bash
+jccs rule --list --category control_structures
+```
+
+The output looks like this:
+
+```text
+control_structures
+  C-C1  conditional_branching  major  stable     on   Conditional branching
+          - max_depth = 4 [int] (configured)
+  C-C3  goto                   major  stable     on   goto
+  C-C2  ternary_operators      major  stable     on   Ternary operators
+
+3 rule(s), 3 active.
+```
+
+`jccs check --verbose` prints on stderr the configuration file a run reads (`config:` line), the number of active
+rules and the reason for the result.
+
+An invalid file stops every command that reads it, with exit code `3`. The message names the file, the section and
+the key, with a suggestion for a typo: `Unknown key 'max_error' in [jccs].` comes with `Did you mean 'max_errors'?`.
+
+## Combine with command-line flags
+
+Command-line flags apply to one run and never change the file. The configuration stays the base:
+
+| Flag                                         | Effect on the configuration                                    |
+|----------------------------------------------|----------------------------------------------------------------|
+| `--config <path>`                            | Reads this file instead of `.JCCS/.jccs.ini` (no merge)        |
+| `--exclude <path> ...`                       | Added to `exclude`                                             |
+| `--include <glob> ...`                       | Added to `include`                                             |
+| `--fail-on <level>`                          | Replaces `fail_on`                                             |
+| `--max-errors <n>`                           | Replaces `max_errors`                                          |
+| `--override <category> <rule> <arg> <value>` | Replaces one rule argument, after `[rule:<id>]`                |
+| `--only <category> <rule> ...`               | Replaces the rule set of `[rules]` and `enabled`               |
+
+For example, this run keeps the project settings but ignores the `tests` directory and fails only on `major`
+findings:
+
+```bash
+jccs check --fail-on major --exclude tests
+```
+
+`--config` accepts a file, or a directory holding `.jccs.ini` or `.JCCS/.jccs.ini`. A relative `rules_dir` in that
+file is resolved from the directory of the file. See [`--config`](../reference/cli/check.md#--config) for the details.
+
+## See also
+
+- [Configuration file](../reference/configuration-file.md): every section and key, with types and defaults
+- [Select rules](selecting-rules.md): run a subset of the rules, per run or per path
+- [Custom rules](custom-rules.md): add your own rules in `.JCCS/rules/`
+- [`jccs check`](../reference/cli/check.md): every flag that overrides a key for one run

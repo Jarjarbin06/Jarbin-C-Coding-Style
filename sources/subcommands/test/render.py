@@ -1,0 +1,219 @@
+import json
+import xml.etree.ElementTree as ElementTree
+from itertools import groupby
+from typing import Any
+
+from sources.constants import PROGRAM_NAME
+from sources.outputs.junit.renderer import INVALID_XML_CHARACTERS
+from sources.subcommands.test.runner import STATUS_ERROR, STATUS_FAILED, STATUS_PASSED, TestCase, TestResult
+
+
+# Version of the `test --format json` output.
+TEST_REPORT_VERSION: int = 1
+
+# Label of each status in the text report.
+STATUS_LABELS: dict[str, str] = {STATUS_PASSED: "PASS", STATUS_FAILED: "FAIL", STATUS_ERROR: "ERROR"}
+
+# Style method of each status in the text report.
+STATUS_STYLES: dict[str, str] = {STATUS_PASSED: "success", STATUS_FAILED: "failure", STATUS_ERROR: "error"}
+
+# Longest captured output kept per failing test in the text report, in characters.
+TEXT_OUTPUT_LIMIT: int = 2000
+
+
+def _xml(text: str) -> str:
+    """
+        Make text safe for XML 1.0.
+
+        Parameters
+        ----------
+        text : str
+            Raw text.
+
+        Returns
+        ----------
+        str
+            The text with forbidden characters replaced.
+    """
+    return INVALID_XML_CHARACTERS.sub("�", text)
+
+
+def counts(results: list[TestResult]) -> dict[str, int]:
+    """
+        Number of tests per status.
+
+        Parameters
+        ----------
+        results : list[TestResult]
+            The results.
+
+        Returns
+        ----------
+        dict[str, int]
+            total, passed, failed, errors.
+    """
+    return {
+        "total": len(results),
+        "passed": sum(1 for result in results if result.status == STATUS_PASSED),
+        "failed": sum(1 for result in results if result.status == STATUS_FAILED),
+        "errors": sum(1 for result in results if result.status == STATUS_ERROR),
+    }
+
+
+def summary_line(results: list[TestResult], seed: int | None) -> str:
+    """
+        One-line summary of a run.
+
+        Parameters
+        ----------
+        results : list[TestResult]
+            The results.
+        seed : int | None
+            Ordering seed.
+
+        Returns
+        ----------
+        str
+            e.g. "Tests: 380 passed, 0 failed, 0 errors (380 total) in 12.345 s".
+    """
+    total: dict[str, int] = counts(results)
+    seconds: float = sum(result.duration for result in results)
+    seeded: str = f", seed {seed}" if seed is not None else ""
+    return f"Tests: {total['passed']} passed, {total['failed']} failed, {total['errors']} errors ({total['total']} total) in {seconds:.3f} s{seeded}"
+
+
+def render_text(results: list[TestResult], seed: int | None, paint: Any) -> str:
+    """
+        Text report: one line per test, then the details of every test that did not pass, then the summary.
+
+        Parameters
+        ----------
+        results : list[TestResult]
+            The results, in execution order.
+        seed : int | None
+            Ordering seed.
+        paint : Any
+            Callable (style name, text) -> text.
+
+        Returns
+        ----------
+        str
+            The report.
+    """
+    lines: list[str] = [
+        f"{paint(STATUS_STYLES[result.status], STATUS_LABELS[result.status].ljust(5))} {result.case.id}  ({result.duration * 1000:.1f} ms)"
+        for result in results
+    ]
+    problems: list[TestResult] = [result for result in results if result.status != STATUS_PASSED]
+    if problems:
+        lines.append("")
+        for result in problems:
+            lines.append(paint(STATUS_STYLES[result.status], f"{STATUS_LABELS[result.status]} {result.case.id}"))
+            lines.extend(f"    {line}" for line in result.message.splitlines() or [""])
+            output: str = result.output.strip()
+            if output:
+                if len(output) > TEXT_OUTPUT_LIMIT:
+                    output = "..." + output[-TEXT_OUTPUT_LIMIT:]
+                lines.append("    output:")
+                lines.extend(f"      {line}" for line in output.splitlines())
+    lines.append("")
+    lines.append(paint("success" if not problems else "failure", summary_line(results, seed)))
+    return "\n".join(lines) + "\n"
+
+
+def render_json(results: list[TestResult], seed: int | None) -> str:
+    """
+        JSON report.
+
+        Parameters
+        ----------
+        results : list[TestResult]
+            The results, in execution order.
+        seed : int | None
+            Ordering seed.
+
+        Returns
+        ----------
+        str
+            The document, with a final newline.
+    """
+    document: dict[str, Any] = {
+        "schema_version": TEST_REPORT_VERSION,
+        "seed": seed,
+        "summary": {**counts(results), "duration_ms": round(sum(result.duration for result in results) * 1000, 3)},
+        "tests": [
+            {
+                "id": result.case.id,
+                "suite": result.case.suite,
+                "status": result.status,
+                "duration_ms": round(result.duration * 1000, 3),
+                "message": result.message,
+                "output": result.output,
+            }
+            for result in results
+        ],
+    }
+    return json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+
+
+def render_junit(results: list[TestResult]) -> str:
+    """
+        JUnit XML report: one test suite per group (ID without its last part), one test case per test.
+
+        Parameters
+        ----------
+        results : list[TestResult]
+            The results.
+
+        Returns
+        ----------
+        str
+            The XML document, with a final newline.
+    """
+    root: ElementTree.Element = ElementTree.Element("testsuites", {"name": PROGRAM_NAME})
+    ordered: list[TestResult] = sorted(results, key=lambda result: result.case.id)
+    for group, items in groupby(ordered, key=lambda result: result.case.group):
+        members: list[TestResult] = list(items)
+        total: dict[str, int] = counts(members)
+        suite: ElementTree.Element = ElementTree.SubElement(root, "testsuite", {
+            "name": _xml(group), "tests": str(total["total"]), "failures": str(total["failed"]), "errors": str(total["errors"]),
+            "skipped": "0", "time": f"{sum(member.duration for member in members):.6f}",
+        })
+        for result in members:
+            case: ElementTree.Element = ElementTree.SubElement(suite, "testcase", {
+                "name": _xml(result.case.name), "classname": _xml(group), "time": f"{result.duration:.6f}",
+            })
+            if result.status != STATUS_PASSED:
+                tag: str = "failure" if result.status == STATUS_FAILED else "error"
+                ElementTree.SubElement(case, tag, {"message": _xml(result.message.splitlines()[0] if result.message else tag)}).text = _xml(result.message)
+            if result.output:
+                ElementTree.SubElement(case, "system-out").text = _xml(result.output)
+    total = counts(results)
+    root.set("tests", str(total["total"]))
+    root.set("failures", str(total["failed"]))
+    root.set("errors", str(total["errors"]))
+    ElementTree.indent(root, space="  ")
+    return ElementTree.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
+
+
+def render_list(cases: list[TestCase], as_json: bool, unavailable: dict[str, str]) -> str:
+    """
+        `--list`: the IDs of the selected tests.
+
+        Parameters
+        ----------
+        cases : list[TestCase]
+            Selected tests, in declaration order.
+        as_json : bool
+            JSON output.
+        unavailable : dict[str, str]
+            Unavailable suites, with the reason.
+
+        Returns
+        ----------
+        str
+            One ID per line, or a JSON document.
+    """
+    if as_json:
+        return json.dumps({"schema_version": TEST_REPORT_VERSION, "tests": [case.id for case in cases], "unavailable": unavailable}, indent=2) + "\n"
+    return "".join(f"{case.id}\n" for case in cases)

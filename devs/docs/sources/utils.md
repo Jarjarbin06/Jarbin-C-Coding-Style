@@ -1,0 +1,120 @@
+# utils
+
+Code:    sources/utils/
+Plans:   devs/plans/01-core-architecture.md, devs/plans/08-output-and-reporting.md,
+         devs/plans/12-distribution-and-maintenance.md
+Checked: 2026-12-03
+
+Small helpers shared by several packages: path globs, version constraints, the run log, the git runner, build
+information and JSON schema validation.
+
+## 1. Responsibility
+
+`sources/utils/` holds helpers with no knowledge of rules, diagnostics or the CLI. Each module is independent.
+
+- It MUST NOT import `engine`, `rules`, `analysis`, `outputs`, `cli` or `subcommands`.
+- Today it imports `sources/constants.py` (`build_info.py`), `sources/errors/exceptions.py` (`logging.py`) and
+  its own `git.py` (`build_info.py`).
+
+## 2. Files
+
+| File            | Holds                                                                 |
+|-----------------|-----------------------------------------------------------------------|
+| `globs.py`      | `compile_glob`, `match_glob`, `match_any_glob`                        |
+| `versions.py`   | `parse_version`, `check_constraint`                                   |
+| `logging.py`    | `RunLog`                                                              |
+| `git.py`        | `git_run`, `git_environment`, `GIT_ENVIRONMENT`                       |
+| `build_info.py` | `BuildInfo`, `collect_build_info`, `write_build_info`, `INSTALL_ROOT` |
+| `schema.py`     | `schema_errors`                                                       |
+
+| File            | Used by                                                                                                     |
+|-----------------|-------------------------------------------------------------------------------------------------------------|
+| `globs.py`      | `engine/api.py`, `engine/plan.py`, `engine/scanner.py`, `rules/primitives/repository.py`                    |
+| `versions.py`   | `configs/project.py`, `engine/plan.py`                                                                      |
+| `logging.py`    | `subcommands/check/handler.py`                                                                              |
+| `git.py`        | `integrations/git/repository.py`, `engine/scanner.py`, `subcommands/check/fixing.py`, `utils/build_info.py` |
+| `build_info.py` | `subcommands/info`, `subcommands/test`, `subcommands/update`, `scripts/write_build_info.py`                 |
+| `schema.py`     | `selftest/cases.py`, `tests/` (report schema contract)                                                      |
+
+## 3. globs.py
+
+`compile_glob` turns a POSIX glob into an anchored regular expression (cached, 512 entries):
+
+| Pattern part          | Matches                                                        |
+|-----------------------|----------------------------------------------------------------|
+| `*`, `?`              | Within one path segment, never `/`                             |
+| `**/`, `**`           | Any number of directories                                      |
+| `[...]`, `[!...]`     | Character class, negated with `!`                              |
+| No `/` in the pattern | The file name or any directory name of the path (`.gitignore`) |
+| Trailing `/`          | Everything below that directory                                |
+
+A pattern also matches everything below a matching directory. `match_any_glob` is false for an empty pattern list.
+
+## 4. versions.py
+
+`parse_version` accepts dotted integers only (`2`, `2.1`, `2.1.0`) and raises `ValueError` otherwise.
+`check_constraint` evaluates comma-separated constraints (`>=2.0, <3`), a bare version meaning `>=`; shorter versions
+are padded with zeros.
+
+Used for `requires_jccs` of rule files and the minimum JCCS version of a project config. Release versions with
+pre-release labels are parsed elsewhere (`sources/integrations/update/releases.py:parse_release_version`).
+
+## 5. logging.py
+
+`RunLog` is the adapter over `jarbin_toolkit_log` (plan 01, ARCH-04): one execution trace per run.
+
+- `RunLog(None)` is a disabled log: every call is accepted and nothing is written (`--no-log`).
+- Default format: JAR-LOG through `jarbin_toolkit_log.Log`, file named by the toolkit.
+- `json_format=True` (`--json-log`): entries buffered in memory and written as JSON lines
+  (`time`, `level`, `scope`, `message`) to `jccs_<UTC timestamp>.json` on `close`.
+- `log(level, message, scope=...)`, `close(result=...)`, `read()` (used by `--show-log`); filesystem and toolkit
+  errors become `ProjectEnvironmentError`.
+
+## 6. git.py
+
+`git_run(directory, *arguments, environment, timeout)` is the only place where JCCS starts git:
+
+- `git -C <directory> <arguments>` as an argument list, output captured, timeout (default 30 s).
+- Environment from `git_environment`: the given mapping (or `os.environ`) without any `GIT_*` variable (`GIT_DIR`,
+  `GIT_WORK_TREE`... could point git at another repository), plus `GIT_ENVIRONMENT` (`LC_ALL=C`, no optional locks,
+  no prompt).
+- It returns the completed process whatever the exit code and lets `FileNotFoundError`, `subprocess.TimeoutExpired`
+  and `OSError` through: callers decide. `sources/integrations/git/repository.py:run_git` turns them into
+  `ProjectEnvironmentError`; the scanner, `dirty_files` and `build_info.py` fall back silently.
+
+## 7. build_info.py
+
+`collect_build_info` answers where the running JCCS comes from, without network:
+
+1. `.git` in `INSTALL_ROOT`: source `git`, commit, commit date and dirty state from git (5 s timeout per call).
+2. else a valid `sources/build_info.json` (`source` in `RELEASE_SOURCES`): its source, version, date and commit.
+3. else source `unknown`, with `PROGRAM_VERSION`.
+
+Runtime fields (implementation, Python version, platform) are always filled. `write_build_info` writes the file for
+the release pipeline (see `devs/docs/scripts.md`). `INSTALL_ROOT` is the directory that holds `sources/`, also used
+as the root of the JarTest suite and of git updates.
+
+## 8. schema.py
+
+`schema_errors(schema, value)` validates a value against the JSON Schema subset used by
+`sources/outputs/json/report.schema.json`: `type`, `const`, `enum`, `required`, `properties`, `additionalProperties`
+(schema form), `items`, `minimum`. Booleans are not numbers. It returns messages with a `$.path` and never raises.
+
+## 9. Extension points
+
+- A helper goes here only when two or more packages need it and it has no domain knowledge; otherwise it stays in its
+  package.
+- A new JSON Schema keyword used by a shipped schema needs support in `schema.py:schema_errors`, or the contract test
+  passes without checking it.
+
+## 10. Invariants and limits
+
+INVARIANT: `collect_build_info` never uses the network and never raises (git failures fall back to the next source).
+INVARIANT: a disabled `RunLog` writes nothing on disk.
+INVARIANT: every git call of JCCS goes through `git.py:git_run`, so no `GIT_*` variable of the caller reaches git.
+LIMIT:     `schema.py` ignores unknown keywords (`$ref`, `pattern`, `oneOf`...); schemas using them are only partly
+checked.
+LIMIT:     two version parsers exist: `versions.py` (dotted integers, constraints) and
+`sources/integrations/update/releases.py` (release versions with pre-releases).
+LIMIT:     plan 01 limits `utils` to the standard library; `build_info.py` imports `sources/constants.py` and
+`git.py`, `logging.py` imports `sources/errors/exceptions.py` and `jarbin_toolkit_log`.

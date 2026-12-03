@@ -1,0 +1,95 @@
+# Glossary
+
+Code:    sources/
+Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md
+Checked: 2026-12-03
+
+One line per term used in the code, with the symbol that defines it.
+
+## 1. Project and analysis
+
+| Term              | Meaning                                                                        | Defined by                                          |
+|-------------------|--------------------------------------------------------------------------------|-----------------------------------------------------|
+| project root      | Nearest directory upwards holding `.JCCS` or `.git`, else the start directory  | `sources/configs/project.py:find_project_root`      |
+| project directory | `.JCCS/` at the project root: config, custom rules, logs, fix journal          | `sources/configs/project.py:PROJECT_DIRECTORY_NAME` |
+| project config    | Resolved `.JCCS/.jccs.ini` (or defaults)                                       | `sources/configs/project.py:ProjectConfig`          |
+| path override     | `[override:<glob>]` section enabling or disabling rules for some files         | `sources/configs/project.py:PathOverride`           |
+| source file       | One decoded file with its physical lines                                       | `sources/analysis/source.py:SourceFile`             |
+| line              | One physical line: text, start offset, end of line                             | `sources/analysis/source.py:Line`                   |
+| file kind         | `c`, `h`, `make` or other, from the file name                                  | `sources/enums.py:FileKind`                         |
+| token             | Lossless lexer token with offset, line and column                              | `sources/analysis/tokens.py:Token`                  |
+| node              | Syntax tree node of the hand-written parser                                    | `sources/analysis/syntax.py:Node`                   |
+| unit              | A parsed C/H file: tokens, tree, directives, functions                         | `sources/analysis/unit.py:CUnit`                    |
+| project context   | Every file of the project in memory, with cross-file indexes                   | `sources/analysis/project.py:ProjectContext`        |
+| layer             | Analysis depth a check needs: repository, text, tokens, syntax, project        | `sources/enums.py:Layer`                            |
+| code context      | Where a token or node sits (file scope, function body, condition...)           | `sources/enums.py:CodeContext`                      |
+
+## 2. Rules
+
+| Term                    | Meaning                                                                        | Defined by                                       |
+|-------------------------|--------------------------------------------------------------------------------|--------------------------------------------------|
+| rule                    | One `.ini` file: identity, arguments, checks, examples                         | `sources/rules/definition.py:RuleDefinition`     |
+| rule ID                 | `<category>/<name>`, immutable once released                                   | `RuleDefinition.id`                              |
+| category                | Folder of a rule (`global_scope`, `functions`...)                              | `RuleDefinition.category`                        |
+| code                    | Display code of a rule, by default the Epitech reference (`C-L3`)              | `RuleDefinition.code`                            |
+| alias                   | Other name a selector may use for a rule (the code)                            | `RuleDefinition.aliases`                         |
+| selector                | Rule ID, alias, category or `*` naming rules in `--only`, config and overrides | `sources/rules/catalog.py:RuleCatalog`           |
+| catalog                 | Built-in plus custom rules, loaded and indexed                                 | `sources/rules/catalog.py:RuleCatalog`           |
+| argument                | User-tunable value of a rule, referenced as `@name` in checks                  | `sources/rules/arguments.py:ArgumentSpec`        |
+| check                   | One `[check:<id>]` section: a primitive and its parameters                     | `sources/rules/definition.py:CheckDefinition`    |
+| primitive               | Reusable check implementation selected by `kind`                               | `sources/rules/primitives/base.py:Primitive`     |
+| selection               | `target` and `where.*` filters of a check                                      | `sources/rules/definition.py:Selection`          |
+| detection               | `automatic`, `heuristic` or `manual`                                           | `sources/enums.py:Detection`                     |
+| rule status             | `preview`, `stable`, `deprecated`                                              | `sources/enums.py:RuleStatus`                    |
+| example                 | `[example:*]` section: files and the findings they must produce                | `sources/rules/definition.py:ExampleDefinition`  |
+| plan                    | Rules bound to the config and arguments of one run                             | `sources/engine/plan.py:ActivePlan`              |
+| bound rule, bound check | A rule or check with its effective arguments, severity and detection           | `sources/engine/plan.py:BoundRule`, `BoundCheck` |
+| dormant rule            | Off by default, enabled by a path override for some files                      | `ActivePlan.dormant`                             |
+| check run               | What a primitive receives: project, files, parameters, selection               | `sources/rules/primitives/base.py:CheckRun`      |
+| finding (primitive)     | Raw result of a primitive, before it becomes a diagnostic                      | `sources/rules/primitives/base.py:Finding`       |
+
+## 3. Results
+
+| Term          | Meaning                                                                                  | Defined by                                               |
+|---------------|------------------------------------------------------------------------------------------|----------------------------------------------------------|
+| diagnostic    | One reported result: rule, check, severity, message, location, data                      | `sources/diagnostics/model.py:Diagnostic`                |
+| finding       | A diagnostic that is not a review item                                                   | `sources/outputs/report.py:ReportView.findings`          |
+| review item   | A diagnostic flagged `review` (heuristic, manual or uncertain); never counted by default | `Diagnostic.review`                                      |
+| severity      | `info`, `minor`, `major`, `fatal`                                                        | `sources/enums.py:SeverityLevel`                         |
+| internal code | `jccs/*` diagnostic about JCCS itself (crash, encoding, skipped file, rejected fix)      | `sources/diagnostics/model.py`                           |
+| counted       | Counts toward failure: severity at or above `fail_on`, not review, not informational     | `sources/engine/outcome.py:counts_toward_failure`        |
+| outcome       | Exit code of a check run and its reason                                                  | `sources/engine/outcome.py:Outcome`                      |
+| fingerprint   | Hash of rule, path, normalised line text and occurrence; ignores line numbers            | `sources/diagnostics/fingerprint.py:compute_fingerprint` |
+| check report  | Everything a check run produced, for the outputs                                         | `sources/engine/api.py:CheckReport`                      |
+| report view   | Read-only view of a report shared by the renderers                                       | `sources/outputs/report.py:ReportView`                   |
+| renderer      | Pure function from a report view to text, one per format                                 | `sources/outputs/registry.py:RENDERERS`                  |
+| report target | One `--report [FORMAT:]PATH` artifact                                                    | `sources/outputs/registry.py:ReportTarget`               |
+
+## 4. Fixes
+
+| Term          | Meaning                                                                        | Defined by                                 |
+|---------------|--------------------------------------------------------------------------------|--------------------------------------------|
+| edit          | One text replacement at character offsets                                      | `sources/fixers/model.py:Edit`             |
+| fix           | Edits resolving one diagnostic, applied all together or not at all             | `sources/fixers/model.py:Fix`              |
+| fix kind      | Name of the fixer a check declares in `fix.kind`                               | `sources/fixers/kinds.py:FIX_KINDS`        |
+| applicability | `safe` (whitespace only) or `unsafe`                                           | `sources/enums.py:FixApplicability`        |
+| fixer         | Turns a diagnostic into edits                                                  | `sources/fixers/base.py:Fixer`             |
+| conflict      | Two edits that overlap or touch ambiguously; the lower-priority fix is dropped | `sources/fixers/conflicts.py:conflicts`    |
+| rejected fix  | A fix the verification refused; reported as `jccs/fix-rejected`                | `sources/fixers/engine.py:RejectedFix`     |
+| pass          | One analyse-and-fix round; at most 5                                           | `sources/fixers/engine.py:MAX_PASSES`      |
+| journal       | Copy of the originals and a manifest saved before `--fix` writes               | `sources/fixers/journal.py:create_journal` |
+
+## 5. Commands and environment
+
+| Term            | Meaning                                                                    | Defined by                                                |
+|-----------------|----------------------------------------------------------------------------|-----------------------------------------------------------|
+| services        | Injected streams, environment and working directory                        | `sources/services.py:Services`                            |
+| command spec    | Declarative description of a command: flags, operands, groups, subcommands | `sources/cli/arguments.py:CommandSpec`                    |
+| flag spec       | Declarative description of one flag                                        | `sources/cli/arguments.py:FlagSpec`                       |
+| operand         | Positional argument of a command (`check` paths)                           | `CommandSpec.operands`                                    |
+| exclusive group | Flags of which at most one may be given                                    | `CommandSpec.exclusive_groups`                            |
+| build info      | Where the running JCCS comes from: git, PyPI, GitHub release or unknown    | `sources/utils/build_info.py:BuildInfo`                   |
+| install target  | Install method and installer that `jccs update` acts on                    | `sources/integrations/update/installers.py:InstallTarget` |
+| channel         | `stable` or `beta` releases for `jccs update`                              | `sources/enums.py:UpdateChannel`                          |
+| pin             | Version `jccs update` keeps until unpinned                                 | `sources/integrations/update/state.py:UpdateState`        |
+| test case       | One test of `jccs test`, ID `selftest/...` or `jartest/...`                | `sources/subcommands/test/runner.py:TestCase`             |

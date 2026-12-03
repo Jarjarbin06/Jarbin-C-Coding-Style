@@ -1,0 +1,112 @@
+# Environment variables
+
+[Documentation](../README.md) › Reference › Environment variables
+
+Every environment variable that **JCCS** reads or sets, its effect, the commands that use it and its default. Flags
+are described in the [generated reference](flags.md); this page lists only what comes from the environment.
+
+## Contents
+
+- [Colour and output](#colour-and-output)
+- [Debugging](#debugging)
+- [GitHub Actions](#github-actions)
+- [Updates](#updates)
+- [Git and Python](#git-and-python)
+- [See also](#see-also)
+
+## Colour and output
+
+| Variable        | Value               | Used by      | Default             | Effect                                             |
+|-----------------|---------------------|--------------|---------------------|----------------------------------------------------|
+| `NO_COLOR`      | Any, even empty     | All commands | Not set             | No colour on standard output and in error messages |
+| `JCCS_NO_COLOR` | Any, even empty     | All commands | Not set             | Same as `NO_COLOR`, for **JCCS** only              |
+| `FORCE_COLOR`   | Any non-empty value | All commands | Not set             | Colour even when the output is not a terminal      |
+| `TERM`          | `dumb`              | All commands | Set by the terminal | No colour on that terminal                         |
+
+**JCCS** decides per output stream, in this order:
+
+1. No colour with [`--no-color`](cli/global.md#--no-color) or [`--ci`](cli/check.md#--ci) (standard output only), or
+   when `NO_COLOR` or `JCCS_NO_COLOR` is set.
+2. Colour when `FORCE_COLOR` is set to a non-empty value. `FORCE_COLOR=0` also forces colour.
+3. Otherwise, colour only on a terminal whose `TERM` is not `dumb`.
+
+These variables change colours only. The grouped layout of the text report, with source excerpts, depends on standard
+output being a terminal and on `--ci`: see [Report formats](report-formats.md#text).
+
+> [!NOTE]
+> `--no-color` does not reach error messages on standard error. Set `NO_COLOR` to remove colour there too.
+
+## Debugging
+
+| Variable     | Value               | Used by      | Default | Effect                                                             |
+|--------------|---------------------|--------------|---------|--------------------------------------------------------------------|
+| `JCCS_DEBUG` | Any non-empty value | All commands | Not set | An internal error (exit code `1`) also prints the Python traceback |
+
+Without it, an internal error prints one line and a hint:
+
+```text
+jccs: internal error: <type>: <message>
+hint: set JCCS_DEBUG=1 to print the traceback, and please report the issue.
+```
+
+`JCCS_DEBUG` has no effect on a crash inside one rule check: that crash becomes a `jccs/internal-error` diagnostic of
+the report.
+
+## GitHub Actions
+
+**GitHub Actions** sets these variables in every job. **JCCS** reads them only in `jccs check --ci`.
+
+| Variable              | Value     | Used by           | Default           | Effect                                                                      |
+|-----------------------|-----------|-------------------|-------------------|-----------------------------------------------------------------------------|
+| `GITHUB_ACTIONS`      | `true`    | `jccs check --ci` | Not set           | Default format becomes `github`; job files below are written                |
+| `GITHUB_STEP_SUMMARY` | File path | `jccs check --ci` | Set by **GitHub** | The job summary is appended to this file                                    |
+| `GITHUB_OUTPUT`       | File path | `jccs check --ci` | Set by **GitHub** | Step outputs `findings`, `counted`, `exit_code`, `exit_reason` are appended |
+
+- An explicit [`--format`](cli/check.md#--format) wins over the `github` default; `--fix --diff` keeps the diff.
+- Without `--ci`, or when `GITHUB_ACTIONS` is not `true`, **JCCS** ignores the three variables.
+- A file that cannot be written gives `jccs: warning: cannot write <path>: <reason>` on standard error; the exit code
+  does not change.
+
+The content of the summary and outputs is in [Report formats](report-formats.md#github).
+
+## Updates
+
+Read by `jccs update` only.
+
+| Variable                                | Value                                  | Used for                                                  | Default                             |
+|-----------------------------------------|----------------------------------------|-----------------------------------------------------------|-------------------------------------|
+| `XDG_STATE_HOME`                        | Absolute directory                     | Update state: channel, pin, backup                        | `$HOME/.local/state`                |
+| `HOME`                                  | Directory                              | Update state when `XDG_STATE_HOME` is not set or relative | Home of the user                    |
+| `GITHUB_TOKEN`                          | **GitHub** token                       | Higher API rate limit for release installs                | Not set                             |
+| `JCCS_GITHUB_API_URL`                   | `https://`, `http://` or `file://` URL | Release list of release installs                          | `https://api.github.com`            |
+| `JCCS_PYPI_URL`                         | Same                                   | Release list of PyPI installs                             | `https://pypi.org/pypi`             |
+| `JCCS_GITHUB_RAW_URL`                   | Same                                   | `CHANGELOG.md` for `--notes`                              | `https://raw.githubusercontent.com` |
+| `https_proxy`, `http_proxy`, `no_proxy` | Proxy URLs, host list                  | Every download                                            | Not set                             |
+
+- The state file is `<state directory>/jccs/update.json`; backups for `--rollback` go to
+  `<state directory>/jccs/backups/`.
+- `GITHUB_TOKEN` is sent only to the `JCCS_GITHUB_API_URL` host, only over `https://`, and is never printed.
+- The `JCCS_*_URL` variables point **JCCS** to a mirror or a local copy. Any other scheme stops `jccs update` with
+  exit code `4`.
+- A git checkout lists its releases with `git ls-remote` on its `origin` remote, not through these URLs.
+- The proxy variables are read by the **Python** standard library.
+
+## Git and Python
+
+| Variable                                    | Effect                                                                                                 |
+|---------------------------------------------|--------------------------------------------------------------------------------------------------------|
+| `PATH`                                      | Where `git` is found, for `use_gitignore`, `--changed-only`, `jccs update` and `jccs info --check-env` |
+| `GIT_*`                                     | Removed from the environment of every git call **JCCS** makes                                          |
+| `LC_ALL`                                    | Forced to `C` for git calls, so messages are stable                                                    |
+| `PYTHONPATH`, `PYTHONHOME`, other `PYTHON*` | Ignored: the `jccs` launcher runs **Python** in isolated mode (`-I`)                                   |
+| `JARBIN_CONSOLE_NO_BANNER`                  | Set to `1` by **JCCS** for its console library; not meant to be changed                                |
+
+Git calls also get `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`: **JCCS** never takes optional locks in your
+repository and git never waits for a password.
+
+## See also
+
+- [Global flags](cli/global.md): `--no-color` and the other flags of every command
+- [GitHub Actions](../integrations/ci-github.md): a workflow that uses the job summary and outputs
+- [Update JCCS](../guides/updating.md): channels, pins and rollback
+- [Exit codes](exit-codes.md): what an internal error returns

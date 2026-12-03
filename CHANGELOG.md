@@ -1,0 +1,151 @@
+# Changelog
+
+Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
+`jccs update --notes` prints the section of a version from this file.
+
+## [2.0.0] - 2026-12-03
+
+Complete rewrite. **JCCS** 2 shares no code with 1.x: the command line, the rule format, the configuration and the
+reports are new. Read "Breaking changes" before upgrading from 1.x.
+
+### Breaking changes
+
+- The command is `jccs` with subcommands: `check`, `rule`, `info`, `update`, `test`. `jccs` alone prints an error and
+  the list of commands (exit code `2`). The old `JCCS` script is gone.
+- `-R, --rule <rule...>` becomes `-R, --only <category> <rule>`, and accepts `*` for every rule of a category.
+- `-S, --set <category> <rule> <arg> <value>` becomes `-S, --override` with the same values.
+- `-a, --show-arguments` is removed: use `jccs rule --show <category> <rule>`.
+- `--update` is removed: use `jccs update`.
+- Rules are `.ini` files instead of Python classes. Rules written for 1.x do not load.
+- Exit codes: `0` passed, `84` findings at or above the threshold, `1` internal error, `2` bad command line, `3`
+  invalid configuration, `4` environment problem, `10` update available (`jccs update --check`), `130` interrupted.
+  The 1.x code `-1` no longer exists, and a bad command line no longer returns `84`.
+- The `MY1` and `MY2` rules of 1.x (banned functions and includes) are not part of 2.0.0.
+- Only **Linux** is supported. macOS is not tested yet and native Windows is not supported.
+
+### Analysis
+
+- The whole project is loaded at once: rules see every file together (headers, prototypes, file organisation,
+  functions used in one file only).
+- Lossless lexer, preprocessor directive reader and C parser, with a project context shared by every rule.
+- Files are discovered with `git ls-files` inside a git work tree, so the project `.gitignore` decides what is checked;
+  `--exclude` and `--include` add globs.
+- Positional paths restrict the report to some files while the whole project stays loaded.
+
+### Rules
+
+- Built-in rules for every category of the **Epitech C Coding Style**: files organisation (`C-O`), global scope
+  (`C-G`), functions (`C-F`), layout inside a function scope (`C-L`), variables and types (`C-V`), control structures
+  (`C-C`), header files (`C-H`), advanced (`C-A`), and language extensions.
+- Each rule has checks, arguments, a severity (`info`, `minor`, `major`, `fatal`), a detection kind (`automatic`,
+  `heuristic`, `manual`) and examples that the test suite runs.
+- Heuristic and manual checks produce review items: they ask a person to confirm and never fail a run by default.
+- Custom rules: `jccs rule --create`, `--set`, `--enable`, `--disable`, `--delete`, `--duplicate`, `--export`,
+  `--import`, `--reset`, `--validate`, `--list`, `--show`, `--search`, `--category`, `--json`.
+
+### Checking
+
+- `jccs check` with a summary by rule and a result line that states the count, the threshold and the tolerance.
+- `--fail-on <level>` and `--max-errors <n>` set what fails a run; `--exit-zero` always exits `0`.
+- `--strict` lowers the threshold to `info` and counts heuristic review items; the result line says how many were
+  counted.
+- `--changed-only <ref>` or `--changed-only :staged` reports only on changed files.
+- `--stdin-filelist` (with `--null`) reads the paths to check; `--stdin` with `--stdin-filename` checks an unsaved
+  editor buffer.
+- Output levels: `-s, --silent`, `--super-silent`, `--extreme-silent`, `-V, --verbose`, `--super-verbose`,
+  `--summary-only`.
+- Run logs in `.JCCS/logs/` (`-j, --json-log`, `--no-log`, `--show-log`).
+
+### Fixing
+
+- `--fix` applies safe fixes only (whitespace and layout), verifies each change by analysing the result again, and
+  writes files atomically.
+- `--fix --diff` prints the changes as a unified diff without writing anything.
+- Every fix run writes a journal in `.JCCS/fix-journal/`; `--rollback <id>` or `--rollback latest` restores the files,
+  and keeps any file edited since the fix.
+- `--no-backup` skips the journal.
+
+### Reports
+
+- Formats: `text`, `json` (with a published JSON schema), `junit`, `sarif` (2.1.0), `github` (workflow annotations)
+  and `html`.
+- `--format` and `--output` for the main report; `--report [FORMAT:]PATH`, repeatable, for extra files, with the format
+  inferred from the extension.
+- The HTML report is one self-contained page: summary cards, sortable rule table, findings and review items in
+  collapsible groups by file or rule, filters by text, severity and kind, source excerpts with the rule description,
+  light and dark themes, and the embedded JSON report.
+- `--ci` gives deterministic output for pipelines and, under **GitHub Actions**, writes annotations, a job summary and
+  step outputs. `--max-annotations` limits the annotations.
+
+### Configuration
+
+- Project configuration in `.JCCS/.jccs.ini`, created on the first run with every key commented.
+- Thresholds, include and exclude globs, enabled and disabled rules, rule arguments and severities, per-check settings,
+  and overrides for some paths (`[override:<glob>]`).
+- `-c, --config` uses another configuration file.
+- Invalid configuration stops the run with exit code `3` and the file, line and key at fault.
+
+### Integrations
+
+- Composite **GitHub Action** (`action.yml`) with SARIF upload to code scanning.
+- **pre-commit** hooks: `jccs-check` on commit, `jccs-fix` on the manual stage.
+- Guides for **GitLab CI**, other CI services, git hooks and editors.
+
+### Commands
+
+- `jccs info`: version, author, contact, licence, build information, rule count, configuration path, JSON report
+  schema, and an environment check (`--check-env`).
+- `jccs update`: check, install, pin or roll back a version from git tags or **PyPI**, with release channels and release
+  notes (`--notes`).
+- `jccs test`: runs the self-test shipped with **JCCS** (`--filter`, `--list`, `--seed`, `--timeout`, JUnit output).
+- Global flags: `-h, --help`, `-v, --version`, `--no-color`, `--paths`, and `--completion bash|zsh|fish` for shell
+  completion scripts.
+- `NO_COLOR` and `FORCE_COLOR` are respected.
+
+### Installation
+
+- Package `jarbin-c-coding-style` on **PyPI**, installable with `pipx install jarbin-c-coding-style`.
+- From a checkout: `make install` creates the virtual environment with **uv** and installs the `jccs` launcher in
+  `~/.local/bin`.
+
+### Documentation
+
+- User documentation in `docs/`: tutorials, how-to guides, integrations, concepts, troubleshooting and FAQ.
+- Reference pages for every command, flag and rule, generated from the code (`make docs`).
+- Developer documentation in `devs/docs/`.
+
+### Known limits
+
+- `--baseline`, `-p, --parallel`, `--timeout`, `--cache` and `--no-cache` of `jccs check` are not available yet:
+  they stop with exit code `2`.
+- Some rules of the **Epitech C Coding Style** need a human decision; they are review items, never automatic findings.
+
+## [1.1] - 2026-06-05
+
+### Added
+
+- Unit tests with **JarTest**.
+- CI workflow running the tests.
+- Badges and status in the README.
+
+## [1.0] - 2026-04-16
+
+### Added
+
+- `-R, --rule` to run selected rules, and rule, category and rule manager classes.
+- More rules and tests.
+
+### Fixed
+
+- zsh completion; bash completion updated.
+
+## [0.9] - 2026-02-25
+
+### Added
+
+- First public version: the `JCCS` script with global scope rules (`C-G1` to `C-G10`), banned functions and includes
+  (`MY1`, `MY2`).
+- `-r, --root`, `-e, --exclude`, `-S, --set`, `-a, --show-arguments`, `--update`.
+- Output modes `-s, --silent`, `--super-silent`, `--extreme-silent`; verbosity `-V, --verbose`, `--super-verbose`.
+- Logging with `-j, --json-log`, `--no-log`, `--show-log`.
+- bash and zsh completion.

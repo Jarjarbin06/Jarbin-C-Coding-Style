@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/report.schema.json",
+  "title": "jccs check --format json report",
+  "description": "Report contract v1 (plan 08, section 4). Additive changes keep schema_version; consumers ignore unknown keys.",
+  "type": "object",
+  "required": ["schema_version", "tool", "run", "summary", "diagnostics", "fixes", "errors"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"}
+      }
+    },
+    "run": {
+      "type": "object",
+      "required": ["root", "config", "status", "exit_code", "exit_reason", "fail_on", "max_errors"],
+      "properties": {
+        "root": {"type": "string"},
+        "config": {"type": ["string", "null"]},
+        "status": {"enum": ["ok", "findings", "error", "timeout", "interrupted"]},
+        "exit_code": {"type": "integer"},
+        "exit_reason": {"type": "string"},
+        "fail_on": {"enum": ["info", "minor", "major", "fatal"]},
+        "max_errors": {"type": "integer", "minimum": 0},
+        "timing": {
+          "type": "object",
+          "required": ["total_ms", "phases_ms"],
+          "properties": {
+            "total_ms": {"type": "number"},
+            "phases_ms": {"type": "object", "additionalProperties": {"type": "number"}}
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["files", "diagnostics", "review", "counted", "fixed", "by_rule"],
+      "properties": {
+        "files": {
+          "type": "object",
+          "required": ["scanned", "skipped", "failed"],
+          "properties": {
+            "scanned": {"type": "integer", "minimum": 0},
+            "skipped": {"type": "integer", "minimum": 0},
+            "failed": {"type": "integer", "minimum": 0}
+          }
+        },
+        "diagnostics": {
+          "type": "object",
+          "required": ["total", "fatal", "major", "minor", "info"],
+          "properties": {
+            "total": {"type": "integer", "minimum": 0},
+            "fatal": {"type": "integer", "minimum": 0},
+            "major": {"type": "integer", "minimum": 0},
+            "minor": {"type": "integer", "minimum": 0},
+            "info": {"type": "integer", "minimum": 0}
+          }
+        },
+        "review": {"type": "integer", "minimum": 0},
+        "counted": {"type": "integer", "minimum": 0},
+        "fixed": {"type": "integer", "minimum": 0},
+        "by_rule": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "rule", "check", "code", "severity", "detection", "review", "message", "path", "line", "column",
+          "end_line", "end_column", "fingerprint", "data", "suppressed", "fix"
+        ],
+        "properties": {
+          "rule": {"type": "string"},
+          "check": {"type": ["string", "null"]},
+          "code": {"type": "string"},
+          "severity": {"enum": ["info", "minor", "major", "fatal"]},
+          "detection": {"enum": ["automatic", "heuristic", "manual"]},
+          "review": {"type": "boolean"},
+          "message": {"type": "string"},
+          "path": {"type": "string"},
+          "line": {"type": "integer", "minimum": 1},
+          "column": {"type": "integer", "minimum": 1},
+          "end_line": {"type": ["integer", "null"], "minimum": 1},
+          "end_column": {"type": ["integer", "null"], "minimum": 1},
+          "fingerprint": {"type": "string"},
+          "data": {"type": "object"},
+          "suppressed": {"type": ["string", "null"]},
+          "fix": {
+            "type": ["object", "null"],
+            "required": ["applicability", "kind"],
+            "properties": {
+              "applicability": {"enum": ["safe", "unsafe"]},
+              "kind": {"type": ["string", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "fixes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "rule", "check", "code", "kind", "line"],
+        "properties": {
+          "path": {"type": "string"},
+          "rule": {"type": "string"},
+          "check": {"type": ["string", "null"]},
+          "code": {"type": "string"},
+          "kind": {"type": "string"},
+          "line": {"type": "integer", "minimum": 1}
+        }
+      }
+    },
+    "errors": {"type": "array"}
+  }
+}

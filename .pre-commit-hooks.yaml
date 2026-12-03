@@ -1,0 +1,21 @@
+# pre-commit hooks of JCCS (plan 10, section 7). `jccs` must be on the PATH (`make install`, or pip once
+# published): the hooks use `language: system`.
+- id: jccs-check
+  name: jccs check (Epitech C coding style)
+  description: Check the staged C sources and headers.
+  entry: jccs check --ci --no-log
+  language: system
+  types_or: [c, header]
+  pass_filenames: true
+  require_serial: true
+
+# Opt-in: rewrites files (whitespace-only fixes). Run it with `pre-commit run jccs-fix --hook-stage manual`.
+- id: jccs-fix
+  name: jccs fix (safe fixes)
+  description: Apply the safe fixes to the C sources and headers.
+  entry: jccs check --fix --no-backup --no-log -s
+  language: system
+  types_or: [c, header]
+  pass_filenames: true
+  require_serial: true
+  stages: [manual]

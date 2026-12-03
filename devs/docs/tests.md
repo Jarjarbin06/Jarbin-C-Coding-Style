@@ -1,0 +1,317 @@
+# tests
+
+Code:    tests/, sources/subcommands/test/, Makefile
+Plans:   devs/plans/11-testing-and-quality-assurance.md
+Checked: 2026-12-03
+
+The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
+groups and areas.
+
+## 1. Responsibility
+
+`tests/` is the source of truth for the correctness of the repository. It is written with JarTest
+(`jarbin-toolkit-jartest`, a development dependency) and never with pytest or unittest.
+
+- `tests/` MUST NOT be imported by `sources/`. The only bridge is `jccs test`, which loads `tests.__main__`
+  dynamically when the checkout has it (section 6).
+- Tests MUST NOT write inside the repository: they use `tempfile.TemporaryDirectory()` for every project, report or
+  state file.
+- Tests MUST NOT use the network. Network code is tested with injected fetchers and runners
+  (`JT_APPLICATION_JCCS_Update`).
+
+The shipped self-test (`sources/selftest/`) is a separate, smaller suite run by `jccs test` in every installation; it
+is not part of `tests/`.
+
+## 2. Running
+
+| Command                                                  | Runs                                                   |
+|----------------------------------------------------------|--------------------------------------------------------|
+| `make tests`                                             | `uv run python -m tests`: every group, JarTest display |
+| `uv run python -m tests.JT.JT_ENGINE`                    | One area and its groups                                |
+| `uv run python -m tests.JT.ENGINE.JT_ENGINE_JCCS_Runner` | One group                                              |
+| `bin/jccs test --filter jartest/ENGINE`                  | Same tests through the JCCS runner (filter, seed, ...) |
+| `bin/jccs test --list --filter jartest`                  | IDs of every JarTest test, without running them        |
+
+Every module of `tests/` is runnable on its own: run from the repository root, with `-m`.
+
+Exit codes of `python -m tests...`: `0` all passed, `1` an assertion failed, `84` a test raised (`tests/JT/helpers.py`
+constants `EXIT_SUCCESS`, `EXIT_FAILURE`, `EXIT_CRITICAL`).
+
+## 3. Layout
+
+Three levels: the main suite, one aggregator per area, one file per group.
+
+```text
+tests/
+  __main__.py                      main suite          JTT_JCCS
+  JT/
+    helpers.py                     shared helpers (no tests)
+    JT_JCCS_Constants.py           global group         JTT_JCCS_Constants
+    JT_JCCS_Enums.py               global group         JTT_JCCS_Enums
+    JT_JCCS_Errors.py              global group         JTT_JCCS_Errors
+    JT_CLI.py                      area aggregator      JTT_JCCS_CLI
+    CLI/
+      JT_CLI_JCCS_Parser.py        group                JTT_JCCS_CLI_Parser
+      ...
+    JT_ANALYSIS.py   ANALYSIS/     area
+    JT_RULES.py      RULES/        area
+    JT_ENGINE.py     ENGINE/       area
+    JT_FIXERS.py     FIXERS/       area
+    JT_APPLICATION.py APPLICATION/ area
+```
+
+| Level      | File                                       | JarTest object           | Contains                        |
+|------------|--------------------------------------------|--------------------------|---------------------------------|
+| Main suite | `tests/__main__.py`                        | `JTT_JCCS`               | Global groups and area objects  |
+| Global     | `tests/JT/JT_JCCS_<Name>.py`               | `JTT_JCCS_<Name>`        | `JT_*` test functions           |
+| Area       | `tests/JT/JT_<AREA>.py`                    | `JTT_JCCS_<AREA>`        | The group objects of its folder |
+| Group      | `tests/JT/<AREA>/JT_<AREA>_JCCS_<Name>.py` | `JTT_JCCS_<AREA>_<Name>` | `JT_*` test functions           |
+
+Execution order is the import order in `tests/__main__.py`, then in each aggregator, then the definition order of
+the `JT_*` functions in each file.
+
+## 4. Collection
+
+Collection is done by JarTest itself: `JarTest.fetch()` reads the globals of the module that calls it.
+
+- A global callable whose name starts with `JT_` and that takes no parameter becomes a test (the `JT_` prefix is
+  removed from the displayed name).
+- A global `JarTest` object becomes a sub-group, keyed by its variable name, and inherits the output context.
+- Anything else is ignored: helpers named `_name` or without the `JT_` prefix are never collected.
+
+`JarTest.run()` only computes the exit code from the tests of the group it is called on, not of its sub-groups.
+Every runnable module therefore ends with:
+
+```python
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_ENGINE.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_ENGINE))
+```
+
+`tests/JT/helpers.py:suite_exit_code` walks the group tree and returns the worst result.
+
+The main suite sets the display context (`show_context` off, `show_test` on) and calls `update_context()` so every
+group inherits it.
+
+## 5. Groups
+
+Global groups test `sources/` top-level modules; areas test one layer each.
+
+| Group               | Tests                                                                                    |
+|---------------------|------------------------------------------------------------------------------------------|
+| `JT_JCCS_Constants` | The CLI tree of `sources/constants.py`: every flag documented, every switch parses alone |
+| `JT_JCCS_Enums`     | `sources/enums.py`: exit code values and uniqueness, values of every enum                |
+| `JT_JCCS_Errors`    | `sources/errors/exceptions.py`: messages, hints, exit codes of each error                |
+| `JT_CLI`            | `sources/cli/`                                                                           |
+| `JT_ANALYSIS`       | `sources/analysis/`                                                                      |
+| `JT_RULES`          | `sources/rules/` and `sources/configs/ini.py`                                            |
+| `JT_ENGINE`         | `sources/engine/`                                                                        |
+| `JT_FIXERS`         | `sources/fixers/`                                                                        |
+| `JT_APPLICATION`    | End to end: `sources/application.py:main` with in-memory streams, per subcommand         |
+
+### 5.1 JT_CLI
+
+| Group        | Tests                                                                            |
+|--------------|----------------------------------------------------------------------------------|
+| `Arguments`  | `ValueSpec`, `FlagSpec`, `CommandSpec` definitions and their validation errors   |
+| `Context`    | `FlagValue`, `CommandArguments`, `ParsedArguments`: defaults, immutability       |
+| `Converters` | `sources/cli/converters.py`: each converter, valid and invalid input             |
+| `Parser`     | `ArgumentParser`: tokens, values, repeat policies, conflicts, requires, operands |
+
+### 5.2 JT_ANALYSIS
+
+| Group     | Tests                                                                     |
+|-----------|---------------------------------------------------------------------------|
+| `Source`  | File kinds, line splitting and ends of line, decoding, visual columns     |
+| `Lexer`   | Lossless tokenisation, positions, directives, comments, strings, splices  |
+| `Parser`  | Syntax tree: functions, declarations, statements, records, error recovery |
+| `Project` | `build_project_context`: files, cross-file typedef names, indexes         |
+
+### 5.3 JT_RULES
+
+| Group                 | Tests                                                                     |
+|-----------------------|---------------------------------------------------------------------------|
+| `Ini`                 | Strict INI reader: sections, values, code lines, errors with line numbers |
+| `Arguments`           | Rule argument types, `@argument` references, conversions                  |
+| `Loader`              | `.ini` rule schema: defaults, full rule, errors and hints                 |
+| `Catalog`             | Built-in rules load, selectors and aliases                                |
+| `Primitives`          | Check primitives on small sources (text, tokens, layout)                  |
+| `Primitives_Extended` | Structural primitives (`node_forbid` patterns, naming, metrics)           |
+
+### 5.4 JT_ENGINE
+
+| Group      | Tests                                                                                          |
+|------------|------------------------------------------------------------------------------------------------|
+| `Plan`     | Active plan: default selection, enable/disable, `--only`, overrides                            |
+| `Runner`   | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints              |
+| `Examples` | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)          |
+| `Project`  | Globs, discovery (git, walk, ignored root), `.JCCS` creation, root and config, `check_project` |
+
+### 5.5 JT_FIXERS
+
+| Group    | Tests                                                                                   |
+|----------|-----------------------------------------------------------------------------------------|
+| `Fixers` | Registry against `fix.kind`, each fixer, rejected edits, encodings, passes, idempotence |
+
+### 5.6 JT_APPLICATION
+
+| Group          | Tests                                                                                   |
+|----------------|-----------------------------------------------------------------------------------------|
+| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry |
+| `Check`        | `jccs check`: exit codes, console levels, paths and selection, usage errors, logs       |
+| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                         |
+| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed        |
+| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                 |
+| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                  |
+| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env |
+| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                          |
+| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files  |
+| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts             |
+| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage        |
+
+Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
+
+## 6. Bridge with jccs test
+
+`sources/subcommands/test/runner.py:jartest_cases` imports `tests.__main__`, walks `JTT_JCCS` and turns each test into
+a `TestCase` with the ID `jartest/<area>/<group>/<name>`:
+
+```text
+JTT_JCCS / JTT_JCCS_CLI / JTT_JCCS_CLI_Parser / JT_is_flag_token
+  -> jartest/CLI/Parser/is_flag_token
+```
+
+Each segment is the group name without its parent's name (`sources/subcommands/test/runner.py:_segment`). Each test
+runs in a fresh `Benchmark` (`sources/subcommands/test/runner.py:jartest_call`), with its output captured and from the
+repository root. A group or test added under `tests/` is therefore visible to `jccs test` with no change.
+
+## 7. Shared helpers
+
+| Helper                                                       | Use                                                    |
+|--------------------------------------------------------------|--------------------------------------------------------|
+| `tests/JT/helpers.py:suite_exit_code`                        | Exit code of a group tree (section 4)                  |
+| `tests/JT/helpers.py:expect_error`                           | Assert that a call raises a given error type           |
+| `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Entry.py:run_main` | Run `main(argv)` with in-memory streams in a directory |
+| `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Check.py:_project` | Create a project (git marker plus files) in a temp dir |
+| `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Check.py:HEADER`   | C file header, with `CLEAN_SOURCE` and `DIRTY_SOURCE`  |
+
+Assertions come from JarTest: `Assertion(condition, message)` and `Assertion.eq(actual, expected, message)`. Every
+assertion carries a message that says what broke.
+
+## 8. Adding tests
+
+### 8.1 A test in an existing group
+
+1. Add a function `JT_<what>_<case>()` to the group file, above the `Run` section. It takes no parameter.
+2. Give it the project docstring layout (one sentence of behaviour, `Returns / None / Nothing`).
+3. Use temporary directories for any file; never the repository.
+4. Run the group: `uv run python -m tests.JT.<AREA>.JT_<AREA>_JCCS_<Name>`.
+
+### 8.2 A new group
+
+1. Create `tests/JT/<AREA>/JT_<AREA>_JCCS_<Name>.py`:
+
+   ```python
+   from jarbin_toolkit_jartest import JarTest, Assertion
+
+   from tests.JT.helpers import suite_exit_code
+
+
+   def JT_example_behaviour() -> None:
+       """
+           One sentence: the behaviour under test.
+
+           Returns
+           ----------
+           None
+               Nothing.
+       """
+       Assertion.eq(1 + 1, 2, "addition broke")
+
+
+   # ---------------------------------------------------------------------------
+   # Run
+   # ---------------------------------------------------------------------------
+
+   # Test group of <what it covers>.
+   JTT_JCCS_<AREA>_<Name>: JarTest = JarTest()
+   JTT_JCCS_<AREA>_<Name>.fetch()
+
+   if __name__ == "__main__":
+       JTT_EXIT_CODE: int = JTT_JCCS_<AREA>_<Name>.run()
+       raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_<AREA>_<Name>))
+   ```
+
+2. Import its object in the aggregator `tests/JT/JT_<AREA>.py`, after the existing imports:
+
+   ```python
+   from .<AREA>.JT_<AREA>_JCCS_<Name> import JTT_JCCS_<AREA>_<Name>
+   ```
+
+3. Add a row to the table of section 5.
+
+### 8.3 A new area
+
+1. Create `tests/JT/<AREA>/__init__.py` (empty) and its first group (8.2).
+2. Create the aggregator `tests/JT/JT_<AREA>.py`:
+
+   ```python
+   from jarbin_toolkit_jartest import JarTest
+
+   from .helpers import suite_exit_code
+
+   from .<AREA>.JT_<AREA>_JCCS_<Name> import JTT_JCCS_<AREA>_<Name>
+
+
+   # ---------------------------------------------------------------------------
+   # Run
+   # ---------------------------------------------------------------------------
+
+   # Test group of sources/<package>/.
+   JTT_JCCS_<AREA>: JarTest = JarTest()
+   JTT_JCCS_<AREA>.fetch()
+
+   if __name__ == "__main__":
+       JTT_EXIT_CODE: int = JTT_JCCS_<AREA>.run()
+       raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_<AREA>))
+   ```
+
+3. Import it in `tests/__main__.py` with the other areas: `from .JT.JT_<AREA> import JTT_JCCS_<AREA>`.
+4. Add the area to sections 3 and 5.
+
+### 8.4 A new global group
+
+For a top-level module of `sources/` (like `constants.py`, `enums.py`):
+
+1. Create `tests/JT/JT_JCCS_<Name>.py` with the group template of 8.2 and the object `JTT_JCCS_<Name>`.
+2. Import it in `tests/__main__.py` with the other global groups: `from .JT.JT_JCCS_<Name> import JTT_JCCS_<Name>`.
+
+### 8.5 Done when
+
+- `make tests` passes and shows the new tests.
+- `bin/jccs test --list --filter jartest/<AREA>` lists them.
+
+## 9. Naming
+
+| Item          | Pattern                    | Example                     |
+|---------------|----------------------------|-----------------------------|
+| Area folder   | `<AREA>` uppercase         | `ENGINE`                    |
+| Aggregator    | `JT_<AREA>.py`             | `JT_ENGINE.py`              |
+| Group file    | `JT_<AREA>_JCCS_<Name>.py` | `JT_ENGINE_JCCS_Runner.py`  |
+| Global file   | `JT_JCCS_<Name>.py`        | `JT_JCCS_Enums.py`          |
+| Group object  | `JTT_JCCS_<AREA>_<Name>`   | `JTT_JCCS_ENGINE_Runner`    |
+| Test function | `JT_<subject>_<case>`      | `JT_runner_crash_isolation` |
+| Helper        | `_name` or no `JT_` prefix | `_project`, `run_main`      |
+
+## 10. Invariants and limits
+
+INVARIANT: every test module is runnable alone and exits non-zero on failure (`suite_exit_code` in each `Run` section).
+INVARIANT: tests write only in temporary directories; the repository is never modified by `make tests`.
+LIMIT:     `fetch()` collects every global `JT_*` callable, including one imported from another module: import helpers
+by a name without the `JT_` prefix, never a test function.
+LIMIT:     `fetch()` collects every global `JarTest` object: a group file MUST NOT import another group's `JTT_*`
+object, only aggregators do.
+LIMIT:     tests needing external tools (git, bash, zsh, fish) run only the parts whose tool is installed.
+LIMIT:     the timeout test of `JT_APPLICATION_JCCS_Test` needs POSIX interval timers and is skipped elsewhere.
+LIMIT:     `JT_APPLICATION_JCCS_Test` runs `jccs test` on filtered subsets only; running the whole suite from inside
+the suite would recurse.

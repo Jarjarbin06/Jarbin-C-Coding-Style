@@ -1,0 +1,300 @@
+import subprocess
+import tempfile
+from pathlib import Path
+
+from jarbin_toolkit_jartest import JarTest, Assertion
+
+from sources.configs.project import (
+    CONFIG_FILE_NAME,
+    PROJECT_DIRECTORY_NAME,
+    ensure_project_directory,
+    find_project_root,
+    load_project_config,
+)
+from sources.engine.api import CheckOptions, check_project
+from sources.engine.scanner import discover_files, load_files
+from sources.enums import ExitCode, SeverityLevel
+from sources.errors.exceptions import ProjectConfigError, ProjectEnvironmentError, UnknownSelectorError
+from sources.rules.catalog import RuleCatalog
+from sources.utils.globs import match_glob
+from tests.JT.helpers import expect_error, suite_exit_code
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    """
+        Create files under a directory.
+
+        Parameters
+        ----------
+        root : Path
+            Base directory.
+        files : dict[str, str]
+            Content by relative path.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    for path, content in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(content, encoding="utf-8")
+
+
+def _append_config(root: Path, text: str) -> None:
+    """
+        Append text to the project config.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        text : str
+            INI text.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    path: Path = root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
+    path.write_text(path.read_text(encoding="utf-8") + "\n" + text, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Globs and discovery
+# ---------------------------------------------------------------------------
+
+def JT_globs() -> None:
+    """
+        Globs follow the documented semantics.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion(match_glob("tests/unit/a.c", "tests/**"), "** does not cross directories")
+    Assertion(match_glob("src/a.c", "*.c"), "slash-less glob not matched on the name")
+    Assertion(not match_glob("src/a.c", "src/*.h"), "invalid extension match")
+    Assertion(match_glob("lib/vendor/x.c", "vendor/"), "directory glob")
+    Assertion(not match_glob("src/sub/a.c", "src/*.c"), "* crosses directories")
+    Assertion(match_glob("a/b/c.c", "a/**/c.c") and match_glob("a/c.c", "a/**/c.c"), "**/ matches zero or more directories")
+
+
+def JT_discover_and_load() -> None:
+    """
+        Discovery skips .git and .JCCS and excluded files; oversized files are listed without content.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        _write(root, {"a.c": "x", "build/b.c": "x", ".JCCS/rules/x.ini": "x", ".git/HEAD": "x", "big.c": "x" * 50})
+        paths = discover_files(root, exclude=("build/**",), use_gitignore=False)
+        Assertion.eq(paths, ["a.c", "big.c"], "invalid discovery")
+        loaded = load_files(root, paths, max_file_size=10)
+        Assertion.eq((list(loaded.contents), list(loaded.skipped)), (["a.c"], ["big.c"]), "size cap ignored")
+
+
+def JT_discover_ignored_root() -> None:
+    """
+        A project inside a git-ignored folder of another repository is listed from the filesystem, while
+        ignored files of a normal repository stay hidden.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        repository = Path(directory)
+        if subprocess.run(["git", "init", "-q", str(repository)], capture_output=True, check=False).returncode != 0:
+            Assertion(True, "git unavailable: test skipped")
+            return
+        _write(repository, {".gitignore": "perso/\nbuild/\n", "a.c": "x", "build/b.c": "x", "perso/c.c": "x"})
+        Assertion.eq(discover_files(repository, use_gitignore=True), [".gitignore", "a.c"], "ignored files listed in a repository")
+        Assertion.eq(discover_files(repository / "perso", use_gitignore=True), ["c.c"], "ignored project root hid every file")
+
+
+# ---------------------------------------------------------------------------
+# .JCCS directory and config
+# ---------------------------------------------------------------------------
+
+def JT_project_directory_creation() -> None:
+    """
+        `.JCCS` is created with a full config file, a rules directory and a .gitignore; an existing one is kept.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        created = ensure_project_directory(root, RuleCatalog.load().rules.values())
+        Assertion.eq(created, root / PROJECT_DIRECTORY_NAME, "invalid directory")
+        Assertion((created / "rules").is_dir() and (created / ".gitignore").is_file(), "missing parts")
+        text = (created / CONFIG_FILE_NAME).read_text(encoding="utf-8")
+        for key in ("fail_on = minor", "max_errors = 0", "rules_dir = rules", "# [rule:functions/number_of_lines]", "# max_lines = 20"):
+            Assertion(key in text, f"'{key}' missing from the template")
+        (created / CONFIG_FILE_NAME).write_text("[jccs]\nmax_errors = 3\n", encoding="utf-8")
+        ensure_project_directory(root)
+        Assertion.eq(load_project_config(created).max_errors, 3, "existing config overwritten")
+        Assertion("fix-journal/" in (created / ".gitignore").read_text(encoding="utf-8"), "fix journal not ignored")
+        old: str = "# Generated by JCCS: local state, never committed.\ncache/\nlogs/\n"
+        (created / ".gitignore").write_text(old, encoding="utf-8")
+        ensure_project_directory(root)
+        Assertion.eq((created / ".gitignore").read_text(encoding="utf-8"), old + "fix-journal/\n", "old .gitignore not upgraded")
+        (created / ".gitignore").write_text("mine\n", encoding="utf-8")
+        ensure_project_directory(root)
+        Assertion.eq((created / ".gitignore").read_text(encoding="utf-8"), "mine\n", "user .gitignore changed")
+
+
+def JT_project_root_discovery() -> None:
+    """
+        The root is the nearest directory with `.JCCS` or `.git`: a `.JCCS` above the git root is never used
+        (plan 05, section 5); without either, the start directory.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory).resolve()
+        (root / "repo" / ".git").mkdir(parents=True)
+        (root / "repo" / "src" / "deep").mkdir(parents=True)
+        Assertion.eq(find_project_root(root / "repo" / "src" / "deep"), root / "repo", "git root not found")
+        (root / "repo" / "src" / PROJECT_DIRECTORY_NAME).mkdir()
+        Assertion.eq(find_project_root(root / "repo" / "src" / "deep"), root / "repo" / "src", ".JCCS not preferred")
+        (root / PROJECT_DIRECTORY_NAME).mkdir()
+        Assertion.eq(find_project_root(root / "repo"), root / "repo", ".JCCS above the git root used")
+        (root / "plain").mkdir()
+        Assertion.eq(find_project_root(root / "plain"), root, "nearest .JCCS outside git not found")
+
+
+def JT_project_config_values() -> None:
+    """
+        The default template loads to the defaults; edited values, rule sections and overrides are read.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        created = ensure_project_directory(Path(directory), RuleCatalog.load().rules.values())
+        default = load_project_config(created)
+        Assertion.eq((default.fail_on, default.max_errors, default.exclude, default.rules_dir), (SeverityLevel.MINOR, 0, (), "rules"), "invalid defaults")
+        _append_config(Path(directory), "[rule:C-F4]\nmax_lines = 25\ncheck.body_lines.severity = minor\nexclude =\n    tests/**\n    gen/*.c\n[override:tests/**]\ndisable = C-G7, C-C3\n")
+        config = load_project_config(created)
+        settings = config.rules["C-F4"]
+        Assertion.eq((dict(settings.arguments), settings.exclude), ({"max_lines": "25"}, ("tests/**", "gen/*.c")), "invalid rule section")
+        Assertion.eq(dict(settings.check_severity), {"body_lines": SeverityLevel.MINOR}, "invalid check setting")
+        Assertion.eq(config.overrides[0].disable, ("C-G7", "C-C3"), "invalid override")
+
+
+def JT_project_config_errors() -> None:
+    """
+        Unknown sections/keys (with suggestions), invalid values and too-recent requirements are config errors.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    cases: dict[str, str] = {
+        "[jccs]\nfail_onn = minor\n": "fail_on",
+        "[jccs]\nfail_on = never\n": "fail_on",
+        "[jccs]\nmax_errors = -1\n": "max_errors",
+        "[jccs]\nmin_jccs_version = 99.0\n": "99.0",
+        "[stuff]\n": "Unknown section",
+        "[rule:C-F4]\ncheck.body_lines = 1\n": "check.body_lines",
+        "[jccs]\n[jccs]\n": "INI",
+    }
+    for text, needle in cases.items():
+        with tempfile.TemporaryDirectory() as directory:
+            created = Path(directory) / PROJECT_DIRECTORY_NAME
+            created.mkdir()
+            (created / CONFIG_FILE_NAME).write_text(text, encoding="utf-8")
+            error = expect_error(ProjectConfigError, load_project_config, created, message=f"{text!r} accepted")
+            if error is not None:
+                Assertion(needle in error.message, f"'{needle}' not in '{error.message}'")
+
+
+# ---------------------------------------------------------------------------
+# End to end
+# ---------------------------------------------------------------------------
+
+def JT_check_project_end_to_end() -> None:
+    """
+        check_project creates .JCCS, loads the whole project, honours the config and computes the exit code.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        _write(root, {
+            "src/a.c": "int helper(void)\n{\n    goto x;\nx:\n    return 1;\n}\n",
+            "src/main.c": "int main(void)\n{\n    return helper();   \n}\n",
+            "tests/t.c": "int t(void)\n{\n    goto y;\ny:\n    return 0;\n}\n",
+        })
+        (root / ".git").mkdir()
+        report = check_project(root / "src")
+        Assertion((root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME).is_file(), ".JCCS not created")
+        Assertion.eq(report.root, root.resolve(), "invalid root")
+        Assertion(report.exit_code is ExitCode.FINDINGS, "violations did not fail the run")
+        watched: set[str] = {"C-C3", "C-G7"}
+        failing = {(item.location.path, item.code) for item in report.result.diagnostics if not item.review and item.code in watched}
+        Assertion.eq(failing, {("src/a.c", "C-C3"), ("src/main.c", "C-G7"), ("tests/t.c", "C-C3")}, "invalid findings")
+        Assertion(not any(item.code == "C-A4" and item.location.path == "src/a.c" for item in report.result.diagnostics), "cross-file call ignored")
+        _append_config(root, "[override:tests/**]\ndisable = C-C3\n[rule:C-G7]\nenabled = false\n[rule:C-C3]\nseverity = info\n")
+        relaxed = check_project(root)
+        Assertion.eq({(item.location.path, item.code, item.severity) for item in relaxed.result.diagnostics if not item.review and item.code in watched},
+                     {("src/a.c", "C-C3", SeverityLevel.INFO)}, "invalid relaxed findings")
+        only_watched = check_project(root, CheckOptions(only=("C-C3",)))
+        Assertion(only_watched.exit_code is ExitCode.OK, "info findings failed the run")
+        targeted = check_project(root, CheckOptions(targets=(root / "tests",)))
+        Assertion(all(item.location.path.startswith("tests/") for item in targeted.result.diagnostics), "targets ignored")
+        Assertion("src/a.c" in targeted.project.files, "context lost non-target files")
+
+
+def JT_check_project_custom_rules() -> None:
+    """
+        Custom rules of .JCCS/rules run like built-in ones; an unknown selector in the config is an error.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        _write(root, {"a.c": "int main(void)\n{\n    return 0; // TODO\n}\n"})
+        ensure_project_directory(root)
+        _write(root, {".JCCS/rules/team/no_todo.ini": "[rule]\nschema = 2\nid = team/no_todo\nseverity = major\n[check:todo]\nkind = token_forbid\nkinds = comment\nwhere.name = TODO\n"})
+        report = check_project(root, CheckOptions(only=("team/no_todo",)))
+        Assertion.eq([(item.code, item.location.line) for item in report.result.diagnostics], [("team/no_todo", 3)], "custom rule did not run")
+        expect_error(ProjectEnvironmentError, check_project, root, CheckOptions(targets=(Path("/"),)))
+        _append_config(root, "[rule:team/no_tdo]\nenabled = true\n")
+        expect_error(UnknownSelectorError, check_project, root)
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+# Test group of sources/configs/project.py, sources/engine/scanner.py and sources/engine/api.py.
+JTT_JCCS_ENGINE_Project: JarTest = JarTest()
+JTT_JCCS_ENGINE_Project.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_ENGINE_Project.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_ENGINE_Project))

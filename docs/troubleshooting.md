@@ -1,0 +1,357 @@
+# Troubleshooting
+
+[Documentation](README.md) › Troubleshooting
+
+Each entry starts from what you see in the terminal, then gives the cause and the fix. Every message below was
+produced by `jccs` itself; paths in them are examples.
+
+## Contents
+
+- [Find the entry by exit code](#find-the-entry-by-exit-code)
+- [Command not found](#command-not-found)
+- [JCCS was not found](#jccs-was-not-found)
+- [The virtual environment is missing](#the-virtual-environment-is-missing)
+- [Environment check reports broken](#environment-check-reports-broken)
+- [Flag is not available yet](#flag-is-not-available-yet)
+- [Unknown flag or command](#unknown-flag-or-command)
+- [Flags cannot be used together](#flags-cannot-be-used-together)
+- [Error in .jccs.ini](#error-in-jccsini)
+- [No active rule](#no-active-rule)
+- [Unknown rule selector](#unknown-rule-selector)
+- [Not inside a git work tree](#not-inside-a-git-work-tree)
+- [Unknown git ref](#unknown-git-ref)
+- [Path outside the project root](#path-outside-the-project-root)
+- [No file to analyse](#no-file-to-analyse)
+- [A rule reports nothing](#a-rule-reports-nothing)
+- [File not analysed or partly parsed](#file-not-analysed-or-partly-parsed)
+- [No fix journal](#no-fix-journal)
+- [Rollback keeps a file](#rollback-keeps-a-file)
+- [Escape codes in CI logs](#escape-codes-in-ci-logs)
+- [See also](#see-also)
+
+## Find the entry by exit code
+
+| Exit code | Meaning                                   | Entries                                                    |
+|----------:|-------------------------------------------|------------------------------------------------------------|
+| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together) |
+| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector) |
+| `4`       | Environment problem (git, network, files) | Launcher, git, paths, environment check and rollback entries |
+| `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md) |
+| `127`     | The shell found no `jccs` command         | [Command not found](#command-not-found)                    |
+
+## Command not found
+
+```text
+bash: jccs: command not found
+```
+
+**Cause:** the `jccs` launcher is not installed, or its directory is not in your `PATH`.
+
+**Fix:** from the **JCCS** checkout, install the virtual environment and the launcher, then make sure the launcher
+directory (`~/.local/bin` by default) is in your `PATH`:
+
+```bash
+make install
+echo "$PATH" | tr ':' '\n' | grep -x "$HOME/.local/bin"
+```
+
+If the second command prints nothing, add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file.
+
+> [!WARNING]
+> `pipx install jarbin-c-coding-style` does not work yet: the package is not published on **PyPI**. Install from the
+> checkout as shown in [Installation](getting-started/installation.md).
+
+## JCCS was not found
+
+```text
+jccs: error: JCCS was not found in '/home/user/tools/Jarbin-C-Coding-Style'.
+hint: The repository was moved or deleted: run 'make install' again from it.
+```
+
+**Cause:** the installed launcher points to the checkout by its absolute path, and the checkout was moved or deleted.
+
+**Fix:** run the installation again from the checkout's new location:
+
+```bash
+make install
+```
+
+## The virtual environment is missing
+
+```text
+jccs: error: The virtual environment of JCCS is missing ('/home/user/tools/Jarbin-C-Coding-Style/.venv/bin/python').
+hint: Run 'make install' in '/home/user/tools/Jarbin-C-Coding-Style'.
+```
+
+**Cause:** the checkout has no `.venv/`: it was deleted, or the launcher was copied from another machine.
+
+**Fix:** recreate it from the checkout:
+
+```bash
+make install
+```
+
+## Environment check reports broken
+
+```text
+  fail  jarbin-toolkit-time     not installed (1.0.0.2 required)
+  fail  jarbin-toolkit-log      1.0.0.9 installed, 1.0.1.2 required
+...
+Environment: broken (2 problem(s))
+```
+
+**Cause:** `jccs info --check-env` exits with code `4` when Python is older than required, when a dependency is
+missing or at another version than the pinned one, or when the built-in rules fail to load. A `warn` line (git
+missing, invalid project configuration) does not change the exit code.
+
+**Fix:** reinstall the pinned dependencies from the checkout, then check again:
+
+```bash
+make update
+jccs info --check-env
+```
+
+## Flag is not available yet
+
+```text
+jccs: error: '--parallel' is not available yet in this version of JCCS.
+```
+
+**Cause:** the flag is part of the command line but not implemented yet. `--baseline`, `--parallel`, `--timeout`,
+`--cache` and `--no-cache` of `jccs check` exit with code `2`.
+
+**Fix:** remove the flag. To tolerate existing findings without `--baseline`, set a tolerance at the current count:
+
+```bash
+jccs check --max-errors 25
+```
+
+## Unknown flag or command
+
+```text
+jccs: error: Unknown flag '--fixx' for 'check'.
+hint: Did you mean '--fix' or '--ci'?
+```
+
+**Cause:** a typing error in a flag or a command (`Unknown command 'chek' for 'jccs'`). The hint lists the closest
+names.
+
+**Fix:** use a name from the hint, or list the flags of the command:
+
+```bash
+jccs check --help
+```
+
+## Flags cannot be used together
+
+```text
+jccs: error: Flags '--strict', '--fail-on' cannot be used together.
+```
+
+**Cause:** `--strict` already sets the threshold to `info`, so it refuses any other `--fail-on` level.
+
+**Fix:** keep one of the two:
+
+```bash
+jccs check --fail-on major
+```
+
+## Error in .jccs.ini
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: Unknown key 'max_error' in [jccs].
+hint: Did you mean 'max_errors'?
+```
+
+**Cause:** the project configuration has an unknown key, an invalid value
+(`Invalid value 'high' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.`) or broken INI syntax
+(`Invalid INI syntax`, followed by the line). `jccs check` exits with code `3`.
+
+**Fix:** correct the line named in the message, then run the check again:
+
+```bash
+jccs check --summary-only
+```
+
+## No active rule
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: No active rule.
+hint: Check the [rules] selection of the config and --only.
+```
+
+**Cause:** `[rules] disable` removes every rule, for example `disable = *`, or `--only` selects nothing that is
+enabled.
+
+**Fix:** narrow the `disable` list in `.JCCS/.jccs.ini`, then list what is active:
+
+```bash
+jccs rule --list
+```
+
+## Unknown rule selector
+
+```text
+jccs: error: Unknown rule selector 'layout/nope'.
+```
+
+**Cause:** `--only`, `--override` or the `[rules]` section names a category or rule that does not exist.
+
+**Fix:** find the right name. Rule names use the category directory and the rule file name, such as
+`layout_inside_a_function_scope spaces`:
+
+```bash
+jccs rule --search spaces
+```
+
+## Not inside a git work tree
+
+```text
+jccs: error: '/home/user/project' is not inside a git work tree (git rev-parse failed: fatal: not a git repository (or any parent up to mount point /))
+hint: --changed-only only works in a git repository.
+```
+
+**Cause:** `--changed-only` compares files with git, and the project is not a git repository. The same message ends
+with `(git is not installed.)` when git is missing from `PATH`. Without `--changed-only`, **JCCS** does not need git.
+
+**Fix:** run the check without `--changed-only`, or install git and run it inside the repository:
+
+```bash
+jccs check
+```
+
+## Unknown git ref
+
+```text
+jccs: error: Unknown git ref 'main'.
+hint: Fetch it first: git fetch origin main
+```
+
+**Cause:** `--changed-only <git-ref>` names a branch or commit that the local repository does not have. CI jobs often
+clone a single branch.
+
+**Fix:** fetch the ref, then check again:
+
+```bash
+git fetch origin main
+jccs check --changed-only origin/main
+```
+
+## Path outside the project root
+
+```text
+jccs: error: '/home/user/project/../other/main.c' is outside the project root '/home/user/project'.
+```
+
+**Cause:** a positional path is not under the project root. **JCCS** finds the root by walking up to the first
+directory with `.JCCS/` or `.git`; see [How JCCS works](concepts/how-jccs-works.md#the-project-and-its-root).
+
+**Fix:** run the check from the other project, or point `--root` at it:
+
+```bash
+jccs check --root ../other
+```
+
+## No file to analyse
+
+```text
+jccs: warning: no file to analyse under '/home/user/project' (check the include/exclude settings and .gitignore)
+```
+
+**Cause:** the run found no file to analyse and passes with exit code `0`. In a git repository, files listed in
+`.gitignore` are not part of the project; the `include` and `exclude` keys of `.JCCS/.jccs.ini` filter the rest.
+
+**Fix:** check where the files are and what filters them. To check git-ignored files, set `use_gitignore = false` in
+the `[jccs]` section of `.JCCS/.jccs.ini`:
+
+```bash
+git check-ignore -v build/gen.c
+jccs info --config-path
+```
+
+## A rule reports nothing
+
+**Cause:** the rule is not active: it is disabled in `[rules] disable` or in its `[rule:<id>]` section, or it is a
+`preview` rule that is not enabled. `jccs rule --search` shows `off` in its active column, and `jccs rule --show`
+prints `active: no`.
+
+**Fix:** find the rule and its state, then enable it with `jccs rule --enable <category> <rule>` or by removing it
+from the `disable` list:
+
+```bash
+jccs rule --search spaces
+jccs rule --show layout_inside_a_function_scope spaces
+```
+
+## File not analysed or partly parsed
+
+```text
+big.c:1:1: info [jccs/file-skipped] file not analysed: larger than 1048576 bytes
+odd.c:10:5: info [jccs/syntax-error] 1 region(s) could not be parsed; syntax checks skip them
+```
+
+**Cause:** `jccs/file-skipped` marks a file above `max_file_size` or unreadable. `jccs/syntax-error` marks code the
+parser could not read: **JCCS** does not expand macros, so unusual macro code or a type from a header outside the
+project can confuse it. Both are `info` items.
+
+**Fix:** raise `max_file_size` in `.JCCS/.jccs.ini`, or exclude the file when it is generated. For a parse error,
+check that the reported line compiles, then run the check on that file alone to see what remains:
+
+```bash
+jccs check odd.c
+```
+
+## No fix journal
+
+```text
+jccs: error: No fix journal in '/home/user/project/.JCCS/fix-journal'.
+hint: Journals are written by check --fix (unless --no-backup).
+```
+
+**Cause:** `jccs check --rollback` found nothing to undo: no `--fix` run wrote files in this project, or they ran with
+`--no-backup`. A wrong journal ID gives `No fix journal '<id>'` with the list of available IDs.
+
+**Fix:** use an ID from the hint, or `latest`. Without a journal, restore the files with git:
+
+```bash
+git restore src/main.c
+```
+
+## Rollback keeps a file
+
+```text
+kept src/main.c (modified since the fix)
+jccs: rollback of 20261203T143203Z-039414: 0 restored, 0 already original, 1 kept
+```
+
+**Cause:** the file changed after the fix, so **JCCS** does not overwrite it and exits with code `4`. See
+[Safe fixes](concepts/safe-fixes.md#rollback).
+
+**Fix:** compare the file with its original copy in the journal, then merge by hand:
+
+```bash
+diff .JCCS/fix-journal/20261203T143203Z-039414/originals/src/main.c src/main.c
+```
+
+## Escape codes in CI logs
+
+```text
+Result: ^[[38;2;200;0;0mFAILED^[[39m (3 finding(s) >= minor exceeded max_errors 0)
+```
+
+**Cause:** colours are on because the CI sets `FORCE_COLOR` or runs the job in a terminal, and the log viewer does
+not render them.
+
+**Fix:** use `--ci`, which turns colours off, or `--no-color`. Setting `NO_COLOR` in the environment has the same
+effect and wins over `FORCE_COLOR`:
+
+```bash
+jccs check --ci
+```
+
+## See also
+
+- [FAQ](faq.md): short answers about compatibility, licence and the official checker
+- [Exit codes](reference/exit-codes.md): every exit code of every command
+- [Installation](getting-started/installation.md): install **JCCS** from the checkout
+- [Configuration file](reference/configuration-file.md): every key of `.JCCS/.jccs.ini`

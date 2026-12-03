@@ -8,6 +8,9 @@ __pycache__/
 .obsidian/
 .run/
 .venv/
+.claude/
+.tmp/
+.JCCS/
 
 # --- FILES --- #
 trace
@@ -17,3 +20,7 @@ trace
 coverage.xml
 .coverage
 uv.lock
+
+# --- FORCE INCLUDE --- #
+!sources/outputs/json/report.schema.json
+!sources/build_info.json

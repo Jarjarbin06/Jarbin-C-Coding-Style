@@ -1,0 +1,65 @@
+# Secure JCCS on untrusted changes
+
+[Documentation](../README.md) › Integrations › CI trust model
+
+What **JCCS** guarantees when it checks code you do not trust, such as pull requests from forks, and what your
+pipeline must do to keep the gate meaningful.
+
+## What JCCS guarantees
+
+`jccs check` treats the project it checks as data:
+
+- **No code execution:** it runs no build, no script and no plugin from the checked project. Custom rules are `.ini`
+  files, read as data.
+- **No network:** `jccs check` makes no network call. Only `jccs update` reaches the network.
+- **No escape from the root:** it never follows symbolic links, and refuses a path outside the project root with
+  exit code `4`.
+- **Bounded reads:** a file larger than the `max_file_size` setting of the configuration is listed but not read.
+- **Controlled git:** git runs with an argument list, never a shell, and with a timeout. No `GIT_*` variable of the
+  job reaches it, so `GIT_DIR` cannot point it at another repository.
+- **No option injection:** a ref given to `--changed-only` is never read as a git option, even when it starts with
+  `-`.
+
+## What the pipeline must do
+
+### Protect the configuration
+
+A change can edit `.JCCS/.jccs.ini` or add custom rules in `.JCCS/rules/` to weaken the gate. When authors must not
+be able to do that, check with a configuration they cannot change, from the base branch or from a repository of your
+organisation:
+
+```bash
+git show origin/main:.JCCS/.jccs.ini > "$RUNNER_TEMP/jccs.ini"
+jccs check --ci --config "$RUNNER_TEMP/jccs.ini"
+```
+
+The custom rules directory of a configuration is resolved next to that configuration file, so the custom rules of
+the change are not loaded either. Tracked files are always checked: a change cannot hide a tracked file by adding it
+to `.gitignore`.
+
+### Run the right trigger
+
+On **GitHub Actions**, use `pull_request`, not `pull_request_target`, for a workflow that checks out the code of the
+pull request. `pull_request_target` runs with the secrets and the write token of the base repository.
+
+### Pin versions
+
+Pin the **JCCS** release you install (a tag) and the version of every action the workflow uses. A new release then
+never changes your gate without a reviewed commit.
+
+### Scan everything regularly
+
+`--changed-only` checks only what a change touches. Run a full `jccs check --ci` on the default branch, on each push
+or on a schedule, so that findings outside the changed files stay visible.
+
+## Treat results as advisory
+
+**JCCS** is an unofficial tool. Its results do not claim equivalence with the official **Epitech** checker: use them
+as feedback, not as a grade.
+
+## See also
+
+- [GitHub Actions](ci-github.md): a workflow that follows these rules
+- [GitLab CI](ci-gitlab.md): the same check in **GitLab** pipelines
+- [Configuration](../guides/configuration.md): what `.JCCS/.jccs.ini` controls
+- [Custom rules](../guides/custom-rules.md): how custom rules are defined and loaded

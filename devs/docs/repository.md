@@ -1,0 +1,168 @@
+# Repository root files
+
+Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
+         VERSION
+Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md
+Checked: 2026-12-03
+
+The files at the root of the repository that are not code: project metadata, build and install entry points,
+integration definitions and version records.
+
+## 1. Overview
+
+| File                     | Role                                                  | Read by                                        |
+|--------------------------|-------------------------------------------------------|------------------------------------------------|
+| `pyproject.toml`         | Project metadata, Python version, pinned dependencies | `uv`, packaging tools                          |
+| `.python-version`        | Python version of the development environment         | `uv`, `pyenv`                                  |
+| `Makefile`               | Install, update, test and clean targets               | Maintainers, users of a checkout               |
+| `VERSION`                | Released version, as a tag name                       | Nothing in the code (section 6)                |
+| `CHANGELOG.md`           | Release notes, one section per version                | `jccs update --notes`                          |
+| `.gitignore`             | Files git never tracks                                | git, `sources/engine/scanner.py` (through git) |
+| `.pre-commit-hooks.yaml` | Hooks offered to projects using pre-commit            | pre-commit, in other repositories              |
+| `action.yml`             | Composite GitHub Action offered to other repositories | GitHub Actions, in other repositories          |
+
+`.github/workflows/codeql.yml` (CodeQL analysis of this repository) is not part of JCCS and is not documented here.
+
+## 2. pyproject.toml
+
+| Key                       | Value                               | Kept in sync with                                           |
+|---------------------------|-------------------------------------|-------------------------------------------------------------|
+| `project.name`            | `jarbin-c-coding-style`             | `sources/integrations/update/releases.py:DISTRIBUTION_NAME` |
+| `project.version`         | `2.0.0`                             | `sources/constants.py:PROGRAM_VERSION`, `VERSION`           |
+| `project.authors`         | name and email                      | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT`    |
+| `project.requires-python` | `>=3.12`                            | `sources/constants.py:MINIMUM_PYTHON`, `.python-version`    |
+| `project.license`         | `GPL-3.0-or-later`                  | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`           |
+| `project.dependencies`    | jarbin toolkit packages, exact pins | `sources/constants.py:RUNTIME_DEPENDENCIES`                 |
+| `dependency-groups.dev`   | `jarbin-toolkit-jartest`, exact pin | -                                                           |
+| `tool.uv.package`         | `false`                             | -                                                           |
+
+- Dependencies are pinned exactly (`==`). `jccs info --check-env` fails (exit `4`) when an installed version differs
+  (`sources/subcommands/info/handler.py:environment_checks`).
+- `tool.uv.package = false`: `uv sync` installs the dependencies into `.venv/` but not JCCS itself. A checkout runs
+  through `bin/jccs` (`devs/docs/bin.md`), never through an installed package.
+- JarTest is a development dependency only: `jccs test` treats its absence as "JarTest suite unavailable"
+  (`sources/subcommands/test/runner.py:jartest_cases`).
+
+## 3. .python-version
+
+One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter. It MUST stay compatible with
+`project.requires-python`.
+
+## 4. Makefile
+
+`SHELL` is `/bin/bash`; the default goal is `install`.
+
+| Target          | Runs                                                                                            |
+|-----------------|-------------------------------------------------------------------------------------------------|
+| `install`       | Installs `uv` with `pip --user` when missing, `uv venv`, `uv sync`, then `install-bin`          |
+| `update`        | `uv sync` (dependencies only; not `jccs update`)                                                |
+| `uninstall`     | `uninstall-bin`, then removes `.venv/`                                                          |
+| `reinstall`     | `uninstall`, then `install`                                                                     |
+| `install-bin`   | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                |
+| `uninstall-bin` | Removes the launcher from `PREFIX`                                                              |
+| `tests`         | `uv run python -m tests` (`devs/docs/tests.md`)                                                 |
+| `docs`          | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                            |
+| `clean`         | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage` |
+
+| Variable      | Default                                              | Use                               |
+|---------------|------------------------------------------------------|-----------------------------------|
+| `UV`          | `uv`                                                 | Package manager command           |
+| `VENV`        | `.venv`                                              | Virtual environment directory     |
+| `PYTHON`      | `python3.12`                                         | Only to install `uv` with `pip`   |
+| `PREFIX`      | `~/.local/bin`, or `/usr/local/bin` when run as root | Launcher directory                |
+| `SCRIPT_NAME` | `Jarbin-C-Coding-Style`                              | Name shown in the target messages |
+
+Every target prints a coloured start and end line (`YELLOW`, `GREEN`). All targets are `.PHONY`.
+
+## 5. CHANGELOG.md
+
+`jccs update --notes` downloads `CHANGELOG.md` at the tag of the target release and prints the section of that
+version (`sources/integrations/update/releases.py:release_notes`, `changelog_section`). A section starts at a level-2
+heading naming the version and ends at the next level-2 heading:
+
+```markdown
+## [2.1.0] - 2026-12-20
+
+- ...
+
+## 2.0.0
+
+- ...
+```
+
+Accepted headings: `## 2.1.0`, `## v2.1.0`, `## [2.1.0]`, each optionally followed by text (a date). The file MUST
+contain the section of a version before that version is tagged.
+
+## 6. VERSION
+
+One line, the version as a tag name (`v2.0.0`). No code, script or test reads it; it records the current version for
+people and future release tooling.
+
+## 7. .gitignore
+
+| Section       | Entries                                                                                                                               |
+|---------------|---------------------------------------------------------------------------------------------------------------------------------------|
+| Folders       | `perso/`, `dist/`, `dist_done/`, `htmlcov/`, `__pycache__/`, `.idea/`, `.obsidian/`, `.run/`, `.venv/`, `.claude/`, `.tmp/`, `.JCCS/` |
+| Files         | `trace`, `*.jar-log`, `*.json`, `*.egg-info`, `coverage.xml`, `.coverage`, `uv.lock`                                                  |
+| Force include | `!sources/outputs/json/report.schema.json`, `!sources/build_info.json`                                                                |
+
+- `*.json` ignores every JSON file (reports, logs, journals written while testing), and the force-include section
+  re-allows the JSON files that belong to the repository. A `!` line makes git see the file again; it does not add
+  it.
+- `.JCCS/` ignores the JCCS state of this repository when `jccs check` runs on it.
+- When JCCS analyses a project inside a git work tree, it lists files with `git ls-files --exclude-standard`, so the
+  `.gitignore` files of that project decide which files are checked (`sources/engine/scanner.py:discover_files`).
+
+## 8. .pre-commit-hooks.yaml
+
+Hook definitions used by other repositories through their `.pre-commit-config.yaml` (plan 10 §7). User guide:
+`docs/integrations/git-hooks.md`.
+
+| Hook         | Entry                                      | Stage  | Effect                                   |
+|--------------|--------------------------------------------|--------|------------------------------------------|
+| `jccs-check` | `jccs check --ci --no-log`                 | commit | Checks the staged `.c` and `.h` files    |
+| `jccs-fix`   | `jccs check --fix --no-backup --no-log -s` | manual | Applies the safe fixes to the same files |
+
+- `language: system`: pre-commit installs nothing and runs the `jccs` found on the `PATH`.
+- `pass_filenames: true` with `types_or: [c, header]`: the staged C files become positional paths of `jccs check`;
+  the whole project stays loaded, findings are reported for those files only.
+- `require_serial: true`: one `jccs` process per hook run, so cross-file rules see all files at once.
+- `jccs-fix` is on the `manual` stage: a hook that rewrites files is never run by a plain `git commit`.
+
+## 9. action.yml
+
+Composite GitHub Action used by other repositories with `uses: Jarjarbin06/Jarbin-C-Coding-Style@<tag>` (plan 10 §5).
+User guide: `docs/integrations/ci-github.md`.
+
+| Step                          | Does                                                                                                                                                         |
+|-------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Set up Python                 | `actions/setup-python@v5`, Python 3.12                                                                                                                       |
+| Install jccs                  | `pipx install jarbin-c-coding-style[==<version>]`, then `jccs info --check-env`                                                                              |
+| Run jccs check                | Builds the argument list from the inputs, runs `jccs check --ci --format github --report json:jccs.json`, stores the exit code in `GITHUB_ENV` and exits `0` |
+| Upload reports                | `actions/upload-artifact@v4`, `jccs.json` and `jccs.sarif`, always                                                                                           |
+| Upload SARIF to code scanning | `github/codeql-action/upload-sarif@v3`, when `sarif` is true and the run is not a fork pull request                                                          |
+| Report result                 | Exits with the stored exit code                                                                                                                              |
+
+- Inputs reach the scripts only through `env:` variables; no `${{ }}` expression appears inside a `run:` block, so an
+  input cannot inject shell code (`JT_APPLICATION_JCCS_Integrations` checks it).
+- `changed-only: auto` passes the pull request base SHA to `--changed-only` on `pull_request` events.
+- The step outputs `findings` and `exit_code` come from `$GITHUB_OUTPUT`, written by `jccs check --ci` itself
+  (`sources/integrations/ci/github.py:write_github_files`).
+- The exit code is kept until the last step, so the reports are uploaded even when the check fails.
+
+## 10. Invariants and limits
+
+INVARIANT: runtime pins in `pyproject.toml` equal `sources/constants.py:RUNTIME_DEPENDENCIES`, and the first author
+email equals `PROGRAM_CONTACT` (`JT_APPLICATION_JCCS_Info`).
+INVARIANT: `action.yml` never interpolates an expression inside a `run:` block (`JT_APPLICATION_JCCS_Integrations`).
+LIMIT:     the version is written in three places (`pyproject.toml`, `sources/constants.py:PROGRAM_VERSION`,
+`VERSION`) and no test checks that they agree.
+LIMIT:     `pyproject.toml` has no `[project.scripts]` entry and `tool.uv.package = false`: JCCS cannot be installed
+from PyPI yet, so the `pipx install` step of `action.yml` fails until it is published (plan 12).
+LIMIT:     `CHANGELOG.md` is empty: `jccs update --notes` fails for every version until sections are written.
+LIMIT:     `!sources/build_info.json` makes the generated build record trackable, while plan 12 §5.5 describes it as
+git-ignored.
+LIMIT:     `make clean` removes every `*.xml` at the repository root, including JUnit reports written there.
+LIMIT:     `SCRIPT_DIR` and `RED` are defined in the Makefile but not used.
+TODO:      a release target (version bump, changelog check, `scripts/write_build_info.py`, tag) once the release
+pipeline exists (plan 12).

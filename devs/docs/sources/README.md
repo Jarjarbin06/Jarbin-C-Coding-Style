@@ -1,0 +1,140 @@
+# sources
+
+Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sources/services.py, sources/constants.py,
+         sources/enums.py
+Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
+Checked: 2026-12-03
+
+The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
+packages.
+
+## 1. Responsibility
+
+`sources/` is the JCCS import package. Its top-level modules hold what every package shares; everything else lives
+in a package with its own page (section 7).
+
+| File             | Holds                                                            |
+|------------------|------------------------------------------------------------------|
+| `__init__.py`    | Empty                                                            |
+| `__main__.py`    | `python -m sources` calls `sources/application.py:run`           |
+| `application.py` | Process entry: `main`, `run`, `report_error`                     |
+| `services.py`    | `Services`: streams, environment and working directory, injected |
+| `constants.py`   | Program identity and the declarative CLI tree (`ROOT_COMMAND`)   |
+| `enums.py`       | Every enum of the program                                        |
+
+## 2. application.py
+
+### 2.1 Entry points
+
+| Symbol                                | Role                                                                     |
+|---------------------------------------|--------------------------------------------------------------------------|
+| `sources/application.py:run`          | The only call to `sys.exit`; used by `bin/jccs` and `__main__.py`        |
+| `sources/application.py:main`         | `main(argv, services) -> int`: parse, dispatch, map errors to exit codes |
+| `sources/application.py:report_error` | Writes `jccs: error: <message>` then `hint: <line>` lines on stderr      |
+
+`main` parses with `sources/cli/parser.py:ArgumentParser(ROOT_COMMAND)` and hands the result to
+`sources/subcommands/runner.py:dispatch`, imported inside `main` so that importing `application` stays cheap.
+
+### 2.2 Error mapping
+
+| Raised                     | Output on stderr                                     | Exit code                    |
+|----------------------------|------------------------------------------------------|------------------------------|
+| `JccsError` and subclasses | `report_error`: message, then one `hint:` per line   | `error.exit_code`            |
+| `KeyboardInterrupt`        | `jccs: interrupted`                                  | `ExitCode.INTERRUPTED` (130) |
+| any other `Exception`      | `jccs: internal error: <type>: <message>` and a hint | `ExitCode.INTERNAL` (1)      |
+
+With `JCCS_DEBUG` set (`sources/application.py:DEBUG_VARIABLE`), an internal error also prints its Python traceback.
+Standard streams are flushed in a `finally` block; flush errors are ignored.
+
+`report_error` splits the hint from the message (`sources/application.py:_error_parts`) because
+`sources/errors/exceptions.py:JccsError` stores both joined by a line break.
+
+## 3. services.py
+
+`sources/services.py:Services` is a frozen dataclass of the process seams: `stdin`, `stdout`, `stderr`, `env`, `cwd`.
+Handlers receive it and never read `sys.stdin`, `sys.stdout`, `os.environ` or `Path.cwd()` themselves.
+
+| Member                   | Role                                                                                                  |
+|--------------------------|-------------------------------------------------------------------------------------------------------|
+| `Services.from_process`  | Real streams, a frozen copy of `os.environ`, the current directory                                    |
+| `Services.is_tty`        | Whether a stream is a terminal (false on any error)                                                   |
+| `Services.color_enabled` | Off with a flag, `NO_COLOR` or `JCCS_NO_COLOR`; on with `FORCE_COLOR`; else tty and `TERM` not `dumb` |
+
+Tests build `Services(io.StringIO(), stdout, stderr, env, cwd)` and call `main` in-process
+(`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Entry.py:run_main`).
+
+## 4. constants.py
+
+Two kinds of content, in this order:
+
+1. Program identity: `PROGRAM_NAME`, `PROGRAM_DESCRIPTION`, `PROGRAM_VERSION`, `PROGRAM_AUTHOR`, `PROGRAM_URL`,
+   `PROGRAM_CONTACT`, `PROGRAM_LICENSE`, `PROGRAM_LICENSE_URL`, `MINIMUM_PYTHON`, `RUNTIME_DEPENDENCIES`.
+2. The CLI tree, built from `sources/cli/arguments.py` specs:
+
+```text
+shared value specs        VALUE_PATH, VALUE_CATEGORY, VALUE_RULE, VALUE_RULE_ARGUMENT, VALUE_RULE_ARGUMENT_VALUE,
+                          VALUE_SECONDS
+GLOBAL_FLAGS              + GLOBAL_EXCLUSIVE_GROUPS
+CHECK_FLAGS               + CHECK_EXCLUSIVE_GROUPS   -> CHECK_COMMAND
+RULE_FLAGS                + RULE_EXCLUSIVE_GROUPS    -> RULE_COMMAND
+INFO_FLAGS                + INFO_EXCLUSIVE_GROUPS    -> INFO_COMMAND
+UPDATE_FLAGS              + UPDATE_EXCLUSIVE_GROUPS  -> UPDATE_COMMAND
+TEST_FLAGS                                           -> TEST_COMMAND
+ROOT_COMMAND              program name, GLOBAL_FLAGS, the five subcommands
+```
+
+Each subcommand block starts with a banner comment (`# === ... ===`), and every `FlagSpec` has a one-line comment
+above it. The tree is data only: parsing (`sources/cli/parser.py`), help (`sources/cli/help.py`) and shell completion
+(`sources/cli/completion.py`) are generated from it.
+
+`RUNTIME_DEPENDENCIES` and `MINIMUM_PYTHON` mirror `pyproject.toml`; `jccs info --check-env` checks the installed
+versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` checks the mirror.
+
+## 5. enums.py
+
+Every enum of the program, so that `constants.py`, the CLI and the domain packages share one definition. Each member
+has a comment above it and the class docstring lists every member.
+
+| Group           | Enums                                                                                                                        |
+|-----------------|------------------------------------------------------------------------------------------------------------------------------|
+| Process and CLI | `ExitCode`, `RepeatPolicy`, `OutputFormat`, `ReportFormat`, `SelfTestFormat`, `Shell`, `UpdateChannel`                       |
+| Analysis        | `FileKind`, `Layer`, `TokenKind`, `NodeKind`, `CodeContext`, `StorageFilter`                                                 |
+| Rules           | `SeverityLevel`, `Detection`, `RuleStatus`, `ReportMode`, `FixApplicability`, `BananaSupport`, `ArgumentType`, `ExampleKind` |
+
+`ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
+
+## 6. Data flow
+
+```text
+bin/jccs or python -m sources
+  -> sources/application.py:run
+  -> sources/application.py:main          Services.from_process()
+  -> sources/cli/parser.py:ArgumentParser.parse(argv)
+  -> sources/subcommands/runner.py:dispatch
+  -> sources/subcommands/registry.py:load_command -> <Command>.run -> <handler>
+  <- ExitCode, or a JccsError mapped by main
+```
+
+## 7. Package map
+
+| Package        | Page              | Role                                                               |
+|----------------|-------------------|--------------------------------------------------------------------|
+| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; the in-memory project context     |
+| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion             |
+| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` loading            |
+| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                             |
+| `engine`       | `engine.md`       | `check_project`: discover, plan, run rules, outcome; rule examples |
+| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                    |
+| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff  |
+| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network)                   |
+| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html)          |
+| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules      |
+| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)   |
+| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                   |
+| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator |
+
+## 8. Invariants and limits
+
+INVARIANT: `sys.exit` is called only by `sources/application.py:run`.
+INVARIANT: no exception escapes `sources/application.py:main`; every path returns an `int`.
+INVARIANT: every flag description ends with a period (`tests/JT/JT_JCCS_Constants.py:JT_tree_flags_documented`).

@@ -1,0 +1,165 @@
+# Installation
+
+[Documentation](../README.md) › [Getting started](README.md) › Installation
+
+Install **JCCS** from a checkout of its repository, put the `jccs` command on your `PATH`, and check that it works.
+
+> [!WARNING]
+> **JCCS** supports **Linux** only for now. macOS and Windows are not tested, and the `jccs` launcher does not run on
+> native Windows.
+
+## Contents
+
+- [Before you start](#before-you-start)
+- [Prepare your PATH](#prepare-your-path)
+- [Install from a checkout](#install-from-a-checkout)
+- [Check the installation](#check-the-installation)
+- [Install with pipx](#install-with-pipx)
+- [Uninstall](#uninstall)
+- [See also](#see-also)
+
+## Before you start
+
+You need:
+
+- **Python** 3.12 or later, available as `python3.12`
+- **git**
+- **make** and a POSIX shell
+
+Check that each one is installed:
+
+```bash
+python3.12 --version
+git --version
+make --version
+```
+
+## Prepare your PATH
+
+The installation puts the `jccs` command in `~/.local/bin`. It also installs the **uv** package manager there when
+`uv` is missing.
+
+1. Check whether `~/.local/bin` is on your `PATH`:
+
+   ```bash
+   echo "$PATH" | tr ':' '\n' | grep -x "$HOME/.local/bin"
+   ```
+
+2. If the command prints nothing, add the directory to your shell profile, then open a new terminal:
+
+   ```bash
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+   ```
+
+   With **zsh**, write the same line to `~/.zshrc` instead.
+
+## Install from a checkout
+
+The installed `jccs` command runs the code of the checkout. Keep the checkout where you clone it.
+
+1. Clone the repository into a directory you keep, for example `~/tools`:
+
+   ```bash
+   mkdir -p ~/tools
+   cd ~/tools
+   git clone --branch v2.0.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
+   cd Jarbin-C-Coding-Style
+   ```
+
+2. Run the installation:
+
+   ```bash
+   make install
+   ```
+
+   `make install` does three things:
+
+   - installs **uv** with `python3.12 -m pip install --user uv` when the `uv` command is missing;
+   - creates the virtual environment `.venv/` in the checkout and installs the dependencies into it (`uv venv`,
+     `uv sync`);
+   - installs the `jccs` launcher in `~/.local/bin`. The launcher holds the absolute path of the checkout.
+
+   The last line reads `[INSTALL] (Jarbin-C-Coding-Style) Script installed`.
+
+> [!IMPORTANT]
+> Moving or deleting the checkout breaks the `jccs` command. If you move it, run `make install` again from the new
+> location.
+
+When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead of root's home directory. If
+`make install` prints `warning: ... is not in your PATH`, go back to [Prepare your PATH](#prepare-your-path).
+
+## Check the installation
+
+1. Open a new terminal and print the version:
+
+   ```bash
+   jccs --version
+   ```
+
+   The output looks like this:
+
+   ```text
+   jccs 2.0.0
+   Author: NathanAMARAGGI
+   ```
+
+2. Check the environment: Python, the dependencies, the built-in rules and git.
+
+   ```bash
+   jccs info --check-env
+   ```
+
+   The output looks like this:
+
+   ```text
+     ok    python                  3.12.16 (>= 3.12 required)
+     ok    jarbin-toolkit-error    1.0.1.2
+     ok    jarbin-toolkit-config   1.0.0.2
+     ok    jarbin-toolkit-time     1.0.0.2
+     ok    jarbin-toolkit-log      1.0.1.2
+     ok    jarbin-toolkit-console  1.0.0.2
+     ok    builtin_rules           42 rules load
+     ok    git                     /usr/bin/git
+   ...
+   Environment: healthy
+   ```
+
+   Every line starts with `ok`, and the last line reads `Environment: healthy`. The command exits with exit code `0`.
+   Any other result exits with exit code `4`: see [Troubleshooting](../troubleshooting.md).
+
+**JCCS** is installed. Continue with [First check](first-check.md).
+
+## Install with pipx
+
+> [!WARNING]
+> This method is not available yet: `jarbin-c-coding-style` is not published on **PyPI**, so the command below fails.
+> Use [Install from a checkout](#install-from-a-checkout).
+
+Once the package is published, this command installs **JCCS** in its own environment:
+
+```bash
+pipx install jarbin-c-coding-style
+```
+
+## Uninstall
+
+1. Go to the checkout and remove the launcher and the virtual environment:
+
+   ```bash
+   cd ~/tools/Jarbin-C-Coding-Style
+   make uninstall
+   ```
+
+   If you installed with `sudo make install`, run `sudo make uninstall`.
+
+2. Delete the checkout directory.
+
+`make uninstall` removes the `jccs` launcher only if it is the one **JCCS** installed. The `.JCCS/` directories that
+`jccs check` created in your projects stay in place: delete them by hand if you no longer need them.
+
+## See also
+
+- [First check](first-check.md): run **JCCS** on a small C project
+- [Updating](../guides/updating.md): move to a newer release with `jccs update`
+- [Shell completion](../guides/shell-completion.md): complete `jccs` flags in your shell
+- [Troubleshooting](../troubleshooting.md): `jccs info --check-env` reports a problem

@@ -1,0 +1,210 @@
+import dataclasses
+import io
+import json
+import tempfile
+import xml.etree.ElementTree as ElementTree
+from html.parser import HTMLParser
+from pathlib import Path
+
+from jarbin_toolkit_jartest import JarTest, Assertion
+
+from sources.application import main
+from sources.diagnostics.fingerprint import assign_fingerprints, compute_fingerprint, normalize_line_text
+from sources.diagnostics.model import Diagnostic, Location
+from sources.enums import ReportFormat, SeverityLevel
+from sources.errors.exceptions import UsageError
+from sources.outputs.github.renderer import escape_data, escape_property
+from sources.outputs.registry import parse_report_target
+from sources.services import Services
+from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import CLEAN_SOURCE, DIRTY_SOURCE, _project
+from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
+from tests.JT.helpers import suite_exit_code
+
+
+def JT_formats_fingerprint() -> None:
+    """
+        Fingerprints ignore line numbers and whitespace, and tell identical findings apart by occurrence.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(normalize_line_text("  int   x =\t1;  "), "int x = 1;", "line text not normalised")
+    first: str = compute_fingerprint("a/b", "src/a.c", "goto end;", 0)
+    Assertion(len(first) == 32 and first != compute_fingerprint("a/b", "src/a.c", "goto end;", 1), "occurrence ignored")
+    lines: dict[int, str] = {3: "    goto end;", 9: "goto   end;", 12: "return 0;"}
+    items: list[Diagnostic] = [
+        Diagnostic("a/b", None, "C-X", SeverityLevel.MAJOR, "m", Location("src/a.c", line, 1)) for line in (3, 9, 12)
+    ]
+    assigned = assign_fingerprints(items, lambda path, line: lines.get(line, ""))
+    Assertion(assigned[0].fingerprint == first and assigned[1].fingerprint != first, "identical lines not told apart")
+    moved = assign_fingerprints([dataclasses.replace(items[2], location=Location("src/a.c", 40, 1))], lambda path, line: "return 0;")
+    Assertion.eq(moved[0].fingerprint, assigned[2].fingerprint, "fingerprint depends on the line number")
+
+
+def JT_formats_report_targets() -> None:
+    """
+        `--report [FORMAT:]PATH`: explicit prefix, extension inference, and refusals.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(parse_report_target("out/r.sarif").format, ReportFormat.SARIF, ".sarif not inferred")
+    Assertion.eq(parse_report_target("r.xml").format, ReportFormat.JUNIT, ".xml not inferred")
+    Assertion.eq(parse_report_target("r.HTML").format, ReportFormat.HTML, "extension case not ignored")
+    target = parse_report_target("github:annotations.log")
+    Assertion(target.format is ReportFormat.GITHUB and target.path == "annotations.log", "prefix not parsed")
+    Assertion.eq(parse_report_target("dir:x/r.json").path, "dir:x/r.json", "non-format prefix taken as a format")
+    for raw in ("r.pdf", "json:", "-"):
+        try:
+            parse_report_target(raw)
+        except UsageError:
+            continue
+        Assertion(False, f"'{raw}' accepted")
+
+
+def JT_formats_github_escaping() -> None:
+    """
+        Workflow commands escape hostile messages and properties.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(escape_data("100%\r\n::x"), "100%25%0D%0A::x", "message not escaped")
+    Assertion.eq(escape_property("a:b,c%\n"), "a%3Ab%2Cc%25%0A", "property not escaped")
+
+
+def JT_formats_outputs() -> None:
+    """
+        junit, sarif and github reports of a project with findings are valid and consistent.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE, "src/ok.c": CLEAN_SOURCE})
+        code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "junit"], root)
+        suites = ElementTree.fromstring(out.split("\n", 1)[1])
+        Assertion(code == 84 and suites.get("failures") == "2", "junit failures wrong")
+        names = {suite.get("name"): suite for suite in suites}
+        clean = names["src/ok.c"]
+        Assertion(clean.get("failures") == "0" and clean.find("testcase/failure") is None, "clean file has a failing case")
+        Assertion(all(case.get("name") == "clean" for case in clean) or clean.find("testcase/system-out") is not None, "clean file without passing case")
+        code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "sarif"], root)
+        run = json.loads(out)["runs"][0]
+        rule_ids = [rule["id"] for rule in run["tool"]["driver"]["rules"]]
+        Assertion(code == 84 and rule_ids == sorted(rule_ids), "sarif rules not sorted")
+        result = next(item for item in run["results"] if item["ruleId"].endswith("goto"))
+        Assertion(
+            result["level"] == "error" and result["locations"][0]["physicalLocation"]["region"]["startLine"] == 10
+            and len(result["partialFingerprints"]["jccs/v1"]) == 32 and rule_ids[result["ruleIndex"]] == result["ruleId"],
+            "sarif result wrong",
+        )
+        code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "github"], root)
+        lines = out.splitlines()
+        Assertion(code == 84 and lines[0].startswith("::error file=src/main.c,line=10,col=5"), "github annotation wrong")
+        Assertion(lines[-1].startswith("jccs: 2 finding(s)"), "github summary missing")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-f", "github", "--summary-only"], root)
+        Assertion(len(out.splitlines()) == 1, "--summary-only kept annotations")
+        _, first, _ = run_main(["check", "--no-log", "--ci", "-f", "sarif"], root)
+        _, second, _ = run_main(["check", "--no-log", "--ci", "-f", "sarif"], root)
+        Assertion(first == second, "sarif not deterministic under --ci")
+
+
+def JT_formats_report_artifacts() -> None:
+    """
+        `--report` writes every artifact even when silent, and refuses two writers on one destination (K9).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as reports:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE})
+        out_dir = Path(reports)
+        argv = ["check", "--no-log", "--extreme-silent"]
+        for name in ("r.html", "r.json", "r.xml", "r.sarif", "r.txt"):
+            argv += ["--report", str(out_dir / name)]
+        argv += ["--report", f"github:{out_dir / 'gh.log'}"]
+        code, out, _ = run_main(argv, root)
+        Assertion(code == 84 and out == "", "silent run printed something")
+        Assertion(json.loads((out_dir / "r.json").read_text(encoding="utf-8"))["summary"]["diagnostics"]["total"] == 2, "json artifact wrong")
+        ElementTree.parse(out_dir / "r.xml")
+        Assertion("[C-C3]" in (out_dir / "r.txt").read_text(encoding="utf-8"), "text artifact wrong")
+        Assertion((out_dir / "gh.log").read_text(encoding="utf-8").startswith("::"), "github artifact wrong")
+        page: str = (out_dir / "r.html").read_text(encoding="utf-8")
+        HTMLParser().feed(page)
+        Assertion('id="jccs-report"' in page and "goto" in page and "http" not in page.split("<main>")[0], "html artifact wrong")
+        code, _, err = run_main(["check", "--no-log", "-o", "a.json", "--report", "json:a.json"], root)
+        Assertion(code == 2 and "same destination" in err, "K9 not enforced with --output")
+        Assertion.eq(run_main(["check", "--no-log", "--report", "json:-"], root)[0], 2, "K9 not enforced with stdout")
+        code, out, _ = run_main(["check", "--no-log", "-o", str(out_dir / "main.txt"), "--report", "json:-"], root)
+        Assertion(code == 84 and json.loads(out)["schema_version"] == 1, "--report - not written to a free stdout")
+        Assertion.eq(run_main(["check", "--no-log", "--report", "r.pdf"], root)[0], 2, "unknown extension accepted")
+
+
+def JT_formats_html_page() -> None:
+    """
+        The HTML report is one self-contained page: no external resource, one item per diagnostic grouped by file in
+        dropdowns, filters, source excerpts, escaped project text, and no item list with --summary-only.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    hostile: str = DIRTY_SOURCE.replace("    return 0; \n", "    return 0; // <script>alert(1)</script> & \"x\"\n")
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as reports:
+        root = _project(directory, {"src/main.c": hostile, "src/other.c": CLEAN_SOURCE})
+        target: Path = Path(reports) / "r.html"
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--report", f"html:{target}", "--report", f"json:{Path(reports) / 'r.json'}"], root)[0], 84, "run failed")
+        page: str = target.read_text(encoding="utf-8")
+        HTMLParser().feed(page)
+        total: int = len(json.loads((Path(reports) / "r.json").read_text(encoding="utf-8"))["diagnostics"])
+        Assertion.eq(page.count('<article class="item"'), total, "one item per diagnostic")
+        Assertion('<details class="group" open><summary><span class="group-name">src/main.c</span>' in page, "items not grouped by file")
+        for part in ('class="badge failed"', 'id="filters"', 'name="search"', 'name="severity"', 'name="group"', 'id="rules-table"', 'class="code mono"', 'id="jccs-report"'):
+            Assertion(part in page, f"html page lacks {part}")
+        Assertion("<script>alert" not in page and "&lt;script&gt;alert(1)&lt;/script&gt;" in page, "project text not escaped")
+        Assertion(page.count("<script") == 2 and "<link" not in page and " src=" not in page and "http" not in page.split("<main>")[0], "page loads external resources")
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--summary-only", "--report", f"html:{target}"], root)[0], 84, "summary-only run failed")
+        Assertion('id="items"' not in target.read_text(encoding="utf-8"), "--summary-only kept the item list")
+
+
+def JT_formats_ci_github_actions() -> None:
+    """
+        `--ci` selects the github format under GitHub Actions, unless --format is given.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE})
+        for argv, expected in ((["check", "--no-log", "--ci"], "::"), (["check", "--no-log", "--ci", "-f", "text"], "src/main.c:")):
+            stdout: io.StringIO = io.StringIO()
+            main(argv, Services(io.StringIO(), stdout, io.StringIO(), {"GITHUB_ACTIONS": "true"}, root))
+            Assertion(stdout.getvalue().startswith(expected), f"{argv} under GitHub Actions")
+        Assertion(run_main(["check", "--no-log", "--ci"], root)[1].startswith("src/main.c:"), "github selected outside GitHub Actions")
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+# Test group of the report formats (sources/outputs/, sources/diagnostics/fingerprint.py).
+JTT_JCCS_APPLICATION_Formats: JarTest = JarTest()
+JTT_JCCS_APPLICATION_Formats.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION_Formats.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_APPLICATION_Formats))

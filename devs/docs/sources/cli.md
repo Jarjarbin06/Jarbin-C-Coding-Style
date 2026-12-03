@@ -1,0 +1,146 @@
+# cli
+
+Code:    sources/cli/
+Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
+Checked: 2026-12-03
+
+The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
+result, help and usage text, and the shell completion generator.
+
+## 1. Responsibility
+
+`sources/cli/` turns `argv` into a `ParsedArguments` and describes the command tree to humans and shells. It knows
+nothing about what a command does.
+
+- The command tree itself (every command and flag of JCCS) is data in `sources/constants.py:ROOT_COMMAND`, not in
+  this package.
+- `sources/cli/` MUST NOT import `engine`, `rules`, `analysis` or any subcommand (plan 01 module table). Today it
+  imports only `sources/enums.py`, `sources/errors/exceptions.py`, `jarbin_toolkit_error`, and
+  `sources/rules/paths.py` (one path constant, no imports) for completion.
+- Dispatching a parse result to a command is `sources/subcommands/runner.py:dispatch`, not this package.
+
+## 2. Files
+
+| File            | Holds                                                                                                                             |
+|-----------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| `arguments.py`  | `ValueSpec`, `FlagSpec`, `CommandSpec`, `resolve_flag_name`, `validate_command_tree`                                              |
+| `converters.py` | Value converters: `non_empty_path`, `non_empty_str`, `non_negative_int`, `positive_int`, `positive_int_or_auto`, `positive_float` |
+| `parser.py`     | `ArgumentParser` (public), `_ParseSession` (one parse), `is_flag_token`                                                           |
+| `context.py`    | Parse result: `FlagValue`, `CommandArguments`, `ParsedArguments`                                                                  |
+| `help.py`       | `render_usage`, `render_help`, `command_chain`                                                                                    |
+| `completion.py` | `generate_completion` and the bash, zsh and fish generators                                                                       |
+
+## 3. Data flow
+
+```text
+sources/constants.py:ROOT_COMMAND (CommandSpec tree)
+        |
+        v
+cli.parser.ArgumentParser(root)          validate_command_tree once
+        |  parse(argv)
+        v
+cli.parser._ParseSession.run             tokens -> per-command _CommandState
+        |                                 conversion via ValueSpec.convert
+        |                                 _check_relations: conflicts, requires, exclusive groups
+        v
+cli.context.ParsedArguments              one CommandArguments per selected command + operands
+        |
+        v
+subcommands.runner.dispatch              help / usage / global action / Command.run
+```
+
+`sources/application.py:main` is the only caller of `ArgumentParser.parse` in production; it maps every
+`UsageError` raised during parsing to exit code `2`.
+
+## 4. Specifications
+
+### 4.1 ValueSpec, FlagSpec, CommandSpec
+
+- `ValueSpec` names one value (`metavar`) and the callable that converts its raw text. An `Enum` class is accepted as
+  converter: `ValueSpec.choices` then lists its values, used by help and completion.
+- `FlagSpec` is pure data. The shape of its parsed value depends on `values`, `variadic` and `repeat`; the table is
+  in the `FlagSpec` docstring.
+- `CommandSpec` owns flags, subcommands, `exclusive_groups` and `operands`. A command has operands or subcommands,
+  never both.
+- Every spec validates itself in `__post_init__` and raises `FlagDefinitionError` (names, duplicate flags, tokens and
+  subcommands within one command, groups). `validate_command_tree` checks what crosses commands: every name used in
+  `conflicts`, `requires` and `exclusive_groups` resolves from its command (`resolve_flag_name`).
+
+### 4.2 Converters
+
+Each converter takes the raw string and returns the value, or raises `ValueConversionError` with a reason. The
+parser turns that into `InvalidFlagValueError` (flags) or `InvalidOperandError` (operands). A new converter goes in
+`converters.py` and is referenced from `sources/constants.py` through a `ValueSpec`.
+
+## 5. Parser
+
+`ArgumentParser` validates the tree once and is stateless; each `parse` call runs a `_ParseSession`.
+
+| Token form            | Handling                                                                           |
+|-----------------------|------------------------------------------------------------------------------------|
+| `--`                  | Ends options: later tokens are operands or subcommand names are no longer matched  |
+| `--name` / `--name=v` | `_handle_long`; `=v` only for single-value flags                                   |
+| `-abc` / `-ovalue`    | `_handle_short_cluster`: switches chain, the first flag with values takes the rest |
+| other                 | `_handle_positional`: operand of the current command, else a subcommand name       |
+
+- Flag lookup (`_ParseSession._resolve_token`) searches the deepest selected command first, then flags marked
+  `inherited` of the parents (how `--no-color` works after a subcommand).
+- A token that looks like a negative number (`-1`) is a value, not a flag (`is_flag_token`).
+- Variadic flags read values until the next flag, `--`, or a subcommand name.
+- Unknown flags and commands raise errors with up to 2 suggestions (`difflib.get_close_matches`, cutoff 0.6), plus
+  same-letter case suggestions for flags (`-v` suggests `-V`).
+- `_check_relations` runs after all tokens: `conflicts` and `requires` are checked against the flags called in the
+  same command or its parents.
+
+## 6. Parse result
+
+- `ParsedArguments.commands` holds one `CommandArguments` per selected command, root first; `path` is the chain of
+  subcommand names.
+- `ParsedArguments.flag(name)` searches from the deepest command to the root and returns the first called flag, else
+  the deepest definition (its default). `value` and `is_called` are shortcuts.
+- Handlers read their own flags with `arguments.command[<name>]` (a `FlagValue` with `value`, `is_called`, `token`)
+  and inherited global flags with `arguments.value(<name>)`.
+- Unknown names raise `JErrorKey`: a typo in a handler fails loudly instead of reading a default.
+
+## 7. Help and usage
+
+`help.py` renders text from the specs only: `render_usage` (one line, `-h`) and `render_help` (`--help`: operands,
+commands, flags with their defaults, then the inherited global flags). `command_chain` maps `ParsedArguments.path`
+back to specs. Both are called by `sources/subcommands/runner.py:dispatch`.
+
+## 8. Completion
+
+`generate_completion(root, shell)` builds scripts from the same specs:
+
+1. `collect_commands` flattens the tree into `CommandCompletion` records (flags, inherited flags, value kinds).
+2. `builtin_rule_names` reads rule names from the file names of `sources/rules/paths.py:BUILTIN_RULES_DIRECTORY`,
+   a module without imports, so the rule system is not loaded.
+3. `generate_bash` and `generate_zsh` embed `SHARED_PARSER`, a POSIX-ish shell function that replays the command
+   line to find the current command and the kind of value expected; `generate_fish` uses fish conditions.
+
+Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+-]+`) or a shell quoting
+function; anything else is dropped. Value kinds: path, category, rule, enum choices, free text.
+
+## 9. Extension points
+
+| Change                     | Where                                                                         |
+|----------------------------|-------------------------------------------------------------------------------|
+| New flag or command        | `sources/constants.py` only; parser, help and completion follow               |
+| New value type             | A converter in `converters.py`, or an `Enum` in `sources/enums.py`            |
+| New relation between flags | `conflicts`, `requires` on `FlagSpec`, or `exclusive_groups` on `CommandSpec` |
+
+See `devs/docs/howto/add-flag.md`.
+
+## 10. Invariants and limits
+
+INVARIANT: an invalid command tree fails at `ArgumentParser.__init__`, before any argument is read
+(`validate_command_tree`; tested by `JT_JCCS_Constants`).
+INVARIANT: help, usage and completion are generated from the same specs as the parser; they cannot disagree.
+INVARIANT: completion scripts contain only words matching `SAFE_WORD_PATTERN` or quoted by `_sh_quote` /
+`_fish_quote`.
+LIMIT:     a variadic flag swallows following operands (`check -e lib/** src/` reads `src/` as an exclude glob); put
+operands before it or use `--`.
+LIMIT:     completion offers built-in rule names only, not the custom rules of a project.
+LIMIT:     completion has no dynamic values (journal IDs, release versions).
+LIMIT:     `completion.py` imports `sources/rules/paths.py` (one constant, no imports) for the built-in rules
+directory; it is the only import of `cli` from `rules`.

@@ -1,0 +1,165 @@
+import json
+import os
+import stat
+import tempfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from jarbin_toolkit_jartest import JarTest, Assertion
+
+from sources.diagnostics.model import FIX_REJECTED_CODE, Diagnostic, Location
+from sources.engine.outcome import counts_toward_failure
+from sources.enums import SeverityLevel
+from sources.fixers.diff import NO_NEWLINE_MARKER, unified_diff
+from sources.fixers.journal import JOURNAL_RETENTION, JournalFile, create_journal, list_journals
+from sources.fixers.writer import replace_file
+from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import HEADER, _project
+from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
+from tests.JT.helpers import suite_exit_code
+
+
+# A file with fixable findings only (C-L3 spacing, C-G7 trailing space, C-A3 final newline).
+FIXABLE_SOURCE: str = HEADER + "int main(void)\n{\n    int a = 1+2;\n\n    return a; \n}"
+
+# The same file once fixed.
+FIXED_SOURCE: str = HEADER + "int main(void)\n{\n    int a = 1 + 2;\n\n    return a;\n}\n"
+
+
+def JT_fix_diff() -> None:
+    """
+        `--fix --diff` prints a unified diff, writes nothing, creates no journal and exits as before fixing.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": FIXABLE_SOURCE})
+        code, out, err = run_main(["check", "--no-log", "--fix", "--diff"], root)
+        Assertion(code == 84 and out.startswith("--- a/src/main.c\n+++ b/src/main.c\n"), "diff not printed")
+        Assertion("-    int a = 1+2;\n+    int a = 1 + 2;\n" in out and NO_NEWLINE_MARKER in out, "diff content wrong")
+        Assertion("1 file(s) would change" in err, "diff summary missing")
+        Assertion((root / "src/main.c").read_text(encoding="utf-8") == FIXABLE_SOURCE, "--diff wrote the file")
+        Assertion(not (root / ".JCCS/fix-journal").exists(), "--diff created a journal")
+        code, _, _ = run_main(["check", "--no-log", "--fix", "--diff", "-o", "changes.diff", "--report", "json:report.json"], root)
+        Assertion(code == 84 and (root / "changes.diff").read_text(encoding="utf-8").startswith("--- a/"), "--output ignored by --diff")
+        Assertion(json.loads((root / "report.json").read_text(encoding="utf-8"))["summary"]["fixed"] == 0, "--report not written with --diff")
+
+
+def JT_fix_write() -> None:
+    """
+        `--fix` rewrites files atomically (mode kept), saves a journal, and reports the state after fixing.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": FIXABLE_SOURCE})
+        target: Path = root / "src/main.c"
+        os.chmod(target, 0o640)
+        code, out, _ = run_main(["check", "--no-log", "--fix"], root)
+        Assertion(code == 0 and "Fixed: 3 fix(es) in 1 file(s)" in out and "Result: PASSED" in out, "fix report wrong")
+        Assertion(target.read_text(encoding="utf-8") == FIXED_SOURCE, "file not fixed")
+        Assertion(stat.S_IMODE(target.stat().st_mode) == 0o640, "file mode lost")
+        journals: list[str] = list_journals(root / ".JCCS")
+        Assertion(len(journals) == 1, "no journal")
+        manifest = json.loads((root / ".JCCS/fix-journal" / journals[0] / "manifest.json").read_text(encoding="utf-8"))
+        Assertion(manifest["files"][0]["path"] == "src/main.c" and len(manifest["files"][0]["rules"]) == 3, "manifest wrong")
+        Assertion((root / ".JCCS/fix-journal" / journals[0] / "originals/src/main.c").read_text(encoding="utf-8") == FIXABLE_SOURCE, "original not saved")
+        target.write_text(FIXABLE_SOURCE, encoding="utf-8")
+        code, out, _ = run_main(["check", "--no-log", "--fix", "--no-backup", "-f", "json"], root)
+        document = json.loads(out)
+        Assertion(code == 0 and document["summary"]["fixed"] == 3 and len(document["fixes"]) == 3, "json fixes missing")
+        Assertion({item["kind"] for item in document["fixes"]} == {"fix_spacing", "strip_trailing_whitespace", "ensure_final_newline"}, "json fix kinds wrong")
+        Assertion(len(list_journals(root / ".JCCS")) == 1, "--no-backup wrote a journal")
+
+
+def JT_fix_rollback() -> None:
+    """
+        `--rollback` restores what the fix wrote, keeps files edited since, and refuses unknown journals.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": FIXABLE_SOURCE, "src/other.c": FIXABLE_SOURCE})
+        code, _, err = run_main(["check", "--no-log", "--rollback", "latest"], root)
+        Assertion(code == 4 and "No fix journal" in err, "rollback without journal")
+        run_main(["check", "--no-log", "--fix"], root)
+        (root / "src/other.c").write_text(FIXED_SOURCE + "/* edited */\n", encoding="utf-8")
+        code, out, _ = run_main(["check", "--no-log", "--rollback", "latest"], root)
+        Assertion(code == 4 and "restored src/main.c" in out and "kept src/other.c (modified since the fix)" in out, "rollback report wrong")
+        Assertion((root / "src/main.c").read_text(encoding="utf-8") == FIXABLE_SOURCE, "file not restored")
+        Assertion((root / "src/other.c").read_text(encoding="utf-8").endswith("/* edited */\n"), "edited file overwritten")
+        code, out, _ = run_main(["check", "--no-log", "--rollback", "latest"], root)
+        Assertion("1 already original" in out, "second rollback not idempotent")
+        code, _, err = run_main(["check", "--no-log", "--rollback", "20000101T000000Z-abcdef"], root)
+        Assertion(code == 4 and "Available journals" in err, "unknown journal accepted")
+
+
+def JT_fix_usage() -> None:
+    """
+        Flag combinations refused with exit 2 (K7 and the fixing flags).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": FIXABLE_SOURCE})
+        for argv in (
+            ["check", "--diff"],
+            ["check", "--no-backup"],
+            ["check", "--fix", "--diff", "-f", "json"],
+            ["check", "--fix", "--diff", "--no-backup"],
+            ["check", "--fix", "--rollback", "latest"],
+        ):
+            Assertion.eq(run_main(["--no-color", *argv, "--no-log"], root)[0], 2, f"{argv} accepted")
+        Assertion((root / "src/main.c").read_text(encoding="utf-8") == FIXABLE_SOURCE, "a refused run wrote the file")
+
+
+def JT_fix_building_blocks() -> None:
+    """
+        Diff format, concurrent-modification guard, journal retention, fix-rejected never counted.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(unified_diff("a.c", b"x\n", b"x\n"), "", "diff of equal contents")
+    Assertion(unified_diff("a.c", b"x", b"x\n").endswith("-x\n" + NO_NEWLINE_MARKER + "+x\n"), "missing final newline not marked")
+    with tempfile.TemporaryDirectory() as directory:
+        path: Path = Path(directory) / "a.c"
+        path.write_bytes(b"new on disk\n")
+        Assertion.eq(replace_file(path, b"fixed\n", expected=b"read before\n"), "modified since it was read", "concurrent change overwritten")
+        link: Path = Path(directory) / "link.c"
+        link.symlink_to(path)
+        Assertion.eq(replace_file(link, b"fixed\n"), "is a symbolic link", "wrote through a symbolic link")
+        Assertion(path.read_bytes() == b"new on disk\n", "file changed")
+        start: datetime = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        for index in range(JOURNAL_RETENTION + 2):
+            create_journal(Path(directory), [JournalFile("a.c", b"a", b"b", ("x/y",))], now=start + timedelta(seconds=index))
+        journals: list[str] = list_journals(Path(directory))
+        Assertion(len(journals) == JOURNAL_RETENTION and journals[0].startswith("20260101T000002Z"), "retention not applied")
+    rejected: Diagnostic = Diagnostic(FIX_REJECTED_CODE, None, FIX_REJECTED_CODE, SeverityLevel.INFO, "m", Location("a.c", 1, 1))
+    Assertion(not counts_toward_failure(rejected, SeverityLevel.INFO, True), "fix-rejected counted")
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+# Test group of `check --fix`, `--diff`, `--no-backup` and `--rollback`.
+JTT_JCCS_APPLICATION_Fix: JarTest = JarTest()
+JTT_JCCS_APPLICATION_Fix.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION_Fix.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_APPLICATION_Fix))

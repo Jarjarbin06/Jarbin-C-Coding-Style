@@ -1,0 +1,131 @@
+# Findings and review items
+
+[Documentation](../README.md) › Concepts › Findings and review items
+
+Why `jccs check` reports two kinds of results, what severities and detection kinds mean, and which results can make
+a run fail. Read it before you tune `--fail-on`, `--max-errors` or `--strict`.
+
+## Contents
+
+- [Two kinds of results](#two-kinds-of-results)
+- [Severities](#severities)
+- [Detection kinds](#detection-kinds)
+- [Internal items](#internal-items)
+- [What counts toward failure](#what-counts-toward-failure)
+- [Thresholds](#thresholds)
+- [See also](#see-also)
+
+## Two kinds of results
+
+Some items of the **Epitech C Coding Style** can be decided from the source: a trailing space is there or not. Others
+need judgement: whether a function does only one thing, whether a name is clear English. **JCCS** keeps the two apart:
+
+- **Finding:** the source does not follow a rule, as far as a program can tell. Findings can fail the run.
+- **Review item:** a question or a likely problem that a person must confirm. Heuristic review items fail the run only
+  when you ask for it; manual ones never do.
+
+The text output marks review items with `(to review)` and counts them apart:
+
+```text
+src/main.c:12:15: minor [C-G7] trailing space(s)
+src/main.c:13:5: minor [C-L6:after_declarations] 0 blank line(s) after the declarations (expected 1)
+src/main.c:13:10: minor [C-L3:binary_operator] operator '>' must have one space on both sides
+...
+src/main.c:10:1: info [C-F1] Does 'main' do only one thing, at one level of abstraction, with a single reason to change? (to review)
+src/main.c:12:13: info [C-G9] '3' should be defined as a global constant or a macro (to review)
+...
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 13
+Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+```
+
+In the JSON report, each diagnostic has a `detection` field and a `review` field set to `true` for review items.
+
+## Severities
+
+Every result has one severity, from lowest to highest:
+
+| Severity | Meaning                                                    |
+|----------|------------------------------------------------------------|
+| `info`   | Advisory; most review items have this severity             |
+| `minor`  | A style deviation                                          |
+| `major`  | A mandatory rule is clearly not followed                   |
+| `fatal`  | A hard constraint, or code that cannot be checked properly |
+
+A rule has a severity, and each of its checks can have its own: rule `C-O3` is `major`, but its manual question about
+logical entities is `info`. `jccs rule --show <category> <rule>` prints both. You can change them per project in
+`.JCCS/.jccs.ini` with the `severity` and `check.<check_id>.severity` keys of a `[rule:<id>]` section.
+
+## Detection kinds
+
+Each check declares how reliable it is:
+
+| Detection   | Result      | Fails the run                                   |
+|-------------|-------------|-------------------------------------------------|
+| `automatic` | Finding     | Yes, at or above `fail_on`                      |
+| `heuristic` | Review item | Only with `--strict` or `strict_heuristics`     |
+| `manual`    | Review item | Never                                           |
+
+- **Automatic:** decided from the tokens and the syntax tree, such as spacing, line length or nesting depth.
+- **Heuristic:** an approximation of a semantic rule, such as magic numbers (`C-G9`) or pointers that could be
+  `const` (`C-A1`). It can be wrong in both directions, so a person confirms it.
+- **Manual:** the rule cannot be decided by a program. **JCCS** asks a question once per file or function, so you know
+  where to look.
+
+The [rule reference](../reference/rules/README.md) gives the detection of every rule, and `jccs rule --show` the
+detection of every check.
+
+## Internal items
+
+**JCCS** reports its own problems with `jccs/*` codes, in the same report as the findings:
+
+| Code                  | Severity | Meaning                                       | Counted        |
+|-----------------------|----------|-----------------------------------------------|----------------|
+| `jccs/internal-error` | `fatal`  | A check crashed                               | Exit code `1`  |
+| `jccs/encoding`       | `minor`  | The file is not valid UTF-8                   | Yes            |
+| `jccs/syntax-error`   | `info`   | Regions the parser could not read             | At `info` only |
+| `jccs/file-skipped`   | `info`   | File too large or unreadable, not analysed    | Never          |
+| `jccs/fix-rejected`   | `info`   | A fix failed its verification and was dropped | Never          |
+
+A crashed check always gives exit code `1`, whatever the thresholds and even with `--exit-zero`: a crash never hides
+findings behind a success.
+
+## What counts toward failure
+
+A result counts toward failure when all of these hold:
+
+- it is not a manual review item, and not `jccs/file-skipped` or `jccs/fix-rejected`;
+- it is not a heuristic review item, unless `--strict` is given or `strict_heuristics = true` in `.JCCS/.jccs.ini`;
+- its severity is at or above the `fail_on` threshold.
+
+The run fails with exit code `84` when the number of counted results is greater than `max_errors`. The last line of
+the output states the count, the threshold and the tolerance, so you can see why a run passed or failed.
+
+Manual review items never count because no setting can make a program answer their question. Counting them would
+fail every project, whatever its quality. Heuristic items stay out by default for a related reason: a false positive
+would block a merge that a person would accept.
+
+## Thresholds
+
+Each threshold has a project default in `.JCCS/.jccs.ini` and a flag that overrides it for one run:
+
+| Setting             | Flag                | Effect                                                     |
+|---------------------|---------------------|------------------------------------------------------------|
+| `fail_on`           | `--fail-on <level>` | Lowest severity that counts                                |
+| `max_errors`        | `--max-errors <n>`  | Number of counted results tolerated before failure         |
+| `strict_heuristics` | `--strict`          | Heuristic review items count like findings                 |
+| -                   | `--exit-zero`       | Exit code `0` instead of `84`; a crash still gives `1`     |
+
+The defaults are written, with their comments, in the `.JCCS/.jccs.ini` that **JCCS** creates, and in the
+[`--fail-on`](../reference/cli/check.md#--fail-on) and [`--max-errors`](../reference/cli/check.md#--max-errors)
+reference.
+
+Most heuristic checks have the severity `info`, so `--strict` also lowers the threshold to `info`, and refuses another
+`--fail-on`. In `.JCCS/.jccs.ini`, set both `strict_heuristics = true` and `fail_on = info` for the same effect.
+`--max-errors` suits progressive adoption: set it to the current count, then lower it as the project improves.
+
+## See also
+
+- [How JCCS works](how-jccs-works.md): the run from discovery to the exit code
+- [Reviewing](../guides/reviewing.md): go through the review items of a project
+- [Configuration file](../reference/configuration-file.md): every key of `.JCCS/.jccs.ini`
+- [Exit codes](../reference/exit-codes.md): every exit code of every command

@@ -1,0 +1,140 @@
+# Composite GitHub Action of JCCS (plan 10, section 5).
+# Inputs are passed to the script through environment variables, never interpolated into it (no script injection).
+name: "Jarbin C Coding Style"
+description: "Check C sources against the Epitech coding style with jccs: inline annotations, job summary, JSON and SARIF reports."
+author: "NathanAMARAGGI"
+branding:
+  icon: "check-square"
+  color: "blue"
+
+inputs:
+  version:
+    description: "jccs version to install (empty: latest release)."
+    required: false
+    default: ""
+  path:
+    description: "Space-separated files or directories to check (empty: the whole project)."
+    required: false
+    default: ""
+  root:
+    description: "Project root."
+    required: false
+    default: "."
+  config:
+    description: "Config file passed to --config (empty: the project .JCCS/.jccs.ini)."
+    required: false
+    default: ""
+  fail-on:
+    description: "Lowest failing severity: info, minor, major or fatal (empty: config value)."
+    required: false
+    default: ""
+  max-errors:
+    description: "Tolerated failing findings (empty: config value)."
+    required: false
+    default: ""
+  changed-only:
+    description: "Git ref for --changed-only; 'auto' uses the pull request base on pull_request events, 'none' checks everything."
+    required: false
+    default: "auto"
+  max-annotations:
+    description: "Largest number of inline annotations (empty: all)."
+    required: false
+    default: ""
+  sarif:
+    description: "Write jccs.sarif and upload it to code scanning (needs security-events: write; skipped for forks)."
+    required: false
+    default: "false"
+  exit-zero:
+    description: "Never fail the step on findings (report-only)."
+    required: false
+    default: "false"
+
+outputs:
+  findings:
+    description: "Number of findings."
+    value: ${{ steps.check.outputs.findings }}
+  exit_code:
+    description: "Exit code of jccs check."
+    value: ${{ steps.check.outputs.exit_code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install jccs
+      shell: bash
+      env:
+        JCCS_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        if [ -n "$JCCS_VERSION" ]; then
+          pipx install "jarbin-c-coding-style==$JCCS_VERSION"
+        else
+          pipx install jarbin-c-coding-style
+        fi
+        jccs info --check-env
+
+    - name: Run jccs check
+      id: check
+      shell: bash
+      env:
+        JCCS_PATHS: ${{ inputs.path }}
+        JCCS_ROOT: ${{ inputs.root }}
+        JCCS_CONFIG: ${{ inputs.config }}
+        JCCS_FAIL_ON_INPUT: ${{ inputs.fail-on }}
+        JCCS_MAX_ERRORS_INPUT: ${{ inputs.max-errors }}
+        JCCS_CHANGED_ONLY: ${{ inputs.changed-only }}
+        JCCS_MAX_ANNOTATIONS: ${{ inputs.max-annotations }}
+        JCCS_SARIF: ${{ inputs.sarif }}
+        JCCS_EXIT_ZERO: ${{ inputs.exit-zero }}
+        JCCS_EVENT: ${{ github.event_name }}
+        JCCS_PR_BASE: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -uo pipefail
+        args=(check --ci --format github --report "json:jccs.json" --root "$JCCS_ROOT")
+        [ -n "$JCCS_CONFIG" ] && args+=(--config "$JCCS_CONFIG")
+        [ -n "$JCCS_FAIL_ON_INPUT" ] && args+=(--fail-on "$JCCS_FAIL_ON_INPUT")
+        [ -n "$JCCS_MAX_ERRORS_INPUT" ] && args+=(--max-errors "$JCCS_MAX_ERRORS_INPUT")
+        [ -n "$JCCS_MAX_ANNOTATIONS" ] && args+=(--max-annotations "$JCCS_MAX_ANNOTATIONS")
+        [ "$JCCS_SARIF" = "true" ] && args+=(--report "sarif:jccs.sarif")
+        [ "$JCCS_EXIT_ZERO" = "true" ] && args+=(--exit-zero)
+        ref="$JCCS_CHANGED_ONLY"
+        if [ "$ref" = "auto" ]; then
+          ref=""
+          [ "$JCCS_EVENT" = "pull_request" ] && ref="$JCCS_PR_BASE"
+        fi
+        [ -n "$ref" ] && [ "$ref" != "none" ] && args+=(--changed-only "$ref")
+        if [ -n "$JCCS_PATHS" ]; then
+          read -r -a paths <<< "$JCCS_PATHS"
+          args+=("${paths[@]}")
+        fi
+        jccs "${args[@]}"
+        code=$?
+        echo "jccs_exit=$code" >> "$GITHUB_ENV"
+        exit 0
+
+    - name: Upload reports
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: jccs-reports
+        path: |
+          jccs.json
+          jccs.sarif
+        if-no-files-found: ignore
+
+    - name: Upload SARIF to code scanning
+      if: always() && inputs.sarif == 'true' && hashFiles('jccs.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: jccs.sarif
+        category: jccs
+
+    - name: Report result
+      shell: bash
+      run: |
+        exit "${jccs_exit:-1}"
