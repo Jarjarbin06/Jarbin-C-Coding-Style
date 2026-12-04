@@ -2,7 +2,7 @@
 
 Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -12,6 +12,10 @@ Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations an
 only writer is `report.py:write_atomically`. Deciding where a report goes (stdout, `--output`, `--report`) and
 writing GitHub job files is done by `sources/subcommands/check/handler.py`; GitHub job files are written by
 `sources/integrations/ci/github.py`.
+
+Renderers receive the report after `sources/engine/api.py:hide_below`: diagnostics below `--min-severity` are
+already removed, and `CheckReport.min_severity` and `CheckReport.hidden` say what was removed. No renderer filters by
+severity itself.
 
 Dependency rules (plan 01): outputs MAY import `diagnostics`, `utils`, `errors`; they MUST NOT import `engine` or
 `rules`. See section 9 for the current exceptions.
@@ -35,6 +39,9 @@ Dependency rules (plan 01): outputs MAY import `diagnostics`, `utils`, `errors`;
 
 ```text
 CheckReport
+  |
+  v
+engine.api.hide_below                    --min-severity: min_severity, hidden (subcommands.check.handler)
   |
   v
 outputs.report.ReportView.build          findings / review items split, multi-check rules
@@ -92,6 +99,9 @@ format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.ht
 | `LEVEL_SUPER_SILENT`   | Result line                                               |
 | `LEVEL_EXTREME_SILENT` | Nothing                                                   |
 
+The totals line is `Files analysed: N  |  Findings: N (<per severity>)  |  To review: N`, followed by
+`  |  Hidden: N below <level>` when `CheckReport.hidden` is not `0`.
+
 `grouped` (terminal, no `--ci`) groups by file with source excerpts and carets; otherwise every finding is one
 stable line `<path>:<line>:<column>: <severity> [<code>] <message>`. Colours come only from
 `terminal/style.py:Style`; a disabled `Style` returns text unchanged.
@@ -100,7 +110,9 @@ stable line `<path>:<line>:<column>: <severity> [<code>] <message>`. Colours com
 
 `sources/outputs/json/renderer.py:json_document` builds the contract v1 object (`schema_version`, `tool`, `run`,
 `summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. `run.timing` is
-omitted when `include_timing` is false. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
+omitted when `include_timing` is false. `run.min_severity` is `CheckReport.min_severity` and `summary.hidden` is
+`CheckReport.hidden`; both are required by the schema. `summary.diagnostics` and `summary.review` count the
+diagnostics that remain after hiding. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
 The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
 and the self-test (`selftest/golden/report_formats`).
 
@@ -130,7 +142,9 @@ sortable per-rule table (`_rules_section`), fixes of a `--fix` run (`_fixes_sect
 per diagnostic (`_item`) inside one open `<details class="group">` per file (`_file_groups`). Each item has a
 "Source and rule" dropdown: `_excerpt` (`CONTEXT_LINES` around the line, caret under the column, tabs expanded to
 `TAB_SIZE`) and `_about` (rule title, summary, rationale, Epitech reference). The JSON document is embedded in
-`<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped).
+`<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped). The thresholds line under the outcome
+gives `fail_on`, `max_errors`, `--strict`, the lowest severity shown (`min_severity`) and, when not `0`, the hidden
+count.
 
 - Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
 - `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind), regrouping (file, rule, none) by moving
@@ -159,6 +173,7 @@ INVARIANT: renderers do no I/O; `write_atomically` is the only writer of the pac
 INVARIANT: no renderer reads the clock; with `include_timing` false, two runs on the same input give the same
 report (SARIF checked byte for byte by `JT_APPLICATION_JCCS_Formats`).
 INVARIANT: real JSON reports validate against `json/report.schema.json` (`JT_APPLICATION_JCCS_Info`).
+LIMIT:     JUnit, SARIF, GitHub annotations and the GitHub job summary carry no hidden count (only text, JSON, HTML).
 INVARIANT: `jarbin_toolkit_console` is imported only by `terminal/style.py`, which first sets
 `JARBIN_CONSOLE_NO_BANNER=1`.
 LIMIT:     `report.py` imports `sources/engine/api.py:CheckReport` and `sources/engine/outcome.py`, and

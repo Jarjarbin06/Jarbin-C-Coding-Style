@@ -277,6 +277,15 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         values=(ValueSpec("level", SeverityLevel),),
         default=SeverityLevel.MINOR,
     ),
+    # Lowest severity shown in the output and the reports.
+    FlagSpec(
+        name="min_severity",
+        long="--min-severity",
+        description="Hide diagnostics below this severity from the output and the reports (counted findings stay shown).",
+        values=(ValueSpec("level", SeverityLevel),),
+        default=SeverityLevel.MINOR,
+        since="2.1.0",
+    ),
     # Error budget.
     FlagSpec(
         name="max_errors",
@@ -337,19 +346,22 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         description="Abort the scan if it exceeds this time budget (CI pipeline safety).",
         values=(VALUE_SECONDS,),
     ),
-    # Cache location.
+    # Result cache directory (plan 09, section 6).
     FlagSpec(
         name="cache",
         long="--cache",
-        description="Store/reuse scan results between runs for incremental checking.",
-        values=(VALUE_PATH,),
+        description="Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci).",
+        values=(ValueSpec("dir", non_empty_path),),
         conflicts=("no_cache",),
+        since="2.1.0",
     ),
-    # Disable the cache.
+    # Run without the result cache.
     FlagSpec(
         name="no_cache",
         long="--no-cache",
-        description="Force a full rescan, ignoring any cache."
+        description="Analyse every file again, without reading or writing the result cache.",
+        conflicts=("cache",),
+        since="2.1.0",
     ),
     # File list from stdin.
     FlagSpec(

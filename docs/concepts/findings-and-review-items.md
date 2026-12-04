@@ -2,8 +2,9 @@
 
 [Documentation](../README.md) › Concepts › Findings and review items
 
-Why `jccs check` reports two kinds of results, what severities and detection kinds mean, and which results can make
-a run fail. Read it before you tune `--fail-on`, `--max-errors` or `--strict`.
+Why `jccs check` reports two kinds of results, what severities and detection kinds mean, which results can make a
+run fail, and which ones it hides. Read it before you tune `--fail-on`, `--max-errors`, `--strict` or
+`--min-severity`.
 
 ## Contents
 
@@ -12,6 +13,7 @@ a run fail. Read it before you tune `--fail-on`, `--max-errors` or `--strict`.
 - [Detection kinds](#detection-kinds)
 - [Internal items](#internal-items)
 - [What counts toward failure](#what-counts-toward-failure)
+- [Hidden results](#hidden-results)
 - [Thresholds](#thresholds)
 - [See also](#see-also)
 
@@ -24,17 +26,25 @@ need judgement: whether a function does only one thing, whether a name is clear 
 - **Review item:** a question or a likely problem that a person must confirm. Heuristic review items fail the run only
   when you ask for it; manual ones never do.
 
-The text output marks review items with `(to review)` and counts them apart:
+The text output marks review items with `(to review)` and counts them apart. Most review items are `info`, which
+`jccs check` hides by default (see [Hidden results](#hidden-results)); with `--min-severity info`, the output of
+[First check](../getting-started/first-check.md) looks like this:
 
 ```text
-src/main.c:12:15: minor [C-G7] trailing space(s)
-src/main.c:13:5: minor [C-L6:after_declarations] 0 blank line(s) after the declarations (expected 1)
-src/main.c:13:10: minor [C-L3:binary_operator] operator '>' must have one space on both sides
+src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
+src/main.c:11:16: minor [C-L4:opening] the opening bracket of a function must be alone on its line
+src/main.c:12:9: minor [C-V1:snake_case] variable name 'myResult' is not in snake_case
 ...
-src/main.c:10:1: info [C-F1] Does 'main' do only one thing, at one level of abstraction, with a single reason to change? (to review)
-src/main.c:12:13: info [C-G9] '3' should be defined as a global constant or a macro (to review)
-...
-Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 13
+src/main.c:11:1: info [C-F1] Does 'main' do only one thing, at one level of abstraction, with a single reason to change? (to review)
+src/main.c:11:1: info [C-F2:meaning] Does the name 'main' define the task the function executes, in English? (to review)
+src/main.c:12:27: info [C-G9] '3' should be defined as a global constant or a macro (to review)
+
+Findings by rule:
+  C-L3     1  Spaces
+  C-L4     1  Curly brackets
+  C-V1     1  Naming identifiers
+
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 12
 Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -103,6 +113,20 @@ the output states the count, the threshold and the tolerance, so you can see why
 Manual review items never count because no setting can make a program answer their question. Counting them would
 fail every project, whatever its quality. Heuristic items stay out by default for a related reason: a false positive
 would block a merge that a person would accept.
+
+## Hidden results
+
+Since 2.1.0, `jccs check` hides the results below a minimum severity, set with `--min-severity` (default `minor`).
+They leave the terminal output and every report, and the summary counts them instead
+(`Hidden: 12 below minor`). By default, this hides `info` results, so most review items only show up with
+`--min-severity info`.
+
+Hiding is a display choice, never a verdict:
+
+- a result that counts toward failure is never hidden: when `fail_on` is lower than `--min-severity`, the minimum
+  drops to `fail_on`, so `--fail-on info` and `--strict` show every `info` result;
+- internal `jccs/*` items are never hidden;
+- the exit code is the same as without hiding.
 
 ## Thresholds
 

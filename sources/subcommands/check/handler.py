@@ -5,7 +5,7 @@ from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import PROJECT_DIRECTORY_NAME, find_project_root
-from sources.engine.api import CheckOptions, CheckReport, check_project
+from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
 from sources.enums import ExitCode, OutputFormat, ReportFormat, SeverityLevel
 from sources.errors.exceptions import ConflictingFlagsError, FeatureUnavailableError, JccsError, ProjectEnvironmentError, UsageError
 from sources.fixers.journal import LATEST_JOURNAL, RollbackResult, rollback
@@ -28,7 +28,7 @@ from sources.utils.logging import RunLog
 
 # `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
 UNAVAILABLE_FLAGS: tuple[str, ...] = (
-    "baseline", "parallel", "timeout", "cache", "no_cache",
+    "baseline", "parallel", "timeout",
 )
 
 # Value of `--output` / `--report` meaning standard output.
@@ -305,7 +305,8 @@ def _stdin_filelist(services: Services, *, nul: bool) -> list[Path]:
 
 def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions:
     """
-        Translate the engine flags of `check` into check options.
+        Translate the engine flags of `check` into check options. The result cache is off with `--no-cache`, and
+        under `--ci` unless `--cache` names a directory (plan 09, section 6).
 
         Parameters
         ----------
@@ -343,6 +344,15 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         if flags["fix"].is_called and not flags["diff"].is_called:
             raise UsageError("--fix cannot rewrite a buffer read from stdin.", "Use --fix --diff to get the changes as a diff.")
         buffer = (services.cwd / Path(flags["stdin_filename"].value), _read_stdin_bytes(services))
+    use_cache: bool | None = None
+    cache_directory: Path | None = None
+    if flags["no_cache"].is_called:
+        use_cache = False
+    elif flags["cache"].is_called:
+        use_cache = True
+        cache_directory = services.cwd / Path(flags["cache"].value)
+    elif flags["ci"].is_called:
+        use_cache = False
     return CheckOptions(
         targets=tuple(targets),
         restrict_to=restrict_to,
@@ -355,6 +365,8 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         fail_on=SeverityLevel.INFO if strict else (SeverityLevel(flags["fail_on"].value) if flags["fail_on"].is_called else None),
         max_errors=flags["max_errors"].value if flags["max_errors"].is_called else None,
         strict_heuristics=True if strict else None,
+        use_cache=use_cache,
+        cache_directory=cache_directory,
     )
 
 
@@ -596,6 +608,7 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
             return _finish_diff(run, settings, services, log)
         report = run.report
         write_failed = bool(run.failed)
+    report = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))
     rendered: str = _render(report, settings, services)
     if settings.output is not None:
         write_atomically(services.cwd / settings.output, rendered)

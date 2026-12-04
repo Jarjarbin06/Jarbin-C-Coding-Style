@@ -2,7 +2,7 @@
 
 Code:    sources/
 Plans:   devs/plans/01-core-architecture.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
 the outside world.
@@ -113,6 +113,7 @@ argv
       engine.outcome.describe_outcome                     Outcome
     <- CheckReport
  -> (subcommands.check.fixing.run_fixes)                  --fix, --diff
+ -> engine.api.hide_below                                 --min-severity (outcome unchanged)
  -> subcommands.check.handler._render                     outputs.registry.render_report or terminal renderer
  -> stdout or --output, then _write_reports (--report), _github_files (--ci in GitHub Actions)
  -> ExitCode returned to application.main

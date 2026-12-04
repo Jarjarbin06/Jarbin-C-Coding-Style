@@ -17,7 +17,7 @@
     },
     "run": {
       "type": "object",
-      "required": ["root", "config", "status", "exit_code", "exit_reason", "fail_on", "max_errors"],
+      "required": ["root", "config", "status", "exit_code", "exit_reason", "fail_on", "max_errors", "min_severity"],
       "properties": {
         "root": {"type": "string"},
         "config": {"type": ["string", "null"]},
@@ -26,6 +26,7 @@
         "exit_reason": {"type": "string"},
         "fail_on": {"enum": ["info", "minor", "major", "fatal"]},
         "max_errors": {"type": "integer", "minimum": 0},
+        "min_severity": {"enum": ["info", "minor", "major", "fatal"]},
         "timing": {
           "type": "object",
           "required": ["total_ms", "phases_ms"],
@@ -38,7 +39,7 @@
     },
     "summary": {
       "type": "object",
-      "required": ["files", "diagnostics", "review", "counted", "fixed", "by_rule"],
+      "required": ["files", "diagnostics", "review", "hidden", "counted", "fixed", "by_rule"],
       "properties": {
         "files": {
           "type": "object",
@@ -61,6 +62,7 @@
           }
         },
         "review": {"type": "integer", "minimum": 0},
+        "hidden": {"type": "integer", "minimum": 0},
         "counted": {"type": "integer", "minimum": 0},
         "fixed": {"type": "integer", "minimum": 0},
         "by_rule": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}

@@ -70,18 +70,17 @@ jccs: 1 file(s) would change; 5 finding(s) >= minor exceeded max_errors 0
    jccs check --fix
    ```
 
-   The output ends like this:
+   The output looks like this:
 
    ```text
-   src/main.c:19:14: info [C-G9] '3' should be defined as a global constant or a macro (to review)
-
-   Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 11
+   Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 11 below minor
    Fixed: 5 fix(es) in 1 file(s)
    Result: PASSED (0 finding(s) >= minor within max_errors 0)
    ```
 
 2. Read the report: it describes the files after fixing. The `Fixed` line counts the fixes applied. The exit code
-   reflects the findings that remain.
+   reflects the findings that remain. The 11 hidden diagnostics are `info` review items, never fixed: add
+   `--min-severity info` to show them.
 
 3. Review the change with `git diff`.
 

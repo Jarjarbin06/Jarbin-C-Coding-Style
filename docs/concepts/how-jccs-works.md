@@ -126,6 +126,10 @@ check is a **finding**; a result that needs a human decision is a **review item*
 
 The last line of the text output gives the reason, for example `3 finding(s) >= minor exceeded max_errors 0`.
 
+Since 2.1.0, once the exit code is decided, the results below `--min-severity` (default `minor`) are left out of the
+output and the reports, and only counted in the summary. A result that counts toward failure is never left out, so
+hiding never changes the exit code.
+
 ## See also
 
 - [Findings and review items](findings-and-review-items.md): severities, detection kinds and what counts

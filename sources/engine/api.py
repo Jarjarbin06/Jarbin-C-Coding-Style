@@ -1,6 +1,6 @@
 import time
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 
@@ -13,7 +13,8 @@ from sources.configs.project import (
     load_project_config_file,
     resolve_config_argument,
 )
-from sources.engine.outcome import Outcome, describe_outcome
+from sources.diagnostics.model import SEVERITY_RANK, Diagnostic
+from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files
@@ -21,6 +22,10 @@ from sources.enums import ExitCode, SeverityLevel
 from sources.errors.exceptions import ProjectConfigError, ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_any_glob
+
+
+# Prefix of the internal diagnostics of JCCS (crashes, skipped files...), never hidden by --min-severity.
+INTERNAL_PREFIX: str = "jccs/"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +61,11 @@ class CheckOptions:
         buffer : tuple[Path, bytes] | None
             A file whose content comes from the caller instead of the disk (unsaved editor buffer); it is the only
             file analysed.
+        use_cache : bool | None
+            Whether the result cache is used: None lets the config decide (`[jccs] cache`), False turns it off
+            (`--no-cache`, or `--ci` without `--cache`), True turns it on (`--cache`) (plan 09, section 6).
+        cache_directory : Path | None
+            Cache directory replacing the config `cache_dir` (`--cache`), or None.
     """
 
     targets: tuple[Path, ...] = ()
@@ -70,6 +80,8 @@ class CheckOptions:
     create_project_directory: bool = True
     restrict_to: tuple[Path, ...] | None = None
     buffer: tuple[Path, bytes] | None = None
+    use_cache: bool | None = None
+    cache_directory: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +148,10 @@ class CheckReport:
             Whether the report describes the state after `--fix`.
         fixes : tuple[FixRecord, ...]
             Fixes applied, sorted by path, line and rule.
+        min_severity : SeverityLevel
+            Lowest severity kept in `result` (see `hide_below`).
+        hidden : int
+            Diagnostics removed from `result` by `hide_below`.
     """
 
     root: Path
@@ -151,6 +167,8 @@ class CheckReport:
     timing: Mapping[str, float]
     fixing: bool = False
     fixes: tuple[FixRecord, ...] = ()
+    min_severity: SeverityLevel = SeverityLevel.INFO
+    hidden: int = 0
 
     @property
     def exit_code(self) -> ExitCode:
@@ -163,6 +181,55 @@ class CheckReport:
                 The exit code.
         """
         return self.outcome.exit_code
+
+
+def effective_min_severity(requested: SeverityLevel, fail_on: SeverityLevel) -> SeverityLevel:
+    """
+        Lowest severity shown: the requested one, lowered to the failure threshold so that a diagnostic that counts
+        toward failure is never hidden.
+
+        Parameters
+        ----------
+        requested : SeverityLevel
+            Value of `--min-severity`.
+        fail_on : SeverityLevel
+            Failure threshold of the run.
+
+        Returns
+        ----------
+        SeverityLevel
+            The lower of the two.
+    """
+    return requested if SEVERITY_RANK[requested] <= SEVERITY_RANK[fail_on] else fail_on
+
+
+def hide_below(report: CheckReport, requested: SeverityLevel) -> CheckReport:
+    """
+        Report without the diagnostics below the lowest severity shown (`--min-severity`), for the output and the
+        reports. Diagnostics that count toward failure and internal `jccs/` diagnostics are always kept, so the outcome
+        never changes.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The full report.
+        requested : SeverityLevel
+            Value of `--min-severity`.
+
+        Returns
+        ----------
+        CheckReport
+            The report with `result.diagnostics` filtered, `min_severity` and `hidden` set.
+    """
+    minimum: SeverityLevel = effective_min_severity(requested, report.fail_on)
+    kept: tuple[Diagnostic, ...] = tuple(
+        item for item in report.result.diagnostics
+        if SEVERITY_RANK[item.severity] >= SEVERITY_RANK[minimum]
+        or item.rule_id.startswith(INTERNAL_PREFIX)
+        or counts_toward_failure(item, report.fail_on, report.strict_heuristics)
+    )
+    hidden: int = len(report.result.diagnostics) - len(kept)
+    return replace(report, result=replace(report.result, diagnostics=kept), min_severity=minimum, hidden=report.hidden + hidden)
 
 
 def _relative_targets(root: Path, targets: Iterable[Path]) -> list[str]:
@@ -269,6 +336,34 @@ class _Stopwatch:
         now: float = time.perf_counter()
         self.phases[phase] = round((now - self._last) * 1000, 3)
         self._last = now
+
+
+def resolve_cache_directory(root: Path, config: ProjectConfig, options: CheckOptions) -> Path | None:
+    """
+        Result cache directory of a run (plan 09, section 6): the options win over the config, and `--no-cache`
+        wins over everything.
+
+        Parameters
+        ----------
+        root : Path
+            Project root (relative `cache_dir` values are resolved against it).
+        config : ProjectConfig
+            Project configuration (`[jccs] cache`, `[jccs] cache_dir`).
+        options : CheckOptions
+            Run settings (`use_cache`, `cache_directory`).
+
+        Returns
+        ----------
+        Path | None
+            The cache directory, or None when the run uses no cache.
+    """
+    if options.use_cache is False:
+        return None
+    if options.cache_directory is not None:
+        return options.cache_directory
+    if not config.cache and options.use_cache is not True:
+        return None
+    return config.cache_directory(root)
 
 
 def check_project(start: Path, options: CheckOptions | None = None) -> CheckReport:

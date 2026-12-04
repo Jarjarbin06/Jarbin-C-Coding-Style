@@ -150,13 +150,43 @@ def JT_check_strict_counts_heuristics() -> None:
     source: str = HEADER + "int helper(void)\n{\n    return 0;\n}\n\nint main(void)\n{\n    return helper();\n}\n"
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": source})
-        code, out, _ = run_main(["check", "--no-log", "--only", "advanced", "static"], root)
+        code, out, _ = run_main(["check", "--no-log", "--min-severity", "info", "--only", "advanced", "static"], root)
         Assertion("C-A4" in out and code == 0, "heuristic review item failed the run without --strict")
         code, out, _ = run_main(["check", "--no-log", "--strict", "--only", "advanced", "static"], root)
         Assertion.eq(code, 84, "--strict did not count the heuristic review item")
         Assertion("heuristic review item(s)" in out, "result line does not explain the counted review items")
         code, _, _ = run_main(["check", "--no-log", "--strict", "--only", "functions", "coherence_of_functions"], root)
         Assertion.eq(code, 0, "--strict counted a manual review item")
+
+
+def JT_check_min_severity() -> None:
+    """
+        --min-severity (default minor) hides lower diagnostics from the output and every report, says how many it hid,
+        never hides a diagnostic that counts toward failure, and never changes the exit code.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    source: str = HEADER + "int helper(int a)\n{\n    return a+3;\n}\n\nint main(void)\n{\n    goto end;\nend:\n    return helper(2);\n}\n"
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as reports:
+        root = _project(directory, {"src/main.c": source})
+        code, out, _ = run_main(["check", "--no-log"], root)
+        Assertion(code == 84 and "(to review)" not in out and "[C-L3" in out and "[C-C3]" in out, "default minimum is not minor")
+        Assertion("Hidden: " in out and "below minor" in out, "hidden count missing from the summary")
+        code, out, _ = run_main(["check", "--no-log", "--min-severity", "info"], root)
+        Assertion(code == 84 and "(to review)" in out and "Hidden" not in out, "--min-severity info hid diagnostics")
+        code, out, _ = run_main(["check", "--no-log", "--min-severity", "fatal"], root)
+        Assertion(code == 84 and "[C-L3" in out and "[C-C3]" in out, "a counted finding was hidden")
+        code, out, _ = run_main(["check", "--no-log", "--fail-on", "major", "--min-severity", "major"], root)
+        Assertion(code == 84 and "[C-L3" not in out and "[C-C3]" in out, "minor finding shown above the minimum")
+        target: Path = Path(reports) / "r.json"
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--report", f"json:{target}"], root)[0], 84, "json run failed")
+        document = json.loads(target.read_text(encoding="utf-8"))
+        Assertion(document["run"]["min_severity"] == "minor" and document["summary"]["hidden"] > 0, "json lacks min_severity or hidden")
+        Assertion(all(item["severity"] != "info" for item in document["diagnostics"]), "json report kept hidden diagnostics")
+        Assertion.eq(run_main(["check", "--no-log", "--min-severity", "high"], root)[0], 2, "invalid level accepted")
 
 
 def JT_check_usage_errors() -> None:

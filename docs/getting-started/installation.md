@@ -2,7 +2,8 @@
 
 [Documentation](../README.md) › [Getting started](README.md) › Installation
 
-Install **JCCS** from a checkout of its repository, put the `jccs` command on your `PATH`, and check that it works.
+Install **JCCS** with **pipx**, or from a checkout of its repository, put the `jccs` command on your `PATH`, and check
+that it works.
 
 > [!WARNING]
 > **JCCS** supports **Linux** only for now. macOS and Windows are not tested, and the `jccs` launcher does not run on
@@ -12,32 +13,34 @@ Install **JCCS** from a checkout of its repository, put the `jccs` command on yo
 
 - [Before you start](#before-you-start)
 - [Prepare your PATH](#prepare-your-path)
+- [Install with pipx](#install-with-pipx)
 - [Install from a checkout](#install-from-a-checkout)
 - [Check the installation](#check-the-installation)
-- [Install with pipx](#install-with-pipx)
 - [Uninstall](#uninstall)
 - [See also](#see-also)
 
 ## Before you start
 
-You need:
+You need **Python** 3.12 or later and **git**. Then, for the method you choose:
 
-- **Python** 3.12 or later, available as `python3.12`
-- **git**
-- **make** and a POSIX shell
+- **pipx** for [Install with pipx](#install-with-pipx), the recommended method;
+- **make** and a POSIX shell for [Install from a checkout](#install-from-a-checkout).
 
 Check that each one is installed:
 
 ```bash
-python3.12 --version
+python3 --version
 git --version
-make --version
+pipx --version
 ```
+
+Your distribution packages **pipx**: install it with your package manager (`sudo apt install pipx`,
+`sudo dnf install pipx`) if the last command fails.
 
 ## Prepare your PATH
 
-The installation puts the `jccs` command in `~/.local/bin`. It also installs the **uv** package manager there when
-`uv` is missing.
+Both methods put the `jccs` command in `~/.local/bin`. The checkout method also installs the **uv** package manager
+there when `uv` is missing.
 
 1. Check whether `~/.local/bin` is on your `PATH`:
 
@@ -53,9 +56,22 @@ The installation puts the `jccs` command in `~/.local/bin`. It also installs the
 
    With **zsh**, write the same line to `~/.zshrc` instead.
 
+## Install with pipx
+
+**pipx** installs **JCCS** from **PyPI** in its own environment, so it never conflicts with your other **Python**
+packages.
+
+```bash
+pipx install jarbin-c-coding-style
+```
+
+The output ends with `These apps are now available` and `- jccs`. Continue with
+[Check the installation](#check-the-installation).
+
 ## Install from a checkout
 
-The installed `jccs` command runs the code of the checkout. Keep the checkout where you clone it.
+Use this method to run the code of a branch, or to contribute. The installed `jccs` command runs the code of the
+checkout. Keep the checkout where you clone it.
 
 1. Clone the repository into a directory you keep, for example `~/tools`:
 
@@ -129,19 +145,15 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
 
 **JCCS** is installed. Continue with [First check](first-check.md).
 
-## Install with pipx
+## Uninstall
 
-> [!WARNING]
-> This method is not available yet: `jarbin-c-coding-style` is not published on **PyPI**, so the command below fails.
-> Use [Install from a checkout](#install-from-a-checkout).
-
-Once the package is published, this command installs **JCCS** in its own environment:
+With **pipx**:
 
 ```bash
-pipx install jarbin-c-coding-style
+pipx uninstall jarbin-c-coding-style
 ```
 
-## Uninstall
+From a checkout:
 
 1. Go to the checkout and remove the launcher and the virtual environment:
 

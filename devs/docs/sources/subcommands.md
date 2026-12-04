@@ -4,7 +4,7 @@ Code:    sources/subcommands/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/07-automatic-fixing.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
          devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
 `test`, `update`).
@@ -87,11 +87,15 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 5. `sources/engine/api.py:check_project` analyses the project; `_trace_report` writes warnings and verbose traces.
 6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes`. With `--diff`, `_finish_diff` prints the diff and returns
    the exit code of the analysis before fixing; otherwise the report becomes the post-fix report.
-7. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
+7. `sources/engine/api.py:hide_below` removes the diagnostics below `--min-severity` (lowered to `--fail-on`),
+   except counted and `jccs/` ones, and records the minimum and the hidden count in the report. The outcome is
+   already computed and does not change. Every output below sees the filtered report; `_trace_report` (step 5) and
+   the `--diff` path (step 6) see the full one.
+8. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
    `sources/outputs/registry.py:render_report`) to stdout or `--output`.
-8. `_write_reports` writes the `--report` artifacts; `_github_files` writes the GitHub job summary and outputs under
+9. `_write_reports` writes the `--report` artifacts; `_github_files` writes the GitHub job summary and outputs under
    `--ci` in GitHub Actions (`sources/integrations/ci/github.py`).
-9. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written.
+10. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written.
 
 ### 4.2 Fixing
 
@@ -207,6 +211,8 @@ INVARIANT: handlers return an `ExitCode` or raise a `JccsError`; only `sources/a
 INVARIANT: `info` never imports the engine and imports the styling library only for coloured output
 (`JT_APPLICATION_JCCS_Info`).
 INVARIANT: `--fix --diff` and `--check` of `update` write nothing.
+INVARIANT: `--min-severity` never changes the exit code of `check`: `hide_below` runs after the outcome and keeps
+every counted diagnostic (`check/handler.py:run_check`, `JT_check_min_severity`).
 LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports `environment_checks` and
 `REPORT_SCHEMA_FILE` from `info/handler.py`, against the "no subcommand imports another" rule of plan 01.
 LIMIT:     `check/handler.py` and `info/handler.py` call `Services.color_enabled` separately; there is no shared

@@ -124,6 +124,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
         "exit_reason": report.outcome.reason,
         "fail_on": report.fail_on.value,
         "max_errors": report.max_errors,
+        "min_severity": report.min_severity.value,
     }
     if include_timing:
         run["timing"] = {"total_ms": round(sum(report.timing.values()), 3), "phases_ms": dict(report.timing)}
@@ -140,6 +141,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
             },
             "diagnostics": {"total": len(view.findings), **view.severity_totals(view.findings)},
             "review": len(view.review_items),
+            "hidden": report.hidden,
             "counted": report.outcome.counted,
             "fixed": len(report.fixes),
             "by_rule": dict(sorted(by_rule.items())),

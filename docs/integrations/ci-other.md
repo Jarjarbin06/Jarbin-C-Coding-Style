@@ -41,24 +41,17 @@ hides the other exit codes.
 
 ## Install JCCS in the job
 
-**JCCS** installs from a clone of its repository. The job needs **Python** 3.12, `git`, `make`, and access to
-**GitHub** and **PyPI**.
+The job needs **Python** 3.12, **pipx**, `git`, and access to **PyPI**.
 
 ```bash
-python3 -m pip install uv
-git clone --depth 1 --branch v2.0.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git "$HOME/jccs"
-make -C "$HOME/jccs" install
+pipx install "jarbin-c-coding-style==2.0.0"
 export PATH="$HOME/.local/bin:$PATH"
 jccs info --check-env
 ```
 
-Replace `v2.0.0` with the release tag you want, and keep it pinned. `make install` puts the `jccs` launcher in
-`~/.local/bin`, or in `/usr/local/bin` when the job runs as `root`. `jccs info --check-env` exits with exit code `4`
-when **Python**, a dependency or `git` is wrong, so a broken install fails the job before the check.
-
-> [!WARNING]
-> `pipx install jarbin-c-coding-style` does not work yet: the package is not on **PyPI**. Install from a clone, as
-> above.
+Replace `2.0.0` with the version you want, and keep it pinned. In a throwaway container with **Python** 3.12, such as
+the `python:3.12` image, `pip install "jarbin-c-coding-style==2.0.0"` works too. `jccs info --check-env` exits with
+exit code `4` when **Python**, a dependency or `git` is wrong, so a broken install fails the job before the check.
 
 ## Run the check
 
@@ -71,7 +64,9 @@ where `<ref>` is the base commit of the change. It needs the history of that com
 
 The JUnit report has one test suite per file and one test case per finding and per review item. Counted findings are
 failures (`fatal` ones are errors); review items and findings below `--fail-on` pass, with their text in
-`system-out`. Keep `jccs.json` as an artifact: it holds every diagnostic, for later analysis.
+`system-out`. Since 2.1.0, diagnostics below `minor`, most review items included, are left out of both reports
+unless you add [`--min-severity info`](../reference/cli/check.md#--min-severity). Keep `jccs.json` as an artifact: it
+holds every diagnostic shown, for later analysis.
 
 To log the version and build of **JCCS** that ran the check, add:
 

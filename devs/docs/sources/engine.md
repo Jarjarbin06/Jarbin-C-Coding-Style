@@ -2,7 +2,7 @@
 
 Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 Orchestration of a check run: project discovery, rule selection, rule execution, outcome.
 
@@ -20,14 +20,14 @@ it MUST NOT import `cli`, `subcommands`, `outputs`. See section 7 for the curren
 
 ## 2. Files
 
-| File          | Holds                                                                                |
-|---------------|--------------------------------------------------------------------------------------|
-| `api.py`      | `CheckOptions`, `CheckReport`, `FixRecord`, `check_project` (the public entry point) |
-| `scanner.py`  | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files     |
-| `plan.py`     | `build_plan`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`            |
-| `runner.py`   | `run_plan`, `RunResult`, `render_message`: running checks, building diagnostics      |
-| `outcome.py`  | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`           |
-| `examples.py` | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification |
+| File          | Holds                                                                                              |
+|---------------|----------------------------------------------------------------------------------------------------|
+| `api.py`      | `CheckOptions`, `CheckReport`, `FixRecord`, `check_project` (the public entry point), `hide_below` |
+| `scanner.py`  | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files                   |
+| `plan.py`     | `build_plan`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                          |
+| `runner.py`   | `run_plan`, `RunResult`, `render_message`: running checks, building diagnostics                    |
+| `outcome.py`  | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`                         |
+| `examples.py` | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification               |
 
 ## 3. Data flow
 
@@ -76,6 +76,7 @@ CheckReport
 
 `CheckReport` bundles the root, config, catalog, plan, project context, result, outcome, thresholds and timing.
 `fixing` and `fixes` are set only by `sources/subcommands/check/fixing.py:_fixed_report` after `--fix`.
+`min_severity` (default `info`) and `hidden` (default `0`) are set only by `hide_below` (section 3.7).
 
 ### 3.2 Context versus analysed files
 
@@ -139,6 +140,20 @@ with a reason and become `jccs/file-skipped` diagnostics. If no file at all can 
 diagnostics count, else `0`, with a reason such as `3 finding(s) >= minor exceeded max_errors 0`. When heuristic
 review items are counted, the reason adds `(including N heuristic review item(s))` after the threshold.
 
+### 3.7 Hiding low severities
+
+`sources/engine/api.py:hide_below` applies `--min-severity` to a finished `CheckReport`. It is not part of
+`check_project`: the caller (`sources/subcommands/check/handler.py:run_check`) calls it after the outcome is computed.
+
+1. `effective_min_severity(requested, fail_on)` returns the lower of the two levels, so the minimum never rises above
+   the failure threshold.
+2. A diagnostic is kept when its severity is at or above that minimum, when its `rule_id` starts with
+   `INTERNAL_PREFIX` (`jccs/`), or when `counts_toward_failure` holds for it.
+3. The report is copied (`dataclasses.replace`) with the kept diagnostics in `result`, `min_severity` set to the
+   effective minimum and `hidden` increased by the number removed.
+
+`outcome`, `timing` and every other field stay as they were.
+
 ## 4. Examples
 
 `sources/engine/examples.py:run_example` builds an in-memory project from one `[example:*]` section, runs only that
@@ -179,6 +194,8 @@ INVARIANT: a crash in one check never stops the others and always gives exit cod
 `outcome.py:describe_outcome`).
 INVARIANT: the project context holds every discovered file even when only some are analysed (`api.py:check_project`).
 INVARIANT: internal codes in `NEVER_COUNTED_CODES` never count toward failure (`outcome.py:counts_toward_failure`).
+INVARIANT: `hide_below` never removes a counted or `jccs/` diagnostic and never changes `outcome`, so the exit code
+does not depend on `--min-severity` (`api.py:hide_below`, `JT_check_min_severity`).
 LIMIT:     `check_project` always loads every project file, also for `--changed-only` and positional paths.
 LIMIT:     `RuleCatalog.load()` runs twice when the project has custom rules (built-in, then built-in plus custom).
 HACK:      `examples.py` imports `sources/fixers/engine.py`, outside the engine's allowed dependencies (plan 01), to

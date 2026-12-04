@@ -39,13 +39,13 @@ number of rules and checks your installation has.
 
 ## Supported platforms and Python
 
-| Requirement        | Why                                                                         |
-|--------------------|-----------------------------------------------------------------------------|
-| **Python**         | Version set by `requires-python` in `pyproject.toml`, see `--check-env`     |
-| A POSIX shell      | The `jccs` launcher is a `sh` script                                        |
-| `make` and `bash`  | `make install` creates the virtual environment and the launcher             |
-| **uv**             | Installs the pinned dependencies; `make install` installs it if missing     |
-| **git** (optional) | `.gitignore` support and `--changed-only`                                   |
+| Requirement        | Why                                                                     |
+|--------------------|-------------------------------------------------------------------------|
+| **Python**         | Version set by `requires-python` in `pyproject.toml`, see `--check-env` |
+| **pipx**           | Installs **JCCS** from **PyPI** in its own environment                  |
+| **git** (optional) | `.gitignore` support and `--changed-only`                               |
+| `make` and `bash`  | Only for a checkout install: `make install` creates the environment     |
+| **uv**             | Only for a checkout install; `make install` installs it if missing      |
 
 **JCCS** supports **Linux** only. macOS is not tested yet, the launcher does not run on native **Windows**, and no
 binary release exists yet.

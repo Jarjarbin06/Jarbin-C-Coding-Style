@@ -53,6 +53,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--report`](cli/check.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html) |
 | [`--ci`](cli/check.md#--ci) | - | off | Bundle: no-color, non-interactive, deterministic exit codes |
 | [`--fail-on`](cli/check.md#--fail-on) | `<info\|minor\|major\|fatal>` | `minor` | Fail only on findings at or above this severity |
+| [`--min-severity`](cli/check.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (counted findings stay shown) |
 | [`--max-errors`](cli/check.md#--max-errors) | `<n>` | `0` | Allow up to N counted findings before failing (progressive adoption) |
 | [`--changed-only`](cli/check.md#--changed-only) | `<git-ref>` | - | Report only on files changed since a git ref, or ':staged' for the index (fast PR checks) |
 | [`--baseline`](cli/check.md#--baseline) | `<path>` | - | Not available yet: ignore known findings listed in a baseline file |

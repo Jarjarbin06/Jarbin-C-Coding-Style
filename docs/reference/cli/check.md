@@ -28,6 +28,7 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--report`](#--report)
 - [`--ci`](#--ci)
 - [`--fail-on`](#--fail-on)
+- [`--min-severity`](#--min-severity)
 - [`--max-errors`](#--max-errors)
 - [`--changed-only`](#--changed-only)
 - [`--baseline`](#--baseline)
@@ -328,6 +329,23 @@ Example:
 
 ```bash
 jccs check --fail-on major
+```
+
+## `--min-severity`
+
+| Syntax                                       | Default | Since |
+|----------------------------------------------|---------|-------|
+| `--min-severity <info\|minor\|major\|fatal>` | `minor` | 2.1.0 |
+
+Hide diagnostics below this severity from the output and the reports (counted findings stay shown). `<level>` is one of
+`info`, `minor`, `major`, `fatal`. A diagnostic that counts toward failure is never hidden: when `--fail-on` is lower,
+it is the minimum. Internal `jccs/` diagnostics are never hidden. The summary line gives the number of hidden
+diagnostics, and the exit code does not change.
+
+Example:
+
+```bash
+jccs check --min-severity info
 ```
 
 ## `--max-errors`

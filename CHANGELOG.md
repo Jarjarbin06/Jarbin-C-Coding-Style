@@ -3,6 +3,20 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [Unreleased]
+
+### Changed
+
+- `jccs check` now hides diagnostics below `minor` by default: `info` review items no longer fill the output. Run with
+  `--min-severity info` to see them again.
+
+### Added
+
+- `jccs check --min-severity <info|minor|major|fatal>` (default `minor`): hides lower diagnostics from the output and
+  from every report (`--output`, `--report`, GitHub files). Diagnostics that count toward failure and internal `jccs/`
+  diagnostics are never hidden, and the exit code does not change. The text summary ends with `Hidden: N below
+  <level>`; JSON reports gain `run.min_severity` and `summary.hidden`.
+
 ## [2.0.0] - 2026-12-03
 
 Complete rewrite. **JCCS** 2 shares no code with 1.x: the command line, the rule format, the configuration and the

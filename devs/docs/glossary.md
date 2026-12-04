@@ -2,7 +2,7 @@
 
 Code:    sources/
 Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -61,6 +61,7 @@ One line per term used in the code, with the symbol that defines it.
 | outcome       | Exit code of a check run and its reason                                                  | `sources/engine/outcome.py:Outcome`                      |
 | fingerprint   | Hash of rule, path, normalised line text and occurrence; ignores line numbers            | `sources/diagnostics/fingerprint.py:compute_fingerprint` |
 | check report  | Everything a check run produced, for the outputs                                         | `sources/engine/api.py:CheckReport`                      |
+| hidden        | Diagnostic removed from the outputs by `--min-severity`; never counted, never `jccs/*`   | `sources/engine/api.py:hide_below`                       |
 | report view   | Read-only view of a report shared by the renderers                                       | `sources/outputs/report.py:ReportView`                   |
 | renderer      | Pure function from a report view to text, one per format                                 | `sources/outputs/registry.py:RENDERERS`                  |
 | report target | One `--report [FORMAT:]PATH` artifact                                                    | `sources/outputs/registry.py:ReportTarget`               |

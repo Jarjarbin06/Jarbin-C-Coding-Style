@@ -88,6 +88,9 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 | [`--diff`](cli/check.md#--diff)                 | With `--fix`: the code of the analysis before the fix                                        |
 | [`--rollback`](cli/check.md#--rollback)         | `0` when every file is restored, `4` when a file edited since the fix is kept                |
 
+Since 2.1.0, [`--min-severity`](cli/check.md#--min-severity) hides diagnostics below a severity from the output and
+the reports, but never changes the exit code: it does not hide a diagnostic that counts toward failure.
+
 `--exit-zero` changes only the process exit code: `run.exit_code` in the JSON report and `exitCode` in SARIF still
 say `84`. See [Report formats](report-formats.md#run).
 

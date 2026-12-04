@@ -180,17 +180,18 @@ Globs match paths relative to the project root, with `/` separators:
 
 A flag given on the command line wins over the configuration file for that run. Nothing is written to the file.
 
-| Setting            | Configuration                    | Flag                                        | Combination                  |
-|--------------------|----------------------------------|---------------------------------------------|------------------------------|
-| Whole file         | `.JCCS/.jccs.ini`                | [`--config`](cli/check.md#--config)         | Flag replaces the file       |
-| Failure threshold  | `fail_on`                        | [`--fail-on`](cli/check.md#--fail-on)       | Flag replaces                |
-| Failure threshold  | `fail_on`, `strict_heuristics`   | [`--strict`](cli/check.md#--strict)         | `info`, heuristics count     |
-| Tolerated findings | `max_errors`                     | [`--max-errors`](cli/check.md#--max-errors) | Flag replaces                |
-| Exit code          | -                                | [`--exit-zero`](cli/check.md#--exit-zero)   | `84` becomes `0`             |
-| Analysed files     | `include`                        | [`--include`](cli/check.md#--include)       | Globs are added              |
-| Project files      | `exclude`                        | [`--exclude`](cli/check.md#--exclude)       | Globs are added              |
-| Active rules       | `[rules]`, `[rule:<id>] enabled` | [`--only`](cli/check.md#--only)             | Flag replaces the selection  |
-| Rule arguments     | `[rule:<id>] <argument>`         | [`--override`](cli/check.md#--override)     | Flag wins for that argument  |
+| Setting            | Configuration                    | Flag                                            | Combination                 |
+|--------------------|----------------------------------|-------------------------------------------------|-----------------------------|
+| Whole file         | `.JCCS/.jccs.ini`                | [`--config`](cli/check.md#--config)             | Flag replaces the file      |
+| Failure threshold  | `fail_on`                        | [`--fail-on`](cli/check.md#--fail-on)           | Flag replaces               |
+| Failure threshold  | `fail_on`, `strict_heuristics`   | [`--strict`](cli/check.md#--strict)             | `info`, heuristics count    |
+| Tolerated findings | `max_errors`                     | [`--max-errors`](cli/check.md#--max-errors)     | Flag replaces               |
+| Exit code          | -                                | [`--exit-zero`](cli/check.md#--exit-zero)       | `84` becomes `0`            |
+| Shown severities   | -                                | [`--min-severity`](cli/check.md#--min-severity) | Lowest severity shown       |
+| Analysed files     | `include`                        | [`--include`](cli/check.md#--include)           | Globs are added             |
+| Project files      | `exclude`                        | [`--exclude`](cli/check.md#--exclude)           | Globs are added             |
+| Active rules       | `[rules]`, `[rule:<id>] enabled` | [`--only`](cli/check.md#--only)                 | Flag replaces the selection |
+| Rule arguments     | `[rule:<id>] <argument>`         | [`--override`](cli/check.md#--override)         | Flag wins for that argument |
 
 - With `--only`, the other keys of `[rule:<id>]` (severity, arguments, checks) still apply.
 - A file that matches both an `include` and an `exclude` glob is excluded.

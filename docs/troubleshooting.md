@@ -23,6 +23,7 @@ produced by `jccs` itself; paths in them are examples.
 - [Path outside the project root](#path-outside-the-project-root)
 - [No file to analyse](#no-file-to-analyse)
 - [A rule reports nothing](#a-rule-reports-nothing)
+- [Review items no longer show](#review-items-no-longer-show)
 - [File not analysed or partly parsed](#file-not-analysed-or-partly-parsed)
 - [No fix journal](#no-fix-journal)
 - [Rollback keeps a file](#rollback-keeps-a-file)
@@ -47,8 +48,9 @@ bash: jccs: command not found
 
 **Cause:** the `jccs` launcher is not installed, or its directory is not in your `PATH`.
 
-**Fix:** from the **JCCS** checkout, install the virtual environment and the launcher, then make sure the launcher
-directory (`~/.local/bin` by default) is in your `PATH`:
+**Fix:** with **pipx**, `pipx ensurepath` adds its directory to your `PATH`; open a new terminal afterwards. From a
+**JCCS** checkout, install the virtual environment and the launcher, then make sure the launcher directory
+(`~/.local/bin` by default) is in your `PATH`:
 
 ```bash
 make install
@@ -56,10 +58,6 @@ echo "$PATH" | tr ':' '\n' | grep -x "$HOME/.local/bin"
 ```
 
 If the second command prints nothing, add `export PATH="$HOME/.local/bin:$PATH"` to your shell startup file.
-
-> [!WARNING]
-> `pipx install jarbin-c-coding-style` does not work yet: the package is not published on **PyPI**. Install from the
-> checkout as shown in [Installation](getting-started/installation.md).
 
 ## JCCS was not found
 
@@ -282,6 +280,24 @@ from the `disable` list:
 jccs rule --search spaces
 jccs rule --show layout_inside_a_function_scope spaces
 ```
+
+## Review items no longer show
+
+```text
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0  |  Hidden: 12 below minor
+```
+
+**Cause:** since 2.1.0, `jccs check` hides diagnostics below `minor` by default, in the output and in every report.
+Most review items, and `info` findings, have the severity `info`. The `Hidden` count gives how many were left out.
+
+**Fix:** lower the minimum severity shown. The exit code stays the same:
+
+```bash
+jccs check --min-severity info
+```
+
+A rule whose findings are `info` looks silent for the same reason. `--fail-on info` and `--strict` also show `info`
+results, because a result that counts toward failure is never hidden.
 
 ## File not analysed or partly parsed
 

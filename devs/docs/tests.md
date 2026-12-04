@@ -2,7 +2,7 @@
 
 Code:    tests/, sources/subcommands/test/, Makefile
 Plans:   devs/plans/11-testing-and-quality-assurance.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -155,19 +155,19 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.6 JT_APPLICATION
 
-| Group          | Tests                                                                                   |
-|----------------|-----------------------------------------------------------------------------------------|
-| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry |
-| `Check`        | `jccs check`: exit codes, console levels, paths and selection, usage errors, logs       |
-| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                         |
-| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed        |
-| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                 |
-| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                  |
-| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env |
-| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                          |
-| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files  |
-| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts             |
-| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage        |
+| Group          | Tests                                                                                               |
+|----------------|-----------------------------------------------------------------------------------------------------|
+| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry             |
+| `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, logs |
+| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                     |
+| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed                    |
+| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                             |
+| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                              |
+| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env             |
+| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                                      |
+| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files              |
+| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                         |
+| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                    |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
 

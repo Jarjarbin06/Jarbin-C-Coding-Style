@@ -139,6 +139,9 @@ FLAG_NOTES: dict[tuple[str, str], str] = {
     ("check", "ci"): "In GitHub Actions, it also selects `--format github` when `--format` is not given, and writes "
                      "the job summary and the step outputs.",
     ("check", "strict"): "Cannot be combined with a `--fail-on` level other than `info`.",
+    ("check", "min_severity"): "A diagnostic that counts toward failure is never hidden: when `--fail-on` is lower, "
+                               "it is the minimum. Internal `jccs/` diagnostics are never hidden. The summary line "
+                               "gives the number of hidden diagnostics, and the exit code does not change.",
     ("check", "diff"): "Only with the `text` format; use `--report` for a machine-readable report next to the diff.",
     ("check", "extreme_silent"): "With a format other than `text`, the report needs `--output`.",
 }
@@ -771,7 +774,7 @@ def flag_section(command: CommandSpec, flag: FlagSpec) -> tuple[str, list[str]]:
         tuple[str, list[str]]
             Heading and body.
     """
-    body: list[str] = [*table(("Syntax", "Default", "Since"), [(code(flag.usage()), default_text(command, flag), FIRST_VERSION)]), ""]
+    body: list[str] = [*table(("Syntax", "Default", "Since"), [(code(flag.usage()), default_text(command, flag), flag.since or FIRST_VERSION)]), ""]
     if command.name == "check" and flag.name in UNAVAILABLE_FLAGS:
         body.extend(["> [!WARNING]", f"> Not available yet: {code(f'{PROGRAM_NAME} check')} refuses this flag with exit code "
                      f"{code(str(int(ExitCode.USAGE)))}.", ""])

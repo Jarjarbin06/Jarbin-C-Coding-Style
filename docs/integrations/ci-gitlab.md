@@ -20,9 +20,9 @@ format. It works through its generic CI contract: `jccs check --ci`, a JUnit rep
 ## Before you start
 
 - The project holds the C sources to check, and its `.JCCS/.jccs.ini` if you tuned the rules.
-- The runner can reach **GitHub** to clone **JCCS**, and **PyPI** to install its dependencies.
-- You know the **JCCS** release to install: a tag of the
-  [JCCS repository](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style).
+- The runner can reach **PyPI** to install **JCCS**.
+- You know the **JCCS** version to install: a release of
+  [jarbin-c-coding-style](https://pypi.org/project/jarbin-c-coding-style/).
 
 ## Add the job
 
@@ -33,14 +33,12 @@ jccs:
   image: python:3.12
   variables:
     GIT_DEPTH: "0"
-    JCCS_REF: "v2.0.0"
+    JCCS_VERSION: "2.0.0"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
-    - pip install uv
-    - git clone --depth 1 --branch "$JCCS_REF" https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git /opt/jccs
-    - make -C /opt/jccs install
+    - pip install "jarbin-c-coding-style==$JCCS_VERSION"
     - jccs info --check-env
   script:
     - |
@@ -60,22 +58,19 @@ jccs:
 
 How the job works:
 
-- **`image: python:3.12`:** provides **Python** 3.12, `git` and `make`, which the install needs.
+- **`image: python:3.12`:** provides **Python** 3.12 and `git`. The container is thrown away after the job, so
+  `pip install` needs no **pipx**.
 - **`GIT_DEPTH: "0"`:** clones the full history. `--changed-only` needs the merge request base commit.
-- **`JCCS_REF`:** the tag to install. Pin it so that a new release never changes your gate without a commit.
-- **`make -C /opt/jccs install`:** creates the virtual environment in the clone and, because the job runs as `root`,
-  puts the `jccs` launcher in `/usr/local/bin`.
+- **`JCCS_VERSION`:** the version to install. Pin it so that a new release never changes your gate without a commit.
 - **`CI_MERGE_REQUEST_DIFF_BASE_SHA`:** set in merge request pipelines only. The merge request job reports on the
   changed files; the default branch job checks the whole project.
 - **`when: always`:** keeps the reports when `jccs check` fails the job with exit code `84`.
 
-> [!WARNING]
-> `pipx install jarbin-c-coding-style` does not work yet: the package is not on **PyPI**. Install from a clone, as in
-> the job above.
-
 ## Read the test report
 
-The JUnit report has one test suite per file and one test case per finding and per review item:
+The JUnit report has one test suite per file and one test case per finding and per review item shown. Since 2.1.0,
+diagnostics below `minor`, most review items included, are left out unless you add
+[`--min-severity info`](../reference/cli/check.md#--min-severity):
 
 | Diagnostic                                          | JUnit result                  |
 |-----------------------------------------------------|-------------------------------|
