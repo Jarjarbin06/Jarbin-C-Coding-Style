@@ -13,6 +13,7 @@ __pycache__/
 .JCCS/
 
 # --- FILES --- #
+devs/RELEASING.md
 trace
 *.jar-log
 *.json

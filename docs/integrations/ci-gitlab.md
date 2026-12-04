@@ -34,7 +34,7 @@ jccs:
   image: python:3.12
   variables:
     GIT_DEPTH: "0"
-    JCCS_VERSION: "2.0.0"
+    JCCS_VERSION: "2.1.0"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

@@ -115,7 +115,7 @@ A shortened sample:
   "schema_version": 1,
   "tool": {
     "name": "jccs",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "run": {
 ...

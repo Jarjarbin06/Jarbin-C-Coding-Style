@@ -3,7 +3,7 @@
 Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
          VERSION
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -28,7 +28,7 @@ integration definitions and version records.
 | Key                       | Value                                     | Kept in sync with                                           |
 |---------------------------|-------------------------------------------|-------------------------------------------------------------|
 | `project.name`            | `jarbin-c-coding-style`                   | `sources/integrations/update/releases.py:DISTRIBUTION_NAME` |
-| `project.version`         | `2.0.0`                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`           |
+| `project.version`         | `2.1.0`                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`           |
 | `project.authors`         | name and email                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT`    |
 | `project.requires-python` | `>=3.12`                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version`    |
 | `project.license`         | `GPL-3.0-or-later`                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`           |
@@ -102,7 +102,7 @@ contain the section of a version before that version is tagged.
 
 ## 6. VERSION
 
-One line, the version as a tag name (`v2.0.0`). No code, script or test reads it; it records the current version for
+One line, the version as a tag name (`v2.1.0`). No code, script or test reads it; it records the current version for
 people and future release tooling.
 
 ## 7. .gitignore
@@ -110,13 +110,14 @@ people and future release tooling.
 | Section       | Entries                                                                                                                               |
 |---------------|---------------------------------------------------------------------------------------------------------------------------------------|
 | Folders       | `perso/`, `dist/`, `dist_done/`, `htmlcov/`, `__pycache__/`, `.idea/`, `.obsidian/`, `.run/`, `.venv/`, `.claude/`, `.tmp/`, `.JCCS/` |
-| Files         | `trace`, `*.jar-log`, `*.json`, `*.egg-info`, `coverage.xml`, `.coverage`, `uv.lock`                                                  |
+| Files         | `devs/RELEASING.md`, `trace`, `*.jar-log`, `*.json`, `*.egg-info`, `coverage.xml`, `.coverage`, `uv.lock`                             |
 | Force include | `!sources/outputs/json/report.schema.json`, `!sources/build_info.json`                                                                |
 
 - `*.json` ignores every JSON file (reports, logs, journals written while testing), and the force-include section
   re-allows the JSON files that belong to the repository. A `!` line makes git see the file again; it does not add
   it.
 - `.JCCS/` ignores the JCCS state of this repository when `jccs check` runs on it.
+- `devs/RELEASING.md` is the maintainer's private release checklist (GitHub and PyPI); it is never committed.
 - When JCCS analyses a project inside a git work tree, it lists files with `git ls-files --exclude-standard`, so the
   `.gitignore` files of that project decide which files are checked (`sources/engine/scanner.py:discover_files`).
 
