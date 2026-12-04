@@ -3,6 +3,21 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [Unreleased]
+
+### Added
+
+- Shell completion shows descriptions. Zsh lists one aligned line per flag (`-v, --version <values>  description`)
+  with group headers and default colors that your own `zstyle` settings override. Bash lists each candidate with its
+  description when several match. Fish and zsh describe rules (Epitech code and title) and categories.
+- Shell completion offers directory names for `--cache <dir>`.
+
+### Fixed
+
+- Zsh completion of file names (`jccs check <Tab>`) printed `(eval):1: no matches found: *:globbed-files`. Generate
+  the script again with `jccs --completion zsh`.
+- The zsh completion script no longer resets the shell options when it is loaded with `source`.
+
 ## [2.1.0] - 2026-12-04
 
 ### Changed

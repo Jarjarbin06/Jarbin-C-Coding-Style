@@ -1,0 +1,68 @@
+# Plans
+
+Code:    -
+Plans:   -
+Checked: 2026-12-04
+Status:  -
+Version: -
+Prefix:  -
+
+Index of the plans under `devs/plans/`: one line per plan, the reading order, and how to add a plan.
+
+## 1. Purpose
+
+A plan records intent: the options, the decisions taken and their state. What the code does today is in `devs/docs/`
+(`devs/docs/STYLE.md` section 1). Every plan follows `devs/docs/STYLE.md` section 10.4. A plan not listed here does
+not exist.
+
+## 2. Plans
+
+The `Status` and `Version` columns copy the header of each plan; when they differ, the header of the plan is right
+and this table is a bug.
+
+| File                                  | Prefix   | Status      | Version | Content                                                                    |
+|---------------------------------------|----------|-------------|---------|----------------------------------------------------------------------------|
+| `01-core-architecture.md`             | `ARCH-`  | partial     | 2.0.0   | Layers, run pipeline, packages, exit codes                                 |
+| `02-cli-specification.md`             | `CLI-`   | partial     | 2.0.0   | Every command, flag, type, default, conflict and exit code, 2.2.0 included |
+| `03-rule-system.md`                   | `RULE-`  | partial     | 2.0.0   | Rule files, primitives, rationale and documentation keys used by `explain` |
+| `04-c-source-analysis.md`             | `SRC-`   | implemented | 2.0.0   | Lexing and parsing of C sources, project context                           |
+| `05-configuration-system.md`          | `CFG-`   | partial     | 2.0.0   | Project config, global config `~/.JCCS-global/config.ini`, new keys        |
+| `06-diagnostic-system.md`             | `DIAG-`  | partial     | 2.0.0   | Diagnostics, severities, fingerprints reused by `--since-last` and history |
+| `07-automatic-fixing.md`              | `FIX-`   | partial     | 2.0.0   | Safe fixes, journal, rollback, `--interactive`                             |
+| `08-output-and-reporting.md`          | `OUT-`   | partial     | 2.2.0   | Report formats, `--group-by`, `--top`, `--explain`, `--since-last`         |
+| `09-performance.md`                   | `PERF-`  | partial     | 2.1.0   | Result cache; parallel and timeout deferred; cache reuse by `watch`        |
+| `10-integrations.md`                  | `INT-`   | partial     | 2.2.0   | CI, hooks, editors, notifications, shell prompt                            |
+| `11-testing-and-quality-assurance.md` | `QA-`    | partial     | 2.2.0   | JarTest groups, tests of the 2.2.0 features                                |
+| `12-distribution-and-maintenance.md`  | `DIST-`  | partial     | 2.2.0   | Packaging, update, optional extra `[ui]`, global directory lifecycle       |
+| `13-insights.md`                      | `INS-`   | accepted    | 2.2.0   | Global store, run recording, `history`, `stats`, `score`, `--since-last`   |
+| `14-watch-and-shell.md`               | `WATCH-` | accepted    | 2.2.0   | `watch`, `--notify`, `prompt` (shell prompt segment)                       |
+| `15-explanations.md`                  | `EXP-`   | accepted    | 2.2.0   | `explain`, `check --explain`                                               |
+| `16-project-setup.md`                 | `SETUP-` | accepted    | 2.2.0   | `init --preset`, `doctor`                                                  |
+| `17-terminal-ui.md`                   | `UI-`    | accepted    | 2.2.0   | `jccs ui` (Textual, mouse, live mode)                                      |
+| `flags.md`                            | -        | partial     | 2.0.0   | Inventory of every command and flag, one table per command                 |
+| `flags-status.xit`                    | -        | -           | -       | Implementation checklist of every flag (xit format, owned by the user)     |
+| `tree.md`                             | -        | partial     | 2.2.0   | Target source tree, the 2.2.0 packages included                            |
+
+`04-c-source-analysis.md` keeps its existing prefix `SRC-`. `flags-status.xit` keeps its own format and is edited
+only on request of its owner.
+
+## 3. Reading order
+
+1. `01-core-architecture.md`: layers and the run pipeline, the frame of every other plan.
+2. `02-cli-specification.md` with `flags.md`: the surface users see.
+3. `05-configuration-system.md`, `03-rule-system.md`, `04-c-source-analysis.md`: what a run loads.
+4. `06-diagnostic-system.md`, `07-automatic-fixing.md`, `08-output-and-reporting.md`: what a run produces.
+5. `09-performance.md`, `10-integrations.md`, `11-testing-and-quality-assurance.md`,
+   `12-distribution-and-maintenance.md`: how it runs, connects, is tested and shipped.
+6. 2.2.0: `13-insights.md`, then `14-watch-and-shell.md`, `15-explanations.md`, `16-project-setup.md`,
+   `17-terminal-ui.md`.
+7. `tree.md` last, to map the decisions onto packages.
+
+## 4. Adding a plan
+
+1. Take the next free number (`18-<name>.md`); numbers are never reused, even for a rejected plan.
+2. Start from the template of `devs/docs/STYLE.md` section 10.4, with every header key.
+3. Choose a decision prefix not used by any plan in section 2; decision IDs are never reused, even when a decision is
+   superseded or rejected.
+4. Add a row to the table of section 2 and a step to the reading order in the same change.
+5. Name the new plan in the `Plans:` key of the plans it depends on or feeds.

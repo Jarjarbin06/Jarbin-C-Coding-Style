@@ -1,191 +1,330 @@
-# 07 — Automatic Fixing
+# 07: Automatic fixing
 
-|                     |                                                            |
-|---------------------|------------------------------------------------------------|
-| **Status**          | v0.2 — implemented (safe fixes, `--fix`, `--diff`, journal) |
-| **Date**            | 2026-11-30                                                 |
-| **Depends on**      | 03 Rule system, 04 C source analysis, 06 Diagnostic system |
-| **Feeds**           | 08, 09, 10, 11                                             |
-| **Decision prefix** | `FIX-`                                                     |
+Code:    sources/fixers/, sources/subcommands/check/fixing.py
+Plans:   03-rule-system.md, 04-c-source-analysis.md, 06-diagnostic-system.md, 13-insights.md, 17-terminal-ui.md
+Checked: 2026-12-04
+Status:  partial
+Version: 2.0.0 (interactive fixing: 2.2.0)
+Prefix:  FIX-
 
-> **Implementation note (2026-12-03).** "Syntax health" uses the JCCS parser (`sources/fixers/verify.py:syntax_health`:
-> parse error regions must not increase, function count unchanged), not tree-sitter.
+Safe fixes: their model, applicability, conflicts, verification, writing, journal and rollback, and the interactive
+review of fixes (`check --interactive`) shared with `jccs ui`.
 
 ## 1. Purpose and scope
 
-Roadmap definition: *define safe fixes, fix applicability, conflicting edits, previews, backups and rollback.*
+`check --fix` rewrites source files to resolve findings that can be corrected mechanically; `check --fix --diff`
+prints the changes without writing; `check --fix --interactive` asks before each fix. The guiding rule: a fix that
+might change the behaviour of the program or surprise the author MUST NOT be applied automatically.
 
-`check --fix` and `check --fix --diff` (from `flags.md`) rewrite source files to resolve findings that can be corrected **mechanically**. The guiding rule: **a fix that might change program behaviour or surprise the author is not applied automatically.**
-
-**Non-goals (v1):** renaming identifiers (cross-file effects), restructuring code, splitting functions, rewriting comments, anything requiring semantic understanding.
+Non-goals: renaming identifiers (cross-file effects), restructuring code, splitting functions, rewriting comments,
+anything that needs semantic understanding.
 
 ## 2. Fix model
 
+`sources/fixers/model.py`:
+
 ```python
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, order=True)
 class Edit:
-    path: str
-    start: int            # character offset in the decoded text
+    start: int
     end: int
     replacement: str
 
+
 @dataclass(frozen=True, slots=True)
 class Fix:
-    description: str
-    edits: tuple[Edit, ...]          # all-or-nothing group
-    applicability: Literal["safe", "unsafe", "suggestion"]
+    path: str
     rule_id: str
+    check_id: str | None
+    kind: str
+    description: str
+    edits: tuple[Edit, ...]
+    applicability: FixApplicability
+    diagnostic: Diagnostic = field(compare=False, repr=False)
 ```
 
-- A `Fix` is attached to a `Diagnostic` (plan 06). Its edits form an **atomic group**: applied together or not at all.
-- Offsets are character offsets into the decoded text; the writer maps back to bytes using the original encoding, BOM and EOL style (plan 04).
-- Rules declare `fixable = none | safe | unsafe` in metadata (plan 03); a rule that never emits fixes costs nothing.
+- A `Fix` resolves one diagnostic. Its edits form an atomic group: applied together or not at all.
+- Offsets are character offsets into the decoded text; `sources/fixers/verify.py:encode_text` maps back to bytes,
+  keeping the BOM. The draft `Edit.path` moved to `Fix.path`.
+- A check names its fix primitive in its rule file (`fix.kind`, plan 03); `sources/fixers/kinds.py:FIX_KINDS` lists
+  the valid names and `sources/fixers/registry.py:FIXERS` maps each to a `Fixer`. A check without a fix costs nothing.
+- Diagnostics carry only the applicability and the kind (plan 06, DIAG-01); `sources/fixers/engine.py:collect_fixes`
+  builds the edits on demand.
 
 ## 3. Applicability (FIX-01)
 
-| Level        | Applied by                                | Meaning                                                                       | Examples                                                                                                          |
-|--------------|-------------------------------------------|-------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
-| `safe`       | `--fix`                                   | Whitespace/layout only; the non-whitespace token stream is provably unchanged | trailing spaces, final newline, CRLF -> LF, tabs -> spaces in leading indentation, spacing after `,` and keywords |
-| `unsafe`     | `--fix --unsafe-fixes` *(candidate flag)* | Token stream changes but semantics are very likely preserved                  | adding braces around single-statement bodies, adding an include guard                                             |
-| `suggestion` | never; shown in `--diff`/reports only     | Human judgement needed                                                        | rename a variable, shorten a function                                                                             |
+| Level        | Applied by                              | Meaning                                                                  | Examples                                            |
+|--------------|-----------------------------------------|--------------------------------------------------------------------------|-----------------------------------------------------|
+| `safe`       | `--fix`                                 | Whitespace and layout only; the non-whitespace token stream is unchanged | trailing spaces, final newline, CRLF to LF, spacing |
+| `unsafe`     | `--fix --unsafe-fixes` (candidate flag) | Token stream changes but semantics are very likely kept                  | braces around one-statement bodies, include guards  |
+| `suggestion` | never; shown in reports only            | Human judgement needed                                                   | rename a variable, shorten a function               |
 
-v1 ships **only `safe` fixes** (FIX-07). `unsafe` and `suggestion` exist in the model so rules can start emitting them later without schema changes.
+`sources/enums.py:FixApplicability` holds `none`, `safe` and `unsafe`; `suggestion` is not in the enum.
+`sources/fixers/engine.py:FixOptions` applies `safe` only (FIX-07). Review items (`Diagnostic.review`) are never
+fixed.
 
 ## 4. Pipeline
 
-1. **Analyze** files as in a normal `check` run (plan 01 phases 7-9).
-2. **Collect** fixes from active diagnostics (not baseline/suppressed ones).
-3. **Select** by applicability (`safe` by default) and by `--only` rule selection.
-4. **Resolve conflicts** per file (section 5).
-5. **Apply** edits in reverse offset order to an in-memory copy.
-6. **Verify** the result (section 6). If verification fails, the file is left untouched and a `jccs/fix-rejected` info diagnostic explains why.
-7. **Iterate**: re-analyze touched files and repeat up to 5 passes until a fixpoint, because one fix can expose or enable another (FIX-03). Passes beyond the cap are reported.
-8. **Write** atomically (section 8).
-9. **Report**: the final diagnostics are those that **remain** after fixing; fixed counts go in the summary.
+`sources/fixers/engine.py:fix_project`, called by `sources/subcommands/check/fixing.py:run_fixes`:
 
-`--diff` runs steps 1-6 for every file, prints a unified diff (`a/<path>`, `b/<path>`, 3 context lines, deterministic file order) to stdout, **writes nothing and creates no journal**.
+1. Analyse files as in a normal `check` run.
+2. Collect fixes from the diagnostics (`collect_fixes`); suppressed and baselined diagnostics are excluded once
+   plan 06 builds them.
+3. Select by applicability (`safe`) and by the active rules (`--only`).
+4. Resolve conflicts per file (section 5).
+5. Apply the edits to an in-memory copy (`sources/fixers/conflicts.py:apply_edits`).
+6. Verify the result (section 6). A rejected fix leaves its edits out and yields a `jccs/fix-rejected` diagnostic.
+7. Iterate: re-analyse the touched files and repeat, up to `MAX_PASSES` (5) passes, until a fixpoint (FIX-03); a run
+   that hits the cap is traced as "pass limit reached".
+8. Write atomically (section 8), after the journal (section 9).
+9. Report the diagnostics that remain after fixing; the summary counts the applied fixes.
+
+`--diff` runs steps 1 to 7 for every file, prints a unified diff (`a/<path>`, `b/<path>`, 3 lines of context, files
+in sorted order, `sources/fixers/diff.py:project_diff`) and writes nothing, not even a journal.
+
+`--interactive` inserts a question between steps 7 and 8 (section 12).
 
 ## 5. Conflicting edits (FIX-04)
 
-Within one file, edits conflict when their ranges overlap or touch ambiguously (same insertion point).
+`sources/fixers/conflicts.py:resolve_conflicts`. Within one file, two edits conflict when their ranges overlap, or
+when an insertion falls inside or at the edge of a replaced range (`conflicts`).
 
-| Situation                                                                   | Resolution                                                                                                                                                                  |
-|-----------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Identical edits (same range, same replacement)                              | Merge into one                                                                                                                                                              |
-| Overlapping edits from different fixes                                      | Keep the fix with the higher priority: `safe` before `unsafe`; then rule order by `rule_id`; then earlier start offset. Drop the other **whole group** (never half a group) |
-| Two insertions at the same offset                                           | Allowed; order by `rule_id`, then fix order                                                                                                                                 |
-| Fix groups whose union is invalid (e.g. one deletes the line another edits) | Treated as overlap                                                                                                                                                          |
+| Situation                                      | Resolution                                                                                                                                      |
+|------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| Identical edits (same range, same replacement) | Merged into one                                                                                                                                 |
+| Overlapping edits from different fixes         | Fix of higher priority kept: `safe` before `unsafe`, then `rule_id`, then start offset, then `check_id` and `kind`; the other fix dropped whole |
+| Two insertions at the same offset              | Allowed; kept in priority order                                                                                                                 |
+| Groups whose union is invalid                  | Treated as overlap                                                                                                                              |
 
-Dropped groups are not lost: the next pass re-analyzes the file and the finding reappears if still relevant. The conflict policy is deterministic so repeated runs produce identical output.
+A dropped fix is not lost: the next pass re-analyses the file and the finding comes back if still relevant. The
+policy is deterministic: repeated runs give identical output.
 
-## 6. Verification (FIX-02 — mandatory, not optional)
+## 6. Verification (FIX-02)
 
-After applying edits to the in-memory copy and before writing:
+After applying the edits in memory and before writing (`sources/fixers/engine.py:_try`):
 
-| Check                     | Applies to   | Pass condition                                                                        |
-|---------------------------|--------------|---------------------------------------------------------------------------------------|
-| Whitespace-only invariant | `safe` fixes | Token stream with whitespace/newline tokens removed is **identical** before and after |
-| Syntax health             | all          | tree-sitter error-node count does not increase; function count unchanged              |
-| Targeted effect           | all          | The diagnostic that produced the fix no longer fires at that location                 |
-| No regressions            | all          | No **new** diagnostics of the same rule appear                                        |
-| Encoding round-trip       | all          | File re-encodes to bytes with the original encoding/BOM/EOL conventions               |
-| Idempotence (test-time)   | all          | Running the fixer on its own output changes nothing (plan 11)                         |
+| Check               | Applies to   | Pass condition                                                                               | State       |
+|---------------------|--------------|----------------------------------------------------------------------------------------------|-------------|
+| Whitespace only     | `safe` fixes | Token stream without layout tokens is identical (`sources/fixers/verify.py:whitespace_only`) | implemented |
+| Syntax health       | all          | Parse error regions do not increase; function count unchanged (`verify.py:syntax_health`)    | implemented |
+| Targeted effect     | all          | Findings of each fixed rule in the file strictly decrease                                    | implemented |
+| No regressions      | all          | Same check: a fixed rule never ends with as many or more findings                            | implemented |
+| Encoding round-trip | all          | Re-encoded with the original BOM; non-UTF-8 files are never fixed                            | implemented |
+| Idempotence         | test time    | Running the fixer on its own output changes nothing (plan 11)                                | implemented |
 
-A fix that cannot be verified is rejected, never "applied anyway".
+- "Syntax health" uses the JCCS parser (plan 04), not tree-sitter.
+- `sources/fixers/engine.py:fix_file` verifies all the fixes of a file together first; when the result is rejected,
+  it retries fix by fix and keeps each fix that passes alone and with the ones already kept.
+- A fix that cannot be verified MUST be rejected, never applied anyway.
 
 ## 7. Safety invariants
 
-1. Never write when parse-error regions increase.
-2. `safe` fixes cannot change non-whitespace tokens (checked, not trusted).
-3. Never touch files outside the analysis root; never write through symlinks.
-4. Skip generated files (plan 04) and files above the size cap.
-5. Preserve file mode, trailing-newline convention (unless a rule's purpose is to change it), BOM, and dominant EOL style.
-6. Permission or I/O failures on one file do not abort the others; they become `jccs/unreadable-file` diagnostics and the run exits 4 at the end if anything could not be written.
-7. Working tree dirty? Warn on stderr (verbose) but proceed; the journal provides the safety net (section 9).
+1. Never write when parse error regions increase.
+2. `safe` fixes never change non-whitespace tokens (checked, not trusted).
+3. Never touch files outside the project root (`sources/fixers/writer.py:inside`); never write through a symbolic
+   link (`replace_file`).
+4. Fix only files that are loaded, text and valid UTF-8 (`sources/fixers/verify.py:fixable_file`). Generated files
+   (plan 04) are not detected yet.
+5. Keep the file mode, the BOM and the end-of-line convention unless the purpose of the rule is to change it.
+6. A write failure on one file does not stop the others; it prints `jccs: error: cannot rewrite <path>: <reason>` and
+   the run exits 4 at the end. The draft `jccs/unreadable-file` diagnostic is not used for this.
+7. A dirty git work tree is not refused: the files with uncommitted changes are traced as warnings
+   (`sources/subcommands/check/fixing.py:dirty_files`); the journal is the safety net.
 
 ## 8. Writing
 
-- Write to a temporary file in the same directory, `fsync`, then `os.replace` — atomic on POSIX; best-effort on Windows.
-- Preserve ownership/mode where possible.
-- Files are written only if their bytes actually changed.
-- Concurrent modification guard: record `(mtime, size, sha256)` when reading; if it changed before writing, skip the file and report it.
+`sources/fixers/writer.py:replace_file`:
 
-## 9. Backups and rollback (FIX-05)
+- Write to a temporary file in the same directory, `fsync`, then `os.replace` (atomic on POSIX; JCCS supports Linux
+  only).
+- Keep the file mode. Ownership is not restored.
+- Write only files whose bytes changed.
+- Concurrent modification guard: the file MUST still have the content read at analysis time (SHA-256 compared);
+  otherwise it is skipped and reported as "modified since it was read". The draft `(mtime, size, sha256)` triple is
+  reduced to the hash.
 
-> **Implemented (2026-12-02).** Journal at `.JCCS/fix-journal/<YYYYMMDDTHHMMSSZ>-<6 hex>/` (originals under `originals/`, `manifest.json` with the SHA-256 before/after and the rules applied); the 5 most recent are kept. `--no-backup` skips it. `check --rollback <ID|latest>` takes a required value (an optional one would be ambiguous with positional paths); it restores a file only when its SHA-256 equals the recorded "after" hash, reports files edited since as kept, and exits 4 in that case. `--fix --diff` replaces the report on stdout (or `--output`) with the diff; `--report` artifacts describe the state before fixing, like the exit code; `--diff` cannot be combined with a non-text `--format`. After `--fix`, reports describe the state after fixing: `Fixed: N fix(es) in M file(s)` in text, `summary.fixed` and a `fixes` array in JSON; rejected fixes become `jccs/fix-rejected` info diagnostics that never count.
+## 9. Journal and rollback (FIX-05)
 
-- Before the first write of a run, create a **fix journal**: `.jccs/fix-journal/<UTC-timestamp>-<short-id>/` holding a copy of each original file and `manifest.json` (path, sha256 before, sha256 after, rules applied, JCCS version).
-- **Rollback** restores originals from a journal after verifying each current file's sha256 equals the recorded "after" hash; a file edited since is **not** overwritten (reported instead). Candidate command surface: `check --rollback [journal-id]` (plan 02, section 9.2).
-- Retention: keep the last 5 journals (configurable); delete older ones at the start of the next fixing run.
-- `--no-backup` (candidate) skips the journal, for CI sandboxes and git-managed trees.
-- The journal directory is git-ignored by the default `.gitignore` snippet shipped in docs.
-- Git remains the recommended primary safety net; the journal exists for non-git trees and for `git add -p`-style partial workflows.
+- Before the first write of a run, `sources/fixers/journal.py:create_journal` writes
+  `.JCCS/fix-journal/<YYYYMMDDTHHMMSSZ>-<6 hex>/` with `originals/` (a copy of each original file) and
+  `manifest.json` (`schema_version`, `generated_by`, `created`, and per file `path`, `sha256_before`,
+  `sha256_after`, `rules`).
+- A journal that cannot be written stops the run before any file is rewritten (exit 4, hint `--no-backup`).
+- Retention: the 5 newest journals are kept (`JOURNAL_RETENTION`, not configurable); older ones are pruned when a
+  journal is created.
+- `--no-backup` skips the journal (CI sandboxes, git-managed trees).
+- `check --rollback <ID|latest>` (`sources/fixers/journal.py:rollback`) restores a file only when its SHA-256 equals
+  the recorded "after" hash; a file edited since is kept and reported, and the run exits 4. The value is required:
+  an optional value would be ambiguous with positional paths.
+- `.JCCS/.gitignore` covers `fix-journal/`.
+- Git stays the recommended primary safety net; the journal serves trees without git and partial workflows.
 
-## 10. Catalog of fix classes for v1
+## 10. Fix primitives
 
-| Fix class                                    | Mechanism                                     | Applicability                                | Verification emphasis                |
-|----------------------------------------------|-----------------------------------------------|----------------------------------------------|--------------------------------------|
-| Trailing whitespace                          | Strip at end of line                          | safe                                         | token stream, targeted effect        |
-| Trailing blank lines / missing final newline | Normalize file ending                         | safe                                         | encoding round-trip                  |
-| Line endings                                 | Convert to LF (or configured)                 | safe                                         | encoding round-trip, mixed-EOL files |
-| Indentation characters                       | Tabs <-> spaces in leading whitespace         | safe                                         | token stream unchanged               |
-| Operator/keyword/comma spacing               | Insert/remove single spaces                   | safe                                         | token stream unchanged               |
-| Brace placement                              | Move `{` to configured line                   | safe if whitespace-only                      | syntax health                        |
-| Re-indentation by nesting depth              | Recompute leading whitespace from syntax tree | safe once proven on corpus; otherwise unsafe | needs L3; corpus regression          |
-| Header include guard                         | Insert/rename guard                           | unsafe                                       | syntax health                        |
-| Everything else                              | —                                             | not fixable in v1                            | —                                    |
+`sources/fixers/kinds.py:FIX_KINDS`, all `safe`:
 
-The exact rule-to-fix mapping is finalized together with the rule list (plan 03).
+| Kind                         | Rule           | Fixer (`sources/fixers/`)          |
+|------------------------------|----------------|------------------------------------|
+| `strip_trailing_whitespace`  | `C-G7`         | `text.py:StripTrailingWhitespace`  |
+| `remove_leading_blank_lines` | `C-G8`         | `text.py:RemoveLeadingBlankLines`  |
+| `trim_trailing_blank_lines`  | `C-G8`         | `text.py:TrimTrailingBlankLines`   |
+| `ensure_final_newline`       | `C-A3`         | `text.py:EnsureFinalNewline`       |
+| `normalize_line_endings`     | `C-G6`         | `text.py:NormalizeLineEndings`     |
+| `indent_with_spaces`         | `C-L2`         | `text.py:IndentWithSpaces`         |
+| `round_indentation`          | `C-L2`         | `text.py:RoundIndentation`         |
+| `indent_directive`           | `C-G3`         | `text.py:IndentDirective`          |
+| `remove_blank_line`          | `C-L6`         | `text.py:RemoveBlankLine`          |
+| `fix_spacing`                | `C-L3`, `C-V3` | `layout.py:FixSpacing`             |
+| `place_braces`               | `C-L4`         | `layout.py:PlaceBraces`            |
+| `separate_functions`         | `C-G2`         | `layout.py:SeparateFunctions`      |
+| `blank_after_declarations`   | `C-L6`         | `layout.py:BlankAfterDeclarations` |
+
+Draft classes not built: re-indentation by nesting depth (safe only once proven on a corpus) and header include
+guards (`unsafe`). Everything else is not fixable.
 
 ## 11. Interactions with other features
 
-| Feature                            | Behaviour                                                                                                                       |
-|------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
-| `--changed-only`, positional paths | Only those files are fixed                                                                                                      |
-| `--cache`                          | Entries for rewritten files are invalidated naturally (content hash changes)                                                    |
-| `--baseline`                       | Baselined findings are never fixed                                                                                              |
-| `--ci`                             | `--fix` is allowed but emits a notice; the exit code reflects **remaining** findings                                            |
-| `--diff`                           | Exit code reflects the findings **before** fixing (so CI can fail on "would change")                                            |
-| `--exit-zero`                      | Same rules as `check`                                                                                                           |
-| `--format`                         | Reports describe the post-fix state; `data.fixed` lists applied fixes (plan 08)                                                 |
-| Inline suppression                 | Suppressed findings are not fixed                                                                                               |
-| Editors (plan 10)                  | `--stdin` + `--diff` provides code-action material; fixes are never applied by the editor integration without the user's action |
+| Feature                            | Behaviour                                                                                                     |
+|------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| `--changed-only`, positional paths | Only the analysed files are fixed                                                                             |
+| Result cache                       | Verification re-analyses with fresh units, never the cache; the final analysis is stored in the cache         |
+| `--baseline`                       | Baselined findings are never fixed (flag refused today)                                                       |
+| `--ci`                             | `--fix` allowed with a notice on stderr; the exit code reflects the remaining findings                        |
+| `--diff`                           | The exit code and `--report` artifacts reflect the findings before fixing; `--diff` needs a text `--format`   |
+| `--exit-zero`                      | Same rules as `check`                                                                                         |
+| Reports after `--fix`              | Describe the state after fixing: `Fixed: N fix(es) in M file(s)` in text, `summary.fixed` and `fixes` in JSON |
+| Inline suppression                 | Suppressed findings are never fixed (plan 06, not built)                                                      |
+| `--since-last` (K26)               | Compares the diagnostics left after the fixes with the last full run                                          |
+| History (plan 13)                  | A `--fix` run records the state after fixing; `--diff` and `--rollback` runs are not recorded                 |
+| Editors (plan 10)                  | `--stdin` with `--diff` gives code-action material; an editor never applies a fix without a user action       |
+| `watch` (plan 14)                  | `--fix`, `--diff`, `--rollback`, `--interactive` refused (exit 2)                                             |
 
-## 12. Decisions register
+## 12. Interactive fixing (2.2.0)
 
-| ID     | Decision             | Options                                 | Recommendation                                 | Status   |
-|--------|----------------------|-----------------------------------------|------------------------------------------------|----------|
-| FIX-01 | Applicability levels | Single level / safe, unsafe, suggestion | Three levels; v1 emits `safe` only             | Proposed |
-| FIX-02 | Verification         | Trust rules / mandatory pipeline        | Mandatory; reject unverifiable fixes           | Proposed |
-| FIX-03 | Passes               | Single pass / bounded fixpoint          | Up to 5 passes                                 | Proposed |
-| FIX-04 | Overlaps             | First wins / deterministic priority     | Deterministic priority; drop whole groups      | Proposed |
-| FIX-05 | Safety net           | Git only / journal                      | Journal by default (opt-out) plus git guidance | Accepted: journal in `.JCCS/fix-journal/`, retention 5, `--no-backup`, `--rollback <ID\|latest>` |
-| FIX-06 | Writing              | In-place / atomic replace               | Atomic replace, preserve mode/encoding/EOL     | Proposed |
-| FIX-07 | v1 fix scope         | Broad / whitespace class                | Whitespace/layout/EOL class only               | Accepted (plan 03, section 4.1) |
+### 12.1 Command
+
+`jccs check --fix --interactive` (short `-i`) asks before each safe fix. It MUST give the same final files as
+`--fix` when every answer is `y`.
+
+### 12.2 Granularity and order
+
+- The unit of a question is one `Fix` (one diagnostic, its atomic group of edits), shown as a unified diff hunk of
+  that fix alone against the current in-memory text, with 3 lines of context and the location, code and message of
+  its diagnostic.
+- Files come in sorted path order; fixes within a file by start offset.
+- Only fixes that pass verification alone (section 6) are offered; a fix that would be rejected is reported as
+  `jccs/fix-rejected` and never asked.
+- Fixes found by a later pass (enabled by accepted fixes) are asked in that pass. A fix answered `n` MUST NOT be
+  asked again in later passes of the same run; it is identified by rule, check and location in the original file.
+
+### 12.3 Answers
+
+Prompt: `Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help`.
+
+| Answer | Effect                                                                                      |
+|--------|---------------------------------------------------------------------------------------------|
+| `y`    | Accept this fix                                                                             |
+| `n`    | Skip this fix; its diagnostic stays                                                         |
+| `a`    | Accept this fix and every remaining fix of this file, later passes included, without asking |
+| `A`    | Accept this fix and every remaining fix of every file, without asking                       |
+| `q`    | Stop asking: the fixes accepted so far are written and journaled; the rest is skipped       |
+| `?`    | Print the meaning of each answer, then ask again                                            |
+
+Any other input, an empty line included, asks again. End of input on stdin behaves as `q`.
+
+### 12.4 Writing, journal and interruption
+
+- The accepted fixes of a file are verified together; when the set fails, it is reduced fix by fix as in
+  `fix_file`, and the accepted fixes left out are reported as `jccs/fix-rejected`.
+- Each file is written when its questions end, before the next file is asked; the journal MUST hold only the
+  accepted edits: the journal is created with the first written file and its manifest is extended, atomically,
+  before each later file is written.
+- `q`: files accepted so far, the current one included, are written and journaled; the run then reports and exits
+  as `--fix` does (0 or 84 on the remaining findings).
+- Ctrl-C: nothing is written for the current file; files written before stay written and journaled; exit 130.
+- `--no-backup`: no journal, as with `--fix`.
+- `check --rollback latest` after an interactive run restores exactly the accepted edits.
+
+### 12.5 Refusals and interactions
+
+| ID    | Rule                                                                               | Result                                        |
+|-------|------------------------------------------------------------------------------------|-----------------------------------------------|
+| `K16` | `--interactive` without `--fix`                                                    | exit 2                                        |
+| `K17` | `--interactive` with `--diff`, `--ci`, `--stdin`, `--stdin-filelist`, `--rollback` | exit 2                                        |
+| `K18` | `--interactive` with `--super-silent` or `--extreme-silent`                        | exit 2                                        |
+| `K19` | `--interactive` without a TTY on stdin and stdout                                  | exit 2, "--interactive needs a terminal"      |
+| `K26` | `--since-last` with `--fix` or `--interactive`                                     | compares the diagnostics left after the fixes |
+
+- `--diff` writes nothing, so a question has no effect: refused. `--stdin` and `--stdin-filelist` use stdin, which
+  holds the answers.
+- K19 is checked at run time, after the flag checks of plan 02.
+- Questions and hunks go to stdout (the terminal); the report follows the last question. Colours follow
+  `--no-color`.
+- `--interactive` has no config key and no environment variable (plan 05, section 8.1).
+
+### 12.6 Shared fix session for `check -i` and `ui`
+
+`jccs ui` (plan 17) offers the same review in its File screen: a safe-fix preview diff with Apply and Skip, and a Fix
+journal screen with rollback. Both front ends MUST use one fix session API in `sources/fixers/` (proposed name
+`sources/fixers/session.py:FixSession`) that:
+
+- runs the pipeline of section 4 and yields the verified fixes one by one;
+- takes a decision per fix (accept, skip) and applies the accepted set with the verification of section 6;
+- writes through `sources/fixers/writer.py:replace_file` and records through `sources/fixers/journal.py`.
+
+`check -i` maps the answers of section 12.3 onto that API; `ui` maps clicks and keys. Neither writes a file nor a
+journal by another path, so the invariants of sections 6 to 9 hold for both. `ui --watch` never applies a fix
+without a user action.
 
 ## 13. Risks
 
-| Risk                                                         | Impact            | Mitigation                                                                      |
-|--------------------------------------------------------------|-------------------|---------------------------------------------------------------------------------|
-| A fix corrupts code                                          | Loss of trust     | Mandatory verification, token-stream invariant, journal, extensive golden tests |
-| Fixes of different rules fight each other (indent vs braces) | Oscillation       | Pass cap, deterministic priority, conflict tests on corpus                      |
-| Mixed line endings and encodings                             | Wrong rewrites    | Dominant-EOL policy, encoding round-trip check                                  |
-| Journal grows or leaks sources                               | Disk use, privacy | Retention limit, git-ignore guidance, `--no-backup`                             |
-| Rule authors mark risky fixes `safe`                         | Bad edits         | `safe` requires the whitespace-only invariant to hold in CI for every fixture   |
+| Risk                                                    | Impact            | Mitigation                                                               |
+|---------------------------------------------------------|-------------------|--------------------------------------------------------------------------|
+| A fix corrupts code                                     | Loss of trust     | Mandatory verification, token-stream invariant, journal, golden tests    |
+| Fixes of different rules fight (indentation and braces) | Oscillation       | Pass cap, deterministic priority, conflict tests on a corpus             |
+| Mixed line endings and encodings                        | Wrong rewrites    | Non-UTF-8 files never fixed; BOM kept; end-of-line rule owns conversions |
+| Journal grows or leaks sources                          | Disk use, privacy | Retention of 5, `.JCCS/.gitignore`, `--no-backup`                        |
+| Rule authors mark risky fixes `safe`                    | Bad edits         | Whitespace-only invariant checked on every fix, every fixture            |
+| Interactive run interrupted between files               | Half-fixed tree   | Per-file writes, journal extended before each write, `--rollback latest` |
+| Skipped fix reappears in a later pass                   | Repeated question | Skipped fixes remembered for the run (section 12.2)                      |
 
-## 14. Planning tasks and exit criteria
+## 14. Decisions
 
-- [ ] Finalize the `Edit`/`Fix` schema and offset conventions with plan 04.
-- [ ] Specify the conflict-resolution algorithm with worked examples.
-- [ ] Define the whitespace-only invariant check precisely (which tokens count as whitespace).
-- [ ] Specify the journal manifest and rollback command semantics.
-- [ ] Decide which candidate flags enter v1 (`--unsafe-fixes`, `--no-backup`, `--rollback`).
-- [ ] Build golden before/after fixtures and idempotence tests (plan 11).
+| ID       | Topic                | Decision                                                                               | Status      |
+|----------|----------------------|----------------------------------------------------------------------------------------|-------------|
+| `FIX-01` | Applicability levels | `safe`, `unsafe` in the enum; `suggestion` in the model only; `safe` applied           | partial     |
+| `FIX-02` | Verification         | Mandatory; unverifiable fixes rejected as `jccs/fix-rejected`                          | implemented |
+| `FIX-03` | Passes               | Bounded fixpoint, up to 5 passes                                                       | implemented |
+| `FIX-04` | Overlaps             | Deterministic priority; whole groups dropped                                           | implemented |
+| `FIX-05` | Safety net           | Journal in `.JCCS/fix-journal/`, retention 5, `--no-backup`, `--rollback <ID\|latest>` | implemented |
+| `FIX-06` | Writing              | Atomic replace, keep mode, BOM and end of line; hash guard                             | implemented |
+| `FIX-07` | Fix scope            | Whitespace, layout and end-of-line class only (plan 03, section 4.1)                   | implemented |
+| `FIX-08` | `--unsafe-fixes`     | Flag to apply `unsafe` fixes once a rule emits one                                     | proposed    |
+| `FIX-09` | Interactive fixing   | `check --fix -i`: one question per fix, answers `y n a A q ?`, TTY required            | accepted    |
+| `FIX-10` | Interactive journal  | Journal holds the accepted edits only; files written per file; Ctrl-C exits 130        | accepted    |
+| `FIX-11` | Fix session API      | One API in `sources/fixers/` for `check -i` and `ui`                                   | accepted    |
+| `FIX-12` | Interactive details  | Empty line asks again; end of input is `q`; skipped fixes not asked again              | proposed    |
 
-**Exit criteria:** fix model and verification list frozen; list of v1 fixable rules agreed; rollback semantics approved.
+## 15. Invariants and limits
 
-## 15. Open questions
+INVARIANT: `safe` fixes never change the non-whitespace token stream (`sources/fixers/verify.py:whitespace_only`).
+INVARIANT: a fix group is applied whole or not at all (`sources/fixers/conflicts.py:resolve_conflicts`).
+INVARIANT: no file is rewritten when its journal cannot be written (`sources/subcommands/check/fixing.py:run_fixes`).
+INVARIANT: `--diff` writes no file and no journal (`sources/subcommands/check/fixing.py:run_fixes`).
+INVARIANT: a file changed since it was read is never overwritten (`sources/fixers/writer.py:replace_file`).
+INVARIANT: rollback never overwrites a file edited after the fix (`sources/fixers/journal.py:rollback`).
+INVARIANT: `--interactive` writes exactly the accepted edits, and the journal restores them (FIX-10).
+INVARIANT: `watch` and `ui` never apply a fix without a user action; every fix goes through the journal (FIX-11).
+LIMIT:     generated files are not detected and may be fixed.
+LIMIT:     file ownership is not restored after a rewrite.
+LIMIT:     journal retention is fixed at 5.
+LIMIT:     an interactive question shows one fix alone; its final text may differ when later fixes touch nearby lines.
+TODO:      `--interactive` and the fix session API (FIX-09 to FIX-11), tests in the `APPLICATION` and `FIXERS` groups.
+TODO:      worked examples of the conflict policy and the list of whitespace tokens in `devs/docs/sources/fixers.md`.
 
-1. Is a journal worth its complexity for a tool used mostly inside git repositories?
-2. Should `--fix` refuse to run on files with uncommitted changes unless forced?
-3. Should unsafe fixes exist at all in v1 of the *model*, or be introduced when the first one appears?
+## 16. Open questions
+
+1. Should `--fix` refuse files with uncommitted changes unless forced? Today it warns in the trace only.
+2. Should `unsafe` stay in the enum before a rule emits one?
+3. Should `--interactive` offer `e` (edit the hunk in `$EDITOR`)? It would break the whitespace-only invariant.
+4. Should the journal retention become a config key (plan 05)?

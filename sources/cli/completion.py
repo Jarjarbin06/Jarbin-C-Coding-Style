@@ -1,3 +1,4 @@
+import configparser
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,9 @@ SAFE_WORD_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_.+-]+")
 # Value kind of a path argument (completed with file names).
 KIND_PATH: str = "path"
 
+# Value kind of a directory argument (completed with directory names).
+KIND_DIRECTORY: str = "dir"
+
 # Value kind of a rule category argument.
 KIND_CATEGORY: str = "category"
 
@@ -25,6 +29,9 @@ KIND_TEXT: str = "text"
 
 # Prefix of an enumerated value kind, followed by the choices separated by "|".
 KIND_ENUM_PREFIX: str = "enum:"
+
+# Separator of the fields of a description row ("words<TAB>hint<TAB>description") in the bash and zsh scripts.
+ROW_SEPARATOR: str = "\t"
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,12 +50,15 @@ class FlagCompletion:
             Kind of each value (KIND_* constants, or "enum:a|b|c").
         variadic : bool
             Whether the values repeat until the next flag.
+        hint : str
+            Values as shown next to the flag ("<path>", "<info|minor|major|fatal>", "<glob>..."), or "".
     """
 
     tokens: tuple[str, ...]
     description: str
     kinds: tuple[str, ...]
     variadic: bool
+    hint: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +79,8 @@ class CommandCompletion:
             Names of the subcommands.
         operands : str | None
             Kind of the positional arguments, or None.
+        subcommand_descriptions : tuple[str, ...]
+            One-line description of each subcommand, in the order of `subcommands`.
     """
 
     name: str
@@ -76,6 +88,7 @@ class CommandCompletion:
     flags: tuple[FlagCompletion, ...]
     subcommands: tuple[str, ...]
     operands: str | None
+    subcommand_descriptions: tuple[str, ...] = ()
 
 
 def _safe(word: str) -> str:
@@ -119,9 +132,26 @@ def _value_kind(value: ValueSpec) -> str:
     choices: tuple[str, ...] | None = value.choices
     if choices:
         return KIND_ENUM_PREFIX + "|".join(_safe(choice) for choice in choices)
-    if value.metavar in (KIND_PATH, KIND_CATEGORY, KIND_RULE):
+    if value.metavar in (KIND_PATH, KIND_DIRECTORY, KIND_CATEGORY, KIND_RULE):
         return value.metavar
     return KIND_TEXT
+
+
+def _value_hint(value: ValueSpec) -> str:
+    """
+        Text shown for a flag value in the completion menus.
+
+        Parameters
+        ----------
+        value : ValueSpec
+            The value specification.
+
+        Returns
+        ----------
+        str
+            "<a|b|c>" for choices, else "<metavar>".
+    """
+    return "<" + ("|".join(value.choices) if value.choices else value.metavar) + ">"
 
 
 def _flag(flag: FlagSpec) -> FlagCompletion:
@@ -143,6 +173,7 @@ def _flag(flag: FlagSpec) -> FlagCompletion:
         description=flag.description.rstrip("."),
         kinds=tuple(_value_kind(value) for value in flag.values),
         variadic=flag.variadic,
+        hint=" ".join(_value_hint(value) for value in flag.values) + ("..." if flag.variadic and flag.values else ""),
     )
 
 
@@ -172,8 +203,51 @@ def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
             flags=tuple(flags),
             subcommands=tuple(_safe(name) for name in command.subcommand_names),
             operands=_value_kind(command.operands) if command.operands is not None else None,
+            subcommand_descriptions=tuple(
+                child.description.rstrip(".") for name in command.subcommand_names if (child := command.find_subcommand(name)) is not None
+            ),
         ))
     return tuple(commands)
+
+
+def _rule_summary(path: Path) -> str:
+    """
+        One-line description of a built-in rule file: Epitech reference and title ("C-L6 Blank lines").
+
+        Parameters
+        ----------
+        path : Path
+            The rule file.
+
+        Returns
+        ----------
+        str
+            The description, or "" when the file cannot be read.
+    """
+    parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read(path, encoding="utf-8")
+    except (OSError, configparser.Error):
+        return ""
+    reference: str = parser.get("epitech", "ref", fallback="").strip()
+    title: str = parser.get("rule", "title", fallback="").strip()
+    return " ".join(part for part in (reference, title) if part).replace("\t", " ").replace("\n", " ")
+
+
+def builtin_rule_details() -> dict[str, tuple[tuple[str, str], ...]]:
+    """
+        Built-in rules by category, from the rule files: name and one-line description.
+
+        Returns
+        ----------
+        dict[str, tuple[tuple[str, str], ...]]
+            (name, description) pairs by category, sorted by name.
+    """
+    details: dict[str, list[tuple[str, str]]] = {}
+    for path in sorted(BUILTIN_RULES_DIRECTORY.glob("*/*.ini")):
+        if SAFE_WORD_PATTERN.fullmatch(path.parent.name) and SAFE_WORD_PATTERN.fullmatch(path.stem):
+            details.setdefault(path.parent.name, []).append((path.stem, _rule_summary(path)))
+    return {category: tuple(rules) for category, rules in details.items()}
 
 
 def builtin_rule_names() -> dict[str, tuple[str, ...]]:
@@ -185,11 +259,29 @@ def builtin_rule_names() -> dict[str, tuple[str, ...]]:
         dict[str, tuple[str, ...]]
             Rule names by category, sorted.
     """
-    names: dict[str, list[str]] = {}
-    for path in sorted(BUILTIN_RULES_DIRECTORY.glob("*/*.ini")):
-        if SAFE_WORD_PATTERN.fullmatch(path.parent.name) and SAFE_WORD_PATTERN.fullmatch(path.stem):
-            names.setdefault(path.parent.name, []).append(path.stem)
-    return {category: tuple(rules) for category, rules in names.items()}
+    return {category: tuple(name for name, _ in rules) for category, rules in builtin_rule_details().items()}
+
+
+def _row(words: str, hint: str, description: str) -> str:
+    """
+        Description row read by the bash and zsh scripts: "words<TAB>hint<TAB>description", quoted.
+
+        Parameters
+        ----------
+        words : str
+            Candidates of the row, separated by spaces (aliases of one flag).
+        hint : str
+            Text shown after the words (flag values), or "".
+        description : str
+            One-line description.
+
+        Returns
+        ----------
+        str
+            The quoted row.
+    """
+    clean: str = description.replace(ROW_SEPARATOR, " ").replace("\n", " ")
+    return _sh_quote(ROW_SEPARATOR.join((words, hint, clean)))
 
 
 def _sh_quote(text: str) -> str:
@@ -232,6 +324,43 @@ def _flag_cases(commands: tuple[CommandCompletion, ...]) -> list[str]:
             value: str = ("+" if flag.variadic else "") + " ".join(flag.kinds)
             branches.append(f"        {patterns}) printf '%s\\n' {_sh_quote(value)} ;;")
     return branches
+
+
+def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], details: dict[str, tuple[tuple[str, str], ...]]) -> list[str]:
+    """
+        Functions printing the description rows of flags, subcommands, categories and rules (bash and zsh).
+
+        Parameters
+        ----------
+        prefix : str
+            Function name prefix.
+        commands : tuple[CommandCompletion, ...]
+            The commands.
+        details : dict[str, tuple[tuple[str, str], ...]]
+            Built-in rules by category.
+
+        Returns
+        ----------
+        list[str]
+            Script lines.
+    """
+    lines: list[str] = [f"{prefix}_flag_rows() {{", '    case "$1" in']
+    for command in commands:
+        rows: str = " ".join(_row(" ".join(flag.tokens), flag.hint, flag.description) for flag in command.flags)
+        lines.append(f"        {command.name}) printf '%s\\n' {rows} ;;")
+    lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_subcommand_rows() {{", '    case "$1" in'])
+    for command in commands:
+        if command.subcommands:
+            rows = " ".join(_row(name, "", text) for name, text in zip(command.subcommands, command.subcommand_descriptions))
+            lines.append(f"        {command.name}) printf '%s\\n' {rows} ;;")
+    lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_category_rows() {{"])
+    rows = " ".join(_row(category, "", f"{len(rules)} rule{'s' if len(rules) != 1 else ''}") for category, rules in details.items())
+    lines.extend([f"    printf '%s\\n' {rows}", "}", "", f"{prefix}_rule_rows() {{", '    case "$1" in'])
+    for category, rules in details.items():
+        rows = " ".join(_row(name, "", summary) for name, summary in rules)
+        lines.append(f"        {category}) printf '%s\\n' {rows} ;;")
+    lines.extend(["        *) ;;", "    esac", "}", ""])
+    return lines
 
 
 def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: dict[str, tuple[str, ...]]) -> list[str]:
@@ -365,6 +494,204 @@ _jccs_spec_item() {
 """
 
 
+# Bash front-end: offers candidates; when several match, each one is shown on its own line with its aliases, values
+# and description (bash has no native descriptions, so the rows are padded to the terminal width).
+BASH_FRONTEND: str = r"""
+_jccs_offer() {
+    local current=$1 line names hint text first token left width=0 index columns=${COLUMNS:-80}
+    local -a firsts lefts texts
+    if [ "$columns" -le 0 ] 2>/dev/null; then columns=80; fi
+    shift
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        names=${line%%$'\t'*}
+        line=${line#*$'\t'}
+        hint=${line%%$'\t'*}
+        text=${line#*$'\t'}
+        first=
+        left=
+        for token in $names; do
+            case "$token" in
+                "$current"*) if [ -z "$first" ]; then first=$token; continue; fi ;;
+            esac
+            left="$left, $token"
+        done
+        [ -n "$first" ] || continue
+        left="$first$left"
+        if [ -n "$hint" ]; then left="$left $hint"; fi
+        firsts+=("$first")
+        lefts+=("$left")
+        texts+=("$text")
+        if [ "${#left}" -gt "$width" ]; then width=${#left}; fi
+    done < <("$@")
+    COMPREPLY=()
+    if [ "${#firsts[@]}" -le 1 ]; then
+        COMPREPLY=("${firsts[@]}")
+        return
+    fi
+    if [ "$width" -gt 40 ]; then width=40; fi
+    compopt -o nosort 2>/dev/null
+    for index in "${!firsts[@]}"; do
+        if [ -n "${texts[index]}" ]; then
+            printf -v line '%-*s  %s' "$width" "${lefts[index]}" "${texts[index]}"
+        else
+            line=${lefts[index]}
+        fi
+        printf -v line '%-*s' "$((columns - 1))" "${line:0:columns-1}"
+        COMPREPLY+=("$line")
+    done
+}
+
+_jccs_reply() {
+    local word
+    compopt -o nosort 2>/dev/null
+    COMPREPLY=()
+    while IFS= read -r word; do
+        [ -n "$word" ] && COMPREPLY+=("$word")
+    done < <(compgen -W "$1" -- "$2")
+}
+
+_jccs() {
+    local current=${COMP_WORDS[COMP_CWORD]} word
+    _jccs_parse "${COMP_WORDS[@]:1:COMP_CWORD-1}"
+    local kind=$_jccs_kind
+    if [ "$_jccs_boundary" = 1 ] && [ "${current#-}" != "$current" ]; then kind=; fi
+    if [ -z "$kind" ] && [ "${current#-}" = "$current" ]; then
+        if [ -n "$(_jccs_subcommands "$_jccs_cmd")" ]; then
+            _jccs_offer "$current" _jccs_subcommand_rows "$_jccs_cmd"
+            return
+        fi
+        kind=$(_jccs_operands "$_jccs_cmd")
+    fi
+    case "$kind" in
+        path)
+            compopt -o filenames 2>/dev/null
+            COMPREPLY=()
+            while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -f -- "$current")
+            ;;
+        dir)
+            compopt -o filenames 2>/dev/null
+            COMPREPLY=()
+            while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -d -- "$current")
+            ;;
+        enum:*) _jccs_reply "$(printf '%s' "${kind#enum:}" | tr '|' ' ')" "$current" ;;
+        category) _jccs_offer "$current" _jccs_category_rows ;;
+        rule) _jccs_offer "$current" _jccs_rule_rows "$_jccs_before" ;;
+        text) COMPREPLY=() ;;
+        *) _jccs_offer "$current" _jccs_flag_rows "$_jccs_cmd" ;;
+    esac
+}
+
+complete -F _jccs jccs
+"""
+
+# Zsh front-end: every candidate goes through compsys with a tag, so the user's styles apply (format, list-colors,
+# group-name, menu select). One line per flag: "-v, --version <x>   description"; the aliases are hidden matches.
+ZSH_FRONTEND: str = r"""
+_jccs_offer() {
+    local tag=$1 label=$2 line names hint text left width=0 index ret=1 columns=${COLUMNS:-80}
+    local -a rows firsts others lefts texts matched expl display
+    (( columns > 0 )) || columns=80
+    shift 2
+    rows=("${(@f)$("$@")}")
+    for line in "${rows[@]}"; do
+        [[ -n $line ]] || continue
+        names=${line%%$'\t'*}
+        line=${line#*$'\t'}
+        hint=${line%%$'\t'*}
+        text=${line#*$'\t'}
+        matched=()
+        compadd -O matched -- ${=names}
+        (( $#matched )) || continue
+        left=${(j:, :)${=names}}
+        [[ -n $hint ]] && left+=" $hint"
+        firsts+=("$matched[1]")
+        others+=("${(j: :)matched[2,-1]}")
+        lefts+=("$left")
+        texts+=("$text")
+        (( $#left > width )) && width=$#left
+    done
+    _description -V $tag expl $label
+    for (( index = 1; index <= $#firsts; index++ )); do
+        if [[ -n $texts[index] ]]; then
+            left=$lefts[index]
+            (( $#left < width )) && left=${(r:width:)left}
+            display=("$left  $texts[index]")
+        else
+            display=("$lefts[index]")
+        fi
+        display[1]=${display[1][1,columns-6]}
+        compadd "$expl[@]" -l -d display -- "$firsts[index]" && ret=0
+        [[ -n $others[index] ]] && compadd "$expl[@]" -n -- ${=others[index]}
+    done
+    return ret
+}
+
+_jccs_default_styles() {
+    local context=':completion:*:*:jccs:*'
+    local value
+    zstyle -s "$context:descriptions" format value ||
+        zstyle "$context:descriptions" format '%F{yellow}%B-- %d --%b%f'
+    [[ -z $(zstyle -L "$context" list-colors) ]] || return 0
+    [[ -n $(zstyle -L "$context:options" list-colors) ]] ||
+        zstyle "$context:options" list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)( <[^ ]#|)( <[^ ]#|)*=0=1;36=1;36=33=33'
+    [[ -n $(zstyle -L "$context:commands" list-colors) ]] ||
+        zstyle "$context:commands" list-colors '=(#b)([^ ]#)*=0=1;32'
+    [[ -n $(zstyle -L "$context:categories" list-colors) ]] ||
+        zstyle "$context:categories" list-colors '=(#b)([^ ]#)*=0=1;34'
+    [[ -n $(zstyle -L "$context:rules" list-colors) ]] ||
+        zstyle "$context:rules" list-colors '=(#b)([^ ]#)( #)(C-[A-Z]#[0-9]#|)*=0=1;32=0=35'
+    [[ -n $(zstyle -L "$context:values" list-colors) ]] ||
+        zstyle "$context:values" list-colors '=*=1;33'
+}
+
+_jccs() {
+    setopt localoptions noshwordsplit
+    local current=${words[CURRENT]}
+    local -a candidates expl
+    _jccs_parse "${(@)words[2,CURRENT-1]}"
+    local kind=$_jccs_kind
+    if [[ $_jccs_boundary == 1 && $current == -* ]]; then kind=; fi
+    if [[ -z $kind && $current != -* ]]; then
+        if [[ -n $(_jccs_subcommands "$_jccs_cmd") ]]; then
+            _jccs_offer commands command _jccs_subcommand_rows "$_jccs_cmd"
+            return
+        fi
+        kind=$(_jccs_operands "$_jccs_cmd")
+    fi
+    case "$kind" in
+        (path) _files ;;
+        (dir) _files -/ ;;
+        (enum:*) candidates=(${(s:|:)${kind#enum:}}); _wanted -V values expl value compadd -a candidates ;;
+        (category) _jccs_offer categories category _jccs_category_rows ;;
+        (rule) _jccs_offer rules rule _jccs_rule_rows "$_jccs_before" ;;
+        (text) _message -e values value ;;
+        (*) _jccs_offer options option _jccs_flag_rows "$_jccs_cmd" ;;
+    esac
+}
+
+_jccs_default_styles
+"""
+
+
+def _details_or_names(rules: dict[str, tuple[str, ...]]) -> dict[str, tuple[tuple[str, str], ...]]:
+    """
+        Rule details of the given rule names: descriptions of the built-in rules, "" for the others.
+
+        Parameters
+        ----------
+        rules : dict[str, tuple[str, ...]]
+            Rule names by category.
+
+        Returns
+        ----------
+        dict[str, tuple[tuple[str, str], ...]]
+            (name, description) pairs by category.
+    """
+    builtin: dict[str, dict[str, str]] = {category: dict(pairs) for category, pairs in builtin_rule_details().items()}
+    return {category: tuple((name, builtin.get(category, {}).get(name, "")) for name in names) for category, names in rules.items()}
+
+
 def generate_bash(commands: tuple[CommandCompletion, ...], rules: dict[str, tuple[str, ...]]) -> str:
     """
         Bash completion script (bash 4+), installed with `source <(jccs --completion bash)`.
@@ -386,43 +713,9 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
         "# Install: add `source <(jccs --completion bash)` to ~/.bashrc.",
         "",
         *_shared_functions("_jccs", commands, rules),
+        *_row_functions("_jccs", commands, _details_or_names(rules)),
         SHARED_PARSER.strip("\n"),
-        "",
-        "_jccs_reply() {",
-        "    local word",
-        "    COMPREPLY=()",
-        '    while IFS= read -r word; do',
-        '        [ -n "$word" ] && COMPREPLY+=("$word")',
-        '    done < <(compgen -W "$1" -- "$2")',
-        "}",
-        "",
-        "_jccs() {",
-        "    local current=${COMP_WORDS[COMP_CWORD]} word",
-        '    _jccs_parse "${COMP_WORDS[@]:1:COMP_CWORD-1}"',
-        "    local kind=$_jccs_kind",
-        '    if [ "$_jccs_boundary" = 1 ] && [ "${current#-}" != "$current" ]; then kind=; fi',
-        '    if [ -z "$kind" ] && [ "${current#-}" = "$current" ]; then',
-        '        if [ -n "$(_jccs_subcommands "$_jccs_cmd")" ]; then',
-        '            _jccs_reply "$(_jccs_subcommands "$_jccs_cmd")" "$current"',
-        "            return",
-        "        fi",
-        '        kind=$(_jccs_operands "$_jccs_cmd")',
-        "    fi",
-        '    case "$kind" in',
-        "        path)",
-        "            compopt -o filenames 2>/dev/null",
-        "            COMPREPLY=()",
-        '            while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -f -- "$current")',
-        "            ;;",
-        '        enum:*) _jccs_reply "$(printf \'%s\' "${kind#enum:}" | tr \'|\' \' \')" "$current" ;;',
-        '        category) _jccs_reply "$(_jccs_categories)" "$current" ;;',
-        '        rule) _jccs_reply "$(_jccs_rules "$_jccs_before")" "$current" ;;',
-        "        text) COMPREPLY=() ;;",
-        '        *) _jccs_reply "$(_jccs_flags "$_jccs_cmd")" "$current" ;;',
-        "    esac",
-        "}",
-        "",
-        "complete -F _jccs jccs",
+        BASH_FRONTEND.rstrip("\n"),
         "",
     ]
     return "\n".join(lines)
@@ -430,8 +723,8 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
 
 def generate_zsh(commands: tuple[CommandCompletion, ...], rules: dict[str, tuple[str, ...]]) -> str:
     """
-        Zsh completion script, installed with `source <(jccs --completion zsh)` (after compinit) or saved as
-        `_jccs` in a directory of $fpath.
+        Zsh completion script, saved as `_jccs` in a directory of $fpath or loaded with
+        `source <(jccs --completion zsh)` after `compinit`. Styles set by the user win over the default colors.
 
         Parameters
         ----------
@@ -448,41 +741,16 @@ def generate_zsh(commands: tuple[CommandCompletion, ...], rules: dict[str, tuple
     lines: list[str] = [
         "#compdef jccs",
         "# zsh completion for jccs (generated by `jccs --completion zsh`; do not edit).",
-        "# Install: add `source <(jccs --completion zsh)` to ~/.zshrc after `compinit`.",
+        "# Install: save as _jccs in a directory of $fpath, or add `source <(jccs --completion zsh)` to ~/.zshrc after",
+        "# `compinit`.",
         "",
-        "emulate -L zsh 2>/dev/null",
         *_shared_functions("_jccs", commands, rules),
+        *_row_functions("_jccs", commands, _details_or_names(rules)),
         SHARED_PARSER.strip("\n").replace("    local - 2>/dev/null\n", "    setopt localoptions\n").replace("                    set -f\n", "").replace("                    set +f\n", "").replace("spec=($kinds)", "spec=(${=kinds})").replace(
             "_jccs_kind=$(_jccs_spec_item \"$index\" $(printf '%s ' \"${spec[@]}\"))",
             "_jccs_kind=${spec[$((index + 1))]}",
         ),
-        "",
-        "_jccs() {",
-        "    emulate -L zsh",
-        "    setopt localoptions noshwordsplit",
-        "    local current=${words[CURRENT]}",
-        "    local -a candidates",
-        '    _jccs_parse "${(@)words[2,CURRENT-1]}"',
-        "    local kind=$_jccs_kind",
-        '    if [[ $_jccs_boundary == 1 && $current == -* ]]; then kind=; fi',
-        '    if [[ -z $kind && $current != -* ]]; then',
-        '        local subcommands=$(_jccs_subcommands "$_jccs_cmd")',
-        '        if [[ -n $subcommands ]]; then',
-        "            candidates=(${=subcommands})",
-        "            compadd -- $candidates",
-        "            return",
-        "        fi",
-        '        kind=$(_jccs_operands "$_jccs_cmd")',
-        "    fi",
-        '    case "$kind" in',
-        "        (path) _files ;;",
-        '        (enum:*) candidates=(${(s:|:)${kind#enum:}}); compadd -- $candidates ;;',
-        "        (category) candidates=(${=$(_jccs_categories)}); compadd -- $candidates ;;",
-        '        (rule) candidates=(${=$(_jccs_rules "$_jccs_before")}); compadd -- $candidates ;;',
-        "        (text) return 1 ;;",
-        '        (*) candidates=(${=$(_jccs_flags "$_jccs_cmd")}); compadd -- $candidates ;;',
-        "    esac",
-        "}",
+        ZSH_FRONTEND.rstrip("\n"),
         "",
         'if [[ $zsh_eval_context[-1] == loadautofunc ]]; then',
         '    _jccs "$@"',
@@ -529,6 +797,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
     """
     root: CommandCompletion = commands[0]
     subcommand_list: str = " ".join(root.subcommands)
+    details: dict[str, tuple[tuple[str, str], ...]] = _details_or_names(rules)
     lines: list[str] = [
         "# fish completion for jccs (generated by `jccs --completion fish`; do not edit).",
         "# Install: jccs --completion fish > ~/.config/fish/completions/jccs.fish",
@@ -538,10 +807,17 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
         "function __jccs_rules",
         "    switch $argv[1]",
     ]
-    for category, names in rules.items():
-        lines.extend([f"        case {category}", f"            printf '%s\\n' {' '.join(names)}"])
+    for category, pairs in details.items():
+        rows: str = " ".join(_fish_quote(f"{name}\t{summary}" if summary else name) for name, summary in pairs)
+        lines.extend([f"        case {category}", f"            printf '%s\\n' {rows}"])
     lines.extend([
         "    end",
+        "end",
+        "",
+        "function __jccs_categories",
+        "    printf '%s\\n' " + " ".join(
+            _fish_quote(f"{category}\t{len(pairs)} rule{'s' if len(pairs) != 1 else ''}") for category, pairs in details.items()
+        ),
         "end",
         "",
         "# True when the token before the cursor is a category given to a flag that takes <category> <rule>.",
@@ -554,7 +830,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
         ),
         "end",
         "",
-        "complete -c jccs -n '__jccs_expects_rule' -f -a '(__jccs_rules (commandline -opc)[-1])' -d 'rule'",
+        "complete -c jccs -n '__jccs_expects_rule' -f -a '(__jccs_rules (commandline -opc)[-1])'",
         "",
     ])
     for command in commands:
@@ -572,10 +848,12 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
                 parts.append("-f" if first is None else "-x")
             elif first == KIND_PATH:
                 parts.append("-r -F")
+            elif first == KIND_DIRECTORY:
+                parts.append("-x -a '(__fish_complete_directories)'")
             elif first.startswith(KIND_ENUM_PREFIX):
                 parts.append(f"-x -a {_fish_quote(' '.join(first[len(KIND_ENUM_PREFIX):].split('|')))}")
             elif first == KIND_CATEGORY:
-                parts.append(f"-x -a {_fish_quote(' '.join(rules))}")
+                parts.append("-x -a '(__jccs_categories)'")
             parts.append(f"-d {_fish_quote(flag.description)}")
             lines.append(" ".join(parts))
         if command.name != root.name and command.operands == KIND_PATH:

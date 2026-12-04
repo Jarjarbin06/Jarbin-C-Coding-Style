@@ -54,7 +54,7 @@ How-to guides for the tools around your code.
 | [Other CI](integrations/ci-other.md)              | Any other CI service                                      |
 | [CI trust model](integrations/ci-trust.md)        | What a CI run can and cannot be trusted with              |
 | [Git hooks](integrations/git-hooks.md)            | Check staged files before each commit                     |
-| [Editors](integrations/editors.md)                | See findings in your editor                               |
+| [Editors](integrations/editors/README.md)         | See findings in VS Code, Vim, Neovim, Emacs and CLion     |
 
 ## Reference
 

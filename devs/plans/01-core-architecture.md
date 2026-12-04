@@ -1,261 +1,398 @@
-# 01 — Core Architecture
+# 01: Core architecture
 
-|                     |                                  |
-|---------------------|----------------------------------|
-| **Status**          | Draft v0.1 — proposal for review |
-| **Date**            | 2026-11-30                       |
-| **Depends on**      | — (start here)                   |
-| **Feeds**           | every other plan                 |
-| **Decision prefix** | `ARCH-`                          |
+Code:    sources/
+Plans:   02-cli-specification.md, 03-rule-system.md, 04-c-source-analysis.md, 05-configuration-system.md,
+         13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md
+Checked: 2026-12-04
+Status:  partial
+Version: 2.0.0
+Prefix:  ARCH-
 
-> **Implementation note (2026-12-03).** The code follows this plan with these differences, recorded in
-> `devs/docs/architecture.md`: the dispatcher lives in `sources/subcommands/runner.py` (not `cli`); `rules` imports
-> `configs/ini.py` (shared INI reader) and `fixers/kinds.py` (fix kind names); `outputs` imports `engine/api.py`
-> (`CheckReport`) and `rules/definition.py` (SARIF rule metadata); `engine/examples.py` and `fixers/engine.py` import
-> each other's package; `utils` and `errors` use `sources/constants.py`, `sources/enums.py` and the jarbin toolkit.
-> Every git call goes through `sources/utils/git.py:git_run`. No import-linter contract exists yet.
+The packages of JCCS, the dependency rules between them, the public API tiers, the life of a process and of a
+`check` run, the storage locations, and how errors become exit codes.
 
 ## 1. Purpose and scope
 
-Roadmap definition: *define modules, responsibilities, dependencies, public APIs and execution lifecycle.*
+Roadmap definition: define modules, responsibilities, dependencies, public APIs and execution lifecycle.
 
-**In scope**
+In scope:
 
-- The package/module map (based on `tree.md`) and what each module owns.
-- Allowed dependency directions between modules, and how they are enforced.
-- The public API surface (what is a contract, what is internal).
-- The end-to-end execution lifecycle of a process and of a `check` run.
+- The package and module map (based on `tree.md`) and what each package owns, including the 2.2.0 packages.
+- Allowed dependency directions between packages, and how they are enforced.
+- The public API surface: what is a contract, what is internal.
+- The execution lifecycle of a process and of a `check` run.
+- Storage locations: the project directory `.JCCS/` and the global directory `~/.JCCS-global/`.
 - Cross-cutting rules: error handling, exit-code mapping, logging, I/O seams, startup cost.
 
-**Out of scope** (owned by other plans): flag semantics (02), rule semantics (03), parsing strategy (04), config file format (05), diagnostic model details (06), fixing (07), output formats (08), performance targets (09), integrations (10), test strategy (11), packaging (12).
+Out of scope, owned by other plans: flag semantics (02-cli-specification.md), rule semantics (03-rule-system.md),
+parsing (04-c-source-analysis.md), config file format (05-configuration-system.md), diagnostic model
+(06-diagnostic-system.md), fixing (07-automatic-fixing.md), output formats (08-output-and-reporting.md), performance
+(09-performance.md), integrations (10-integrations.md), test strategy (11-testing-and-quality-assurance.md),
+packaging (12-distribution-and-maintenance.md), and the 2.2.0 features: global store and history (13-insights.md),
+`watch` and `prompt` (14-watch-and-shell.md), `explain` (15-explanations.md), `init` and `doctor`
+(16-project-setup.md), `ui` (17-terminal-ui.md).
 
 ## 2. Inputs reviewed
 
-- `tree.md` — proposed repository layout (`sources/` with `cli`, `subcommands`, `engine`, `rules`, `diagnostics`, `configs`, `fixers`, `integrations`, `outputs`, `utils`, `errors`).
-- `flags.md` — a global surface plus five subcommands (`check`, `rule`, `info`, `update`, `test`). Adding or changing a subcommand must be a *local* change.
-- Legacy sources (flag system + helper) — mined for lessons in section 9.
-- Product constraints: two audiences (developer, CI/CD); rules and config live in `.ini` files; no backward compatibility.
+- `tree.md`: repository layout (`sources/` with `cli`, `subcommands`, `engine`, `rules`, `diagnostics`, `configs`,
+  `fixers`, `integrations`, `outputs`, `utils`, `errors`).
+- `flags.md`: a global surface plus the subcommands. Adding or changing a subcommand MUST be a local change.
+- Legacy sources (flag system and helper), mined for lessons in section 11.
+- Product constraints: two audiences (developer, CI/CD); rules and config live in `.ini` files; no backward
+  compatibility with the legacy tool.
+- The shared 2.2.0 specification: nine new subcommands (`watch`, `explain`, `stats`, `score`, `history`, `doctor`,
+  `init`, `ui`, `prompt`), the packages of its section 8, and the global directory `~/.JCCS-global/`.
 
 ## 3. Architectural principles
 
-| #  | Principle                      | Consequence                                                                                                                                               |
-|----|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| P1 | One responsibility per package | Subcommand handlers are thin; logic lives in domain packages.                                                                                             |
-| P2 | Pure core, impure edges        | `analysis`, `rules`, `diagnostics` and fix *planning* are pure functions of their inputs. I/O lives in `utils`, `integrations`, `outputs`, `application`. |
-| P3 | Explicit data flow             | Immutable values passed explicitly. No module-level mutable state. No import-time side effects.                                                           |
-| P4 | Declarative first              | Flags, rules, config schema and formats are *data* from which help, docs, completion and validation are generated.                                        |
-| P5 | Deterministic by construction  | Same inputs produce a byte-identical report (stable ordering; no wall-clock data in `--ci`).                                                              |
-| P6 | Fail loud, fail typed          | Errors are exceptions from `errors/`; they become exit codes only at the process edge.                                                                    |
-| P7 | Extension by registration      | Commands, rules, output formats, CI providers register through registries of the same shape.                                                              |
-| P8 | Cheap startup                  | Commands that do not scan (`--help`, `--version`, `info`) never import the engine, rules or parser.                                                       |
-| P9 | Testable seams                 | Filesystem, git, clock, environment and console are injected through a `Services` object.                                                                 |
+| ID   | Principle                      | Consequence                                                                                                                                   |
+|------|--------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| `P1` | One responsibility per package | Subcommand handlers are thin; logic lives in domain packages                                                                                  |
+| `P2` | Pure core, impure edges        | `analysis`, `rules`, `diagnostics` and fix planning are pure functions of their inputs; I/O lives in `utils`, `integrations`, `outputs`, `application` and the stores |
+| `P3` | Explicit data flow             | Immutable values passed explicitly; no module-level mutable state; no import-time side effects                                                |
+| `P4` | Declarative first              | Flags, rules, config schema and formats are data from which help, docs, completion and validation are generated                               |
+| `P5` | Deterministic by construction  | Same inputs give a byte-identical report (stable ordering; no wall-clock data in `--ci`)                                                      |
+| `P6` | Fail loud, fail typed          | Errors are exceptions from `errors/`; they become exit codes only at the process edge                                                         |
+| `P7` | Extension by registration      | Commands, rules, output formats, CI providers register through registries of the same shape                                                   |
+| `P8` | Cheap startup                  | Commands that do not scan (`--help`, `--version`, `info`, `explain`, `prompt`, `history`) never import the engine, rules parser or Textual    |
+| `P9` | Testable seams                 | Streams, environment and working directory are injected through a `Services` object                                                           |
 
 ## 4. Layered module map
 
+### 4.1 Layers
+
+```text
+                  __main__  ->  application   (entry, error -> exit code, sys.exit)
+                                     |
+                  cli  ->  subcommands/runner.py, subcommands/registry.py
+                                     |
+     subcommands/<name>/  (check rule info update test | watch explain stats score history doctor init ui prompt)
+                                     |
+       +---------+---------+---------+---------+---------+---------+---------+
+       |         |         |         |         |         |         |         |
+       ui      watch     setup    explain   insights   outputs  integrations selftest
+       |         |         |         |         |         |         |
+       +----+----+----+----+         |         |         |         |
+            |         |              |         |         |         |
+          engine    fixers           |         |         |         |
+            |         |              |         |         |         |
+          cache     rules  <---------+         |         |         |
+            |         |                        |         |         |
+            |       configs                    |         |         |
+            |         |                        |         |         |
+         analysis  diagnostics  <--------------+---------+         |
+            |         |                                            |
+     enums  constants  errors  utils  services  <------------------+
 ```
-                     __main__  ->  application
-                                       |
-                                      cli  (spec, parse, dispatch, help, completion)
-                                       |
-                                  subcommands/*   (check | rule | info | update | test)
-                                       |
-        +-------------+----------+-----+------+-----------+--------------+
-        |             |          |            |           |              |
-      engine        configs   fixers      outputs    integrations     (rules catalog)
-        |             |          |            |           |
-   analysis + rules   |      analysis      diagnostics     |
-        |             |          |            |           |
-        +-------------+----------+-----+------+-----------+
-                                       |
-                              diagnostics (model)   utils   errors
-```
 
-| Module                    | Responsibility                                                                                       | May depend on                                          | Must NOT depend on                    | Public surface                                                  |
-|---------------------------|------------------------------------------------------------------------------------------------------|--------------------------------------------------------|---------------------------------------|-----------------------------------------------------------------|
-| `__main__`, `application` | Process entry; build `Services`; map exceptions to exit codes. **Only place that calls `sys.exit`.** | `cli`, `errors`, `utils`                               | domain packages directly              | `main(argv) -> int`                                             |
-| `cli`                     | Declarative flag/command specs, parsing, validation, dispatch, help and shell-completion generation  | `subcommands` (registry only), `errors`, `constants`   | `engine`, `rules`, `analysis`         | `parse(argv) -> Invocation`, `dispatch(Invocation) -> ExitCode` |
-| `subcommands/<name>`      | `arguments.py` declares flags; `command.py` registers; `handler.py` runs                             | all domain packages                                    | other subcommands                     | `Command` protocol                                              |
-| `engine`                  | Orchestrates a scan: discover, plan, analyze, collect, evaluate outcome                              | `analysis`, `rules`, `configs`, `diagnostics`, `utils` | `cli`, `subcommands`, `outputs`       | `Pipeline.run(ctx) -> RunResult`                                |
-| `analysis` *(new)*        | Read, tokenize, parse and model C sources (plan 04)                                                  | `utils`, `errors`                                      | `rules`, `engine`, `configs`          | `load_unit(file, opts) -> AnalysisUnit`                         |
-| `rules`                   | Base types, loader, registry, built-in categories                                                    | `analysis` (types), `diagnostics`                      | `engine`, `outputs`, `cli`, `configs` | `Rule` protocol, `RuleCatalog`, `Registry`                      |
-| `configs`                 | Discover, parse, merge, validate, preset                                                             | `rules.catalog` (metadata only), `utils`, `errors`     | `engine`, rule implementations        | `resolve(...) -> ResolvedConfig`                                |
-| `diagnostics`             | `Diagnostic`, `Location`, `Severity`, collection, suppression, baseline                              | `utils`, `errors`                                      | everything else                       | model types                                                     |
-| `fixers`                  | Collect fixes, resolve conflicts, verify, apply, journal                                             | `analysis`, `diagnostics`, `utils`                     | `outputs`, `cli`                      | `FixEngine`                                                     |
-| `outputs`                 | Render a `RunResult` into formats                                                                    | `diagnostics`, `utils`                                 | `engine`, `rules`                     | `Renderer` registry                                             |
-| `integrations`            | Git, CI environment detection, editor glue                                                           | `utils`, `errors`                                      | `engine`                              | `GitRepo`, `CIEnvironment`                                      |
-| `utils`, `errors`         | Filesystem/paths/text helpers; exception hierarchy and `ExitCode`                                    | stdlib only                                            | everything above                      | —                                                               |
+| Layer   | Packages and modules                                                                       | Role                                                           |
+|---------|--------------------------------------------------------------------------------------------|----------------------------------------------------------------|
+| Entry   | `application.py`, `__main__.py`                                                            | Process boundary                                               |
+| Command | `cli`, `subcommands`                                                                       | Parse argv, run one command                                    |
+| Front   | `ui`, `watch`, `setup`                                                                     | Long-running or interactive fronts over the engine API (2.2.0) |
+| Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics`, `explain`, `insights` | Check and fix C projects; cache; explanations; history    |
+| Edges   | `outputs`, `integrations`, `selftest`                                                      | Serialise results, talk to git, CI, network, desktop, shells   |
+| Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`                               | Shared definitions                                             |
 
-**Boundary rules worth stating explicitly**
+### 4.2 Packages
 
-- `outputs` is *pure serialization* (data in, text/bytes out). `integrations/ci` is *environment interaction* (detect GitHub Actions, write `$GITHUB_STEP_SUMMARY`). A `--format github` renderer lives in `outputs`; deciding to *write a step summary* lives in `integrations/ci`.
-- `configs` needs rule metadata (argument names and types) to validate config. `rules` must not import `configs`. Resolve the cycle with a metadata-only `rules/catalog.py`: `rules.loader` builds a `RuleCatalog` (no config), `configs.resolver` consumes it, and `engine` binds `ResolvedConfig` + `RuleCatalog` into the active rule instances.
-- Logging (execution trace) and reporting (findings) are separate concerns. Logs go through a logger adapter; findings only through `RunResult` -> `outputs`.
+| Package                   | Responsibility                                                                                      | MAY depend on                                                                 | MUST NOT depend on                              | Public surface                                         |
+|---------------------------|-----------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|-------------------------------------------------|--------------------------------------------------------|
+| `__main__`, `application` | Process entry; build `Services`; map exceptions to exit codes; only place that calls `sys.exit`      | `cli`, `subcommands.runner`, `errors`, `utils`                                | domain packages directly                        | `sources/application.py:main`, `run`                   |
+| `cli`                     | Declarative flag and command specs, parsing, help and shell-completion generation                   | `constants`, `enums`, `errors`                                                | `subcommands`, `engine`, `rules`, `analysis`    | `sources/cli/parser.py:ArgumentParser`                 |
+| `subcommands/<name>`      | `command.py` declares and registers, `handler.py` runs                                               | every domain, front and edge package                                         | other subcommand packages                       | `sources/subcommands/base.py:Command`                  |
+| `engine`                  | Orchestrates a scan: discover, plan, analyse, collect, evaluate the outcome                         | `analysis`, `cache`, `rules`, `configs`, `diagnostics`, `utils`               | `cli`, `subcommands`, `outputs`, fronts         | `sources/engine/api.py:check_project`, `CheckReport`   |
+| `analysis`                | Read, tokenise, parse and model C sources (04-c-source-analysis.md)                                 | `enums`                                                                       | every other package                             | `sources/analysis/project.py:build_project_context`    |
+| `cache`                   | Result cache in `.JCCS/cache/` (09-performance.md)                                                  | `constants`, `diagnostics`, `enums`, `errors`                                 | `analysis`, `engine`, `rules`, `configs`        | `sources/cache/store.py:CacheStore`                    |
+| `rules`                   | Rule definitions, loader, catalog, primitives (03-rule-system.md)                                   | `analysis`, `diagnostics`, `utils`                                            | `engine`, `outputs`, `cli`, `configs`           | `sources/rules/catalog.py:RuleCatalog`                 |
+| `configs`                 | Discover, parse, merge, validate and edit config; presets; global config reader (2.2.0)             | `rules` (catalog metadata), `utils`, `errors`                                 | `engine`, rule implementations                  | `sources/configs/project.py:load_project_config`       |
+| `diagnostics`             | `Diagnostic`, `Location`, severities, fingerprints, baseline                                        | `enums`                                                                       | every other package                             | model types                                            |
+| `fixers`                  | Collect fixes, resolve conflicts, verify, apply, journal                                            | `analysis`, `diagnostics`, `utils`                                            | `outputs`, `cli`                                | `sources/fixers/engine.py`                             |
+| `outputs`                 | Render a report into a format                                                                       | `diagnostics`, `explain` (model), `utils`                                     | `engine`, `rules`                               | `sources/outputs/registry.py:render_report`            |
+| `integrations`            | Git, CI detection, update, desktop notifications and shell prompt snippets (2.2.0)                  | `utils`, `errors`, `constants`                                                | domain packages                                 | per sub-package                                        |
+| `explain` (2.2.0)         | Rule explanation model and text (15-explanations.md)                                                | `rules`, `configs`, `diagnostics`, `utils`                                    | `engine`, `outputs`, fronts                     | explanation model                                      |
+| `insights` (2.2.0)        | Global store, run recording, score, stats, badge (13-insights.md)                                   | `diagnostics`, `utils`, `errors`, `constants`, `enums`                        | `engine`, `outputs`, fronts                     | store, recorder, score                                 |
+| `watch` (2.2.0)           | Change detection and the watch loop (14-watch-and-shell.md)                                         | `engine` (API only), `insights`, `integrations.notify`, `utils`               | `outputs`, `subcommands`, `ui`                  | poller, loop                                           |
+| `setup` (2.2.0)           | Presets, `init` wizard, `doctor` checks (16-project-setup.md)                                       | `configs`, `cache`, `insights`, `integrations`, `cli.completion`, `utils`     | `engine`, `ui`, `subcommands`                   | init, doctor checks                                    |
+| `ui` (2.2.0)              | Textual application (17-terminal-ui.md)                                                             | `engine` (API only), `fixers`, `configs`, `rules`, `explain`, `insights`, `watch.poller` | `subcommands`, `cli`; nothing imports `ui` but `subcommands/ui` | Textual app                     |
+| `selftest`                | Packaged self-test cases for `jccs test`                                                            | domain packages, `outputs`, `services`                                        | -                                               | `sources/selftest/cases.py`                            |
+| `utils`, `errors`         | Filesystem, git, logging, schema helpers; exception hierarchy                                       | standard library, `constants`, `enums`, jarbin toolkit                         | every package above                             | -                                                      |
+
+### 4.3 Boundary rules
+
+- `outputs` is pure serialisation: data in, text or bytes out. `integrations/ci` is environment interaction (detect
+  GitHub Actions, write `$GITHUB_STEP_SUMMARY`). A `--format github` renderer lives in `outputs`; deciding to write a
+  step summary lives in `integrations/ci`.
+- `configs` needs rule metadata (argument names and types) to validate config; `rules` MUST NOT import `configs`.
+  `sources/rules/catalog.py:RuleCatalog` is the metadata-only catalog: `configs` consumes it, and `engine` binds the
+  project config and the catalog into the active plan (`sources/engine/plan.py:build_plan`).
+- Logging (execution trace) and reporting (findings) are separate. Logs go through `sources/utils/logging.py:RunLog`;
+  findings only through `CheckReport` to `outputs`.
+- Fronts (`ui`, `watch`) call `sources/engine/api.py:check_project` in-process and never parse CLI output. `engine`
+  never imports a front.
+- `ui` writes only through the code paths the CLI commands use (rule operations, fix engine, config writer), so the
+  CLI invariants (journal, validation) hold.
+- `insights` receives plain records built by the `check` handler from `CheckReport`; it never imports `engine`.
+- `explain` builds a pure model from a rule definition and the effective config; `outputs` renders it for
+  `check --explain`, `subcommands/explain` renders it for `jccs explain`.
 
 ## 5. Dependency enforcement
 
-- Encode the table above as `import-linter` contracts (layers + forbidden imports) and run them in CI (plan 11).
-- Third-party dependency policy: stdlib first. Every new runtime dependency requires a short ADR (what, why, size, licence, platform wheels). Candidates already on the table: `jarbin_toolkit_console`, `jarbin_toolkit_log`, `tree-sitter` + `tree-sitter-c` (plan 04), possibly a gitignore-matching library (plan 09).
-- Wrap in-house libraries behind adapters (`outputs/terminal`, `utils/logging`) so they can be replaced without touching callers.
+- The table of section 4.2 SHOULD be encoded as `import-linter` contracts (layers and forbidden imports) and run in
+  CI (11-testing-and-quality-assurance.md). Today the import table of `devs/docs/architecture.md` §2, regenerated by
+  a shell command, is the only check.
+- Third-party dependency policy: standard library first. Every new runtime dependency needs a short decision record
+  (what, why, size, licence, platform wheels). Runtime dependencies today: `jarbin-toolkit-error`,
+  `jarbin-toolkit-config`, `jarbin-toolkit-time`, `jarbin-toolkit-log`, `jarbin-toolkit-console` (`pyproject.toml`).
+- Textual is the only 2.2.0 dependency and it is optional: extra `[ui]` (12-distribution-and-maintenance.md). Only
+  `sources/ui/` imports it, and only when `jccs ui` runs.
+- In-house libraries SHOULD sit behind adapters so they can be replaced without touching callers:
+  `sources/outputs/terminal/style.py:Style` (console), `sources/utils/logging.py:RunLog` (log).
 
-## 6. Public APIs
+## 6. Storage locations
 
-**Tiers**
+| Location                       | Owner plan                    | Holds                                                                                          | Written by                                     |
+|--------------------------------|-------------------------------|------------------------------------------------------------------------------------------------|------------------------------------------------|
+| `<root>/.JCCS/.jccs.ini`       | 05-configuration-system.md    | Project config                                                                                 | `rule` writes, `init`, `ui` config writer      |
+| `<root>/.JCCS/rules/`          | 03-rule-system.md             | Custom rules                                                                                   | `rule --create` and others                     |
+| `<root>/.JCCS/logs/`           | 01-core-architecture.md       | Run logs                                                                                       | `sources/utils/logging.py:RunLog`              |
+| `<root>/.JCCS/cache/`          | 09-performance.md             | SQLite result cache (2.1.0)                                                                    | `sources/cache/store.py:CacheStore`            |
+| `<root>/.JCCS/fix-journal/`    | 07-automatic-fixing.md        | Originals of fixed files                                                                       | `sources/fixers/journal.py:create_journal`     |
+| `<root>/.JCCS/status`          | 14-watch-and-shell.md         | One-line prompt status (2.2.0)                                                                 | `check` on disk (13 §4.6), `watch`, `ui`       |
+| `~/.JCCS-global/config.ini`    | 05-configuration-system.md    | User defaults (display and personal keys only) (2.2.0)                                         | the user, `doctor --fix` never edits it        |
+| `~/.JCCS-global/history.sqlite`| 13-insights.md                | Project registry and run summaries (2.2.0)                                                     | `sources/insights/recorder.py`                 |
+| `~/.JCCS-global/projects/<id>.json` | 13-insights.md           | Last full result of each project, for `--since-last`, `stats --last`, `ui` (2.2.0)             | `sources/insights/recorder.py`                 |
+| `~/.JCCS-global/logs/`         | 13-insights.md                | Logs of commands without a project (`doctor --fix`, `ui` launcher) (2.2.0)                     | `doctor --fix`, `ui`                           |
+| `$XDG_STATE_HOME/jccs/update.json` | 12-distribution-and-maintenance.md | Update check state                                                                  | `sources/integrations/update/state.py:save_state` |
 
-| Tier                     | What                                                                                                                            | Stability promise                                            |
-|--------------------------|---------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------|
-| 1 — contract             | CLI (commands, flags, exit codes), report schemas (`json`, SARIF subset), config and rule file formats, rule IDs, `info --json` | SemVer-governed (plan 12)                                    |
-| 2 — documented, unstable | Python types needed by plugin/rule authors (`jccs.rules.base`, `jccs.diagnostics`)                                              | May change in minor releases until 1.0, with changelog notes |
-| 3 — internal             | everything else                                                                                                                 | No promise                                                   |
+- The global directory is `$HOME/.JCCS-global/`, or `$JCCS_GLOBAL_DIR` when set. It MUST be created on first need
+  with mode `0700`, and MUST NOT be created by read-only commands (`explain`, `prompt --status`, `doctor` without
+  `--fix`, `history` reading).
+- The project directory stays the only place for state that changes the verdict. Verdict keys (`fail_on`,
+  `max_errors`, rules) are project-only (05-configuration-system.md).
+- A corrupt or unreadable global store MUST NOT fail a `check`: warning on stderr, history not recorded, exit code
+  unchanged (13-insights.md).
 
-**Key protocols (sketch, not final signatures)**
+## 7. Public APIs
 
-```python
-# errors/exit_codes.py  (values are defined in plan 02)
-class ExitCode(IntEnum):
-    OK = 0; INTERNAL = 1; USAGE = 2; CONFIG = 3; ENVIRONMENT = 4
-    TIMEOUT = 5; FINDINGS = 84; INTERRUPTED = 130
+### 7.1 Tiers
 
-# cli
-@dataclass(frozen=True, slots=True)
-class FlagSpec:      # names, value type, default, env var, repeatable, conflicts, requires, help, group
-    ...
-@dataclass(frozen=True, slots=True)
-class CommandSpec:   # name, help, flags: tuple[FlagSpec, ...], positionals
-    ...
-class Command(Protocol):
-    spec: CommandSpec
-    def run(self, args: Mapping[str, Any], services: "Services") -> ExitCode: ...
+| Tier                      | What                                                                                                                        | Stability promise                                        |
+|---------------------------|-----------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------|
+| 1, contract               | CLI (commands, flags, exit codes), report schemas (`json`, SARIF subset, 2.2.0 JSON outputs), config and rule file formats, rule IDs, `info --json` | SemVer (12-distribution-and-maintenance.md) |
+| 2, documented, unstable   | Python types needed by rule authors and fronts (`sources/rules/definition.py`, `sources/diagnostics/model.py`, `sources/engine/api.py`) | MAY change in minor releases, with changelog notes |
+| 3, internal               | Everything else                                                                                                             | No promise                                               |
 
-# rules (details in plan 03)
-class Rule(Protocol):
-    meta: "RuleMeta"
-    def check(self, view: "ScopeView", args: "RuleArgs") -> Iterable["Diagnostic"]: ...
+### 7.2 Key types
 
-# engine
-class Pipeline:
-    def run(self, ctx: "RunContext") -> "RunResult": ...
+| Symbol                                         | Role                                                                                        |
+|------------------------------------------------|---------------------------------------------------------------------------------------------|
+| `sources/enums.py:ExitCode`                    | Every exit code (section 9)                                                                 |
+| `sources/cli/arguments.py`                     | `FlagSpec`, `CommandSpec`: declarative specs; `sources/constants.py` holds the instances    |
+| `sources/cli/context.py:ParsedArguments`       | Result of parsing, handed to the command                                                    |
+| `sources/subcommands/base.py:Command`          | `run(arguments, services) -> ExitCode`                                                      |
+| `sources/subcommands/registry.py:COMMANDS`     | `"name": "module:Class"`, imported lazily by `load_command`                                 |
+| `sources/rules/primitives/base.py:Primitive`   | `run(run) -> Iterator[Finding]` (03-rule-system.md §7)                                      |
+| `sources/engine/api.py:check_project`          | `check_project(start, options) -> CheckReport`; the engine API used by `check` and fronts   |
+| `sources/outputs/registry.py:render_report`    | `render_report(view, report_format, options) -> str`                                        |
+| `sources/services.py:Services`                 | Injected seams: `stdin`, `stdout`, `stderr`, `env`, `cwd`                                   |
 
-# outputs
-class Renderer(Protocol):
-    format: str
-    def render(self, result: "RunResult", opts: "RenderOptions") -> Iterator[str | bytes]: ...
+`Services` holds no filesystem, git or clock seam: git goes through `sources/utils/git.py:git_run`, files through
+the standard library. 2.2.0 adds a clock seam for `watch` and history timestamps (fake clock in tests,
+11-testing-and-quality-assurance.md).
 
-# services.py — injected seams
-@dataclass(frozen=True, slots=True)
-class Services:
-    fs: FileSystem; git: GitRepo | None; clock: Clock
-    env: Mapping[str, str]; console: Console; logger: Logger
-```
+## 8. Execution lifecycle
 
-## 7. Execution lifecycle
+### 8.1 Process lifecycle (all commands)
 
-### 7.1 Process lifecycle (all commands)
+1. `__main__` calls `sources/application.py:run`, which calls `main(argv)`.
+2. `main` builds `Services` from the process and parses argv with `sources/cli/parser.py:ArgumentParser`.
+3. `sources/subcommands/runner.py:dispatch` resolves the subcommand through the registry and calls `Command.run`.
+4. `Command.run` returns an `ExitCode` or raises a `JccsError` subclass.
+5. `application` turns the result into an integer, flushes log and output sinks, then calls `sys.exit` exactly once.
+   `KeyboardInterrupt` becomes `ExitCode.INTERRUPTED` after flushing partial results, except in `watch` and `ui`,
+   whose handlers treat Ctrl-C as the normal stop and return `ExitCode.OK`.
 
-1. `__main__` calls `application.main(argv)`.
-2. `application` builds `Services` (real implementations) and calls `cli.parse`.
-3. `cli.dispatch` resolves the subcommand and calls `Command.run`.
-4. `Command.run` returns an `ExitCode`, or raises a `JccsError` subclass.
-5. `application` converts the result into an integer, flushes log and output sinks, then calls `sys.exit` exactly once. `KeyboardInterrupt` becomes `ExitCode.INTERRUPTED` after flushing partial results.
+### 8.2 check pipeline
 
-### 7.2 `check` pipeline
+| ID  | Phase                                                                                  | Owner                                                    | Produces                       | Failure -> exit                                     |
+|-----|----------------------------------------------------------------------------------------|----------------------------------------------------------|--------------------------------|-----------------------------------------------------|
+| 1   | Bootstrap                                                                              | `application`                                            | `Services`                     | 1                                                   |
+| 2   | Parse and validate the command line                                                    | `cli`, `subcommands/check/handler.py`                    | `CheckOptions`                 | 2                                                   |
+| 3   | Find the project root, create `.JCCS/` when absent, load the project config            | `configs/project.py`                                     | `ProjectConfig`                | 3 (config), 4 (filesystem)                          |
+| 4   | Load the rule catalog (built-in and custom)                                            | `rules/catalog.py`                                       | `RuleCatalog`                  | 3                                                   |
+| 5   | Bind: select active rules, apply `--only` and overrides, validate arguments            | `engine/plan.py`                                         | `ActivePlan`                   | 2 (CLI selector), 3 (config)                        |
+| 6   | Discover and load files (include, exclude, gitignore, changed files, stdin list)       | `engine/scanner.py`                                      | file contents                  | 4                                                   |
+| 7   | Open the cache; build the project context, reusing cached facts                        | `engine/incremental.py`, `analysis/project.py`           | `ProjectContext`               | per-file faults become `jccs/*` diagnostics         |
+| 8   | Run the checks, reusing cached results of unchanged files                              | `engine/runner.py`, `engine/incremental.py`              | `RunResult`                    | a crashed check gives `jccs/internal-error`, exit 1 |
+| 9   | Close the cache (one write transaction, pruning)                                       | `cache/store.py`                                         | -                              | cache errors never fail the run                     |
+| 10  | Evaluate the outcome: threshold, error budget, heuristics, `--exit-zero`               | `engine/outcome.py`                                      | `Outcome`, exit code           | -                                                   |
+| 11  | Optional fix pass, outcome recomputed on the fixed files                               | `subcommands/check/fixing.py`, `fixers`                  | fix records                    | 4 (write failure)                                   |
+| 12  | Record the run, write `.JCCS/status` and `projects/<id>.json` (2.2.0)                  | `insights/recorder.py`                                   | history row                    | never changes the exit code                         |
+| 13  | Display pipeline: `--min-severity`, `--since-last`, `--group-by`, `--top`, `--explain` | `engine/api.py:hide_below`, `outputs` (08-output-and-reporting.md) | report view          | -                                                   |
+| 14  | Render and write outputs (`-o`, `--report`, CI files), flush the log                   | `outputs`, `integrations/ci`                             | stdout, files                  | 4                                                   |
+| 15  | Exit                                                                                   | `application`                                            | process exit                   | -                                                   |
 
-| #  | Phase                                                                                          | Owner                  | Produces                                        | Failure -> exit                                              |
-|----|------------------------------------------------------------------------------------------------|------------------------|-------------------------------------------------|--------------------------------------------------------------|
-| 1  | Bootstrap                                                                                      | `application`          | `Services`, `Invocation`                        | 1                                                            |
-| 2  | Parse and validate CLI                                                                         | `cli`                  | validated args                                  | 2                                                            |
-| 3  | Resolve environment (root, state dirs, tty/colour/CI detection)                                | `application`, `utils` | `RunEnv`                                        | 4                                                            |
-| 4  | Load rule catalog (metadata only)                                                              | `rules`                | `RuleCatalog`                                   | 3                                                            |
-| 5  | Discover and load config (presets, `extends`)                                                  | `configs`              | `ResolvedConfig` (with provenance)              | 3                                                            |
-| 6  | Bind: select active rules, apply `--only`/`--override`, validate arguments                     | `engine/plan.py`       | `ActivePlan` (rules + analysis layers required) | 2 / 3                                                        |
-| 7  | Discover files (include/exclude, git-changed, stdin list)                                      | `engine/scanner.py`    | ordered `FileList`                              | 4                                                            |
-| 8  | Per-file analysis: cache lookup, build unit (lazy layers), run rules, apply inline suppression | `engine` workers       | `FileResult[]`                                  | per-file faults become `jccs/*` diagnostics; unexpected -> 1 |
-| 9  | Project-scope rules                                                                            | `engine`               | diagnostics                                     | 1                                                            |
-| 10 | Post-process: baseline, ordering, de-duplication, caps                                         | `diagnostics`          | `RunResult`                                     | 3 (unreadable baseline)                                      |
-| 11 | Optional fix pass (re-analyze touched files)                                                   | `fixers`               | `FixReport`                                     | 4 (write failure)                                            |
-| 12 | Evaluate outcome: threshold, error budget, `--exit-zero`                                       | `engine/outcome.py`    | `ExitCode`                                      | —                                                            |
-| 13 | Render and write outputs, flush log                                                            | `outputs`, `utils`     | stdout/files                                    | 4                                                            |
-| 14 | Exit                                                                                           | `application`          | process exit                                    | —                                                            |
+The exit code is decided at phase 10 (or 11 after `--fix`), before the display pipeline; display flags, history and
+the global directory never change it.
 
-### 7.3 Other subcommands
+### 8.3 Other subcommands
 
-- `rule`: catalog + config only; never touches the engine. Write actions go through `configs` writers (plan 05).
-- `info`: reads constants and, for some flags, the catalog. Must not import the engine.
-- `update`: `integrations`/`utils` only; network confined to this command.
-- `test`: runs the packaged self-test suite (plan 11).
+| Command   | Packages used                                                    | Engine | Writes                                                       |
+|-----------|------------------------------------------------------------------|--------|--------------------------------------------------------------|
+| `rule`    | `rules`, `configs`, `engine/examples.py` (`--validate`)          | examples only | `.jccs.ini`, `.JCCS/rules/`                           |
+| `info`    | `constants`, `rules` catalog for some flags                      | no     | nothing                                                      |
+| `update`  | `integrations/update`, `utils`; only network access              | no     | installed package, update state                              |
+| `test`    | `selftest`                                                       | yes    | temporary directories                                        |
+| `watch`   | `watch`, `engine` API, `insights` (status), `integrations/notify`| yes    | `.JCCS/status`, `--report` file; never history               |
+| `explain` | `explain`, `rules`, `configs`                                    | no     | nothing                                                      |
+| `stats`   | `engine` API or `insights` (`--last`)                            | unless `--last` | nothing                                             |
+| `score`   | `engine` API or `insights` (`--last`), `insights/badge.py`       | unless `--last` | `--badge` file                                      |
+| `history` | `insights`                                                       | no     | only with `--forget`                                         |
+| `doctor`  | `setup`, `cli/completion.py`, `cache`, `insights`, `integrations`| no     | only with `--fix`                                            |
+| `init`    | `setup`, `configs/presets/`, `integrations` (git hooks, shell)   | no     | `.JCCS/`, hooks, `.gitignore`, completion file               |
+| `ui`      | `ui` (Textual), `engine` API, `fixers`, `configs`, `insights`    | yes    | through CLI code paths only                                  |
+| `prompt`  | `integrations/shell`, `.JCCS/status` reader                      | no     | nothing                                                      |
 
-### 7.4 Error propagation
+### 8.4 Error propagation
 
-- `errors/exceptions.py` defines `JccsError` with subclasses `UsageError`, `ConfigError`, `EnvironmentError_` (name to avoid shadowing the builtin), `TimeoutError_`, `InternalError`. Each carries `exit_code`, a user message, an optional hint, and a machine-readable `code`.
-- Library code raises; it never prints and never exits. `application` is the single translator (message to stderr, log entry, exit code).
-- Per-file failures (unreadable file, encoding problem, rule crash) are *data*, not control flow: they become `jccs/*` diagnostics (plan 06) so a single bad file cannot hide results for the rest of the project.
+- `sources/errors/exceptions.py:JccsError` is the base class (it derives from the jarbin toolkit `JException`). Its
+  families are `UsageError` (exit 2), `ConfigError` (exit 3), `ProjectEnvironmentError` (exit 4) and
+  `InternalError` (exit 1), each with subclasses. Each error carries its exit code, a user message and an optional
+  hint.
+- Library code raises; it never prints and never exits. `sources/application.py:report_error` is the single
+  translator (message to stderr, log entry, exit code).
+- Per-file failures (unreadable file, encoding problem, rule crash) are data, not control flow: they become `jccs/*`
+  diagnostics (06-diagnostic-system.md), so one bad file cannot hide the results of the rest of the project.
+- Global store failures are warnings, never errors, for `check`, `watch` and `score`; they are errors (exit 4) only for
+  `history` and `stats --last` (13-insights.md).
 
-## 8. Proposed amendments to `tree.md`
+## 9. Exit codes
 
-| #  | Amendment                                                                                                          | Reason                                                                                                                                       |
-|----|--------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------|
-| 1  | Add `sources/analysis/` (`reader.py`, `lexer.py`, `tokens.py`, `syntax.py`, `model.py`); remove `engine/parser.py` | Parsing is reused by rules and fixers and must not live in the orchestrator. Also avoids two files named `parser.py` (`cli/` and `engine/`). |
-| 2  | Add `engine/plan.py` (select rules and required layers) and `engine/outcome.py` (threshold/budget/exit-zero)       | Exit-code logic becomes unit-testable.                                                                                                       |
-| 3  | Add `errors/exit_codes.py`                                                                                         | One source of truth for codes (plan 02).                                                                                                     |
-| 4  | Add `rules/catalog.py`                                                                                             | Breaks the `configs` <-> `rules` cycle.                                                                                                      |
-| 5  | Add `configs/ini.py` and `configs/presets/*.ini`                                                                   | Strict INI reader/writer and shipped presets (plan 05).                                                                                      |
-| 6  | Add `diagnostics/baseline.py`, `diagnostics/fingerprint.py`                                                        | Plan 06.                                                                                                                                     |
-| 7  | Add `fixers/verify.py`, `fixers/journal.py`                                                                        | Plan 07.                                                                                                                                     |
-| 8  | Expand `outputs/` to `terminal/`, `json/`, `junit/`, `sarif/`, `github/`, `html/`                                  | Plan 08.                                                                                                                                     |
-| 9  | Add `sources/services.py`                                                                                          | Dependency-injection seam.                                                                                                                   |
-| 10 | Add `sources/selftest/`                                                                                            | `tests/` is not part of the installed wheel, so `jccs test` needs a packaged suite (plan 11).                                                |
-| 11 | Mark `resources/flags.md` and `resources/rules.md` as **generated** files                                          | They must not drift from the specs (flag specs, rule `.ini`).                                                                                |
-| 12 | Add `benchmarks/`, `.github/workflows/`, `..`                                                  | Plans 09, 10, 12.                                                                                                                            |
-| 13 | Add `sources/py.typed`                                                                                             | Typed package.                                                                                                                               |
+| Code  | `ExitCode` member  | Meaning                                                                 |
+|-------|--------------------|-------------------------------------------------------------------------|
+| `0`   | `OK`               | Run completed, nothing blocking                                         |
+| `1`   | `INTERNAL`         | Internal failure, crashed check                                         |
+| `2`   | `USAGE`            | Invalid command line, refused flag combination                          |
+| `3`   | `CONFIG`           | Invalid config or rule file                                             |
+| `4`   | `ENVIRONMENT`      | Filesystem, git, network, missing dependency                            |
+| `5`   | `TIMEOUT`          | Reserved; unused while `--timeout` is deferred                          |
+| `10`  | `UPDATE_AVAILABLE` | `update --check` found a newer version (10 to 19: command-specific)     |
+| `84`  | `FINDINGS`         | Coding-style violations found (Epitech convention)                      |
+| `130` | `INTERRUPTED`      | Interrupted by the user                                                 |
 
-## 9. Lessons from the legacy code
+Use by the 2.2.0 subcommands (02-cli-specification.md holds the full matrix):
 
-| Observation in legacy sources                                                                                                                                     | Problem                                                               | New approach                                                             |
-|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|--------------------------------------------------------------------------|
-| `error()` and `log_exit()` call `exit()` deep inside flag handling                                                                                                | Untestable; skips cleanup; hides control flow                         | Typed exceptions, single exit point (ARCH-05)                            |
-| `print = Console.Console.print` rebinding and `Console.init(...)` at import time                                                                                  | Import side effects; slower startup; surprising shadowing of `print`  | Console adapter created explicitly in `application` (ARCH-04, ARCH-10)   |
-| Mutable `Context` modified by handlers; `ctx.rules = ctx.rules.select(pairs)`                                                                                     | Result depends on flag order (`-R` before or after `-S`)              | Parse to immutable args, resolve, then build context (ARCH-06)           |
-| `handle_json` deletes and recreates the log while *parsing*                                                                                                       | Side effects during parsing; order-dependent                          | Logging configured after parsing                                         |
-| `Flag.handler: str \| Callable`, with built-ins special-cased by string compare in the main loop                                                                  | Stringly-typed dispatch                                               | `CommandSpec` plus handlers; informational actions are ordinary commands |
-| Help written twice (`print_help`, `print_usage`) and already inconsistent: help says `-R <rule1> [rule2 ...]` while the parser requires `<CATEGORY> <RULE>` pairs | Documentation drift                                                   | Help and usage generated from the spec (ARCH-08)                         |
-| `-e` splits quoted values on spaces by hand                                                                                                                       | Re-implements shell behaviour; ambiguous with paths containing spaces | Plain repeatable values (plan 02)                                        |
-| Rule arguments stored as `VAR_<name>` entries, sometimes `(value, description)` tuples                                                                            | Untyped, convention-based                                             | Typed `ArgumentSpec` (plan 03)                                           |
+| Command   | `0`             | `2`                        | `3`            | `4`                                    | `84`                   |
+|-----------|-----------------|----------------------------|----------------|----------------------------------------|------------------------|
+| `watch`   | stopped by user | usage                      | config (start) | root or environment (start)            | never                  |
+| `explain` | shown           | usage, unknown code        | -              | -                                      | never                  |
+| `stats`   | shown           | usage                      | config         | no recorded run with `--last`, env     | never                  |
+| `score`   | shown           | usage                      | config         | environment                            | `--fail-under` not met |
+| `history` | shown           | usage                      | -              | store unreadable                       | never                  |
+| `doctor`  | no error        | usage                      | -              | at least one error                     | never                  |
+| `init`    | created         | usage, already initialised | -              | not a git tree for hooks, write error  | never                  |
+| `ui`      | quit            | usage, no TTY              | config         | Textual missing                        | never                  |
+| `prompt`  | printed         | usage                      | -              | -                                      | never                  |
 
-## 10. Decisions register
+All of them exit 1 on an internal error, and 130 on Ctrl-C except `watch` and `ui` (0).
 
-| ID      | Decision                           | Options                                                                 | Recommendation                                                                            | Status   |
-|---------|------------------------------------|-------------------------------------------------------------------------|-------------------------------------------------------------------------------------------|----------|
-| ARCH-01 | Import name vs directory name      | Keep `sources/` and import as `sources`; or map to `jccs` at build time | Keep the `sources/` directory, import as `jccs` via build config (plan 12)                | Proposed |
-| ARCH-02 | Minimum Python                     | 3.10 / 3.11 / 3.12                                                      | 3.10 (legacy code already uses `X \| Y` annotations); revisit after the tree-sitter spike | Proposed |
-| ARCH-03 | Python API as a public contract    | CLI-only contract / documented library API                              | Tier model (section 6): CLI + schemas are contract; Python API unstable until 1.0         | Proposed |
-| ARCH-04 | In-house libs (`jarbin_toolkit_*`) | Use directly / behind adapters                                          | Behind adapters                                                                           | Proposed |
-| ARCH-05 | Exit handling                      | `exit()` anywhere / single exit point                                   | Single exit point in `application`                                                        | Proposed |
-| ARCH-06 | State management                   | Mutable context / immutable values + `Services`                         | Immutable values + `Services`                                                             | Proposed |
-| ARCH-07 | Parsing location                   | `engine/parser.py` / new `analysis/`                                    | New `analysis/` package                                                                   | Proposed |
-| ARCH-08 | Source of truth for flags          | `flags.md` hand-written / spec in code                                  | Spec in code; `flags.md`, help, completion and man page are generated                     | Proposed |
-| ARCH-09 | Dependency policy                  | Free / ADR per dependency                                               | ADR per runtime dependency                                                                | Proposed |
-| ARCH-10 | Startup budget                     | Eager imports / lazy imports                                            | Lazy imports; `--version`/`info` never load the engine                                    | Proposed |
+## 10. Amendments to tree.md
 
-## 11. Risks
+| ID   | Amendment                                                                                   | State                                                                                                   |
+|------|---------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| `1`  | Add `sources/analysis/`; remove `engine/parser.py`                                          | Done: `source.py`, `lexer.py`, `tokens.py`, `directives.py`, `syntax.py`, `parser.py`, `unit.py`, `facts.py`, `project.py` |
+| `2`  | Add `engine/plan.py` (rules and layers) and `engine/outcome.py` (threshold, budget)         | Done                                                                                                    |
+| `3`  | Add `errors/exit_codes.py`                                                                  | Replaced: `ExitCode` lives in `sources/enums.py`                                                       |
+| `4`  | Add `rules/catalog.py`                                                                      | Done                                                                                                    |
+| `5`  | Add `configs/ini.py` and `configs/presets/*.ini`                                            | `ini.py` done; presets come with `init` (16-project-setup.md)                                           |
+| `6`  | Add `diagnostics/baseline.py`, `diagnostics/fingerprint.py`                                 | `fingerprint.py` done; baseline not built (`--baseline` refused)                                        |
+| `7`  | Add `fixers/verify.py`, `fixers/journal.py`                                                 | Done                                                                                                    |
+| `8`  | Expand `outputs/` to `terminal/`, `json/`, `junit/`, `sarif/`, `github/`, `html/`           | Done                                                                                                    |
+| `9`  | Add `sources/services.py`                                                                   | Done                                                                                                    |
+| `10` | Add `sources/selftest/` (`tests/` is not in the wheel, `jccs test` needs a packaged suite)  | Done                                                                                                    |
+| `11` | Generate the flag and rule references instead of writing them                              | Done: `make docs` writes `docs/reference/flags.md`, `docs/reference/cli/`, `docs/reference/rules/`      |
+| `12` | Add `benchmarks/` and `.github/workflows/`                                                  | `.github/workflows/codeql.yml` only                                                                     |
+| `13` | Add `sources/py.typed`                                                                      | Not done                                                                                                |
+| `14` | Add `sources/cache/` (2.1.0)                                                                | Done                                                                                                    |
+| `15` | Add the 2.2.0 packages: `insights/`, `watch/`, `explain/`, `setup/`, `ui/`, `integrations/notify/`, `integrations/shell/`, `configs/presets/`, `configs/global_config.py`, `subcommands/<watch,explain,stats,score,history,doctor,init,ui,prompt>/` | Accepted for 2.2.0 |
 
-| Risk                              | Impact                    | Mitigation                                                                                                                        |
-|-----------------------------------|---------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| Over-engineering for a small tool | Slow delivery             | Build a **walking skeleton** first: `check` with 3 rules, text + json output, end to end (milestone M0) before widening any layer |
-| Registry/spec abstractions leak   | Hard to change later      | Keep protocols small; document only tier-1 contracts                                                                              |
-| Dependency cycles reappear        | Painful refactors         | `import-linter` contracts from day one                                                                                            |
-| Python startup/import cost        | Poor CLI feel, slow hooks | Lazy imports, import-time budget test (plan 09/11)                                                                                |
+## 11. Lessons from the legacy code
 
-## 12. Planning tasks and exit criteria
+| Observation in legacy sources                                                                                                         | Problem                                                       | New approach                                                     |
+|---------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------|------------------------------------------------------------------|
+| `error()` and `log_exit()` call `exit()` deep inside flag handling                                                                    | Untestable; skips cleanup; hides control flow                 | Typed exceptions, single exit point (`ARCH-05`)                  |
+| `print = Console.Console.print` rebinding and `Console.init(...)` at import time                                                      | Import side effects; slower startup; shadowing of `print`     | Console adapter created explicitly (`ARCH-04`, `ARCH-10`)        |
+| Mutable `Context` modified by handlers; `ctx.rules = ctx.rules.select(pairs)`                                                         | Result depends on flag order (`-R` before or after `-S`)      | Parse to immutable arguments, resolve, then build (`ARCH-06`)    |
+| `handle_json` deletes and recreates the log while parsing                                                                             | Side effects during parsing; order-dependent                  | Logging configured after parsing                                 |
+| `Flag.handler: str or Callable`, built-ins special-cased by string compare in the main loop                                           | Stringly-typed dispatch                                       | `CommandSpec` plus handlers; informational actions are commands  |
+| Help written twice (`print_help`, `print_usage`), already inconsistent: `-R <rule1> [rule2 ...]` versus `<CATEGORY> <RULE>` pairs     | Documentation drift                                           | Help and usage generated from the spec (`ARCH-08`)               |
+| `-e` splits quoted values on spaces by hand                                                                                           | Re-implements shell behaviour; ambiguous with spaces in paths | Plain repeatable values (02-cli-specification.md)                |
+| Rule arguments stored as `VAR_<name>` entries, sometimes `(value, description)` tuples                                                | Untyped, convention-based                                     | Typed `ArgumentSpec` (03-rule-system.md)                         |
 
-- [ ] Review and freeze the module map (section 4) and update `tree.md` (section 8).
-- [ ] Write ADRs for ARCH-01 to ARCH-10 under `..`.
-- [ ] Draft the `import-linter` contract file.
-- [ ] Define the `Services` interface and the fakes used in tests.
-- [ ] Define milestone M0 (walking skeleton) acceptance test.
+## 12. Risks
 
-**Exit criteria:** ADRs accepted; `tree.md` updated; dependency contracts agreed; plans 02-05 can reference stable module names.
+| Risk                              | Impact                    | Mitigation                                                                                          |
+|-----------------------------------|---------------------------|-----------------------------------------------------------------------------------------------------|
+| Over-engineering for a small tool | Slow delivery             | Walking skeleton first (done in 2.0.0); widen one layer at a time                                   |
+| Registry and spec abstractions leak | Hard to change later    | Keep protocols small; document only tier-1 contracts                                                |
+| Dependency cycles reappear        | Painful refactors         | `import-linter` contracts; until then the import table of `devs/docs/architecture.md`               |
+| Python startup and import cost    | Poor CLI feel, slow hooks | Lazy imports; `JT_info_startup` checks that `info --plain` loads neither the engine nor the console |
+| Fronts duplicate CLI logic        | Divergent behaviour       | `ui` and `watch` call the engine API and the CLI write paths only (section 4.3)                     |
+| Optional Textual dependency       | `jccs ui` fails at run time | Import only inside `sources/ui/`; exit 4 with the install command                                 |
 
-## 13. Open questions
+## 13. Decisions
 
-1. Is Windows a supported platform for v1? (Affects process model, path handling, test matrix.)
-2. Should rule/engine code be importable as a library by third parties at 1.0, or stay CLI-only?
-3. Keep the `jarbin_toolkit_*` libraries as hard dependencies, or make terminal styling optional?
+| ID        | Topic                          | Decision                                                                                                   | Status      |
+|-----------|--------------------------------|------------------------------------------------------------------------------------------------------------|-------------|
+| `ARCH-01` | Import name                    | The wheel ships the import package `sources` (`pyproject.toml`), run as `python -m sources` or the console script `jccs` (`sources.application:run`); no `jccs` import package exists | implemented |
+| `ARCH-02` | Minimum Python                 | Python 3.12 (`requires-python = ">=3.12"`); Linux only                                                     | implemented |
+| `ARCH-03` | Python API as a contract       | Tier model (section 7.1): CLI and schemas are the contract; the Python API is unstable                     | accepted    |
+| `ARCH-04` | In-house libraries             | `jarbin_toolkit_*` behind adapters                                                                         | partial     |
+| `ARCH-05` | Exit handling                  | Single exit point in `sources/application.py:run`                                                          | implemented |
+| `ARCH-06` | State management               | Immutable values and `Services`                                                                            | implemented |
+| `ARCH-07` | Parsing location               | `sources/analysis/` package                                                                                | implemented |
+| `ARCH-08` | Source of truth for flags      | Specs in `sources/constants.py`; help, completion and `docs/reference/` are generated                      | implemented |
+| `ARCH-09` | Dependency policy              | A decision record per runtime dependency                                                                   | accepted    |
+| `ARCH-10` | Startup budget                 | Lazy imports; `--version`, `--help`, `--paths`, `--completion`, `info` never load the engine               | implemented |
+| `ARCH-11` | Dispatcher location            | The dispatcher lives in `sources/subcommands/runner.py`, not in `cli`                                      | implemented |
+| `ARCH-12` | Fronts over the engine         | `ui` and `watch` call `sources/engine/api.py:check_project` in-process; `engine` never imports them        | accepted    |
+| `ARCH-13` | New 2.2.0 packages             | `insights`, `watch`, `explain`, `setup`, `ui`, `integrations/notify`, `integrations/shell` with the dependency rules of section 4.2 | accepted |
+| `ARCH-14` | Global directory               | `~/.JCCS-global/` (override `JCCS_GLOBAL_DIR`), mode `0700`, created on first need, never by read-only commands | accepted |
+| `ARCH-15` | Optional dependency            | Textual only through the `[ui]` extra, imported only by `sources/ui/`                                      | accepted    |
+| `ARCH-16` | Verdict independence           | The exit code of `check` never depends on the global directory, history or display flags                  | accepted    |
+
+## 14. Invariants and limits
+
+INVARIANT: `sources/application.py:run` is the only caller of `sys.exit`.
+INVARIANT: `cli` builds help, parsing and completion from `sources/constants.py` alone (`devs/docs/architecture.md`).
+INVARIANT: every git call goes through `sources/utils/git.py:git_run`.
+INVARIANT: the only network access is in `sources/integrations/update/`, reached only by `jccs update` (and `doctor`
+without `--offline` in 2.2.0, 16-project-setup.md).
+INVARIANT: `info --plain` loads neither `sources.engine` nor `jarbin_toolkit_console` (`JT_info_startup`).
+INVARIANT: `explain`, `prompt`, `history` (read), `stats --last`, `score --last` and `doctor` without `--fix` never
+write (02-cli-specification.md section 19.4; tests in 11-testing-and-quality-assurance.md).
+INVARIANT: history, status file and since-last data never contain source text (13-insights.md).
+LIMIT:     `rules` imports `configs` (`sources/rules/loader.py` uses `sources/configs/ini.py:parse_ini`), which
+section 4.2 forbids.
+LIMIT:     `rules` imports `sources/fixers/kinds.py:FIX_KINDS` to validate `fix.kind`; `kinds.py` has no imports.
+LIMIT:     `engine` and `fixers` import each other (`sources/engine/examples.py`, `sources/fixers/engine.py`), with no
+module-level cycle.
+LIMIT:     `fixers` imports private helpers of `rules` (`sources/rules/primitives/indentation.py:_Layout`).
+LIMIT:     `outputs` imports `engine` (`sources/outputs/report.py` uses `sources/engine/api.py:CheckReport`) and
+`rules` (`sources/rules/definition.py` for SARIF metadata), which section 4.2 forbids.
+LIMIT:     `errors`, `cli/context.py` and `configs/project.py` use the jarbin toolkit directly, not through adapters.
+LIMIT:     the import name `sources` is generic and can clash with another installed top-level package.
+LIMIT:     `ExitCode.TIMEOUT` is defined and never returned.
+TODO:      `import-linter` contracts for section 4.2 (11-testing-and-quality-assurance.md).
+TODO:      move the rule operations `ui` needs out of `sources/subcommands/rule/handler.py` into a domain package
+before `ui` uses them (17-terminal-ui.md).
+TODO:      clock seam in `Services` for `watch` and history timestamps (14-watch-and-shell.md, 13-insights.md).
+TODO:      `sources/py.typed` and `benchmarks/` (12-distribution-and-maintenance.md, 09-performance.md).
+TODO:      update `tree.md` with the 2.2.0 packages (amendment 15).
+
+## 15. Open questions
+
+1. Should rule and engine code be importable as a library by third parties, or stay CLI-only (tier 2 or tier 1)?
+2. Keep the `jarbin_toolkit_*` libraries as hard dependencies, or make terminal styling optional?
+3. Should `insights` own the `.JCCS/status` writer, or should it move to `integrations/shell` next to its reader?

@@ -62,7 +62,12 @@ docs/
 │   ├── ci-other.md
 │   ├── ci-trust.md
 │   ├── git-hooks.md
-│   └── editors.md
+│   └── editors/                  One page per editor
+│       ├── README.md             What every setup relies on, editor list, common problems
+│       ├── vscode.md
+│       ├── vim.md                Vim and Neovim
+│       ├── emacs.md
+│       └── clion.md              External Tool and File Watcher
 ├── reference/                    Exact descriptions, looked up rather than read
 │   ├── flags.md                  Generated: every flag of every command, one table per command
 │   ├── cli/                      Generated: one page per command

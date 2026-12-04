@@ -1,245 +1,509 @@
-# 05 — Configuration System
+# 05: Configuration system
 
-|                     |                                                                           |
-|---------------------|---------------------------------------------------------------------------|
-| **Status**          | Draft v0.1 — proposal for review; **contains a prototype spike (S2)**     |
-| **Date**            | 2026-11-30                                                                |
-| **Depends on**      | 01 Core architecture, 02 CLI (flag <-> key mapping), 03 Rules (arguments) |
-| **Feeds**           | 03, 06, 09, 10, 12                                                        |
-| **Decision prefix** | `CFG-`                                                                    |
-| **Iterates with**   | 03 Rule system                                                            |
+Code:    sources/configs/, sources/configs/schema/project.py, sources/subcommands/rule/handler.py
+Plans:   02-cli-specification.md, 03-rule-system.md, 13-insights.md, 16-project-setup.md
+Checked: 2026-12-04
+Status:  partial
+Version: 2.0.0 (global configuration and new keys: 2.2.0)
+Prefix:  CFG-
 
-> **Implementation note (2026-12-03).** `.jccs.ini` is read through `jarbin-toolkit-config` (configparser), as
-> decided for the engine, not the strict in-house reader of CFG-01 (that reader, `sources/configs/ini.py`, is used for
-> rule files): `%` must be written `%%` and errors carry no line number. Project root discovery follows section 5:
-> the nearest directory holding `.JCCS` or `.git` (`sources/configs/project.py:find_project_root`).
+Configuration files of JCCS: the project file `.JCCS/.jccs.ini`, the global file `~/.JCCS-global/config.ini`, their
+dialect, keys, discovery, precedence and validation.
 
 ## 1. Purpose and scope
 
-Roadmap definition: *define configuration files, formats, inheritance, precedence, validation, presets and project discovery.*
+In scope: configuration files, their locations, format, keys, discovery of the project root, precedence between
+layers, validation, presets and the mapping between flags and keys. Goals:
 
-Goals: a project can be configured with one small `.ini` file; defaults are sensible (Epitech preset); every value can be traced back to the file and line that set it; typos are caught, never silently ignored.
+- A project MUST be configurable with one small INI file; defaults follow the Epitech style.
+- A typo MUST be refused, never ignored (CFG-05).
+- Every value SHOULD be traceable to the file and line that set it (CFG-06).
+- The verdict of `check` MUST be the same on every machine for the same project and the same command line (CFG-14).
 
-Out of scope: rule definition schema (03, though both use the same INI dialect), CLI flag semantics (02), cache/baseline file formats (06, 09).
+Out of scope: the rule file schema (plan 03, same family of dialect), flag semantics (plan 02), cache and baseline
+file formats (plans 06 and 09), the history store in `~/.JCCS-global/` (plan 13; this plan owns only
+`config.ini`).
 
 ## 2. Files and locations
 
-| Artifact       | Default location                                                 | Format                  | Committed?       |
-|----------------|------------------------------------------------------------------|-------------------------|------------------|
-| Project config | `.jccs.ini` in the project root (found by discovery)             | INI                     | yes              |
-| User config    | `$XDG_CONFIG_HOME/jccs/config.ini` (`~/.config/jccs/config.ini`) | INI                     | no               |
-| Presets        | shipped in the package (`configs/presets/*.ini`)                 | INI                     | n/a              |
-| Custom rules   | `.jccs/rules/<category>/<name>.ini`                              | INI                     | yes              |
-| Baseline       | `.jccs/baseline.json` (path configurable)                        | JSON (plan 06)          | yes              |
-| Cache          | `.JCCS/cache/`                                                   | binary/SQLite (plan 09) | no (git-ignored) |
-| Logs           | `.jccs/logs/`                                                    | JAR-LOG / JSON          | no (git-ignored) |
+| Artifact       | Location                                         | Format             | Committed | State       |
+|----------------|--------------------------------------------------|--------------------|-----------|-------------|
+| Project root   | Nearest directory holding `.JCCS/` or `.git`     | -                  | -         | implemented |
+| Project config | `<root>/.JCCS/.jccs.ini`                         | INI (configparser) | yes       | implemented |
+| Custom rules   | `<root>/.JCCS/<rules_dir>/<category>/<name>.ini` | INI (strict)       | yes       | implemented |
+| Result cache   | `cache_dir`, default `<root>/.JCCS/cache/`       | SQLite (plan 09)   | no        | implemented |
+| Run logs       | `<root>/.JCCS/logs/`                             | JAR-LOG / JSON     | no        | implemented |
+| Fix journal    | `<root>/.JCCS/fix-journal/`                      | files, JSON        | no        | implemented |
+| Global config  | `~/.JCCS-global/config.ini` (`JCCS_GLOBAL_DIR`)  | INI (configparser) | no        | accepted    |
+| Presets        | `sources/configs/presets/*.ini` (plan 16)        | INI                | n/a       | accepted    |
+| Baseline       | `baseline` key, path to a JSON file (plan 06)    | JSON               | yes       | proposed    |
 
-`jccs --paths` and `info --config-path` print the resolved locations. The `.jccs/` project state directory is created lazily and never before a command needs it.
+- `check` MUST create `.JCCS/` when missing (`sources/configs/project.py:ensure_project_directory`): the config file
+  with every key and its default as comments, the `rules/` directory and `.JCCS/.gitignore` (covering `cache/`,
+  `logs/`, `fix-journal/`). An existing directory MUST be completed, never overwritten.
+- `jccs --paths` and `info --config-path` print the resolved locations
+  (`sources/configs/project.py:project_paths`): `root`, `jccs_directory`, `config`, `custom_rules`,
+  `builtin_rules`, `logs`, `fix_journal`, `cache`.
+- The draft locations `.jccs.ini` at the project root, `.jccs/` in lower case and the XDG user config
+  `$XDG_CONFIG_HOME/jccs/config.ini` are not used: the first two are replaced by `.JCCS/` (CFG-02), the third is
+  superseded by the global config (CFG-11, CFG-12, section 12).
 
-## 3. INI dialect (CFG-01)
+TODO: `jccs --paths` SHOULD print `global_directory` and `global_config` lines once CFG-12 is built (plan 13).
 
-A **strict, documented subset**, shared by config files and rule definitions:
+## 3. INI dialect
 
-| Aspect          | Rule                                                                                                                                  |
-|-----------------|---------------------------------------------------------------------------------------------------------------------------------------|
-| Encoding        | UTF-8, no BOM required (BOM tolerated)                                                                                                |
-| Comments        | Lines starting with `#` or `;`; **no inline comments** (values may legitimately contain `#` and `;`, e.g. regexes)                    |
-| Keys            | lower-case `snake_case`; case-sensitive; duplicates in a section are an **error**                                                     |
-| Sections        | Duplicated sections are an **error**; names may contain `:` and glob characters (`[rule:functions/max-lines]`, `[override:tests/**]`) |
-| Interpolation   | **Disabled** (`%` is literal)                                                                                                         |
-| Booleans        | `true` / `false` only                                                                                                                 |
-| Lists           | One item per line (continuation lines, indented); blank lines ignored; commas are *not* separators (globs contain commas)             |
-| Empty value     | `key =` means **not set** -> the next layer / default applies                                                                         |
-| Append syntax   | `key+ =` appends to a list inherited from a lower layer; `key =` replaces it                                                          |
-| Multi-line text | Indented continuation lines; common indent stripped                                                                                   |
+### 3.1 Project and global config (configparser)
 
-**Reader/writer (CFG-01).** Python's `configparser` cannot give line numbers, preserve comments on write, or tell "empty" from "absent" cleanly. Both **provenance** (section 6) and the mutating rule actions (`--set`, `--enable`, `--disable`, `--reset`) need those. Proposal: a small in-house `configs/ini.py` (reader with line numbers + a surgical, comment-preserving line editor), validated with round-trip property tests.
+`.jccs.ini` is read with `jarbin-toolkit-config`, which wraps the standard `configparser`
+(`sources/configs/project.py:_open_config`). The global `config.ini` MUST use the same reader and the same dialect.
 
-**Spike S2 (1-2 days):** prototype the reader/writer; acceptance = round-trips every fixture byte-for-byte when unchanged, edits a single value touching exactly one line, reports `file:line` for every key, and rejects each dialect violation above with a clear message. Fall-back: `configparser` + `configupdater`, accepting weaker provenance.
+| Aspect        | Rule                                                                  |
+|---------------|-----------------------------------------------------------------------|
+| Encoding      | UTF-8                                                                 |
+| Sections      | `[name]`, lower case, case-sensitive; a duplicate section is refused  |
+| Keys          | `key = value` or `key: value`; names are case-insensitive             |
+| Duplicate key | Refused (exit 3)                                                      |
+| Comments      | Whole lines starting with `#` or `;`; no inline comment               |
+| Interpolation | Values are read raw; a literal `%` is written `%%` in generated files |
+| Booleans      | `true`, `false`                                                       |
+| Lists         | Comma-separated on one line, or one item per indented line            |
+| Empty value   | `key =` means not set: the next layer or the default applies (CFG-10) |
+| Append syntax | None: `key+ =` is not supported (CFG-04 deferred)                     |
 
-## 4. Schema
+LIMIT: configparser gives no line numbers; `sources/configs/project.py:_ConfigReader.line_of` re-scans the file to
+cite the line of an invalid value, and errors about unknown keys name the file only.
+
+### 3.2 Rule files (strict reader)
+
+Rule files use the in-house strict reader `sources/configs/ini.py:parse_ini` (line numbers, no interpolation,
+duplicates refused, code-line escapes), specified in plan 03. Edits of `.jccs.ini` by `rule --set`, `--enable`,
+`--disable` and `--reset` go through `sources/configs/editor.py:IniEditor`, which changes only the lines it is asked
+to change and keeps comments, blank lines and order byte for byte.
+
+### 3.3 Implementation choice (CFG-01, spike S2)
+
+The draft proposed one in-house strict reader and comment-preserving editor for every INI file, validated by spike
+S2 (round-trip of every fixture byte for byte, one-line edits, `file:line` for every key, every dialect violation
+refused). The result is split:
+
+- the strict reader and the surgical editor exist and serve rule files and `rule` edits;
+- the project config stays on `jarbin-toolkit-config` (engine decision), at the cost of weaker provenance and
+  configparser's list and `%` rules.
+
+Fall-back considered: `configparser` plus `configupdater`; not needed since `IniEditor` covers the edits.
+
+## 4. Schema of the project config
+
+### 4.1 `[jccs]`
+
+Keys implemented in `sources/configs/schema/project.py:JCCS_KEYS`:
+
+| Key                 | Type                        | Default       | Since |
+|---------------------|-----------------------------|---------------|-------|
+| `version`           | int, `1` to `1`             | `1`           | 2.0.0 |
+| `min_jccs_version`  | version string              | not set       | 2.0.0 |
+| `include`           | list of globs               | empty         | 2.0.0 |
+| `exclude`           | list of globs               | empty         | 2.0.0 |
+| `max_file_size`     | int >= 1, bytes             | `1048576`     | 2.0.0 |
+| `use_gitignore`     | bool                        | `true`        | 2.0.0 |
+| `fail_on`           | `info\|minor\|major\|fatal` | `minor`       | 2.0.0 |
+| `max_errors`        | int >= 0                    | `0`           | 2.0.0 |
+| `strict_heuristics` | bool                        | `false`       | 2.0.0 |
+| `cache`             | bool                        | `true`        | 2.1.0 |
+| `cache_dir`         | path, relative to the root  | `.JCCS/cache` | 2.1.0 |
+
+Keys added in 2.2.0 (CFG-15), all display or personal keys, also allowed in the global config:
+
+| Key        | Type                   | Default | Flag           | Effect                                            |
+|------------|------------------------|---------|----------------|---------------------------------------------------|
+| `group_by` | `file\|rule\|severity` | `file`  | `--group-by`   | Layout of the text renderer (plan 08)             |
+| `explain`  | bool                   | `false` | `--explain`    | Adds `why:` and `see:` lines (plan 15)            |
+| `history`  | bool                   | `true`  | `--no-history` | `false`: `check` records no history row (plan 13) |
+
+- `group_by` and `explain` from a config file MUST NOT cause a usage error with a non-text format: the key is
+  ignored where it has no effect (K20 and K21 apply only to flags given on the command line, plan 02).
+- `history = false` MUST stop the recording of the run; it never changes the output or the exit code. Recording
+  needs both layers to allow it: a global `history = false` always wins, even over a project `history = true`
+  (personal privacy, not a precedence override); `--no-history` disables one run (plan 13).
+
+### 4.2 `[paths]`
+
+| Key         | Type | Default | Effect                                                        |
+|-------------|------|---------|---------------------------------------------------------------|
+| `rules_dir` | path | `rules` | Custom rules directory, relative to the directory of the file |
+
+The draft keys `cache_dir` and `log_dir` of `[paths]` are not used: `cache_dir` lives in `[jccs]`; the log directory
+is fixed (`.JCCS/logs`).
+
+### 4.3 `[rules]`
+
+`enable` and `disable`, lists of selectors (plan 03). Without them every rule whose status is not `preview` runs. A
+selector that matches nothing is refused.
+
+### 4.4 `[rule:<id>]`
+
+`<id>` is any selector naming one rule (rule id, Epitech code, alias). Keys: the universal keys `enabled`,
+`severity`, `include`, `exclude` (`RULE_SETTING_KEYS`), `check.<check_id>.enabled` and `check.<check_id>.severity`
+(`CHECK_SETTING_KEYS`), and the rule arguments, kept raw and typed against the rule
+(`sources/configs/project.py:_read_rule_settings`). Two sections naming the same rule are refused.
+
+### 4.5 `[override:<glob>]`
+
+`enable` and `disable` selectors for the files matching `<glob>` (`OVERRIDE_KEYS`). Overrides apply in file order;
+the last matching one wins. Overrides do not hold rule arguments or severities (CFG-08).
+
+### 4.6 `[watch]` (2.2.0)
+
+Settings of `jccs watch` (plan 14), also allowed in the global config (CFG-16):
+
+| Key         | Type                  | Range     | Default  | Flag                    |
+|-------------|-----------------------|-----------|----------|-------------------------|
+| `interval`  | float, seconds        | 0.1 to 10 | `0.5`    | `--interval`            |
+| `debounce`  | float, seconds        | 0 to 5    | `0.2`    | `--debounce`            |
+| `notify`    | bool                  | -         | `false`  | `--notify`              |
+| `notify_on` | `change\|new\|always` | -         | `change` | `--notify-on`           |
+| `clear`     | bool                  | -         | `true`   | `--no-clear` (inverted) |
+
+`--on-change <command>` has no key: configuration values are never executed (section 11).
+
+### 4.7 `[history]` (2.2.0)
+
+| Key     | Type | Range        | Default | Effect                                                     |
+|---------|------|--------------|---------|------------------------------------------------------------|
+| `limit` | int  | 10 to 100000 | `500`   | History rows kept per project; older rows pruned on insert |
+
+`[history] limit` is the retention of the store (plan 13). It is unrelated to `history --limit`, which only sets how
+many rows the `history` command prints.
+
+### 4.8 Draft keys not implemented
+
+| Key                                  | Section     | Purpose                                  | State      |
+|--------------------------------------|-------------|------------------------------------------|------------|
+| `extends`                            | `[jccs]`    | Presets or files layered underneath      | superseded |
+| `inherit`                            | `[jccs]`    | Stop the upward search of parent configs | rejected   |
+| `languages`                          | `[jccs]`    | Shorthand for the default include globs  | proposed   |
+| `format`                             | `[jccs]`    | Default `--format`                       | proposed   |
+| `parallel`, `timeout`                | `[jccs]`    | Defaults of `--parallel`, `--timeout`    | deferred   |
+| `baseline`                           | `[jccs]`    | Baseline file (plan 06)                  | proposed   |
+| `allow_inline_suppression`           | `[jccs]`    | Inline suppression switch (plan 06)      | proposed   |
+| `require_suppression_reason`         | `[jccs]`    | Reason after `--` mandatory (plan 06)    | proposed   |
+| `report_unused_suppressions`         | `[jccs]`    | `jccs/unused-suppression` (plan 06)      | proposed   |
+| `max_diagnostics_per_file`, `_total` | `[jccs]`    | Diagnostic caps (plan 06, DIAG-06)       | proposed   |
+| `allow`, module paths                | `[plugins]` | Code-loading plugins, user config only   | proposed   |
+
+- `extends` is superseded by presets copied into the project file by `init --preset` (CFG-07, plan 16).
+- `inherit` has no use without a chain of parent configs (CFG-08, section 5).
+- `languages = c, h` was the only key where commas separated items; configparser lists now accept commas everywhere.
+- `[plugins]` MUST be honoured only from the global config if it is ever built (section 11).
+
+### 4.9 Example
 
 ```ini
-# .jccs.ini
 [jccs]
-# config schema version (required once schema v2 exists)
-version = 1
-min_jccs_version =
-# presets and/or files; later entries override earlier ones
-extends = preset:epitech
-# false = stop looking for parent configs above this directory
-inherit = true
+fail_on = major
+max_errors = 5
 exclude =
-    build/**
-    third_party/**
-include =
-languages = c, h
-tab_width = 4
-max_file_size = 1048576
-use_gitignore = true
-fail_on = minor
-max_errors = 0
-format = text
-parallel = auto
-timeout =
-allow_inline_suppression = false
-require_suppression_reason = true
-report_unused_suppressions = true
-baseline =
-
-[paths]
-rules_dir = .jccs/rules
-cache_dir = .jccs/cache
-log_dir = .jccs/logs
+    vendor/
+    build/
+group_by = rule
 
 [rules]
-# selectors (plan 03); later layers can enable/disable more
-enable =
-    functions/*
-disable =
-    naming/some-rule
+disable = C-G9, C-L3:unary_operator
 
-[rule:functions/max-lines]
-enabled = true
-severity = major
-max_lines = 20
+[rule:C-F4]
+max_lines = 25
 exclude = tests/**
 
 [override:tests/**]
-# applies only to files matching the glob
-disable =
-    functions/max-lines
-```
+disable = functions
 
-- `[jccs]` keys correspond to `check` flags (table in section 8). `languages = c, h` is shorthand for the default include globs; the only place where commas separate items, as these are fixed identifiers (CFG-04 note).
-- `[rule:<id>]` sections hold the universal rule keys (`enabled`, `severity`, `include`, `exclude`) plus that rule's arguments (plan 03).
-- `[override:<glob>]` sections give path-scoped adjustments without nested config files (CFG-08).
-- `[plugins]` (user config only): `allow = true`, plus module paths (plan 03).
+[watch]
+interval = 1.0
+notify = true
+
+[history]
+limit = 1000
+```
 
 ## 5. Discovery
 
-1. Start directory = the analysis root (`--root`, or the common parent of positional paths).
-2. Walk **upwards** looking for `.jccs.ini`, stopping at the first of: a config with `inherit = false`, the repository root (`.git`), the user home directory, the filesystem root.
-3. Found configs form a chain (nearest = highest precedence among project configs).
-4. `--config <file|dir>` **replaces** steps 1-3 (a directory means `<dir>/.jccs.ini`); built-in defaults and the user config still apply underneath.
-5. No project config found -> the implicit chain is `preset:epitech` (CFG-07), and `check` says so once on stderr in verbose mode.
+1. The start directory is `--root`, or the current directory.
+2. The project root is the first directory, walking up from the start, that holds a `.JCCS` directory or a `.git`
+   entry; without either, the start directory (`sources/configs/project.py:find_project_root`).
+3. The project config is `<root>/.JCCS/.jccs.ini`; a missing file means every default applies
+   (`sources/configs/project.py:load_project_config`).
+4. `--config <file|dir>` replaces step 3: a directory means `<dir>/.jccs.ini` or `<dir>/.JCCS/.jccs.ini`
+   (`sources/configs/project.py:resolve_config_argument`). The project file is then not read; the two files are never
+   merged. Relative paths of that file (`rules_dir`) start from its own directory. The global config and the
+   built-in defaults still apply underneath (CFG-13).
+5. The global config is `$JCCS_GLOBAL_DIR/config.ini` when the variable is set and not empty (an absolute path,
+   plan 13 section 2.1), else `$HOME/.JCCS-global/config.ini` (section 12). A missing file means no global layer.
 
-Monorepos: use `[override:<glob>]`; nested per-directory config files are **not** supported in v1 (they complicate caching and provenance).
+Monorepos use `[override:<glob>]`; nested per-directory config files and parent config chains are not supported
+(they complicate caching and provenance).
+
+The draft chain (walk up looking for `.jccs.ini` files, stop at `inherit = false`, `.git`, the home directory or the
+filesystem root, nearest file wins) is not built: one project file per root.
 
 ## 6. Precedence, merging and provenance
 
-**Precedence (lowest to highest)**
+### 6.1 Layers
 
-1. Built-in defaults
-2. Preset(s) via `extends`
-3. User config
-4. Project config chain (outermost to innermost)
-5. Environment variables (`JCCS_*`)
-6. CLI flags
-7. `--override` (rule arguments, highest)
+From lowest to highest (CFG-13):
 
-**Merge semantics (CFG-04)**
+1. Built-in defaults (`sources/configs/schema/project.py`).
+2. Global config `~/.JCCS-global/config.ini` (2.2.0, display and personal keys only, section 12).
+3. Project config `.JCCS/.jccs.ini`, or the file named by `--config`.
+4. Flags of the command line.
+5. `--override` (rule arguments).
 
-| Value kind          | Rule                                                           |
-|---------------------|----------------------------------------------------------------|
-| Scalar              | Highest layer wins; an empty value does not override           |
-| List                | Replaced by default; `key+` appends                            |
-| `[rule:<id>]`       | Merged per key (deep merge by key, not by section)             |
-| `[override:<glob>]` | Concatenated; later sections win on conflicts for a given file |
-| `extends`           | Resolved depth-first; cycle detection; maximum depth 10        |
+Today (2.1.0) layers 1, 3, 4 and 5 exist. Environment variables `JCCS_<FLAG>` between layers 3 and 4 are proposed
+(CFG-18); presets via `extends` are superseded (CFG-07).
 
-**Provenance (CFG-06).** `ResolvedConfig` is immutable and records, for every value, `(layer, file, line)`. Consumers: `-V` prints non-default values with origin; `rule --show` shows where each argument value came from; error messages cite `file:line`; the `config explain` candidate (section 10) exposes it directly.
+### 6.2 Merge rules
 
-**Canonical hash.** `ResolvedConfig.hash()` (sorted, normalised) is part of the cache key (plan 09) and of the report metadata (plan 08).
+| Value kind          | Rule                                                                               |
+|---------------------|------------------------------------------------------------------------------------|
+| Scalar              | Highest layer that sets it wins; an empty value does not set it                    |
+| List                | `--include` and `--exclude` add globs to the keys; `--only` replaces the selection |
+| `[rule:<id>]`       | Read per key; `--override` wins for one argument                                   |
+| `[override:<glob>]` | Applied in file order; the last match wins for a file                              |
+| Global sections     | Merged per key under the project file; never merged as a whole section             |
+
+With `--only`, the other keys of `[rule:<id>]` (severity, arguments, checks) still apply.
+
+### 6.3 Provenance (CFG-06)
+
+The draft: an immutable `ResolvedConfig` recording `(layer, file, line)` for every value, used by `-V`, `rule --show`,
+error messages and a `config explain` command. Built: `sources/configs/project.py:ProjectConfig` (frozen) records
+the source file only; invalid values cite `<path>:<line>` since 2.1.0. With the global layer, every error MUST name
+the file it comes from, so the user can tell the global file from the project file.
+
+### 6.4 Configuration identity
+
+The draft `ResolvedConfig.hash()` in the cache key is replaced by the plan signature of the result cache
+(`sources/engine/incremental.py`, plan 09): the effective settings of the checks, not the config text. Global keys
+MUST NOT enter that signature, since none of them changes the analysis.
 
 ## 7. Validation
 
-Phases, in order; stop at the first failing phase and report **all** problems found within it:
+Phases, in order; the first failing phase stops the command with exit code 3:
 
-| Phase        | Checks                                                                                                                                                                                |
-|--------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| 1. Syntax    | Dialect violations (section 3) with `file:line`                                                                                                                                       |
-| 2. Structure | Unknown sections/keys -> **error by default** (CFG-05). A typo such as `max-line` silently disabling a limit is worse than a failed run; message includes a "did you mean" suggestion |
-| 3. Types     | Booleans, integers, enums, globs, regexes; ranges from the rule schema                                                                                                                |
-| 4. Semantics | Rule IDs exist (via `RuleCatalog`), arguments belong to the rule, paths exist where required, `min_jccs_version` satisfied, selectors resolve                                         |
-| 5. Graph     | `extends` cycles/depth, conflicting rules (plan 03 `conflicts_with`)                                                                                                                  |
+| Phase       | Checks                                                                                                       | State       |
+|-------------|--------------------------------------------------------------------------------------------------------------|-------------|
+| 1 Syntax    | configparser errors (line outside a section, duplicate key or section)                                       | implemented |
+| 2 Structure | Unknown section or key, with a "Did you mean" hint (CFG-05, `_ConfigReader.check_keys`)                      | implemented |
+| 3 Types     | Booleans, ints with ranges, enums, globs; `<path>:<line>:` in the message                                    | implemented |
+| 4 Semantics | Selectors resolve, rule configured twice, unknown check or argument, `min_jccs_version`, no active rule left | implemented |
+| 5 Graph     | `extends` cycles and depth, conflicting rules (plan 03 `conflicts_with`)                                     | proposed    |
 
-Exit 3 on any failure. Warnings (deprecated keys, unused sections) go to stderr and never change the exit code. Machine-readable schema lives in `configs/schema/` and is the source for generated documentation and `info --schema`-style output.
+- A file that cannot be read, or a `--config` path without a file, exits with code 4.
+- The draft "report all problems of a phase" is not built: the first problem stops the command.
+- Warnings (deprecated keys, unused sections) go to stderr and never change the exit code (proposed: none exists).
+- The machine-readable schema is `sources/configs/schema/project.py` (`ArgumentSpec` tuples); it generates the
+  commented template (`sources/configs/project.py:render_config_template`) and the reference documentation.
+- The global config MUST pass the same phases 1 to 3 against its own allowed sections and keys (section 12.2); a
+  verdict key in it is an unknown key. An invalid or unreadable global file never fails a command: a warning naming
+  the file goes to stderr and the global layer is ignored for that run; `doctor` reports it as an error (plan 16).
 
-## 8. Flag <-> config <-> environment mapping
+## 8. Flag, key and environment mapping
 
-| `check` flag                                            | Config key              | Env var                                          | Notes                                  |
-|---------------------------------------------------------|-------------------------|--------------------------------------------------|----------------------------------------|
-| `--root`                                                | —                       | `JCCS_ROOT`                                      | CLI/env only                           |
-| `--exclude` / `--include`                               | `exclude` / `include`   | —                                                | lists                                  |
-| `--only`, `--override`                                  | —                       | —                                                | CLI only (ephemeral)                   |
-| `--fail-on`, `--max-errors`, `--strict`                 | `fail_on`, `max_errors` | `JCCS_FAIL_ON`, `JCCS_MAX_ERRORS`, `JCCS_STRICT` |                                        |
-| `--format`                                              | `format`                | `JCCS_FORMAT`                                    |                                        |
-| `--parallel`, `--timeout`                               | `parallel`, `timeout`   | `JCCS_PARALLEL`, `JCCS_TIMEOUT`                  |                                        |
-| `--cache` / `--no-cache`                                | `cache`, `cache_dir`    | `JCCS_CACHE`, `JCCS_NO_CACHE`                    |                                        |
-| `--baseline`                                            | `baseline`              | `JCCS_BASELINE`                                  |                                        |
-| `--no-color`, `--ci`                                    | —                       | `NO_COLOR`, `JCCS_NO_COLOR`, `JCCS_CI`           |                                        |
-| `--fix`, `--diff`, `--changed-only`, `--stdin-filelist` | —                       | never                                            | CLI only (side effects / run-specific) |
+### 8.1 `check`
+
+| Flag                                            | Config key                     | Layer           | Env var                                    | State        |
+|-------------------------------------------------|--------------------------------|-----------------|--------------------------------------------|--------------|
+| `-r`, `--root`                                  | -                              | CLI only        | `JCCS_ROOT`                                | proposed env |
+| `-c`, `--config`                                | -                              | CLI only        | -                                          | implemented  |
+| `-e`, `--exclude` / `--include`                 | `exclude` / `include`          | project         | -                                          | implemented  |
+| `-R`, `--only`, `--override`                    | -                              | CLI only        | -                                          | implemented  |
+| `--fail-on`, `--max-errors`                     | `fail_on`, `max_errors`        | project         | `JCCS_FAIL_ON`, `JCCS_MAX_ERRORS`          | proposed env |
+| `--strict`                                      | `fail_on`, `strict_heuristics` | project         | `JCCS_STRICT`                              | proposed env |
+| `-f`, `--format`                                | `format` (proposed)            | -               | `JCCS_FORMAT`                              | proposed     |
+| `--parallel`, `--timeout`                       | `parallel`, `timeout`          | -               | `JCCS_PARALLEL`, `JCCS_TIMEOUT`            | deferred     |
+| `--cache` / `--no-cache`                        | `cache`, `cache_dir`           | project         | `JCCS_CACHE`, `JCCS_NO_CACHE`              | proposed env |
+| `--baseline`                                    | `baseline` (proposed)          | -               | `JCCS_BASELINE`                            | proposed     |
+| `--no-color`                                    | -                              | CLI, env        | `NO_COLOR`, `JCCS_NO_COLOR`, `FORCE_COLOR` | implemented  |
+| `--ci`                                          | -                              | CLI only        | `JCCS_CI`                                  | proposed env |
+| `--explain`                                     | `explain`                      | project, global | -                                          | accepted     |
+| `--group-by`                                    | `group_by`                     | project, global | -                                          | accepted     |
+| `--no-history`                                  | `history` (inverted)           | project, global | -                                          | accepted     |
+| `--top`, `--since-last`                         | -                              | CLI only        | -                                          | accepted     |
+| `--fix`, `--diff`, `-i`, `--interactive`        | -                              | never           | never                                      | -            |
+| `--rollback`, `--no-backup`                     | -                              | never           | never                                      | -            |
+| `--changed-only`, `--stdin`, `--stdin-filelist` | -                              | never           | never                                      | -            |
+
+Flags with side effects or tied to one run (`--fix`, `--interactive`, `--rollback`, `--changed-only`, `--stdin*`)
+MUST NOT have a config key or an environment variable.
+
+### 8.2 Other commands (2.2.0)
+
+| Flag                | Config key          | Layer           |
+|---------------------|---------------------|-----------------|
+| `watch --interval`  | `[watch] interval`  | project, global |
+| `watch --debounce`  | `[watch] debounce`  | project, global |
+| `watch --no-clear`  | `[watch] clear`     | project, global |
+| `watch --notify`    | `[watch] notify`    | project, global |
+| `watch --notify-on` | `[watch] notify_on` | project, global |
+| `watch --on-change` | -                   | CLI only        |
+| `ui --theme`        | `[ui] theme`        | global          |
+| `ui --no-mouse`     | `[ui] mouse`        | global          |
+| `prompt --symbols`  | `[prompt] symbols`  | global          |
+| `history --limit`   | -                   | CLI only        |
+| -                   | `[history] limit`   | project, global |
+
+### 8.3 Environment variables read today
+
+| Variable                                                      | Read by                                                   | Effect                    |
+|---------------------------------------------------------------|-----------------------------------------------------------|---------------------------|
+| `NO_COLOR`, `JCCS_NO_COLOR`, `FORCE_COLOR`                    | `sources/services.py:Services.color_enabled`              | Colour off or forced      |
+| `JCCS_DEBUG`                                                  | `sources/application.py`                                  | Debug output              |
+| `JCCS_PYPI_URL`, `JCCS_GITHUB_API_URL`, `JCCS_GITHUB_RAW_URL` | `sources/integrations/update/releases.py`                 | Update sources (tests)    |
+| `JCCS_GLOBAL_DIR`                                             | plan 13 store, `sources/configs/global_config.py` (2.2.0) | Global directory location |
 
 ## 9. Presets (CFG-07)
 
-| Preset                | Intent                                                                                                                   |
-|-----------------------|--------------------------------------------------------------------------------------------------------------------------|
-| `epitech` *(default)* | Closest to the official style; inline suppression **off**; no per-rule exemptions for `major`/`fatal`; `fail_on = minor` |
-| `strict`              | `epitech` plus preview-stable extras; `fail_on = info`                                                                   |
-| `relaxed`             | Layout rules as `minor`/`info`; suppression allowed; for adoption in existing code bases                                 |
-| `minimal`             | Only mechanical whitespace/EOL rules (pairs well with `--fix`)                                                           |
+The draft: presets as `.ini` files shipped in the package, layered under the project file with
+`extends = preset:<name>`, versioned and pinnable (`preset:epitech@1`), changing what a preset enforces being a
+breaking change (plan 12, DIST-04):
 
-Presets are plain `.ini` files shipped in the wheel and **versioned with the program**; semantics follow plan 12 (DIST-04): changing what a preset enforces is a breaking change. Presets can be pinned (`preset:epitech@1`) so upgrading JCCS does not change results unexpectedly.
+| Draft preset        | Intent                                                                                |
+|---------------------|---------------------------------------------------------------------------------------|
+| `epitech` (default) | Closest to the official style; inline suppression off; `fail_on = minor`              |
+| `strict`            | `epitech` plus preview extras; `fail_on = info`                                       |
+| `relaxed`           | Layout rules as `minor` or `info`; suppression allowed; for adoption in existing code |
+| `minimal`           | Only mechanical whitespace and end-of-line rules (pairs with `--fix`)                 |
 
-## 10. Creating and inspecting config (gap)
+2.2.0 replaces the layering by templates: `jccs init --preset <epitech|strict|relaxed>` copies
+`sources/configs/presets/<name>.ini` into `.JCCS/.jccs.ini` (plan 16). The preset is then plain project
+configuration; upgrading JCCS never changes it. `check` keeps creating `.JCCS` with the `epitech` content when it is
+missing.
 
-No flag in `flags.md` creates `.jccs.ini`. Candidate **`config` subcommand** (CFG-09): `init [--preset <name>]`, `show` (resolved, with provenance), `validate`, `explain <key|rule>`. Alternative with no new subcommand: `info --config-path` + `rule --validate` + docs templates. Recommendation: add `config`; keep `rule` focused on rules.
+| Preset (2.2.0)      | Content                                                          |
+|---------------------|------------------------------------------------------------------|
+| `epitech` (default) | Stable Epitech rules, `fail_on = minor`, `max_errors = 0`        |
+| `strict`            | Adds preview rules, `fail_on = info`, `strict_heuristics = true` |
+| `relaxed`           | `fail_on = major`, `max_errors = 10`, info rules disabled        |
 
-## 11. Security notes
+`minimal` is not shipped in 2.2.0.
 
-- Config values are **never executed**. The only code-loading feature is `[plugins]`, honoured only from the user-level config (plan 03).
-- `extends` paths are resolved relative to the declaring file; absolute paths allowed only for the user config.
-- Config from the scanned repository is untrusted in CI: it may select rules, thresholds, and exclusions, but cannot read outside the project or spawn processes.
-- `exclude`/`allow_inline_suppression` can weaken a gate; CI users who care enforce them with a protected `--config` outside the PR's control (documented in plan 10).
+## 10. Creating and inspecting configuration
 
-## 12. Decisions register
+The draft proposed a `config` subcommand (CFG-09): `init [--preset]`, `show` (resolved, with provenance), `validate`,
+`explain <key|rule>`. Its parts are covered by other commands:
 
-| ID     | Decision            | Options                                                                                | Recommendation                                                       | Status   |
-|--------|---------------------|----------------------------------------------------------------------------------------|----------------------------------------------------------------------|----------|
-| CFG-01 | INI implementation  | stdlib `configparser` / `configparser`+`configupdater` / in-house strict reader+editor | In-house strict reader + comment-preserving editor, pending spike S2 | Proposed |
-| CFG-02 | Names and locations | —                                                                                      | `.jccs.ini`, `.jccs/`, XDG user config (section 2)                   | Proposed |
-| CFG-03 | Precedence chain    | —                                                                                      | Section 6 order                                                      | Proposed |
-| CFG-04 | List merging        | Always replace / always append / explicit                                              | Replace by default, `key+` appends                                   | Proposed |
-| CFG-05 | Unknown keys        | Warn / error                                                                           | Error                                                                | Proposed |
-| CFG-06 | Provenance          | None / per-value (layer, file, line)                                                   | Per value                                                            | Proposed |
-| CFG-07 | Presets             | One default / several, versioned                                                       | `epitech` (default), `strict`, `relaxed`, `minimal`; pinnable        | Proposed |
-| CFG-08 | Monorepo support    | Nested config files / `[override:<glob>]`                                              | `[override:<glob>]` only in v1                                       | Proposed |
-| CFG-09 | Config creation     | None / `config` subcommand                                                             | Add `config` subcommand                                              | Proposed |
-| CFG-10 | Empty value meaning | Empty string / unset                                                                   | Unset                                                                | Proposed |
+| Need                             | Command                                                            | State                 |
+|----------------------------------|--------------------------------------------------------------------|-----------------------|
+| Create the project file          | `check` (implicit, every key commented), `init --preset` (plan 16) | implemented, accepted |
+| Change rule settings             | `rule --set`, `--enable`, `--disable`, `--reset`                   | implemented           |
+| Show where files are             | `jccs --paths`, `info --config-path`                               | implemented           |
+| Validate                         | any command reading the file; `doctor` (plan 16)                   | implemented, accepted |
+| Explain a rule and its values    | `explain <code>` (plan 15), `rule --show`                          | accepted, implemented |
+| Show resolved values with origin | none                                                               | deferred              |
+
+## 11. Security
+
+- Configuration values MUST NOT be executed. No key holds a command; `watch --on-change` is a flag only.
+- `[plugins]` (proposed, plan 03) MUST be honoured only from the global config, never from a project file.
+- The project file of a scanned repository is untrusted in CI: it MAY select rules, thresholds and exclusions; it
+  MUST NOT read outside the project or spawn processes.
+- `exclude` and rule selection can weaken a gate; CI users who care pass a protected `--config` outside the
+  reviewed change (plan 10).
+- The global config MUST NOT weaken a gate: verdict keys are refused there (CFG-14).
+
+## 12. Global configuration (2.2.0)
+
+### 12.1 Location and lifecycle
+
+- File: `config.ini` in the global directory, which is `$HOME/.JCCS-global/` or `$JCCS_GLOBAL_DIR` when that
+  variable is set (tests, CI, read-only home). Plan 13 owns the directory and its other files.
+- Reading the global config MUST NOT create the directory or the file. The directory is created with mode `0700` by
+  the first command that writes to it (plan 13).
+- JCCS MUST NOT write `config.ini`; the user writes it. `doctor` validates it (plan 16).
+- Reader: `sources/configs/global_config.py` (to create), same dialect as section 3.1.
+
+### 12.2 Allowed sections and keys
+
+| Section     | Keys                                                                    | Notes                                |
+|-------------|-------------------------------------------------------------------------|--------------------------------------|
+| `[jccs]`    | `group_by`, `explain`, `history`                                        | Display and personal keys only       |
+| `[watch]`   | `interval`, `debounce`, `notify`, `notify_on`, `clear`                  | Same types and ranges as section 4.6 |
+| `[history]` | `limit`                                                                 | Same type and range as section 4.7   |
+| `[ui]`      | `theme` (theme name, default `jccs-dark`), `mouse` (bool, `true`)       | Global only (plan 17)                |
+| `[prompt]`  | `symbols` (`ascii\|unicode\|nerd`, `unicode`)                           | Global only (plan 14)                |
+
+Every other section or key makes the global file invalid (section 7: warning, file ignored for the run): `[paths]`,
+`[rules]`, `[rule:<id>]`, `[override:<glob>]`, and every other `[jccs]` key (`fail_on`, `max_errors`,
+`strict_heuristics`, `include`, `exclude`, `cache`, ...). `[ui]` and `[prompt]` are global-only: in the project file
+they are unknown sections (exit 3).
+
+### 12.3 Precedence
+
+CLI flag > project `.jccs.ini` > global `config.ini` > built-in default, per key. A key the project file sets wins
+over the global file even when the project sets the default value. One exception, not a precedence rule: history
+recording needs both files to allow it, so a global `history = false` always disables it (section 4.1).
+
+### 12.4 Verdict keys are project-only (CFG-14)
+
+Keys that change the verdict (`fail_on`, `max_errors`, `strict_heuristics`, rule selection and settings, `include`,
+`exclude`, `use_gitignore`, `max_file_size`) MUST be read from the project file or the command line only, so that a
+project gives the same verdict on every machine. Plan 13 states the general rule: the exit code of `check` never
+depends on the global directory, history or display flags.
 
 ## 13. Risks
 
-| Risk                                                         | Mitigation                                                                                                        |
-|--------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------|
-| INI is too weak for growing needs (nested data, typed lists) | Keep the dialect small; if needed, bump `[jccs] version` and add a second format later without changing semantics |
-| In-house parser bugs                                         | Round-trip and fuzz tests; strict dialect keeps it tiny                                                           |
-| Strict unknown-key errors break users on downgrade           | `min_jccs_version`, clear "update JCCS" hint in the message                                                       |
-| Preset changes break CI                                      | Versioned, pinnable presets; new rules start as `preview` (plan 03)                                               |
+| Risk                                                      | Mitigation                                                                 |
+|-----------------------------------------------------------|----------------------------------------------------------------------------|
+| INI too weak for growing needs (nested data, typed lists) | Keep the dialect small; bump `[jccs] version` before adding another format |
+| Two INI readers (configparser, strict) diverge            | Same `ArgumentSpec` types for both; tests on each dialect rule             |
+| Unknown-key errors break users after a downgrade          | `min_jccs_version`; "Update JCCS" hint                                     |
+| Preset content changes break CI                           | Presets are copied once by `init`, never re-read                           |
+| An invalid global config stops every project of the user  | Warning naming the file, global layer ignored; `doctor` reports an error   |
+| A user expects `fail_on` in the global file to apply      | Warning naming the project file as the place; the global file is ignored   |
 
-## 14. Planning tasks and exit criteria
+## 14. Decisions
 
-- [ ] Run spike S2; record the outcome as an ADR.
-- [ ] Freeze the `[jccs]` key list and generate its reference docs from the schema.
-- [ ] Define each preset precisely (list of rules, severities, arguments).
-- [ ] Decide on the `config` subcommand and its flags.
-- [ ] Specify error message formats and "did you mean" behaviour.
-- [ ] Write the golden test set: valid, invalid-per-phase, extends cycles, precedence matrix.
+| ID       | Topic                | Decision                                                                                                         | Status      |
+|----------|----------------------|------------------------------------------------------------------------------------------------------------------|-------------|
+| `CFG-01` | INI implementation   | configparser (toolkit) for configs; strict reader and `IniEditor` for rule files and edits                       | partial     |
+| `CFG-02` | Names and locations  | `.JCCS/.jccs.ini`, state in `.JCCS/`, root = nearest `.JCCS` or `.git`                                           | implemented |
+| `CFG-03` | Precedence chain     | Draft seven-layer chain (defaults, presets, user, project chain, env, CLI, `--override`); superseded by `CFG-13` | superseded  |
+| `CFG-04` | List merging         | Replace by default, `key+` appends; no file layer holds lists twice today                                        | deferred    |
+| `CFG-05` | Unknown keys         | Error (exit 3) with a "Did you mean" hint                                                                        | implemented |
+| `CFG-06` | Provenance           | Per value `(layer, file, line)`; built: source file, line of invalid values                                      | partial     |
+| `CFG-07` | Presets              | Draft `extends = preset:<name>`, pinnable; superseded by `init --preset` templates (plan 16)                     | superseded  |
+| `CFG-08` | Monorepo support     | `[override:<glob>]` with `enable` and `disable`; no nested config files                                          | implemented |
+| `CFG-09` | Config creation      | `config` subcommand; superseded by implicit creation, `init`, `doctor`, `explain`, `rule`                        | superseded  |
+| `CFG-10` | Empty value          | `key =` means not set                                                                                            | implemented |
+| `CFG-11` | User config          | XDG `$XDG_CONFIG_HOME/jccs/config.ini`; superseded by `CFG-12`                                                   | superseded  |
+| `CFG-12` | Global config        | `~/.JCCS-global/config.ini`, location overridden by `JCCS_GLOBAL_DIR`                                            | accepted    |
+| `CFG-13` | Precedence           | CLI > project > global > built-in; `--override` above CLI for rule arguments                                     | accepted    |
+| `CFG-14` | Verdict keys         | Project-only; refused in the global config                                                                       | accepted    |
+| `CFG-15` | New `[jccs]` keys    | `group_by`, `explain`, `history`                                                                                 | accepted    |
+| `CFG-16` | New sections         | `[watch]` and `[history]` in project and global configs                                                          | accepted    |
+| `CFG-17` | Global-only sections | `[ui]` (`theme`, `mouse`) and `[prompt]` (`symbols`)                                                             | accepted    |
+| `CFG-18` | Env vars for flags   | `JCCS_<FLAG>` between project config and CLI                                                                     | proposed    |
 
-**Exit criteria:** schema and dialect frozen; precedence matrix covered by a table-driven test plan; presets listed; plan 03 and plan 02 consistent with section 8.
+## 15. Invariants and limits
 
-## 15. Open questions
+INVARIANT: an unknown section or key exits 3 (`sources/configs/project.py:_ConfigReader.check_keys`).
+INVARIANT: `key =` never overrides a default (`sources/configs/project.py:_ConfigReader.raw`).
+INVARIANT: `--config` replaces the project file, never merged (`sources/configs/project.py:resolve_config_argument`).
+INVARIANT: no configuration value is executed; commands come only from flags (section 11).
+INVARIANT: the verdict of `check` never depends on the global config (CFG-14; tests to add in plan 11).
+INVARIANT: `rule` edits change only the lines they target (`sources/configs/editor.py:IniEditor`).
+LIMIT:     errors about unknown keys name the file but not the line (configparser keeps no positions).
+LIMIT:     the first configuration problem stops the command; later problems show on the next run.
+LIMIT:     a literal `%` in a generated `.jccs.ini` is written `%%` (configparser syntax).
+LIMIT:     an invalid global config is ignored as a whole for the run (warning), not key by key.
+TODO:      `sources/configs/global_config.py` and the global layer (CFG-12, CFG-13).
+TODO:      new keys and sections in `sources/configs/schema/project.py` (CFG-15, CFG-16).
+TODO:      precedence matrix tests (built-in, global, project, `--config`, CLI) in the `ENGINE` JarTest group (plan 11).
+TODO:      `JCCS_<FLAG>` environment variables (CFG-18).
 
-1. Should `.jccs.ini` also be accepted inside `pyproject.toml` or `setup.cfg`? (Assumed no; Epitech C projects rarely have them.)
-2. Is `use_gitignore = true` the right default for a project-scope rule that checks repository contents? (See plan 09, PERF-06.)
-3. Should user-level config be honoured at all in CI, or ignored when `--ci` is set? (Leaning: ignored under `--ci` for reproducibility.)
+## 16. Open questions
+
+1. Should `.jccs.ini` content also be accepted from `pyproject.toml` or `setup.cfg`? Assumed no: Epitech C projects
+   rarely have them.
+2. Is `use_gitignore = true` the right default for project-scope rules that check repository contents (plan 09)?
+3. Should the global config be ignored under `--ci` for reproducible logs? It never changes the verdict, but
+   `group_by` and `explain` change the text output.

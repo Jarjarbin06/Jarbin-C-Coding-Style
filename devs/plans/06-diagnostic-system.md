@@ -1,186 +1,290 @@
-# 06 — Diagnostic System
+# 06: Diagnostic system
 
-|                     |                                      |
-|---------------------|--------------------------------------|
-| **Status**          | Draft v0.1 — proposal for review     |
-| **Date**            | 2026-11-30                           |
-| **Depends on**      | 03 Rule system, 04 C source analysis |
-| **Feeds**           | 07, 08, 09, 10, 11                   |
-| **Decision prefix** | `DIAG-`                              |
+Code:    sources/diagnostics/, sources/engine/outcome.py, sources/engine/runner.py:finish_diagnostics
+Plans:   03-rule-system.md, 04-c-source-analysis.md, 07-automatic-fixing.md, 08-output-and-reporting.md, 13-insights.md
+Checked: 2026-12-04
+Status:  partial
+Version: 2.0.0 (fingerprint reuse: 2.2.0)
+Prefix:  DIAG-
 
-> **Implementation note (2026-12-03).** `Diagnostic` (`sources/diagnostics/model.py`) keeps the fix applicability and
-> `fix_kind` instead of a `Fix` object (edits are built on demand by `sources/fixers/engine.py:collect_fixes`), and has
-> no `related` spans and no suppression state yet; inline suppressions and baselines are not implemented.
-> Fingerprints (DIAG-03) are implemented. See `devs/docs/sources/diagnostics.md`.
+The data model between rules and renderers: what a finding is, how it is located, identified, filtered, ordered,
+counted and summarised, and how its fingerprint is reused across runs.
 
 ## 1. Purpose and scope
 
-Roadmap definition: *define findings, source locations, messages, severity, codes, suppression and reporting.*
+In scope: the `Diagnostic` and `Location` models, severities, codes and internal diagnostics, messages,
+fingerprints and their reuse (baselines, `check --since-last`, history), suppression, ordering and limits, the run
+summary model.
 
-The diagnostic system is the **data model and post-processing** between rules and renderers: what a finding is, how it is located, identified, filtered (suppression, baseline), ordered, counted and summarised. Serialization into formats belongs to plan 08.
+Out of scope: serialisation into formats (plan 08), rule metadata (plan 03), fix edits (plan 07), the global store
+that keeps fingerprints between runs (plan 13).
 
 ## 2. The `Diagnostic` model
 
-Frozen dataclass with `__slots__` (cheap to create by the million, safe to pickle across workers, plan 09).
+`sources/diagnostics/model.py:Diagnostic` is a frozen dataclass with `__slots__` (cheap to create in large numbers,
+picklable for workers, plan 09).
 
-| Field         | Type                   | Notes                                                                                     |
-|---------------|------------------------|-------------------------------------------------------------------------------------------|
-| `rule_id`     | str                    | `category/name` or an internal `jccs/*` code; **this is the diagnostic code** (DIAG-02)   |
-| `severity`    | `Severity`             | Effective severity after config (plan 03)                                                 |
-| `message`     | str                    | Rendered from the rule's message template                                                 |
-| `location`    | `Location`             | Primary span                                                                              |
-| `related`     | tuple[`Location`, ...] | Optional secondary spans (e.g. the opening brace)                                         |
-| `data`        | mapping                | Structured payload, e.g. `{"actual": 25, "limit": 20}` (DIAG-09) for JSON/SARIF consumers |
-| `fix`         | `Fix \| None`          | Edits and applicability (plan 07)                                                         |
-| `fingerprint` | str                    | Stable identity for baselines (section 6)                                                 |
-| `suppressed`  | `SuppressionState`     | `none`, `inline`, `baseline`, with reason text when given                                 |
-| `tags`        | tuple[str, ...]        | From rule metadata                                                                        |
+| Field         | Type                | Notes                                                              | State       |
+|---------------|---------------------|--------------------------------------------------------------------|-------------|
+| `rule_id`     | str                 | `<category>/<name>`, or an internal `jccs/*` code                  | implemented |
+| `check_id`    | str or None         | Check of the rule that produced it                                 | implemented |
+| `code`        | str                 | Display code (`C-F4`); equals `rule_id` for `jccs/*`               | implemented |
+| `severity`    | `SeverityLevel`     | Effective severity after config (plan 03)                          | implemented |
+| `message`     | str                 | Rendered from the message template of the rule                     | implemented |
+| `location`    | `Location`          | Primary span                                                       | implemented |
+| `detection`   | `Detection`         | `automatic`, `heuristic` or `manual` (plan 03)                     | implemented |
+| `review`      | bool                | Item needing a human review; never counted unless heuristics count | implemented |
+| `data`        | mapping             | Structured payload, e.g. `{"actual": 25, "limit": 20}` (DIAG-09)   | implemented |
+| `fix`         | `FixApplicability`  | `none`, `safe` or `unsafe`; edits are built on demand (plan 07)    | implemented |
+| `fix_kind`    | str or None         | Fix primitive of the check (plan 07)                               | implemented |
+| `tags`        | tuple of str        | From rule metadata                                                 | implemented |
+| `fingerprint` | str                 | Stable identity (section 6); `""` until the runner assigns it      | implemented |
+| `related`     | tuple of `Location` | Secondary spans (the opening brace of a block)                     | proposed    |
+| `suppressed`  | `SuppressionState`  | `none`, `inline`, `baseline`, with the reason text                 | proposed    |
 
-`Location`: `path` (relative to the analysis root, POSIX separators — DIAG-07), `line`, `column`, `end_line`, `end_column` (1-based, code points; plan 04) and an optional `byte_range` for fixers. For files outside the root (e.g. `--stdin-filelist`), the path is relative to the working directory, or absolute when no relative form exists.
+The draft attached a `Fix` object to the diagnostic. The code keeps only the applicability and the kind; edits are
+built on demand by `sources/fixers/engine.py:collect_fixes`, so diagnostics stay small and cacheable.
+
+`sources/diagnostics/model.py:Location`: `path`, `line`, `column`, `end_line`, `end_column` (1-based, code points,
+plan 04). `path` is relative to the project root with `/` separators (DIAG-07). A file outside the root is refused
+with exit 4 (`sources/engine/api.py:_relative_file`); the draft fallback to a path relative to the working directory
+is not built. The draft `byte_range` for fixers is not used: fixes work on character offsets (plan 07).
 
 ## 3. Severity
 
-`info < minor < major < fatal` (definitions in plan 03). Severity mapping used by renderers:
+`info < minor < major < fatal` (`sources/diagnostics/model.py:SEVERITY_RANK`, definitions in plan 03). Mapping used
+by renderers:
 
-| JCCS  | SARIF `level` | GitHub annotation | JUnit                                                       |
-|-------|---------------|-------------------|-------------------------------------------------------------|
-| info  | `note`        | `notice`          | `failure` only if counted, otherwise recorded as system-out |
-| minor | `warning`     | `warning`         | `failure`                                                   |
-| major | `error`       | `error`           | `failure`                                                   |
-| fatal | `error`       | `error`           | `error`                                                     |
+| JCCS    | SARIF `level` | GitHub annotation | JUnit                                                 |
+|---------|---------------|-------------------|-------------------------------------------------------|
+| `info`  | `note`        | `notice`          | `failure` when counted, else the line in `system-out` |
+| `minor` | `warning`     | `warning`         | `failure` when counted, else the line in `system-out` |
+| `major` | `error`       | `error`           | `failure` when counted, else the line in `system-out` |
+| `fatal` | `error`       | `error`           | `error` when counted, else the line in `system-out`   |
+| review  | `none`        | `notice`          | the line in `system-out`                              |
 
-**Optional style score (DIAG-08).** Epitech grading is understood to weight findings (major heavier than minor, info free); a derived `summary.score` could help students. Weights must be **confirmed against the official specification** before implementation and shipped as a preset-defined table, never hard-coded.
+Code: `sources/outputs/sarif/renderer.py:LEVEL_BY_SEVERITY`, `sources/outputs/github/renderer.py`,
+`sources/outputs/junit/renderer.py:_case`.
+
+Style score (DIAG-08): the draft required weights confirmed against the official Epitech grading and shipped as a
+preset table, never hard-coded. 2.2.0 decides otherwise (plan 13, `jccs score`): fixed weights `10*fatal + 3*major +
+1*minor` per thousand non-blank lines, not configurable, so that scores compare across projects. The score lives in
+plan 13; the diagnostic model carries no score.
 
 ## 4. Codes and internal diagnostics
 
-Rule findings use the rule ID as code. Findings about JCCS's own operation use the reserved namespace `jccs/`:
+Rule findings carry the rule id as identity and the Epitech code as display code (DIAG-02). Findings about the
+operation of JCCS use the reserved namespace `jccs/`, defined in code (`sources/diagnostics/model.py`), not in rule
+files:
 
-| Code                       | Meaning                                            | Default severity | Counts toward exit 84?              |
-|----------------------------|----------------------------------------------------|------------------|-------------------------------------|
-| `jccs/internal-error`      | A rule or analysis step crashed                    | fatal            | No — run exits **1** (never masked) |
-| `jccs/rule-timeout`        | Rule exceeded its time budget on a file            | major            | Yes                                 |
-| `jccs/syntax-error`        | File only partially parsed (error regions)         | info             | By threshold                        |
-| `jccs/encoding`            | Invalid UTF-8 / BOM / mixed EOL notes              | minor            | By threshold                        |
-| `jccs/unreadable-file`     | Permission or I/O error on a file                  | major            | Run exits 4 if no result at all     |
-| `jccs/file-skipped`        | Oversize, binary, generated                        | info             | No                                  |
-| `jccs/unused-suppression`  | A suppression comment matched nothing              | minor            | By threshold                        |
-| `jccs/invalid-suppression` | Malformed or unknown rule in a suppression comment | minor            | By threshold                        |
+| Code                       | Meaning                                      | Severity | Counts toward exit 84        | State       |
+|----------------------------|----------------------------------------------|----------|------------------------------|-------------|
+| `jccs/internal-error`      | A check or an analysis step crashed          | `fatal`  | No: the run exits 1          | implemented |
+| `jccs/syntax-error`        | File only partly parsed (error regions)      | `info`   | By threshold                 | implemented |
+| `jccs/encoding`            | File is not valid UTF-8                      | `minor`  | By threshold                 | implemented |
+| `jccs/file-skipped`        | File listed but not loaded (size cap)        | `info`   | Never                        | implemented |
+| `jccs/fix-rejected`        | Verification rejected a fix (plan 07)        | `info`   | Never                        | implemented |
+| `jccs/rule-timeout`        | Rule exceeded its time budget on a file      | `major`  | Yes                          | deferred    |
+| `jccs/unreadable-file`     | Permission or I/O error on a file            | `major`  | Exit 4 when nothing was read | proposed    |
+| `jccs/unused-suppression`  | A suppression comment matched nothing        | `minor`  | By threshold                 | proposed    |
+| `jccs/invalid-suppression` | Malformed or unknown target in a suppression | `minor`  | By threshold                 | proposed    |
+| `jccs/truncated`           | Diagnostic cap reached (section 8)           | `info`   | Never                        | proposed    |
 
-Internal codes are documented in `resources/rules.md` like rules, but live in code, not `.ini`.
+- `NEVER_COUNTED_CODES` holds the codes that never count, whatever the threshold.
+- `sources/engine/outcome.py` returns exit 1 as soon as one `jccs/internal-error` exists; it is never masked by
+  `--exit-zero` or thresholds.
+- `jccs/rule-timeout` follows `--timeout`, deferred (plan 09).
+- `jccs explain jccs/<code>` takes its text from a table in code (plan 15).
 
 ## 5. Messages
 
-- Imperative or declarative, specific, under ~100 characters, no trailing period, English only in v1.
-- Include the measured value and the limit when relevant: `function is 27 lines long (maximum 20)`.
-- Rules author messages as templates in `[messages]` (plan 03); placeholders resolve from location, arguments and `data`.
-- A message must make sense without its code and without surrounding source.
-- Style review of messages is part of the rule definition of done.
+- Messages MUST be declarative or imperative, specific, under about 100 characters, without a final full stop,
+  in English.
+- Messages SHOULD include the measured value and the limit: `function is 27 lines long (maximum 20)`.
+- Rules write messages as templates in `[messages]` (plan 03); placeholders resolve from the location, the arguments
+  and `data`.
+- A message MUST make sense without its code and without the surrounding source.
+- Review of the messages is part of the definition of done of a rule.
 
-## 6. Fingerprints and baselines
+## 6. Fingerprints
 
-**Goal:** a baseline of known violations must survive unrelated edits (line numbers shift) yet not hide new violations.
+### 6.1 Definition (DIAG-03)
 
-**Fingerprint (DIAG-03):** `sha256( rule_id \0 normalized_path \0 normalized_line_text \0 occurrence_index )`, truncated to 32 hex characters, where `normalized_line_text` is the offending line with leading/trailing whitespace trimmed and internal whitespace collapsed, and `occurrence_index` counts identical `(rule, path, text)` triples in file order. Line numbers are excluded on purpose. Multi-line spans use the first line.
+```text
+fingerprint = sha256( rule_id \0 path \0 normalized_line_text \0 occurrence_index )[:32 hex]
+```
 
-**Baseline file** (`.jccs/baseline.json`):
+- `normalized_line_text`: the first line of the span, leading and trailing whitespace trimmed, internal whitespace
+  collapsed to one space (`sources/diagnostics/fingerprint.py:normalize_line_text`).
+- `occurrence_index`: rank of the diagnostic among identical `(rule_id, path, text)` triples, in final sorted order.
+- Line numbers are excluded on purpose: a fingerprint survives edits elsewhere in the file.
+- Code: `sources/diagnostics/fingerprint.py:compute_fingerprint`, `assign_fingerprints`, called by
+  `sources/engine/runner.py:finish_diagnostics` after de-duplication and sorting, and by
+  `sources/subcommands/check/fixing.py` for the diagnostics left after fixing.
+
+### 6.2 Stability requirements
+
+Every consumer in section 6.3 compares fingerprints across runs and across JCCS versions, so:
+
+- The fingerprint MUST depend only on `rule_id`, the root-relative POSIX path, the normalised line text and the
+  occurrence index. It MUST NOT depend on the line or column, the message, the severity, the `code`, the
+  `check_id`, the configuration, the cache state, the order of workers or the JCCS version.
+- The same source and the same active rules MUST give the same fingerprints with and without the cache, and with
+  and without `--fix` (fingerprints after fixing are computed on the fixed text).
+- Changing the formula, the normalisation, the truncation length (`FINGERPRINT_LENGTH`) or the rule id of a rule is a
+  breaking change of the stored data: it MUST be listed in `CHANGELOG.md`, and plan 13 MUST treat older stored runs
+  as incomparable (every finding new) rather than mismatch silently.
+- Renaming a file changes every fingerprint of that file: the findings show as fixed under the old path and new
+  under the new one.
+
+### 6.3 Consumers
+
+| Consumer                   | Stores                                                                       | Plan | State    |
+|----------------------------|------------------------------------------------------------------------------|------|----------|
+| Baseline file              | `fingerprint`, `rule`, `path`, `line` (hint) per accepted finding            | 06   | proposed |
+| `projects/<id>.json`       | `{fingerprint, rule_id, code, severity, path, line, counted}` per diagnostic | 13   | accepted |
+| `check --since-last`       | Reads `projects/<id>.json` of the last `full` run                            | 13   | accepted |
+| History store              | Counts and the selection signature per run; no per-diagnostic fingerprint    | 13   | accepted |
+| `watch` (New and Fixed)    | Fingerprints of the previous iteration, in memory                            | 14   | accepted |
+| `ui` new-since-last toggle | Reads `projects/<id>.json`                                                   | 17   | accepted |
+
+- `--since-last` keeps the diagnostics whose fingerprint is not in the reference run: "new"; "fixed" counts the
+  reference fingerprints that no longer appear among the analysed files. With a partial run, "fixed" counts only
+  fingerprints whose path is among the analysed files.
+- Order of filtering: outcome, `--min-severity`, then `--since-last` (plan 08); the exit code is decided before and
+  never depends on the reference run.
+- With `--fix` (K26), the comparison uses the diagnostics left after the fixes.
+- `projects/<id>.json` is rewritten only by `full` runs, after baseline filtering.
+
+### 6.4 Privacy
+
+Stored data MUST NOT contain source text: a fingerprint is a truncated hash of the normalised line, and only the
+fields listed in section 6.3 are written. Messages, which may quote identifiers, are not stored either.
+
+### 6.5 Baselines
+
+Goal: a baseline of known violations survives unrelated edits (line numbers shift) yet never hides new violations.
 
 ```json
 {
   "schema_version": 1,
-  "generated_by": "jccs 1.0.0",
-  "preset": "epitech",
+  "generated_by": "jccs 2.0.0",
   "entries": [
-    {"fingerprint": "9f2c...", "rule": "functions/max-lines", "path": "src/a.c", "line": 42}
+    {"fingerprint": "9f2c...", "rule": "functions/number_of_lines", "path": "src/a.c", "line": 42}
   ]
 }
 ```
 
-- Entries are sorted; the file is deterministic so diffs in review are meaningful. `line` is a hint for humans only.
-- A diagnostic whose fingerprint is in the baseline is marked `suppressed = baseline` and excluded from counts; it still appears in reports when `--report` asks for suppressed items.
-- **Creation:** the inventory has `--baseline <path>` (read) but no writer. Candidate `--write-baseline <path>` is **required** (plan 02, section 9.2).
-- **Staleness:** baseline entries that no longer match anything are reported as a count (`baseline_stale`) so teams can ratchet the baseline down; an optional `--prune-baseline` is a later candidate.
+- Entries MUST be sorted; the file is deterministic so review diffs are meaningful. `line` is a hint for humans.
+- A diagnostic whose fingerprint is in the baseline is marked `suppressed = baseline` and excluded from counts; it
+  still appears in reports that ask for suppressed items.
+- Creation: `--baseline <path>` reads; a writer `--write-baseline <path>` is REQUIRED before the reader ships (plan
+  02, section 9.2).
+- Staleness: entries matching nothing are reported as a count (`baseline_stale`) so teams can lower the baseline; a
+  `--prune-baseline` flag is a later candidate.
+- The draft `preset` field is dropped: presets are copied into the project file (plan 05, CFG-07).
 
-## 7. Suppression
+`--baseline` is refused today (`sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS`).
 
-**Inline syntax (DIAG-04)**, in line or block comments:
+## 7. Suppression (DIAG-04, DIAG-05)
+
+Inline syntax, in line or block comments:
 
 ```c
-foo(a,b); // jccs-disable-line formatting/space-after-comma -- legacy macro style
-// jccs-disable-next-line functions/max-lines, functions/max-args -- generated glue
-/* jccs-disable naming/snake-case */
-...
-/* jccs-enable naming/snake-case */
-// jccs-disable-file headers/include-guard -- vendored header
+foo(a,b); // jccs-disable-line C-L3 -- legacy macro style
+// jccs-disable-next-line functions/number_of_lines, C-F5 -- generated glue
+/* jccs-disable C-V1 */
+/* jccs-enable C-V1 */
+// jccs-disable-file C-G1 -- vendored header
 ```
 
-| Aspect              | Rule                                                                                                                                                                                                           |
-|---------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Targets             | Rule IDs, aliases, `category/*`; comma-separated                                                                                                                                                               |
-| Reason              | After `--`; mandatory when config `require_suppression_reason = true`                                                                                                                                          |
-| Scope               | `-line`, `-next-line`, block `disable`/`enable` pairs (unterminated = until end of file, reported), `-file`                                                                                                    |
-| `fatal`             | Never inline-suppressible; the attempt yields `jccs/invalid-suppression`                                                                                                                                       |
-| Project-scope rules | Not suppressible inline (no meaningful location); use config exclusion                                                                                                                                         |
-| **Policy**          | The `epitech` preset sets `allow_inline_suppression = false`: the official grader has no such escape hatch, and students could otherwise silence findings the grader will still count. Other presets enable it |
-| Unused              | `report_unused_suppressions` yields `jccs/unused-suppression`                                                                                                                                                  |
+| Aspect              | Rule                                                                                                       |
+|---------------------|------------------------------------------------------------------------------------------------------------|
+| Targets             | Rule ids, codes, aliases, `<category>/*`; comma-separated                                                  |
+| Reason              | After `--`; REQUIRED when `require_suppression_reason = true`                                              |
+| Scope               | `-line`, `-next-line`, block `disable`/`enable` pairs (unterminated: until end of file, reported), `-file` |
+| `fatal`             | Never suppressible inline; the attempt yields `jccs/invalid-suppression`                                   |
+| Project-scope rules | Not suppressible inline (no meaningful location); use configuration                                        |
+| Policy              | Off by default (`allow_inline_suppression = false`): the official grader has no such escape hatch          |
+| Unused              | `report_unused_suppressions` yields `jccs/unused-suppression`                                              |
 
-Order of filtering: inline suppression (before caching, it depends only on file content) -> baseline -> severity threshold (plan 02 section 4.3).
+Order of filtering: inline suppression (before caching, it depends only on the file content), baseline, severity
+threshold (plan 02, section 4.3). None of it is built; the keys are listed in plan 05, section 4.8.
 
 ## 8. Collection, ordering and limits
 
-- **Deterministic order (DIAG-06):** sort by `(path, line, column, end_line, end_column, rule_id, message)`; the sort happens after workers return, so output is independent of scheduling.
-- **De-duplication:** identical `(rule_id, location, message)` collapse into one.
-- **Caps:** `max_diagnostics_per_file` and `max_diagnostics_total` (config; defaults generous, e.g. 1,000 / 50,000) prevent flooding; when hit, a `jccs/truncated` info diagnostic and a summary counter say so. Counts in the summary always reflect the **true** totals, not the truncated list.
-- Collector API accepts diagnostics incrementally (streaming from workers) and exposes `finalize() -> RunResult`.
+- Deterministic order (DIAG-06): `sources/diagnostics/model.py:Diagnostic.sort_key` sorts by `(path, line, column,
+  rule_id, check_id, message)` after workers return, so output never depends on scheduling. The draft key also held
+  `end_line` and `end_column`; the code uses `check_id` instead.
+- De-duplication: identical `(rule_id, check_id, location, message)` collapse into one
+  (`sources/engine/runner.py:finish_diagnostics`).
+- Caps (proposed): `max_diagnostics_per_file` and `max_diagnostics_total` (defaults such as 1000 and 50000) stop
+  flooding; a `jccs/truncated` diagnostic and a summary counter say so; summary counts MUST stay the true totals.
+- Streaming collection (an incremental collector with `finalize()`) is proposed with `--parallel` (plan 09).
 
 ## 9. Run summary model
 
-`RunResult` carries everything renderers need:
+The draft `RunResult` carried everything renderers need. The code splits it:
 
-| Group    | Contents                                                                                                |
-|----------|---------------------------------------------------------------------------------------------------------|
-| Identity | tool name/version, root, config hash, preset, rule-set hash, arguments (sanitised)                      |
-| Files    | scanned / skipped / failed / cache-hit counts, per-file status                                          |
-| Findings | totals by severity, by rule, by category; suppressed (inline/baseline); fixed (plan 07); truncated flag |
-| Outcome  | exit code, reason string (e.g. `3 findings >= minor exceeded max_errors 0`)                             |
-| Timing   | durations by phase and per rule (omitted under `--ci`, plan 08)                                         |
-| Errors   | non-diagnostic errors (unreadable baseline, failed report write)                                        |
+| Group                 | Contents                                                                                        | Code                                 | State       |
+|-----------------------|-------------------------------------------------------------------------------------------------|--------------------------------------|-------------|
+| Findings              | Diagnostics, files analysed, checks run, internal errors                                        | `sources/engine/runner.py:RunResult` | implemented |
+| Outcome               | Exit code, counted findings, review items, reason (`3 findings >= minor ...`)                   | `sources/engine/outcome.py:Outcome`  | implemented |
+| Report                | Root, config, plan, result, outcome, thresholds, fixes, hidden count, timings, cache statistics | `sources/engine/api.py:CheckReport`  | implemented |
+| Fixed                 | Applied fixes per file (plan 07)                                                                | `sources/engine/api.py:FixRecord`    | implemented |
+| Identity              | Tool version, root, config and rule-set hashes, sanitised arguments                             | plan 08                              | partial     |
+| Errors                | Non-diagnostic errors (failed report write, unreadable baseline)                                | stderr and run log                   | partial     |
+| Suppressed, truncated | Counts by suppression kind; truncated flag                                                      | -                                    | proposed    |
+| Since last            | `{reference_run, new, fixed}` (2.2.0)                                                           | plan 08, plan 13                     | accepted    |
 
-## 10. Decisions register
+Timings are omitted under `--ci` (plan 08).
 
-| ID      | Decision            | Options                                   | Recommendation                                     | Status   |
-|---------|---------------------|-------------------------------------------|----------------------------------------------------|----------|
-| DIAG-01 | Model shape         | Free-form dict / frozen dataclass         | Frozen dataclass with slots (section 2)            | Proposed |
-| DIAG-02 | Diagnostic code     | Separate numeric codes / rule ID          | Rule ID; reserved `jccs/*` namespace for internals | Proposed |
-| DIAG-03 | Fingerprint         | Line-based / content-based                | Content-based, line-independent (section 6)        | Proposed |
-| DIAG-04 | Inline suppression  | None / comments                           | Comments; disabled by default in `epitech` preset  | Proposed |
-| DIAG-05 | Unused suppressions | Ignore / report                           | Report (`jccs/unused-suppression`)                 | Proposed |
-| DIAG-06 | Ordering and caps   | Arrival order / sorted + deduped + capped | Sorted, deduped, capped; true totals preserved     | Proposed |
-| DIAG-07 | Paths in reports    | Absolute / root-relative POSIX            | Root-relative POSIX                                | Proposed |
-| DIAG-08 | Style score         | None / derived from preset weights        | Optional, only after weights are confirmed         | Proposed |
-| DIAG-09 | Structured data     | Message only / `data` payload             | `data` payload                                     | Proposed |
+## 10. Risks
 
-## 11. Risks
+| Risk                                                       | Mitigation                                                                |
+|------------------------------------------------------------|---------------------------------------------------------------------------|
+| Fingerprint collisions or false matches hide real findings | Occurrence index; property tests; stale-entry reporting                   |
+| Fingerprint formula changes break stored runs              | Section 6.2: breaking change, older runs treated as incomparable          |
+| Inline suppression abused in the school context            | Off by default; `fatal` never suppressible; counts visible in the summary |
+| Large diagnostic volumes cost memory                       | Slots, caps, streaming collection                                         |
+| Cache holds stale diagnostics                              | Cache key holds the engine fingerprint and the plan signature (plan 09)   |
 
-| Risk                                                         | Mitigation                                                       |
-|--------------------------------------------------------------|------------------------------------------------------------------|
-| Fingerprint collisions or false matches hide real violations | Include occurrence index; property tests; stale-entry reporting  |
-| Inline suppression abused in the school context              | Preset policy; `fatal` unsuppressible; visible counts in summary |
-| Large diagnostic volumes cost memory                         | Slots, caps, streaming collection                                |
-| Cache holds stale diagnostics                                | Cache key includes rule-set and config hashes (plan 09)          |
+## 11. Decisions
 
-## 12. Planning tasks and exit criteria
+| ID        | Topic               | Decision                                                                      | Status      |
+|-----------|---------------------|-------------------------------------------------------------------------------|-------------|
+| `DIAG-01` | Model shape         | Frozen dataclass with slots; applicability and kind instead of a `Fix` object | implemented |
+| `DIAG-02` | Diagnostic code     | Rule id as identity, Epitech code for display; reserved `jccs/*` namespace    | implemented |
+| `DIAG-03` | Fingerprint         | Content-based, line-independent, 32 hex characters (section 6.1)              | implemented |
+| `DIAG-04` | Inline suppression  | Comments; off by default                                                      | proposed    |
+| `DIAG-05` | Unused suppressions | Reported as `jccs/unused-suppression`                                         | proposed    |
+| `DIAG-06` | Ordering and caps   | Sorted and de-duplicated (built); caps with true totals (not built)           | partial     |
+| `DIAG-07` | Paths in reports    | Root-relative POSIX; files outside the root refused                           | implemented |
+| `DIAG-08` | Style score         | Preset weights after confirmation; superseded by the fixed formula of plan 13 | superseded  |
+| `DIAG-09` | Structured data     | `data` payload                                                                | implemented |
+| `DIAG-10` | Fingerprint reuse   | `--since-last`, `projects/<id>.json`, `watch` and `ui` compare fingerprints   | accepted    |
+| `DIAG-11` | Stored data         | Fingerprints, ids, codes, severities, paths, lines only; never source text    | accepted    |
 
-- [ ] Freeze `Diagnostic`, `Location`, `Severity`, `RunResult` field lists and their JSON names (feeds plan 08 schema).
-- [ ] Specify the suppression comment grammar precisely (tokenization inside comments, escaping, unknown targets).
-- [ ] Write the fingerprint normalization spec with test vectors.
-- [ ] Define default caps and the truncation behaviour.
-- [ ] Confirm Epitech severity weights if the style score is wanted.
-- [ ] Specify `--write-baseline` behaviour (merge vs overwrite, preset recorded).
+## 12. Invariants and limits
 
-**Exit criteria:** model and codes table frozen; golden test vectors for fingerprints and suppression parsing exist; plan 08 can derive its schema from this model.
+INVARIANT: diagnostics are sorted and de-duplicated, then fingerprinted (`sources/engine/runner.py:finish_diagnostics`).
+INVARIANT: a fingerprint ignores line, column and message (`sources/diagnostics/fingerprint.py:compute_fingerprint`).
+INVARIANT: one `jccs/internal-error` makes the run exit 1 (`sources/engine/outcome.py`).
+INVARIANT: `jccs/file-skipped` and `jccs/fix-rejected` never count (`sources/diagnostics/model.py:NEVER_COUNTED_CODES`).
+INVARIANT: stored run data never contains source text or messages (DIAG-11, plan 13).
+LIMIT:     a renamed file or an edited offending line gives new fingerprints: the finding shows as fixed and new.
+LIMIT:     two identical offending lines swap identity when one above them is removed (occurrence index).
+LIMIT:     no `related` spans, no suppression state, no caps.
+TODO:      fingerprint test vectors pinned in the `ANALYSIS` JarTest group, so a formula change fails a test (plan 11).
+TODO:      baseline reader and `--write-baseline` (plan 02, section 9.2).
+TODO:      suppression comment grammar: tokens inside comments, escaping, unknown targets (DIAG-04).
+TODO:      default caps and truncation behaviour (DIAG-06).
+TODO:      freeze the JSON names of `Diagnostic`, `Location` and the summary with plan 08.
 
 ## 13. Open questions
 
-1. Should baselined findings count toward `--max-errors`? (Assumed no.)
-2. Should `jccs/syntax-error` be raised above `info` for files that parse badly enough to skip every syntax rule?
-3. Do we want `related` locations in v1, or add them when the first rule needs them?
+1. Should baselined findings count toward `--max-errors`? Assumed no.
+2. Should `jccs/syntax-error` rise above `info` for files that parse so badly that every syntax rule is skipped?
+3. Are `related` locations needed in the first release that has suppression, or only when a rule needs them?
+4. Should the fingerprint include `check_id`, so that two checks of one rule on one line stay apart? It would change
+   every stored fingerprint (section 6.2).
