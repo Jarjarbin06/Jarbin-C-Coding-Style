@@ -62,6 +62,7 @@ docs/
 │   ├── ci-other.md
 │   ├── ci-trust.md
 │   ├── git-hooks.md
+│   ├── shell-prompt.md
 │   └── editors/                  One page per editor
 │       ├── README.md             What every setup relies on, editor list, common problems
 │       ├── vscode.md
@@ -76,7 +77,8 @@ docs/
 │   │   ├── rule.md
 │   │   ├── info.md
 │   │   ├── update.md
-│   │   └── test.md
+│   │   ├── test.md
+│   │   └── prompt.md
 │   ├── rules/                    Generated: one page per category (C-O, C-G, C-F, C-L, C-V, C-C, C-H, C-A, extensions)
 │   │   ├── README.md
 │   │   └── <category>.md

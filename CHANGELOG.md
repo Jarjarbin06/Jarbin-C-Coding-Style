@@ -18,6 +18,29 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   the script again with `jccs --completion zsh`.
 - The zsh completion script no longer resets the shell options when it is loaded with `source`.
 
+## [Unreleased]
+
+### Added
+
+- `jccs prompt`: show the result of the last `jccs check` in the shell prompt (`JCCS(✔)`, `JCCS(✘ 12)`,
+  `JCCS(!)`). `--shell
+  bash|zsh|fish|p10k` prints a snippet that reads the result with shell builtins only, `--status` prints the segment
+  of the current directory, `--symbols ascii|unicode|nerd` chooses the characters.
+- `jccs check` writes the result of each run to `.JCCS/status` (state, counted findings, review items, score, time,
+  scope), except with `--ci`, `--stdin` and `--fix --diff`. The file is added to `.JCCS/.gitignore`.
+- Coding-style score from 0 to 100 with a grade from A to F, computed from the counted findings per thousand lines of
+  code and written to `.JCCS/status`.
+- Shell completion shows descriptions. Zsh lists one aligned line per flag (`-v, --version <values>  description`)
+  with group headers and default colors that your own `zstyle` settings override. Bash lists each candidate with its
+  description when several match. Fish and zsh describe rules (Epitech code and title) and categories.
+- Shell completion offers directory names for `--cache <dir>`.
+
+### Fixed
+
+- Zsh completion of file names (`jccs check <Tab>`) printed `(eval):1: no matches found: *:globbed-files`. Generate
+  the script again with `jccs --completion zsh`.
+- The zsh completion script no longer resets the shell options when it is loaded with `source`.
+
 ## [2.1.0] - 2026-12-04
 
 ### Changed

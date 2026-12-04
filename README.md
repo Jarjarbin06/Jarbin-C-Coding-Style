@@ -40,6 +40,8 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   `jccs rule`.
 - **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page.
 - **Fast reruns.** A result cache reuses the analysis of unchanged files, with the same findings as a full run.
+- **In your prompt.** `jccs prompt` shows the last result (`JCCS(✔)`, `JCCS(✘ 12)`) in Bash, Zsh, Powerlevel10k or
+  fish.
 - **Ready for CI.** Deterministic output with `--ci`, `--changed-only` for pull requests, a GitHub Action and
   pre-commit hooks.
 
@@ -93,6 +95,7 @@ jccs check --fix --diff
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
 | `jccs info`                                              | Prints the version, paths and environment               |
+| `jccs prompt --shell zsh`                                | Prints the snippet showing the last result in a prompt  |
 | `jccs --help`                                            | Lists every command; `jccs <command> --help` every flag |
 
 Every flag of every command is in the [flag reference](docs/reference/flags.md).

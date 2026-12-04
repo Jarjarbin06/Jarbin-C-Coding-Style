@@ -3,11 +3,12 @@
 Code:    sources/subcommands/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/07-automatic-fixing.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
-         devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
+         devs/plans/14-watch-and-shell.md
 Checked: 2026-12-04
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
-`test`, `update`).
+`test`, `update`, `prompt`).
 
 ## 1. Responsibility
 
@@ -18,7 +19,7 @@ streams and returns an `ExitCode`.
   `JccsError` subclass, and `sources/application.py:main` prints it and returns its `exit_code`.
 - Handlers MUST NOT read `sys` or `os.environ`: streams, environment and working directory come from
   `sources/services.py:Services`.
-- A subcommand package MUST NOT import another subcommand package (plan 01). See section 9 for the exceptions.
+- A subcommand package MUST NOT import another subcommand package (plan 01). See section 11 for the exceptions.
 - Handler modules are imported only when their command runs (`registry.py`), so `--help`, `--version` and `info`
   never load the engine.
 
@@ -30,7 +31,7 @@ streams and returns an `ExitCode`.
 | `registry.py`       | `COMMANDS` (name to `"module:Class"`), `load_command`             |
 | `runner.py`         | `dispatch`, global actions                                        |
 | `check/command.py`  | `CheckCommand`                                                    |
-| `check/handler.py`  | `run_check`, settings, options, rendering, rollback               |
+| `check/handler.py`  | `run_check`, settings, options, rendering, rollback, run status   |
 | `check/fixing.py`   | `run_fixes`: `--fix`, `--diff`, journal, rewrite, post-fix report |
 | `rule/command.py`   | `RuleCommand`                                                     |
 | `rule/handler.py`   | `run_rule`, `RuleActions`, `Workspace`                            |
@@ -43,6 +44,8 @@ streams and returns an `ExitCode`.
 | `test/render.py`    | Text, JSON, JUnit reports and `--list`                            |
 | `update/command.py` | `UpdateCommand`                                                   |
 | `update/handler.py` | `run_update`, `UpdateContext`                                     |
+| `prompt/command.py` | `PromptCommand`                                                   |
+| `prompt/handler.py` | `run_prompt`                                                      |
 
 Every `<name>/command.py` has the same shape: a `Command` subclass whose `spec` is the matching
 `sources/constants.py` command and whose `run` imports `<name>/handler.py` and calls `run_<name>`.
@@ -94,15 +97,22 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    warnings or errors.
 6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes`. With `--diff`, `_finish_diff` prints the diff and returns
    the exit code of the analysis before fixing; otherwise the report becomes the post-fix report.
-7. `sources/engine/api.py:hide_below` removes the diagnostics below `--min-severity` (lowered to `--fail-on`),
+7. `_write_run_status` writes `<root>/.JCCS/status` for the shell prompt (`devs/docs/sources/insights.md` §4):
+   state from the exit code of the report (before `--exit-zero`), counted findings, review items, `report_score`,
+   end time and `run_scope`. It runs after `--fix` and before `--min-severity`, so the status describes the post-fix
+   report and every counted diagnostic. It writes nothing under `--ci`, for a `--stdin` buffer or with `--diff`
+   (step 6 returns first), and never creates `.JCCS/`; a write error is ignored. When `check_project` raises a
+   `JccsError` other than a usage error, `run_check` writes an error status (`error - - - <epoch> <scope>`) before
+   re-raising.
+8. `sources/engine/api.py:hide_below` removes the diagnostics below `--min-severity` (lowered to `--fail-on`),
    except counted and `jccs/` ones, and records the minimum and the hidden count in the report. The outcome is
    already computed and does not change. Every output below sees the filtered report; `_trace_report` (step 5) and
-   the `--diff` path (step 6) see the full one.
-8. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
+   the `--diff` path (step 6) and the status (step 7) see the full one.
+9. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
    `sources/outputs/registry.py:render_report`) to stdout or `--output`.
-9. `_write_reports` writes the `--report` artifacts; `_github_files` writes the GitHub job summary and outputs under
-   `--ci` in GitHub Actions (`sources/integrations/ci/github.py`).
-10. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written.
+10. `_write_reports` writes the `--report` artifacts; `_github_files` writes the GitHub job summary and outputs under
+    `--ci` in GitHub Actions (`sources/integrations/ci/github.py`).
+11. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written.
 
 ### 4.2 Fixing
 
@@ -202,7 +212,26 @@ tests inject fakes.
 - Network, git, installer and permission problems raise `ProjectEnvironmentError` (exit `4`).
 - `_emit` writes the text result, or the JSON object of `_payload` with `--json`.
 
-## 9. Extension points
+## 9. prompt
+
+`prompt/handler.py:run_prompt` prints the shell integration of the status file (plan 14 §5.11). It never writes a
+file and never loads the engine.
+
+| Flags             | Output                                                                                                      |
+|-------------------|-------------------------------------------------------------------------------------------------------------|
+| `--shell <shell>` | `sources/integrations/shell/snippets.py:render_snippet` for `bash`, `zsh`, `fish` or `p10k` (`PromptShell`) |
+| `--status`        | `sources/integrations/shell/status.py:read_segment` from `Services.cwd`, or nothing outside a project       |
+| neither           | `UsageError` (exit `2`) with the hint `jccs prompt --shell zsh`                                             |
+
+- `--shell` and `--status` are an exclusive group (`sources/constants.py:PROMPT_EXCLUSIVE_GROUPS`); the parser
+  refuses both together (exit `2`).
+- `--symbols <ascii|unicode|nerd>` (`PromptSymbols`, default `unicode`) selects the texts of both outputs.
+- Exit `0` in every other case, also when `--status` finds no status file.
+- Spec: `sources/constants.py:PROMPT_FLAGS`, `PROMPT_COMMAND`; registry entry `"prompt"` in `registry.py:COMMANDS`.
+
+See `devs/docs/sources/integrations.md` §6 for the segment and the snippets.
+
+## 10. Extension points
 
 | Change                    | Where                                                                                                     |
 |---------------------------|-----------------------------------------------------------------------------------------------------------|
@@ -214,14 +243,16 @@ tests inject fakes.
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 10. Invariants and limits
+## 11. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
 INVARIANT: handlers return an `ExitCode` or raise a `JccsError`; only `sources/application.py:main` prints errors.
 INVARIANT: `info` never imports the engine and imports the styling library only for coloured output
 (`JT_APPLICATION_JCCS_Info`).
-INVARIANT: `--fix --diff` and `--check` of `update` write nothing.
+INVARIANT: `--fix --diff`, `--check` of `update` and `prompt` write nothing.
+INVARIANT: `check` writes `.JCCS/status` only into an existing `.JCCS/`, never under `--ci`, `--diff` or `--stdin`
+(`JT_APPLICATION_JCCS_Prompt:JT_prompt_check_writes_status`, `JT_prompt_status_skipped`).
 INVARIANT: `--min-severity` never changes the exit code of `check`: `hide_below` runs after the outcome and keeps
 every counted diagnostic (`check/handler.py:run_check`, `JT_check_min_severity`).
 LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports `environment_checks` and

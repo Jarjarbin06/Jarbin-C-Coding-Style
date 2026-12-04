@@ -8,7 +8,7 @@ from sources.cli.converters import (
     positive_float,
     positive_int_or_auto,
 )
-from sources.enums import OutputFormat, RepeatPolicy, SelfTestFormat, SeverityLevel, Shell, UpdateChannel
+from sources.enums import OutputFormat, PromptShell, PromptSymbols, RepeatPolicy, SelfTestFormat, SeverityLevel, Shell, UpdateChannel
 
 
 # ============================================================
@@ -800,6 +800,52 @@ TEST_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `prompt` — shell prompt segment
+# ============================================================
+
+# Flags of the `prompt` subcommand (plan 14, section 5.11).
+PROMPT_FLAGS: tuple[FlagSpec, ...] = (
+    # Snippet of a shell.
+    FlagSpec(
+        name="shell",
+        long="--shell",
+        description="Print the prompt snippet of a shell, to source from its startup file.",
+        values=(ValueSpec("shell", PromptShell),),
+        since="2.2.0",
+    ),
+    # Segment of the current directory.
+    FlagSpec(
+        name="status",
+        long="--status",
+        description="Print the prompt segment of the project of the current directory.",
+        since="2.2.0",
+    ),
+    # Symbol set.
+    FlagSpec(
+        name="symbols",
+        long="--symbols",
+        description="Symbols of the segment: ascii, unicode or nerd (Nerd Font icons).",
+        values=(ValueSpec("symbols", PromptSymbols),),
+        default=PromptSymbols.UNICODE,
+        since="2.2.0",
+    ),
+)
+
+# `prompt` flags that select an action, at most one per run.
+PROMPT_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("shell", "status"),
+)
+
+# The `prompt` subcommand.
+PROMPT_COMMAND: CommandSpec = CommandSpec(
+    name="prompt",
+    description="Show the last check result in the shell prompt.",
+    flags=PROMPT_FLAGS,
+    exclusive_groups=PROMPT_EXCLUSIVE_GROUPS,
+)
+
+
+# ============================================================
 # COMMAND TREE
 # ============================================================
 
@@ -808,6 +854,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND),
+    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, PROMPT_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

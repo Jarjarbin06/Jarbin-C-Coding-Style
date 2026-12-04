@@ -37,11 +37,12 @@ Index of `devs/docs/`. Pages follow `STYLE.md`. Plans (intent and decisions) are
 | `sources/engine.md`       | `check_project` phases, plan, runner, scanner, incremental run with the cache, outcome, rule examples |
 | `sources/errors.md`       | Exception hierarchy, messages and hints, exit codes, reporting                                        |
 | `sources/fixers.md`       | Fix model, fixers, conflicts, verification, passes, diff, writer, journal                             |
-| `sources/integrations.md` | git, GitHub Actions files, self-update releases, state and installers                                 |
+| `sources/insights.md`     | Score of a run, `.JCCS/status` file: format, writer, data flow                                        |
+| `sources/integrations.md` | git, GitHub Actions files, self-update releases, state and installers, shell prompt snippets          |
 | `sources/outputs.md`      | Report view, renderer registry, text, JSON and schema, JUnit, SARIF, GitHub, HTML                     |
 | `sources/rules.md`        | Rule definitions, `.ini` loader, catalog, primitives catalogue, categories                            |
 | `sources/selftest.md`     | Self-test shipped with the program                                                                    |
-| `sources/subcommands.md`  | Command registry, global actions, `check`, `rule`, `info`, `test`, `update`                           |
+| `sources/subcommands.md`  | Command registry, global actions, `check`, `rule`, `info`, `test`, `update`, `prompt`                 |
 | `sources/utils.md`        | Globs, version constraints, run log, build information, JSON schema validation                        |
 
 ## 4. How-to

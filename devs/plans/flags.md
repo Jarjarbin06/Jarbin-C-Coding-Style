@@ -288,6 +288,6 @@ Operands: `[PATH]`, the project root (2.2.0).
 
 | Short | Long        | Arguments                           | Name    | Description                                 | Since |
 |-------|-------------|-------------------------------------|---------|---------------------------------------------|-------|
-|       | `--shell`   | `<bash\|zsh\|fish\|starship\|p10k>` | Shell   | Print the prompt snippet for this shell     | 2.2.0 |
+|       | `--shell`   | `<bash\|zsh\|fish\|p10k>`           | Shell   | Print the prompt snippet for this shell     | 2.2.0 |
 |       | `--status`  |                                     | Status  | Print the segment of the current directory  | 2.2.0 |
 |       | `--symbols` | `<ascii\|unicode\|nerd>`            | Symbols | Symbol set of the segment (default unicode) | 2.2.0 |

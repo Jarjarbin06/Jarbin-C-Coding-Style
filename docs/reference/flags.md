@@ -14,6 +14,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [`jccs info`](#jccs-info)
 - [`jccs update`](#jccs-update)
 - [`jccs test`](#jccs-test)
+- [`jccs prompt`](#jccs-prompt)
 - [See also](#see-also)
 
 ## Global flags
@@ -141,6 +142,16 @@ Run **JCCS**'s own internal test suite. Details: [`jccs test`](cli/test.md).
 | [`--list`](cli/test.md#--list) | - | off | List available internal test suites without running them |
 | [`--seed`](cli/test.md#--seed) | `<n>` | - | Seed for reproducible randomized test ordering |
 | [`--timeout`](cli/test.md#--timeout) | `<seconds>` | - | Fail a test if it exceeds this duration |
+
+## `jccs prompt`
+
+Show the last check result in the shell prompt. Details: [`jccs prompt`](cli/prompt.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`--shell`](cli/prompt.md#--shell) | `<bash\|zsh\|fish\|p10k>` | - | Print the prompt snippet of a shell, to source from its startup file |
+| [`--status`](cli/prompt.md#--status) | - | off | Print the prompt segment of the project of the current directory |
+| [`--symbols`](cli/prompt.md#--symbols) | `<ascii\|unicode\|nerd>` | `unicode` | Symbols of the segment: ascii, unicode or nerd (Nerd Font icons) |
 
 ## See also
 

@@ -188,6 +188,6 @@ jccs ui
 [ ] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
 
 jccs prompt
-[ ] --shell <bash|zsh|fish|starship|p10k> - Print the prompt snippet for this shell (2.2.0)
-[ ] --status - Print the segment of the current directory (2.2.0)
-[ ] --symbols <ascii|unicode|nerd> - Symbol set of the segment, default unicode (2.2.0)
+[x] --shell <bash|zsh|fish|p10k> - Print the prompt snippet for this shell (2.2.0)
+[x] --status - Print the segment of the current directory (2.2.0)
+[x] --symbols <ascii|unicode|nerd> - Symbol set of the segment, default unicode (2.2.0)

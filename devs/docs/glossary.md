@@ -2,7 +2,7 @@
 
 Code:    sources/
 Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md,
-         devs/plans/09-performance.md
+         devs/plans/09-performance.md, devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md
 Checked: 2026-12-04
 
 One line per term used in the code, with the symbol that defines it.
@@ -112,3 +112,12 @@ One line per term used in the code, with the symbol that defines it.
 | file key           | Hash of path, content, type hash, plan signature and dependency digest of a file         | `sources/engine/incremental.py:_file_keys`        |
 | cache hit          | Analysed file whose stored entry has the same file key; its diagnostics are reused       | `sources/engine/incremental.py:CacheStatistics`   |
 | fresh check        | Check never cached, run on every analysed file at each run (spans files, unstable text)  | `PlanSigner.fresh`, `FILE_SET_CHECKS`             |
+
+## 7. Insights and prompt
+
+| Term           | Meaning                                                                               | Defined by                                       |
+|----------------|---------------------------------------------------------------------------------------|--------------------------------------------------|
+| score          | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade   | `sources/insights/score.py:compute_score`        |
+| status file    | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check | `sources/insights/recorder.py:RunStatus`         |
+| run scope      | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run | `sources/enums.py:RunScope`                      |
+| prompt segment | Short text a shell prompt shows for the status file of the current project            | `sources/integrations/shell/status.py:SymbolSet` |

@@ -105,7 +105,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `JT_CLI`            | `sources/cli/`                                                                           |
 | `JT_ANALYSIS`       | `sources/analysis/`                                                                      |
 | `JT_RULES`          | `sources/rules/` and `sources/configs/ini.py`                                            |
-| `JT_ENGINE`         | `sources/engine/`, `sources/cache/` and `sources/configs/project.py`                     |
+| `JT_ENGINE`         | `sources/engine/`, `sources/cache/`, `sources/insights/`, `sources/configs/project.py`   |
 | `JT_FIXERS`         | `sources/fixers/`                                                                        |
 | `JT_APPLICATION`    | End to end: `sources/application.py:main` with in-memory streams, per subcommand         |
 
@@ -149,6 +149,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Project`     | Globs, discovery (git, walk, ignored root), `.JCCS` creation, root and config, `check_project`                                                                                     |
 | `Cache`       | `CacheStore` round trip, mismatch wipe, corrupted file, unwritable directory, lock, pruning; `engine_fingerprint`; codec                                                           |
 | `Incremental` | Cold, warm and uncached runs equal; invalidation by content, typedef, new caller, settings, rename; spanning check; `--stdin`, corrupted and read-only cache; stable setting texts |
+| `Insights`    | Score formula vectors, grades, counted and review counts; status line, atomic write, never creates `.JCCS/`                                                                        |
 
 ### 5.5 JT_FIXERS
 
@@ -170,6 +171,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                                                                                                                               |
 | `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files                                                                                                       |
 | `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                  |
+| `Prompt`       | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget      |
 | `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                             |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.

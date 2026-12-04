@@ -14,7 +14,7 @@ the outside world.
                         |
                  cli  ->  subcommands/runner.py, registry.py
                         |
-                 subcommands/<name>/   (check, rule, info, test, update)
+                 subcommands/<name>/   (check, rule, info, test, update, prompt)
           +-------------+--------------+---------------+---------------+
           |             |              |               |               |
         engine        fixers        outputs       integrations      selftest
@@ -33,7 +33,8 @@ the outside world.
 | Entry   | `application.py`, `__main__.py`                                            | Process boundary                            |
 | Command | `cli`, `subcommands`                                                       | Parse argv, run one command                 |
 | Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects; result cache      |
-| Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, talk to git, CI, network |
+| Measure | `insights`                                                                 | Score and status file of a finished run     |
+| Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, git, CI, network, shells |
 | Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
 
 ## 2. Dependencies
@@ -48,7 +49,8 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 | `errors`       | `enums`                                                                                                                 |
 | `cli`          | `enums`, `errors`                                                                                                       |
 | `utils`        | `constants`, `errors`                                                                                                   |
-| `integrations` | `constants`, `errors`                                                                                                   |
+| `integrations` | `constants`, `enums`, `errors`, `utils`                                                                                 |
+| `insights`     | `diagnostics`, `engine`, `enums`                                                                                        |
 | `configs`      | `constants`, `enums`, `errors`, `rules`, `utils`                                                                        |
 | `rules`        | `analysis`, `configs`, `enums`, `errors`, `fixers`, `utils`                                                             |
 | `engine`       | `analysis`, `cache`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`               |
@@ -60,7 +62,7 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 Command to regenerate the table:
 
 ```bash
-for p in analysis cache cli configs diagnostics engine errors fixers integrations outputs rules selftest subcommands utils; do
+for p in analysis cache cli configs diagnostics engine errors fixers insights integrations outputs rules selftest subcommands utils; do
     echo "$p: $(grep -rhoE '^\s*(from|import) sources\.[a-z_]+' sources/$p | sed -E 's/.*sources\.//' | sort -u | grep -v "^$p$" | tr '\n' ' ')"
 done
 ```
@@ -123,6 +125,7 @@ argv
     <- CheckReport
  -> (subcommands.check.fixing.run_fixes)                  --fix, --diff
       (engine.api.remember_run)                           after --fix wrote files: store final pass
+ -> subcommands.check.handler._write_run_status           insights.recorder.write_status: .JCCS/status
  -> engine.api.hide_below                                 --min-severity (outcome unchanged)
  -> subcommands.check.handler._render                     outputs.registry.render_report or terminal renderer
  -> stdout or --output, then _write_reports (--report), _github_files (--ci in GitHub Actions)
@@ -144,6 +147,7 @@ Every place where JCCS leaves the process:
 | Report files       | `sources/outputs/report.py:write_atomically` (`--output`, `--report`)                                                                                                                      |
 | Result cache       | `sources/cache/store.py:CacheStore` (`<cache directory>/cache.sqlite`, default `.JCCS/cache/`), opened by `sources/engine/incremental.py:open_cache`                                       |
 | Project state      | `sources/configs/project.py:ensure_project_directory`, `sources/utils/logging.py:RunLog`, `sources/fixers/journal.py:create_journal`, `sources/subcommands/rule/handler.py` (custom rules) |
+| Prompt status      | `sources/insights/recorder.py:write_status` (`.JCCS/status`), called by `sources/subcommands/check/handler.py:_write_run_status`                                                           |
 | User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                            |
 | CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                     |
 | Process exit       | `sources/application.py:run`                                                                                                                                                               |

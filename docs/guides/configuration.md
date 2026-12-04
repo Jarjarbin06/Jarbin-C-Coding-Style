@@ -36,7 +36,7 @@ The directory then holds:
 
 ```text
 .JCCS/
-├── .gitignore      Local state never committed: cache/, logs/, fix-journal/
+├── .gitignore      Local state never committed: cache/, logs/, fix-journal/, status
 ├── .jccs.ini       Project configuration
 └── rules/          Custom rules, <category>/<name>.ini
 ```

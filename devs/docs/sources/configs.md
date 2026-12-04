@@ -91,10 +91,10 @@ Users in `sources/subcommands/rule/handler.py`:
   otherwise the start directory itself. The search stops at the git root, so a `.JCCS/` above it is never used
   (plan 05, section 5).
 - `sources/configs/project.py:ensure_project_directory` creates `.JCCS/`, `.JCCS/rules/`, `.JCCS/.jccs.ini` from
-  `render_config_template` and `.JCCS/.gitignore` (`PROJECT_GITIGNORE`: `cache/`, `logs/`, `fix-journal/`).
-  Existing files are never overwritten, except a `.gitignore` that starts with the generated header:
-  `_upgrade_gitignore` appends the entries it misses. `jccs check` calls it unless
-  `CheckOptions.create_project_directory` is false.
+  `render_config_template` and `.JCCS/.gitignore` (`PROJECT_GITIGNORE`: `cache/`, `logs/`, `fix-journal/`,
+  `status`, the prompt status file of `devs/docs/sources/insights.md` §4). Existing files are never overwritten,
+  except a `.gitignore` that starts with the generated header: `_upgrade_gitignore` appends the entries it misses.
+  `jccs check` calls it unless `CheckOptions.create_project_directory` is false.
 - `sources/configs/project.py:project_paths` lists the directories and files JCCS uses for a project (root,
   `.JCCS/`, config, custom rules, built-in rules, logs, fix journal, cache); `jccs --paths` and
   `jccs info --config-path` print it. The `cache` entry is `ProjectConfig.cache_directory(root)`, or the text

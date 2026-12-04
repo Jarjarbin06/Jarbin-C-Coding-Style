@@ -211,7 +211,8 @@ The prompt shows the last result of the project of the current directory without
 
 ### 9.2 Snippets
 
-`jccs prompt --shell <bash|zsh|fish|starship|p10k>` prints the snippet; the user adds it to their configuration.
+`jccs prompt --shell <bash|zsh|fish|p10k>` prints the snippet; the user adds it to their configuration (starship is
+deferred).
 
 | Shell      | Snippet (plan 14 §5.4 to §5.9)                                                                                  |
 |------------|-------------------------------------------------------------------------------------------------------------------|
@@ -228,10 +229,11 @@ Every snippet:
 - Uses builtins only: no subprocess, no command substitution of an external program; target time under 1 ms.
 - Computes staleness with builtins: `EPOCHSECONDS` (bash 5, zsh `zsh/datetime`), `printf '%(%s)T' -1` (bash 4.2+),
   `path mtime --relative` (fish 3.6+).
-- Prints `✔ jccs` (pass), `✘ <counted>` (fail), `! jccs` (error), plus `~` when the status is older than 1 hour;
+- Prints `JCCS(✔)` (pass), `JCCS(✘ <counted>)` (fail), `JCCS(!)` (error), with `~` after the mark when the status is
+  older than 1 hour;
   nothing outside a project or when the file is unreadable or malformed.
 - Uses the symbols of `--symbols <ascii|unicode|nerd>` (default `unicode`; config `[prompt] symbols`); `ascii` gives
-  `+ jccs`, `x <counted>`, `! jccs`.
+  `JCCS(+)`, `JCCS(x <counted>)`, `JCCS(!)`.
 - Never writes and never calls `jccs`.
 
 `jccs prompt --status` prints the segment computed in Python for the current directory (debug, scripts).

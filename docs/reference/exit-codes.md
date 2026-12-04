@@ -47,6 +47,7 @@ write scripts and CI jobs that react to the result of a run.
 | [`jccs info`](cli/info.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 | [`jccs update`](cli/update.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✓    | ✓     |
 | [`jccs test`](cli/test.md)             | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
+| [`jccs prompt`](cli/prompt.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
 | [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
 
 - `jccs info` returns `3` when `--config-path` reads an invalid configuration, and `4` when `--check-env` finds a

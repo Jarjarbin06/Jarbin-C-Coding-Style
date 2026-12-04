@@ -1,4 +1,5 @@
 import os
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -6,9 +7,11 @@ from typing import Any
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import PROJECT_DIRECTORY_NAME, find_project_root
 from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
-from sources.enums import ExitCode, OutputFormat, ReportFormat, SeverityLevel
+from sources.enums import ExitCode, OutputFormat, ReportFormat, RunScope, RunState, SeverityLevel
 from sources.errors.exceptions import ConflictingFlagsError, FeatureUnavailableError, JccsError, ProjectEnvironmentError, UsageError
 from sources.fixers.journal import LATEST_JOURNAL, RollbackResult, rollback
+from sources.insights.recorder import RunStatus, state_of, write_status
+from sources.insights.score import Score, score_files
 from sources.integrations.ci.github import in_github_actions
 from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
 from sources.outputs.report import ReportView, write_atomically
@@ -586,6 +589,76 @@ def _write_reports(report: CheckReport, settings: CheckSettings, services: Servi
         _trace(services, settings, log, "INFO", f"{target.format.value} report written to {target.path}")
 
 
+def run_scope(options: CheckOptions) -> RunScope:
+    """
+        Scope of a run: partial when it is limited by paths, `--changed-only`, `--stdin-filelist`, `--only` or
+        `--include` (plan 13, section 4.2), full otherwise.
+
+        Parameters
+        ----------
+        options : CheckOptions
+            Options of the run.
+
+        Returns
+        ----------
+        RunScope
+            The scope.
+    """
+    partial: bool = bool(options.targets) or options.restrict_to is not None or bool(options.only) or bool(options.include)
+    return RunScope.PARTIAL if partial else RunScope.FULL
+
+
+def report_score(report: CheckReport) -> Score:
+    """
+        Score of a check report (plan 13, section 7): its counted diagnostics over the lines of its analysed files.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report, before the display filters.
+
+        Returns
+        ----------
+        Score
+            The score.
+    """
+    texts: dict[str, str] = {path: report.project.files[path].text for path in report.result.files_analyzed if path in report.project.files}
+    return score_files(report.result.diagnostics, texts, fail_on=report.fail_on, strict_heuristics=report.strict_heuristics)
+
+
+def _write_run_status(root: Path, options: CheckOptions, settings: CheckSettings, report: CheckReport | None) -> None:
+    """
+        Write `.JCCS/status` for the shell prompt (plan 14, section 5.1), except under `--ci`, for a `--stdin`
+        buffer and for `--diff` (the files on disk were not checked as they are). A project without a JCCS
+        directory gets no status; a write error is ignored.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        options : CheckOptions
+            Options of the run.
+        settings : CheckSettings
+            Settings of the run.
+        report : CheckReport | None
+            The report before the display filters, or None when the run ended with an error.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if settings.ci or settings.diff or options.buffer is not None:
+        return
+    epoch: int = int(time.time())
+    if report is None:
+        status: RunStatus = RunStatus(RunState.ERROR, None, None, None, epoch, run_scope(options))
+    else:
+        review: int = sum(1 for diagnostic in report.result.diagnostics if diagnostic.review)
+        status = RunStatus(state_of(report.exit_code), report.outcome.counted, review, report_score(report).value, epoch, run_scope(options))
+    write_status(root / PROJECT_DIRECTORY_NAME, status)
+
+
 def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
     """
         `jccs check`: load the project, run the active rules, write the report and compute the exit code
@@ -623,6 +696,8 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
     except JccsError as error:
         log.log("ERROR", str(error.args[0]) if error.args else type(error).__name__, scope="check")
         log.close(result="FAILURE")
+        if error.exit_code is not ExitCode.USAGE:
+            _write_run_status(find_project_root(start), options, settings, None)
         raise
     _trace_report(report, settings, services, log)
     write_failed: bool = False
@@ -637,6 +712,7 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
             return _finish_diff(run, settings, services, log)
         report = run.report
         write_failed = bool(run.failed)
+    _write_run_status(report.root, options, settings, report)
     report = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))
     rendered: str = _render(report, settings, services)
     if settings.output is not None:

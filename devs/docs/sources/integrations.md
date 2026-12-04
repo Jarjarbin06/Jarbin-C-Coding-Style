@@ -2,11 +2,11 @@
 
 Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
-         devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md
+Checked: 2026-12-04
 
-Adapters to the world outside the project: the git executable, the CI environment, and the release services used by
-`jccs update`.
+Adapters to the world outside the project: the git executable, the CI environment, the release services used by
+`jccs update`, and the interactive shells that show the prompt segment.
 
 ## 1. Responsibility
 
@@ -14,8 +14,8 @@ Adapters to the world outside the project: the git executable, the CI environmen
 `ProjectEnvironmentError` (exit `4`).
 
 - It MUST NOT depend on `engine` (plan 01). Today it imports only `sources/errors/exceptions.py`,
-  `sources/utils/git.py` (git runner), `sources/constants.py` (program name and version for the HTTP user agent)
-  and its own modules.
+  `sources/utils/git.py` (git runner), `sources/constants.py` (program name and version for the HTTP user agent),
+  `sources/enums.py` (`shell/`) and its own modules.
 - It never reads `os.environ` implicitly when an environment mapping is passed: callers pass
   `sources/services.py:Services.env`.
 - Network access exists only in `update/` and is reached only from `jccs update` (plan 01: network confined to this
@@ -27,6 +27,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `git/`      | `check --changed-only` (`subcommands/check/handler.py:read_options`), `update` on a git checkout  |
 | `ci/`       | `check --ci` under GitHub Actions (`subcommands/check/handler.py:_github_files`, `read_settings`) |
 | `update/`   | `jccs update` (`subcommands/update/handler.py`)                                                   |
+| `shell/`    | `jccs prompt` (`subcommands/prompt/handler.py:run_prompt`)                                        |
 | `editors/`  | Nothing: empty package reserved for editor integrations (plan 10 §9)                              |
 
 ## 2. Files
@@ -38,6 +39,9 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes   |
 | `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state` |
 | `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`   |
+| `shell/status.py`      | `SYMBOL_SETS`, `STALE_AFTER_SECONDS`, `find_status`, `parse_status`, segments   |
+| `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`       |
+| `shell/snippets.py`    | `render_snippet`, `_checked`                                                    |
 | `editors/__init__.py`  | Empty                                                                           |
 
 ## 3. git
@@ -131,7 +135,76 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
   release, unknown origin); `install` and `restore` then raise with `manual_command` as hint.
 - Commands run through a `CommandRunner` (`run_command` in production, a fake in tests), with `INSTALL_TIMEOUT`.
 
-## 6. Extension points
+## 6. shell
+
+### 6.1 Segment
+
+`shell/status.py` reads the status file written by `sources/insights/recorder.py:write_status`
+(`devs/docs/sources/insights.md` §4) and computes the prompt segment the same way as the snippets. It is used by
+`jccs prompt --status` and by the tests that compare it with the snippets.
+
+- `find_status(start)`: the first `.JCCS/status` from `start` up to `/` (`STATUS_RELATIVE_PATH`).
+- `parse_status(line)`: state, counted findings and epoch; fields after the sixth are ignored; an unknown state or an
+  empty line gives `None`, so the prompt shows nothing.
+- `render_segment(status, symbols, now)`: `passed`, `failed` followed by a space and the counted findings, or
+  `error` from the `SymbolSet` of `SYMBOL_SETS`; the `stale` suffix is added when the run is older than
+  `STALE_AFTER_SECONDS` (3600 s).
+- `read_segment(start, symbols, now)`: the three steps above; `None` without a readable, valid status file.
+
+| Symbols   | Pass  | Fail mark | Error | Stale |
+|-----------|-------|-----------|-------|-------|
+| `unicode` | `✔`   | `✘`       | `!`   | `~`   |
+| `ascii`   | `+`   | `x`       | `!`   | `~`   |
+| `nerd`    | glyph | glyph     | glyph | glyph |
+
+The segment is `SEGMENT_LABEL(<mark><stale>)`, e.g. `JCCS(✘ 12)` or `JCCS(✔~)`
+(`sources/integrations/shell/status.py:render_segment`; the snippets build the same text).
+
+The `nerd` glyphs are the Nerd Fonts check, times, warning and clock icons; the pass and error glyphs are followed by
+a space and `jccs`, like the other sets.
+
+### 6.2 Snippets
+
+`shell/snippets.py:render_snippet(shell, symbols, version)` returns `HEADER` plus the body of `SNIPPETS[shell]`, with
+the `@@...@@` placeholders replaced: `@@VERSION@@`, `@@SHELL@@`, `@@SYMBOLS@@`, `@@PASS@@`, `@@FAIL@@`, `@@ERROR@@`,
+`@@STALE@@` and `@@STALE_AFTER@@`. Placeholders are plain text replacements, not `str.format`, because the bodies are
+full of shell braces. Each symbol text goes through `_checked`, which raises `ValueError` on a quote, a backslash, a
+dollar, a backquote or a line feed (`UNSAFE_SYMBOL_CHARACTERS`), since the texts are written inside quoted shell
+strings.
+
+Design common to every snippet (plan 14 §5.3 to §5.9):
+
+- The hook runs before every prompt and uses shell builtins only: no subprocess, no `jccs` call. It walks up from
+  `$PWD` with `${d%/*}` (bash, zsh) or `string replace` (fish) until it finds a readable `.JCCS/status`.
+- It reads the first line with `read`, builds the segment, appends the stale suffix, and exports `JCCS_PROMPT` and
+  one of `JCCS_PROMPT_PASS`, `JCCS_PROMPT_FAIL`, `JCCS_PROMPT_ERROR`, after unsetting all four. Outside a project
+  every variable is unset.
+- Sourcing a snippet twice installs the hook and the prompt change once: each change is guarded by a test on the
+  current `PROMPT_COMMAND`, `PS1`, `PROMPT` or function.
+
+| Shell  | Constant       | Hook installed by the snippet                     |
+|--------|----------------|---------------------------------------------------|
+| `bash` | `BASH_SNIPPET` | `_jccs_prompt` prepended to `PROMPT_COMMAND`      |
+| `zsh`  | `ZSH_SNIPPET`  | `ZSH_HOOK`, `add-zsh-hook precmd _jccs_prompt`    |
+| `p10k` | `P10K_SNIPPET` | `ZSH_HOOK`, `prompt_jccs`, `instant_prompt_jccs`  |
+| `fish` | `FISH_SNIPPET` | `function _jccs_prompt --on-event fish_prompt`    |
+
+- bash: the hook saves `$?` in `last` first and returns it on every path, so the rest of the prompt still sees the
+  exit status of the user's last command. The time comes from `printf -v now '%(%s)T' -1`.
+  `${JCCS_PROMPT:+[$JCCS_PROMPT] }` is prepended to `PS1`.
+- zsh: the hook runs under `emulate -L zsh` and also stores the segment in `psvar[9]`; `%(9V.[%9v] .)` is prepended
+  to `PROMPT` unless a `p10k` function exists. The time comes from `EPOCHSECONDS` (`zmodload -F zsh/datetime`).
+- p10k: `prompt_jccs` calls the hook, then `p10k segment -f <colour> -t "$JCCS_PROMPT"` (2 green for pass, 1 red for
+  fail, 3 yellow for error). `instant_prompt_jccs` calls `prompt_jccs`, so the segment also shows in the instant
+  prompt. The user adds `jccs` to `POWERLEVEL9K_LEFT_PROMPT_ELEMENTS` or `POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS`.
+- fish: the handler runs on the `fish_prompt` event, before the prompt functions. The age comes from
+  `path mtime --relative` of the status file, not from its epoch field. `fish_right_prompt` is defined only when
+  none exists.
+
+The bash and zsh hooks compare the epoch field of the line with the clock; the fish hook uses the age of the file,
+which is the same value because the file is replaced at the end of each run.
+
+## 7. Extension points
 
 | Change                   | Where                                                                                |
 |--------------------------|--------------------------------------------------------------------------------------|
@@ -139,8 +212,10 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
 | Another CI provider      | A module in `ci/` with the same shape as `github.py`, called from `check/handler.py` |
 | Another release source   | A `<source>_releases` function in `update/releases.py`, a method in `installers.py`  |
 | Editor integration (LSP) | `editors/` (plan 10 §9, v2)                                                          |
+| Another shell or theme   | A `PromptShell` member, a body in `shell/snippets.py:SNIPPETS`, a case in the tests  |
+| Another symbol set       | A `PromptSymbols` member and a `SymbolSet` in `shell/status.py:SYMBOL_SETS`          |
 
-## 7. Invariants and limits
+## 8. Invariants and limits
 
 INVARIANT: no `GIT_*` variable of the caller reaches git (`sources/utils/git.py:git_environment`; tested by
 `JT_APPLICATION_JCCS_Integrations`).
@@ -149,6 +224,13 @@ INVARIANT: a release binary is replaced only when its SHA-256 matches the releas
 (`installers.py:_install_release`; tested by `JT_APPLICATION_JCCS_Update`).
 INVARIANT: nothing in this package writes outside the project, the JCCS installation, the state directory or the
 GitHub files named by the environment.
+INVARIANT: the prompt snippets start no process: no command substitution, no backquote, no `date`, `cat`, `stat`
+or `jccs` call (`JT_APPLICATION_JCCS_Prompt:JT_prompt_snippets_builtins_only`).
+INVARIANT: in the real shells, the snippets show the segment of `shell/status.py:render_segment`, keep `$?` in bash
+and install the hook and the prompt prefix once (`JT_prompt_snippets_in_shells`, `JT_prompt_snippet_p10k`).
+INVARIANT: 1000 hook runs take under 1 s in bash and zsh (`JT_prompt_snippet_budget`); measured, one hook costs
+about 0.05 to 0.15 ms (1000 runs: bash 0.10 s, zsh 0.05 s, fish 0.15 s).
+LIMIT:     the shell tests are skipped for a shell that is not installed.
 LIMIT:     read-only git queries also run outside this package (`sources/engine/scanner.py`,
 `sources/subcommands/check/fixing.py:dirty_files`, `sources/utils/build_info.py:_git`), through the same
 `sources/utils/git.py:git_run`.
@@ -156,4 +238,6 @@ LIMIT:     `update/releases.py` imports `sources/constants.py`, outside the `uti
 plan 01.
 LIMIT:     `ci/` only knows GitHub Actions; GitLab and Jenkins rely on report formats (plan 10 §6).
 LIMIT:     the update of a git checkout uses the `origin` remote and `v*` tags; a checkout without them has no release.
+LIMIT:     there is no starship snippet: a starship `custom` module spawns a shell for each prompt (plan 14 §5.8).
+LIMIT:     a symbol text with a quote, backslash, dollar, backquote or line feed cannot be used (`_checked`).
 TODO:      `editors/` is empty: `--stdin` and the stable text format are the only editor support (plan 10 §9).

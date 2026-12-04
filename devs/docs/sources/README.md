@@ -80,7 +80,8 @@ RULE_FLAGS                + RULE_EXCLUSIVE_GROUPS    -> RULE_COMMAND
 INFO_FLAGS                + INFO_EXCLUSIVE_GROUPS    -> INFO_COMMAND
 UPDATE_FLAGS              + UPDATE_EXCLUSIVE_GROUPS  -> UPDATE_COMMAND
 TEST_FLAGS                                           -> TEST_COMMAND
-ROOT_COMMAND              program name, GLOBAL_FLAGS, the five subcommands
+PROMPT_FLAGS              + PROMPT_EXCLUSIVE_GROUPS  -> PROMPT_COMMAND
+ROOT_COMMAND              program name, GLOBAL_FLAGS, the six subcommands
 ```
 
 Each subcommand block starts with a banner comment (`# === ... ===`), and every `FlagSpec` has a one-line comment
@@ -95,11 +96,12 @@ versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` ch
 Every enum of the program, so that `constants.py`, the CLI and the domain packages share one definition. Each member
 has a comment above it and the class docstring lists every member.
 
-| Group           | Enums                                                                                                                        |
-|-----------------|------------------------------------------------------------------------------------------------------------------------------|
-| Process and CLI | `ExitCode`, `RepeatPolicy`, `OutputFormat`, `ReportFormat`, `SelfTestFormat`, `Shell`, `UpdateChannel`                       |
-| Analysis        | `FileKind`, `Layer`, `TokenKind`, `NodeKind`, `CodeContext`, `StorageFilter`                                                 |
-| Rules           | `SeverityLevel`, `Detection`, `RuleStatus`, `ReportMode`, `FixApplicability`, `BananaSupport`, `ArgumentType`, `ExampleKind` |
+| Group           | Enums                                                                                                                         |
+|-----------------|-------------------------------------------------------------------------------------------------------------------------------|
+| Process and CLI | `ExitCode`, `RepeatPolicy`, `OutputFormat`, `ReportFormat`, `SelfTestFormat`, `Shell`, `UpdateChannel`                        |
+| Analysis        | `FileKind`, `Layer`, `TokenKind`, `NodeKind`, `CodeContext`, `StorageFilter`                                                  |
+| Rules           | `SeverityLevel`, `Detection`, `RuleStatus`, `ReportMode`, `FixApplicability`, `BananaSupport`, `ArgumentType`, `ExampleKind`  |
+| Shell prompt    | `PromptShell` (`prompt --shell`), `PromptSymbols` (`prompt --symbols`), `RunState`, `RunScope` (fields of `.JCCS/status`)     |
 
 `ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
 
@@ -127,7 +129,8 @@ bin/jccs or python -m sources
 | `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples |
 | `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                      |
 | `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff    |
-| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network)                     |
+| `insights`     | `insights.md`     | Score of a run, `.JCCS/status` file for the shell prompt             |
+| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt       |
 | `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html)            |
 | `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules        |
 | `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)     |

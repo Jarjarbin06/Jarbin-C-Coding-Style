@@ -723,13 +723,13 @@ Exit codes: 0 quit (also Ctrl-C), 1, 2, 3, 4; never 84 or 130.
 Plan 14. Shell prompt segment from `<root>/.JCCS/status`, without running Python on each prompt.
 
 ```text
-jccs prompt --shell <bash|zsh|fish|starship|p10k> [--symbols <ascii|unicode|nerd>]
+jccs prompt --shell <bash|zsh|fish|p10k> [--symbols <ascii|unicode|nerd>]
 jccs prompt --status [--symbols <ascii|unicode|nerd>]
 ```
 
 | Flag        | Value                                  | Default   | Repeatable | Config key         |
 |-------------|----------------------------------------|-----------|------------|--------------------|
-| `--shell`   | enum `bash\|zsh\|fish\|starship\|p10k` | none      | no         | -                  |
+| `--shell`   | enum `bash\|zsh\|fish\|p10k`           | none      | no         | -                  |
 | `--status`  | -                                      | off       | no         | -                  |
 | `--symbols` | enum `ascii\|unicode\|nerd`            | `unicode` | no         | `[prompt] symbols` |
 
@@ -745,8 +745,8 @@ jccs prompt --status [--symbols <ascii|unicode|nerd>]
 | P8 | `--status` outside a project             | empty segment, exit 0                       | accepted |
 | P9 | Any invocation                           | read-only: never writes                     | accepted |
 
-- Segment: `✔ jccs` (pass), `✘ 12` (fail, counted findings), `! jccs` (error), plus `~` when the status is older
-  than 1 hour.
+- Segment: `JCCS(✔)` (pass), `JCCS(✘ 12)` (fail, counted findings), `JCCS(!)` (error), with `~` after the mark when
+  the status is older than 1 hour.
 - `--shell` values are their own enum; the global `--completion` keeps `bash|zsh|fish`.
 
 Exit codes: 0 printed, 1, 2, 130.

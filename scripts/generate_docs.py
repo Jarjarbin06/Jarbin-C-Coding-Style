@@ -107,6 +107,7 @@ PREFERRED_CHOICE: str = "json"
 
 # Examples that cannot be built from the flag alone (command, flag name): full command lines.
 EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
+    ("prompt", "symbols"): "jccs prompt --shell bash --symbols ascii",
     ("check", "exclude"): "jccs check --exclude tests build",
     ("check", "config"): "jccs check --config .JCCS/.jccs.ini",
     ("check", "output"): "jccs check --format json --output jccs.json",
@@ -180,6 +181,7 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
                ExitCode.INTERRUPTED),
     "test": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT,
              ExitCode.INTERRUPTED),
+    "prompt": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE),
 }
 
 

@@ -55,6 +55,7 @@ How-to guides for the tools around your code.
 | [CI trust model](integrations/ci-trust.md)        | What a CI run can and cannot be trusted with              |
 | [Git hooks](integrations/git-hooks.md)            | Check staged files before each commit                     |
 | [Editors](integrations/editors/README.md)         | See findings in VS Code, Vim, Neovim, Emacs and CLion     |
+| [Shell prompt](integrations/shell-prompt.md)     | Show the last result in your Bash, Zsh or fish prompt     |
 
 ## Reference
 
@@ -69,6 +70,7 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs info`](reference/cli/info.md)                          | The info command (generated)                        |
 | [`jccs update`](reference/cli/update.md)                      | The update command (generated)                      |
 | [`jccs test`](reference/cli/test.md)                          | The test command (generated)                        |
+| [`jccs prompt`](reference/cli/prompt.md)                      | The prompt command (generated)                      |
 | [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |

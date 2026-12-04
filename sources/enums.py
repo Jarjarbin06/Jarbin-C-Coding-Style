@@ -836,3 +836,95 @@ class ExampleKind(StrEnum):
     GOOD = "good"
     # Must produce exactly the `expect` list.
     BAD = "bad"
+
+
+class PromptShell(StrEnum):
+    """
+        Shells and prompt frameworks `jccs prompt --shell` writes a snippet for (plan 14, section 5).
+        (StrEnum)
+
+        Attributes
+        ----------
+        BASH : str
+            GNU Bash (`PROMPT_COMMAND` hook).
+        ZSH : str
+            Z shell (`precmd_functions` hook).
+        FISH : str
+            Fish shell (`fish_prompt` event handler).
+        P10K : str
+            Powerlevel10k theme of zsh (custom segment).
+    """
+
+    # GNU Bash.
+    BASH = "bash"
+    # Z shell.
+    ZSH = "zsh"
+    # Fish shell.
+    FISH = "fish"
+    # Powerlevel10k.
+    P10K = "p10k"
+
+
+class PromptSymbols(StrEnum):
+    """
+        Symbol sets of the prompt segment (plan 14, section 5.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        ASCII : str
+            Plain ASCII characters.
+        UNICODE : str
+            Unicode check and cross marks.
+        NERD : str
+            Nerd Font icons.
+    """
+
+    # Plain ASCII.
+    ASCII = "ascii"
+    # Unicode marks.
+    UNICODE = "unicode"
+    # Nerd Font icons.
+    NERD = "nerd"
+
+
+class RunState(StrEnum):
+    """
+        Result of the last `jccs check` of a project, as written in `.JCCS/status` (plan 14, section 5.1).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PASS : str
+            Outcome 0.
+        FAIL : str
+            Outcome 84 (findings over the limit).
+        ERROR : str
+            The run ended with exit 1, 3 or 4.
+    """
+
+    # Passed.
+    PASS = "pass"
+    # Failed on findings.
+    FAIL = "fail"
+    # Ended with an error.
+    ERROR = "error"
+
+
+class RunScope(StrEnum):
+    """
+        Part of the project a run analysed (plan 13, section 4.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        FULL : str
+            Every file of the project, every active rule.
+        PARTIAL : str
+            A selection: paths, --changed-only, --stdin-filelist, --only or --include.
+    """
+
+    # Whole project.
+    FULL = "full"
+    # A selection.
+    PARTIAL = "partial"
