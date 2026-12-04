@@ -1,179 +1,258 @@
-# 09 — Performance
+# 09: Performance
 
-|                     |                                                                              |
-|---------------------|------------------------------------------------------------------------------|
-| **Status**          | Draft v0.1 — proposal for review; **targets are provisional until spike S3** |
-| **Date**            | 2026-11-30                                                                   |
-| **Depends on**      | 04 C source analysis, 05 Configuration, 06 Diagnostics                       |
-| **Feeds**           | 10, 11, 12                                                                   |
-| **Decision prefix** | `PERF-`                                                                      |
+Code:    sources/cache/, sources/engine/incremental.py, sources/engine/api.py, sources/engine/scanner.py,
+         sources/analysis/facts.py, sources/analysis/lexer.py
+Plans:   01-core-architecture.md, 04-c-source-analysis.md, 05-configuration-system.md, 06-diagnostic-system.md,
+         10-integrations.md, 11-testing-and-quality-assurance.md, 14-watch-and-shell.md
+Checked: 2026-12-04
+Status:  partial
+Version: 2.1.0
+Prefix:  PERF-
 
-> **Implementation note (2026-12-03).** The parser is hand-written (plan 04 note): mentions of tree-sitter below
-> (cache key, payloads, lazy imports) do not apply. Analysis is single-process; `--parallel` and `--cache` are not
-> implemented.
+Decides how JCCS stays fast: measurement, file selection, scheduling inside a file, the result cache (shipped in
+2.1.0), incremental analysis, memory and startup; parallelism and the run timeout are deferred.
 
 ## 1. Purpose and scope
 
-Roadmap definition: *define caching, parallelism, incremental analysis, file selection and memory management.*
+Roadmap definition: define caching, parallelism, incremental analysis, file selection and memory management.
 
-JCCS is written in Python and runs in three very different contexts: a student re-running it every few minutes, a git hook that must finish before the developer loses patience, and CI on large repositories. The plan therefore starts with **measurement** and uses a small set of well-understood techniques: lazy analysis, single-pass dispatch, content-hash caching, and process-level parallelism.
+JCCS is written in Python and runs in three contexts: a student re-running it every few minutes (now also through
+`jccs watch`, plan 14), a git hook that MUST finish before the developer loses patience, and CI on large repositories.
+The plan starts with measurement and uses a small set of techniques: lazy analysis, content-hash caching, file-granular
+incremental runs, and process-level parallelism when measurements justify it.
 
-**Principle:** correctness and determinism beat speed. Any doubt about cache validity is a cache miss; parallel runs must produce the same bytes as serial runs.
+Principle: correctness and determinism come before speed. Any doubt about cache validity is a cache miss; a cached
+run MUST give the same diagnostics as an uncached run.
 
-## 2. Targets (provisional — validate in spike S3)
+The parser is hand-written (plan 04); tree-sitter does not apply to any part of this plan. Analysis is single-process.
 
-| Scenario                               | Corpus                | Target                          |
-|----------------------------------------|-----------------------|---------------------------------|
-| Startup: `jccs --version`, `jccs info` | —                     | < 100 ms                        |
-| Typical project, cold, 1 core          | ~50 files / ~10k LOC  | < 2 s                           |
-| Same, warm cache                       | same                  | < 0.5 s                         |
-| Medium, cold, 4 cores                  | ~1k files / ~100k LOC | < 10 s                          |
-| Medium, warm cache                     | same                  | < 1 s                           |
-| Large                                  | ~10k files / ~1M LOC  | informational in v1, no promise |
-| Peak memory                            | medium / large        | < 300 MB / < 1 GB               |
+## 2. Targets and measurements
 
-**Spike S3 (2 days):** build the benchmark harness (section 10), measure a naive prototype of lexer + three rules on the corpora, and adjust the numbers above and the design below accordingly.
+Targets are provisional until the benchmark harness (section 3) exists.
 
-## 3. Measuring first
+| Scenario                               | Corpus                | Target                    |
+|----------------------------------------|-----------------------|---------------------------|
+| Startup: `jccs --version`, `jccs info` | -                     | < 100 ms                  |
+| Typical project, cold, 1 core          | ~50 files / ~10k LOC  | < 2 s                     |
+| Same, warm cache                       | same                  | < 0.5 s                   |
+| Medium, cold                           | ~1k files / ~100k LOC | < 10 s                    |
+| Medium, warm cache                     | same                  | < 1 s                     |
+| Large                                  | ~10k files / ~1M LOC  | informational, no promise |
+| Peak memory                            | medium / large        | < 300 MB / < 1 GB         |
 
-- `benchmarks/` (new top-level directory) with a harness script, corpora definitions (synthetic generator + pinned open-source projects fetched by script), and result history.
-- Metrics: wall time, CPU time, peak RSS, per-phase time (discover, read, lex, parse, rules, post-process, render), per-rule time, cache hit rate, files/s.
-- Tools: `cProfile`/`pyinstrument`, `py-spy` for sampling, `tracemalloc` for memory, `python -X importtime` for startup.
-- CI runs the harness on a fixed runner class and **records trends**; initially warn-only at ±15%, gate later (plan 11).
+Measurements taken so far, single process, from the `run.timing.phases_ms` of the JSON report
+(`sources/engine/api.py:_Stopwatch`, phases `configure`, `discover`, `analyze`, `rules`):
+
+| Corpus      | Run                | Result                           |
+|-------------|--------------------|----------------------------------|
+| 300 C files | no cache           | 0.96 s                           |
+| 300 C files | cache, cold        | 1.07 s                           |
+| 300 C files | cache, warm        | 0.42 s                           |
+| 300 C files | cache, one changed | 0.44 s                           |
+| 837 files   | no cache, by phase | `analyze` ~2.0 s, `rules` ~1.3 s |
+
+The `analyze` phase (load, lex, parse, project context) costs more than the `rules` phase. A pool that runs only the
+rules in parallel gains at most part of 1.3 s on 837 files, and pays process start and data transfer; the cache removes
+both phases for unchanged files. This finding is the reason parallelism is deferred (section 7).
+
+## 3. Measuring first (PERF-01)
+
+- A `benchmarks/` top-level directory holds a harness script, corpus definitions (synthetic generator and pinned
+  open-source projects fetched by script) and result history.
+- Metrics: wall time, CPU time, peak RSS, per-phase time, per-rule time, cache hit rate, files per second.
+- Tools: `cProfile` or `pyinstrument`, `py-spy` for sampling, `tracemalloc` for memory, `python -X importtime` for
+  startup.
+- CI runs the harness on a fixed runner class and records trends; warn-only at 15 percent first, gate later
+  (plan 11).
 
 ## 4. File selection
 
-| Topic                                 | Design                                                                                                                                  |
-|---------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| Discovery                             | Iterative `os.scandir` walk; **prune excluded and hidden directories before descending** (hidden = dot-prefixed, as in the legacy tool) |
-| Include/exclude                       | Compile globs once into a matcher (gitignore-like semantics; library vs in-house decided in an ADR — keep dependencies minimal)         |
-| Languages                             | Extension map from config (`c`, `h` by default)                                                                                         |
-| Size/binary                           | Stat first; skip over the cap (plan 04); binary detection reads a small prefix only                                                     |
-| Git fast path                         | Inside a git repository, `git ls-files -z` (plus untracked when configured) is faster and honours `.gitignore` (PERF-06)                |
-| `--changed-only`                      | File list from git diff (plan 10); project-scope rules still see the full file list but report only on changed files                    |
-| `--stdin-filelist` / positional paths | Used verbatim, then filtered by include/exclude                                                                                         |
-| Symlinks                              | Not followed (plan 04)                                                                                                                  |
-| Ordering                              | Always sorted so results are independent of directory enumeration order                                                                 |
+| Topic                                | Design                                                                                                                                                                                                                               |
+|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Discovery                            | Inside a git work tree with `use_gitignore = true`: `git ls-files -z --cached --others --exclude-standard` (`engine/scanner.py:_git_files`); else a sorted directory walk that prunes ignored directories (`scanner.py:_walk_files`) |
+| Include and exclude                  | Globs from config and flags, compiled once                                                                                                                                                                                           |
+| Languages                            | `.c`, `.h` and the other kinds of `sources/analysis/source.py:detect_file_kind`                                                                                                                                                      |
+| Size                                 | Files over `max_file_size` are listed without content (`scanner.py:load_files`)                                                                                                                                                      |
+| `--changed-only`                     | File list from git (plan 10); the whole project stays loaded, findings are reported for changed files                                                                                                                                |
+| `--stdin-filelist`, positional paths | Used verbatim, then filtered by include and exclude                                                                                                                                                                                  |
+| Cache directories                    | The cache directories are removed from the file list (`engine/api.py:_without_caches`)                                                                                                                                               |
+| Symlinks                             | Not followed (plan 04)                                                                                                                                                                                                               |
+| Ordering                             | Always sorted, so results do not depend on directory enumeration order                                                                                                                                                               |
 
-**`.gitignore` question (PERF-06):** respecting it speeds scans and avoids vendored/build noise, but project-scope rules about repository contents (e.g. "no build artifacts committed") must reason about **tracked** files, not the working tree. Proposal: `use_gitignore = true` for file-level rules; project-scope rules use the tracked-file list (`git ls-files`) when in git, else the walked list.
+`.gitignore` (PERF-06): respecting it speeds scans and avoids vendored and build noise. Project-scope rules about
+repository contents reason about the listed files, which are the tracked and untracked non-ignored files in git.
 
 ## 5. Work scheduling inside a file
 
-1. **Plan once per run** (plan 01 `engine/plan.py`): from the active rules compute the highest layer needed and the union of `triggers`.
-2. **Lazy layers** (plan 04): no tokens if only file/line rules; no syntax tree if no syntax rules (PERF-04 context).
-3. **Single pass dispatch:** one walk over tokens/nodes dispatches to interested rules by kind, instead of each rule scanning the file (O(rules × tokens) -> O(tokens + matches)).
-4. **Cheap prefilters:** a rule may declare required substrings/kinds; files without them skip the rule entirely.
-5. **Per-rule accounting:** cumulative time per rule recorded always, surfaced with `--super-verbose`; budget violations flagged in CI benchmarks.
-6. **Lexer:** a single master regex with named groups (PERF-05); token objects use `__slots__`. Escalation path if budgets are missed: optimise hot loops, then consider compiling hot modules (mypyc/Cython) — which has packaging cost (plan 12) and is a last resort.
+1. Plan once per run (`sources/engine/plan.py:build_plan`): from the active rules compute the highest analysis layer
+   needed (`ActivePlan.layer`).
+2. Lazy layers (plan 04): no tokens when only file and line rules are active, no syntax tree when no syntax rule is.
+3. Single-pass dispatch (PERF-04): one walk over tokens and nodes dispatches to interested rules by kind, instead of
+   each rule scanning the file.
+4. Cheap prefilters: a rule MAY declare required substrings or kinds; files without them skip the rule.
+5. Per-rule accounting: cumulative time per rule, shown with `--super-verbose`; budget violations flagged by the
+   benchmark job.
+6. Lexer (PERF-05): one master regex with named groups (`sources/analysis/lexer.py:TOKEN_PATTERN`); tokens are slotted
+   frozen dataclasses (`sources/analysis/tokens.py`). If budgets are missed: optimise hot loops, then compile hot
+   modules (mypyc or Cython) as a last resort, with its packaging cost (plan 12).
 
-## 6. Caching (PERF-03)
+## 6. Result cache (PERF-03, 2.1.0)
 
-**What is cached:** the list of *raw* diagnostics per file (after inline suppression, before baseline and severity threshold) so changing `--baseline` or `--fail-on` never invalidates the cache.
+### 6.1 Location and switches
 
-**Key** = hash of:
+- Per project: `.JCCS/cache/cache.sqlite` (`sources/cache/store.py:CACHE_FILE_NAME`), stdlib `sqlite3`.
+- On by default locally. Off under `--ci` unless `--cache <dir>` is given (clean-room determinism by default).
+  `--no-cache` turns it off. Config keys `[jccs] cache` and `cache_dir` (plan 05). Resolution:
+  `sources/engine/api.py:resolve_cache_directory`.
+- `--stdin` opens the cache read-only: the buffer is not the file on disk (`engine/incremental.py:open_cache`).
 
-| Component                                                                                   | Why                                                                                                                             |
-|---------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------|
-| File content (sha256)                                                                       | Detect edits; `(mtime, size)` is only a fast pre-check that avoids hashing unchanged files — any mismatch falls back to hashing |
-| Effective per-file rule set + arguments (from `ResolvedConfig`, incl. `[override]` effects) | Config changes                                                                                                                  |
-| Rule implementation fingerprint (rule version/hash)                                         | Rule behaviour changes                                                                                                          |
-| JCCS version + analysis version + tree-sitter version                                       | Parser behaviour changes                                                                                                        |
-| Selected options that alter analysis (`tab_width`, `max_file_size`, EOL options)            | Same                                                                                                                            |
+### 6.2 What is cached
 
-**Not cached per file:** project-scope rule results (keyed by a hash of the file list and relevant facts, stored separately).
+- Lexical typedef names of each content (`lex:<content hash>`) and per-file facts (`facts:<content>:<types>`): the
+  cross-file information of one file (functions, prototypes, variables, typedefs, calls, macros, includes,
+  references), serialisable (`sources/analysis/facts.py:FileFacts`). Project indexes are built from facts and units
+  are parsed lazily, so unchanged files are never parsed.
+- Diagnostics per file, before baseline and display filters, so changing `--fail-on`, `--min-severity` or the
+  display flags never invalidates the cache.
 
-**Storage:** a single SQLite database (`.jccs/cache/cache.sqlite`, stdlib `sqlite3`), written by the **main process only**, with a schema version. Corruption, version mismatch, or any read error -> discard and rebuild silently (log in verbose). Size cap with least-recently-used pruning. `--cache <path>` points CI at a restored directory; `--no-cache` disables reads and writes.
+### 6.3 Keys
 
-**Defaults:** caching on locally; under `--ci`, caching only when `--cache` is given explicitly (clean-room determinism by default).
+| Component                                                              | Why                                                                                          |
+|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------|
+| Path and content hash (sha256)                                         | Detect edits                                                                                 |
+| Hash of the project typedef names                                      | Parsing depends on the typedefs of other files                                               |
+| Plan signature (`engine/incremental.py:PlanSigner`)                    | Applicable checks, arguments, severities, overrides, custom rule files                       |
+| Analysis settings (`engine/api.py:analysis_settings`)                  | Settings that change diagnostics without changing the plan (`max_file_size` today)           |
+| Dependency digest of the file                                          | Every cross-file fact a check on that file can read                                          |
+| `FILE_KEY_VERSION` (`engine/incremental.py`)                           | Change of the key recipe                                                                     |
+| Engine fingerprint (`sources/cache/fingerprint.py:engine_fingerprint`) | Hash of every installed `sources/` file, version and schema: any code change wipes the cache |
 
-**CI trust (PERF-08):** a cache restored from an untrusted source could hide violations (poisoned entries). Guidance: restore caches only from the protected base branch, never from fork pull requests; optionally include an HMAC key in the key material for stricter setups.
+The dependency digest replaces the separate project-scope entry of the first design. Checks whose findings for one
+file depend on the other files analysed in the same run (`engine/incremental.py:FILE_SET_CHECKS`, the C-O4 path
+component check) are never cached: they run at every run, without parsing.
 
-### 6.1 Implemented design (2.1.0)
+### 6.4 Storage
 
-Decisions of 2026-12-04: per-project `.JCCS/cache/`, off under `--ci` unless `--cache`, both config keys (`[jccs] cache`,
-`cache_dir`) and flags, and the complete cache (file-granular, cross-file checks included).
+- Tables `meta`, `facts`, `files` with a schema version (`store.py:CACHE_SCHEMA_VERSION`). Corruption, version
+  mismatch or any read error discards and rebuilds the database; the reason is shown in verbose mode and in
+  `run.cache` of the JSON report.
+- Writes happen once, when the store closes, in one transaction, by the main process only. Lock wait:
+  `CACHE_BUSY_TIMEOUT` (1 s).
+- Least-recently-used pruning on close: at most `CACHE_MAX_FACT_ENTRIES` and `CACHE_MAX_FACT_BYTES` for facts,
+  `CACHE_MAX_FILE_ENTRIES` and `CACHE_MAX_FILE_BYTES` for file entries; `PRAGMA incremental_vacuum` returns the space.
+- A read-only directory opens the cache read-only; an unusable cache never fails a run.
+- After `--fix`, the post-fix analysis is stored too (`engine/api.py:remember_run`).
 
-- Per-file *facts* (`sources/analysis/facts.py`): the cross-file information of one file (functions, prototypes,
-  variables, typedefs, calls, macros, includes, references), serialisable, keyed by content hash and the hash of the
-  project typedef names. Project indexes are built from facts; units are parsed lazily, so unchanged files are never
-  parsed.
-- File entry key: path, content hash, typedef-names hash, plan signature (applicable checks, arguments, severities,
-  overrides, custom rule files), analysis options, and the file's *dependency digest* (every cross-file fact a check on
-  that file can read). This replaces the separate project-scope entry of the original design.
-- Engine fingerprint (hash of every installed `sources/` file + version + schema) wipes the cache on any code change.
-- Checks reporting once per directory across files (C-O4 path components) are never cached.
-- Measured on 300 C files: no cache 0.96 s, cold 1.07 s, warm 0.42 s, one file changed 0.44 s.
+### 6.5 CI trust (PERF-08)
 
-## 7. Parallelism (PERF-02)
+A cache restored from an untrusted source could hide violations (poisoned entries). CI documentation MUST say:
+restore caches only from the protected base branch, never from fork pull requests. An HMAC key in the key material
+MAY be added for stricter setups.
 
-| Topic        | Design                                                                                                                                                                                  |
-|--------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Mechanism    | `concurrent.futures.ProcessPoolExecutor` (GIL makes threads useless for CPU-bound lexing/rules); start method `spawn`-safe so macOS/Windows behave                                      |
-| Worker count | `--parallel auto` = `min(cpu_count, 8)` honouring affinity and container CPU quotas (cgroups); `--parallel 1` runs **in-process** (debuggable, no pool)                                 |
-| Worker init  | Initializer loads the rule catalog and compiled matchers once per worker; lazy imports keep spawn cost low                                                                              |
-| Work unit    | Batches of files (by count and total size) to amortise IPC; largest files first to limit stragglers                                                                                     |
-| Payloads     | Send paths + config hash; return diagnostics as slotted frozen dataclasses/tuples (small, picklable). Tree-sitter objects never cross process boundaries                                |
-| Determinism  | Results are collected, then sorted (plan 06); completion order never leaks into output                                                                                                  |
-| Failures     | A worker crash (`BrokenProcessPool`) marks the in-flight files `jccs/internal-error` and the run exits 1 — never a silent pass                                                          |
-| Timeouts     | `--timeout` sets a global deadline: stop submitting, cancel pending work, terminate the pool, write a partial report, exit 5; per-file/per-rule budgets guard runaway regexes (plan 03) |
-| Windows      | Supported only if plan 01 open question 1 says yes; keep `spawn`-compatible code regardless                                                                                             |
+## 7. Parallelism and run timeout (PERF-02, PERF-09: deferred)
+
+Decision of 2026-12-04: `--parallel` (`-p`) and `check --timeout` are not built for now. Both flags stay declared and
+are refused (`sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS`); exit code 5 (`TIMEOUT`) stays reserved and
+unused. Reason: on 837 files the rules phase is ~1.3 s against ~2.0 s for analysis (section 2), a rules-only pool gains
+little, and the warm cache already brings repeated runs under the targets.
+
+The deferred design, kept for when measurements on large corpora justify it:
+
+| Topic        | Design                                                                                                                                       |
+|--------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| Mechanism    | `concurrent.futures.ProcessPoolExecutor` (threads gain nothing for CPU-bound lexing and rules); `spawn`-safe code                            |
+| Scope        | Lexing, parsing and facts in workers, not only rules; a rules-only pool is rejected by the measurements                                      |
+| Worker count | `--parallel auto` = `min(cpu_count, 8)` honouring affinity and cgroup CPU quotas; `--parallel 1` runs in-process                             |
+| Small runs   | Serial below a file-count or size threshold, where pool start-up costs more than it saves                                                    |
+| Worker init  | The initializer loads the rule catalog and compiled matchers once per worker                                                                 |
+| Work unit    | Batches of files by count and size, largest files first to limit stragglers                                                                  |
+| Payloads     | Paths and plan signature in; diagnostics and facts out as cache-codec dicts (`sources/cache/codec.py`)                                       |
+| Cache        | Written by the main process only, after collecting results                                                                                   |
+| Determinism  | Results collected, then sorted (plan 06); completion order never leaks into output                                                           |
+| Failures     | A worker crash (`BrokenProcessPool`) marks the in-flight files `jccs/internal-error`, exit 1                                                 |
+| Timeout      | `--timeout` sets a deadline: stop submitting, cancel pending work, stop the pool, write a partial report with `run.status` `timeout`, exit 5 |
 
 ## 8. Incremental analysis
 
-v1 is **file-granular**: unchanged files (by content hash + config/rules hashes) are served from cache; changed files are re-analysed. Cross-file incrementality is deliberately out of scope — project-scope rules are designed to need only file lists and small facts, so recomputing them is cheap. Combined with `--changed-only` this gives fast pull-request checks. Watch mode (`--watch`) is a later candidate, not part of v1.
+Analysis is file-granular: files unchanged by content, typedef names, plan and dependency digest are served from the
+cache; changed files are re-analysed. Cross-file incrementality comes from the dependency digest (section 6.3): a file
+is re-checked when a fact it can read changes. With `--changed-only`, pull-request checks report on changed files
+only.
+
+`jccs watch` (plan 14) relies on this cache for its re-runs:
+
+- Each iteration is a normal check with the cache on (`.JCCS/cache`, unless `--no-cache`), so only the files changed
+  since the previous iteration are parsed; the rest come from `facts` and `files` entries.
+- The first iteration warms the cache; later iterations cost about the warm-cache time plus the changed files
+  (0.44 s for one changed file on 300 files, section 2).
+- `watch` polls file metadata (plan 14) and never hashes contents itself; the content hash of section 6.3 decides what
+  is reused, so a touched but unchanged file is a cache hit.
+- `watch` and a concurrent `check` share the cache safely: one writer at a time, `CACHE_BUSY_TIMEOUT` on the lock.
 
 ## 9. Memory management
 
-- Stream: a worker handles one file (or batch) at a time and **releases** tokens/tree/model before the next (PERF context in plan 04).
-- Slotted frozen dataclasses for `Token`, `Diagnostic`, `Location`; generators over lists where order allows.
-- Skip oversize/binary files before reading them fully.
-- Diagnostics are capped per file/total (plan 06) while true counts are tracked separately.
-- Avoid retaining decoded text beyond rule execution, except what fixers need in a fixing run.
-- Add a memory regression check (peak RSS on the medium corpus) to the benchmark job.
+- One file is processed at a time where possible; tokens and trees of a file are released once its facts and
+  diagnostics exist (plan 04).
+- Slotted frozen dataclasses for tokens, diagnostics and locations; generators over lists where order allows.
+- Oversize files are listed, not read in full.
+- Diagnostics are capped per file and in total (plan 06) while true counts are kept.
+- Decoded text is not retained beyond rule execution, except what fixers need in a fixing run.
+- A memory regression check (peak RSS on the medium corpus) belongs to the benchmark job.
 
 ## 10. Startup cost (PERF-07)
 
-- Lazy imports at command level (plan 01 P8): `--version`, `--help`, `info`, `--completion` never import the engine, rules, tree-sitter, or the styling library.
-- The legacy code initialised the console library at import time; the new adapter initialises on first use.
-- Budget test: `python -X importtime -m jccs --version` total import time asserted in CI; the top importers are reviewed on every release.
-- Rule catalog loads **metadata only** until rules are selected; `.ini` parsing is lazy per rule, cached in the SQLite cache keyed by file hash for built-ins.
+- Lazy imports at command level (plan 01): `--version`, `--help`, `info` and `--completion` MUST NOT import the
+  engine, the rules or the styling library (`info` never imports the engine, `sources/subcommands/info/handler.py`).
+- The console adapter initialises on first use, not at import.
+- Budget test: total import time of `python -X importtime -m jccs --version` asserted in CI; the top importers are
+  reviewed on every release.
+- The rule catalog loads metadata only until rules are selected.
 
-## 11. Decisions register
+## 11. Decisions
 
-| ID      | Decision              | Options                                                 | Recommendation                                                    | Status   |
-|---------|-----------------------|---------------------------------------------------------|-------------------------------------------------------------------|----------|
-| PERF-01 | Approach              | Optimise by intuition / measure first                   | Measure first; targets provisional until S3                       | Proposed |
-| PERF-02 | Parallelism           | Threads / processes / async                             | Process pool, in-process at `--parallel 1`                        | Proposed |
-| PERF-03 | Cache backend         | JSON shards / SQLite                                    | SQLite (stdlib), main-process writer                              | Decided  |
-| PERF-04 | Rule scheduling       | One pass per rule / single dispatch pass                | Single pass with triggers and prefilters                          | Proposed |
-| PERF-05 | Lexer implementation  | Hand-rolled scanner / master regex / compiled extension | Master regex first; compile only if budgets are missed            | Proposed |
-| PERF-06 | `.gitignore` handling | Ignore / respect / split by rule scope                  | Respect for file-level rules; tracked-file list for project rules | Proposed |
-| PERF-07 | Startup               | Eager / lazy imports with budget test                   | Lazy with CI budget                                               | Proposed |
-| PERF-08 | CI cache trust        | Trust all / restrict sources                            | Restore only from protected branches; document risk               | Decided  |
+| ID        | Topic                 | Decision                                                                                                | Status      |
+|-----------|-----------------------|---------------------------------------------------------------------------------------------------------|-------------|
+| `PERF-01` | Approach              | Measure first; targets provisional until the harness exists                                             | accepted    |
+| `PERF-02` | Parallelism           | Process pool over analysis and rules, in-process at `--parallel 1`; not built now                       | deferred    |
+| `PERF-03` | Cache backend         | SQLite (stdlib), per project `.JCCS/cache/`, main-process writer, file-granular with dependency digests | implemented |
+| `PERF-04` | Rule scheduling       | Single dispatch pass with triggers and prefilters                                                       | proposed    |
+| `PERF-05` | Lexer implementation  | Master regex with named groups; compile only if budgets are missed                                      | implemented |
+| `PERF-06` | `.gitignore` handling | Respect it through `git ls-files` when `use_gitignore = true`                                           | implemented |
+| `PERF-07` | Startup               | Lazy imports with a CI budget test                                                                      | partial     |
+| `PERF-08` | CI cache trust        | Restore only from protected branches; document the risk                                                 | accepted    |
+| `PERF-09` | Run timeout           | `check --timeout` deadline with partial report and exit 5; not built now                                | deferred    |
+| `PERF-10` | Cache under `--ci`    | Off unless `--cache` is given                                                                           | implemented |
+| `PERF-11` | Cache for `watch`     | Every `watch` iteration uses the project cache; no separate in-memory cache                             | accepted    |
 
 ## 12. Risks
 
-| Risk                                              | Impact             | Mitigation                                                                          |
-|---------------------------------------------------|--------------------|-------------------------------------------------------------------------------------|
-| Python too slow for large repos                   | Poor CI times      | Cache + `--changed-only` + parallelism; compile hot paths as last resort            |
-| Process pool overhead dominates on small projects | Slower than serial | Auto-select serial below a file-count/size threshold                                |
-| Cache invalidation bugs                           | Wrong results      | Key includes every input; "doubt = miss"; differential test cached vs uncached runs |
-| SQLite locking in shared CI cache                 | Failures           | Single writer; read-only open when path is read-only; corruption fallback           |
-| Memory growth with many workers                   | OOM in containers  | Cap workers by memory estimate; batch sizing                                        |
+| Risk                                           | Impact             | Mitigation                                                                           |
+|------------------------------------------------|--------------------|--------------------------------------------------------------------------------------|
+| Python too slow for large repositories         | Poor CI times      | Cache, `--changed-only`; parallelism when measured useful; compile hot paths last    |
+| Process pool overhead dominates small projects | Slower than serial | Serial below a threshold (deferred design)                                           |
+| Cache invalidation bugs                        | Wrong results      | Key includes every input; doubt is a miss; differential test cached against uncached |
+| SQLite locking in a shared cache               | Failures           | Single writer at close; busy timeout; read-only open; corruption fallback            |
+| Cache growth                                   | Disk use           | LRU pruning by entries and bytes, incremental vacuum                                 |
+| Memory growth with many workers                | OOM in containers  | Cap workers by memory estimate; batch sizing (deferred design)                       |
 
-## 13. Planning tasks and exit criteria
+## 13. Invariants and limits
 
-- [ ] Run spike S3; record measured numbers; revise section 2.
-- [ ] Define corpora (small/medium/large) and how they are obtained.
-- [ ] Specify the cache schema and key composition as a table with versioning.
-- [ ] Decide the glob-matching approach (in-house vs library) via ADR.
-- [ ] Specify worker batching and the serial-below-threshold heuristic.
-- [ ] Define the benchmark CI job and its reporting.
-
-**Exit criteria:** budgets confirmed by measurement; cache key table approved; parallel determinism strategy approved; benchmark harness design agreed.
+INVARIANT: a run with the cache gives the same diagnostics as a run without it (differential tests, group `ENGINE`).
+INVARIANT: any change of the installed `sources/` files wipes the cache (`cache/fingerprint.py:engine_fingerprint`).
+INVARIANT: an unusable cache never fails a run; it is rebuilt or bypassed (`cache/store.py:CacheStore`).
+INVARIANT: only the main process writes the cache, once per run, in one transaction (`cache/store.py:CacheStore.close`).
+INVARIANT: discovery output is sorted, whatever the enumeration order (`engine/scanner.py:discover_files`).
+LIMIT:     every discovered file is read and hashed at each run; there is no `(mtime, size)` pre-check.
+LIMIT:     the whole project stays loaded with `--changed-only` and positional paths; only reporting is narrowed.
+LIMIT:     `--parallel` and `--timeout` are refused (exit 2); exit code 5 is reserved and unused.
+LIMIT:     the C-O4 path component check is never cached (`engine/incremental.py:FILE_SET_CHECKS`).
+TODO:      benchmark harness, corpora and CI trend job (PERF-01, plan 11).
+TODO:      single-pass dispatch and prefilters (PERF-04).
+TODO:      import-time budget test (PERF-07).
+TODO:      per-rule time under `--super-verbose`.
 
 ## 14. Open questions
 
-1. Is a `--watch` mode wanted soon after v1 (editor-less students, hook-less workflows)?
-2. ~~Should the cache default location be per-project or user-level?~~ Decided (2026-12-04): per-project, `.JCCS/cache/`.
-3. What worker memory ceiling should `--parallel auto` assume in constrained CI containers?
+1. What worker memory ceiling should `--parallel auto` assume in constrained CI containers, if PERF-02 is resumed?
+2. Should an `(mtime, size)` pre-check skip hashing unchanged files, now that `watch` re-runs often?
+3. Which corpus size makes the deferred pool worth building (measure on a 10k-file corpus)?

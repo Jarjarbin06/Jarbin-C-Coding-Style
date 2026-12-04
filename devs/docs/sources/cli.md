@@ -121,8 +121,31 @@ back to specs. Both are called by `sources/subcommands/runner.py:dispatch`.
 3. `generate_bash` and `generate_zsh` embed `SHARED_PARSER`, a POSIX-ish shell function that replays the command
    line to find the current command and the kind of value expected; `generate_fish` uses fish conditions.
 
+Descriptions:
+
+- `FlagCompletion.hint` holds the values shown next to a flag (`_value_hint`: `<a|b|c>` for choices, else
+  `<metavar>`, `...` when variadic). `CommandCompletion.subcommand_descriptions` holds the subcommand descriptions.
+- `builtin_rule_details` reads `[epitech] ref` and `[rule] title` of each rule file with `configparser` (no rule
+  system load); a file that cannot be read gets an empty description.
+- `_row_functions` writes `_jccs_flag_rows`, `_jccs_subcommand_rows`, `_jccs_category_rows` and `_jccs_rule_rows`
+  for bash and zsh. Each prints rows `words<TAB>hint<TAB>description` (`ROW_SEPARATOR`), quoted by `_sh_quote`.
+- `BASH_FRONTEND:_jccs_offer` returns the bare word when one row matches, else one line per row padded to
+  `$COLUMNS - 1`, so readline lists one per line; the line starts with the matching token, so the common prefix
+  never shortens the typed word.
+- `ZSH_FRONTEND:_jccs_offer` adds the first matching token with `compadd -l -d` (one display line per flag) and
+  the other aliases as hidden matches (`-n`); `compadd -O` applies the user's matchers. Tags: `options`,
+  `commands`, `categories`, `rules`, `values`. `_jccs_default_styles` sets `format` and `list-colors` for the
+  `:completion:*:*:jccs:*` context only when the user has none (`zstyle -s` for `format`, `zstyle -L` on the exact
+  pattern for `list-colors`).
+- fish uses `__jccs_rules` and `__jccs_categories`, which print `name<TAB>description`.
+
 Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+-]+`) or a shell quoting
-function; anything else is dropped. Value kinds: path, category, rule, enum choices, free text.
+function; anything else is dropped. Value kinds: path, dir (`ValueSpec` metavar `dir`, directories only), category,
+rule, enum choices, free text.
+
+The zsh script never calls `emulate`: compsys runs `_jccs` with its own options (`_comp_options`, `nullglob`
+among them), and `_files` breaks without them (`no matches found: *:globbed-files`). When the script is autoloaded
+from `$fpath`, its top level is the body of `_jccs`, so a top-level `emulate` would reset them too.
 
 ## 9. Extension points
 
@@ -143,6 +166,9 @@ INVARIANT: completion scripts contain only words matching `SAFE_WORD_PATTERN` or
 `_fish_quote`.
 LIMIT:     a variadic flag swallows following operands (`check -e lib/** src/` reads `src/` as an exclude glob); put
 operands before it or use `--`.
+INVARIANT: the zsh front-end never declares a local named `words`, `PREFIX` or another compsys special parameter.
+INVARIANT: the zsh script keeps the caller's options: no `emulate`, only `setopt localoptions` inside functions
+(`JT_completion_zsh_compsys` runs it in a real compsys through `zsh/zpty`).
 LIMIT:     completion offers built-in rule names only, not the custom rules of a project.
 LIMIT:     completion has no dynamic values (journal IDs, release versions).
 LIMIT:     `completion.py` imports `sources/rules/paths.py` (one constant, no imports) for the built-in rules

@@ -6,10 +6,10 @@ Global (jccs)
 [x] -v, --version - Print program name, version, author and exit
 [x] --no-color - Disable ANSI colors globally, inherited by every subcommand
 [x] --completion <bash|zsh|fish> - Print a shell completion script to stdout
-[x] --paths - Print resolved config, rule, and log directories JCCS will use
+[x] --paths - Print the resolved config, rule and log directories in use
 
 jccs check
-[x] [<path> ...] Files or directories to check
+[x] [<path> ...] - Files or directories to check
 [x] -r, --root <path> - Root directory to analyze
 [x] -e, --exclude <path> ... - Exclude one or more paths from scanning
 [x] -R, --only <category> <rule> ... - Restrict this run to specific rule(s)
@@ -31,14 +31,14 @@ jccs check
 [x] --min-severity <info|minor|major|fatal> - Hide diagnostics below this level from the output and the reports (default minor; counted findings stay shown) (2.1.0)
 [x] --max-errors <n> - Allow up to N errors before failing (progressive adoption)
 [x] --changed-only <git-ref|:staged> - Scan only files changed vs a git ref, or the staged files (fast PR checks, hooks)
-[ ] --baseline <path> - Ignore pre-existing violations listed in a baseline snapshot (refused: needs baselines (plan 06))
+[ ] --baseline <path> - Ignore known findings listed in a baseline file (refused: needs baselines (plan 06))
 [x] --summary-only - Print just the pass/fail summary line
 [x] --strict - Count heuristic review items toward failure
 [x] --include <glob> ... - Only scan files matching the given glob(s)
-[ ] -p, --parallel <n> - Number of worker threads/processes for scanning large projects ('auto' by default) (refused: single process for now)
-[ ] --timeout <seconds> - Abort the scan if it exceeds this time budget (CI pipeline safety) (refused)
-[ ] --cache <path> - Store/reuse scan results between runs for incremental checking (refused: no cache yet (plan 09))
-[ ] --no-cache - Force a full rescan, ignoring any cache (refused)
+[ ] -p, --parallel <n|auto> - Number of worker threads/processes for scanning large projects (deferred)
+[ ] --timeout <seconds> - Abort the scan if it exceeds this time budget (deferred)
+[x] --cache <dir> - Reuse the results of unchanged files from this cache directory (2.1.0)
+[x] --no-cache - Analyse every file again, without reading or writing the result cache (2.1.0)
 [x] --stdin-filelist - Read the list of files to scan from stdin
 [x] --null - With --stdin-filelist, paths are NUL-separated (git -z, find -print0)
 [x] --stdin - Analyse the content read from stdin as the file named by --stdin-filename (editor buffers)
@@ -49,6 +49,12 @@ jccs check
 [x] --diff - With --fix, print a unified diff instead of writing changes
 [x] --no-backup - With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)
 [x] --rollback <id|latest> - Restore the files of a fix journal; files edited since the fix are kept
+[ ] --explain - Print why each shown diagnostic matters and the jccs explain command (2.2.0)
+[ ] --since-last - Show only the diagnostics new since the last full run, with New and Fixed counts (2.2.0)
+[ ] --group-by <file|rule|severity> - Group the text report by file, rule or severity (2.2.0)
+[ ] --top <n> - Show only the N largest groups of the text report (2.2.0)
+[ ] -i, --interactive - With --fix, ask before applying each safe fix (2.2.0)
+[ ] --no-history - Do not record this run in the history (2.2.0)
 
 jccs rule
 [x] -l, --list - Show all categories, rules and configurable arguments
@@ -59,7 +65,7 @@ jccs rule
 [x] --disable <category> <rule> - Turn a rule off by default
 [x] --delete <category> <rule> - Remove a custom rule definition
 [x] --validate <path> - Check a .ini rule file for schema/syntax errors
-[x] --category <name> - Scope --list/--show to one category
+[x] --category <name> - Scope --list/--search to one category
 [x] --json - Emit rule listing/details as JSON
 [x] --reset <category> <rule> - Restore a rule's .ini to its default template values
 [x] --duplicate <category> <rule> <new-name> - Clone an existing rule under a new name as a starting point
@@ -95,4 +101,93 @@ jccs test
 [x] -o, --output <path> - Write the test report to a file
 [x] --list - List available internal test suites without running them
 [x] --seed <n> - Seed for reproducible randomized test ordering
-[ ] --timeout <seconds> - Fail a test if it exceeds this duration
+[x] --timeout <seconds> - Fail a test if it exceeds this duration
+
+jccs watch
+[ ] [<path> ...] - Files or directories to check on every change (2.2.0)
+[ ] --interval <seconds> - Seconds between two scans for changes, 0.1 to 10 (2.2.0)
+[ ] --debounce <seconds> - Seconds of quiet before a re-run, 0 to 5 (2.2.0)
+[ ] --no-clear - Do not clear the screen before each run (2.2.0)
+[ ] --notify - Send a desktop notification after a run (2.2.0)
+[ ] --notify-on <change|new|always> - When to notify (2.2.0)
+[ ] --on-change <command> - Run a shell command after each check (2.2.0)
+[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
+[ ] --fail-on, --strict, --min-severity, --max-errors - Outcome flags of check, applied to each run (2.2.0)
+[ ] --group-by, --top, --explain, -s, --summary-only - Display flags of check, applied to each run (2.2.0)
+[ ] -f, --format <text|json> - Text screen, or one JSON object per run (2.2.0)
+[ ] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
+[ ] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
+
+jccs explain
+[ ] <code> - Epitech code, rule id, alias, check selector or internal code (2.2.0)
+[ ] --json - Emit the explanation as JSON (2.2.0)
+[ ] --examples - Show every example instead of the first bad and good ones (2.2.0)
+[ ] --no-examples - Show no example (2.2.0)
+[ ] --list - Print every code with its title, one per line (2.2.0)
+[ ] -c, --config <path> - Config whose values are shown as the effective arguments (2.2.0)
+[ ] -r, --root <path> - Project whose config gives the effective arguments (2.2.0)
+
+jccs stats
+[ ] [<path> ...] - Files or directories to analyse (2.2.0)
+[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
+[ ] --by <rule|file|category|directory|severity> - Show only this section, repeatable (2.2.0)
+[ ] --top <n> - Rows per section, default 10 (2.2.0)
+[ ] --last - Use the last recorded full run instead of analysing (2.2.0)
+[ ] --json - Emit the statistics as JSON (2.2.0)
+[ ] --fail-on <info|minor|major|fatal> - Severity from which a finding is counted (2.2.0)
+[ ] --min-severity <info|minor|major|fatal> - Lowest severity included in the statistics (2.2.0)
+
+jccs score
+[ ] [<path> ...] - Files or directories to analyse (2.2.0)
+[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
+[ ] --last - Use the last recorded full run instead of analysing (2.2.0)
+[ ] --json - Emit the score as JSON (2.2.0)
+[ ] --badge <path> - Write an SVG badge of the score (2.2.0)
+[ ] --shields - Print shields.io endpoint JSON on stdout (2.2.0)
+[ ] --fail-under <n> - Exit 84 when the score is below N, 0 to 100 (2.2.0)
+[ ] --strict - Count heuristic review items in the score, weight 0.5 (2.2.0)
+
+jccs history
+[ ] -r, --root <path> - Project whose history is shown (2.2.0)
+[ ] --limit <n> - Number of runs shown, default 20, 0 for all (2.2.0)
+[ ] --since <date|duration> - Runs since a date (2026-11-01) or a duration (7d) (2.2.0)
+[ ] --all-scopes - Include partial runs (2.2.0)
+[ ] --graph [counted|score|severity] - Draw a terminal chart of the runs (2.2.0)
+[ ] --projects - List every recorded project (2.2.0)
+[ ] --forget - Remove the history of the current project (2.2.0)
+[ ] --all - With --forget, remove the history of every project (2.2.0)
+[ ] -y, --yes - Skip the confirmation of --forget (2.2.0)
+[ ] --json - Emit the runs as JSON (2.2.0)
+
+jccs doctor
+[ ] --json - Emit the checks as JSON (2.2.0)
+[ ] --offline - Skip the checks that need the network (2.2.0)
+[ ] --only <install|shell|project|global|integrations> - Run only this group of checks, repeatable (2.2.0)
+[ ] --fix - Apply the safe local repairs, then check again (2.2.0)
+[ ] -y, --yes - Skip the confirmation of --fix (2.2.0)
+[ ] -r, --root <path> - Project to check (2.2.0)
+
+jccs init
+[ ] -r, --root <path> - Directory to initialise (2.2.0)
+[ ] --preset <epitech|strict|relaxed> - Config preset, default epitech (2.2.0)
+[ ] --force - Overwrite an existing .jccs.ini or pre-commit hook, after a backup (2.2.0)
+[ ] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
+[ ] --completion - Install the completion script of the current shell (2.2.0)
+[ ] --prompt - Print the shell prompt snippet instructions (2.2.0)
+[ ] --gitignore - Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore, default (2.2.0)
+[ ] --no-gitignore - Leave .gitignore unchanged (2.2.0)
+[ ] -y, --yes - No wizard: use the flags and the defaults (2.2.0)
+[ ] --dry-run - Print what would be created, write nothing (2.2.0)
+
+jccs ui
+[ ] [<path>] - Project root (2.2.0)
+[ ] --screen <projects|overview|findings|rules|history> - Screen shown at start (2.2.0)
+[ ] --watch - Re-check on file changes and update the screens in place (2.2.0)
+[ ] --theme <name> - Color theme (default jccs-dark) (2.2.0)
+[ ] --no-mouse - Disable mouse support (2.2.0)
+[ ] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
+
+jccs prompt
+[ ] --shell <bash|zsh|fish|starship|p10k> - Print the prompt snippet for this shell (2.2.0)
+[ ] --status - Print the segment of the current directory (2.2.0)
+[ ] --symbols <ascii|unicode|nerd> - Symbol set of the segment, default unicode (2.2.0)

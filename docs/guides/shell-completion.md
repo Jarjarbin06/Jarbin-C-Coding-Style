@@ -11,6 +11,8 @@ Complete `jccs` commands, flags and values with <kbd>Tab</kbd> in **Bash**, **Zs
 - [Zsh](#zsh)
 - [fish](#fish)
 - [Check the result](#check-the-result)
+- [What each shell shows](#what-each-shell-shows)
+- [Change the Zsh colors](#change-the-zsh-colors)
 - [After an update](#after-an-update)
 - [See also](#see-also)
 
@@ -42,26 +44,29 @@ Open a new terminal.
 
 ## Zsh
 
-1. Save the script as `_jccs` in a folder of your own:
+Choose one of the two methods.
 
-   ```bash
-   mkdir -p ~/.zfunc
-   jccs --completion zsh > ~/.zfunc/_jccs
-   ```
+- **Load on demand:** save the script as `_jccs` in a folder of your own, and add the folder to `fpath` in
+  `~/.zshrc`, before `compinit`:
 
-2. Add the folder to `fpath` in `~/.zshrc`, before `compinit`:
+  ```bash
+  mkdir -p ~/.zfunc
+  jccs --completion zsh > ~/.zfunc/_jccs
+  ```
 
-   ```bash
-   fpath=(~/.zfunc $fpath)
-   autoload -Uz compinit && compinit
-   ```
+  ```bash
+  fpath=(~/.zfunc $fpath)
+  autoload -Uz compinit && compinit
+  ```
 
-3. Open a new terminal. If `jccs` does not complete, delete the cache with `rm -f ~/.zcompdump*` and open a new
-   terminal again.
+- **Load at start-up:** add this line to `~/.zshrc`, after `compinit`:
 
-> [!WARNING]
-> The script header suggests `source <(jccs --completion zsh)` in `~/.zshrc`. Sourced this way, it resets the shell
-> options set before that line to the **Zsh** defaults. Use the `fpath` method above.
+  ```bash
+  source <(jccs --completion zsh)
+  ```
+
+Open a new terminal. If `jccs` does not complete, delete the cache with `rm -f ~/.zcompdump*` and open a new terminal
+again.
 
 ## fish
 
@@ -82,6 +87,10 @@ Type `jccs check --fail-on ` and press <kbd>Tab</kbd> twice. The shell offers th
 Completion offers commands, flags, fixed values (formats, severities, shells, channels), file paths, rule
 categories and built-in rule names.
 
+> [!NOTE]
+> Completion offers built-in rule names only: custom rules of a project, fix journal IDs and release versions are
+> not completed.
+
 If nothing happens, check that the script loads without a syntax error:
 
 ```bash
@@ -90,15 +99,78 @@ jccs --completion zsh | zsh -n && echo ok
 jccs --completion fish | fish --no-execute && echo ok
 ```
 
+## What each shell shows
+
+Each candidate comes with its description. A flag also shows its aliases and the values it takes.
+
+| Shell    | Display                                                                                                     |
+|----------|-------------------------------------------------------------------------------------------------------------|
+| **Zsh**  | One line per flag, aliases together, values and description aligned; groups with a header; default colors  |
+| **Bash** | One line per candidate with its description when several match; the word alone when only one matches       |
+| **fish** | The native pager: description of each flag, command, rule (Epitech code and title) and category            |
+
+`jccs -` then <kbd>Tab</kbd> in **Zsh**:
+
+```text
+-- option --
+-h                            Print short usage line and exit
+--help                        Print full help documentation and exit
+-v, --version                 Print program name, version, author and exit
+--no-color                    Disable ANSI colors globally, inherited by every subcommand
+--completion <bash|zsh|fish>  Print a shell completion script to stdout
+--paths                       Print the resolved config, rule and log directories in use
+```
+
+`jccs rule --show functions ` then <kbd>Tab</kbd> in **Zsh**:
+
+```text
+-- rule --
+coherence_of_functions        C-F1 Coherence of functions
+comments_inside_a_function    C-F8 Comments inside a function
+functions_without_parameters  C-F6 Functions without parameters
+naming_functions              C-F2 Naming functions
+number_of_columns             C-F3 Number of columns
+number_of_lines               C-F4 Number of lines
+number_of_parameters          C-F5 Number of parameters
+structures_as_parameters      C-F7 Structures as parameters
+```
+
+## Change the Zsh colors
+
+The **Zsh** script sets default styles for `jccs` only, and only those you have not set yourself:
+
+| Style                                          | Default                                       |
+|------------------------------------------------|-----------------------------------------------|
+| `:completion:*:*:jccs:*:descriptions` `format` | Bold yellow header `-- option --`             |
+| `:completion:*:*:jccs:*:options` `list-colors` | Flags in bold cyan, values in yellow          |
+| `:completion:*:*:jccs:*:commands`              | Commands in bold green                        |
+| `:completion:*:*:jccs:*:categories`            | Categories in bold blue                       |
+| `:completion:*:*:jccs:*:rules`                 | Rules in bold green, Epitech codes in magenta |
+| `:completion:*:*:jccs:*:values`                | Fixed values in bold yellow                   |
+
+A `format` you set for every command (`zstyle ':completion:*:descriptions' format ...`) is kept. To change a color,
+set the style in `~/.zshrc` with the same pattern (before the `source` line if you load the script that way). For
+example, flags in bold magenta:
+
+```bash
+zstyle ':completion:*:*:jccs:*:options' list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)*=0=1;35=1;35'
+```
+
+To remove every default color of the `jccs` menus, set `list-colors` for the whole `jccs` context:
+
+```bash
+zstyle ':completion:*:*:jccs:*' list-colors ''
+```
+
 ## After an update
 
 The script lists the flags and rules of the version that generated it. After `jccs update`, generate it again with
-the same command as above. The **Bash** method that loads at start-up needs nothing: it runs `jccs` in each new
-shell.
+the same command as above. The methods that load at start-up need nothing: they run `jccs` in each new shell.
 
-> [!NOTE]
-> Completion offers built-in rule names only: custom rules of a project, fix journal IDs and release versions are
-> not completed.
+> [!WARNING]
+> A **Zsh** script saved by a version up to `2.1.0` prints `(eval):1: no matches found: *:globbed-files` when it
+> completes a file name (`jccs check <Tab>`). Generate it again with `jccs --completion zsh > ~/.zfunc/_jccs`, then
+> open a new terminal.
 
 ## See also
 

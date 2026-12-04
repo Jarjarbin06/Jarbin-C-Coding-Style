@@ -163,7 +163,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                      |
 | `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, logs, result cache (config keys, flags, directory resolution, `--paths`, runs, after `--fix`) |
 | `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                              |
-| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed                                                                                                             |
+| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; zsh also inside compinit (`zsh/zpty`)                                                        |
 | `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                      |
 | `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                                                                                                                       |
 | `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env                                                                                                      |

@@ -1,3 +1,4 @@
+import re
 import shutil
 import subprocess
 import tempfile
@@ -5,7 +6,7 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.cli.completion import _safe, builtin_rule_names, collect_commands, generate_completion
+from sources.cli.completion import _safe, builtin_rule_details, builtin_rule_names, collect_commands, generate_completion
 from sources.constants import ROOT_COMMAND
 from sources.enums import Shell
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
@@ -17,13 +18,34 @@ BASH_HARNESS: str = """
 source "$1"; shift
 COMP_WORDS=("$@"); COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 )); COMPREPLY=()
 _jccs
-printf '%s\\n' "${COMPREPLY[*]}"
+for word in "${COMPREPLY[@]}"; do word=${word%% *}; printf '%s\\n' "${word%,}"; done
 """
 
-# Zsh harness: same, with compadd and _files replaced by printers.
+# Zsh harness: same, with compadd, _files and the other compsys functions replaced by printers.
 ZSH_HARNESS: str = """
-compadd() { shift; local word; for word in "$@"; do [[ $word == ${words[CURRENT]}* ]] && print -r -- "$word"; done; }
-_files() { print -r -- ${words[CURRENT]}*(N); }
+compadd() {
+    local out= array=0 word
+    while (( $# )); do
+        case $1 in
+            (-O) out=$2; shift 2 ;;
+            (-d|-J|-V|-X) shift 2 ;;
+            (-a) array=1; shift ;;
+            (--) shift; break ;;
+            (-*) shift ;;
+            (*) break ;;
+        esac
+    done
+    local -a list hits
+    list=("$@")
+    (( array )) && list=("${(@P)1}")
+    for word in $list; do [[ $word == ${words[CURRENT]}* ]] && hits+=("$word"); done
+    if [[ -n $out ]]; then set -A $out "${hits[@]}"; (( $#hits )); return; fi
+    (( $#hits )) && print -rl -- $hits
+}
+_description() { [[ $1 == -V ]] && shift; set -A $2; }
+_wanted() { [[ $1 == -V ]] && shift; shift 3; "$@"; }
+_message() { :; }
+_files() { if [[ $1 == -/ ]]; then print -r -- ${words[CURRENT]}*(N/); else print -r -- ${words[CURRENT]}*(N); fi; }
 compdef() { :; }
 source "$1"; shift
 words=("$@"); CURRENT=$#words
@@ -81,6 +103,13 @@ def JT_completion_generation() -> None:
     Assertion("--no-color" in [token for flag in check.flags for token in flag.tokens], "inherited flag missing")
     Assertion.eq(check.operands, "path", "operands kind")
     Assertion("number_of_lines" in builtin_rule_names()["functions"], "rule names missing")
+    Assertion(("goto", "C-C3 goto") in builtin_rule_details()["control_structures"], "rule description missing")
+    fail_on = next(flag for flag in check.flags if "--fail-on" in flag.tokens)
+    Assertion.eq(fail_on.hint, "<info|minor|major|fatal>", "choices hint")
+    exclude = next(flag for flag in check.flags if "--exclude" in flag.tokens)
+    Assertion.eq(exclude.hint, "<path>...", "variadic hint")
+    root = commands[0]
+    Assertion.eq(dict(zip(root.subcommands, root.subcommand_descriptions))["update"], "Update JCCS itself", "subcommand description")
 
 
 def JT_completion_safe_words() -> None:
@@ -113,10 +142,14 @@ def JT_completion_shells() -> None:
         (["jccs", "check", "--fail-on", "m"], "major minor"),
         (["jccs", "rule", "--show", "control_structures", ""], "conditional_branching goto ternary_operators"),
         (["jccs", "check", "sr"], "src"),
+        (["jccs", "check", "--min-severity", ""], "fatal info major minor"),
+        (["jccs", "check", "--cache", ""], "src"),
+        (["jccs", "check", "--no-"], "--no-backup --no-cache --no-color --no-log"),
     ]
     with tempfile.TemporaryDirectory() as directory:
         cwd = Path(directory)
         (cwd / "src").mkdir()
+        (cwd / "main.c").touch()
         canary: Path = cwd / "PWNED"
         for shell in ("bash", "zsh", "fish"):
             if shutil.which(shell) is None:
@@ -129,6 +162,90 @@ def JT_completion_shells() -> None:
             Assertion.eq(flags, "--fail-on", f"{shell}: flag after a variadic group")
             _complete(shell, ["jccs", "check", f"$(touch {canary})", ""], cwd)
             Assertion(not canary.exists(), f"{shell}: command line executed")
+
+
+# Zsh driver: starts an interactive zsh with compinit and the script in $fpath, types the words given as
+# argument followed by a tab, and prints what the terminal shows.
+ZSH_COMPSYS_DRIVER: str = """
+zmodload zsh/zpty || exit 3
+zpty -b z "env HOME=$1 ZDOTDIR=$1 TERM=dumb zsh -f -i"
+zpty -w z "PS1='> '; fpath=($1/functions \\$fpath); autoload -Uz compinit; compinit -u -D; jccs() { :; }; cd $1/project; print READY"
+zpty -r -m z out '*READY*'
+sleep 0.5
+zpty -r -t z out
+zpty -w -n z "$2"$'\\t'
+sleep 1.5
+while zpty -r -t z out; do print -rn -- "$out"; done
+zpty -d z
+"""
+
+
+def JT_completion_zsh_compsys() -> None:
+    """
+        The zsh script works inside the real completion system (compinit, installed in $fpath): file completion
+        prints no error and completes files.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if shutil.which("zsh") is None:
+        Assertion(True, "zsh not installed: skipped")
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        home = Path(directory)
+        (home / "functions").mkdir()
+        (home / "project" / "src").mkdir(parents=True)
+        (home / "functions" / "_jccs").write_text(generate_completion(ROOT_COMMAND, Shell.ZSH), encoding="utf-8")
+        driver: Path = home / "driver.zsh"
+        driver.write_text(ZSH_COMPSYS_DRIVER, encoding="utf-8")
+        result = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs check "], capture_output=True, text=True, check=False, timeout=30)
+        if result.returncode == 3:
+            Assertion(True, "zsh/zpty not available: skipped")
+            return
+        screen: str = result.stdout + result.stderr
+        Assertion("no matches found" not in screen and "(eval)" not in screen, f"zsh completion error: {screen!r}")
+        Assertion("jccs check src/" in screen, f"file not completed: {screen!r}")
+        menu = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs -"], capture_output=True, text=True, check=False, timeout=30)
+        plain: str = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", menu.stdout + menu.stderr)
+        Assertion("-- option --" in plain, f"zsh group header missing: {plain!r}")
+        Assertion(re.search(r"-v, --version +Print program name", plain) is not None, f"zsh aliases or description missing: {plain!r}")
+        Assertion(re.search(r"--completion <bash\|zsh\|fish> +Print a shell completion script", plain) is not None, f"zsh hint missing: {plain!r}")
+        Assertion("\x1b[1;36m--completion" in menu.stdout, "zsh default colors missing")
+
+
+def JT_completion_descriptions() -> None:
+    """
+        Bash shows one described line per candidate when several match, and the bare word when one matches; fish
+        describes rules and categories.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        if shutil.which("bash") is not None:
+            script: Path = cwd / "completion.bash"
+            script.write_text(generate_completion(ROOT_COMMAND, Shell.BASH), encoding="utf-8")
+            harness: str = 'source "$1"; shift; COMP_WORDS=("$@"); COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 )); COMPREPLY=(); _jccs; printf "%s\\n" "${COMPREPLY[@]}"'
+            several = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "check", "--no-c"], capture_output=True, text=True, check=False).stdout.splitlines()
+            Assertion.eq(len(several), 2, f"bash rows: {several!r}")
+            Assertion(several[0].startswith("--no-cache ") and "Analyse every file again" in several[0], f"bash description: {several!r}")
+            Assertion(all(len(line) == 79 for line in several), "bash rows not padded to the terminal width")
+            single = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "check", "--no-ca"], capture_output=True, text=True, check=False).stdout.splitlines()
+            Assertion.eq(single, ["--no-cache"], "bash single candidate")
+            rules = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "rule", "--show", "control_structures", "go"], capture_output=True, text=True, check=False).stdout.splitlines()
+            Assertion.eq(rules, ["goto"], "bash rule")
+        if shutil.which("fish") is not None:
+            assert_fish: Path = cwd / "completion.fish"
+            assert_fish.write_text(generate_completion(ROOT_COMMAND, Shell.FISH), encoding="utf-8")
+            command: list[str] = ["fish", "--no-config", "-c", f"source {assert_fish}; complete -C 'jccs rule --show control_structures go'; complete -C 'jccs check -R func'"]
+            output: str = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False, env={"HOME": str(cwd), "PATH": "/usr/bin:/bin"}).stdout
+            Assertion("goto\tC-C3 goto" in output, f"fish rule description: {output!r}")
+            Assertion(re.search(r"functions\t[0-9]+ rules", output) is not None, f"fish category description: {output!r}")
 
 
 # ---------------------------------------------------------------------------

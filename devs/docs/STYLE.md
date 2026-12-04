@@ -268,6 +268,61 @@ Plans:      devs/plans/<NN>-<name>.md (<decision ID>)
 - <What becomes easier, harder, or impossible.>
 ```
 
+### 10.4 Plan
+
+Plans under `devs/plans/` follow every rule of this guide (language, formatting, references, prefixed lines,
+diagrams, tables), with two differences:
+
+- A plan describes intended behaviour. It is written in the present tense with requirement words ("`watch` MUST
+  re-run the check"); what exists today is stated in its `Status:` key and its decisions register.
+- The header block has three more keys: `Status:`, `Version:` and `Prefix:`.
+
+```markdown
+# NN: <Plan title in sentence case>
+
+Code:    <paths that implement the plan, or ->
+Plans:   <plans this one depends on or feeds, as file names, or ->
+Checked: YYYY-MM-DD
+Status:  draft | accepted | partial | implemented | deferred | rejected
+Version: <release that ships it (2.2.0), or ->
+Prefix:  <decision prefix (CLI-), or ->
+
+<One sentence: what the plan decides.>
+
+## 1. Purpose and scope
+
+<What is in scope, what is out of scope.>
+
+## 2. <Design sections, numbered>
+
+## N. Decisions
+
+| ID       | Topic   | Decision                   | Status      |
+|----------|---------|----------------------------|-------------|
+| `XXX-01` | <topic> | <what was chosen, one row> | implemented |
+
+## N+1. Invariants and limits
+
+INVARIANT: ...
+LIMIT:     ...
+TODO:      ...
+
+## N+2. Open questions
+
+1. <Question still to answer.>
+```
+
+| Key        | Value                                                                                      |
+|------------|--------------------------------------------------------------------------------------------|
+| `Status:`  | State of the whole plan; each decision carries its own state in the register               |
+| `Version:` | First release that ships the plan, or the release it targets                               |
+| `Prefix:`  | Prefix of the decision IDs of the plan; IDs are never reused                               |
+
+Decision states: `proposed` (not decided), `accepted` (decided, not built), `implemented`, `partial`, `deferred`
+(decided not to build for now), `rejected`, `superseded` (name the replacing ID).
+
+`devs/plans/README.md` lists every plan with one line, like `devs/docs/README.md`.
+
 ## 11. Review checklist
 
 - Header block present, `Checked:` updated.
