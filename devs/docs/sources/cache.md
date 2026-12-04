@@ -1,0 +1,156 @@
+# cache
+
+Code:    sources/cache/
+Plans:   devs/plans/09-performance.md
+Checked: 2026-12-04
+
+Storage of the result cache of `jccs check`: one SQLite file, the engine fingerprint, and the diagnostic codec.
+
+## 1. Responsibility
+
+`sources/cache/` stores and reads cache entries. It does not decide what a key holds, when an entry is valid or which
+files are analysed: that is `sources/engine/incremental.py` (`devs/docs/sources/engine.md` §3.8).
+
+- `store.py` imports only the standard library. `fingerprint.py` imports `sources/constants.py:PROGRAM_VERSION`.
+  `codec.py` imports `sources/diagnostics/model.py`, `sources/enums.py` and `sources/errors/exceptions.py`.
+- It MUST NOT import `analysis`, `engine`, `rules`, `configs`, `outputs`, `cli` or `subcommands`.
+- It MUST NOT raise for an unusable cache: `CacheStore.open_with_reason` returns no store or a read-only store with a
+  reason, and `CacheStore.close` records a failed write in `CacheStore.problem`.
+- It is reached only through `sources/engine/incremental.py` and `sources/engine/api.py`.
+
+## 2. Files
+
+| File             | Holds                                                                                         |
+|------------------|-----------------------------------------------------------------------------------------------|
+| `store.py`       | `CacheStore`, `CACHE_SCHEMA_VERSION`, `CACHE_FILE_NAME`, `CACHE_SCHEMA`, busy timeout, limits |
+| `fingerprint.py` | `engine_fingerprint`: hash of the installed `sources/` package                                |
+| `codec.py`       | `encode_diagnostic`, `decode_diagnostic`, `CacheCodecError`                                   |
+
+## 3. Data flow
+
+```text
+engine.incremental.open_cache(directory, writable)
+  -> cache.fingerprint.engine_fingerprint()                    memoised per process
+  -> cache.store.CacheStore.open_with_reason(directory, engine)
+       directory not writable  -> _open_read_only    valid database: read-only store, else None
+       directory writable      -> _open_writable
+            _read_meta: DatabaseError (corrupted) -> _remove_database, new file, problem set
+            meta != {schema, engine}             -> _reset: drop every table, CACHE_SCHEMA, VACUUM
+            OperationalError (locked > 1 s)      -> None
+  <- (CacheStore | None, reason)
+
+engine.incremental.load_project / run_with_cache / store_results
+  -> CacheStore.get_facts(key), put_facts(key, dict)          facts table
+  -> CacheStore.get_file(path, key), put_file(path, key, list) files table
+       cache.codec.encode_diagnostic / decode_diagnostic      diagnostics <-> JSON data
+  -> CacheStore.close()                                        one transaction: touch, insert, prune
+```
+
+Reads go to the database (or to the pending writes of the same run). Writes and use times stay in memory until
+`CacheStore.close`, which commits them in one `BEGIN IMMEDIATE` transaction, prunes, then runs
+`PRAGMA incremental_vacuum`. `CacheStore` is also a context manager (`with store:` closes it).
+
+### 3.1 Database layout
+
+File `<cache directory>/cache.sqlite` (`CACHE_FILE_NAME`), created by `CACHE_SCHEMA`:
+
+| Table   | Columns                            | Key    | One row per                                                  |
+|---------|------------------------------------|--------|--------------------------------------------------------------|
+| `meta`  | `name`, `value`                    | `name` | `schema` (`CACHE_SCHEMA_VERSION`) and `engine` (fingerprint) |
+| `facts` | `key`, `data`, `last_used`         | `key`  | Lexical typedef names or facts of one content                |
+| `files` | `path`, `key`, `data`, `last_used` | `path` | Encoded diagnostics of one file, newest state only           |
+
+- `data` is compact JSON text (`store.py:_dumps`, `allow_nan=False`); `last_used` is `time.time_ns()`.
+- `facts_last_used` and `files_last_used` index `last_used` for the pruning.
+- A `files` row is replaced when the same path is stored with another key; `get_file` with another key is a miss.
+
+### 3.2 Keys
+
+Keys are built by `sources/engine/incremental.py`; the store treats them as opaque text.
+
+| Table   | Key                              | Value                                       |
+|---------|----------------------------------|---------------------------------------------|
+| `facts` | `lex:<content sha256>`           | `{"names": [...]}`: `lexical_typedef_names` |
+| `facts` | `facts:<content sha256>:<types>` | `FileFacts.to_dict()`                       |
+| `files` | path + file key                  | List of `encode_diagnostic` objects         |
+
+The file key recipe is in `devs/docs/sources/engine.md` §3.8.
+
+### 3.3 Engine fingerprint
+
+`sources/cache/fingerprint.py:engine_fingerprint` hashes `jccs <PROGRAM_VERSION> cache schema <CACHE_SCHEMA_VERSION>`
+then the relative path, size and bytes of every file of the installed `sources/` package (`SOURCES_DIRECTORY`):
+code, built-in rule files, data. `__pycache__` directories and `.pyc`/`.pyo` files are skipped
+(`IGNORED_DIRECTORIES`, `IGNORED_SUFFIXES`). Without `root`, the result is computed once per process
+(`_INSTALLED_FINGERPRINT`). A different fingerprint in `meta` drops every entry.
+
+### 3.4 Codec
+
+`sources/cache/codec.py:encode_diagnostic` stores every field of `DIAGNOSTIC_FIELDS` (the fingerprint is left out:
+`sources/engine/runner.py:finish_diagnostics` assigns it after the merge). Enums are stored by value, the location as
+a 5-item list, and `data` with tagged containers (`TUPLE_TAG`, `LIST_TAG`, `DICT_TAG`, `PROXY_TAG`) so the decoded
+value is equal and of the same type. Plain values are `str`, `int`, `bool`, `None` and finite `float`
+(`PLAIN_TYPES`, checked by exact type, so enum members are refused).
+
+`CacheCodecError` (an `InternalError`) is never shown to the user: an unencodable diagnostic means the file is not
+stored, an undecodable entry is a miss.
+
+### 3.5 Pruning
+
+`CacheStore._write` runs `CACHE_PRUNE_STATEMENT` on each table of `CACHE_ROW_SIZES`: rows are ranked by `last_used`
+(newest first) and every row beyond the entry limit or the cumulative byte limit is deleted.
+
+| Table   | Entries                  | Bytes                           |
+|---------|--------------------------|---------------------------------|
+| `facts` | `CACHE_MAX_FACT_ENTRIES` | `CACHE_MAX_FACT_BYTES` (64 MiB) |
+| `files` | `CACHE_MAX_FILE_ENTRIES` | `CACHE_MAX_FILE_BYTES` (32 MiB) |
+
+`CACHE_MAX_FACT_ENTRIES` is 50 000 and `CACHE_MAX_FILE_ENTRIES` is 20 000. Every hit updates `last_used` of its row
+at close time, so the entries of deleted files and old contents go first.
+
+### 3.6 Degraded states
+
+| Situation                                   | Result                                                            |
+|---------------------------------------------|-------------------------------------------------------------------|
+| Directory cannot be created                 | No store, `cannot create the cache directory: ...`                |
+| Directory or file not writable, valid cache | Read-only store, `the cache is not writable: ...`                 |
+| Not writable, no cache or another engine    | No store, with the reason                                         |
+| Corrupted file, writable                    | File deleted and recreated, store, `the corrupted cache ...`      |
+| Locked longer than `CACHE_BUSY_TIMEOUT`     | No store, `cannot open the cache: database is locked`             |
+| Read error after open                       | `_select` closes the connection; the store becomes read-only      |
+| Write error in `close`                      | New entries lost, `problem` = `the cache could not be saved: ...` |
+
+`CacheStore` counters (`fact_hits`, `fact_misses`, `file_hits`, `file_misses`, `dropped`) count calls; `dropped`
+counts `put_*` calls refused because the data is not JSON-compatible.
+
+## 4. Extension points
+
+| Change                                  | Where                                                                          |
+|-----------------------------------------|--------------------------------------------------------------------------------|
+| Table layout or JSON form of any entry  | Increase `sources/cache/store.py:CACHE_SCHEMA_VERSION` in the same change      |
+| Value type allowed in `Diagnostic.data` | `_encode_value` and `_decode_value` in `codec.py`, then `CACHE_SCHEMA_VERSION` |
+| Field of `Diagnostic`                   | `DIAGNOSTIC_FIELDS`, `encode_diagnostic`, `decode_diagnostic`                  |
+| Size limits                             | `CACHE_MAX_*` constants of `store.py`                                          |
+
+`CACHE_SCHEMA_VERSION` is part of `meta` and of the engine fingerprint: increasing it drops every existing entry on
+the next open. A change of the facts layout increases `sources/analysis/facts.py:FACTS_FORMAT`; a change of the key
+recipes increases `sources/engine/incremental.py:FILE_KEY_VERSION` or
+`sources/analysis/project.py:DIGEST_VERSION`. Any change of a file under `sources/` changes the engine fingerprint
+anyway, so these versions matter for readers of a cache written by the same code.
+
+## 5. Invariants and limits
+
+INVARIANT: no method of `CacheStore` raises for a database or filesystem problem; it returns None, a miss or a
+read-only store (`JT_store_corrupted_file`, `JT_store_unwritable`, `JT_store_locked`).
+INVARIANT: a database whose `meta` differs from (`CACHE_SCHEMA_VERSION`, engine fingerprint) is emptied before use
+(`store.py:_open_writable`, `JT_store_mismatch_wipes`).
+INVARIANT: an encoded diagnostic decodes to an equal diagnostic with the same value types
+(`JT_codec_real_diagnostics`, `JT_codec_values`).
+INVARIANT: the engine fingerprint ignores byte code and changes with any other file of `sources/` (`JT_fingerprint`).
+LIMIT:     a run writes nothing until `close`; a crash of the process loses the entries of that run
+(`CacheStore.close`).
+LIMIT:     two concurrent runs on one cache: the second writer waits at most `CACHE_BUSY_TIMEOUT` (1 s), then its new
+entries are lost (`store.py:_write`).
+LIMIT:     the engine fingerprint reads every file of `sources/` once per process (`fingerprint.py:_hash_package`).
+LIMIT:     the cache trusts its content: a cache restored from an untrusted source can hide findings
+(`CacheStore.get_file`).

@@ -98,11 +98,17 @@ jccs check --ci --report json:jccs.json
 | Colours on a terminal                             | No colours                                                 |
 | Findings grouped by file on a terminal, excerpts  | One stable line per finding: `<path>:<line>:<column>: ...` |
 | `run.timing` in the `json` report                 | No timing: the same input gives the same report            |
+| Result cache on (since 2.1.0)                     | Cache off, unless `--cache <dir>` names one                |
 | `--format text` by default                        | `--format github` by default in **GitHub Actions**         |
 | No job summary                                    | Job summary and step outputs in **GitHub Actions**         |
 
 `--ci` changes neither the rules that run nor the exit code rules. With `--fix`, it prints a notice: files are
 rewritten, and the exit code reflects the findings that remain.
+
+With `--ci --cache <dir>`, a run with an empty cache and a run with a full one give different `json` and `html`
+reports: `summary.files.cache_hits` counts the files read from the cache. The `text`, `junit`, `sarif` and `github`
+reports and the exit code are the same. Leave the cache off where you compare whole report files.
+See [Speed up checks with the cache](caching.md#use-the-cache-in-ci).
 
 **JCCS** detects **GitHub Actions** from `GITHUB_ACTIONS=true`. The job summary and step outputs are described in
 [GitHub Actions](../integrations/ci-github.md).

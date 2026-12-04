@@ -1,0 +1,198 @@
+# Speed up checks with the cache
+
+[Documentation](../README.md) › Guides › Caching
+
+Since 2.1.0, `jccs check` keeps the results of each file and reuses them while nothing that affects the file changes.
+This page shows how the cache works on your machine, how to control it, and how to use it in CI.
+
+## Contents
+
+- [Before you start](#before-you-start)
+- [What the cache stores](#what-the-cache-stores)
+- [See the cache at work](#see-the-cache-at-work)
+- [Turn the cache off](#turn-the-cache-off)
+- [Move the cache](#move-the-cache)
+- [Use the cache in CI](#use-the-cache-in-ci)
+- [What makes a file analysed again](#what-makes-a-file-analysed-again)
+- [Read-only or damaged cache](#read-only-or-damaged-cache)
+- [How much time it saves](#how-much-time-it-saves)
+- [See also](#see-also)
+
+## Before you start
+
+- **JCCS** 2.1.0 or later runs in your project: `jccs info` prints the version.
+- Nothing to set up: on your machine, the cache is on by default.
+
+## What the cache stores
+
+The cache is one **SQLite** file, `.JCCS/cache/cache.sqlite`, at the project root. For each analysed file, it keeps
+the diagnostics of the file and the facts other files need from it (functions, prototypes, typedefs, calls,
+includes). It stores no copy of your sources.
+
+| Run                             | Reads the cache | Writes the cache  |
+|---------------------------------|-----------------|-------------------|
+| `jccs check`                    | Yes             | Yes               |
+| `jccs check --ci`               | No              | No                |
+| `jccs check --ci --cache <dir>` | Yes             | Yes               |
+| `jccs check --no-cache`         | No              | No                |
+| `jccs check --stdin`            | Yes             | No                |
+| `jccs check --fix`              | Yes             | Yes, after fixing |
+| `jccs check --fix --diff`       | Yes             | No                |
+
+- **Same results:** a run served from the cache gives the same diagnostics, fingerprints and exit code as a run
+  without it. Only the time changes.
+- **Local state:** `.JCCS/.gitignore` lists `cache/`, so the cache is never committed. The cache directory is never
+  analysed.
+- **Bounded size:** the oldest entries are removed when the cache grows, so it never needs cleaning.
+- **After a fix:** `--fix` checks its own work without the cache, then stores the final result. The next
+  `jccs check` is served from the cache. The fix journal is not affected.
+
+## See the cache at work
+
+Run the check twice with `-V` (`--verbose`):
+
+```bash
+jccs check -V
+jccs check -V
+```
+
+The first run analyses every file and fills the cache. The second one reads every file from it. The trace on standard
+error shows the difference:
+
+```text
+jccs: info: cache: 0/3 file(s) from cache (/home/user/project/.JCCS/cache)
+...
+jccs: info: cache: 3/3 file(s) from cache (/home/user/project/.JCCS/cache)
+```
+
+`3/3` means three of the three analysed files came from the cache. Change one file and run again: the line becomes
+`2/3`.
+
+## Turn the cache off
+
+For one run, add `--no-cache`. **JCCS** analyses every file, and neither reads nor writes the cache:
+
+```bash
+jccs check --no-cache
+```
+
+For the whole project, set `cache = false` in the `[jccs]` section of `.JCCS/.jccs.ini`:
+
+```ini
+[jccs]
+cache = false
+```
+
+The trace then says `jccs: info: cache: off`. `--cache <dir>` still turns the cache on for one run. `--cache` and
+`--no-cache` together stop with exit code `2`.
+
+## Move the cache
+
+Set `cache_dir` in `[jccs]`. A relative path starts from the project root; an absolute path is accepted:
+
+```ini
+[jccs]
+cache_dir = build/jccs-cache
+```
+
+For one run, `--cache <dir>` names the directory instead. Unlike `cache_dir`, its relative path starts from the
+current directory:
+
+```bash
+jccs check --cache "$HOME/.cache/jccs/project"
+```
+
+`jccs --paths` and `jccs info --config-path` print the directory in use on their `cache:` line, or
+`cache: disabled` when `cache = false`:
+
+```text
+...
+fix_journal: /home/user/project/.JCCS/fix-journal
+cache: /home/user/project/build/jccs-cache
+```
+
+> [!NOTE]
+> `.JCCS/.gitignore` covers `.JCCS/cache/` only. Add a `cache_dir` outside `.JCCS/` to your own `.gitignore`.
+
+## Use the cache in CI
+
+Under `--ci`, the cache is off: every pipeline analyses every file. To use one, name its directory with `--cache`,
+which is the only way to turn the cache on under `--ci`:
+
+```bash
+jccs check --ci --cache .JCCS/cache --report json:jccs.json
+```
+
+Then let the CI service keep that directory between pipelines. The integration pages give the job configuration:
+[GitHub Actions](../integrations/ci-github.md#cache-results-between-runs),
+[GitLab CI](../integrations/ci-gitlab.md#cache-results-between-pipelines) and
+[Other CI](../integrations/ci-other.md#cache-results-between-jobs).
+
+With `--ci --cache`, the `json` and `html` reports of a cold run and a warm run are not byte-identical:
+`summary.files.cache_hits` counts the files read from the cache. Every other field, and the exit code, stay the same.
+
+> [!WARNING]
+> A cache from an untrusted source can hide findings. Save it only from protected branches, and never restore one
+> written by a pull request from a fork. See [CI trust model](../integrations/ci-trust.md#restore-the-cache-from-trusted-runs).
+
+## What makes a file analysed again
+
+A file is analysed again, instead of read from the cache, when one of these changes:
+
+- **The file:** its content, or its path (a renamed file).
+- **What it relies on in other files:** a prototype or definition of a name it uses, a header it includes (directly
+  or through another header), or which files use the functions and variables it defines.
+- **Type names:** a `typedef` name added to or removed from any file. Every file is analysed again, since type names
+  change how all files are read.
+- **The settings:** the active rules, their arguments and severities, `[override:<glob>]` sections, the content of
+  custom rule files, and `max_file_size`.
+- **JCCS itself:** a new version or any change to the installed **JCCS**. The whole cache is then cleared.
+
+Other settings, such as `fail_on`, `max_errors` or `--min-severity`, apply after the analysis: they reuse the cache.
+The directory checks of rule `C-O4` are never cached; they are fast and run every time.
+
+The cache keeps one result per file. Switching between two rule selections, such as a run with `--only` and a full
+run, analyses the files again each time.
+
+## Read-only or damaged cache
+
+The cache never stops a run, and never adds a warning or an error. When it cannot be used, **JCCS** analyses the files
+and the `-V` trace says why:
+
+| Situation                                | Trace                                                                                                         |
+|------------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| Directory not writable                   | `cache: 2/3 file(s) from cache (<dir>; read only; the cache is not writable: results are read but not saved)` |
+| Damaged file                             | `cache: 0/3 file(s) from cache (<dir>; the corrupted cache was recreated (file is not a database))`           |
+| Locked by another run for more than 1 s  | `cache: unusable (cannot open the cache: database is locked), every file analysed`                            |
+| The path is a file, not a directory      | `cache: unusable (cannot create the cache directory: file exists), every file analysed`                       |
+| `--no-cache`, `cache = false`, or `--ci` | `cache: off`                                                                                                  |
+
+To start from an empty cache, delete the directory. The next run fills it again:
+
+```bash
+rm -rf .JCCS/cache
+```
+
+## How much time it saves
+
+The gain grows with the number of files that do not change between two runs. As an indication, one measurement on a
+project of 300 small `.c` files and one header, with the default rules:
+
+| Run                           | Time   |
+|-------------------------------|-------:|
+| `--no-cache`                  | 0.60 s |
+| Cold cache (first run)        | 0.69 s |
+| Warm cache, nothing changed   | 0.34 s |
+| Warm cache, one file changed  | 0.36 s |
+| Warm cache, a `typedef` added | 0.73 s |
+
+A cold run costs a little more than `--no-cache`, because it writes the cache. Adding or removing a `typedef` name
+makes every file analysed again. To measure your own project, compare `jccs check --super-verbose` with and without
+`--no-cache`: the trace adds the time of each phase (`jccs: debug: phase analyze: 71.4 ms`).
+
+## See also
+
+- [Configuration file](../reference/configuration-file.md#jccs): the `cache` and `cache_dir` keys
+- [`jccs check`](../reference/cli/check.md#--cache): exact syntax of `--cache` and `--no-cache`
+- [CI trust model](../integrations/ci-trust.md): why a cache from an untrusted run is a risk
+- [Troubleshooting](../troubleshooting.md#results-look-out-of-date): when results look out of date

@@ -10,6 +10,7 @@ shell commands and reads JUnit reports.
 - [The CI contract](#the-ci-contract)
 - [Install JCCS in the job](#install-jccs-in-the-job)
 - [Run the check](#run-the-check)
+- [Cache results between jobs](#cache-results-between-jobs)
 - [Jenkins](#jenkins)
 - [Other services](#other-services)
 - [See also](#see-also)
@@ -23,8 +24,8 @@ Every CI service uses the same four steps:
 3. Publish the reports.
 4. Read the exit code.
 
-`--ci` turns colours and interactive output off and gives one line per diagnostic. For the same files and
-configuration, the reports of two `--ci` runs are byte-identical.
+`--ci` turns colours, interactive output and the result cache off, and gives one line per diagnostic. For the same
+files and configuration, the reports of two `--ci` runs are byte-identical.
 
 | Exit code | Meaning                                    |
 |----------:|--------------------------------------------|
@@ -73,6 +74,25 @@ To log the version and build of **JCCS** that ran the check, add:
 ```bash
 jccs info --json
 ```
+
+## Cache results between jobs
+
+Since 2.1.0, `jccs check` can reuse the results of unchanged files. Under `--ci` the cache is off; name a directory
+with [`--cache <dir>`](../reference/cli/check.md#--cache) to turn it on:
+
+```bash
+jccs check --ci --cache .JCCS/cache --report junit:jccs-junit.xml --report json:jccs.json
+```
+
+Then keep that directory between jobs with the cache feature of the service (the **CircleCI** `save_cache` and
+`restore_cache` steps, the **Azure DevOps** `Cache@2` task, the **Bitbucket Pipelines** custom caches, a **Jenkins**
+workspace that is not wiped). Follow these rules:
+
+- **Save from trusted jobs only:** write the cache from the default branch or another protected branch, never from a
+  job that runs a pull request from a fork. See [CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs).
+- **Expect one varying field:** the JSON and HTML reports carry `summary.files.cache_hits`, which differs between a
+  run with an empty cache and a run with a full one. The other reports and the exit code do not change.
+- **No version in the key:** a cache from another **JCCS** version is cleared on the first run.
 
 ## Jenkins
 

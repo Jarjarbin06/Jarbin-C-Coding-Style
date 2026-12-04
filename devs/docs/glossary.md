@@ -1,28 +1,34 @@
 # Glossary
 
 Code:    sources/
-Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md
+Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md,
+         devs/plans/09-performance.md
 Checked: 2026-12-04
 
 One line per term used in the code, with the symbol that defines it.
 
 ## 1. Project and analysis
 
-| Term              | Meaning                                                                        | Defined by                                          |
-|-------------------|--------------------------------------------------------------------------------|-----------------------------------------------------|
-| project root      | Nearest directory upwards holding `.JCCS` or `.git`, else the start directory  | `sources/configs/project.py:find_project_root`      |
-| project directory | `.JCCS/` at the project root: config, custom rules, logs, fix journal          | `sources/configs/project.py:PROJECT_DIRECTORY_NAME` |
-| project config    | Resolved `.JCCS/.jccs.ini` (or defaults)                                       | `sources/configs/project.py:ProjectConfig`          |
-| path override     | `[override:<glob>]` section enabling or disabling rules for some files         | `sources/configs/project.py:PathOverride`           |
-| source file       | One decoded file with its physical lines                                       | `sources/analysis/source.py:SourceFile`             |
-| line              | One physical line: text, start offset, end of line                             | `sources/analysis/source.py:Line`                   |
-| file kind         | `c`, `h`, `make` or other, from the file name                                  | `sources/enums.py:FileKind`                         |
-| token             | Lossless lexer token with offset, line and column                              | `sources/analysis/tokens.py:Token`                  |
-| node              | Syntax tree node of the hand-written parser                                    | `sources/analysis/syntax.py:Node`                   |
-| unit              | A parsed C/H file: tokens, tree, directives, functions                         | `sources/analysis/unit.py:CUnit`                    |
-| project context   | Every file of the project in memory, with cross-file indexes                   | `sources/analysis/project.py:ProjectContext`        |
-| layer             | Analysis depth a check needs: repository, text, tokens, syntax, project        | `sources/enums.py:Layer`                            |
-| code context      | Where a token or node sits (file scope, function body, condition...)           | `sources/enums.py:CodeContext`                      |
+| Term              | Meaning                                                                             | Defined by                                          |
+|-------------------|-------------------------------------------------------------------------------------|-----------------------------------------------------|
+| project root      | Nearest directory upwards holding `.JCCS` or `.git`, else the start directory       | `sources/configs/project.py:find_project_root`      |
+| project directory | `.JCCS/` at the project root: config, custom rules, logs, fix journal, cache        | `sources/configs/project.py:PROJECT_DIRECTORY_NAME` |
+| project config    | Resolved `.JCCS/.jccs.ini` (or defaults)                                            | `sources/configs/project.py:ProjectConfig`          |
+| path override     | `[override:<glob>]` section enabling or disabling rules for some files              | `sources/configs/project.py:PathOverride`           |
+| source file       | One decoded file with its physical lines                                            | `sources/analysis/source.py:SourceFile`             |
+| line              | One physical line: text, start offset, end of line                                  | `sources/analysis/source.py:Line`                   |
+| file kind         | `c`, `h`, `make` or other, from the file name                                       | `sources/enums.py:FileKind`                         |
+| token             | Lossless lexer token with offset, line and column                                   | `sources/analysis/tokens.py:Token`                  |
+| node              | Syntax tree node of the hand-written parser                                         | `sources/analysis/syntax.py:Node`                   |
+| unit              | A parsed C/H file: tokens, tree, directives, functions                              | `sources/analysis/unit.py:CUnit`                    |
+| project context   | Every file of the project in memory, with cross-file indexes                        | `sources/analysis/project.py:ProjectContext`        |
+| facts             | Plain-data summary of one C/H file (functions, calls, typedefs...), no path or line | `sources/analysis/facts.py:FileFacts`               |
+| lexical names     | Typedef names a file declares, found from its tokens only                           | `sources/analysis/facts.py:lexical_typedef_names`   |
+| lazy unit         | Unit parsed on first `unit(path)`, not when the context is built                    | `sources/analysis/project.py:LazyUnits`             |
+| located fact      | A fact with the path of its file, entry of a cross-file index                       | `sources/analysis/project.py:Located`               |
+| dependency digest | Hash of every cross-file fact a check on a file may read                            | `ProjectContext.dependency_digest`                  |
+| layer             | Analysis depth a check needs: repository, text, tokens, syntax, project             | `sources/enums.py:Layer`                            |
+| code context      | Where a token or node sits (file scope, function body, condition...)                | `sources/enums.py:CodeContext`                      |
 
 ## 2. Rules
 
@@ -94,3 +100,15 @@ One line per term used in the code, with the symbol that defines it.
 | channel         | `stable` or `beta` releases for `jccs update`                              | `sources/enums.py:UpdateChannel`                          |
 | pin             | Version `jccs update` keeps until unpinned                                 | `sources/integrations/update/state.py:UpdateState`        |
 | test case       | One test of `jccs test`, ID `selftest/...` or `jartest/...`                | `sources/subcommands/test/runner.py:TestCase`             |
+
+## 6. Result cache
+
+| Term               | Meaning                                                                                  | Defined by                                        |
+|--------------------|------------------------------------------------------------------------------------------|---------------------------------------------------|
+| result cache       | SQLite file reusing names, facts and diagnostics of unchanged files between runs         | `sources/cache/store.py:CacheStore`               |
+| engine fingerprint | Hash of every file of the installed `sources/`, the version and the cache schema version | `sources/cache/fingerprint.py:engine_fingerprint` |
+| type hash          | Hash of the typedef names of the whole project                                           | `sources/engine/incremental.py:_type_hash`        |
+| plan signature     | Hash of the cached checks that run on a file, the layer and the analysis settings        | `sources/engine/incremental.py:PlanSigner`        |
+| file key           | Hash of path, content, type hash, plan signature and dependency digest of a file         | `sources/engine/incremental.py:_file_keys`        |
+| cache hit          | Analysed file whose stored entry has the same file key; its diagnostics are reused       | `sources/engine/incremental.py:CacheStatistics`   |
+| fresh check        | Check never cached, run on every analysed file at each run (spans files, unstable text)  | `PlanSigner.fresh`, `FILE_SET_CHECKS`             |

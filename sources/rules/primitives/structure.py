@@ -190,7 +190,7 @@ def _record_by_copy(node: Node, project: ProjectContext) -> bool:
         node : Node
             A PARAMETER node.
         project : ProjectContext
-            Project context (typedef map).
+            Project context (typedef facts of every file).
 
         Returns
         ----------
@@ -207,7 +207,7 @@ def _record_by_copy(node: Node, project: ProjectContext) -> bool:
         return specifiers.type_node.kind in (NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER)
     for word in specifiers.type_words:
         for typedef in project.typedefs.get(word, ()):
-            if typedef.record_kind in ("struct", "union"):
+            if typedef.item.record_kind in ("struct", "union"):
                 return True
     return False
 

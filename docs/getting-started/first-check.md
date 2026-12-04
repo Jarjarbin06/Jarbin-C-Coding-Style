@@ -213,6 +213,7 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 .JCCS/
 ├── .gitignore
 ├── .jccs.ini
+├── cache/
 ├── logs/
 └── rules/
 ```
@@ -221,6 +222,7 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 |---------------------|-----------------------------------------------|-----------|
 | `.JCCS/.jccs.ini`   | Project configuration, commented              | Yes       |
 | `.JCCS/rules/`      | Custom rules of the project, empty by default | Yes       |
+| `.JCCS/cache/`      | Results reused by the next run                | No        |
 | `.JCCS/logs/`       | One log file per run                          | No        |
 | `.JCCS/.gitignore`  | Keeps the local state out of git              | Yes       |
 

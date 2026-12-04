@@ -39,6 +39,7 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
   `jccs rule`.
 - **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page.
+- **Fast reruns.** A result cache reuses the analysis of unchanged files, with the same findings as a full run.
 - **Ready for CI.** Deterministic output with `--ci`, `--changed-only` for pull requests, a GitHub Action and
   pre-commit hooks.
 
@@ -88,6 +89,7 @@ jccs check --fix --diff
 | `jccs check --report html:../jccs.html`                  | Also writes an interactive HTML report                  |
 | `jccs check --ci --report sarif:jccs.sarif`              | Runs for a pipeline and writes a SARIF report           |
 | `jccs check --changed-only main`                         | Reports only on files changed since `main`              |
+| `jccs check --no-cache`                                  | Analyses every file again, without the result cache     |
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
 | `jccs info`                                              | Prints the version, paths and environment               |

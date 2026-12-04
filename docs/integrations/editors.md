@@ -35,7 +35,8 @@ src/main.c:1:1: info [C-O3:logical_entity] Does src/main.c match a single logica
 below `minor`, most review items included, are hidden by default: add `--min-severity info` to the editor command to
 list them, as in the second line above. In a terminal without
 `--ci`, the output is grouped by file instead, so always pass `--ci` from an editor. Add `--no-log` to keep the
-editor runs out of `.JCCS/logs/`.
+editor runs out of `.JCCS/logs/`. `--ci` also turns the result cache off: since 2.1.0, add `--cache .JCCS/cache` to
+reuse the results of your terminal runs. With `--stdin`, the cache is read but never written.
 
 ## Check an unsaved buffer
 

@@ -1,7 +1,7 @@
 # outputs
 
 Code:    sources/outputs/
-Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md
+Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md
 Checked: 2026-12-04
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
@@ -112,7 +112,9 @@ stable line `<path>:<line>:<column>: <severity> [<code>] <message>`. Colours com
 `summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. `run.timing` is
 omitted when `include_timing` is false. `run.min_severity` is `CheckReport.min_severity` and `summary.hidden` is
 `CheckReport.hidden`; both are required by the schema. `summary.diagnostics` and `summary.review` count the
-diagnostics that remain after hiding. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
+diagnostics that remain after hiding. `run.cache` is `{"enabled": CacheStatistics.enabled, "directory": <cache
+directory or null>}` and `summary.files.cache_hits` is `CacheStatistics.hits` (`CheckReport.cache`); both are
+required by the schema. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
 The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
 and the self-test (`selftest/golden/report_formats`).
 
@@ -174,6 +176,8 @@ INVARIANT: no renderer reads the clock; with `include_timing` false, two runs on
 report (SARIF checked byte for byte by `JT_APPLICATION_JCCS_Formats`).
 INVARIANT: real JSON reports validate against `json/report.schema.json` (`JT_APPLICATION_JCCS_Info`).
 LIMIT:     JUnit, SARIF, GitHub annotations and the GitHub job summary carry no hidden count (only text, JSON, HTML).
+LIMIT:     the JSON report of a cold and of a warm cached run differ in `summary.files.cache_hits`; only JSON (and the
+HTML page that embeds it) carries cache data (`json/renderer.py:json_document`).
 INVARIANT: `jarbin_toolkit_console` is imported only by `terminal/style.py`, which first sets
 `JARBIN_CONSOLE_NO_BANNER=1`.
 LIMIT:     `report.py` imports `sources/engine/api.py:CheckReport` and `sources/engine/outcome.py`, and

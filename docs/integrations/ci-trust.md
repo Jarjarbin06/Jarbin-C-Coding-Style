@@ -47,6 +47,15 @@ pull request. `pull_request_target` runs with the secrets and the write token of
 Pin the **JCCS** release you install (a tag) and the version of every action the workflow uses. A new release then
 never changes your gate without a reviewed commit.
 
+### Restore the cache from trusted runs
+
+Since 2.1.0, `jccs check --ci --cache <dir>` reuses the results stored in `<dir>`. **JCCS** trusts the content of
+that directory: a cache crafted by someone else can make it report a file as clean without analysing it.
+
+- Write the cache only from jobs on protected branches, such as the default branch.
+- Never restore, in a protected job, a cache written by a pull request from a fork or by an unprotected branch.
+- When in doubt, run the gate without `--cache`: under `--ci`, the cache is off by default.
+
 ### Scan everything regularly
 
 `--changed-only` checks only what a change touches. Run a full `jccs check --ci` on the default branch, on each push
@@ -63,3 +72,4 @@ as feedback, not as a grade.
 - [GitLab CI](ci-gitlab.md): the same check in **GitLab** pipelines
 - [Configuration](../guides/configuration.md): what `.JCCS/.jccs.ini` controls
 - [Custom rules](../guides/custom-rules.md): how custom rules are defined and loaded
+- [Caching](../guides/caching.md): what the result cache stores and how CI uses it

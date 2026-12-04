@@ -475,6 +475,34 @@ def _render(report: CheckReport, settings: CheckSettings, services: Services) ->
     return render_text(view, TextOptions(settings.level, grouped, settings.summary_only, Style(colored)))
 
 
+def describe_cache(report: CheckReport) -> str:
+    """
+        Trace line about the result cache of a run (plan 09, section 6).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+
+        Returns
+        ----------
+        str
+            "cache: 298/301 file(s) from cache (<dir>)", "cache: off", or "cache: unusable (<reason>)".
+    """
+    cache = report.cache
+    if cache.directory is None:
+        return "cache: off"
+    if not cache.enabled:
+        return f"cache: unusable ({cache.problem or 'unknown reason'}), every file analysed"
+    total: int = cache.hits + cache.analysed
+    notes: list[str] = [str(cache.directory)]
+    if not cache.writable:
+        notes.append("read only")
+    if cache.problem:
+        notes.append(cache.problem)
+    return f"cache: {cache.hits}/{total} file(s) from cache ({'; '.join(notes)})"
+
+
 def _trace_report(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
     """
         Trace what the run did (config, rules, files, timing, warnings).
@@ -504,6 +532,7 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
     _trace(services, settings, log, "INFO", f"project root: {report.root}")
     _trace(services, settings, log, "INFO", f"config: {report.config.source or 'defaults'}")
     _trace(services, settings, log, "INFO", f"active rules: {len(report.plan.rules)}, files in context: {len(report.project.files)}, files analysed: {len(report.result.files_analyzed)}")
+    _trace(services, settings, log, "INFO", describe_cache(report))
     _trace(services, settings, log, "INFO", f"outcome: {report.outcome.reason}")
     for phase, duration in report.timing.items():
         _trace(services, settings, log, "DEBUG", f"phase {phase}: {duration:.1f} ms", verbosity=2)

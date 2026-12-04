@@ -11,6 +11,7 @@ a job summary and downloadable reports.
 - [Run jccs in a workflow](#run-jccs-in-a-workflow)
 - [What the job produces](#what-the-job-produces)
 - [Upload SARIF to code scanning](#upload-sarif-to-code-scanning)
+- [Cache results between runs](#cache-results-between-runs)
 - [Use the JCCS action](#use-the-jccs-action)
 - [Limits](#limits)
 - [See also](#see-also)
@@ -167,6 +168,49 @@ Read them in a later step as `${{ steps.jccs.outputs.findings }}`, where `jccs` 
 Pull requests from forks get a read-only token, so this upload fails for them. Skip it with the condition the
 **JCCS** action uses: `github.event.pull_request.head.repo.full_name == github.repository`.
 
+## Cache results between runs
+
+Since 2.1.0, `jccs check` can reuse the results of unchanged files. Under `--ci` the cache is off; turn it on with
+[`--cache <dir>`](../reference/cli/check.md#--cache) and keep the directory with the **GitHub** cache actions. Save it
+from pushes to the default branch only, so pull requests read a cache they could not write.
+
+1. Restore the cache before the `Run jccs` step:
+
+   ```yaml
+         - name: Restore the jccs cache
+           uses: actions/cache/restore@v4
+           with:
+             path: .JCCS/cache
+             key: jccs-${{ github.sha }}
+             restore-keys: jccs-
+   ```
+
+2. Add `--cache .JCCS/cache` to the `jccs check` commands of the `Run jccs` step:
+
+   ```bash
+   jccs check --ci --cache .JCCS/cache --report json:jccs.json
+   ```
+
+3. Save the cache after it, on the default branch only:
+
+   ```yaml
+         - name: Save the jccs cache
+           if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+           uses: actions/cache/save@v4
+           with:
+             path: .JCCS/cache
+             key: jccs-${{ github.sha }}
+   ```
+
+- **`key`:** a **GitHub** cache entry cannot be overwritten, so the key carries the commit. `restore-keys` picks the
+  most recent entry that starts with `jccs-`.
+- **`if: always()`:** saves the cache even when `jccs check` fails the step with exit code `84`.
+- **Reports:** with a cache, `summary.files.cache_hits` of the JSON report changes between runs; the findings and the
+  exit code do not.
+
+A cache from another **JCCS** version is cleared on the first run, so it needs no version in its key. Read
+[CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs) before you change where the cache is saved from.
+
 ## Use the JCCS action
 
 The repository ships a composite action, [action.yml](../../action.yml). It sets up **Python** 3.12, installs
@@ -201,7 +245,8 @@ jobs:
 | `exit-zero`       | `false` | `true` adds `--exit-zero`: findings never fail the job                         |
 
 The action has two outputs: `findings` (the number of findings) and `exit_code` (the exit code of `jccs check`).
-With `changed-only: auto`, a `push` event checks the whole project.
+With `changed-only: auto`, a `push` event checks the whole project. The action has no cache input: it runs every
+check without the cache.
 
 ## Limits
 

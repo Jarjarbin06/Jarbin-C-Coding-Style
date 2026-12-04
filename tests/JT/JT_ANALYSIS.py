@@ -6,6 +6,7 @@ from .ANALYSIS.JT_ANALYSIS_JCCS_Source import JTT_JCCS_ANALYSIS_Source
 from .ANALYSIS.JT_ANALYSIS_JCCS_Lexer import JTT_JCCS_ANALYSIS_Lexer
 from .ANALYSIS.JT_ANALYSIS_JCCS_Parser import JTT_JCCS_ANALYSIS_Parser
 from .ANALYSIS.JT_ANALYSIS_JCCS_Project import JTT_JCCS_ANALYSIS_Project
+from .ANALYSIS.JT_ANALYSIS_JCCS_Facts import JTT_JCCS_ANALYSIS_Facts
 
 
 # ---------------------------------------------------------------------------

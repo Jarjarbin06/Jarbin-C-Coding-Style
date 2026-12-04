@@ -473,14 +473,12 @@ jccs check --timeout 30
 
 ## `--cache`
 
-| Syntax           | Default | Since |
-|------------------|---------|-------|
-| `--cache <path>` | -       | 2.0.0 |
+| Syntax          | Default | Since |
+|-----------------|---------|-------|
+| `--cache <dir>` | -       | 2.1.0 |
 
-> [!WARNING]
-> Not available yet: `jccs check` refuses this flag with exit code `2`.
-
-Store/reuse scan results between runs for incremental checking. Cannot be combined with [`--no-cache`](#--no-cache).
+Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs]
+cache_dir key, .JCCS/cache; turns the cache on under --ci). Cannot be combined with [`--no-cache`](#--no-cache).
 
 Example:
 
@@ -492,12 +490,9 @@ jccs check --cache .JCCS/cache
 
 | Syntax       | Default | Since |
 |--------------|---------|-------|
-| `--no-cache` | off     | 2.0.0 |
+| `--no-cache` | off     | 2.1.0 |
 
-> [!WARNING]
-> Not available yet: `jccs check` refuses this flag with exit code `2`.
-
-Force a full rescan, ignoring any cache. Cannot be combined with [`--cache`](#--cache).
+Analyse every file again, without reading or writing the result cache. Cannot be combined with [`--cache`](#--cache).
 
 Example:
 

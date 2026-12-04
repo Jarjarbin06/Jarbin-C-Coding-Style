@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 How pages under `devs/docs/` are written. User documentation (`docs/`) has its own guide: `docs/STYLE.md`.
 
@@ -41,6 +41,7 @@ devs/docs/
   sources/                   mirror of sources/: one page per package, same names
     README.md                top-level modules (__main__, application, services, constants, enums) and package map
     analysis.md
+    cache.md
     cli.md
     configs.md
     diagnostics.md

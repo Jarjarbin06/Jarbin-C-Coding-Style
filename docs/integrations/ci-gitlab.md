@@ -14,6 +14,7 @@ format. It works through its generic CI contract: `jccs check --ci`, a JUnit rep
 - [Add the job](#add-the-job)
 - [Read the test report](#read-the-test-report)
 - [Gate or report only](#gate-or-report-only)
+- [Cache results between pipelines](#cache-results-between-pipelines)
 - [Check the result](#check-the-result)
 - [See also](#see-also)
 
@@ -103,6 +104,39 @@ The job fails when `jccs check` exits with a non-zero code. Choose how strict it
 
 `<n>` is the number of counted findings the job tolerates. `--exit-zero` turns exit code `84` into `0` only: a crash
 (`1`), a bad command line (`2`), a bad configuration (`3`) or an environment problem (`4`) still fails the job.
+
+## Cache results between pipelines
+
+Since 2.1.0, `jccs check` can reuse the results of unchanged files. Under `--ci` the cache is off; turn it on with
+[`--cache <dir>`](../reference/cli/check.md#--cache) and keep the directory with the **GitLab** `cache` keyword.
+
+1. Add a cache to the `jccs` job, one per branch:
+
+   ```yaml
+   jccs:
+     cache:
+       key: jccs-$CI_COMMIT_REF_SLUG
+       paths:
+         - .JCCS/cache
+       when: always
+   ```
+
+2. Add `--cache .JCCS/cache` to both `jccs check` commands of the `script`:
+
+   ```bash
+   jccs check --ci --cache .JCCS/cache --report junit:jccs-junit.xml --report json:jccs.json
+   ```
+
+- **`key`:** each branch reads and writes its own cache, so a merge request pipeline never writes the cache of the
+  default branch.
+- **`when: always`:** uploads the cache even when `jccs check` fails the job with exit code `84`.
+- **Protected branches:** by default, **GitLab** also keeps the caches of protected branches apart from the others.
+  Keep that project setting on: a job on an unprotected branch then cannot write a cache that a protected branch
+  reads.
+
+The first pipeline of a branch starts with an empty cache. See
+[CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs) for why the cache must not cross from untrusted
+branches to protected ones.
 
 ## Check the result
 

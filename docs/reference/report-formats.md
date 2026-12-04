@@ -124,13 +124,18 @@ A shortened sample:
     "exit_reason": "2 finding(s) >= minor exceeded max_errors 0",
     "fail_on": "minor",
     "max_errors": 0,
-    "min_severity": "minor"
+    "min_severity": "minor",
+    "cache": {
+      "enabled": true,
+      "directory": "/home/user/project/.JCCS/cache"
+    }
   },
   "summary": {
     "files": {
       "scanned": 2,
       "skipped": 0,
-      "failed": 0
+      "failed": 0,
+      "cache_hits": 2
     },
     "diagnostics": {
       "total": 2,
@@ -203,10 +208,15 @@ A shortened sample:
 | `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                         |
 | `max_errors`   | integer        | Tolerated counted findings in effect                                             |
 | `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                  |
+| `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0         |
 | `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                      |
 
 `run.exit_code` ignores [`--exit-zero`](cli/check.md#--exit-zero): with that flag, the process exits `0` while the
 report still says `84`.
+
+`run.cache.enabled` is `false` and `run.cache.directory` is `null` when the cache is off (`--no-cache`,
+`cache = false`, or `--ci` without `--cache`). When the cache is on but cannot be opened, `enabled` is `false` and
+`directory` names it. See [Speed up checks with the cache](../guides/caching.md).
 
 ### `summary`
 
@@ -215,6 +225,7 @@ report still says `84`.
 | `files.scanned`                                  | integer | Files analysed                                                  |
 | `files.skipped`                                  | integer | Analysed files not loaded (over `max_file_size`)                |
 | `files.failed`                                   | integer | Reserved; always `0`                                            |
+| `files.cache_hits`                               | integer | Analysed files read from the result cache; since 2.1.0          |
 | `diagnostics.total`                              | integer | Findings (review items excluded)                                |
 | `diagnostics.fatal`, `.major`, `.minor`, `.info` | integer | Findings per severity                                           |
 | `review`                                         | integer | Review items                                                    |
@@ -470,7 +481,9 @@ With `--summary-only`, the page has no item list.
 | Flag                                                  | Effect on reports                                                                             |
 |-------------------------------------------------------|-----------------------------------------------------------------------------------------------|
 | [`--summary-only`](cli/check.md#--summary-only)       | Text and GitHub: totals only; JSON: empty `diagnostics` and `fixes`; JUnit: one case per file |
-| [`--ci`](cli/check.md#--ci)                           | No colour, flat text, no `run.timing`: reports are byte-identical between runs                |
+| [`--ci`](cli/check.md#--ci)                           | No colour, flat text, no `run.timing`, no cache: reports are byte-identical between runs      |
+| [`--cache`](cli/check.md#--cache)                     | JSON and HTML: `run.cache` names the directory; `summary.files.cache_hits` varies by run      |
+| [`--no-cache`](cli/check.md#--no-cache)               | JSON: `run.cache.enabled` is `false`, `summary.files.cache_hits` is `0`                       |
 | [`--max-annotations`](cli/check.md#--max-annotations) | GitHub format: at most that many annotations                                                  |
 | [`--fix`](cli/check.md#--fix)                         | Reports describe the files after the fix; `fixes` and `fixed` are filled                      |
 | [`--diff`](cli/check.md#--diff)                       | With `--fix`: standard output is the diff; `--report` files describe the files before the fix |

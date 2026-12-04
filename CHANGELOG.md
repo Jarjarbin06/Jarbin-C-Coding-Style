@@ -9,6 +9,7 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 - `jccs check` now hides diagnostics below `minor` by default: `info` review items no longer fill the output. Run with
   `--min-severity info` to see them again.
+- Errors about an invalid value in `.JCCS/.jccs.ini` now give the line: `<path>:<line>: Invalid value ...`.
 
 ### Added
 
@@ -16,6 +17,11 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   from every report (`--output`, `--report`, GitHub files). Diagnostics that count toward failure and internal `jccs/`
   diagnostics are never hidden, and the exit code does not change. The text summary ends with `Hidden: N below
   <level>`; JSON reports gain `run.min_severity` and `summary.hidden`.
+- Result cache for `jccs check`, on by default, in `.JCCS/cache/cache.sqlite`: unchanged files are served from the cache
+  without being parsed again, including the cross-file checks, with results identical to a run without cache. Config
+  keys `[jccs] cache` and `cache_dir`; flags `--cache <dir>` and `--no-cache` (no longer refused); off under `--ci`
+  unless `--cache` is given. JSON reports gain `summary.files.cache_hits` and `run.cache`; `--paths` and
+  `jccs info --config-path` print the cache directory; `-V` traces the cache use.
 
 ## [2.0.0] - 2026-12-03
 

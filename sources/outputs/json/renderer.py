@@ -126,6 +126,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
         "max_errors": report.max_errors,
         "min_severity": report.min_severity.value,
     }
+    run["cache"] = {"enabled": report.cache.enabled, "directory": str(report.cache.directory) if report.cache.directory is not None else None}
     if include_timing:
         run["timing"] = {"total_ms": round(sum(report.timing.values()), 3), "phases_ms": dict(report.timing)}
     by_rule: Counter[str] = Counter(item.rule_id for item in view.findings)
@@ -138,6 +139,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
                 "scanned": len(analysed),
                 "skipped": sum(1 for path in analysed if files[path].skipped is not None),
                 "failed": 0,
+                "cache_hits": report.cache.hits,
             },
             "diagnostics": {"total": len(view.findings), **view.severity_totals(view.findings)},
             "review": len(view.review_items),

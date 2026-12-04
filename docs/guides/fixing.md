@@ -84,6 +84,10 @@ jccs: 1 file(s) would change; 5 finding(s) >= minor exceeded max_errors 0
 
 3. Review the change with `git diff`.
 
+Since 2.1.0, `--fix` stores the result of the fixed files in the [result cache](caching.md). Its own verification
+never reads the cache. A `jccs check` right after the fix reads the files from the cache instead of analysing them
+again. `--fix --diff` stores nothing.
+
 To fix part of the project, name the files or folders, or select rules with `--only`. Put the paths first, because
 `--only` reads every value that follows it:
 

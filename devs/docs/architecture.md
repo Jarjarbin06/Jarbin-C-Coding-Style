@@ -1,7 +1,7 @@
 # Architecture
 
 Code:    sources/
-Plans:   devs/plans/01-core-architecture.md
+Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md
 Checked: 2026-12-04
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
@@ -20,21 +20,21 @@ the outside world.
         engine        fixers        outputs       integrations      selftest
           |             |              |               |
           +------+------+------+-------+               |
-                 |             |                       |
-               rules        configs                    |
+          |      |             |                       |
+        cache  rules        configs                    |
                  |             |                       |
              analysis     diagnostics                  |
                  |             |                       |
        enums  constants  errors  utils  services  <---+
 ```
 
-| Layer   | Packages and modules                                              | Role                                        |
-|---------|-------------------------------------------------------------------|---------------------------------------------|
-| Entry   | `application.py`, `__main__.py`                                   | Process boundary                            |
-| Command | `cli`, `subcommands`                                              | Parse argv, run one command                 |
-| Domain  | `engine`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects                    |
-| Edges   | `outputs`, `integrations`, `selftest`                             | Serialise results, talk to git, CI, network |
-| Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`      | Shared definitions                          |
+| Layer   | Packages and modules                                                       | Role                                        |
+|---------|----------------------------------------------------------------------------|---------------------------------------------|
+| Entry   | `application.py`, `__main__.py`                                            | Process boundary                            |
+| Command | `cli`, `subcommands`                                                       | Parse argv, run one command                 |
+| Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects; result cache      |
+| Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, talk to git, CI, network |
+| Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
 
 ## 2. Dependencies
 
@@ -44,13 +44,14 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 |----------------|-------------------------------------------------------------------------------------------------------------------------|
 | `analysis`     | `enums`                                                                                                                 |
 | `diagnostics`  | `enums`                                                                                                                 |
+| `cache`        | `constants`, `diagnostics`, `enums`, `errors`                                                                           |
 | `errors`       | `enums`                                                                                                                 |
 | `cli`          | `enums`, `errors`                                                                                                       |
 | `utils`        | `constants`, `errors`                                                                                                   |
 | `integrations` | `constants`, `errors`                                                                                                   |
 | `configs`      | `constants`, `enums`, `errors`, `rules`, `utils`                                                                        |
 | `rules`        | `analysis`, `configs`, `enums`, `errors`, `fixers`, `utils`                                                             |
-| `engine`       | `analysis`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`                        |
+| `engine`       | `analysis`, `cache`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`               |
 | `fixers`       | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
 | `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
 | `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils` |
@@ -59,7 +60,7 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 Command to regenerate the table:
 
 ```bash
-for p in analysis cli configs diagnostics engine errors fixers integrations outputs rules selftest subcommands utils; do
+for p in analysis cache cli configs diagnostics engine errors fixers integrations outputs rules selftest subcommands utils; do
     echo "$p: $(grep -rhoE '^\s*(from|import) sources\.[a-z_]+' sources/$p | sed -E 's/.*sources\.//' | sort -u | grep -v "^$p$" | tr '\n' ' ')"
 done
 ```
@@ -70,6 +71,9 @@ Rules followed by the code:
   read `sources/constants.py`. `sources/cli/completion.py:builtin_rule_names` lists rule files from the directory
   instead of loading the catalog.
 - `analysis` and `diagnostics` import nothing but `enums`.
+- `cache` MUST NOT import `analysis`, `engine`, `rules`, `configs` or any upper layer: it stores opaque keys and JSON
+  data. Only `engine` imports `cache` (`sources/engine/incremental.py`, `sources/engine/api.py`); the facts it stores
+  are serialised by `sources/analysis/facts.py:FileFacts.to_dict` before they reach it.
 - `integrations` MUST NOT import the domain packages: it receives plain data (paths, JSON documents, environment).
 - No package imports `application`.
 - A subcommand package MUST NOT import another subcommand package. Shared helpers live in a domain package:
@@ -107,12 +111,18 @@ argv
       configs.project.find_project_root, ensure_project_directory, load_project_config
       rules.catalog.RuleCatalog.load
       engine.plan.build_plan                              ActivePlan
-      engine.scanner.discover_files, load_files           file contents
-      analysis.project.build_project_context              ProjectContext
-      engine.runner.run_plan                              RunResult (diagnostics with fingerprints)
+      engine.api.resolve_cache_directory                  cache directory or None
+      engine.scanner.discover_files, load_files           file contents (cache directory excluded)
+      engine.incremental.open_cache                       cache.store.CacheStore or None
+      engine.incremental.load_project                     ProjectContext from cached names and facts
+        or analysis.project.build_project_context         ProjectContext (no cache)
+      engine.incremental.run_with_cache                   RunResult, cached files reused
+        or engine.runner.run_plan                         RunResult (diagnostics with fingerprints)
+      cache.store.CacheStore.close                        one write transaction, pruning
       engine.outcome.describe_outcome                     Outcome
     <- CheckReport
  -> (subcommands.check.fixing.run_fixes)                  --fix, --diff
+      (engine.api.remember_run)                           after --fix wrote files: store final pass
  -> engine.api.hide_below                                 --min-severity (outcome unchanged)
  -> subcommands.check.handler._render                     outputs.registry.render_report or terminal renderer
  -> stdout or --output, then _write_reports (--report), _github_files (--ci in GitHub Actions)
@@ -125,17 +135,18 @@ Other commands follow the same path up to `dispatch`, then their own handler.
 
 Every place where JCCS leaves the process:
 
-| Effect             | Where                                                                                                                                                                                                                      |
-|--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Network            | `sources/integrations/update/releases.py:http_fetcher` (only `jccs update`)                                                                                                                                                |
-| git subprocess     | `sources/utils/git.py:git_run`, the only call site of git (sanitised environment, timeout)                                                                                                                                 |
-| Other subprocesses | `sources/integrations/update/installers.py:run_command` (pipx, uv, pip)                                                                                                                                                    |
-| Source rewrites    | `sources/fixers/writer.py:replace_file` (`--fix`, `--rollback`)                                                                                                                                                            |
-| Report files       | `sources/outputs/report.py:write_atomically` (`--output`, `--report`)                                                                                                                                                      |
-| Project state      | `sources/configs/project.py:ensure_project_directory`, `sources/utils/logging.py:RunLog`, `sources/fixers/journal.py:create_journal`, `sources/subcommands/rule/handler.py` (custom rules)                                 |
-| User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                                                            |
-| CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                                                     |
-| Process exit       | `sources/application.py:run`                                                                                                                                                                                               |
+| Effect             | Where                                                                                                                                                                                      |
+|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Network            | `sources/integrations/update/releases.py:http_fetcher` (only `jccs update`)                                                                                                                |
+| git subprocess     | `sources/utils/git.py:git_run`, the only call site of git (sanitised environment, timeout)                                                                                                 |
+| Other subprocesses | `sources/integrations/update/installers.py:run_command` (pipx, uv, pip)                                                                                                                    |
+| Source rewrites    | `sources/fixers/writer.py:replace_file` (`--fix`, `--rollback`)                                                                                                                            |
+| Report files       | `sources/outputs/report.py:write_atomically` (`--output`, `--report`)                                                                                                                      |
+| Result cache       | `sources/cache/store.py:CacheStore` (`<cache directory>/cache.sqlite`, default `.JCCS/cache/`), opened by `sources/engine/incremental.py:open_cache`                                       |
+| Project state      | `sources/configs/project.py:ensure_project_directory`, `sources/utils/logging.py:RunLog`, `sources/fixers/journal.py:create_journal`, `sources/subcommands/rule/handler.py` (custom rules) |
+| User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                            |
+| CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                     |
+| Process exit       | `sources/application.py:run`                                                                                                                                                               |
 
 ## 6. Invariants and limits
 

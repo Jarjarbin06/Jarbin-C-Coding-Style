@@ -6,13 +6,15 @@ from .ENGINE.JT_ENGINE_JCCS_Plan import JTT_JCCS_ENGINE_Plan
 from .ENGINE.JT_ENGINE_JCCS_Runner import JTT_JCCS_ENGINE_Runner
 from .ENGINE.JT_ENGINE_JCCS_Examples import JTT_JCCS_ENGINE_Examples
 from .ENGINE.JT_ENGINE_JCCS_Project import JTT_JCCS_ENGINE_Project
+from .ENGINE.JT_ENGINE_JCCS_Cache import JTT_JCCS_ENGINE_Cache
+from .ENGINE.JT_ENGINE_JCCS_Incremental import JTT_JCCS_ENGINE_Incremental
 
 
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
 
-# Test group of sources/engine/ and sources/configs/project.py.
+# Test group of sources/engine/, sources/cache/ and sources/configs/project.py.
 JTT_JCCS_ENGINE: JarTest = JarTest()
 JTT_JCCS_ENGINE.fetch()
 

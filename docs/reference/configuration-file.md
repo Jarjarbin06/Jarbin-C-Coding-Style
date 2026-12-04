@@ -45,15 +45,18 @@ jccs --paths
 
 Each line is `<name>: <absolute path>`:
 
-| Name             | Path                                            |
-|------------------|-------------------------------------------------|
-| `root`           | Project root                                    |
-| `jccs_directory` | `<root>/.JCCS`                                  |
-| `config`         | `<root>/.JCCS/.jccs.ini`                        |
-| `custom_rules`   | Directory named by `rules_dir`                  |
-| `builtin_rules`  | Built-in rule files of the running **JCCS**     |
-| `logs`           | `<root>/.JCCS/logs`, run logs of `jccs check`   |
-| `fix_journal`    | `<root>/.JCCS/fix-journal`, journals of `--fix` |
+| Name             | Path                                                               |
+|------------------|--------------------------------------------------------------------|
+| `root`           | Project root                                                       |
+| `jccs_directory` | `<root>/.JCCS`                                                     |
+| `config`         | `<root>/.JCCS/.jccs.ini`                                           |
+| `custom_rules`   | Directory named by `rules_dir`                                     |
+| `builtin_rules`  | Built-in rule files of the running **JCCS**                        |
+| `logs`           | `<root>/.JCCS/logs`, run logs of `jccs check`                      |
+| `fix_journal`    | `<root>/.JCCS/fix-journal`, journals of `--fix`                    |
+| `cache`          | Directory named by `cache_dir`, or `disabled` when `cache = false` |
+
+The `cache` line is printed since 2.1.0. It ignores `--cache` and `--no-cache`, which apply to one `jccs check` run.
 
 ## Syntax
 
@@ -76,17 +79,19 @@ Unknown sections and unknown keys are refused, with a suggestion for close spell
 
 Run settings.
 
-| Key                 | Type                              | Default   | Effect                                                                    |
-|---------------------|-----------------------------------|-----------|---------------------------------------------------------------------------|
-| `version`           | integer, `1` to `1`               | `1`       | Schema version of the file; a higher value is refused                     |
-| `min_jccs_version`  | version, e.g. `2.0.0`             | not set   | An older **JCCS** refuses to check the project                            |
-| `include`           | list of globs                     | empty     | Only matching files are analysed; every file stays in the project context |
-| `exclude`           | list of globs                     | empty     | Matching files are removed from the project entirely                      |
-| `max_file_size`     | integer, at least `1`             | `1048576` | Files larger than this many bytes are listed but not loaded               |
-| `use_gitignore`     | boolean                           | `true`    | In a git repository, only files git does not ignore are considered        |
-| `fail_on`           | `info`, `minor`, `major`, `fatal` | `minor`   | Lowest severity of a finding that counts toward failure                   |
-| `max_errors`        | integer, at least `0`             | `0`       | Counted findings tolerated before the run fails                           |
-| `strict_heuristics` | boolean                           | `false`   | Heuristic review items count toward failure                               |
+| Key                 | Type                              | Default       | Effect                                                                    |
+|---------------------|-----------------------------------|---------------|---------------------------------------------------------------------------|
+| `version`           | integer, `1` to `1`               | `1`           | Schema version of the file; a higher value is refused                     |
+| `min_jccs_version`  | version, e.g. `2.0.0`             | not set       | An older **JCCS** refuses to check the project                            |
+| `include`           | list of globs                     | empty         | Only matching files are analysed; every file stays in the project context |
+| `exclude`           | list of globs                     | empty         | Matching files are removed from the project entirely                      |
+| `max_file_size`     | integer, at least `1`             | `1048576`     | Files larger than this many bytes are listed but not loaded               |
+| `use_gitignore`     | boolean                           | `true`        | In a git repository, only files git does not ignore are considered        |
+| `fail_on`           | `info`, `minor`, `major`, `fatal` | `minor`       | Lowest severity of a finding that counts toward failure                   |
+| `max_errors`        | integer, at least `0`             | `0`           | Counted findings tolerated before the run fails                           |
+| `strict_heuristics` | boolean                           | `false`       | Heuristic review items count toward failure                               |
+| `cache`             | boolean                           | `true`        | Reuse the results of unchanged files between runs; since 2.1.0            |
+| `cache_dir`         | path                              | `.JCCS/cache` | Directory of the result cache; since 2.1.0                                |
 
 - **`include`:** files outside the globs are still read, so project-wide rules see them, but they get no
   diagnostic.
@@ -97,6 +102,10 @@ Run settings.
 - **`fail_on`, `max_errors`:** the run fails (exit code `84`) when the number of counted findings is greater
   than `max_errors`. See [Exit codes](exit-codes.md).
 - **`strict_heuristics`:** manual review items never count, whatever this value.
+- **`cache`:** under [`--ci`](cli/check.md#--ci) the cache is always off, whatever this value, unless
+  [`--cache`](cli/check.md#--cache) names a directory. See [Speed up checks with the cache](../guides/caching.md).
+- **`cache_dir`:** a relative path starts from the project root; an absolute path is accepted. The directory is
+  created when needed and never analysed. `.JCCS/.gitignore` covers the default directory only.
 
 ## `[paths]`
 
@@ -192,13 +201,19 @@ A flag given on the command line wins over the configuration file for that run. 
 | Project files      | `exclude`                        | [`--exclude`](cli/check.md#--exclude)           | Globs are added             |
 | Active rules       | `[rules]`, `[rule:<id>] enabled` | [`--only`](cli/check.md#--only)                 | Flag replaces the selection |
 | Rule arguments     | `[rule:<id>] <argument>`         | [`--override`](cli/check.md#--override)         | Flag wins for that argument |
+| Result cache       | `cache`, `cache_dir`             | [`--cache`](cli/check.md#--cache)               | Cache on, in that directory |
+| Result cache       | `cache`                          | [`--no-cache`](cli/check.md#--no-cache)         | Cache off                   |
+| Result cache       | `cache`                          | [`--ci`](cli/check.md#--ci)                     | Cache off, unless `--cache` |
 
 - With `--only`, the other keys of `[rule:<id>]` (severity, arguments, checks) still apply.
 - A file that matches both an `include` and an `exclude` glob is excluded.
+- A relative `--cache` path starts from the current directory, not from the project root. `--cache` and `--no-cache`
+  together stop with exit code `2`.
 
 ## Invalid files
 
-Every problem in the configuration file stops the command with exit code `3` and a message naming the file:
+Every problem in the configuration file stops the command with exit code `3` and a message naming the file. Since
+2.1.0, an invalid value also gives its line, as `<path>:<line>:`:
 
 ```bash
 jccs check
@@ -207,7 +222,14 @@ jccs check
 With `fail_on = huge`, the output looks like this:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+```
+
+Other problems name the file only, such as an unknown key:
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: Unknown key 'max_error' in [jccs].
+hint: Did you mean 'max_errors'?
 ```
 
 | Problem                                                  | Exit code |
@@ -252,6 +274,9 @@ fail_on = major
 max_errors = 5
 # Heuristic review items never fail the run.
 strict_heuristics = false
+# Reuse the results of unchanged files, kept outside .JCCS/.
+cache = true
+cache_dir = build/jccs-cache
 
 [paths]
 # Custom rules live in .JCCS/rules/<category>/<name>.ini.

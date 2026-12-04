@@ -62,8 +62,8 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--include`](cli/check.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
 | [`-p`, `--parallel`](cli/check.md#--parallel) | `<n>` | auto | Not available yet: number of worker threads/processes for scanning large projects ('auto' by default) |
 | [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Not available yet: abort the scan if it exceeds this time budget (CI pipeline safety) |
-| [`--cache`](cli/check.md#--cache) | `<path>` | - | Not available yet: store/reuse scan results between runs for incremental checking |
-| [`--no-cache`](cli/check.md#--no-cache) | - | off | Not available yet: force a full rescan, ignoring any cache |
+| [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
+| [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
 | [`--stdin-filelist`](cli/check.md#--stdin-filelist) | - | off | Read the list of files to scan from stdin (one per line) |
 | [`--null`](cli/check.md#--null) | - | off | With --stdin-filelist, paths are separated by NUL characters (git -z, find -print0) |
 | [`--stdin`](cli/check.md#--stdin) | - | off | Analyse the content read from stdin as the file named by --stdin-filename (unsaved editor buffer) |

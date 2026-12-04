@@ -52,6 +52,7 @@ docs/
 │   ├── custom-rules.md
 │   ├── reports.md
 │   ├── fixing.md
+│   ├── caching.md
 │   ├── reviewing.md
 │   ├── updating.md
 │   └── shell-completion.md

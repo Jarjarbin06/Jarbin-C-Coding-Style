@@ -67,6 +67,7 @@ jccs info --license
 |---------------------------------------------|------------------------------------------------------|
 | `.JCCS/`, `.JCCS/.jccs.ini`, `.JCCS/rules/` | First run in a project, when `.JCCS/` does not exist |
 | `.JCCS/logs/`                               | Every run, unless `--no-log`                         |
+| `.JCCS/cache/`                              | Every run, unless the cache is off (since 2.1.0)     |
 | Report files                                | `--output` and `--report`                            |
 | GitHub job summary and outputs              | `--ci` inside **GitHub Actions**                     |
 

@@ -7,6 +7,9 @@ from sources.rules.arguments import ArgumentSpec
 # Schema version of `.jccs.ini` understood by this JCCS.
 PROJECT_CONFIG_VERSION: int = 1
 
+# Default result cache directory, relative to the project root (plan 09, section 6).
+DEFAULT_CACHE_DIRECTORY: str = ".JCCS/cache"
+
 # Keys of the `[jccs]` section (run settings).
 JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("version", ArgumentType.INT, default=PROJECT_CONFIG_VERSION, minimum=1, maximum=PROJECT_CONFIG_VERSION, description="Schema version of this file."),
@@ -18,6 +21,8 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("fail_on", ArgumentType.ENUM, default=SeverityLevel.MINOR.value, choices=tuple(level.value for level in SeverityLevel), description="Lowest severity that makes the run fail."),
     ArgumentSpec("max_errors", ArgumentType.INT, default=0, minimum=0, description="Number of failing findings tolerated before the run fails."),
     ArgumentSpec("strict_heuristics", ArgumentType.BOOL, default=False, description="Let heuristic checks fail the run (manual checks never do)."),
+    ArgumentSpec("cache", ArgumentType.BOOL, default=True, description="Reuse the results of unchanged files between runs (always off under --ci unless --cache is given)."),
+    ArgumentSpec("cache_dir", ArgumentType.STR, default=DEFAULT_CACHE_DIRECTORY, description="Directory of the result cache, relative to the project root."),
 )
 
 # Keys of the `[paths]` section (relative to the .JCCS directory).

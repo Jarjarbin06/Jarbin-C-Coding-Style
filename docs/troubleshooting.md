@@ -24,6 +24,8 @@ produced by `jccs` itself; paths in them are examples.
 - [No file to analyse](#no-file-to-analyse)
 - [A rule reports nothing](#a-rule-reports-nothing)
 - [Review items no longer show](#review-items-no-longer-show)
+- [Results look out of date](#results-look-out-of-date)
+- [The cache is not used](#the-cache-is-not-used)
 - [File not analysed or partly parsed](#file-not-analysed-or-partly-parsed)
 - [No fix journal](#no-fix-journal)
 - [Rollback keeps a file](#rollback-keeps-a-file)
@@ -115,8 +117,8 @@ jccs info --check-env
 jccs: error: '--parallel' is not available yet in this version of JCCS.
 ```
 
-**Cause:** the flag is part of the command line but not implemented yet. `--baseline`, `--parallel`, `--timeout`,
-`--cache` and `--no-cache` of `jccs check` exit with code `2`.
+**Cause:** the flag is part of the command line but not implemented yet. `--baseline`, `--parallel` and `--timeout`
+of `jccs check` exit with code `2`. `--cache` and `--no-cache` work since 2.1.0.
 
 **Fix:** remove the flag. To tolerate existing findings without `--baseline`, set a tolerance at the current count:
 
@@ -146,7 +148,8 @@ jccs check --help
 jccs: error: Flags '--strict', '--fail-on' cannot be used together.
 ```
 
-**Cause:** `--strict` already sets the threshold to `info`, so it refuses any other `--fail-on` level.
+**Cause:** `--strict` already sets the threshold to `info`, so it refuses any other `--fail-on` level. In the same
+way, `Flags '--cache', '--no-cache' cannot be used together.` comes from turning the cache on and off in one run.
 
 **Fix:** keep one of the two:
 
@@ -161,9 +164,12 @@ jccs: error: /home/user/project/.JCCS/.jccs.ini: Unknown key 'max_error' in [jcc
 hint: Did you mean 'max_errors'?
 ```
 
-**Cause:** the project configuration has an unknown key, an invalid value
-(`Invalid value 'high' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.`) or broken INI syntax
-(`Invalid INI syntax`, followed by the line). `jccs check` exits with code `3`.
+**Cause:** the project configuration has an unknown key, an invalid value or broken INI syntax (`Invalid INI syntax`,
+followed by the line). `jccs check` exits with code `3`. Since 2.1.0, an invalid value gives its line after the path:
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+```
 
 **Fix:** correct the line named in the message, then run the check again:
 
@@ -299,6 +305,43 @@ jccs check --min-severity info
 A rule whose findings are `info` looks silent for the same reason. `--fail-on info` and `--strict` also show `info`
 results, because a result that counts toward failure is never hidden.
 
+## Results look out of date
+
+**Cause:** since 2.1.0, `jccs check` reuses stored results for files that did not change. A result that looks stale
+points to a change the cache did not see, for example a file edited by a tool that restores its content, or a bug.
+The `-V` line `cache: 3/3 file(s) from cache` shows that the results came from the cache.
+
+**Fix:** run the check without the cache. If the results differ, delete the cache, and report the difference:
+
+```bash
+jccs check --no-cache
+rm -rf .JCCS/cache
+```
+
+`jccs --paths` prints the cache directory on its `cache:` line when `cache_dir` moves it.
+
+## The cache is not used
+
+```text
+jccs: info: cache: unusable (cannot open the cache: database is locked), every file analysed
+```
+
+**Cause:** the cache never stops a run, so a problem with it shows only in the `-V` trace (`--verbose`):
+
+- **`cache: off`:** `--no-cache`, `cache = false`, or `--ci` without `--cache <dir>`.
+- **`database is locked`:** another `jccs check` held the cache for more than one second.
+- **`read only; the cache is not writable`:** results are read but not saved; the directory is not writable.
+- **`the corrupted cache was recreated`:** the file was damaged and is now empty; the next run is fast again.
+- **`cannot create the cache directory: file exists`:** `--cache` or `cache_dir` names a file.
+
+**Fix:** let the other run finish, make the directory writable, or point the cache at a directory. Then check the
+trace again:
+
+```bash
+chmod u+w .JCCS/cache
+jccs check -V
+```
+
 ## File not analysed or partly parsed
 
 ```text
@@ -371,3 +414,4 @@ jccs check --ci
 - [Exit codes](reference/exit-codes.md): every exit code of every command
 - [Installation](getting-started/installation.md): install **JCCS** from the checkout
 - [Configuration file](reference/configuration-file.md): every key of `.JCCS/.jccs.ini`
+- [Caching](guides/caching.md): what the result cache reuses and how to turn it off

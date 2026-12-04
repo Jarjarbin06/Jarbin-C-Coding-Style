@@ -60,6 +60,15 @@ The **JCCS** repository ships two hooks in [.pre-commit-hooks.yaml](../../.pre-c
 **pre-commit** passes the staged C files to `jccs check` as paths. **JCCS** still loads the whole project, so rules
 that look across files stay right, and it reports on the staged files only.
 
+The hook runs with `--ci`, so the result cache is off. Since 2.1.0, on a large project, add `args` to reuse the cache
+of your local runs:
+
+```yaml
+      hooks:
+        - id: jccs-check
+          args: [--cache, .JCCS/cache]
+```
+
 ### Apply the safe fixes
 
 `jccs-fix` is on the `manual` stage: a plain `git commit` never runs it, because a hook that rewrites files
@@ -83,8 +92,10 @@ Without **pre-commit**, write the hook yourself.
 
    ```bash
    #!/bin/sh
-   exec jccs check --changed-only :staged --ci
+   exec jccs check --changed-only :staged --ci --cache .JCCS/cache
    ```
+
+   `--cache .JCCS/cache` reuses the results of your local runs; remove it to analyse every file each time.
 
 2. Make it executable:
 
