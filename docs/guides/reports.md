@@ -11,6 +11,7 @@ report files, and make CI runs reproducible.
 - [Write the report to a file](#write-the-report-to-a-file)
 - [Write several reports in one run](#write-several-reports-in-one-run)
 - [Run deterministically in CI](#run-deterministically-in-ci)
+- [Hide low-severity results](#hide-low-severity-results)
 - [Limit GitHub annotations](#limit-github-annotations)
 - [Keep or drop the run log](#keep-or-drop-the-run-log)
 - [See also](#see-also)
@@ -79,8 +80,8 @@ Use the prefix for any other extension, and for the `github` format: `--report g
   `2` before the analysis.
 
 > [!TIP]
-> Report files inside the project are analysed by the next run and show up as `C-O1` review items. Write them
-> outside the project, or exclude their folder: `jccs check --exclude reports`.
+> Report files inside the project are analysed by the next run and give `C-O1` review items, hidden by default.
+> Write them outside the project, or exclude their folder: `jccs check --exclude reports`.
 
 ## Run deterministically in CI
 
@@ -97,19 +98,50 @@ jccs check --ci --report json:jccs.json
 | Colours on a terminal                             | No colours                                                 |
 | Findings grouped by file on a terminal, excerpts  | One stable line per finding: `<path>:<line>:<column>: ...` |
 | `run.timing` in the `json` report                 | No timing: the same input gives the same report            |
+| Result cache on (since 2.1.0)                     | Cache off, unless `--cache <dir>` names one                |
 | `--format text` by default                        | `--format github` by default in **GitHub Actions**         |
 | No job summary                                    | Job summary and step outputs in **GitHub Actions**         |
 
 `--ci` changes neither the rules that run nor the exit code rules. With `--fix`, it prints a notice: files are
 rewritten, and the exit code reflects the findings that remain.
 
+With `--ci --cache <dir>`, a run with an empty cache and a run with a full one give different `json` and `html`
+reports: `summary.files.cache_hits` counts the files read from the cache. The `text`, `junit`, `sarif` and `github`
+reports and the exit code are the same. Leave the cache off where you compare whole report files.
+See [Speed up checks with the cache](caching.md#use-the-cache-in-ci).
+
 **JCCS** detects **GitHub Actions** from `GITHUB_ACTIONS=true`. The job summary and step outputs are described in
 [GitHub Actions](../integrations/ci-github.md).
 
+## Hide low-severity results
+
+Since 2.1.0, `jccs check` leaves out the results below `minor`: most review items, and `info` findings. Choose the
+lowest severity shown with `--min-severity`:
+
+```bash
+jccs check --min-severity info
+```
+
+| `--min-severity` | Shows                                          |
+|------------------|------------------------------------------------|
+| `info`           | Everything, review items included              |
+| `minor`          | `minor`, `major` and `fatal` results (default) |
+| `major`          | `major` and `fatal` results                    |
+| `fatal`          | `fatal` results only                           |
+
+The setting applies to the console report and to every `--output` and `--report` file. It never hides a result that
+counts toward failure, nor an internal `jccs/*` item: with `--fail-on info` or `--strict`, `info` results show. The
+exit code does not change. The summary of a plain `jccs check` counts what was left out:
+
+```text
+Files analysed: 2  |  Findings: 4 (0 fatal, 0 major, 4 minor, 0 info)  |  To review: 0  |  Hidden: 9 below minor
+Result: FAILED (4 finding(s) >= minor exceeded max_errors 0)
+```
+
 ## Limit GitHub annotations
 
-The `github` format writes one annotation per finding and review item, most severe first. **GitHub** shows a limited
-number of annotations per step; keep the most useful ones with `--max-annotations`:
+The `github` format writes one annotation per finding and review item shown, most severe first. **GitHub** shows
+a limited number of annotations per step; keep the most useful ones with `--max-annotations`:
 
 ```bash
 jccs check --format github --max-annotations 2
@@ -118,13 +150,14 @@ jccs check --format github --max-annotations 2
 The output looks like this:
 
 ```text
-::warning file=src/main.c,line=10,col=14,endLine=10,endColumn=15,title=C-L3%3Acomma::no space before a comma and one space after it
+::warning file=src/main.c,line=10,col=22,endLine=10,endColumn=23,title=C-L3%3Acomma::no space before a comma and one space after it
 ::warning file=src/main.c,line=12,col=1,title=C-L2%3Atabulation::tabulation used for indentation
-::notice title=jccs::14 more finding(s) not annotated (--max-annotations 2); see the full report (--report)
-jccs: 5 finding(s) (0 fatal, 0 major, 5 minor, 0 info), 11 to review; 5 finding(s) >= minor exceeded max_errors 0
+::notice title=jccs::2 more finding(s) not annotated (--max-annotations 2); see the full report (--report)
+jccs: 4 finding(s) (0 fatal, 0 major, 4 minor, 0 info), 0 to review; 4 finding(s) >= minor exceeded max_errors 0
 ```
 
-The last notice counts what was left out, review items included. Keep the full result in a file with `--report`.
+The last notice counts what was left out, review items included; results hidden by `--min-severity` are neither
+annotated nor counted. Keep the full result in a file with `--report`.
 
 ## Keep or drop the run log
 

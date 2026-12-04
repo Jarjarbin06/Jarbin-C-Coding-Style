@@ -34,6 +34,7 @@
 |       | `--no-color`       |                                      | No Color              | Disable ANSI colors (auto-detected for non-tty)                              |
 |       | `--ci`             |                                      | CI Mode               | Bundle: no-color, non-interactive, deterministic exit codes                  |
 |       | `--fail-on`        | `<info\|minor\|major\|fatal>`        | Fail Threshold        | Only return non-zero exit for violations at/above this level                 |
+|       | `--min-severity`   | `<info\|minor\|major\|fatal>`        | Minimum Severity      | Hide diagnostics below this level from output and reports (default minor)    |
 |       | `--max-errors`     | `<n>`                                | Error Budget          | Allow up to N errors before failing (progressive adoption)                   |
 |       | `--changed-only`   | `<git-ref>`                          | Changed Files Only    | Scan only files changed vs a git ref (fast PR checks)                        |
 |       | `--baseline`       | `<path>`                             | Baseline File         | Ignore pre-existing violations listed in a baseline snapshot                 |

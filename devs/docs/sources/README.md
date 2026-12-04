@@ -3,7 +3,7 @@
 Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sources/services.py, sources/constants.py,
          sources/enums.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -117,21 +117,22 @@ bin/jccs or python -m sources
 
 ## 7. Package map
 
-| Package        | Page              | Role                                                               |
-|----------------|-------------------|--------------------------------------------------------------------|
-| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; the in-memory project context     |
-| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion             |
-| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` loading            |
-| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                             |
-| `engine`       | `engine.md`       | `check_project`: discover, plan, run rules, outcome; rule examples |
-| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                    |
-| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff  |
-| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network)                   |
-| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html)          |
-| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules      |
-| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)   |
-| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                   |
-| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator |
+| Package        | Page              | Role                                                                 |
+|----------------|-------------------|----------------------------------------------------------------------|
+| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; facts; the project context          |
+| `cache`        | `cache.md`        | Result cache: SQLite store, engine fingerprint, diagnostic codec     |
+| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion               |
+| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` loading              |
+| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                               |
+| `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples |
+| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                      |
+| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff    |
+| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network)                     |
+| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html)            |
+| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules        |
+| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)     |
+| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                     |
+| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator   |
 
 ## 8. Invariants and limits
 

@@ -1,33 +1,37 @@
 # engine
 
 Code:    sources/engine/
-Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md
-Checked: 2026-12-03
+Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md,
+         devs/plans/09-performance.md
+Checked: 2026-12-04
 
-Orchestration of a check run: project discovery, rule selection, rule execution, outcome.
+Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
 ## 1. Responsibility
 
 `sources/engine/` turns a directory and run settings into a `CheckReport`: it finds the project, loads its config and
-rule catalog, selects and binds the active rules, loads every project file in memory, runs the checks and computes
-the exit code. It renders nothing and writes nothing except `.JCCS/` when it is missing.
+rule catalog, selects and binds the active rules, loads every project file in memory, runs the checks (reusing the
+result cache when there is one) and computes the exit code. It renders nothing and writes nothing except `.JCCS/`
+when it is missing and the result cache (`sources/cache/`).
 
 Callers: `sources/subcommands/check/handler.py:run_check`, `sources/subcommands/check/fixing.py:run_fixes`,
 `sources/fixers/engine.py:fix_project`, `sources/selftest/cases.py`.
 
-Dependency rules (plan 01): the engine MAY import `analysis`, `rules`, `configs`, `diagnostics`, `utils`, `errors`;
-it MUST NOT import `cli`, `subcommands`, `outputs`. See section 7 for the current exceptions.
+Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, `configs`, `diagnostics`, `utils`,
+`errors`; it MUST NOT import `cli`, `subcommands`, `outputs`. Only `incremental.py` and `api.py` import
+`sources/cache/`. See section 7 for the current exceptions.
 
 ## 2. Files
 
-| File          | Holds                                                                                |
-|---------------|--------------------------------------------------------------------------------------|
-| `api.py`      | `CheckOptions`, `CheckReport`, `FixRecord`, `check_project` (the public entry point) |
-| `scanner.py`  | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files     |
-| `plan.py`     | `build_plan`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`            |
-| `runner.py`   | `run_plan`, `RunResult`, `render_message`: running checks, building diagnostics      |
-| `outcome.py`  | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`           |
-| `examples.py` | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification |
+| File             | Holds                                                                                                                                                              |
+|------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
+| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`, `FILE_SET_CHECKS`           |
+| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files                                                                                   |
+| `plan.py`        | `build_plan`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                                          |
+| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`: running checks, building diagnostics                                              |
+| `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`                                                                                         |
+| `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                               |
 
 ## 3. Data flow
 
@@ -50,16 +54,28 @@ rules.catalog.RuleCatalog.load (built-in + custom_rules_directory)
 engine.plan.build_plan -> ActivePlan                                         [configure]
   |
   v
-engine.scanner.discover_files -> engine.scanner.load_files (+ --stdin buffer) [discover]
+engine.api.resolve_cache_directory -> cache directory or None
   |
   v
-analysis.project.build_project_context -> ProjectContext (every file)          [analyze]
+engine.scanner.discover_files -> engine.api._without_caches
+  -> engine.scanner.load_files (+ --stdin buffer)                              [discover]
   |
   v
-targets, include globs, restrict_to -> analysed paths
+engine.incremental.open_cache -> CacheStore or None
   |
   v
-engine.runner.run_plan -> RunResult (sorted, de-duplicated, fingerprinted)     [rules]
+engine.incremental.load_project (with a store)                                 [analyze]
+  or analysis.project.build_project_context -> ProjectContext (every file)
+  |
+  v
+engine.api._analysed_files: targets, include globs, restrict_to -> analysed paths
+  |
+  v
+engine.incremental.run_with_cache (with a store)                               [rules]
+  or engine.runner.run_plan -> RunResult (sorted, de-duplicated, fingerprinted)
+  |
+  v
+CacheStore.close -> CacheStatistics
   |
   v
 engine.outcome.describe_outcome -> Outcome (exit code, counted, reason)
@@ -72,10 +88,14 @@ CheckReport
 
 `CheckOptions` holds what does not come from `.jccs.ini`: `targets` (positional paths), `only`, `argument_overrides`,
 `config_file`, `include`/`exclude` (added to the config lists), `fail_on`, `max_errors`, `strict_heuristics`,
-`create_project_directory`, `restrict_to` (files from `--changed-only`), `buffer` (`--stdin` path and bytes).
+`create_project_directory`, `restrict_to` (files from `--changed-only`), `buffer` (`--stdin` path and bytes),
+`use_cache` (None: the config decides; False: `--no-cache` or `--ci` without `--cache`; True: `--cache`) and
+`cache_directory` (the `--cache` directory, replacing `[jccs] cache_dir`).
 
-`CheckReport` bundles the root, config, catalog, plan, project context, result, outcome, thresholds and timing.
+`CheckReport` bundles the root, config, catalog, plan, project context, result, outcome, thresholds, timing and
+`cache` (`sources/engine/incremental.py:CacheStatistics`, section 3.8).
 `fixing` and `fixes` are set only by `sources/subcommands/check/fixing.py:_fixed_report` after `--fix`.
+`min_severity` (default `info`) and `hidden` (default `0`) are set only by `hide_below` (section 3.7).
 
 ### 3.2 Context versus analysed files
 
@@ -97,6 +117,9 @@ With a `buffer`, the buffer path is the only analysed file and its content repla
   `sources/utils/git.py:git_run`; any git failure falls back to the walk.
 - Otherwise, or with `use_gitignore = false`, a filesystem walk (`_walk_files`) that never follows symbolic links.
 - `.git/` and `.JCCS/` are always skipped (`IGNORED_DIRECTORIES`); `exclude` globs are applied last.
+- `sources/engine/api.py:_without_caches` then removes the files under the config cache directory and under the run
+  cache directory, whether the run uses a cache or not; a cache directory equal to the project root removes only
+  `cache.sqlite`.
 
 `load_files` reads files into memory. Files above `max_file_size` or unreadable are listed in `LoadedFiles.skipped`
 with a reason and become `jccs/file-skipped` diagnostics. If no file at all can be read, it raises
@@ -118,7 +141,10 @@ with a reason and become `jccs/file-skipped` diagnostics. If no file at all can 
 
 ### 3.5 Run
 
-`sources/engine/runner.py:run_plan`:
+`sources/engine/runner.py:run_plan` is `execute_plan` (steps 1 to 5, raw diagnostics and counters) followed by
+`finish_diagnostics` (step 6). `execute_plan` takes `include` (a filter on `BoundCheck`; only accepted checks run) and
+`file_diagnostics` (False skips step 1, which parses every C/H target); `sources/engine/incremental.py:run_with_cache`
+uses both to run part of the plan.
 
 1. For each analysed file, internal diagnostics (`_file_diagnostics`): `jccs/file-skipped`, `jccs/encoding`, and
    `jccs/syntax-error` when the plan uses the syntax layer and the parser left error regions.
@@ -139,6 +165,104 @@ with a reason and become `jccs/file-skipped` diagnostics. If no file at all can 
 diagnostics count, else `0`, with a reason such as `3 finding(s) >= minor exceeded max_errors 0`. When heuristic
 review items are counted, the reason adds `(including N heuristic review item(s))` after the threshold.
 
+### 3.7 Hiding low severities
+
+`sources/engine/api.py:hide_below` applies `--min-severity` to a finished `CheckReport`. It is not part of
+`check_project`: the caller (`sources/subcommands/check/handler.py:run_check`) calls it after the outcome is computed.
+
+1. `effective_min_severity(requested, fail_on)` returns the lower of the two levels, so the minimum never rises above
+   the failure threshold.
+2. A diagnostic is kept when its severity is at or above that minimum, when its `rule_id` starts with
+   `INTERNAL_PREFIX` (`jccs/`), or when `counts_toward_failure` holds for it.
+3. The report is copied (`dataclasses.replace`) with the kept diagnostics in `result`, `min_severity` set to the
+   effective minimum and `hidden` increased by the number removed.
+
+`outcome`, `timing` and every other field stay as they were.
+
+### 3.8 Result cache
+
+`sources/engine/incremental.py` reuses, between runs, the lexical typedef names, the facts and the diagnostics of
+files whose inputs did not change. Storage is `sources/cache/` (`devs/docs/sources/cache.md`).
+
+`sources/engine/api.py:resolve_cache_directory` picks the directory: `use_cache = False` gives None, then
+`cache_directory` wins, then `[jccs] cache = false` gives None unless `use_cache` is True, else
+`ProjectConfig.cache_directory(root)`. `open_cache` opens it; with a `--stdin` buffer (`writable=False`) the store is
+made read-only. An unusable cache (`CacheStore` is None) makes `check_project` run without it.
+
+```text
+check_project
+  |
+  v
+open_cache(directory, writable) -> CacheStore.open_with_reason(directory, engine_fingerprint())
+  |
+  v
+load_project(contents, store)
+  |  get_facts("lex:<sha>") per C/H file   no hit at all: build_project_context + remember_project
+  |  miss: facts.lexical_typedef_names, put_facts("lex:<sha>")
+  |  type hash = sha256 of the sorted union of the names
+  |  get_facts("facts:<sha>:<type hash>") -> FileFacts.from_dict (ValueError: miss)
+  |  build_project_context(facts=known, lexical_names=names)  only missing files are parsed
+  |  put_facts of the new facts
+  v
+CachedProject(project, hashes, type_hash)
+  |
+  v
+run_with_cache(plan, loaded, analysed, store, analysis_settings(config))
+  |  PlanSigner(plan, settings); _file_keys -> file key per analysed path
+  |  get_file(path, key) -> _decode                hit: cached diagnostics
+  |  misses: execute_plan(include=PlanSigner.is_cached) -> _store_files unless a check crashed
+  |  every analysed path: execute_plan(include=PlanSigner.is_fresh, file_diagnostics=False)
+  |  finish_diagnostics(cached + fresh + spanning)
+  v
+RunResult, hits -> CacheStore.close() -> CacheStatistics
+```
+
+Keys (`_sha256` hashes each part followed by a NUL byte):
+
+| Key            | Recipe                                                                                                                               |
+|----------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| lexical names  | `lex:<sha256 of the content>` (`LEXICAL_KEY_PREFIX`)                                                                                 |
+| facts          | `facts:<sha256 of the content>:<type hash>` (`FACTS_KEY_PREFIX`, `_type_hash`)                                                       |
+| file key       | sha256 of `jccs-file`, `FILE_KEY_VERSION`, path, content sha256, type hash, plan signature, `ProjectContext.dependency_digest(path)` |
+| plan signature | `PlanSigner.signature`: sha256 of `jccs-plan`, `plan.layer`, analysis settings, text of every cached check that runs on the file     |
+
+`PlanSigner._check_text` is the text of one check: rule ID, code and tags, the sha256 of the `.ini` file of a custom
+rule (built-in rules are covered by the engine fingerprint), effective arguments, check definition, bound
+parameters, severity, detection, file kinds, primitive kind, and whether the rule is dormant. `_stable` writes
+settings in a form that is the same in every process (sets sorted, patterns by source, dataclasses field by field);
+a value without such a form (an object shown by its address) or an unreadable rule file makes the check fresh.
+`PlanSigner.applicable` uses the same filter as `execute_plan` (file kind, rule include/exclude, overrides), and
+signatures are memoised per set of applicable checks.
+
+`sources/engine/api.py:analysis_settings` gives the project settings that change diagnostics without changing the
+plan: today `max_file_size`.
+
+Fresh checks are never cached and run on every analysed file at every run (`PlanSigner.fresh`): the checks of
+`FILE_SET_CHECKS` (`spans_files`), whose findings for one file depend on the other files analysed in the same run
+(`naming` on `path_component` reports each directory once, on the first analysed file inside it), and the checks
+without a stable text.
+
+Never stored:
+
+- the files of a run where a check crashed (`internal_errors` non-zero), and entries holding `jccs/internal-error`
+  are refused when read (`_decode`);
+- skipped files (oversize, unreadable): they have no key and are always analysed (`_file_keys`);
+- a file with a diagnostic that `encode_diagnostic` refuses (`_store_files`);
+- anything from a `--stdin` run, and anything from `--fix --diff`.
+
+`RunResult` of `run_with_cache` equals that of `run_plan`: `checks_run` counts every check that runs on at least one
+analysed file, cached or not (`_file_keys` returns them as `used`), and `internal_errors` counts the crashes of this
+run only (a cached file never holds one). The second value returned is the number of files served from the cache.
+
+`CacheStatistics` fields: `directory` (None when the cache is off), `enabled` (a store was opened), `writable`,
+`problem`, `hits`, `analysed`. `sources/subcommands/check/handler.py:describe_cache` turns it into the `-V` line;
+`sources/outputs/json/renderer.py:json_document` writes `run.cache` and `summary.files.cache_hits`.
+
+After `check --fix`, `sources/subcommands/check/fixing.py:run_fixes` calls `sources/engine/api.py:remember_run` with
+the project and result of the last fix pass, which are built without the cache. When the report's cache was writable,
+it reopens the store, stores the lexical names and facts (`remember_project`) and the diagnostics (`store_results`,
+fresh checks left out, nothing when a check crashed). The fix verification never reads the cache.
+
 ## 4. Examples
 
 `sources/engine/examples.py:run_example` builds an in-memory project from one `[example:*]` section, runs only that
@@ -151,12 +275,14 @@ Used by `jccs rule --validate` and `--export` (`sources/subcommands/rule/handler
 
 ## 5. Extension points
 
-| Change                  | Where                                                          |
-|-------------------------|----------------------------------------------------------------|
-| New run setting         | Field of `CheckOptions`, read in `check_project`               |
-| New internal diagnostic | Code in `sources/diagnostics/model.py`, emitted in `runner.py` |
-| New report mode         | `sources/enums.py:ReportMode` and `runner.py:_report_key`      |
-| New phase timing        | `watch.lap("<name>")` in `check_project`                       |
+| Change                               | Where                                                                    |
+|--------------------------------------|--------------------------------------------------------------------------|
+| New run setting                      | Field of `CheckOptions`, read in `check_project`                         |
+| New setting that changes diagnostics | Into `analysis_settings` or the plan, so that it is part of the file key |
+| New check spanning files             | `(kind, target)` in `incremental.py:FILE_SET_CHECKS`                     |
+| New internal diagnostic              | Code in `sources/diagnostics/model.py`, emitted in `runner.py`           |
+| New report mode                      | `sources/enums.py:ReportMode` and `runner.py:_report_key`                |
+| New phase timing                     | `watch.lap("<name>")` in `check_project`                                 |
 
 Rules and primitives are added in `sources/rules/` without touching the engine (see `howto/add-rule.md`,
 `howto/add-primitive.md`).
@@ -174,13 +300,27 @@ Rules and primitives are added in `sources/rules/` without touching the engine (
 ## 7. Invariants and limits
 
 INVARIANT: diagnostics of a run are sorted and de-duplicated, so two runs on the same input give the same order
-(`runner.py:run_plan`).
+(`runner.py:finish_diagnostics`).
+INVARIANT: cached and uncached results are identical: diagnostics, fingerprints, counters and outcome
+(`JT_ENGINE_JCCS_Incremental`, `JT_check_cache_runs`).
+INVARIANT: a run with a crashed check stores no file entry (`incremental.py:run_with_cache`, `store_results`).
+INVARIANT: the cache directory is never analysed (`api.py:_without_caches`).
+INVARIANT: `FILE_SET_CHECKS` lists every primitive and target whose findings for one file depend on the set of
+analysed files (`JT_incremental_spanning_check`).
 INVARIANT: a crash in one check never stops the others and always gives exit code `1` (`runner.py:_run_check`,
 `outcome.py:describe_outcome`).
 INVARIANT: the project context holds every discovered file even when only some are analysed (`api.py:check_project`).
 INVARIANT: internal codes in `NEVER_COUNTED_CODES` never count toward failure (`outcome.py:counts_toward_failure`).
-LIMIT:     `check_project` always loads every project file, also for `--changed-only` and positional paths.
+INVARIANT: `hide_below` never removes a counted or `jccs/` diagnostic and never changes `outcome`, so the exit code
+does not depend on `--min-severity` (`api.py:hide_below`, `JT_check_min_severity`).
+LIMIT:     `check_project` always loads every project file, also for `--changed-only` and positional paths; the cache
+saves parsing and checking, not reading.
+LIMIT:     a typedef name added or removed anywhere changes the type hash, so it invalidates every file of the project
+(`incremental.py:_type_hash`).
+LIMIT:     with `--ci --cache`, reports of a cold and a warm run differ in `summary.files.cache_hits`
+(`api.py:check_project`).
 LIMIT:     `RuleCatalog.load()` runs twice when the project has custom rules (built-in, then built-in plus custom).
 HACK:      `examples.py` imports `sources/fixers/engine.py`, outside the engine's allowed dependencies (plan 01), to
 verify the fixes of rule examples.
-TODO:      `--parallel`, `--timeout`, `--cache` and `--baseline` are refused before reaching the engine (plan 02).
+TODO:      `--parallel`, `--timeout` and `--baseline` are refused before reaching the engine (plan 02).
+TODO:      make "spans files" an attribute of `Primitive` instead of the `FILE_SET_CHECKS` list (plan 09, section 8).

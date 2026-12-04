@@ -670,7 +670,8 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
         *((f'<div class="bar" role="img" aria-label="Findings by severity">{bar}</div>',) if bar else ()),
         f'<p class="outcome {state}">Result: {state.upper()} ({escape(report.outcome.reason)})</p>',
         f'<p class="thresholds">Fails on <code>{escape(report.fail_on.value)}</code> and above, '
-        f"{report.max_errors} tolerated{strict}.</p>",
+        f"{report.max_errors} tolerated{strict}. Shows <code>{escape(report.min_severity.value)}</code> and above"
+        f"{f', {report.hidden} hidden' if report.hidden else ''}.</p>",
         "</section>",
         *_rules_section(view),
         *_fixes_section(view),

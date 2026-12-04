@@ -1,0 +1,682 @@
+import dataclasses
+import hashlib
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path, PurePath
+from typing import Any
+
+from sources.analysis.facts import FileFacts, lexical_typedef_names
+from sources.analysis.project import ProjectContext, build_project_context
+from sources.analysis.source import SourceFile, build_source_file, detect_file_kind
+from sources.analysis.unit import CUnit
+from sources.cache.codec import CacheCodecError, decode_diagnostic, encode_diagnostic
+from sources.cache.fingerprint import engine_fingerprint
+from sources.cache.store import CacheStore
+from sources.diagnostics.model import INTERNAL_ERROR_CODE, Diagnostic
+from sources.engine.plan import ActivePlan, BoundCheck, BoundRule
+from sources.engine.runner import RunResult, execute_plan, finish_diagnostics
+from sources.enums import FileKind
+
+
+# Version of the recipe of the per-file cache keys; changing it makes every stored file entry a miss.
+FILE_KEY_VERSION: int = 1
+
+# Prefix of the cache keys of the lexical typedef names of a content ("lex:<content hash>").
+LEXICAL_KEY_PREFIX: str = "lex:"
+
+# Prefix of the cache keys of the facts of a content parsed with some typedef names ("facts:<content>:<types>").
+FACTS_KEY_PREFIX: str = "facts:"
+
+# File kinds analysed by the C lexer and parser (the only ones with lexical names and facts).
+C_LIKE_KINDS: frozenset[FileKind] = frozenset({FileKind.C, FileKind.H})
+
+# Checks whose findings for one file depend on the other files analysed in the same run, as (primitive kind,
+# target): `naming` on `path_component` reports each directory once, on the first analysed file inside it. They are
+# never cached: they run on every analysed file at each run (cheap, no parsing) (plan 09, section 8).
+FILE_SET_CHECKS: frozenset[tuple[str, str]] = frozenset({("naming", "path_component")})
+
+
+@dataclass(frozen=True, slots=True)
+class CacheStatistics:
+    """
+        How a run used the result cache (plan 09, section 6).
+        (dataclass)
+
+        Attributes
+        ----------
+        directory : Path | None
+            Cache directory of the run, or None when the cache is off.
+        enabled : bool
+            Whether a cache could be opened (False when it is off or unusable).
+        writable : bool
+            Whether the run stores its new results (False under `--stdin`, or for a read-only cache).
+        problem : str | None
+            Why the cache is unusable or degraded, or None.
+        hits : int
+            Analysed files whose diagnostics came from the cache.
+        analysed : int
+            Analysed files whose checks ran.
+    """
+
+    directory: Path | None = None
+    enabled: bool = False
+    writable: bool = False
+    problem: str | None = None
+    hits: int = 0
+    analysed: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class CachedProject:
+    """
+        A project context built with the cached lexical names and facts, with what the per-file keys need.
+        (dataclass)
+
+        Attributes
+        ----------
+        project : ProjectContext
+            The project.
+        hashes : Mapping[str, str]
+            SHA-256 of the content of every loaded file (skipped files have none), by path.
+        type_hash : str
+            SHA-256 of the typedef names of the whole project.
+    """
+
+    project: ProjectContext
+    hashes: Mapping[str, str]
+    type_hash: str
+
+
+class _Unstable(Exception):
+    """
+        A value has no text that stays the same from one process to the next (internal to `_stable`).
+        (Exception)
+    """
+
+
+def _stable(value: Any) -> str:
+    """
+        Text of a setting value that is the same in every process (sets sorted, patterns by source, dataclasses
+        field by field), for the cache keys.
+
+        Parameters
+        ----------
+        value : Any
+            The value.
+
+        Returns
+        ----------
+        str
+            Its text.
+
+        Raises
+        ----------
+        _Unstable
+            The value has no stable text (e.g. an object shown by its address).
+    """
+    if isinstance(value, Enum):
+        return f"{type(value).__name__}.{value.value!r}"
+    if value is None or isinstance(value, (bool, int, float, str, bytes)):
+        return f"{type(value).__name__}:{value!r}"
+    if isinstance(value, re.Pattern):
+        return f"re:{value.pattern!r}:{value.flags}"
+    if isinstance(value, PurePath):
+        return f"path:{value.as_posix()!r}"
+    if isinstance(value, Mapping):
+        return "{" + ",".join(sorted(f"{_stable(key)}={_stable(item)}" for key, item in value.items())) + "}"
+    if isinstance(value, (set, frozenset)):
+        return "set{" + ",".join(sorted(_stable(item) for item in value)) + "}"
+    if isinstance(value, (tuple, list)):
+        return "[" + ",".join(_stable(item) for item in value) + "]"
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        parts: list[str] = [f"{field.name}={_stable(getattr(value, field.name))}" for field in dataclasses.fields(value)]
+        return f"{type(value).__name__}(" + ",".join(parts) + ")"
+    text: str = repr(value)
+    if " at 0x" in text:
+        raise _Unstable(text)
+    return f"{type(value).__qualname__}:{text}"
+
+
+def _sha256(*parts: str) -> str:
+    """
+        SHA-256 of text parts, each followed by a NUL separator.
+
+        Parameters
+        ----------
+        *parts : str
+            The parts.
+
+        Returns
+        ----------
+        str
+            Hexadecimal digest.
+    """
+    hasher: Any = hashlib.sha256()
+    for part in parts:
+        hasher.update(part.encode("utf-8", "surrogatepass"))
+        hasher.update(b"\0")
+    return hasher.hexdigest()
+
+
+def spans_files(bound: BoundCheck) -> bool:
+    """
+        Whether the findings of a check for one file depend on the other files analysed with it (FILE_SET_CHECKS).
+
+        Parameters
+        ----------
+        bound : BoundCheck
+            The check.
+
+        Returns
+        ----------
+        bool
+            True for a check that is never cached.
+    """
+    target: str = bound.check.selection.target or (bound.primitive.targets[0] if bound.primitive.targets else "")
+    return (bound.primitive.kind, target) in FILE_SET_CHECKS
+
+
+class PlanSigner:
+    """
+        Signature of the checks a plan runs on a file (plan 09, section 8): for every bound check that would run on
+        it, the rule (ID, code, tags, hash of its `.ini` file for custom rules; built-in rules are part of the
+        engine fingerprint), the check definition, the bound parameters, the effective arguments, severity and
+        detection, and whether the rule is dormant; plus the analysis layer and the analysis settings. Files that
+        run the same checks share one memoised signature. Checks that span files, or whose settings have no
+        stable text, are "fresh": never cached, they run at every run.
+        (class)
+
+        Attributes
+        ----------
+        plan : ActivePlan
+            The plan.
+        entries : tuple[tuple[BoundRule, BoundCheck, bool], ...]
+            Every check of the plan with its rule and whether the rule is active by default, in run order.
+        fresh : frozenset[int]
+            Indexes (in `entries`) of the fresh checks.
+    """
+
+    def __init__(self, plan: ActivePlan, settings: str) -> None:
+        """
+            Prepare the signatures of the checks of a plan.
+
+            Parameters
+            ----------
+            plan : ActivePlan
+                The plan.
+            settings : str
+                Text of the analysis settings that change diagnostics (e.g. the size cap).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.plan: ActivePlan = plan
+        self.entries: tuple[tuple[BoundRule, BoundCheck, bool], ...] = tuple(
+            (rule, bound, active) for rules, active in ((plan.rules, True), (plan.dormant, False)) for rule in rules for bound in rule.checks
+        )
+        self._settings: str = settings
+        self._sources: dict[str, str] = {}
+        self._texts: list[str | None] = [self._check_text(rule, bound, active) for rule, bound, active in self.entries]
+        self.fresh: frozenset[int] = frozenset(index for index, text in enumerate(self._texts) if text is None)
+        self._fresh_checks: frozenset[int] = frozenset(id(self.entries[index][1]) for index in self.fresh)
+        self._signatures: dict[tuple[int, ...], str] = {}
+
+    def _source_hash(self, rule: BoundRule) -> str:
+        """
+            Hash of the file a custom rule comes from ("" for built-in rules, covered by the engine fingerprint).
+
+            Parameters
+            ----------
+            rule : BoundRule
+                The rule.
+
+            Returns
+            ----------
+            str
+                Hexadecimal SHA-256 of the file, or "".
+
+            Raises
+            ----------
+            _Unstable
+                The rule file cannot be read.
+        """
+        if rule.rule.builtin:
+            return ""
+        source: str = rule.rule.source
+        digest: str | None = self._sources.get(source)
+        if digest is None:
+            try:
+                digest = hashlib.sha256(Path(source).read_bytes()).hexdigest()
+            except OSError as error:
+                raise _Unstable(source) from error
+            self._sources[source] = digest
+        return digest
+
+    def _check_text(self, rule: BoundRule, bound: BoundCheck, active: bool) -> str | None:
+        """
+            Text of everything about one check that changes its diagnostics.
+
+            Parameters
+            ----------
+            rule : BoundRule
+                Its rule.
+            bound : BoundCheck
+                The check.
+            active : bool
+                Whether the rule is active by default (False: dormant, enabled by an override).
+
+            Returns
+            ----------
+            str | None
+                The text, or None for a fresh check.
+        """
+        if spans_files(bound):
+            return None
+        try:
+            return "\n".join((
+                rule.rule.id, rule.rule.code, _stable(rule.rule.tags), self._source_hash(rule), _stable(rule.arguments),
+                _stable(bound.check), _stable(bound.parameters), _stable(bound.severity), _stable(bound.detection),
+                _stable(bound.file_kinds), bound.primitive.kind, str(active),
+            ))
+        except _Unstable:
+            return None
+
+    def is_fresh(self, bound: BoundCheck) -> bool:
+        """
+            Whether a check of the plan is never cached.
+
+            Parameters
+            ----------
+            bound : BoundCheck
+                A check of the plan.
+
+            Returns
+            ----------
+            bool
+                True for a fresh check.
+        """
+        return id(bound) in self._fresh_checks
+
+    def is_cached(self, bound: BoundCheck) -> bool:
+        """
+            Whether the diagnostics of a check of the plan are cached.
+
+            Parameters
+            ----------
+            bound : BoundCheck
+                A check of the plan.
+
+            Returns
+            ----------
+            bool
+                True for a cached check.
+        """
+        return id(bound) not in self._fresh_checks
+
+    def applicable(self, source: SourceFile) -> tuple[int, ...]:
+        """
+            Checks that run on a file (same filter as `run_plan`: file kind, rule include/exclude, overrides).
+
+            Parameters
+            ----------
+            source : SourceFile
+                The file.
+
+            Returns
+            ----------
+            tuple[int, ...]
+                Their indexes in `entries`.
+        """
+        return tuple(
+            index for index, (rule, bound, active) in enumerate(self.entries)
+            if source.kind in bound.file_kinds and rule.accepts(source.path) and self.plan.check_enabled_for(bound, source.path, active)
+        )
+
+    def signature(self, applicable: tuple[int, ...]) -> str:
+        """
+            Signature of a set of checks (memoised).
+
+            Parameters
+            ----------
+            applicable : tuple[int, ...]
+                Indexes of the checks that run on a file (`applicable`).
+
+            Returns
+            ----------
+            str
+                Hexadecimal SHA-256 over the cached checks of the set, the layer and the settings.
+        """
+        cached: tuple[int, ...] = tuple(index for index in applicable if index not in self.fresh)
+        signature: str | None = self._signatures.get(cached)
+        if signature is None:
+            texts: list[str] = [text for index in cached if (text := self._texts[index]) is not None]
+            signature = _sha256("jccs-plan", str(int(self.plan.layer)), self._settings, *texts)
+            self._signatures[cached] = signature
+        return signature
+
+
+def open_cache(directory: Path | None, *, writable: bool) -> tuple[CacheStore | None, str | None]:
+    """
+        Open the result cache of a run.
+
+        Parameters
+        ----------
+        directory : Path | None
+            Cache directory, or None when the cache is off.
+        writable : bool
+            Whether the run may store results (False under `--stdin`: the buffer is not the file on disk).
+
+        Returns
+        ----------
+        tuple[CacheStore | None, str | None]
+            The store (None when off or unusable) and why it is unusable or degraded.
+    """
+    if directory is None:
+        return None, None
+    store, reason = CacheStore.open_with_reason(directory, engine_fingerprint())
+    if store is not None and not writable:
+        store.read_only = True
+    return store, reason
+
+
+def _names_entry(data: Mapping[str, Any] | None) -> frozenset[str] | None:
+    """
+        Lexical typedef names from a cache entry.
+
+        Parameters
+        ----------
+        data : Mapping[str, Any] | None
+            The entry, or None.
+
+        Returns
+        ----------
+        frozenset[str] | None
+            The names, or None for a missing or malformed entry.
+    """
+    names: Any = data.get("names") if data is not None else None
+    if type(names) is not list or any(type(name) is not str for name in names):
+        return None
+    return frozenset(names)
+
+
+def _type_hash(names: Iterable[str]) -> str:
+    """
+        Hash of the typedef names of a project (part of the facts and file keys).
+
+        Parameters
+        ----------
+        names : Iterable[str]
+            The names.
+
+        Returns
+        ----------
+        str
+            Hexadecimal SHA-256.
+    """
+    return _sha256("jccs-types", *sorted(names))
+
+
+def remember_project(project: ProjectContext, store: CacheStore) -> CachedProject:
+    """
+        Store the lexical typedef names and the facts of a project built without the cache (every C/H unit
+        already built): a cold run, or the analysis after `--fix`.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project.
+        store : CacheStore
+            The cache.
+
+        Returns
+        ----------
+        CachedProject
+            The project with the hashes of its keys.
+    """
+    hashes: dict[str, str] = {path: hashlib.sha256(source.raw).hexdigest() for path, source in project.files.items() if source.skipped is None}
+    type_hash: str = _type_hash(project.type_names)
+    built: frozenset[str] = frozenset(project.units.built)
+    for path, facts in project.facts.items():
+        if path in built:
+            unit: CUnit = project.units[path]
+            store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(lexical_typedef_names(unit.source, unit.tokens))})
+        store.put_facts(f"{FACTS_KEY_PREFIX}{hashes[path]}:{type_hash}", facts.to_dict())
+    return CachedProject(project, hashes, type_hash)
+
+
+def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[str, str], store: CacheStore) -> CachedProject:
+    """
+        Build the project context with the cached lexical typedef names (key `lex:<content>`) and facts (key
+        `facts:<content>:<types>`): files with cached facts are not parsed now (only if a check needs their unit).
+        New names and facts are stored. Without any cached name (cold cache), the context is built as without a
+        cache, so no file is lexed twice.
+
+        Parameters
+        ----------
+        contents : Mapping[str, bytes]
+            Content of every loaded file, by relative POSIX path.
+        root : str
+            Display name of the project root.
+        skipped : Mapping[str, str]
+            Files listed without content, with the reason.
+        store : CacheStore
+            The cache.
+
+        Returns
+        ----------
+        CachedProject
+            The context and the hashes of the keys.
+    """
+    hashes: dict[str, str] = {path: hashlib.sha256(content).hexdigest() for path, content in contents.items() if path not in skipped}
+    c_like: list[str] = [path for path in sorted(hashes) if detect_file_kind(path) in C_LIKE_KINDS and b"\0" not in contents[path]]
+    names: dict[str, frozenset[str]] = {}
+    missing: list[str] = []
+    for path in c_like:
+        found: frozenset[str] | None = _names_entry(store.get_facts(LEXICAL_KEY_PREFIX + hashes[path]))
+        if found is None:
+            missing.append(path)
+        else:
+            names[path] = found
+    if missing and not names:
+        return remember_project(build_project_context(contents, root=root, skipped=skipped), store)
+    for path in missing:
+        names[path] = lexical_typedef_names(build_source_file(path, contents[path]))
+        store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(names[path])})
+    type_hash: str = _type_hash(set().union(*names.values()))
+    known: dict[str, FileFacts] = {}
+    for path in c_like:
+        data: dict[str, Any] | None = store.get_facts(f"{FACTS_KEY_PREFIX}{hashes[path]}:{type_hash}")
+        if data is None:
+            continue
+        try:
+            known[path] = FileFacts.from_dict(data)
+        except ValueError:
+            continue
+    project: ProjectContext = build_project_context(contents, root=root, skipped=skipped, facts=known, lexical_names=names)
+    for path, facts in project.facts.items():
+        if path not in known:
+            store.put_facts(f"{FACTS_KEY_PREFIX}{hashes[path]}:{type_hash}", facts.to_dict())
+    return CachedProject(project, hashes, type_hash)
+
+
+def _decode(path: str, items: list[dict[str, Any]] | None) -> list[Diagnostic] | None:
+    """
+        Diagnostics of a cache entry.
+
+        Parameters
+        ----------
+        path : str
+            File of the entry.
+        items : list[dict[str, Any]] | None
+            Encoded diagnostics, or None on a miss.
+
+        Returns
+        ----------
+        list[Diagnostic] | None
+            The diagnostics, or None when the entry is missing or invalid (then the file is analysed).
+    """
+    if items is None:
+        return None
+    try:
+        decoded: list[Diagnostic] = [decode_diagnostic(item) for item in items]
+    except CacheCodecError:
+        return None
+    if any(item.location.path != path or item.rule_id == INTERNAL_ERROR_CODE for item in decoded):
+        return None
+    return decoded
+
+
+def _store_files(store: CacheStore, keys: Mapping[str, str], diagnostics: Iterable[Diagnostic]) -> None:
+    """
+        Store the diagnostics of freshly analysed files, one entry per file. A diagnostic is stored with the file
+        it is located in: every check reports only on the files it analyses, and `run_plan` drops anything else.
+        A file with a diagnostic that cannot be encoded is not stored.
+
+        Parameters
+        ----------
+        store : CacheStore
+            The cache.
+        keys : Mapping[str, str]
+            Key of every file to store.
+        diagnostics : Iterable[Diagnostic]
+            Diagnostics of the cached checks on those files.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    by_path: dict[str, list[Diagnostic]] = {path: [] for path in keys}
+    for diagnostic in diagnostics:
+        bucket: list[Diagnostic] | None = by_path.get(diagnostic.location.path)
+        if bucket is not None:
+            bucket.append(diagnostic)
+    for path, items in by_path.items():
+        try:
+            encoded: list[dict[str, Any]] = [encode_diagnostic(item) for item in items]
+        except CacheCodecError:
+            continue
+        store.put_file(path, keys[path], encoded)
+
+
+def _file_keys(signer: PlanSigner, loaded: CachedProject, paths: Iterable[str]) -> tuple[dict[str, str], set[int]]:
+    """
+        Cache key of every analysed file (path, content, project typedef names, plan signature, dependency digest)
+        and the checks that run on at least one of them.
+
+        Parameters
+        ----------
+        signer : PlanSigner
+            Signatures of the plan.
+        loaded : CachedProject
+            The project and its hashes.
+        paths : Iterable[str]
+            Analysed files.
+
+        Returns
+        ----------
+        tuple[dict[str, str], set[int]]
+            Keys by path (skipped files have none: they are always analysed), and the indexes of the checks used.
+    """
+    keys: dict[str, str] = {}
+    used: set[int] = set()
+    for path in paths:
+        source: SourceFile = loaded.project.files[path]
+        applicable: tuple[int, ...] = signer.applicable(source)
+        used.update(applicable)
+        content: str | None = loaded.hashes.get(path)
+        if source.skipped is not None or content is None:
+            continue
+        keys[path] = _sha256(
+            "jccs-file", str(FILE_KEY_VERSION), path, content, loaded.type_hash, signer.signature(applicable),
+            loaded.project.dependency_digest(path),
+        )
+    return keys, used
+
+
+def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[str], store: CacheStore, settings: str) -> tuple[RunResult, int]:
+    """
+        Run a plan like `run_plan`, reusing the cached diagnostics of the files whose key did not change (plan 09,
+        section 8). The other files are parsed and checked in one run, and their diagnostics are stored unless a
+        check crashed. Fresh checks (`PlanSigner`) run on every analysed file. The result is the one `run_plan`
+        gives: the same diagnostics, de-duplicated, sorted and fingerprinted after the merge, `checks_run` counts
+        every check that runs on at least one analysed file (cached or not) and `internal_errors` the crashes of
+        this run (a file whose run crashed is never stored).
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            What to run.
+        loaded : CachedProject
+            The project, built by `load_project`.
+        targets : Iterable[str]
+            Files to analyse.
+        store : CacheStore
+            The cache.
+        settings : str
+            Text of the analysis settings that change diagnostics (part of the plan signature).
+
+        Returns
+        ----------
+        tuple[RunResult, int]
+            The result, and the number of files served from the cache.
+    """
+    project: ProjectContext = loaded.project
+    paths: list[str] = [path for path in sorted(set(targets)) if path in project.files]
+    signer: PlanSigner = PlanSigner(plan, settings)
+    keys, used = _file_keys(signer, loaded, paths)
+    cached: list[Diagnostic] = []
+    misses: list[str] = []
+    for path in paths:
+        decoded: list[Diagnostic] | None = _decode(path, store.get_file(path, keys[path])) if path in keys else None
+        if decoded is None:
+            misses.append(path)
+        else:
+            cached.extend(decoded)
+    fresh: list[Diagnostic] = []
+    crashes: int = 0
+    if misses:
+        fresh, _, _, crashes = execute_plan(plan, project, misses, include=signer.is_cached)
+        if not crashes:
+            _store_files(store, {path: keys[path] for path in misses if path in keys}, fresh)
+    spanning: list[Diagnostic] = []
+    if signer.fresh and paths:
+        spanning, _, _, spanning_crashes = execute_plan(plan, project, paths, include=signer.is_fresh, file_diagnostics=False)
+        crashes += spanning_crashes
+    diagnostics: tuple[Diagnostic, ...] = finish_diagnostics(project, [*cached, *fresh, *spanning])
+    return RunResult(diagnostics, tuple(paths), len(used), crashes), len(paths) - len(misses)
+
+
+def store_results(plan: ActivePlan, loaded: CachedProject, result: RunResult, store: CacheStore, settings: str) -> None:
+    """
+        Store the diagnostics of a run made without the cache on the same project (the analysis after `--fix`),
+        so that the next run finds them. Nothing is stored when a check crashed.
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The plan that ran.
+        loaded : CachedProject
+            The project the run analysed, with its hashes.
+        result : RunResult
+            The run (every analysed file is stored).
+        store : CacheStore
+            The cache.
+        settings : str
+            Text of the analysis settings that change diagnostics.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if result.internal_errors or any(item.rule_id == INTERNAL_ERROR_CODE for item in result.diagnostics):
+        return
+    signer: PlanSigner = PlanSigner(plan, settings)
+    keys, _ = _file_keys(signer, loaded, [path for path in result.files_analyzed if path in loaded.project.files])
+    fresh_checks: set[tuple[str, str | None]] = {(signer.entries[index][1].rule.id, signer.entries[index][1].check.id) for index in signer.fresh}
+    _store_files(store, keys, (item for item in result.diagnostics if (item.rule_id, item.check_id) not in fresh_checks))

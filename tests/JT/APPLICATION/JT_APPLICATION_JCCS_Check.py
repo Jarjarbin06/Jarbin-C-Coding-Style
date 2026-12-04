@@ -1,9 +1,18 @@
+import io
 import json
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.cli.parser import ArgumentParser
+from sources.configs.project import CACHE_DISABLED, ProjectConfig, ensure_project_directory, load_project_config, project_paths
+from sources.constants import ROOT_COMMAND
+from sources.engine.api import CheckOptions, resolve_cache_directory
+from sources.errors.exceptions import ProjectConfigError
+from sources.services import Services
+from sources.subcommands.check.handler import read_options
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
 
@@ -150,13 +159,43 @@ def JT_check_strict_counts_heuristics() -> None:
     source: str = HEADER + "int helper(void)\n{\n    return 0;\n}\n\nint main(void)\n{\n    return helper();\n}\n"
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": source})
-        code, out, _ = run_main(["check", "--no-log", "--only", "advanced", "static"], root)
+        code, out, _ = run_main(["check", "--no-log", "--min-severity", "info", "--only", "advanced", "static"], root)
         Assertion("C-A4" in out and code == 0, "heuristic review item failed the run without --strict")
         code, out, _ = run_main(["check", "--no-log", "--strict", "--only", "advanced", "static"], root)
         Assertion.eq(code, 84, "--strict did not count the heuristic review item")
         Assertion("heuristic review item(s)" in out, "result line does not explain the counted review items")
         code, _, _ = run_main(["check", "--no-log", "--strict", "--only", "functions", "coherence_of_functions"], root)
         Assertion.eq(code, 0, "--strict counted a manual review item")
+
+
+def JT_check_min_severity() -> None:
+    """
+        --min-severity (default minor) hides lower diagnostics from the output and every report, says how many it hid,
+        never hides a diagnostic that counts toward failure, and never changes the exit code.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    source: str = HEADER + "int helper(int a)\n{\n    return a+3;\n}\n\nint main(void)\n{\n    goto end;\nend:\n    return helper(2);\n}\n"
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as reports:
+        root = _project(directory, {"src/main.c": source})
+        code, out, _ = run_main(["check", "--no-log"], root)
+        Assertion(code == 84 and "(to review)" not in out and "[C-L3" in out and "[C-C3]" in out, "default minimum is not minor")
+        Assertion("Hidden: " in out and "below minor" in out, "hidden count missing from the summary")
+        code, out, _ = run_main(["check", "--no-log", "--min-severity", "info"], root)
+        Assertion(code == 84 and "(to review)" in out and "Hidden" not in out, "--min-severity info hid diagnostics")
+        code, out, _ = run_main(["check", "--no-log", "--min-severity", "fatal"], root)
+        Assertion(code == 84 and "[C-L3" in out and "[C-C3]" in out, "a counted finding was hidden")
+        code, out, _ = run_main(["check", "--no-log", "--fail-on", "major", "--min-severity", "major"], root)
+        Assertion(code == 84 and "[C-L3" not in out and "[C-C3]" in out, "minor finding shown above the minimum")
+        target: Path = Path(reports) / "r.json"
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--report", f"json:{target}"], root)[0], 84, "json run failed")
+        document = json.loads(target.read_text(encoding="utf-8"))
+        Assertion(document["run"]["min_severity"] == "minor" and document["summary"]["hidden"] > 0, "json lacks min_severity or hidden")
+        Assertion(all(item["severity"] != "info" for item in document["diagnostics"]), "json report kept hidden diagnostics")
+        Assertion.eq(run_main(["check", "--no-log", "--min-severity", "high"], root)[0], 2, "invalid level accepted")
 
 
 def JT_check_usage_errors() -> None:
@@ -170,7 +209,7 @@ def JT_check_usage_errors() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE})
-        for argv in (["check", "--no-cache"], ["check", "--baseline", "b.json"], ["check", "--timeout", "5"], ["check", "-p", "2"]):
+        for argv in (["check", "--baseline", "b.json"], ["check", "--timeout", "5"], ["check", "-p", "2"]):
             code, _, err = run_main(argv, root)
             Assertion(code == 2 and "not available yet" in err, f"{argv} not refused")
         Assertion.eq(run_main(["check", "--strict", "--fail-on", "major"], root)[0], 2, "--strict conflict accepted")
@@ -203,6 +242,218 @@ def JT_check_logs() -> None:
         logs = list((root / ".JCCS/logs").glob("*.json"))
         Assertion(len(logs) == 1 and json.loads(logs[0].read_text(encoding="utf-8").splitlines()[0])["message"] == "check started", "JSON log missing")
         Assertion("check started" in err, "--show-log ignored")
+
+
+def _cache_options(argv: list[str], cwd: Path) -> CheckOptions:
+    """
+        Check options read from a `check` command line.
+
+        Parameters
+        ----------
+        argv : list[str]
+            Command-line arguments, `check` included.
+        cwd : Path
+            Working directory.
+
+        Returns
+        ----------
+        CheckOptions
+            The options.
+    """
+    services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), {}, cwd)
+    return read_options(ArgumentParser(ROOT_COMMAND).parse(argv), services)
+
+
+def JT_check_cache_config_keys() -> None:
+    """
+        `[jccs] cache` and `cache_dir` default to true and .JCCS/cache, are read from the file, rejected with
+        exit 3 (file and line) when invalid, and documented in the generated template.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": CLEAN_SOURCE})
+        defaults: ProjectConfig = load_project_config(None)
+        Assertion(defaults.cache is True and defaults.cache_dir == Path(".JCCS/cache"), "invalid cache defaults")
+        jccs: Path = ensure_project_directory(root)
+        template: str = (jccs / ".jccs.ini").read_text(encoding="utf-8")
+        Assertion("\ncache = true\n" in template and "\ncache_dir = .JCCS/cache\n" in template, "cache keys missing from the template")
+        generated: ProjectConfig = load_project_config(jccs)
+        Assertion(generated.cache is True and generated.cache_dir == Path(".JCCS/cache"), "template values differ from the defaults")
+        (jccs / ".jccs.ini").write_text("[jccs]\ncache = false\ncache_dir = build/jccs-cache\n", encoding="utf-8")
+        config: ProjectConfig = load_project_config(jccs)
+        Assertion(config.cache is False and config.cache_dir == Path("build/jccs-cache"), "cache keys not read")
+        Assertion.eq(config.cache_directory(root), root / "build/jccs-cache", "cache_dir not resolved against the root")
+        (jccs / ".jccs.ini").write_text("[jccs]\nfail_on = minor\n\ncache = maybe\n", encoding="utf-8")
+        try:
+            load_project_config(jccs)
+            Assertion(False, "invalid cache value accepted")
+        except ProjectConfigError as error:
+            Assertion(error.line == 4 and "'cache'" in str(error), f"invalid location: {error}")
+        code, _, err = run_main(["check", "--no-log"], root)
+        Assertion(code == 3 and f"{jccs / '.jccs.ini'}:4: Invalid value 'maybe' for 'cache' in [jccs]" in err, f"invalid cache value not exit 3: {err}")
+
+
+def JT_check_cache_flags() -> None:
+    """
+        `--cache DIR` and `--no-cache` are accepted and conflict (exit 2); `--ci` turns the cache off unless
+        `--cache` is given.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": CLEAN_SOURCE})
+        default: CheckOptions = _cache_options(["check"], root)
+        Assertion(default.use_cache is None and default.cache_directory is None, "cache decided without flag")
+        off: CheckOptions = _cache_options(["check", "--no-cache"], root)
+        Assertion(off.use_cache is False and off.cache_directory is None, "--no-cache ignored")
+        given: CheckOptions = _cache_options(["check", "--cache", "tmp/cache"], root / "src")
+        Assertion(given.use_cache is True and given.cache_directory == root / "src/tmp/cache", "--cache not relative to the current directory")
+        Assertion(_cache_options(["check", "--ci"], root).use_cache is False, "--ci keeps the cache")
+        ci_given: CheckOptions = _cache_options(["check", "--ci", "--cache", "c"], root)
+        Assertion(ci_given.use_cache is True and ci_given.cache_directory == root / "c", "--ci --cache refused the cache")
+        for argv in (["check", "--no-log", "--no-cache"], ["check", "--no-log", "--cache", "c"]):
+            Assertion.eq(run_main(argv, root)[0], 0, f"{argv} refused")
+        for argv in (["check", "--cache", "c", "--no-cache"], ["check", "--no-cache", "--cache", "c"]):
+            code, _, err = run_main(argv, root)
+            Assertion(code == 2 and "--cache" in err and "--no-cache" in err, f"{argv} conflict not exit 2")
+
+
+def JT_check_cache_directory_resolution() -> None:
+    """
+        resolve_cache_directory: --no-cache wins, then --cache, then the config.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    root: Path = Path("/project")
+    flag: Path = Path("/elsewhere/cache")
+    enabled: ProjectConfig = ProjectConfig()
+    disabled: ProjectConfig = ProjectConfig(cache=False)
+    absolute: ProjectConfig = ProjectConfig(cache_dir=Path("/var/cache/jccs"))
+    cases: list[tuple[ProjectConfig, CheckOptions, Path | None]] = [
+        (enabled, CheckOptions(), root / ".JCCS/cache"),
+        (disabled, CheckOptions(), None),
+        (absolute, CheckOptions(), Path("/var/cache/jccs")),
+        (enabled, CheckOptions(use_cache=False), None),
+        (disabled, CheckOptions(use_cache=False), None),
+        (enabled, CheckOptions(use_cache=False, cache_directory=flag), None),
+        (enabled, CheckOptions(use_cache=True, cache_directory=flag), flag),
+        (disabled, CheckOptions(use_cache=True, cache_directory=flag), flag),
+        (disabled, CheckOptions(cache_directory=flag), flag),
+        (disabled, CheckOptions(use_cache=True), root / ".JCCS/cache"),
+        (enabled, CheckOptions(use_cache=True), root / ".JCCS/cache"),
+    ]
+    for config, options, expected in cases:
+        Assertion.eq(resolve_cache_directory(root, config, options), expected, f"invalid cache directory for {config.cache}, {options.use_cache}, {options.cache_directory}")
+
+
+def JT_check_cache_paths() -> None:
+    """
+        --paths lists the cache directory, or says it is disabled.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": CLEAN_SOURCE})
+        code, out, _ = run_main(["--paths"], root / "src")
+        Assertion(code == 0 and f"cache: {root / '.JCCS' / 'cache'}" in out.splitlines(), f"cache path missing: {out}")
+        (root / ".JCCS").mkdir()
+        (root / ".JCCS/.jccs.ini").write_text("[jccs]\ncache_dir = /var/tmp/jccs\n", encoding="utf-8")
+        Assertion(("cache", Path("/var/tmp/jccs")) in project_paths(root), "absolute cache_dir not kept")
+        (root / ".JCCS/.jccs.ini").write_text("[jccs]\ncache = false\n", encoding="utf-8")
+        code, out, _ = run_main(["--paths"], root)
+        Assertion(code == 0 and f"cache: {CACHE_DISABLED}" in out.splitlines(), f"disabled cache not reported: {out}")
+
+
+def _comparable(document: dict[str, Any]) -> dict[str, Any]:
+    """
+        Part of a JSON report that must not depend on the cache: diagnostics, fixes and summary without the cache
+        counter.
+
+        Parameters
+        ----------
+        document : dict[str, Any]
+            The JSON report.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The comparable part.
+    """
+    summary: dict[str, Any] = json.loads(json.dumps(document["summary"]))
+    del summary["files"]["cache_hits"]
+    return {"diagnostics": document["diagnostics"], "fixes": document["fixes"], "summary": summary, "status": document["run"]["status"]}
+
+
+def JT_check_cache_runs() -> None:
+    """
+        `check` reuses its cache: same JSON report cold, warm and with `--no-cache`, `cache_hits` and `run.cache`
+        filled, a `--verbose` trace line; `--ci` writes no cache unless `--cache` names a directory.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = {"src/main.c": DIRTY_SOURCE, "src/lib.c": HEADER + "int lib_value(void)\n{\n    return 1;\n}\n", "src/lib.h": HEADER + "int lib_value(void);\n"}
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, files)
+        cold: dict[str, Any] = json.loads(run_main(["check", "--no-log", "-f", "json", "--min-severity", "info"], root)[1])
+        code, out, err = run_main(["check", "--no-log", "-f", "json", "--min-severity", "info", "-V"], root)
+        warm: dict[str, Any] = json.loads(out)
+        fresh: dict[str, Any] = json.loads(run_main(["check", "--no-log", "-f", "json", "--min-severity", "info", "--no-cache"], root)[1])
+        Assertion(code == 84 and _comparable(cold) == _comparable(warm) == _comparable(fresh), "cached report differs")
+        Assertion.eq((cold["summary"]["files"]["cache_hits"], warm["summary"]["files"]["cache_hits"], fresh["summary"]["files"]["cache_hits"]), (0, 3, 0), "invalid cache_hits")
+        Assertion.eq(warm["run"]["cache"], {"enabled": True, "directory": str(root / ".JCCS/cache")}, "invalid run.cache")
+        Assertion.eq(fresh["run"]["cache"], {"enabled": False, "directory": None}, "invalid run.cache without cache")
+        Assertion(f"jccs: info: cache: 3/3 file(s) from cache ({root / '.JCCS/cache'})" in err.splitlines(), f"cache trace missing: {err}")
+        Assertion("jccs: info: cache: off" in run_main(["check", "--no-log", "--no-cache", "-V"], root)[2].splitlines(), "disabled cache not traced")
+        text_cold: str = run_main(["check", "--no-log", "--no-cache"], root)[1]
+        Assertion.eq(run_main(["check", "--no-log"], root)[1], text_cold, "text output changed by the cache")
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, files)
+        run_main(["check", "--no-log", "--ci"], root)
+        Assertion(not (root / ".JCCS/cache").exists(), "--ci wrote the cache")
+        code, out, _ = run_main(["check", "--no-log", "--ci", "--cache", "ci-cache", "-f", "json"], root)
+        Assertion((root / "ci-cache/cache.sqlite").is_file() and not (root / ".JCCS/cache").exists(), "--ci --cache did not write its directory")
+        second: dict[str, Any] = json.loads(run_main(["check", "--no-log", "--ci", "--cache", "ci-cache", "-f", "json"], root)[1])
+        Assertion.eq(second["summary"]["files"]["cache_hits"], 3, "--ci --cache did not read its directory")
+        Assertion.eq(_comparable(second), _comparable(json.loads(out)), "--ci --cache report differs")
+
+
+def JT_check_cache_after_fix() -> None:
+    """
+        `check --fix` stores the analysis of the fixed files: the next check serves them from the cache, with the
+        same report as without cache.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    fixable: str = HEADER + "int main(void)\n{\n    int a = 1+2;\n\n    return a; \n}"
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, {"src/main.c": fixable, "src/lib.c": HEADER + "int lib_value(void)\n{\n    return 1;\n}\n"})
+        run_main(["check", "--no-log"], root)
+        fixed: dict[str, Any] = json.loads(run_main(["check", "--no-log", "--fix", "--no-backup", "-f", "json", "--min-severity", "info"], root)[1])
+        Assertion(fixed["summary"]["fixed"] > 0, "nothing fixed")
+        after: dict[str, Any] = json.loads(run_main(["check", "--no-log", "-f", "json", "--min-severity", "info"], root)[1])
+        fresh: dict[str, Any] = json.loads(run_main(["check", "--no-log", "--no-cache", "-f", "json", "--min-severity", "info"], root)[1])
+        Assertion.eq(after["summary"]["files"]["cache_hits"], 2, "fixed file not stored in the cache")
+        Assertion.eq(_comparable(after), _comparable(fresh), "cached report after --fix differs")
+        Assertion.eq(fixed["diagnostics"], fresh["diagnostics"], "--fix report differs from the next check")
 
 
 # ---------------------------------------------------------------------------

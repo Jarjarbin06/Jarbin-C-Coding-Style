@@ -31,9 +31,12 @@ src/add.c:12:18: minor [C-G7] trailing space(s)
 src/main.c:1:1: info [C-O3:logical_entity] Does src/main.c match a single logical entity, grouping only related functions? (to review)
 ```
 
-`<severity>` is `info`, `minor`, `major` or `fatal`. Review items end with `(to review)`. In a terminal without
+`<severity>` is `info`, `minor`, `major` or `fatal`. Review items end with `(to review)`. Since 2.1.0, diagnostics
+below `minor`, most review items included, are hidden by default: add `--min-severity info` to the editor command to
+list them, as in the second line above. In a terminal without
 `--ci`, the output is grouped by file instead, so always pass `--ci` from an editor. Add `--no-log` to keep the
-editor runs out of `.JCCS/logs/`.
+editor runs out of `.JCCS/logs/`. `--ci` also turns the result cache off: since 2.1.0, add `--cache .JCCS/cache` to
+reuse the results of your terminal runs. With `--stdin`, the cache is read but never written.
 
 ## Check an unsaved buffer
 

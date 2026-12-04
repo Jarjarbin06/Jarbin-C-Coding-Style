@@ -13,6 +13,7 @@ every team member uses the same settings.
 - [Set the failure threshold](#set-the-failure-threshold)
 - [Change rule arguments](#change-rule-arguments)
 - [Turn rules on and off](#turn-rules-on-and-off)
+- [Set up the result cache](#set-up-the-result-cache)
 - [Check the resolved configuration](#check-the-resolved-configuration)
 - [Combine with command-line flags](#combine-with-command-line-flags)
 - [See also](#see-also)
@@ -140,6 +141,22 @@ disable = C-L6
 A selector is an alias (`C-F1`), a rule ID (`functions/coherence_of_functions`), a category (`functions`) or `*`.
 [Select rules](selecting-rules.md) covers selectors and the matching command-line flags.
 
+## Set up the result cache
+
+Since 2.1.0, `jccs check` reuses the results of unchanged files from `.JCCS/cache/`. Two `[jccs]` keys control it:
+
+```ini
+[jccs]
+cache = true
+cache_dir = .JCCS/cache
+```
+
+- **`cache`:** `false` turns the cache off for every run of the project. Under `--ci`, the cache is off anyway.
+- **`cache_dir`:** the directory of the cache, relative to the project root. Ignore it in git when it is outside
+  `.JCCS/`.
+
+[Speed up checks with the cache](caching.md) explains what invalidates the cache and how to use it in CI.
+
 ## Check the resolved configuration
 
 `jccs --paths` prints the locations **JCCS** uses for the project of the working directory. `jccs info --config-path`
@@ -155,6 +172,7 @@ scripts.
 | `builtin_rules`  | Built-in rule files of the installation   |
 | `logs`           | Run logs                                  |
 | `fix_journal`    | Backups written by `jccs check --fix`     |
+| `cache`          | Result cache, or `disabled`               |
 
 To see the values in effect for a rule, list its category. A `(configured)` mark shows a value set in `.jccs.ini`,
 and the `on` / `off` column shows whether the rule runs:
@@ -180,6 +198,11 @@ rules and the reason for the result.
 
 An invalid file stops every command that reads it, with exit code `3`. The message names the file, the section and
 the key, with a suggestion for a typo: `Unknown key 'max_error' in [jccs].` comes with `Did you mean 'max_errors'?`.
+Since 2.1.0, an invalid value also gives its line number after the path:
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini:28: Invalid value 'maybe' for 'cache' in [jccs]: must be 'true' or 'false'.
+```
 
 ## Combine with command-line flags
 
@@ -194,6 +217,8 @@ Command-line flags apply to one run and never change the file. The configuration
 | `--max-errors <n>`                           | Replaces `max_errors`                                          |
 | `--override <category> <rule> <arg> <value>` | Replaces one rule argument, after `[rule:<id>]`                |
 | `--only <category> <rule> ...`               | Replaces the rule set of `[rules]` and `enabled`               |
+| `--cache <dir>`                              | Turns the cache on in `<dir>`, even under `--ci`               |
+| `--no-cache`                                 | Turns the cache off: no read, no write                         |
 
 For example, this run keeps the project settings but ignores the `tests` directory and fails only on `major`
 findings:
@@ -210,4 +235,5 @@ file is resolved from the directory of the file. See [`--config`](../reference/c
 - [Configuration file](../reference/configuration-file.md): every section and key, with types and defaults
 - [Select rules](selecting-rules.md): run a subset of the rules, per run or per path
 - [Custom rules](custom-rules.md): add your own rules in `.JCCS/rules/`
+- [Caching](caching.md): what the result cache keeps and when it is used
 - [`jccs check`](../reference/cli/check.md): every flag that overrides a key for one run

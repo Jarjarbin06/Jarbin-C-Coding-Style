@@ -1,6 +1,6 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-2.0.0-1f6feb)
+![Version](https://img.shields.io/badge/version-2.1.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
@@ -15,13 +15,12 @@ jccs check
 ```text
 src/main.c:10:18: minor [C-L3:binary_operator] operator '+' must have one space on both sides
 src/main.c:13:5: minor [C-L6:after_declarations] 2 blank line(s) after the declarations (expected 1)
-...
 
 Findings by rule:
   C-L3     1  Spaces
   C-L6     1  Blank lines
 
-Files analysed: 1  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 5
+Files analysed: 1  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
 Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -33,28 +32,28 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **The whole project at once.** Rules see every file together: headers, prototypes, file organisation, unused
   functions that should be `static`.
 - **Findings and review items.** Exact checks fail the run; heuristic and manual checks become review items that a
-  person confirms, so a guess never blocks a merge.
+  person confirms, so a guess never blocks a merge. `info` results stay out of the way until you ask for them with
+  `--min-severity info`.
 - **Safe fixes.** `--fix` rewrites whitespace and layout only, verifies every change before writing, keeps a journal,
   and `--rollback` undoes a run.
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
   `jccs rule`.
 - **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page.
+- **Fast reruns.** A result cache reuses the analysis of unchanged files, with the same findings as a full run.
 - **Ready for CI.** Deterministic output with `--ci`, `--changed-only` for pull requests, a GitHub Action and
   pre-commit hooks.
 
 ## Quick start
 
-**JCCS** runs on **Linux** with **Python** 3.12, **git** and **make**.
+**JCCS** runs on **Linux** with **Python** 3.12 or later. Install it from **PyPI** with **pipx**:
 
 ```bash
-git clone --branch v2.0.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
-cd Jarbin-C-Coding-Style
-make install
+pipx install jarbin-c-coding-style
 jccs info --check-env
 ```
 
-`make install` creates a virtual environment in the checkout and puts the `jccs` launcher in `~/.local/bin`. The
-[installation tutorial](docs/getting-started/installation.md) covers every step, the `PATH`, and uninstalling.
+To run it from a checkout instead (`git clone`, then `make install`), follow the
+[installation tutorial](docs/getting-started/installation.md).
 
 Then, at the root of a C project:
 
@@ -85,10 +84,12 @@ jccs check --fix --diff
 |----------------------------------------------------------|---------------------------------------------------------|
 | `jccs check`                                             | Checks the project in the current directory             |
 | `jccs check src/ include/`                               | Reports only on these paths                             |
+| `jccs check --min-severity info`                         | Also shows `info` results, most review items included   |
 | `jccs check --fix`                                       | Applies the safe fixes                                  |
 | `jccs check --report html:../jccs.html`                  | Also writes an interactive HTML report                  |
 | `jccs check --ci --report sarif:jccs.sarif`              | Runs for a pipeline and writes a SARIF report           |
 | `jccs check --changed-only main`                         | Reports only on files changed since `main`              |
+| `jccs check --no-cache`                                  | Analyses every file again, without the result cache     |
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
 | `jccs info`                                              | Prints the version, paths and environment               |

@@ -3,7 +3,7 @@
 Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
          VERSION
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -25,21 +25,28 @@ integration definitions and version records.
 
 ## 2. pyproject.toml
 
-| Key                       | Value                               | Kept in sync with                                           |
-|---------------------------|-------------------------------------|-------------------------------------------------------------|
-| `project.name`            | `jarbin-c-coding-style`             | `sources/integrations/update/releases.py:DISTRIBUTION_NAME` |
-| `project.version`         | `2.0.0`                             | `sources/constants.py:PROGRAM_VERSION`, `VERSION`           |
-| `project.authors`         | name and email                      | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT`    |
-| `project.requires-python` | `>=3.12`                            | `sources/constants.py:MINIMUM_PYTHON`, `.python-version`    |
-| `project.license`         | `GPL-3.0-or-later`                  | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`           |
-| `project.dependencies`    | jarbin toolkit packages, exact pins | `sources/constants.py:RUNTIME_DEPENDENCIES`                 |
-| `dependency-groups.dev`   | `jarbin-toolkit-jartest`, exact pin | -                                                           |
-| `tool.uv.package`         | `false`                             | -                                                           |
+| Key                       | Value                                     | Kept in sync with                                           |
+|---------------------------|-------------------------------------------|-------------------------------------------------------------|
+| `project.name`            | `jarbin-c-coding-style`                   | `sources/integrations/update/releases.py:DISTRIBUTION_NAME` |
+| `project.version`         | `2.1.0`                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`           |
+| `project.authors`         | name and email                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT`    |
+| `project.requires-python` | `>=3.12`                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version`    |
+| `project.license`         | `GPL-3.0-or-later`                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`           |
+| `project.dependencies`    | jarbin toolkit packages, exact pins       | `sources/constants.py:RUNTIME_DEPENDENCIES`                 |
+| `dependency-groups.dev`   | `jarbin-toolkit-jartest`, exact pin       | -                                                           |
+| `project.scripts`         | `jccs = "sources.application:run"`        | `bin/jccs` (checkout launcher)                              |
+| `build-system`            | `hatchling`                               | -                                                           |
+| `tool.hatch.build`        | `sources/` (plus root files in the sdist) | -                                                           |
+| `tool.uv.package`         | `false`                                   | -                                                           |
 
 - Dependencies are pinned exactly (`==`). `jccs info --check-env` fails (exit `4`) when an installed version differs
   (`sources/subcommands/info/handler.py:environment_checks`).
 - `tool.uv.package = false`: `uv sync` installs the dependencies into `.venv/` but not JCCS itself. A checkout runs
   through `bin/jccs` (`devs/docs/bin.md`), never through an installed package.
+- `uv build` builds the wheel and sdist published on PyPI as `jarbin-c-coding-style` (installed with
+  `pipx install jarbin-c-coding-style`). The wheel holds the `sources` package with its data files (rule `.ini`
+  files, `report.schema.json`, `verbs.txt`) and `sources/build_info.json` when `scripts/write_build_info.py` wrote it
+  before the build (`devs/docs/scripts.md`).
 - JarTest is a development dependency only: `jccs test` treats its absence as "JarTest suite unavailable"
   (`sources/subcommands/test/runner.py:jartest_cases`).
 
@@ -95,7 +102,7 @@ contain the section of a version before that version is tagged.
 
 ## 6. VERSION
 
-One line, the version as a tag name (`v2.0.0`). No code, script or test reads it; it records the current version for
+One line, the version as a tag name (`v2.1.0`). No code, script or test reads it; it records the current version for
 people and future release tooling.
 
 ## 7. .gitignore
@@ -103,13 +110,14 @@ people and future release tooling.
 | Section       | Entries                                                                                                                               |
 |---------------|---------------------------------------------------------------------------------------------------------------------------------------|
 | Folders       | `perso/`, `dist/`, `dist_done/`, `htmlcov/`, `__pycache__/`, `.idea/`, `.obsidian/`, `.run/`, `.venv/`, `.claude/`, `.tmp/`, `.JCCS/` |
-| Files         | `trace`, `*.jar-log`, `*.json`, `*.egg-info`, `coverage.xml`, `.coverage`, `uv.lock`                                                  |
+| Files         | `devs/RELEASING.md`, `trace`, `*.jar-log`, `*.json`, `*.egg-info`, `coverage.xml`, `.coverage`, `uv.lock`                             |
 | Force include | `!sources/outputs/json/report.schema.json`, `!sources/build_info.json`                                                                |
 
 - `*.json` ignores every JSON file (reports, logs, journals written while testing), and the force-include section
   re-allows the JSON files that belong to the repository. A `!` line makes git see the file again; it does not add
   it.
 - `.JCCS/` ignores the JCCS state of this repository when `jccs check` runs on it.
+- `devs/RELEASING.md` is the maintainer's private release checklist (GitHub and PyPI); it is never committed.
 - When JCCS analyses a project inside a git work tree, it lists files with `git ls-files --exclude-standard`, so the
   `.gitignore` files of that project decide which files are checked (`sources/engine/scanner.py:discover_files`).
 
@@ -157,9 +165,8 @@ email equals `PROGRAM_CONTACT` (`JT_APPLICATION_JCCS_Info`).
 INVARIANT: `action.yml` never interpolates an expression inside a `run:` block (`JT_APPLICATION_JCCS_Integrations`).
 LIMIT:     the version is written in three places (`pyproject.toml`, `sources/constants.py:PROGRAM_VERSION`,
 `VERSION`) and no test checks that they agree.
-LIMIT:     `pyproject.toml` has no `[project.scripts]` entry and `tool.uv.package = false`: JCCS cannot be installed
-from PyPI yet, so the `pipx install` step of `action.yml` fails until it is published (plan 12).
-LIMIT:     `CHANGELOG.md` is empty: `jccs update --notes` fails for every version until sections are written.
+LIMIT:     the wheel installs the top-level package as `sources`, a generic name that can clash with another package
+in a shared environment (none with pipx, which isolates each application).
 LIMIT:     `!sources/build_info.json` makes the generated build record trackable, while plan 12 §5.5 describes it as
 git-ignored.
 LIMIT:     `make clean` removes every `*.xml` at the repository root, including JUnit reports written there.

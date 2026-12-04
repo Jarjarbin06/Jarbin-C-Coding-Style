@@ -1,10 +1,11 @@
 import re
 from collections.abc import Iterator
 
-from sources.analysis.project import ProjectContext
+from sources.analysis.facts import FunctionFact, ParameterFact
+from sources.analysis.project import Located, ProjectContext
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
-from sources.analysis.unit import CUnit, FunctionInfo, ParameterInfo
+from sources.analysis.unit import CUnit
 from sources.enums import ArgumentType, Layer, NodeKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.primitives.base import CheckRun, Finding, Primitive, node_finding
@@ -141,7 +142,7 @@ def _escapes(reference: Node, project: ProjectContext) -> bool:
         reference : Node
             IDENTIFIER node naming the pointer.
         project : ProjectContext
-            Project context (prototypes of project functions).
+            Project context (facts of the prototypes and definitions of project functions).
 
         Returns
         ----------
@@ -157,11 +158,11 @@ def _escapes(reference: Node, project: ProjectContext) -> bool:
     if parent.kind is NodeKind.CALL_EXPRESSION and parent.fields["function"] is not node:
         callee: str | None = parent.name
         position: int = list(parent.fields["arguments"]).index(node)
-        candidates: tuple[FunctionInfo, ...] = project.function_prototypes.get(callee or "", ()) + project.function_definitions.get(callee or "", ())
-        for function in candidates:
-            if position < len(function.parameters):
-                parameter: ParameterInfo = function.parameters[position]
-                if parameter.pointer_depth == 1 and "const" in parameter.node.fields["qualifiers"]:
+        candidates: tuple[Located[FunctionFact], ...] = project.function_prototypes.get(callee or "", ()) + project.function_definitions.get(callee or "", ())
+        for candidate in candidates:
+            if position < len(candidate.item.parameters):
+                parameter: ParameterFact = candidate.item.parameters[position]
+                if parameter.pointer_depth == 1 and "const" in parameter.qualifiers:
                     return False
         return True
     if parent.kind in (NodeKind.RETURN_STATEMENT, NodeKind.INIT_DECLARATOR, NodeKind.INITIALIZER_LIST):

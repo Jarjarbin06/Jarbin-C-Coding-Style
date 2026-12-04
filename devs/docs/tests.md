@@ -2,7 +2,7 @@
 
 Code:    tests/, sources/subcommands/test/, Makefile
 Plans:   devs/plans/11-testing-and-quality-assurance.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -105,7 +105,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `JT_CLI`            | `sources/cli/`                                                                           |
 | `JT_ANALYSIS`       | `sources/analysis/`                                                                      |
 | `JT_RULES`          | `sources/rules/` and `sources/configs/ini.py`                                            |
-| `JT_ENGINE`         | `sources/engine/`                                                                        |
+| `JT_ENGINE`         | `sources/engine/`, `sources/cache/` and `sources/configs/project.py`                     |
 | `JT_FIXERS`         | `sources/fixers/`                                                                        |
 | `JT_APPLICATION`    | End to end: `sources/application.py:main` with in-memory streams, per subcommand         |
 
@@ -120,12 +120,13 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.2 JT_ANALYSIS
 
-| Group     | Tests                                                                     |
-|-----------|---------------------------------------------------------------------------|
-| `Source`  | File kinds, line splitting and ends of line, decoding, visual columns     |
-| `Lexer`   | Lossless tokenisation, positions, directives, comments, strings, splices  |
-| `Parser`  | Syntax tree: functions, declarations, statements, records, error recovery |
-| `Project` | `build_project_context`: files, cross-file typedef names, indexes         |
+| Group     | Tests                                                                                                                    |
+|-----------|--------------------------------------------------------------------------------------------------------------------------|
+| `Source`  | File kinds, line splitting and ends of line, decoding, visual columns                                                    |
+| `Lexer`   | Lossless tokenisation, positions, directives, comments, strings, splices                                                 |
+| `Parser`  | Syntax tree: functions, declarations, statements, records, error recovery                                                |
+| `Project` | `build_project_context`: files, cross-file typedef names, indexes                                                        |
+| `Facts`   | `FileFacts` JSON round trip, lexical names, lazy units, dependency digest, facts-only context gives the same diagnostics |
 
 ### 5.3 JT_RULES
 
@@ -140,12 +141,14 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.4 JT_ENGINE
 
-| Group      | Tests                                                                                          |
-|------------|------------------------------------------------------------------------------------------------|
-| `Plan`     | Active plan: default selection, enable/disable, `--only`, overrides                            |
-| `Runner`   | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints              |
-| `Examples` | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)          |
-| `Project`  | Globs, discovery (git, walk, ignored root), `.JCCS` creation, root and config, `check_project` |
+| Group         | Tests                                                                                                                                                                              |
+|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Plan`        | Active plan: default selection, enable/disable, `--only`, overrides                                                                                                                |
+| `Runner`      | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints                                                                                                  |
+| `Examples`    | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)                                                                                              |
+| `Project`     | Globs, discovery (git, walk, ignored root), `.JCCS` creation, root and config, `check_project`                                                                                     |
+| `Cache`       | `CacheStore` round trip, mismatch wipe, corrupted file, unwritable directory, lock, pruning; `engine_fingerprint`; codec                                                           |
+| `Incremental` | Cold, warm and uncached runs equal; invalidation by content, typedef, new caller, settings, rename; spanning check; `--stdin`, corrupted and read-only cache; stable setting texts |
 
 ### 5.5 JT_FIXERS
 
@@ -155,21 +158,26 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.6 JT_APPLICATION
 
-| Group          | Tests                                                                                   |
-|----------------|-----------------------------------------------------------------------------------------|
-| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry |
-| `Check`        | `jccs check`: exit codes, console levels, paths and selection, usage errors, logs       |
-| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                         |
-| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed        |
-| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                 |
-| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                  |
-| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env |
-| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                          |
-| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files  |
-| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts             |
-| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage        |
+| Group          | Tests                                                                                                                                                                                        |
+|----------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                      |
+| `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, logs, result cache (config keys, flags, directory resolution, `--paths`, runs, after `--fix`) |
+| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                              |
+| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed                                                                                                             |
+| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                      |
+| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                                                                                                                       |
+| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env                                                                                                      |
+| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                                                                                                                               |
+| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files                                                                                                       |
+| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                  |
+| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                             |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
+
+The result cache tests of `Check` are `JT_check_cache_config_keys`, `JT_check_cache_flags`,
+`JT_check_cache_directory_resolution`, `JT_check_cache_paths`, `JT_check_cache_runs` and `JT_check_cache_after_fix`
+(`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Check.py`). `tests/JT/ENGINE/JT_ENGINE_JCCS_Incremental.py` compares every
+cached run with an uncached one; a change of the cache keys or of a cross-file primitive needs a case there.
 
 ## 6. Bridge with jccs test
 

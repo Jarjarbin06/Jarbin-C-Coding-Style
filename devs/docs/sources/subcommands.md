@@ -3,8 +3,8 @@
 Code:    sources/subcommands/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/07-automatic-fixing.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
-         devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md
+Checked: 2026-12-04
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
 `test`, `update`).
@@ -62,7 +62,7 @@ application.main(argv, services)
 - `load_command` imports `"module:Class"` from `COMMANDS` and instantiates it; a name declared in
   `sources/constants.py` but absent from `COMMANDS` raises `FeatureUnavailableError` (exit `2`).
 - `jccs --paths` prints `sources/configs/project.py:project_paths` (root, `.JCCS/`, config, custom rules, logs, fix
-  journal); `jccs info --config-path` uses the same function.
+  journal, then `cache: <directory>` or `cache: disabled`); `jccs info --config-path` uses the same function.
 
 How flags reach a handler: the handler reads its own flags from `arguments.command[<name>]` (`FlagValue.value`,
 `is_called`, `token`), inherited global flags such as `no_color` with `arguments.value(<name>)`, and operands from
@@ -75,23 +75,34 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 `check/handler.py:run_check`:
 
 1. `read_settings`: console level, verbosity, output format and destination, `--report` targets, CI mode, fixing
-   flags. Refuses unavailable flags (`UNAVAILABLE_FLAGS`, `FeatureUnavailableError`) and invalid combinations
+   flags. Refuses unavailable flags (`UNAVAILABLE_FLAGS`: `--baseline`, `--parallel`, `--timeout`;
+   `FeatureUnavailableError`) and invalid combinations
    (K3: `--extreme-silent` with a machine format on stdout; K8: `--strict` with another `--fail-on`; K9: two writers
    on one destination; `--diff` with a non-text format).
 2. Checks `--root`, then `read_options` builds `sources/engine/api.py:CheckOptions`: operands and
    `--stdin-filelist` paths as targets, `--changed-only` files from `sources/integrations/git/repository.py`, the
    `--stdin` buffer, rule selection and overrides, the thresholds. `--strict` sets both `fail_on = info` and
-   `strict_heuristics = True`.
+   `strict_heuristics = True`. Cache fields: `--no-cache` sets `use_cache = False`; `--cache <dir>` sets
+   `use_cache = True` and `cache_directory` (relative to the current directory); otherwise `--ci` sets
+   `use_cache = False`, and without any of them the config decides (`use_cache = None`). `--cache` and `--no-cache`
+   conflict in their `FlagSpec` (`sources/constants.py:CHECK_FLAGS`), so the parser refuses both together (exit `2`).
 3. Opens the run log (`sources/utils/logging.py:RunLog`) in `.JCCS/logs/` unless `--no-log`.
 4. `--rollback`: `_run_rollback` restores a fix journal and returns (no analysis).
-5. `sources/engine/api.py:check_project` analyses the project; `_trace_report` writes warnings and verbose traces.
+5. `sources/engine/api.py:check_project` analyses the project; `_trace_report` writes warnings and verbose traces,
+   including the `describe_cache` line: `cache: off`, `cache: unusable (<reason>), every file analysed`, or
+   `cache: <hits>/<total> file(s) from cache (<directory>[; read only][; <problem>])`. Cache problems are never
+   warnings or errors.
 6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes`. With `--diff`, `_finish_diff` prints the diff and returns
    the exit code of the analysis before fixing; otherwise the report becomes the post-fix report.
-7. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
+7. `sources/engine/api.py:hide_below` removes the diagnostics below `--min-severity` (lowered to `--fail-on`),
+   except counted and `jccs/` ones, and records the minimum and the hidden count in the report. The outcome is
+   already computed and does not change. Every output below sees the filtered report; `_trace_report` (step 5) and
+   the `--diff` path (step 6) see the full one.
+8. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
    `sources/outputs/registry.py:render_report`) to stdout or `--output`.
-8. `_write_reports` writes the `--report` artifacts; `_github_files` writes the GitHub job summary and outputs under
+9. `_write_reports` writes the `--report` artifacts; `_github_files` writes the GitHub job summary and outputs under
    `--ci` in GitHub Actions (`sources/integrations/ci/github.py`).
-9. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written.
+10. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written.
 
 ### 4.2 Fixing
 
@@ -105,6 +116,10 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 `_fixed_report` rebuilds the `CheckReport`: remaining diagnostics (original ones for files that could not be
 written), rejected fixes as `jccs/fix-rejected` info diagnostics, fingerprints, a recomputed outcome and the
 `FixRecord` list. `dirty_files` lists files with uncommitted changes for a verbose warning.
+
+When at least one file was written, `run_fixes` calls `sources/engine/api.py:remember_run` with the project and
+result of the final fix pass, so the next `check` serves the fixed files from the result cache. `--diff` writes
+nothing, so it stores nothing. The fix engine itself never reads the cache.
 
 ### 4.3 Exit codes
 
@@ -207,9 +222,11 @@ INVARIANT: handlers return an `ExitCode` or raise a `JccsError`; only `sources/a
 INVARIANT: `info` never imports the engine and imports the styling library only for coloured output
 (`JT_APPLICATION_JCCS_Info`).
 INVARIANT: `--fix --diff` and `--check` of `update` write nothing.
+INVARIANT: `--min-severity` never changes the exit code of `check`: `hide_below` runs after the outcome and keeps
+every counted diagnostic (`check/handler.py:run_check`, `JT_check_min_severity`).
 LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports `environment_checks` and
 `REPORT_SCHEMA_FILE` from `info/handler.py`, against the "no subcommand imports another" rule of plan 01.
 LIMIT:     `check/handler.py` and `info/handler.py` call `Services.color_enabled` separately; there is no shared
 colour policy object.
-TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`, `--parallel`, `--timeout`, `--cache`, `--no-cache`) are
-refused until plans 06 and 09 are implemented.
+TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`, `--parallel`, `--timeout`) are refused until plans 06 and 09
+are implemented.

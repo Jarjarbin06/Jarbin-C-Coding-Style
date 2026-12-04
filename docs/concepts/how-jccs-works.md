@@ -11,6 +11,7 @@ decides whether the run fails. Read it to understand why a file is or is not che
 - [The project and its root](#the-project-and-its-root)
 - [File discovery](#file-discovery)
 - [The whole project in memory](#the-whole-project-in-memory)
+- [The result cache](#the-result-cache)
 - [Analysis without a compiler](#analysis-without-a-compiler)
 - [Rules and checks](#rules-and-checks)
 - [Findings and the exit code](#findings-and-the-exit-code)
@@ -23,22 +24,27 @@ flowchart TD
     A[Find the project root] --> B[Load .JCCS/.jccs.ini and the rules]
     B --> C[Select the active rules]
     C --> D[Discover and read every file]
-    D --> E[Analyse the whole project]
+    D --> K{Valid result in the cache for a file?}
+    K -- Yes --> L[Reuse the stored result]
+    K -- No --> E[Analyse the whole project]
     E --> F[Run the checks on the analysed files]
-    F --> G{Counted findings above max_errors?}
+    F --> M[Store the results in the cache]
+    M --> G{Counted findings above max_errors?}
+    L --> G
     G -- No --> H[Exit code 0]
     G -- Yes --> I[Exit code 84]
     F -. a check crashed .-> J[Exit code 1]
     classDef step fill:#1f6feb,color:#ffffff,stroke:#1f6feb
     classDef ok fill:#1a7f37,color:#ffffff,stroke:#1a7f37
     classDef fail fill:#cf222e,color:#ffffff,stroke:#cf222e
-    class A,B,C,D,E,F,G step
+    class A,B,C,D,E,F,G,K,L,M step
     class H ok
     class I,J fail
 ```
 
-Every `jccs check` runs these phases in one process, in this order. `--fix`, the report formats and the CI outputs
-come after the last phase and work on its result.
+Every `jccs check` runs these phases in one process, in this order. Since 2.1.0, the cache lets a file skip the
+analysis and the checks when its stored result is still valid. `--fix`, the report formats and the CI outputs come
+after the last phase and work on its result.
 
 ## The project and its root
 
@@ -46,8 +52,8 @@ come after the last phase and work on its result.
 first directory that holds a `.JCCS/` directory or a `.git` entry. Without either, the start directory is the root.
 
 On the first run, **JCCS** creates `.JCCS/` at the root, with the project configuration `.JCCS/.jccs.ini`, a `rules/`
-directory for custom rules and a `.gitignore` for its local state (logs, fix journals). Every path in a report is
-relative to that root, and a path outside it is refused with exit code `4`.
+directory for custom rules and a `.gitignore` for its local state (logs, fix journals, result cache). Every path in
+a report is relative to that root, and a path outside it is refused with exit code `4`.
 
 ## File discovery
 
@@ -57,8 +63,8 @@ relative to that root, and a path outside it is refused with exit code `4`.
   prints them. A file listed in `.gitignore` is not part of the project.
 - **Elsewhere, or with `use_gitignore = false`:** a walk of the directory tree that never follows symbolic links.
 
-`.git/` and `.JCCS/` are always skipped, and the `exclude` globs of the configuration (or `--exclude`) remove files
-last. When git is missing or fails, **JCCS** falls back to the walk.
+`.git/`, `.JCCS/` and the cache directory are always skipped, and the `exclude` globs of the configuration (or
+`--exclude`) remove files last. When git is missing or fails, **JCCS** falls back to the walk.
 
 Files larger than `max_file_size` bytes, or that cannot be read, are not loaded: each one gets a `jccs/file-skipped`
 item instead of being silently ignored.
@@ -79,6 +85,21 @@ What you select narrows the **analysed files**, the only files that receive find
 
 A file that is excluded (`exclude`, `.gitignore`) is gone from the project. A file that is not analysed stays in the
 project and still informs the other files.
+
+## The result cache
+
+Since 2.1.0, **JCCS** stores the result of each analysed file in `.JCCS/cache/`: its diagnostics, and the facts other
+files need from it. The next run reuses a stored result when nothing that could change it has changed: the file
+itself, the facts of the other files it relies on, the type names of the project, the rule settings and **JCCS**
+itself. Any doubt means the file is analysed again.
+
+Because a rule can depend on other files, a stored result is tied to more than the file's own content. A file that
+calls `add` is analysed again when the prototype of `add` changes in a header. A new `typedef` name changes how every
+file is parsed, so every file is analysed again.
+
+A result from the cache is the same as a fresh one, so the cache changes the time of a run, never its findings or
+exit code. Under `--ci` it is off unless `--cache` names a directory, so a pipeline does not depend on what an earlier
+job left behind. [Speed up checks with the cache](../guides/caching.md) covers the settings.
 
 ## Analysis without a compiler
 
@@ -126,9 +147,14 @@ check is a **finding**; a result that needs a human decision is a **review item*
 
 The last line of the text output gives the reason, for example `3 finding(s) >= minor exceeded max_errors 0`.
 
+Since 2.1.0, once the exit code is decided, the results below `--min-severity` (default `minor`) are left out of the
+output and the reports, and only counted in the summary. A result that counts toward failure is never left out, so
+hiding never changes the exit code.
+
 ## See also
 
 - [Findings and review items](findings-and-review-items.md): severities, detection kinds and what counts
 - [Safe fixes](safe-fixes.md): what `--fix` changes and how it checks its own work
 - [Selecting rules](../guides/selecting-rules.md): enable, disable and restrict rules
+- [Caching](../guides/caching.md): when results are reused and how to turn the cache off
 - [`jccs check`](../reference/cli/check.md): every flag of the command

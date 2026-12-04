@@ -69,6 +69,7 @@ Positional arguments: `[PATH ...]` — files or directories to scan (default: `-
 | `--no-color`       | flag                                    | auto (tty)                                 | `NO_COLOR`, `JCCS_NO_COLOR` | no         |                                                                                                   |
 | `--ci`             | flag                                    | off                                        | `JCCS_CI`                   | no         | Bundle, see below                                                                                 |
 | `--fail-on`        | enum `info\|minor\|major\|fatal`        | `minor`                                    | `JCCS_FAIL_ON`              | no         | Minimum severity that counts as a failure                                                         |
+| `--min-severity`   | enum `info\|minor\|major\|fatal`        | `minor`                                    | —                           | no         | Lowest severity shown in the output and reports; never hides a counted diagnostic (CLI-15)        |
 | `--max-errors`     | int >= 0                                | `0`                                        | `JCCS_MAX_ERRORS`           | no         | Failure only if counted diagnostics **exceed** N                                                  |
 | `--changed-only`   | ref                                     | —                                          | —                           | no         | Files changed vs `<ref>...HEAD` plus working-tree changes                                         |
 | `--baseline`       | path                                    | none                                       | `JCCS_BASELINE`             | no         | Missing/invalid file -> exit 3                                                                    |
@@ -77,7 +78,7 @@ Positional arguments: `[PATH ...]` — files or directories to scan (default: `-
 | `--include`        | glob                                    | languages from config (`**/*.c`, `**/*.h`) | —                           | yes        |                                                                                                   |
 | `-p`, `--parallel` | int >= 1 or `auto`                      | `auto`                                     | `JCCS_PARALLEL`             | no         | `1` = in-process, no workers                                                                      |
 | `--timeout`        | seconds > 0                             | none                                       | `JCCS_TIMEOUT`              | no         | Whole-run deadline; exit 5 with partial report                                                    |
-| `--cache`          | path                                    | `.jccs/cache/` when caching is on          | `JCCS_CACHE`                | no         |                                                                                                   |
+| `--cache`          | path                                    | `.JCCS/cache/` when caching is on          | `JCCS_CACHE`                | no         |                                                                                                   |
 | `--no-cache`       | flag                                    | off                                        | `JCCS_NO_CACHE`             | no         |                                                                                                   |
 | `--stdin-filelist` | flag                                    | off                                        | —                           | no         | Newline-separated paths on stdin                                                                  |
 | `--exit-zero`      | flag                                    | off                                        | `JCCS_EXIT_ZERO`            | no         | Masks **only** exit 84                                                                            |
@@ -118,6 +119,10 @@ After suppression and baseline filtering:
 2. Fail if `counted > max_errors`.
 3. A failure maps to exit **84** unless `--exit-zero` (then 0).
 4. Internal/IO/timeout/config errors always win over 84 and are never masked.
+5. Display filter (after the outcome): diagnostics below `--min-severity` (default `minor`) are removed from the output
+   and every report, unless they count toward failure or are internal `jccs/` diagnostics. The effective minimum is
+   lowered to the threshold when the threshold is lower. The number removed is reported (`Hidden: N`, JSON
+   `summary.hidden`); the exit code never changes.
 
 ## 5. `rule`
 
@@ -241,6 +246,7 @@ Exactly one **action** per invocation; with none, the default action is `--list`
 | CLI-12 | `--strict` meaning         | Distinct concept / alias                       | Alias of `--fail-on info`                                                             | Proposed |
 | CLI-13 | `-j` assignment            | `--json-log` / `--parallel`                    | `--parallel` (see F1)                                                                 | Proposed |
 | CLI-14 | `--summary-only` vs silent | Merge / separate concerns                      | Separate: console vs report content                                                   | Proposed |
+| CLI-15 | `--min-severity` (2.1.0)   | Before / after the outcome                     | Display filter after the outcome; counted ones always shown                           | Decided  |
 
 ## 12. Risks
 

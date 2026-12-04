@@ -155,6 +155,8 @@ class FlagSpec:
             Names of flags that cannot be called together with this one.
         requires : tuple[str, ...]
             Names of flags that must also be called when this one is.
+        since : str
+            Version that added the flag; empty for the flags of the first release (2.0.0).
     """
 
     name: str
@@ -168,6 +170,7 @@ class FlagSpec:
     inherited: bool = False
     conflicts: tuple[str, ...] = ()
     requires: tuple[str, ...] = ()
+    since: str = ""
 
     def __post_init__(self) -> None:
         """

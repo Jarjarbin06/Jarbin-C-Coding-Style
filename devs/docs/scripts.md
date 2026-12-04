@@ -2,7 +2,7 @@
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py
 Plans:   devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 Maintenance scripts run by maintainers or by the release pipeline, never by `jccs` itself.
 
@@ -116,6 +116,8 @@ message on stderr).
 | `docs/reference/rules/README.md`     | `sources/rules/catalog.py:RuleCatalog.load` (built-in rules)                     |
 | `docs/reference/rules/<category>.md` | each `RuleDefinition`: properties, checks, arguments, first good and bad example |
 
+- Flag tables: syntax, default, and "Since" from `FlagSpec.since`, or `FIRST_VERSION` (`2.0.0`) when it is empty.
+  Rule pages use `RuleDefinition.since` the same way.
 - Flag paragraphs: the `FlagSpec` description, choices, `variadic`, `repeat`, `inherited`, `requires`, `conflicts`
   (declared on either side), exclusive groups, then `FLAG_NOTES` for rules enforced by the handlers only.
 - `check` flags in `sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS` get a `[!WARNING]` callout.
@@ -162,6 +164,6 @@ INVARIANT: generated pages start with `GENERATED_MARKER`; only such files are re
 `docs/reference/cli/` and `docs/reference/rules/`.
 INVARIANT: the output does not depend on the hash seed (sets are sorted before rendering); a second run writes nothing
 (`JT_APPLICATION_JCCS_Docs`).
-LIMIT:     the "Since" column of flags is always `FIRST_VERSION` (`2.0.0`): `FlagSpec` records no version.
+LIMIT:     a flag added after `2.0.0` without `since` is shown as `2.0.0`; nothing checks the value.
 LIMIT:     only the first good and the first bad example of a rule are shown.
 LIMIT:     links from generated pages to hand-written pages (`docs/README.md`) are not checked by the tests.

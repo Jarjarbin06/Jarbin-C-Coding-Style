@@ -2,7 +2,7 @@
 
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -60,6 +60,9 @@ subcommands.runner.dispatch              help / usage / global action / Command.
   converter: `ValueSpec.choices` then lists its values, used by help and completion.
 - `FlagSpec` is pure data. The shape of its parsed value depends on `values`, `variadic` and `repeat`; the table is
   in the `FlagSpec` docstring.
+- `FlagSpec.since` is the version that added the flag, empty for the flags of the first release (`2.0.0`). The
+  parser, help and completion ignore it; only `scripts/generate_docs.py` reads it (the "Since" column of
+  `docs/reference/flags.md` and `docs/reference/cli/`).
 - `CommandSpec` owns flags, subcommands, `exclusive_groups` and `operands`. A command has operands or subcommands,
   never both.
 - Every spec validates itself in `__post_init__` and raises `FlagDefinitionError` (names, duplicate flags, tokens and

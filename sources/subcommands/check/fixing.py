@@ -5,7 +5,7 @@ from pathlib import Path
 
 from sources.diagnostics.fingerprint import assign_fingerprints
 from sources.diagnostics.model import FIX_REJECTED_CODE, Diagnostic, Location
-from sources.engine.api import CheckReport, FixRecord
+from sources.engine.api import CheckReport, FixRecord, remember_run
 from sources.engine.outcome import describe_outcome
 from sources.engine.runner import RunResult
 from sources.enums import SeverityLevel
@@ -176,7 +176,9 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
     """
         `check --fix`: fix the analysed files in memory, then either return the diff (`--diff`, nothing is
         written, no journal) or save a journal and rewrite the changed files atomically (plan 07, sections 4, 8
-        and 9). A file that cannot be written does not stop the others.
+        and 9). A file that cannot be written does not stop the others. The fix engine verifies and re-analyses
+        with fresh units (never the cache); its final analysis is then stored in the result cache of the run, so
+        the next `check` reuses it (plan 09, section 6).
 
         Parameters
         ----------
@@ -221,4 +223,6 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
             written.append(file.path)
         else:
             failed.append((file.path, problem))
+    if written:
+        remember_run(report, outcome.project, outcome.result)
     return FixRun(_fixed_report(report, outcome, {path for path, _ in failed}), outcome, None, journal_id, tuple(written), tuple(failed))

@@ -2,7 +2,7 @@
 
 Code:    sources/rules/
 Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 Rule definitions: the `.ini` rule format, its loader, the rule catalog and the check primitives that rules run.
 
@@ -154,6 +154,20 @@ Helpers shared by primitives: `sources/rules/primitives/base.py:node_finding`, `
 The complete parameter list of a primitive is its `parameters` class variable; `jccs rule --show <category> <rule>`
 prints the parameters a rule uses. `node_forbid` patterns and spacing classes are specified in plan 03 §6.4-6.5.
 
+### 5.2 Cross-file reads
+
+`Layer.PROJECT` primitives read the other files of the project through the facts indexes of `ProjectContext`
+(`devs/docs/sources/analysis.md` §9), never through the unit of another file:
+
+| Primitive           | Reads                                                                                                |
+|---------------------|------------------------------------------------------------------------------------------------------|
+| `symbol_linkage`    | `ProjectContext.is_used_outside` (`references` index)                                                |
+| `const_correctness` | `semantic.py:_escapes`: `function_prototypes` and `function_definitions`, `ParameterFact.qualifiers` |
+| `node_forbid`       | `structure.py:_record_by_copy`: `typedefs`, `TypedefFact.record_kind`                                |
+
+The result cache keys each file with `ProjectContext.dependency_digest` (`devs/docs/sources/engine.md` §3.8). A
+primitive that reads another file outside the facts, or a fact the digest does not cover, gets stale cached results.
+
 ## 6. Built-in rule files
 
 `sources/rules/categories/<category>/<name>.ini`, one file per rule, `<category>` and `<name>` in snake_case
@@ -187,4 +201,6 @@ INVARIANT: primitives never build diagnostics; they yield `Finding` objects
 INVARIANT: every built-in rule example passes, findings and fixes (`JT_ENGINE_JCCS_Examples`).
 LIMIT:     `kind = python` and `kind = plugin` are reserved and refused (`RESERVED_KINDS`); no Python entry points.
 LIMIT:     the `layer` of a primitive is declared, not enforced: a primitive can read any part of the project context.
+INVARIANT: a primitive reads files other than those of its `CheckRun` only through `ProjectContext` facts covered by
+`dependency_digest` (`JT_facts_only_context_diagnostics`, `JT_ENGINE_JCCS_Incremental`).
 LIMIT:     `rules/loader.py` imports `configs/ini.py`, which plan 01 forbids (`rules` MUST NOT depend on `configs`).

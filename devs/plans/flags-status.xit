@@ -28,6 +28,7 @@ jccs check
 [x] --report [<format>:]<path> - Write an extra report artifact (text/json/junit/sarif/github/html), repeatable
 [x] --ci - Bundle: no-color, non-interactive, deterministic exit codes (github format, job summary and outputs under GitHub Actions)
 [x] --fail-on <info|minor|major|fatal> - Only return non-zero exit for violations at/above this level
+[x] --min-severity <info|minor|major|fatal> - Hide diagnostics below this level from the output and the reports (default minor; counted findings stay shown) (2.1.0)
 [x] --max-errors <n> - Allow up to N errors before failing (progressive adoption)
 [x] --changed-only <git-ref|:staged> - Scan only files changed vs a git ref, or the staged files (fast PR checks, hooks)
 [ ] --baseline <path> - Ignore pre-existing violations listed in a baseline snapshot (refused: needs baselines (plan 06))

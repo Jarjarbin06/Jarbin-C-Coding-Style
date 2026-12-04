@@ -88,18 +88,21 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 | [`--diff`](cli/check.md#--diff)                 | With `--fix`: the code of the analysis before the fix                                        |
 | [`--rollback`](cli/check.md#--rollback)         | `0` when every file is restored, `4` when a file edited since the fix is kept                |
 
+Since 2.1.0, [`--min-severity`](cli/check.md#--min-severity) hides diagnostics below a severity from the output and
+the reports, but never changes the exit code: it does not hide a diagnostic that counts toward failure.
+
 `--exit-zero` changes only the process exit code: `run.exit_code` in the JSON report and `exitCode` in SARIF still
 say `84`. See [Report formats](report-formats.md#run).
 
 ## Causes of each error code
 
-| Exit code | Typical causes                                                                                                                                                                                     |
-|----------:|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `1`       | A rule check raised an error during the analysis; an unexpected error in **JCCS**                                                                                                                  |
-| `2`       | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--parallel`, `--timeout`, `--cache`, `--no-cache`), unknown `--report` extension |
-| `3`       | Invalid `.jccs.ini` (unknown key, wrong value, older **JCCS** than `min_jccs_version`), invalid rule file, unknown selector, no active rule                                                        |
-| `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure                                      |
-| `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command                                                                                                                                                    |
+| Exit code | Typical causes                                                                                                                                                            |
+|----------:|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `1`       | A rule check raised an error during the analysis; an unexpected error in **JCCS**                                                                                         |
+| `2`       | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--parallel`, `--timeout`), unknown `--report` extension |
+| `3`       | Invalid `.jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`), invalid rule file, unknown selector, no active rule       |
+| `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure             |
+| `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command                                                                                                                           |
 
 Every error writes `jccs: error: <message>` on standard error, often followed by a `hint:` line.
 

@@ -1,8 +1,8 @@
 # Add a primitive
 
 Code:    sources/rules/primitives/, sources/rules/primitives/registry.py, sources/rules/primitives/base.py
-Plans:   devs/plans/03-rule-system.md
-Checked: 2026-12-03
+Plans:   devs/plans/03-rule-system.md, devs/plans/09-performance.md
+Checked: 2026-12-04
 
 Recipe for a new check primitive: Python code that rules configure by data (`kind = <name>` in a `[check:*]`).
 Add one only when no existing primitive can express the check with parameters.
@@ -29,20 +29,30 @@ Add one only when no existing primitive can express the check with parameters.
    `run.units()`, parameters through `run.parameters`, selection through `run.selection` and `run.node_selected`.
    Build findings with `sources/rules/primitives/base.py:node_finding` or `token_finding`, or `Finding(...)`. Yield
    them sorted by position; a primitive is stateless (one shared instance).
-4. When some parameter combinations are invalid, override `validate(self, parameters, check)` and raise
+4. A `Layer.PROJECT` primitive that reads files other than `run.files` MUST read them only through the facts
+   indexes of `run.project` (`function_definitions`, `function_prototypes`, `calls`, `references`, `variables`,
+   `typedefs`, `macros`, `includes`, `is_used_outside`, `callers`), never through `run.project.unit(<other path>)`.
+   The result cache keys a file with `sources/analysis/project.py:ProjectContext.dependency_digest`; a read outside
+   what the digest covers gives stale cached results. When the needed data is not a fact yet, add it to
+   `sources/analysis/facts.py:FileFacts` and to the digest (`devs/docs/sources/analysis.md` §10).
+5. When the findings of the primitive for one file depend on which other files are analysed in the same run, add
+   its `(kind, target)` to `sources/engine/incremental.py:FILE_SET_CHECKS` so it is never cached.
+6. When some parameter combinations are invalid, override `validate(self, parameters, check)` and raise
    `ValueError` with a message for the rule author; the loader turns it into a `RuleDefinitionError` with the line.
-5. Register an instance in `sources/rules/primitives/registry.py:PRIMITIVES` (import it at the top of the module).
-6. Write or update the rule that uses it (`add-rule.md`), and add the primitive to the catalogue of
+7. Register an instance in `sources/rules/primitives/registry.py:PRIMITIVES` (import it at the top of the module).
+8. Write or update the rule that uses it (`add-rule.md`), and add the primitive to the catalogue of
    `devs/plans/03-rule-system.md` (section 6.3).
 
 ## 2. Files touched
 
-| File                                             | Change                           |
-|--------------------------------------------------|----------------------------------|
-| `sources/rules/primitives/<module>.py`           | The `Primitive` subclass         |
-| `sources/rules/primitives/registry.py`           | Import and entry in `PRIMITIVES` |
-| `sources/rules/categories/<category>/<name>.ini` | A rule using it, with examples   |
-| `devs/plans/03-rule-system.md`                   | Catalogue row                    |
+| File                                                       | Change                                                                |
+|------------------------------------------------------------|-----------------------------------------------------------------------|
+| `sources/rules/primitives/<module>.py`                     | The `Primitive` subclass                                              |
+| `sources/rules/primitives/registry.py`                     | Import and entry in `PRIMITIVES`                                      |
+| `sources/rules/categories/<category>/<name>.ini`           | A rule using it, with examples                                        |
+| `devs/plans/03-rule-system.md`                             | Catalogue row                                                         |
+| `sources/analysis/facts.py`, `sources/analysis/project.py` | New fact and digest entry, only for a cross-file read not covered yet |
+| `sources/engine/incremental.py`                            | `FILE_SET_CHECKS` entry, only for a check that spans files            |
 
 ## 3. Tests
 
@@ -50,6 +60,8 @@ Add one only when no existing primitive can express the check with parameters.
   `tests/JT/RULES/JT_RULES_JCCS_Primitives_Extended.py` (structural ones): positive and negative cases, parameter
   validation.
 - The examples of the rules using it run in `tests/JT/ENGINE/JT_ENGINE_JCCS_Examples.py`.
+- A cross-file primitive: a case in `tests/JT/ENGINE/JT_ENGINE_JCCS_Incremental.py` where another file changes the
+  finding (as `JT_incremental_new_caller`), so that a cached run and an uncached run are compared.
 
 ```bash
 uv run python -m tests.JT.RULES.JT_RULES_JCCS_Primitives
@@ -59,4 +71,5 @@ uv run python -m tests.JT.ENGINE.JT_ENGINE_JCCS_Examples
 ## 4. Done when
 
 - `make tests` passes.
+- A warm `bin/jccs check` (second run, result cache on) gives the same report as `bin/jccs check --no-cache`.
 - `bin/jccs rule --validate` accepts a rule using the new `kind` and rejects an invalid parameter with its line.

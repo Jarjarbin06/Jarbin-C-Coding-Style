@@ -28,6 +28,7 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--report`](#--report)
 - [`--ci`](#--ci)
 - [`--fail-on`](#--fail-on)
+- [`--min-severity`](#--min-severity)
 - [`--max-errors`](#--max-errors)
 - [`--changed-only`](#--changed-only)
 - [`--baseline`](#--baseline)
@@ -330,6 +331,23 @@ Example:
 jccs check --fail-on major
 ```
 
+## `--min-severity`
+
+| Syntax                                       | Default | Since |
+|----------------------------------------------|---------|-------|
+| `--min-severity <info\|minor\|major\|fatal>` | `minor` | 2.1.0 |
+
+Hide diagnostics below this severity from the output and the reports (counted findings stay shown). `<level>` is one of
+`info`, `minor`, `major`, `fatal`. A diagnostic that counts toward failure is never hidden: when `--fail-on` is lower,
+it is the minimum. Internal `jccs/` diagnostics are never hidden. The summary line gives the number of hidden
+diagnostics, and the exit code does not change.
+
+Example:
+
+```bash
+jccs check --min-severity info
+```
+
 ## `--max-errors`
 
 | Syntax             | Default | Since |
@@ -455,14 +473,12 @@ jccs check --timeout 30
 
 ## `--cache`
 
-| Syntax           | Default | Since |
-|------------------|---------|-------|
-| `--cache <path>` | -       | 2.0.0 |
+| Syntax          | Default | Since |
+|-----------------|---------|-------|
+| `--cache <dir>` | -       | 2.1.0 |
 
-> [!WARNING]
-> Not available yet: `jccs check` refuses this flag with exit code `2`.
-
-Store/reuse scan results between runs for incremental checking. Cannot be combined with [`--no-cache`](#--no-cache).
+Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs]
+cache_dir key, .JCCS/cache; turns the cache on under --ci). Cannot be combined with [`--no-cache`](#--no-cache).
 
 Example:
 
@@ -474,12 +490,9 @@ jccs check --cache .JCCS/cache
 
 | Syntax       | Default | Since |
 |--------------|---------|-------|
-| `--no-cache` | off     | 2.0.0 |
+| `--no-cache` | off     | 2.1.0 |
 
-> [!WARNING]
-> Not available yet: `jccs check` refuses this flag with exit code `2`.
-
-Force a full rescan, ignoring any cache. Cannot be combined with [`--cache`](#--cache).
+Analyse every file again, without reading or writing the result cache. Cannot be combined with [`--cache`](#--cache).
 
 Example:
 

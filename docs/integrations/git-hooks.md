@@ -25,7 +25,7 @@ The **JCCS** repository ships two hooks in [.pre-commit-hooks.yaml](../../.pre-c
    ```yaml
    repos:
      - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-       rev: v2.0.0
+       rev: v2.1.0
        hooks:
          - id: jccs-check
          - id: jccs-fix
@@ -48,13 +48,26 @@ The **JCCS** repository ships two hooks in [.pre-commit-hooks.yaml](../../.pre-c
 
    src/add.c:12:18: minor [C-G7] trailing space(s)
    src/add.c:14:5: major [C-G4] 'x' is a global variable, not a constant
-   ...
-   Files analysed: 1  |  Findings: 3 (0 fatal, 1 major, 2 minor, 0 info)  |  To review: 5
-   Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+
+   Findings by rule:
+     C-G4     1  Global variables
+     C-G7     1  Trailing spaces
+
+   Files analysed: 1  |  Findings: 2 (0 fatal, 1 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 6 below minor
+   Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
    ```
 
 **pre-commit** passes the staged C files to `jccs check` as paths. **JCCS** still loads the whole project, so rules
 that look across files stay right, and it reports on the staged files only.
+
+The hook runs with `--ci`, so the result cache is off. Since 2.1.0, on a large project, add `args` to reuse the cache
+of your local runs:
+
+```yaml
+      hooks:
+        - id: jccs-check
+          args: [--cache, .JCCS/cache]
+```
 
 ### Apply the safe fixes
 
@@ -79,8 +92,10 @@ Without **pre-commit**, write the hook yourself.
 
    ```bash
    #!/bin/sh
-   exec jccs check --changed-only :staged --ci
+   exec jccs check --changed-only :staged --ci --cache .JCCS/cache
    ```
+
+   `--cache .JCCS/cache` reuses the results of your local runs; remove it to analyse every file each time.
 
 2. Make it executable:
 

@@ -5,16 +5,13 @@
 Check the C sources of a repository on every push and pull request with **GitHub Actions**, with inline annotations,
 a job summary and downloadable reports.
 
-> [!WARNING]
-> The **JCCS** action installs `jarbin-c-coding-style` from **PyPI**, where it is not published yet, so the action
-> fails at its install step. Use [Run from a checkout](#run-from-a-checkout) until then.
-
 ## Contents
 
 - [Before you start](#before-you-start)
-- [Run from a checkout](#run-from-a-checkout)
+- [Run jccs in a workflow](#run-jccs-in-a-workflow)
 - [What the job produces](#what-the-job-produces)
 - [Upload SARIF to code scanning](#upload-sarif-to-code-scanning)
+- [Cache results between runs](#cache-results-between-runs)
 - [Use the JCCS action](#use-the-jccs-action)
 - [Limits](#limits)
 - [See also](#see-also)
@@ -22,14 +19,14 @@ a job summary and downloadable reports.
 ## Before you start
 
 - The repository holds the C sources to check, and its `.JCCS/.jccs.ini` if you tuned the rules.
-- You know the **JCCS** release to install: a tag of the
-  [JCCS repository](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style). Read [CI trust model](ci-trust.md) before
+- You know the **JCCS** version to install: a release of
+  [jarbin-c-coding-style](https://pypi.org/project/jarbin-c-coding-style/) on **PyPI**. Read [CI trust model](ci-trust.md) before
   you gate pull requests from forks.
 
-## Run from a checkout
+## Run jccs in a workflow
 
-This workflow clones a pinned **JCCS** release, installs it with `make install`, and checks the repository. Save it
-as `.github/workflows/coding-style.yml`:
+This workflow installs a pinned **JCCS** release with **pipx**, and checks the repository. Save it as
+`.github/workflows/coding-style.yml`:
 
 ```yaml
 name: coding-style
@@ -44,8 +41,6 @@ permissions:
 jobs:
   jccs:
     runs-on: ubuntu-latest
-    env:
-      JCCS_REF: v2.0.0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,12 +49,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: |
-          python -m pip install uv
-          git clone --depth 1 --branch "$JCCS_REF" \
-              https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git "$RUNNER_TEMP/jccs"
-          make -C "$RUNNER_TEMP/jccs" install
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==2.1.0"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -81,9 +71,8 @@ jobs:
 How the steps work:
 
 - **`fetch-depth: 0`:** fetches the full history. `--changed-only` needs the pull request base commit.
-- **`JCCS_REF`:** the tag to install. Pin it so that a new release never changes your gate without a commit.
-- **`make install`:** creates the virtual environment in the clone and puts the `jccs` launcher in `~/.local/bin`,
-  which `$GITHUB_PATH` adds to the `PATH` of the next steps.
+- **`pipx install`:** **pipx** is installed on the **GitHub** runners. It puts `jccs` on the `PATH` of the next steps.
+  Pin the version so that a new release never changes your gate without a commit.
 - **`BASE_SHA`:** set on `pull_request` events only. The pull request job reports on the changed files; the push job
   checks the whole project. The value reaches the script through `env:`, never through `${{ }}` inside `run:`.
 - **`if: always()`:** uploads the report even when `jccs check` fails the step with exit code `84`.
@@ -98,7 +87,7 @@ How the steps work:
 
 | Result           | Where                                    | Content                                               |
 |------------------|------------------------------------------|-------------------------------------------------------|
-| Annotations      | Pull request files, job log              | One annotation per finding and per review item        |
+| Annotations      | Pull request files, job log              | One annotation per finding and review item shown      |
 | Job summary      | Run page, `$GITHUB_STEP_SUMMARY`         | Result, totals, findings by rule                      |
 | Step outputs     | `$GITHUB_OUTPUT` of the step             | `findings`, `counted`, `exit_code`, `exit_reason`     |
 | Report artifacts | Files given to `--report`                | Any report format, uploaded by your workflow          |
@@ -108,11 +97,13 @@ The annotations map severities to **GitHub** levels: `fatal` and `major` give `e
 
 ```text
 ::warning file=src/add.c,line=12,col=18,endLine=12,endColumn=21,title=C-G7::trailing space(s)
-::warning file=src/main.c,line=12,col=20,endLine=12,endColumn=21,title=C-L3%3Acomma::no space before a comma and one space after it
-::notice file=include/demo.h,line=1,col=1,title=C-O3%3Alogical_entity (to review)::Does include/demo.h match a single logical entity, grouping only related functions?
-...
-jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 11 to review; 2 finding(s) >= minor exceeded max_errors 0
+::warning file=src/main.c,line=12,col=18,endLine=12,endColumn=19,title=C-L3%3Acomma::no space before a comma and one space after it
+jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 0 to review; 2 finding(s) >= minor exceeded max_errors 0
 ```
+
+Since 2.1.0, diagnostics below `minor` are hidden by default, so `info` findings and most review items give no
+annotation. Add [`--min-severity info`](../reference/cli/check.md#--min-severity) to annotate them; the same project
+then gives 11 review notices. The exit code does not change.
 
 **GitHub** displays a limited number of annotations per job. Past that limit, **JCCS** adds a notice that points to
 the log. To emit fewer annotations, most severe first, add
@@ -127,7 +118,7 @@ The job summary is Markdown appended to `$GITHUB_STEP_SUMMARY`:
 
 | Files analysed | Findings | Fatal | Major | Minor | Info | To review | Fixed |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 3 | 2 | 0 | 0 | 2 | 0 | 11 | 0 |
+| 3 | 2 | 0 | 0 | 2 | 0 | 0 | 0 |
 
 | Rule | Findings |
 |---|---:|
@@ -177,15 +168,54 @@ Read them in a later step as `${{ steps.jccs.outputs.findings }}`, where `jccs` 
 Pull requests from forks get a read-only token, so this upload fails for them. Skip it with the condition the
 **JCCS** action uses: `github.event.pull_request.head.repo.full_name == github.repository`.
 
+## Cache results between runs
+
+Since 2.1.0, `jccs check` can reuse the results of unchanged files. Under `--ci` the cache is off; turn it on with
+[`--cache <dir>`](../reference/cli/check.md#--cache) and keep the directory with the **GitHub** cache actions. Save it
+from pushes to the default branch only, so pull requests read a cache they could not write.
+
+1. Restore the cache before the `Run jccs` step:
+
+   ```yaml
+         - name: Restore the jccs cache
+           uses: actions/cache/restore@v4
+           with:
+             path: .JCCS/cache
+             key: jccs-${{ github.sha }}
+             restore-keys: jccs-
+   ```
+
+2. Add `--cache .JCCS/cache` to the `jccs check` commands of the `Run jccs` step:
+
+   ```bash
+   jccs check --ci --cache .JCCS/cache --report json:jccs.json
+   ```
+
+3. Save the cache after it, on the default branch only:
+
+   ```yaml
+         - name: Save the jccs cache
+           if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+           uses: actions/cache/save@v4
+           with:
+             path: .JCCS/cache
+             key: jccs-${{ github.sha }}
+   ```
+
+- **`key`:** a **GitHub** cache entry cannot be overwritten, so the key carries the commit. `restore-keys` picks the
+  most recent entry that starts with `jccs-`.
+- **`if: always()`:** saves the cache even when `jccs check` fails the step with exit code `84`.
+- **Reports:** with a cache, `summary.files.cache_hits` of the JSON report changes between runs; the findings and the
+  exit code do not.
+
+A cache from another **JCCS** version is cleared on the first run, so it needs no version in its key. Read
+[CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs) before you change where the cache is saved from.
+
 ## Use the JCCS action
 
 The repository ships a composite action, [action.yml](../../action.yml). It sets up **Python** 3.12, installs
 **JCCS**, runs `jccs check --ci --format github --report json:jccs.json`, uploads the reports as the `jccs-reports`
 artifact, and fails the job with the exit code of `jccs check` at the end.
-
-> [!WARNING]
-> The install step runs `pipx install jarbin-c-coding-style`, which fails until the package is on **PyPI**. Use
-> [Run from a checkout](#run-from-a-checkout) until then.
 
 ```yaml
 jobs:
@@ -195,7 +225,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v2.0.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v2.1.0
         with:
           fail-on: minor
           sarif: true
@@ -215,7 +245,8 @@ jobs:
 | `exit-zero`       | `false` | `true` adds `--exit-zero`: findings never fail the job                         |
 
 The action has two outputs: `findings` (the number of findings) and `exit_code` (the exit code of `jccs check`).
-With `changed-only: auto`, a `push` event checks the whole project.
+With `changed-only: auto`, a `push` event checks the whole project. The action has no cache input: it runs every
+check without the cache.
 
 ## Limits
 
@@ -234,4 +265,4 @@ With `changed-only: auto`, a `push` event checks the whole project.
 - [Reports](../guides/reports.md): choose the report formats to upload
 - [`jccs check` reference](../reference/cli/check.md): every flag used in these workflows
 - [Exit codes](../reference/exit-codes.md): what each exit code of `jccs check` means
-- [Installation](../getting-started/installation.md): the same checkout install on your machine
+- [Installation](../getting-started/installation.md): the same **pipx** install on your machine

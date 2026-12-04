@@ -65,7 +65,7 @@ def JT_project_functions_and_calls() -> None:
     project = _project()
     Assertion(project.function_exists("add") and not project.function_exists("missing"), "invalid definition lookup")
     Assertion(project.is_called("add") and not project.is_called("unused"), "invalid call lookup")
-    Assertion.eq([call.caller for call in project.callers("add")], ["main"], "invalid caller")
+    Assertion.eq([call.item.caller for call in project.callers("add")], ["main"], "invalid caller")
     Assertion(project.is_used_outside("add", "src/list.c"), "cross-file use missed")
     Assertion(not project.is_used_outside("unused", "src/list.c"), "local function seen as used outside")
     Assertion(project.is_used_outside("counter", "src/list.c"), "cross-file variable use missed")
@@ -82,10 +82,10 @@ def JT_project_variables() -> None:
             Nothing.
     """
     project = _project()
-    counter = {(item.path, item.is_definition) for item in project.variables["counter"]}
+    counter = {(item.path, item.item.is_definition) for item in project.variables["counter"]}
     Assertion.eq(counter, {("include/list.h", False), ("src/list.c", True)}, "invalid extern/definition split")
-    Assertion(project.variables["LIMIT"][0].is_constant, "const variable not constant")
-    Assertion(project.variables["calls"][0].local, "static local not flagged local")
+    Assertion(project.variables["LIMIT"][0].item.is_constant, "const variable not constant")
+    Assertion(project.variables["calls"][0].item.local, "static local not flagged local")
 
 
 def JT_project_includes_and_macros() -> None:

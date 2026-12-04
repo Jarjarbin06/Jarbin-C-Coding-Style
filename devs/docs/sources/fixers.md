@@ -2,7 +2,7 @@
 
 Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, diff, atomic writes, journal and rollback.
 
@@ -53,6 +53,7 @@ FixOutcome (new contents, per-file applied/rejected, passes, converged, final Ru
 subcommands.check.fixing.run_fixes
   |-- --diff: fixers.diff.project_diff -> stdout
   |-- write:  fixers.journal.create_journal (unless --no-backup) -> fixers.writer.replace_file per file
+  |           then engine.api.remember_run (final pass stored in the result cache)
   v
 CheckReport after fixing (fixes listed, rejected fixes as jccs/fix-rejected)
 ```
@@ -132,6 +133,10 @@ entries with the reason.
 
 `fix_project` re-analyses the whole project after each pass (`build_project_context`, `run_plan`) and stops when no
 fix is collected, when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5).
+
+The fix engine never reads the result cache: every pass and every verification parses the new contents. After
+writing, `sources/subcommands/check/fixing.py:run_fixes` stores `FixOutcome.project` and `FixOutcome.result` of the
+final pass with `sources/engine/api.py:remember_run` (`devs/docs/sources/engine.md` §3.8).
 
 ### 6.5 Writing
 

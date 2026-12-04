@@ -38,6 +38,7 @@ How-to guides, one task per page.
 | [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
 | [Reports](guides/reports.md)                      | Choose report formats and files, and run the same way in CI |
 | [Fixing](guides/fixing.md)                        | Fix files safely and undo a fix run                         |
+| [Caching](guides/caching.md)                      | Speed up checks by reusing the results of unchanged files   |
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
 | [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
 | [Shell completion](guides/shell-completion.md)    | Complete commands and flags in bash, zsh and fish           |

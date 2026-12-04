@@ -10,6 +10,7 @@ shell commands and reads JUnit reports.
 - [The CI contract](#the-ci-contract)
 - [Install JCCS in the job](#install-jccs-in-the-job)
 - [Run the check](#run-the-check)
+- [Cache results between jobs](#cache-results-between-jobs)
 - [Jenkins](#jenkins)
 - [Other services](#other-services)
 - [See also](#see-also)
@@ -23,8 +24,8 @@ Every CI service uses the same four steps:
 3. Publish the reports.
 4. Read the exit code.
 
-`--ci` turns colours and interactive output off and gives one line per diagnostic. For the same files and
-configuration, the reports of two `--ci` runs are byte-identical.
+`--ci` turns colours, interactive output and the result cache off, and gives one line per diagnostic. For the same
+files and configuration, the reports of two `--ci` runs are byte-identical.
 
 | Exit code | Meaning                                    |
 |----------:|--------------------------------------------|
@@ -41,24 +42,17 @@ hides the other exit codes.
 
 ## Install JCCS in the job
 
-**JCCS** installs from a clone of its repository. The job needs **Python** 3.12, `git`, `make`, and access to
-**GitHub** and **PyPI**.
+The job needs **Python** 3.12, **pipx**, `git`, and access to **PyPI**.
 
 ```bash
-python3 -m pip install uv
-git clone --depth 1 --branch v2.0.0 https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git "$HOME/jccs"
-make -C "$HOME/jccs" install
+pipx install "jarbin-c-coding-style==2.1.0"
 export PATH="$HOME/.local/bin:$PATH"
 jccs info --check-env
 ```
 
-Replace `v2.0.0` with the release tag you want, and keep it pinned. `make install` puts the `jccs` launcher in
-`~/.local/bin`, or in `/usr/local/bin` when the job runs as `root`. `jccs info --check-env` exits with exit code `4`
-when **Python**, a dependency or `git` is wrong, so a broken install fails the job before the check.
-
-> [!WARNING]
-> `pipx install jarbin-c-coding-style` does not work yet: the package is not on **PyPI**. Install from a clone, as
-> above.
+Replace `2.1.0` with the version you want, and keep it pinned. In a throwaway container with **Python** 3.12, such as
+the `python:3.12` image, `pip install "jarbin-c-coding-style==2.1.0"` works too. `jccs info --check-env` exits with
+exit code `4` when **Python**, a dependency or `git` is wrong, so a broken install fails the job before the check.
 
 ## Run the check
 
@@ -71,13 +65,34 @@ where `<ref>` is the base commit of the change. It needs the history of that com
 
 The JUnit report has one test suite per file and one test case per finding and per review item. Counted findings are
 failures (`fatal` ones are errors); review items and findings below `--fail-on` pass, with their text in
-`system-out`. Keep `jccs.json` as an artifact: it holds every diagnostic, for later analysis.
+`system-out`. Since 2.1.0, diagnostics below `minor`, most review items included, are left out of both reports
+unless you add [`--min-severity info`](../reference/cli/check.md#--min-severity). Keep `jccs.json` as an artifact: it
+holds every diagnostic shown, for later analysis.
 
 To log the version and build of **JCCS** that ran the check, add:
 
 ```bash
 jccs info --json
 ```
+
+## Cache results between jobs
+
+Since 2.1.0, `jccs check` can reuse the results of unchanged files. Under `--ci` the cache is off; name a directory
+with [`--cache <dir>`](../reference/cli/check.md#--cache) to turn it on:
+
+```bash
+jccs check --ci --cache .JCCS/cache --report junit:jccs-junit.xml --report json:jccs.json
+```
+
+Then keep that directory between jobs with the cache feature of the service (the **CircleCI** `save_cache` and
+`restore_cache` steps, the **Azure DevOps** `Cache@2` task, the **Bitbucket Pipelines** custom caches, a **Jenkins**
+workspace that is not wiped). Follow these rules:
+
+- **Save from trusted jobs only:** write the cache from the default branch or another protected branch, never from a
+  job that runs a pull request from a fork. See [CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs).
+- **Expect one varying field:** the JSON and HTML reports carry `summary.files.cache_hits`, which differs between a
+  run with an empty cache and a run with a full one. The other reports and the exit code do not change.
+- **No version in the key:** a cache from another **JCCS** version is cleared on the first run.
 
 ## Jenkins
 

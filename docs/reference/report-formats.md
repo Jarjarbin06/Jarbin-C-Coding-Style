@@ -32,6 +32,9 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - `--report [<format>:]<path>` writes one more file and can be repeated. Without a `<format>:` prefix, the format
   comes from the extension; another extension is a usage error (exit code `2`).
 - Every format holds both findings and review items. Review items never count toward failure.
+- Since 2.1.0, every format leaves out the diagnostics below [`--min-severity`](cli/check.md#--min-severity) (default
+  `minor`), except those that count toward failure and internal `jccs/*` items. Most review items are `info`: the
+  samples below that show them use `--min-severity info`.
 - Paths in reports are relative to the project root, with `/` separators. Lines and columns start at `1`.
 
 ## Text
@@ -40,7 +43,7 @@ The default output. On a terminal, findings are grouped by file with the source 
 follow under **To review**.
 
 ```bash
-jccs check
+jccs check --min-severity info
 ```
 
 The output looks like this:
@@ -54,7 +57,7 @@ src/main.c
             return x+1;
                        ^^^
 
-To review (8):
+To review (7):
 include/demo.h
   1:1      info   C-O3:logical_entity  Does include/demo.h match a single logical entity, grouping only related functions?
 ...
@@ -63,7 +66,7 @@ Findings by rule:
   C-G7     1  Trailing spaces
   C-L3     1  Spaces
 
-Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 8
+Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 7
 Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -82,9 +85,16 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 | Findings         | One entry per finding, by file                                              |
 | Review items     | Same layout; flat lines end with `(to review)`                              |
 | Findings by rule | Code, count and title of each rule with findings, most findings first       |
-| Totals line      | Files analysed, findings per severity, review items                         |
+| Totals line      | Files analysed, findings per severity, review items, hidden diagnostics     |
 | Fixed line       | After `--fix`: `Fixed: <n> fix(es) in <m> file(s)`                          |
 | Result line      | `PASSED` or `FAILED`, with the number of counted findings and the threshold |
+
+When diagnostics are hidden by `--min-severity`, the totals line ends with `Hidden: <n> below <level>`, where
+`<level>` is the lowest severity shown. Without `--min-severity info`, the same project gives:
+
+```text
+Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 0  |  Hidden: 7 below minor
+```
 
 `<code>` is the rule code, followed by `:<check>` when the rule has several checks. The verbosity flags
 ([`--silent`](cli/check.md#--silent) and the others) remove parts of this output.
@@ -105,7 +115,7 @@ A shortened sample:
   "schema_version": 1,
   "tool": {
     "name": "jccs",
-    "version": "2.0.0"
+    "version": "2.1.0"
   },
   "run": {
 ...
@@ -113,13 +123,19 @@ A shortened sample:
     "exit_code": 84,
     "exit_reason": "2 finding(s) >= minor exceeded max_errors 0",
     "fail_on": "minor",
-    "max_errors": 0
+    "max_errors": 0,
+    "min_severity": "minor",
+    "cache": {
+      "enabled": true,
+      "directory": "/home/user/project/.JCCS/cache"
+    }
   },
   "summary": {
     "files": {
       "scanned": 2,
       "skipped": 0,
-      "failed": 0
+      "failed": 0,
+      "cache_hits": 2
     },
     "diagnostics": {
       "total": 2,
@@ -128,7 +144,8 @@ A shortened sample:
       "minor": 2,
       "info": 0
     },
-    "review": 8,
+    "review": 0,
+    "hidden": 7,
     "counted": 2,
     "fixed": 0,
     "by_rule": {
@@ -181,19 +198,25 @@ A shortened sample:
 
 ### `run`
 
-| Field         | Type           | Content                                                                          |
-|---------------|----------------|----------------------------------------------------------------------------------|
-| `root`        | string         | Absolute path of the project root                                                |
-| `config`      | string or null | Configuration file used; `null` when none was read                               |
-| `status`      | string         | `ok`, `findings` or `error`; the schema also allows `timeout`, `interrupted`     |
-| `exit_code`   | integer        | Exit code of the analysis: `0`, `84`, or `1` when a check crashed                |
-| `exit_reason` | string         | Same text as the result line, e.g. `2 finding(s) >= minor exceeded max_errors 0` |
-| `fail_on`     | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                         |
-| `max_errors`  | integer        | Tolerated counted findings in effect                                             |
-| `timing`      | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                      |
+| Field          | Type           | Content                                                                          |
+|----------------|----------------|----------------------------------------------------------------------------------|
+| `root`         | string         | Absolute path of the project root                                                |
+| `config`       | string or null | Configuration file used; `null` when none was read                               |
+| `status`       | string         | `ok`, `findings` or `error`; the schema also allows `timeout`, `interrupted`     |
+| `exit_code`    | integer        | Exit code of the analysis: `0`, `84`, or `1` when a check crashed                |
+| `exit_reason`  | string         | Same text as the result line, e.g. `2 finding(s) >= minor exceeded max_errors 0` |
+| `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                         |
+| `max_errors`   | integer        | Tolerated counted findings in effect                                             |
+| `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                  |
+| `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0         |
+| `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                      |
 
 `run.exit_code` ignores [`--exit-zero`](cli/check.md#--exit-zero): with that flag, the process exits `0` while the
 report still says `84`.
+
+`run.cache.enabled` is `false` and `run.cache.directory` is `null` when the cache is off (`--no-cache`,
+`cache = false`, or `--ci` without `--cache`). When the cache is on but cannot be opened, `enabled` is `false` and
+`directory` names it. See [Speed up checks with the cache](../guides/caching.md).
 
 ### `summary`
 
@@ -202,9 +225,11 @@ report still says `84`.
 | `files.scanned`                                  | integer | Files analysed                                                  |
 | `files.skipped`                                  | integer | Analysed files not loaded (over `max_file_size`)                |
 | `files.failed`                                   | integer | Reserved; always `0`                                            |
+| `files.cache_hits`                               | integer | Analysed files read from the result cache; since 2.1.0          |
 | `diagnostics.total`                              | integer | Findings (review items excluded)                                |
 | `diagnostics.fatal`, `.major`, `.minor`, `.info` | integer | Findings per severity                                           |
 | `review`                                         | integer | Review items                                                    |
+| `hidden`                                         | integer | Diagnostics left out below `run.min_severity`; since 2.1.0      |
 | `counted`                                        | integer | Findings that count toward failure with the threshold in effect |
 | `fixed`                                          | integer | Fixes applied by `--fix`                                        |
 | `by_rule`                                        | object  | Findings per rule ID; rules without findings are left out       |
@@ -272,20 +297,20 @@ JUnit XML for test dashboards. Each analysed file is a `testsuite`; each diagnos
 With `--summary-only`, each file has a single case named `summary`, failed when the file has a counted finding.
 
 ```bash
-jccs check --report junit:jccs.xml
+jccs check --min-severity info --report junit:jccs.xml
 ```
 
 A shortened sample:
 
 ```text
 <?xml version='1.0' encoding='utf-8'?>
-<testsuites name="jccs" tests="10" failures="2" errors="0">
+<testsuites name="jccs" tests="9" failures="2" errors="0">
   <testsuite name="include/demo.h" tests="3" failures="0" errors="0" skipped="0">
     <testcase name="C-O3:logical_entity 1:1" classname="include/demo.h">
       <system-out>include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a single logical entity, grouping only related functions? (to review)</system-out>
     </testcase>
 ...
-  <testsuite name="src/main.c" tests="7" failures="2" errors="0" skipped="0">
+  <testsuite name="src/main.c" tests="6" failures="2" errors="0" skipped="0">
 ...
     <testcase name="C-G7 14:16" classname="src/main.c">
       <failure type="C-G7" message="trailing space(s)">src/main.c:14:16: minor [C-G7] trailing space(s)</failure>
@@ -380,7 +405,7 @@ One result of the report:
 - Without it, every diagnostic is emitted; past 50, a `::notice` says that **GitHub** displays only 50 per job.
 
 ```bash
-jccs check --format github
+jccs check --format github --min-severity info
 ```
 
 The output looks like this:
@@ -390,7 +415,7 @@ The output looks like this:
 ::warning file=src/main.c,line=14,col=16,endLine=14,endColumn=19,title=C-G7::trailing space(s)
 ::notice file=include/demo.h,line=1,col=1,title=C-O3%3Alogical_entity (to review)::Does include/demo.h match a single logical entity, grouping only related functions?
 ...
-jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 8 to review; 2 finding(s) >= minor exceeded max_errors 0
+jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 7 to review; 2 finding(s) >= minor exceeded max_errors 0
 ```
 
 With [`--ci`](cli/check.md#--ci) inside **GitHub Actions** (`GITHUB_ACTIONS=true`), `github` is the default format,
@@ -425,6 +450,10 @@ jccs check --report html:jccs.html
 | Items       | Every finding and review item, in one dropdown per file                                          |
 | Data        | The JSON report, embedded in `<script type="application/json" id="jccs-report">`                 |
 
+Under the result, the thresholds line gives `fail_on`, `max_errors` and, since 2.1.0, the lowest severity shown:
+`Fails on minor and above, 0 tolerated. Shows minor and above, 7 hidden.` The hidden count is left out when nothing
+is hidden.
+
 Each item shows its severity, code, location, message, and whether it is a review item or counts toward failure. Its
 **Source and rule** dropdown shows the source lines around the location, with a caret under the column, and the
 title, summary and rationale of the rule.
@@ -452,11 +481,14 @@ With `--summary-only`, the page has no item list.
 | Flag                                                  | Effect on reports                                                                             |
 |-------------------------------------------------------|-----------------------------------------------------------------------------------------------|
 | [`--summary-only`](cli/check.md#--summary-only)       | Text and GitHub: totals only; JSON: empty `diagnostics` and `fixes`; JUnit: one case per file |
-| [`--ci`](cli/check.md#--ci)                           | No colour, flat text, no `run.timing`: reports are byte-identical between runs                |
+| [`--ci`](cli/check.md#--ci)                           | No colour, flat text, no `run.timing`, no cache: reports are byte-identical between runs      |
+| [`--cache`](cli/check.md#--cache)                     | JSON and HTML: `run.cache` names the directory; `summary.files.cache_hits` varies by run      |
+| [`--no-cache`](cli/check.md#--no-cache)               | JSON: `run.cache.enabled` is `false`, `summary.files.cache_hits` is `0`                       |
 | [`--max-annotations`](cli/check.md#--max-annotations) | GitHub format: at most that many annotations                                                  |
 | [`--fix`](cli/check.md#--fix)                         | Reports describe the files after the fix; `fixes` and `fixed` are filled                      |
 | [`--diff`](cli/check.md#--diff)                       | With `--fix`: standard output is the diff; `--report` files describe the files before the fix |
 | [`--no-color`](cli/global.md#--no-color)              | Text format without colour                                                                    |
+| [`--min-severity`](cli/check.md#--min-severity)       | Every format: diagnostics below the level are left out; `run.min_severity`, `summary.hidden`  |
 
 `jccs test` has its own `text`, `json` and `junit` reports: see [`jccs test`](cli/test.md#--format).
 

@@ -14,15 +14,16 @@ format. It works through its generic CI contract: `jccs check --ci`, a JUnit rep
 - [Add the job](#add-the-job)
 - [Read the test report](#read-the-test-report)
 - [Gate or report only](#gate-or-report-only)
+- [Cache results between pipelines](#cache-results-between-pipelines)
 - [Check the result](#check-the-result)
 - [See also](#see-also)
 
 ## Before you start
 
 - The project holds the C sources to check, and its `.JCCS/.jccs.ini` if you tuned the rules.
-- The runner can reach **GitHub** to clone **JCCS**, and **PyPI** to install its dependencies.
-- You know the **JCCS** release to install: a tag of the
-  [JCCS repository](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style).
+- The runner can reach **PyPI** to install **JCCS**.
+- You know the **JCCS** version to install: a release of
+  [jarbin-c-coding-style](https://pypi.org/project/jarbin-c-coding-style/).
 
 ## Add the job
 
@@ -33,14 +34,12 @@ jccs:
   image: python:3.12
   variables:
     GIT_DEPTH: "0"
-    JCCS_REF: "v2.0.0"
+    JCCS_VERSION: "2.1.0"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   before_script:
-    - pip install uv
-    - git clone --depth 1 --branch "$JCCS_REF" https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git /opt/jccs
-    - make -C /opt/jccs install
+    - pip install "jarbin-c-coding-style==$JCCS_VERSION"
     - jccs info --check-env
   script:
     - |
@@ -60,22 +59,19 @@ jccs:
 
 How the job works:
 
-- **`image: python:3.12`:** provides **Python** 3.12, `git` and `make`, which the install needs.
+- **`image: python:3.12`:** provides **Python** 3.12 and `git`. The container is thrown away after the job, so
+  `pip install` needs no **pipx**.
 - **`GIT_DEPTH: "0"`:** clones the full history. `--changed-only` needs the merge request base commit.
-- **`JCCS_REF`:** the tag to install. Pin it so that a new release never changes your gate without a commit.
-- **`make -C /opt/jccs install`:** creates the virtual environment in the clone and, because the job runs as `root`,
-  puts the `jccs` launcher in `/usr/local/bin`.
+- **`JCCS_VERSION`:** the version to install. Pin it so that a new release never changes your gate without a commit.
 - **`CI_MERGE_REQUEST_DIFF_BASE_SHA`:** set in merge request pipelines only. The merge request job reports on the
   changed files; the default branch job checks the whole project.
 - **`when: always`:** keeps the reports when `jccs check` fails the job with exit code `84`.
 
-> [!WARNING]
-> `pipx install jarbin-c-coding-style` does not work yet: the package is not on **PyPI**. Install from a clone, as in
-> the job above.
-
 ## Read the test report
 
-The JUnit report has one test suite per file and one test case per finding and per review item:
+The JUnit report has one test suite per file and one test case per finding and per review item shown. Since 2.1.0,
+diagnostics below `minor`, most review items included, are left out unless you add
+[`--min-severity info`](../reference/cli/check.md#--min-severity):
 
 | Diagnostic                                          | JUnit result                  |
 |-----------------------------------------------------|-------------------------------|
@@ -108,6 +104,39 @@ The job fails when `jccs check` exits with a non-zero code. Choose how strict it
 
 `<n>` is the number of counted findings the job tolerates. `--exit-zero` turns exit code `84` into `0` only: a crash
 (`1`), a bad command line (`2`), a bad configuration (`3`) or an environment problem (`4`) still fails the job.
+
+## Cache results between pipelines
+
+Since 2.1.0, `jccs check` can reuse the results of unchanged files. Under `--ci` the cache is off; turn it on with
+[`--cache <dir>`](../reference/cli/check.md#--cache) and keep the directory with the **GitLab** `cache` keyword.
+
+1. Add a cache to the `jccs` job, one per branch:
+
+   ```yaml
+   jccs:
+     cache:
+       key: jccs-$CI_COMMIT_REF_SLUG
+       paths:
+         - .JCCS/cache
+       when: always
+   ```
+
+2. Add `--cache .JCCS/cache` to both `jccs check` commands of the `script`:
+
+   ```bash
+   jccs check --ci --cache .JCCS/cache --report junit:jccs-junit.xml --report json:jccs.json
+   ```
+
+- **`key`:** each branch reads and writes its own cache, so a merge request pipeline never writes the cache of the
+  default branch.
+- **`when: always`:** uploads the cache even when `jccs check` fails the job with exit code `84`.
+- **Protected branches:** by default, **GitLab** also keeps the caches of protected branches apart from the others.
+  Keep that project setting on: a job on an unprotected branch then cannot write a cache that a protected branch
+  reads.
+
+The first pipeline of a branch starts with an empty cache. See
+[CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs) for why the cache must not cross from untrusted
+branches to protected ones.
 
 ## Check the result
 

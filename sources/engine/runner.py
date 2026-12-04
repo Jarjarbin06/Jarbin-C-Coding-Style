@@ -1,6 +1,6 @@
 import string
 import traceback
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
@@ -275,6 +275,87 @@ def _run_check(bound: BoundCheck, rule: BoundRule, project: ProjectContext, file
     return diagnostics, False
 
 
+def execute_plan(
+        plan: ActivePlan,
+        project: ProjectContext,
+        targets: Iterable[str] | None = None,
+        *,
+        include: Callable[[BoundCheck], bool] | None = None,
+        file_diagnostics: bool = True,
+) -> tuple[list[Diagnostic], tuple[str, ...], int, int]:
+    """
+        Run the active checks on the files to analyse, without merging the diagnostics (see `run_plan`).
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            What to run.
+        project : ProjectContext
+            The whole project, loaded in memory.
+        targets : Iterable[str] | None
+            Files to analyse (relative paths); None analyses every file of the project.
+        include : Callable[[BoundCheck], bool] | None
+            Only the checks it accepts run (None: every check).
+        file_diagnostics : bool
+            Whether the internal diagnostics about the files themselves (skipped, invalid UTF-8, syntax errors)
+            are produced; they parse every C/H target.
+
+        Returns
+        ----------
+        tuple[list[Diagnostic], tuple[str, ...], int, int]
+            The raw diagnostics, the files analysed (sorted), the number of (check, file set) executions and the
+            number of checks that crashed.
+    """
+    paths: list[str] = sorted(set(targets)) if targets is not None else list(project.files)
+    sources: list[SourceFile] = [project.files[path] for path in paths if path in project.files]
+    diagnostics: list[Diagnostic] = []
+    checks_run: int = 0
+    internal_errors: int = 0
+    if file_diagnostics:
+        for source in sources:
+            diagnostics.extend(_file_diagnostics(source, project.unit(source.path), plan.layer))
+    for rules, active in ((plan.rules, True), (plan.dormant, False)):
+        for rule in rules:
+            for bound in rule.checks:
+                if include is not None and not include(bound):
+                    continue
+                files: tuple[SourceFile, ...] = tuple(
+                    source for source in sources
+                    if source.kind in bound.file_kinds and rule.accepts(source.path) and plan.check_enabled_for(bound, source.path, active)
+                )
+                if not files:
+                    continue
+                produced, crashed = _run_check(bound, rule, project, files)
+                checks_run += 1
+                internal_errors += int(crashed)
+                diagnostics.extend(produced)
+    return diagnostics, tuple(source.path for source in sources), checks_run, internal_errors
+
+
+def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic]) -> tuple[Diagnostic, ...]:
+    """
+        Final form of the diagnostics of a run: de-duplicated (same rule, check, location and message), sorted,
+        with their fingerprints.
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project (line texts of the fingerprints).
+        diagnostics : Iterable[Diagnostic]
+            Raw diagnostics, in any order.
+
+        Returns
+        ----------
+        tuple[Diagnostic, ...]
+            The diagnostics.
+    """
+    unique: dict[tuple[Any, ...], Diagnostic] = {}
+    for diagnostic in diagnostics:
+        unique.setdefault((diagnostic.rule_id, diagnostic.check_id, diagnostic.location, diagnostic.message), diagnostic)
+    ordered: list[Diagnostic] = sorted(unique.values(), key=Diagnostic.sort_key)
+    return assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line))
+
+
 def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] | None = None) -> RunResult:
     """
         Run every active check on the files to analyse. Every check receives the whole project context and
@@ -294,31 +375,8 @@ def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] |
         RunResult
             Sorted, de-duplicated diagnostics and counters.
     """
-    paths: list[str] = sorted(set(targets)) if targets is not None else list(project.files)
-    sources: list[SourceFile] = [project.files[path] for path in paths if path in project.files]
-    diagnostics: list[Diagnostic] = []
-    checks_run: int = 0
-    internal_errors: int = 0
-    for source in sources:
-        diagnostics.extend(_file_diagnostics(source, project.unit(source.path), plan.layer))
-    for rules, active in ((plan.rules, True), (plan.dormant, False)):
-        for rule in rules:
-            for bound in rule.checks:
-                files: tuple[SourceFile, ...] = tuple(
-                    source for source in sources
-                    if source.kind in bound.file_kinds and rule.accepts(source.path) and plan.check_enabled_for(bound, source.path, active)
-                )
-                if not files:
-                    continue
-                produced, crashed = _run_check(bound, rule, project, files)
-                checks_run += 1
-                internal_errors += int(crashed)
-                diagnostics.extend(produced)
-    unique: dict[tuple[Any, ...], Diagnostic] = {}
-    for diagnostic in diagnostics:
-        unique.setdefault((diagnostic.rule_id, diagnostic.check_id, diagnostic.location, diagnostic.message), diagnostic)
-    ordered: list[Diagnostic] = sorted(unique.values(), key=Diagnostic.sort_key)
-    return RunResult(assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line)), tuple(source.path for source in sources), checks_run, internal_errors)
+    diagnostics, analysed, checks_run, internal_errors = execute_plan(plan, project, targets)
+    return RunResult(finish_diagnostics(project, diagnostics), analysed, checks_run, internal_errors)
 
 
 def _line_text(project: ProjectContext, path: str, number: int) -> str:

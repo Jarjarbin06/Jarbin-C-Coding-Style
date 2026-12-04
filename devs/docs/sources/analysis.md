@@ -1,16 +1,16 @@
 # analysis
 
 Code:    sources/analysis/
-Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md
-Checked: 2026-12-03
+Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md
+Checked: 2026-12-04
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
 ## 1. Responsibility
 
 `sources/analysis/` turns raw file contents into immutable models: decoded files with lines, a lossless token stream,
-preprocessor directives, an error-tolerant syntax tree per C/H file, extracted facts (functions, variables, calls...)
-and a `ProjectContext` with cross-file indexes.
+preprocessor directives, an error-tolerant syntax tree per C/H file, per-file facts as plain data (`FileFacts`), and
+a `ProjectContext` whose cross-file indexes are built from those facts only.
 
 - It MUST depend only on `sources/enums.py` and the standard library. It imports no other JCCS package.
 - It MUST NOT read the disk: callers pass bytes (`sources/engine/scanner.py:load_files` reads them).
@@ -18,7 +18,8 @@ and a `ProjectContext` with cross-file indexes.
   `ERROR` nodes.
 - It knows nothing about rules: no rule, severity or diagnostic type appears here.
 
-Consumers: `sources/engine/` (builds the context), `sources/rules/primitives/` (reads it), `sources/fixers/`
+Consumers: `sources/engine/` (builds the context; `sources/engine/incremental.py` caches lexical names and facts and
+keys files with `dependency_digest`), `sources/rules/primitives/` (reads it), `sources/fixers/`
 (re-parses fixed text), `sources/outputs/terminal/renderer.py` (source excerpts), `sources/selftest/cases.py`.
 
 ## 2. Files
@@ -32,26 +33,31 @@ Consumers: `sources/engine/` (builds the context), `sources/rules/primitives/` (
 | `syntax.py`     | `Node`: generic syntax tree node with kind, token span, children and named fields            |
 | `parser.py`     | `Parser`, `parse_tokens`, `collect_typedef_names`, `is_type_name`                            |
 | `unit.py`       | `CUnit` and its fact records (`FunctionInfo`, `VariableInfo`, ...), `lex_unit`, `build_unit` |
-| `project.py`    | `ProjectContext`, `build_project_context`                                                    |
+| `facts.py`      | `FileFacts` and its records, `FACTS_FORMAT`, `extract_facts`, `lexical_typedef_names`        |
+| `project.py`    | `ProjectContext`, `LazyUnits`, `Located`, `build_project_context`, `DIGEST_VERSION`          |
 
 ## 3. Data flow
 
 ```text
-{path: bytes}
+{path: bytes}, optional facts and lexical_names by path
   -> project.py:build_project_context
        -> source.py:build_source_file          SourceFile (decoded text, lines, kind)
-       -> unit.py:lex_unit -> lexer.py:tokenize every C/H file, lossless tokens
-       -> parser.py:collect_typedef_names      typedef names of the whole project
-       -> unit.py:build_unit                   per file:
+       -> facts.py:lexical_typedef_names       per C/H file without given names:
+            unit.py:lex_unit -> lexer.py:tokenize, parser.py:collect_typedef_names
+       union of the names                      ProjectContext.type_names
+       -> unit.py:build_unit                   per C/H file without given facts:
             directives.py:collect_directives / collect_macros / collect_includes
             parser.py:parse_tokens             TRANSLATION_UNIT tree + ERROR nodes
             unit.py:_index_tree                nodes by kind, function / control / condition spans
             unit.py:_extract_facts             functions, prototypes, variables, typedefs, calls, references
-  -> ProjectContext                            files, units, cross-file indexes by name
+          -> project.py:LazyUnits.store        unit kept
+          -> facts.py:extract_facts            FileFacts
+  -> ProjectContext                            files, lazy units, facts, indexes built from the facts
 ```
 
 Every file is lexed before any file is parsed, so a file can use a typedef declared in another file
-(`project.py:build_project_context`). `extra_type_names` adds names from outside the given contents; the fix engine
+(`project.py:build_project_context`). Files whose facts are given are not parsed; their unit is built on the first
+`ProjectContext.unit(path)` (section 9.2). `extra_type_names` adds names from outside the given contents; the fix engine
 uses it to re-analyse one file of a larger project (`sources/fixers/engine.py:_single_file`).
 
 ## 4. Source files
@@ -132,19 +138,86 @@ nodes and the derived data rules need (storage, parameters, variadic, empty para
 
 ## 9. Project context
 
-`project.py:ProjectContext` is the whole project in memory: `files` and `units` by relative POSIX path, `type_names`,
-and indexes by name built from every unit (`function_definitions`, `function_prototypes`, `calls`, `references`,
-`variables`, `typedefs`, `macros`), plus `includes` by path.
+`project.py:ProjectContext` is the whole project: `files` by relative POSIX path, `units` (`LazyUnits`),
+`type_names`, `facts` (`FileFacts` of every C/H file) and indexes by name built from the facts only.
+
+| Index                  | Value by name                                                     |
+|------------------------|-------------------------------------------------------------------|
+| `function_definitions` | `Located[FunctionFact]` tuple                                     |
+| `function_prototypes`  | `Located[FunctionFact]` tuple                                     |
+| `calls`                | `Located[CallFact]` tuple                                         |
+| `references`           | Paths of the files that use the name in an expression, path order |
+| `variables`            | `Located[VariableFact]` tuple                                     |
+| `typedefs`             | `Located[TypedefFact]` tuple                                      |
+| `macros`               | `Located[MacroFact]` tuple                                        |
+| `includes`             | By path, not by name: `IncludeFact` tuple of the file             |
+
+`project.py:Located` pairs a fact with the path of its file (`path`, `item`). Facts carry no path and no line, so a
+primitive that needs a node or a position reads the unit of its own file.
 
 Queries for cross-file rules: `file`, `unit`, `files_of_kind`, `function_exists`, `is_called`, `callers`,
-`is_used_outside`, `resolve_include`. The context is immutable (mapping proxies); a fixed project is a new context.
+`is_used_outside`, `resolve_include` (accepts `Include` and `IncludeFact`), `included_files` (project files included
+directly or through other included files, sorted, the file itself excluded), `dependency_digest`. The context is
+immutable (mapping proxies); a fixed project is a new context. `_memo` keeps derived indexes (files by name, resolved
+includes, name digests) built on first use.
+
+### 9.1 Facts
+
+`facts.py:FileFacts` is what the cross-file indexes and the `Layer.PROJECT` primitives need from one C/H file:
+`functions`, `prototypes` (`FunctionFact` with `ParameterFact`), `variables` (`VariableFact`), `typedefs`
+(`TypedefFact`), `calls` (`CallFact`: name and caller), `references` (sorted names used in expressions, calls
+included), `macros` (`MacroFact`, body as written), `includes` (`IncludeFact`), `identifiers` (sorted text of every
+identifier token, directives and macro bodies included).
+
+- `facts.py:extract_facts` builds them from a `CUnit`; they hold no path, no line number, no node and no token.
+- They depend only on (content of the file, `ProjectContext.type_names`): the same pair always gives the same facts.
+- `FileFacts.to_dict` gives plain JSON data with `"format": FACTS_FORMAT`; `FileFacts.from_dict` rebuilds an equal
+  object and raises `ValueError` for malformed data or another format.
+- `facts.py:lexical_typedef_names` gives the typedef names a file declares, from its tokens only; it depends on the
+  content only.
+
+### 9.2 Lazy units
+
+`project.py:LazyUnits` is the `units` mapping. Listing, `len` and `in` parse nothing; `units[path]` (and
+`ProjectContext.unit(path)`) lexes and parses that file with the project typedef names on first access and keeps
+the unit. `build_project_context` stores the units it builds for files without given facts (`LazyUnits.store`), so
+they are never parsed twice. `LazyUnits.built` lists the paths whose unit exists.
+
+`build_project_context` parameters:
+
+| Parameter          | Role                                                                                       |
+|--------------------|--------------------------------------------------------------------------------------------|
+| `contents`         | Content of every loaded file, by path                                                      |
+| `root`             | Display name of the project root                                                           |
+| `skipped`          | Files listed without content, with the reason                                              |
+| `facts`            | Known `FileFacts` by path; MUST come from the same content and the same project type names |
+| `lexical_names`    | Known `lexical_typedef_names` by path (same content); other files are lexed                |
+| `extra_type_names` | Typedef names declared outside `contents` (re-analysis of one file by the fix engine)      |
+
+### 9.3 Dependency digest
+
+`project.py:ProjectContext.dependency_digest(path)` hashes every cross-file fact a check on `path` may read. It
+starts with `jccs-dependencies`, `DIGEST_VERSION` and the path, then adds:
+
+1. for every name in `facts.identifiers` of the file: the hash of every declaration of that name in the project
+   (function definitions and prototypes with their parameters, variables, typedefs, macros, each with its file);
+2. for every function and variable the file defines: the hash of every use of that name in the project (each file
+   that references it, and each call with its caller);
+3. for every file of `included_files(path)`: its path and the hash of all its facts (`_facts_digest`).
+
+The per-name hashes are computed once for the whole project (`_name_digests`). A change in another file changes the
+digest only when it changes a fact about one of these names or an included file. Lines are not facts, so moving code
+in another file changes no digest. A file without facts (not C/H) has a digest of its path only.
 
 ## 10. Extension points
 
 - New syntax construct: a `NodeKind` member in `sources/enums.py`, a `_parse_*` method in `parser.py:Parser`, its
   fields documented in the docstring of that method.
-- New fact: a record class and its extraction in `unit.py:_extract_facts`, then an index in
-  `project.py:build_project_context` when rules need it by name across files.
+- New fact: a record class and its extraction in `unit.py:_extract_facts`. When rules need it across files, a fact
+  class and a field in `facts.py:FileFacts` (with `to_dict`, `from_dict`, `extract_facts`), an increase of
+  `FACTS_FORMAT`, an index in `project.py:build_project_context`, and its names in `_name_digests` so that
+  `dependency_digest` covers it.
+- New dependency rule: `project.py:dependency_digest` and an increase of `DIGEST_VERSION`.
 - New context: a `CodeContext` member and its span in `unit.py:_index_tree` and `CUnit.offset_contexts`.
 
 ## 11. Invariants and limits
@@ -154,9 +227,18 @@ INVARIANT: tokenising is lossless; token texts rebuild the decoded text (`JT_ANA
 INVARIANT: no function of the package raises on file content; bad input becomes flags, tokens or `ERROR` nodes.
 INVARIANT: offsets and columns count characters of the decoded text (code points), not bytes.
 INVARIANT: models are immutable after `build_project_context`; a rule cannot change what another rule sees.
+INVARIANT: `FileFacts` survive a JSON round trip unchanged (`JT_facts_round_trip`).
+INVARIANT: a context built from given facts gives the same diagnostics as one built by parsing every file
+(`JT_facts_only_context_diagnostics`).
+INVARIANT: with every fact given, `build_project_context` parses nothing, and `unit(path)` parses that file once
+(`JT_facts_lazy_units`).
+INVARIANT: the dependency digest changes when another file changes a fact about a name the file uses, and not when
+it only moves code (`JT_facts_dependency_digest`).
 LIMIT:     no preprocessing: macros are not expanded, conditionals are not evaluated, includes are not read.
 LIMIT:     a typedef from an unseen header is unknown unless it ends in `_t` or is in `STANDARD_TYPE_NAMES`;
 declarations using it may parse as expressions.
 LIMIT:     `CUnit.offset_contexts` scans span lists linearly; cost grows with the number of functions per file.
 LIMIT:     only `.c` and `.h` files get a `CUnit`; Makefiles and other files are text only.
+LIMIT:     the dependency digest is conservative: any change of a declaration of a name the file writes changes it,
+even when no check reads that declaration (`project.py:dependency_digest`).
 TODO:      plan 04 still names tree-sitter (SRC-01) while the code is the hand-written parser; update the plan.

@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py, sources/cli/, sources/subcommands/<name>/handler.py
 Plans:   devs/plans/02-cli-specification.md
-Checked: 2026-12-03
+Checked: 2026-12-04
 
 Recipe for a new global or subcommand flag. Parsing, help and shell completion are generated from the flag spec.
 
@@ -27,6 +27,8 @@ Recipe for a new global or subcommand flag. Parsing, help and shell completion a
      class from `sources/enums.py` as converter.
    - Relations: `requires=(...)`, `conflicts=(...)`, `repeat=RepeatPolicy.ACCUMULATE`, `variadic=True`, `default=...`,
      `inherited=True` for global flags valid after the subcommand.
+   - `since="<version>"`: the release that ships the flag (`"2.1.0"` for `--min-severity`), for every flag added
+     after `2.0.0`. Left empty, the generated reference shows `2.0.0` in its "Since" column.
    - Mutually exclusive actions go in the command's `*_EXCLUSIVE_GROUPS`.
 2. Read it in the handler of the command: `flags["<name>"].is_called` for a switch, `flags["<name>"].value` for a
    value. `check` reads flags in `sources/subcommands/check/handler.py:read_settings` (output and console) or
@@ -36,7 +38,9 @@ Recipe for a new global or subcommand flag. Parsing, help and shell completion a
    "not available yet" (exit `2`).
 4. Validate combinations the spec cannot express in the handler, raising `UsageError` or `ConflictingFlagsError`
    with a hint.
-5. Report the new flag and its status to the maintainer: `devs/plans/flags-status.xit` is maintained by hand and is
+5. Regenerate the reference with `make docs`. A remark the spec cannot hold (interaction with another flag, effect
+   on the exit code) goes in `scripts/generate_docs.py:FLAG_NOTES`, keyed by `(command, name)`.
+6. Report the new flag and its status to the maintainer: `devs/plans/flags-status.xit` is maintained by hand and is
    not edited by contributors.
 
 ## 2. Files touched
@@ -47,6 +51,7 @@ Recipe for a new global or subcommand flag. Parsing, help and shell completion a
 | `sources/cli/converters.py`                | New converter, only for a new value type         |
 | `sources/enums.py`                         | New enum, only for a new set of choices          |
 | `sources/subcommands/<command>/handler.py` | Read and apply the flag                          |
+| `scripts/generate_docs.py`                 | `FLAG_NOTES` entry, only for a remark            |
 | `devs/plans/02-cli-specification.md`       | Flag table row, when the flag is new to the spec |
 
 Help (`sources/cli/help.py:render_help`) and completion scripts (`sources/cli/completion.py:generate_completion`) need

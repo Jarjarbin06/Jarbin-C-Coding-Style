@@ -97,29 +97,17 @@ Without a path, `jccs check` checks the whole project from the current directory
 src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
 src/main.c:11:16: minor [C-L4:opening] the opening bracket of a function must be alone on its line
 src/main.c:12:9: minor [C-V1:snake_case] variable name 'myResult' is not in snake_case
-include/my.h:1:1: info [C-O3:logical_entity] Does include/my.h match a single logical entity, grouping only related functions? (to review)
-include/my.h:1:1: info [C-O4:meaning] Is the name of include/my.h (and of its folders) English, clear, precise, explicit and unambiguous? (to review)
-include/my.h:1:1: info [C-H1:needed_include] Does include/my.h only include the headers it needs itself? (to review)
-src/add.c:1:1: info [C-O3:logical_entity] Does src/add.c match a single logical entity, grouping only related functions? (to review)
-src/add.c:1:1: info [C-O4:meaning] Is the name of src/add.c (and of its folders) English, clear, precise, explicit and unambiguous? (to review)
-src/add.c:10:1: info [C-F1] Does 'add' do only one thing, at one level of abstraction, with a single reason to change? (to review)
-src/add.c:10:1: info [C-F2:meaning] Does the name 'add' define the task the function executes, in English? (to review)
-src/main.c:1:1: info [C-O3:logical_entity] Does src/main.c match a single logical entity, grouping only related functions? (to review)
-src/main.c:1:1: info [C-O4:meaning] Is the name of src/main.c (and of its folders) English, clear, precise, explicit and unambiguous? (to review)
-src/main.c:11:1: info [C-F1] Does 'main' do only one thing, at one level of abstraction, with a single reason to change? (to review)
-src/main.c:11:1: info [C-F2:meaning] Does the name 'main' define the task the function executes, in English? (to review)
-src/main.c:12:27: info [C-G9] '3' should be defined as a global constant or a macro (to review)
 
 Findings by rule:
   C-L3     1  Spaces
   C-L4     1  Curly brackets
   C-V1     1  Naming identifiers
 
-Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 12
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0  |  Hidden: 12 below minor
 Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 ```
 
-The report has three parts: the findings, the review items, and the summary.
+The report has two parts: the findings and the summary. The review items are hidden by default.
 
 ## Read the findings
 
@@ -143,11 +131,31 @@ example [`C-L3`](../reference/rules/layout.md#c-l3-spaces).
 
 ## Read the review items
 
-The lines that end with `(to review)` are review items. **JCCS** cannot decide them from the source: they are
-questions for you, or heuristic guesses. Take this one:
+Review items are results **JCCS** cannot decide from the source: questions for you, or heuristic guesses. Most of
+them have the severity `info`. Since 2.1.0, `jccs check` hides diagnostics below `minor` by default. Show them with
+`--min-severity`:
+
+```bash
+jccs check --min-severity info
+```
+
+The review items now follow the findings, and each line ends with `(to review)`:
 
 ```text
+src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
+src/main.c:11:16: minor [C-L4:opening] the opening bracket of a function must be alone on its line
+src/main.c:12:9: minor [C-V1:snake_case] variable name 'myResult' is not in snake_case
+include/my.h:1:1: info [C-O3:logical_entity] Does include/my.h match a single logical entity, grouping only related functions? (to review)
+...
 src/main.c:12:27: info [C-G9] '3' should be defined as a global constant or a macro (to review)
+
+Findings by rule:
+  C-L3     1  Spaces
+  C-L4     1  Curly brackets
+  C-V1     1  Naming identifiers
+
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 12
+Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 ```
 
 Read each review item and decide yourself. Review items never fail the run by default.
@@ -162,17 +170,18 @@ Findings by rule:
   C-L4     1  Curly brackets
   C-V1     1  Naming identifiers
 
-Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 12
+Files analysed: 3  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0  |  Hidden: 12 below minor
 Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 ```
 
 - **Findings by rule:** the number of findings per rule, with the rule name.
-- **Files analysed:** the files checked, the findings by severity, and the review items.
+- **Files analysed:** the files checked, the findings by severity, the review items shown, and the diagnostics
+  hidden below the minimum severity (`Hidden: 12 below minor`).
 - **Result:** `PASSED` or `FAILED`, and why.
 
 The `Result` line names the two settings that decide failure: the run fails when the number of findings at or above
 the `fail_on` severity (here `minor`) exceeds `max_errors` (here `0`). Review items are not counted. Both settings
-live in the [configuration file](../reference/configuration-file.md).
+live in the [configuration file](../reference/configuration-file.md). Hidden diagnostics never change the result.
 
 ## Understand the exit code
 
@@ -204,6 +213,7 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 .JCCS/
 ├── .gitignore
 ├── .jccs.ini
+├── cache/
 ├── logs/
 └── rules/
 ```
@@ -212,6 +222,7 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 |---------------------|-----------------------------------------------|-----------|
 | `.JCCS/.jccs.ini`   | Project configuration, commented              | Yes       |
 | `.JCCS/rules/`      | Custom rules of the project, empty by default | Yes       |
+| `.JCCS/cache/`      | Results reused by the next run                | No        |
 | `.JCCS/logs/`       | One log file per run                          | No        |
 | `.JCCS/.gitignore`  | Keeps the local state out of git              | Yes       |
 

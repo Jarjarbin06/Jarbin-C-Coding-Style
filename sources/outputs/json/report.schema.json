@@ -17,7 +17,7 @@
     },
     "run": {
       "type": "object",
-      "required": ["root", "config", "status", "exit_code", "exit_reason", "fail_on", "max_errors"],
+      "required": ["root", "config", "status", "exit_code", "exit_reason", "fail_on", "max_errors", "min_severity", "cache"],
       "properties": {
         "root": {"type": "string"},
         "config": {"type": ["string", "null"]},
@@ -26,6 +26,15 @@
         "exit_reason": {"type": "string"},
         "fail_on": {"enum": ["info", "minor", "major", "fatal"]},
         "max_errors": {"type": "integer", "minimum": 0},
+        "min_severity": {"enum": ["info", "minor", "major", "fatal"]},
+        "cache": {
+          "type": "object",
+          "required": ["enabled", "directory"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "directory": {"type": ["string", "null"]}
+          }
+        },
         "timing": {
           "type": "object",
           "required": ["total_ms", "phases_ms"],
@@ -38,15 +47,16 @@
     },
     "summary": {
       "type": "object",
-      "required": ["files", "diagnostics", "review", "counted", "fixed", "by_rule"],
+      "required": ["files", "diagnostics", "review", "hidden", "counted", "fixed", "by_rule"],
       "properties": {
         "files": {
           "type": "object",
-          "required": ["scanned", "skipped", "failed"],
+          "required": ["scanned", "skipped", "failed", "cache_hits"],
           "properties": {
             "scanned": {"type": "integer", "minimum": 0},
             "skipped": {"type": "integer", "minimum": 0},
-            "failed": {"type": "integer", "minimum": 0}
+            "failed": {"type": "integer", "minimum": 0},
+            "cache_hits": {"type": "integer", "minimum": 0}
           }
         },
         "diagnostics": {
@@ -61,6 +71,7 @@
           }
         },
         "review": {"type": "integer", "minimum": 0},
+        "hidden": {"type": "integer", "minimum": 0},
         "counted": {"type": "integer", "minimum": 0},
         "fixed": {"type": "integer", "minimum": 0},
         "by_rule": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}

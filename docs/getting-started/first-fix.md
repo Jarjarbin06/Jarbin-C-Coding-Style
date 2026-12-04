@@ -63,15 +63,15 @@ The files are unchanged, so the exit code is still `84`.
    jccs check --fix
    ```
 
-   The output ends like this:
+   The output is:
 
    ```text
    src/main.c:13:9: minor [C-V1:snake_case] variable name 'myResult' is not in snake_case
-   ...
+
    Findings by rule:
      C-V1     1  Naming identifiers
 
-   Files analysed: 3  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 12
+   Files analysed: 3  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 12 below minor
    Fixed: 2 fix(es) in 2 file(s)
    Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
    ```
@@ -131,11 +131,12 @@ Before writing, `jccs check --fix` saves the original files in a fix journal und
    The output is:
 
    ```text
-   Files analysed: 3  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 12
+   Files analysed: 3  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 12 below minor
    Result: PASSED (0 finding(s) >= minor within max_errors 0)
    ```
 
-The project passes, and `jccs check` exits with exit code `0`. The 12 review items remain for you to read.
+The project passes, and `jccs check` exits with exit code `0`. The 12 hidden diagnostics are the review items of
+[First check](first-check.md#read-the-review-items): run `jccs check --min-severity info` to read them.
 
 ## What JCCS fixes
 

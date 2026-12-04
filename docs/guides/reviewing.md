@@ -28,10 +28,18 @@ By default, review items never change the exit code. Manual items never do, what
 
 ## Find review items in a report
 
-Run a check:
+Most review items have the severity `info`. Since 2.1.0, `jccs check` hides diagnostics below `minor` by default,
+so a plain `jccs check` only counts them as hidden:
+
+```text
+Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 10 below minor
+Result: PASSED (0 finding(s) >= minor within max_errors 0)
+```
+
+Show them with `--min-severity info`:
 
 ```bash
-jccs check
+jccs check --min-severity info
 ```
 
 Review items come after the findings and end with `(to review)`. The totals line counts them separately:
@@ -40,12 +48,15 @@ Review items come after the findings and end with `(to review)`. The totals line
 ...
 src/main.c:10:1: info [C-F2:meaning] Does the name 'add' define the task the function executes, in English? (to review)
 src/main.c:10:5: info [C-A4] 'add' is not used outside src/main.c; mark it static (to review)
-...
-Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 11
+src/main.c:15:1: info [C-F1] Does 'main' do only one thing, at one level of abstraction, with a single reason to change? (to review)
+src/main.c:15:1: info [C-F2:meaning] Does the name 'main' define the task the function executes, in English? (to review)
+
+Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 10
 Result: PASSED (0 finding(s) >= minor within max_errors 0)
 ```
 
-`--silent` hides the list and keeps the count. In the other formats:
+`--fail-on info` and `--strict` show them too: a run never hides what it counts toward failure. `--silent` hides the
+list and keeps the count. `--min-severity` applies to every report as well; in the other formats:
 
 | Format   | A review item is                                                                    |
 |----------|-------------------------------------------------------------------------------------|
@@ -58,7 +69,7 @@ Result: PASSED (0 finding(s) >= minor within max_errors 0)
 To get a review list from a JSON report, filter it with **jq**:
 
 ```bash
-jccs check --report json:jccs.json
+jccs check --min-severity info --report json:jccs.json
 jq -r '.diagnostics[] | select(.review) | "\(.path):\(.line): \(.code) (\(.detection)) \(.message)"' jccs.json
 ```
 
@@ -75,8 +86,8 @@ include/demo.h:1: C-O4:meaning (manual) Is the name of include/demo.h (and of it
 1. Read the rule behind the code: `jccs rule --show <category> <rule>`, or its section in the
    [rules reference](../reference/rules/README.md#all-rules).
 2. Open the file at the line given and answer the question of the item (`manual`), or confirm the guess (`heuristic`).
-3. If the code breaks the rule, change it and run `jccs check` again. A fixed heuristic item disappears; a manual
-   item stays, because the question is asked every run.
+3. If the code breaks the rule, change it and run `jccs check --min-severity info` again. A fixed heuristic item
+   disappears; a manual item stays, because the question is asked every run.
 4. If the code follows the rule, leave it as it is. Nothing records the answer: the item shows up again next run.
 
 > [!NOTE]
@@ -86,7 +97,7 @@ include/demo.h:1: C-O4:meaning (manual) Is the name of include/demo.h (and of it
 ## Make heuristic items fail the run
 
 For one run, add `--strict`. Heuristic items then count like findings, and the threshold drops to `info`, the
-severity of most of them:
+severity of most of them. The output then shows the `info` items:
 
 ```bash
 jccs check --strict
@@ -95,8 +106,8 @@ jccs check --strict
 The output ends like this:
 
 ```text
-Files analysed: 1  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 8
-Result: FAILED (2 finding(s) >= info (including 2 heuristic review item(s)) exceeded max_errors 0)
+Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 10
+Result: FAILED (1 finding(s) >= info (including 1 heuristic review item(s)) exceeded max_errors 0)
 ```
 
 To make it the project default, set `strict_heuristics` in `.JCCS/.jccs.ini`, with a threshold low enough for the

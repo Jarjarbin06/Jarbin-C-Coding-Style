@@ -88,6 +88,22 @@ JCCS is written in Python and runs in three very different contexts: a student r
 
 **CI trust (PERF-08):** a cache restored from an untrusted source could hide violations (poisoned entries). Guidance: restore caches only from the protected base branch, never from fork pull requests; optionally include an HMAC key in the key material for stricter setups.
 
+### 6.1 Implemented design (2.1.0)
+
+Decisions of 2026-12-04: per-project `.JCCS/cache/`, off under `--ci` unless `--cache`, both config keys (`[jccs] cache`,
+`cache_dir`) and flags, and the complete cache (file-granular, cross-file checks included).
+
+- Per-file *facts* (`sources/analysis/facts.py`): the cross-file information of one file (functions, prototypes,
+  variables, typedefs, calls, macros, includes, references), serialisable, keyed by content hash and the hash of the
+  project typedef names. Project indexes are built from facts; units are parsed lazily, so unchanged files are never
+  parsed.
+- File entry key: path, content hash, typedef-names hash, plan signature (applicable checks, arguments, severities,
+  overrides, custom rule files), analysis options, and the file's *dependency digest* (every cross-file fact a check on
+  that file can read). This replaces the separate project-scope entry of the original design.
+- Engine fingerprint (hash of every installed `sources/` file + version + schema) wipes the cache on any code change.
+- Checks reporting once per directory across files (C-O4 path components) are never cached.
+- Measured on 300 C files: no cache 0.96 s, cold 1.07 s, warm 0.42 s, one file changed 0.44 s.
+
 ## 7. Parallelism (PERF-02)
 
 | Topic        | Design                                                                                                                                                                                  |
@@ -128,12 +144,12 @@ v1 is **file-granular**: unchanged files (by content hash + config/rules hashes)
 |---------|-----------------------|---------------------------------------------------------|-------------------------------------------------------------------|----------|
 | PERF-01 | Approach              | Optimise by intuition / measure first                   | Measure first; targets provisional until S3                       | Proposed |
 | PERF-02 | Parallelism           | Threads / processes / async                             | Process pool, in-process at `--parallel 1`                        | Proposed |
-| PERF-03 | Cache backend         | JSON shards / SQLite                                    | SQLite (stdlib), main-process writer                              | Proposed |
+| PERF-03 | Cache backend         | JSON shards / SQLite                                    | SQLite (stdlib), main-process writer                              | Decided  |
 | PERF-04 | Rule scheduling       | One pass per rule / single dispatch pass                | Single pass with triggers and prefilters                          | Proposed |
 | PERF-05 | Lexer implementation  | Hand-rolled scanner / master regex / compiled extension | Master regex first; compile only if budgets are missed            | Proposed |
 | PERF-06 | `.gitignore` handling | Ignore / respect / split by rule scope                  | Respect for file-level rules; tracked-file list for project rules | Proposed |
 | PERF-07 | Startup               | Eager / lazy imports with budget test                   | Lazy with CI budget                                               | Proposed |
-| PERF-08 | CI cache trust        | Trust all / restrict sources                            | Restore only from protected branches; document risk               | Proposed |
+| PERF-08 | CI cache trust        | Trust all / restrict sources                            | Restore only from protected branches; document risk               | Decided  |
 
 ## 12. Risks
 
@@ -159,5 +175,5 @@ v1 is **file-granular**: unchanged files (by content hash + config/rules hashes)
 ## 14. Open questions
 
 1. Is a `--watch` mode wanted soon after v1 (editor-less students, hook-less workflows)?
-2. Should the cache default location be per-project (`.jccs/cache`) or user-level (`~/.cache/jccs`) to avoid polluting repositories?
+2. ~~Should the cache default location be per-project or user-level?~~ Decided (2026-12-04): per-project, `.JCCS/cache/`.
 3. What worker memory ceiling should `--parallel auto` assume in constrained CI containers?

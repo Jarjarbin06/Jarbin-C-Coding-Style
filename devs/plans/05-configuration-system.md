@@ -31,7 +31,7 @@ Out of scope: rule definition schema (03, though both use the same INI dialect),
 | Presets        | shipped in the package (`configs/presets/*.ini`)                 | INI                     | n/a              |
 | Custom rules   | `.jccs/rules/<category>/<name>.ini`                              | INI                     | yes              |
 | Baseline       | `.jccs/baseline.json` (path configurable)                        | JSON (plan 06)          | yes              |
-| Cache          | `.jccs/cache/`                                                   | binary/SQLite (plan 09) | no (git-ignored) |
+| Cache          | `.JCCS/cache/`                                                   | binary/SQLite (plan 09) | no (git-ignored) |
 | Logs           | `.jccs/logs/`                                                    | JAR-LOG / JSON          | no (git-ignored) |
 
 `jccs --paths` and `info --config-path` print the resolved locations. The `.jccs/` project state directory is created lazily and never before a command needs it.
@@ -176,7 +176,7 @@ Exit 3 on any failure. Warnings (deprecated keys, unused sections) go to stderr 
 | `--fail-on`, `--max-errors`, `--strict`                 | `fail_on`, `max_errors` | `JCCS_FAIL_ON`, `JCCS_MAX_ERRORS`, `JCCS_STRICT` |                                        |
 | `--format`                                              | `format`                | `JCCS_FORMAT`                                    |                                        |
 | `--parallel`, `--timeout`                               | `parallel`, `timeout`   | `JCCS_PARALLEL`, `JCCS_TIMEOUT`                  |                                        |
-| `--cache` / `--no-cache`                                | `[paths] cache_dir`     | `JCCS_CACHE`, `JCCS_NO_CACHE`                    |                                        |
+| `--cache` / `--no-cache`                                | `cache`, `cache_dir`    | `JCCS_CACHE`, `JCCS_NO_CACHE`                    |                                        |
 | `--baseline`                                            | `baseline`              | `JCCS_BASELINE`                                  |                                        |
 | `--no-color`, `--ci`                                    | —                       | `NO_COLOR`, `JCCS_NO_COLOR`, `JCCS_CI`           |                                        |
 | `--fix`, `--diff`, `--changed-only`, `--stdin-filelist` | —                       | never                                            | CLI only (side effects / run-specific) |

@@ -1,10 +1,11 @@
 import time
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
 
 from sources.analysis.project import ProjectContext, build_project_context
+from sources.cache.store import CACHE_FILE_NAME
 from sources.configs.project import (
     ProjectConfig,
     ensure_project_directory,
@@ -13,7 +14,9 @@ from sources.configs.project import (
     load_project_config_file,
     resolve_config_argument,
 )
-from sources.engine.outcome import Outcome, describe_outcome
+from sources.diagnostics.model import SEVERITY_RANK, Diagnostic
+from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
+from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files
@@ -21,6 +24,10 @@ from sources.enums import ExitCode, SeverityLevel
 from sources.errors.exceptions import ProjectConfigError, ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_any_glob
+
+
+# Prefix of the internal diagnostics of JCCS (crashes, skipped files...), never hidden by --min-severity.
+INTERNAL_PREFIX: str = "jccs/"
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +63,11 @@ class CheckOptions:
         buffer : tuple[Path, bytes] | None
             A file whose content comes from the caller instead of the disk (unsaved editor buffer); it is the only
             file analysed.
+        use_cache : bool | None
+            Whether the result cache is used: None lets the config decide (`[jccs] cache`), False turns it off
+            (`--no-cache`, or `--ci` without `--cache`), True turns it on (`--cache`) (plan 09, section 6).
+        cache_directory : Path | None
+            Cache directory replacing the config `cache_dir` (`--cache`), or None.
     """
 
     targets: tuple[Path, ...] = ()
@@ -70,6 +82,8 @@ class CheckOptions:
     create_project_directory: bool = True
     restrict_to: tuple[Path, ...] | None = None
     buffer: tuple[Path, bytes] | None = None
+    use_cache: bool | None = None
+    cache_directory: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +150,12 @@ class CheckReport:
             Whether the report describes the state after `--fix`.
         fixes : tuple[FixRecord, ...]
             Fixes applied, sorted by path, line and rule.
+        min_severity : SeverityLevel
+            Lowest severity kept in `result` (see `hide_below`).
+        hidden : int
+            Diagnostics removed from `result` by `hide_below`.
+        cache : CacheStatistics
+            How the run used the result cache (plan 09, section 6).
     """
 
     root: Path
@@ -151,6 +171,9 @@ class CheckReport:
     timing: Mapping[str, float]
     fixing: bool = False
     fixes: tuple[FixRecord, ...] = ()
+    min_severity: SeverityLevel = SeverityLevel.INFO
+    hidden: int = 0
+    cache: CacheStatistics = CacheStatistics()
 
     @property
     def exit_code(self) -> ExitCode:
@@ -163,6 +186,55 @@ class CheckReport:
                 The exit code.
         """
         return self.outcome.exit_code
+
+
+def effective_min_severity(requested: SeverityLevel, fail_on: SeverityLevel) -> SeverityLevel:
+    """
+        Lowest severity shown: the requested one, lowered to the failure threshold so that a diagnostic that counts
+        toward failure is never hidden.
+
+        Parameters
+        ----------
+        requested : SeverityLevel
+            Value of `--min-severity`.
+        fail_on : SeverityLevel
+            Failure threshold of the run.
+
+        Returns
+        ----------
+        SeverityLevel
+            The lower of the two.
+    """
+    return requested if SEVERITY_RANK[requested] <= SEVERITY_RANK[fail_on] else fail_on
+
+
+def hide_below(report: CheckReport, requested: SeverityLevel) -> CheckReport:
+    """
+        Report without the diagnostics below the lowest severity shown (`--min-severity`), for the output and the
+        reports. Diagnostics that count toward failure and internal `jccs/` diagnostics are always kept, so the outcome
+        never changes.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The full report.
+        requested : SeverityLevel
+            Value of `--min-severity`.
+
+        Returns
+        ----------
+        CheckReport
+            The report with `result.diagnostics` filtered, `min_severity` and `hidden` set.
+    """
+    minimum: SeverityLevel = effective_min_severity(requested, report.fail_on)
+    kept: tuple[Diagnostic, ...] = tuple(
+        item for item in report.result.diagnostics
+        if SEVERITY_RANK[item.severity] >= SEVERITY_RANK[minimum]
+        or item.rule_id.startswith(INTERNAL_PREFIX)
+        or counts_toward_failure(item, report.fail_on, report.strict_heuristics)
+    )
+    hidden: int = len(report.result.diagnostics) - len(kept)
+    return replace(report, result=replace(report.result, diagnostics=kept), min_severity=minimum, hidden=report.hidden + hidden)
 
 
 def _relative_targets(root: Path, targets: Iterable[Path]) -> list[str]:
@@ -271,11 +343,168 @@ class _Stopwatch:
         self._last = now
 
 
+def resolve_cache_directory(root: Path, config: ProjectConfig, options: CheckOptions) -> Path | None:
+    """
+        Result cache directory of a run (plan 09, section 6): the options win over the config, and `--no-cache`
+        wins over everything.
+
+        Parameters
+        ----------
+        root : Path
+            Project root (relative `cache_dir` values are resolved against it).
+        config : ProjectConfig
+            Project configuration (`[jccs] cache`, `[jccs] cache_dir`).
+        options : CheckOptions
+            Run settings (`use_cache`, `cache_directory`).
+
+        Returns
+        ----------
+        Path | None
+            The cache directory, or None when the run uses no cache.
+    """
+    if options.use_cache is False:
+        return None
+    if options.cache_directory is not None:
+        return options.cache_directory
+    if not config.cache and options.use_cache is not True:
+        return None
+    return config.cache_directory(root)
+
+
+def _without_caches(root: Path, paths: list[str], directories: Iterable[Path | None]) -> list[str]:
+    """
+        Remove the files of the result cache directories from the project files, so that a cache kept inside the
+        project (`--cache build/cache`, `[jccs] cache_dir`) is never analysed, whether the run uses it or not.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        paths : list[str]
+            Discovered files, relative POSIX paths.
+        directories : Iterable[Path | None]
+            Cache directories (None entries are ignored); for the project root itself, only the database files
+            are removed.
+
+        Returns
+        ----------
+        list[str]
+            The files outside every cache directory.
+    """
+    prefixes: list[str] = []
+    for directory in directories:
+        if directory is None:
+            continue
+        try:
+            relative: str = directory.resolve().relative_to(root).as_posix()
+        except (ValueError, OSError):
+            continue
+        prefixes.append(CACHE_FILE_NAME if relative in ("", ".") else relative + "/")
+    if not prefixes:
+        return paths
+    return [path for path in paths if not any(path.startswith(prefix) for prefix in prefixes)]
+
+
+def _analysed_files(root: Path, project: ProjectContext, settings: CheckOptions, include: tuple[str, ...], buffered: str | None) -> list[str]:
+    """
+        Files of the project to analyse: under the targets, matching the `include` globs and the restriction
+        (`--changed`), or only the buffer of `--stdin`.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        project : ProjectContext
+            The project.
+        settings : CheckOptions
+            Run settings (targets, restriction).
+        include : tuple[str, ...]
+            Globs of the files to analyse (empty: every file).
+        buffered : str | None
+            Path of the `--stdin` buffer, or None.
+
+        Returns
+        ----------
+        list[str]
+            The relative paths, in project order.
+
+        Raises
+        ----------
+        ProjectEnvironmentError
+            A target does not exist or is outside the project.
+    """
+    prefixes: list[str] = _relative_targets(root, settings.targets)
+    allowed: set[str] | None = None
+    if settings.restrict_to is not None:
+        allowed = set()
+        for item in settings.restrict_to:
+            try:
+                allowed.add(item.resolve().relative_to(root).as_posix())
+            except ValueError:
+                continue
+    analysed: list[str] = [
+        path for path in project.files
+        if (not prefixes or any(not prefix or path == prefix or path.startswith(prefix + "/") for prefix in prefixes))
+        and (not include or match_any_glob(path, include))
+        and (allowed is None or path in allowed)
+    ]
+    return [buffered] if buffered is not None else analysed
+
+
+def analysis_settings(config: ProjectConfig) -> str:
+    """
+        Text of the project settings that change the diagnostics of a file without changing the plan (part of the
+        cache keys; plan 09, section 8).
+
+        Parameters
+        ----------
+        config : ProjectConfig
+            Project configuration.
+
+        Returns
+        ----------
+        str
+            The text.
+    """
+    return f"max_file_size={config.max_file_size}"
+
+
+def remember_run(report: CheckReport, project: ProjectContext, result: RunResult) -> None:
+    """
+        Store in the cache of a report the results of a run made without it on new contents (the analysis after
+        `check --fix`), so that the next run reuses them. Does nothing when the run of the report could not write
+        the cache.
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report of the run (cache directory, plan, config).
+        project : ProjectContext
+            Project analysed by the new run, built without cached facts.
+        result : RunResult
+            The new run.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if report.cache.directory is None or not report.cache.writable:
+        return
+    store, _ = open_cache(report.cache.directory, writable=True)
+    if store is None:
+        return
+    with store:
+        store_results(report.plan, remember_project(project, store), result, store, analysis_settings(report.config))
+
+
 def check_project(start: Path, options: CheckOptions | None = None) -> CheckReport:
     """
         Check a project end to end: find the root, create `.JCCS` if needed, load the config and the rules,
         load every project file in memory (project context), run the active rules on the files to analyse and
-        compute the outcome.
+        compute the outcome. With a result cache (`resolve_cache_directory`), unchanged files reuse their cached
+        lexical names, facts and diagnostics and are not parsed; the result is the same as without the cache
+        (plan 09, sections 6 and 8). A `--stdin` buffer never writes the cache.
 
         Parameters
         ----------
@@ -319,7 +548,8 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     watch.lap("configure")
     exclude: tuple[str, ...] = config.exclude + settings.exclude
     include: tuple[str, ...] = config.include + settings.include
-    paths: list[str] = discover_files(root, exclude=exclude, use_gitignore=config.use_gitignore)
+    cache_directory: Path | None = resolve_cache_directory(root, config, settings)
+    paths: list[str] = _without_caches(root, discover_files(root, exclude=exclude, use_gitignore=config.use_gitignore), (config.cache_directory(root), cache_directory))
     loaded: LoadedFiles = load_files(root, paths, max_file_size=config.max_file_size)
     contents: dict[str, bytes] = dict(loaded.contents)
     buffered: str | None = None
@@ -327,29 +557,30 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         buffered = _relative_file(root, settings.buffer[0])
         contents[buffered] = settings.buffer[1]
     watch.lap("discover")
-    project: ProjectContext = build_project_context(contents, root=str(root), skipped={path: reason for path, reason in loaded.skipped.items() if path != buffered})
-    watch.lap("analyze")
-    prefixes: list[str] = _relative_targets(root, settings.targets)
-    allowed: set[str] | None = None
-    if settings.restrict_to is not None:
-        allowed = set()
-        for item in settings.restrict_to:
-            try:
-                allowed.add(item.resolve().relative_to(root).as_posix())
-            except ValueError:
-                continue
-    analysed: list[str] = [
-        path for path in project.files
-        if (not prefixes or any(not prefix or path == prefix or path.startswith(prefix + "/") for prefix in prefixes))
-        and (not include or match_any_glob(path, include))
-        and (allowed is None or path in allowed)
-    ]
-    if buffered is not None:
-        analysed = [buffered]
-    result: RunResult = run_plan(plan, project, analysed)
+    skipped: dict[str, str] = {path: reason for path, reason in loaded.skipped.items() if path != buffered}
+    store, problem = open_cache(cache_directory, writable=settings.buffer is None)
+    statistics: CacheStatistics = CacheStatistics(cache_directory, problem=problem)
+    try:
+        cached: CachedProject | None = load_project(contents, root=str(root), skipped=skipped, store=store) if store is not None else None
+        project: ProjectContext = cached.project if cached is not None else build_project_context(contents, root=str(root), skipped=skipped)
+        watch.lap("analyze")
+        analysed: list[str] = _analysed_files(root, project, settings, include, buffered)
+        result: RunResult
+        hits: int = 0
+        if store is not None and cached is not None:
+            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config))
+        else:
+            result = run_plan(plan, project, analysed)
+    finally:
+        if store is not None:
+            store.close()
+    if store is not None:
+        statistics = CacheStatistics(cache_directory, True, not store.read_only, store.problem, hits, len(result.files_analyzed) - hits)
+    else:
+        statistics = replace(statistics, analysed=len(result.files_analyzed))
     watch.lap("rules")
     fail_on: SeverityLevel = settings.fail_on or config.fail_on
     max_errors: int = config.max_errors if settings.max_errors is None else settings.max_errors
     strict: bool = config.strict_heuristics if settings.strict_heuristics is None else settings.strict_heuristics
     outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict)
-    return CheckReport(root, config, catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases))
+    return CheckReport(root, config, catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases), cache=statistics)

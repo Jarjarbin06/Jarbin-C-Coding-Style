@@ -1,8 +1,8 @@
 # configs
 
 Code:    sources/configs/
-Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md
-Checked: 2026-12-03
+Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md
+Checked: 2026-12-04
 
 INI reading and editing, and the project configuration: the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema.
 
@@ -29,12 +29,12 @@ into an active plan (rule selection, effective arguments, severities, path overr
 
 ## 2. Files
 
-| File                | Holds                                                                                                                                                                                                                     |
-|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `ini.py`            | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                  |
-| `editor.py`         | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                 |
-| `project.py`        | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template` |
-| `schema/project.py` | Keys of every `.jccs.ini` section as `ArgumentSpec` tuples, section prefixes                                                                                                                                              |
+| File                | Holds                                                                                                                                                                                                                                       |
+|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ini.py`            | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                    |
+| `editor.py`         | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                   |
+| `project.py`        | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template`, `CACHE_DISABLED` |
+| `schema/project.py` | Keys of every `.jccs.ini` section as `ArgumentSpec` tuples, section prefixes, `DEFAULT_CACHE_DIRECTORY`                                                                                                                                     |
 
 ## 3. Data flow
 
@@ -96,8 +96,9 @@ Users in `sources/subcommands/rule/handler.py`:
   `_upgrade_gitignore` appends the entries it misses. `jccs check` calls it unless
   `CheckOptions.create_project_directory` is false.
 - `sources/configs/project.py:project_paths` lists the directories and files JCCS uses for a project (root,
-  `.JCCS/`, config, custom rules, built-in rules, logs, fix journal); `jccs --paths` and `jccs info --config-path`
-  print it.
+  `.JCCS/`, config, custom rules, built-in rules, logs, fix journal, cache); `jccs --paths` and
+  `jccs info --config-path` print it. The `cache` entry is `ProjectConfig.cache_directory(root)`, or the text
+  `CACHE_DISABLED` (`disabled`) when `[jccs] cache = false`; it ignores `--cache` and `--no-cache`.
 
 ### 6.2 .jccs.ini
 
@@ -105,13 +106,13 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 `configparser` syntax, not the strict reader of section 4). Sections and keys are declared in
 `sources/configs/schema/project.py`:
 
-| Section             | Keys                                                                                                                                             |
-|---------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
-| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics` |
-| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                        |
-| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors)                                                                                                    |
-| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`           |
-| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                          |
+| Section             | Keys                                                                                                                                                                   |
+|---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir` |
+| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                              |
+| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors)                                                                                                                          |
+| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                 |
+| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                |
 
 - Unknown sections and keys raise `ProjectConfigError` with a suggestion (`_ConfigReader.check_keys`).
 - Typed keys are coerced by their `ArgumentSpec` (`_ConfigReader.typed`); an empty value means "not set".
@@ -119,6 +120,9 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
   rule's `ArgumentSpec` later, by `sources/engine/plan.py:_effective_arguments`.
 - `min_jccs_version` is compared with `PROGRAM_VERSION` (`sources/utils/versions.py:check_constraint`); an older JCCS
   raises `ProjectConfigError`.
+- A value that its `ArgumentSpec` refuses raises `ProjectConfigError` with `path:line:` before the message:
+  `_ConfigReader.line_of(section, key)` scans the file again for the last definition of the key in the section
+  (`configparser` keeps no positions). Other errors (unknown section or key) carry the path only.
 - Errors: invalid content exits `3` (`ProjectConfigError`); an unreadable file exits `4` (`ProjectEnvironmentError`).
 
 ### 6.3 Explicit config
@@ -126,6 +130,18 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 `jccs check --config <path>` goes through `sources/configs/project.py:resolve_config_argument`: a file, or a
 directory holding `.jccs.ini` or `.JCCS/.jccs.ini`. Relative paths of that config (`rules_dir`) resolve from the
 directory of the file (`ProjectConfig.custom_rules_directory`).
+
+### 6.4 Result cache keys
+
+| Key                | Field                     | Default                                   |
+|--------------------|---------------------------|-------------------------------------------|
+| `[jccs] cache`     | `ProjectConfig.cache`     | `true`                                    |
+| `[jccs] cache_dir` | `ProjectConfig.cache_dir` | `DEFAULT_CACHE_DIRECTORY` (`.JCCS/cache`) |
+
+`ProjectConfig.cache_directory(root)` returns `root / cache_dir` (an absolute `cache_dir` stays as is), whether the
+cache is enabled or not. The run's directory is chosen by `sources/engine/api.py:resolve_cache_directory`, where
+`--cache` and `--no-cache` win over these keys (`devs/docs/sources/engine.md` §3.8). `PROJECT_GITIGNORE` already
+lists `cache/`.
 
 ## 7. Extension points
 
@@ -146,7 +162,7 @@ INVARIANT: every key written by `render_config_template` is accepted by `load_pr
 INVARIANT: `ensure_project_directory` never overwrites an existing file in `.JCCS/`; a generated `.gitignore` only gets
 missing entries appended (`JT_project_directory_creation`).
 LIMIT:     `.jccs.ini` uses `configparser` syntax through `jarbin_toolkit_config`, not the strict reader planned by
-plan 05 (CFG-01): `%` must be written `%%`, and file:line positions are not available in errors.
+plan 05 (CFG-01): `%` must be written `%%`, and only value errors carry a line (`_ConfigReader.line_of`).
 HACK:      `_open_config` reads the private `_config` attribute of the toolkit `Config` object, the only way to list
 sections and keys for unknown-key detection.
 LIMIT:     outside a git repository, a stray `.JCCS/` in a parent directory captures nested projects that have none.

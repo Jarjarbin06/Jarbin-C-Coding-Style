@@ -167,8 +167,11 @@ Result: PASSED (0 finding(s) >= major within max_errors 0)
 | Change the severity of a rule               | -                       | `severity = <level>` in `[rule:<id>]`   |
 | Change the severity of a check              | -                       | `check.<id>.severity = <level>`         |
 | Count heuristic review items                | `--strict`              | `strict_heuristics = true` in `[jccs]`  |
+| Show results below `minor`                  | `--min-severity info`   | -                                       |
 
-`jccs rule --set <category> <rule> severity <level>` writes the severity of a rule for you.
+`jccs rule --set <category> <rule> severity <level>` writes the severity of a rule for you. Since 2.1.0, results below
+`minor` are hidden by default: a rule lowered to `info` no longer shows up unless you add `--min-severity info` or
+count it with `--fail-on info`.
 
 `--strict` also lowers the threshold to `info`; the configuration key does not, so pair it with `fail_on = info`.
 
