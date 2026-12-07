@@ -3,7 +3,7 @@
 Code:    sources/
 Plans:   02-cli-specification.md, 03-rule-system.md, 04-c-source-analysis.md, 05-configuration-system.md,
          13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  partial
 Version: 2.0.0
 Prefix:  ARCH-
@@ -151,19 +151,19 @@ packaging (12-distribution-and-maintenance.md), and the 2.2.0 features: global s
 
 ## 6. Storage locations
 
-| Location                       | Owner plan                    | Holds                                                                                          | Written by                                     |
-|--------------------------------|-------------------------------|------------------------------------------------------------------------------------------------|------------------------------------------------|
-| `<root>/.JCCS/.jccs.ini`       | 05-configuration-system.md    | Project config                                                                                 | `rule` writes, `init`, `ui` config writer      |
-| `<root>/.JCCS/rules/`          | 03-rule-system.md             | Custom rules                                                                                   | `rule --create` and others                     |
-| `<root>/.JCCS/logs/`           | 01-core-architecture.md       | Run logs                                                                                       | `sources/utils/logging.py:RunLog`              |
-| `<root>/.JCCS/cache/`          | 09-performance.md             | SQLite result cache (2.1.0)                                                                    | `sources/cache/store.py:CacheStore`            |
-| `<root>/.JCCS/fix-journal/`    | 07-automatic-fixing.md        | Originals of fixed files                                                                       | `sources/fixers/journal.py:create_journal`     |
-| `<root>/.JCCS/status`          | 14-watch-and-shell.md         | One-line prompt status (2.2.0)                                                                 | `check` on disk (13 §4.6), `watch`, `ui`       |
-| `~/.JCCS-global/config.ini`    | 05-configuration-system.md    | User defaults (display and personal keys only) (2.2.0)                                         | the user, `doctor --fix` never edits it        |
-| `~/.JCCS-global/history.sqlite`| 13-insights.md                | Project registry and run summaries (2.2.0)                                                     | `sources/insights/recorder.py`                 |
-| `~/.JCCS-global/projects/<id>.json` | 13-insights.md           | Last full result of each project, for `--since-last`, `stats --last`, `ui` (2.2.0)             | `sources/insights/recorder.py`                 |
-| `~/.JCCS-global/logs/`         | 13-insights.md                | Logs of commands without a project (`doctor --fix`, `ui` launcher) (2.2.0)                     | `doctor --fix`, `ui`                           |
-| `$XDG_STATE_HOME/jccs/update.json` | 12-distribution-and-maintenance.md | Update check state                                                                  | `sources/integrations/update/state.py:save_state` |
+| Location                            | Owner plan                         | Holds                                                                                          | Written by                                        |
+|-------------------------------------|------------------------------------|------------------------------------------------------------------------------------------------|---------------------------------------------------|
+| `<root>/.JCCS/.jccs.ini`            | 05-configuration-system.md         | Project config                                                                                 | `rule` writes, `init`, `ui` config writer         |
+| `<root>/.JCCS/rules/`               | 03-rule-system.md                  | Custom rules                                                                                   | `rule --create` and others                        |
+| `<root>/.JCCS/logs/`                | 01-core-architecture.md            | Run logs                                                                                       | `sources/utils/logging.py:RunLog`                 |
+| `<root>/.JCCS/cache/`               | 09-performance.md                  | SQLite result cache (2.1.0)                                                                    | `sources/cache/store.py:CacheStore`               |
+| `<root>/.JCCS/fix-journal/`         | 07-automatic-fixing.md             | Originals of fixed files                                                                       | `sources/fixers/journal.py:create_journal`        |
+| `<root>/.JCCS/status`               | 14-watch-and-shell.md              | One-line prompt status (2.2.0)                                                                 | `check` on disk (13 §4.6), `watch`, `ui`          |
+| `~/.JCCS-global/config.ini`         | 05-configuration-system.md         | User defaults (display and personal keys only) (2.2.0)                                         | the user, `doctor --fix` never edits it           |
+| `~/.JCCS-global/history.sqlite`     | 13-insights.md                     | Project registry and run summaries (2.2.0)                                                     | `sources/insights/store.py:HistoryStore`          |
+| `~/.JCCS-global/projects/<id>.json` | 13-insights.md                     | Last full result of each project, for `--since-last`, `stats --last`, `ui` (deferred, 13 §4.4) | `sources/insights/recorder.py`                    |
+| `~/.JCCS-global/logs/`              | 13-insights.md                     | Logs of commands without a project (`doctor --fix`, `ui` launcher) (2.2.0)                     | `doctor --fix`, `ui`                              |
+| `$XDG_STATE_HOME/jccs/update.json`  | 12-distribution-and-maintenance.md | Update check state                                                                             | `sources/integrations/update/state.py:save_state` |
 
 - The global directory is `$HOME/.JCCS-global/`, or `$JCCS_GLOBAL_DIR` when set. It MUST be created on first need
   with mode `0700`, and MUST NOT be created by read-only commands (`explain`, `prompt --status`, `doctor` without

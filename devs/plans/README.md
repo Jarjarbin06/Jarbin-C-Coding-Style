@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  -
 Version: -
 Prefix:  -
@@ -34,7 +34,7 @@ and this table is a bug.
 | `10-integrations.md`                  | `INT-`   | partial     | 2.2.0   | CI, hooks, editors, notifications, shell prompt                            |
 | `11-testing-and-quality-assurance.md` | `QA-`    | partial     | 2.2.0   | JarTest groups, tests of the 2.2.0 features                                |
 | `12-distribution-and-maintenance.md`  | `DIST-`  | partial     | 2.2.0   | Packaging, update, optional extra `[ui]`, global directory lifecycle       |
-| `13-insights.md`                      | `INS-`   | accepted    | 2.2.0   | Global store, run recording, `history`, `stats`, `score`, `--since-last`   |
+| `13-insights.md`                      | `INS-`   | partial     | 2.2.0   | Global store, run recording, `history`, `stats`, `score`, `--since-last`   |
 | `14-watch-and-shell.md`               | `WATCH-` | accepted    | 2.2.0   | `watch`, `--notify`, `prompt` (shell prompt segment)                       |
 | `15-explanations.md`                  | `EXP-`   | accepted    | 2.2.0   | `explain`, `check --explain`                                               |
 | `16-project-setup.md`                 | `SETUP-` | accepted    | 2.2.0   | `init --preset`, `doctor`                                                  |

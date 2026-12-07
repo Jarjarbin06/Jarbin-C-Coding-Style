@@ -4,11 +4,11 @@ Code:    sources/subcommands/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/07-automatic-fixing.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
-         devs/plans/14-watch-and-shell.md
-Checked: 2026-12-04
+         devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md
+Checked: 2026-12-07
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
-`test`, `update`, `prompt`).
+`test`, `update`, `history`, `prompt`).
 
 ## 1. Responsibility
 
@@ -19,33 +19,35 @@ streams and returns an `ExitCode`.
   `JccsError` subclass, and `sources/application.py:main` prints it and returns its `exit_code`.
 - Handlers MUST NOT read `sys` or `os.environ`: streams, environment and working directory come from
   `sources/services.py:Services`.
-- A subcommand package MUST NOT import another subcommand package (plan 01). See section 11 for the exceptions.
+- A subcommand package MUST NOT import another subcommand package (plan 01). See section 12 for the exceptions.
 - Handler modules are imported only when their command runs (`registry.py`), so `--help`, `--version` and `info`
   never load the engine.
 
 ## 2. Files
 
-| File                | Holds                                                             |
-|---------------------|-------------------------------------------------------------------|
-| `base.py`           | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`      |
-| `registry.py`       | `COMMANDS` (name to `"module:Class"`), `load_command`             |
-| `runner.py`         | `dispatch`, global actions                                        |
-| `check/command.py`  | `CheckCommand`                                                    |
-| `check/handler.py`  | `run_check`, settings, options, rendering, rollback, run status   |
-| `check/fixing.py`   | `run_fixes`: `--fix`, `--diff`, journal, rewrite, post-fix report |
-| `rule/command.py`   | `RuleCommand`                                                     |
-| `rule/handler.py`   | `run_rule`, `RuleActions`, `Workspace`                            |
-| `rule/render.py`    | Text and JSON views of rules (`RuleState`)                        |
-| `info/command.py`   | `InfoCommand`                                                     |
-| `info/handler.py`   | `run_info`, `environment_checks`, renderers                       |
-| `test/command.py`   | `TestCommand`                                                     |
-| `test/handler.py`   | `run_test`                                                        |
-| `test/runner.py`    | `TestCase`, JarTest adapter, selection, timeout, execution        |
-| `test/render.py`    | Text, JSON, JUnit reports and `--list`                            |
-| `update/command.py` | `UpdateCommand`                                                   |
-| `update/handler.py` | `run_update`, `UpdateContext`                                     |
-| `prompt/command.py` | `PromptCommand`                                                   |
-| `prompt/handler.py` | `run_prompt`                                                      |
+| File                 | Holds                                                                                                    |
+|----------------------|----------------------------------------------------------------------------------------------------------|
+| `base.py`            | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`                                             |
+| `registry.py`        | `COMMANDS` (name to `"module:Class"`), `load_command`                                                    |
+| `runner.py`          | `dispatch`, global actions                                                                               |
+| `check/command.py`   | `CheckCommand`                                                                                           |
+| `check/handler.py`   | `run_check`, settings, options, rendering, rollback, run status, history recording                       |
+| `check/fixing.py`    | `run_fixes`: `--fix`, `--diff`, journal, rewrite, post-fix report                                        |
+| `rule/command.py`    | `RuleCommand`                                                                                            |
+| `rule/handler.py`    | `run_rule`, `RuleActions`, `Workspace`                                                                   |
+| `rule/render.py`     | Text and JSON views of rules (`RuleState`)                                                               |
+| `info/command.py`    | `InfoCommand`                                                                                            |
+| `info/handler.py`    | `run_info`, `environment_checks`, renderers                                                              |
+| `test/command.py`    | `TestCommand`                                                                                            |
+| `test/handler.py`    | `run_test`                                                                                               |
+| `test/runner.py`     | `TestCase`, JarTest adapter, selection, timeout, execution                                               |
+| `test/render.py`     | Text, JSON, JUnit reports and `--list`                                                                   |
+| `update/command.py`  | `UpdateCommand`                                                                                          |
+| `update/handler.py`  | `run_update`, `UpdateContext`                                                                            |
+| `history/command.py` | `HistoryCommand`                                                                                         |
+| `history/handler.py` | `run_history`, `parse_since`, `render_runs`, `render_graph`, `render_projects`, `run_payload`, `_forget` |
+| `prompt/command.py`  | `PromptCommand`                                                                                          |
+| `prompt/handler.py`  | `run_prompt`                                                                                             |
 
 Every `<name>/command.py` has the same shape: a `Command` subclass whose `spec` is the matching
 `sources/constants.py` command and whose `run` imports `<name>/handler.py` and calls `run_<name>`.
@@ -112,7 +114,17 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    `sources/outputs/registry.py:render_report`) to stdout or `--output`.
 10. `_write_reports` writes the `--report` artifacts; `_github_files` writes the GitHub job summary and outputs under
     `--ci` in GitHub Actions (`sources/integrations/ci/github.py`).
-11. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written.
+11. `_record_history` records the run in the history store (`devs/docs/sources/insights.md` §6). It receives the
+    report before `hide_below` (post-fix with `--fix`) and the hidden count after it. It returns without recording
+    with `--no-history` (`CheckSettings.no_history`), under `--ci`, for a `--stdin` buffer, when the outcome is
+    neither `0` nor `84`, without a global directory (no `JCCS_GLOBAL_DIR`, no `HOME`), or when
+    `sources/configs/project.py:history_settings` says off. `--fix --diff` (step 6) and `--rollback` (step 4) return
+    before it. A relative `JCCS_GLOBAL_DIR` or a `HistoryStoreError` of the store gives the warning
+    `history not recorded: <message>`; an invalid global config gives `global config ignored: <message>` and the
+    defaults. `_warn` writes `jccs: warning: <text>` on stderr unless `--super-silent` or `--extreme-silent`, and
+    always to the run log (scope `history`); `_error_text` keeps the first line of the message, without the hint.
+12. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written. The
+    history step never changes it.
 
 ### 4.2 Fixing
 
@@ -231,7 +243,79 @@ file and never loads the engine.
 
 See `devs/docs/sources/integrations.md` §6 for the segment and the snippets.
 
-## 10. Extension points
+## 10. history
+
+`history/handler.py:run_history` reads the history store of the global directory (`devs/docs/sources/insights.md` §5).
+It never analyses, never reads the global config, and never creates `.JCCS/`, the global directory or the store.
+
+1. `sources/insights/store.py:global_directory` from `Services.env` (a relative `JCCS_GLOBAL_DIR` raises
+   `HistoryStoreError`, exit `4`).
+2. `_project_root`: the project root of `-r/--root` (`find_project_root`), or the resolved path itself when it is
+   not a directory, so a removed project can still be forgotten. The project id is `project_id(root)`.
+3. `--forget`: `_forget` (below) and return.
+4. `--since <when>`: `parse_since` gives a UTC lower bound; `YYYY-MM-DD` is local midnight, `Nm`, `Nh`, `Nd`, `Nw`
+   (`DURATION_PATTERN`) count back from now; anything else raises `UsageError` (exit `2`).
+5. `HistoryStore.open_reader`; no global directory or no store reads as no run.
+6. `--projects`: `HistoryStore.projects(limit)`, rendered by `render_projects` (path, `(missing)` when the root is
+   gone, last run, `PASSED` or `FAILED` of the newest full run, score, run count) or `_projects_payload` with
+   `--json`.
+7. Otherwise `HistoryStore.runs(id, all_scopes, since, limit)`, newest first; full runs only unless `--all-scopes`.
+   `--json` prints the object of section 10.2; no run prints `no history yet` (`NO_HISTORY`); `--graph` prints
+   `render_graph`; else `render_runs`.
+
+### 10.1 Flags
+
+Spec: `sources/constants.py:HISTORY_FLAGS`, `HISTORY_COMMAND`; registry entry `"history"` in `registry.py:COMMANDS`.
+
+| Flag              | Effect                                                                                            |
+|-------------------|---------------------------------------------------------------------------------------------------|
+| `-r`, `--root`    | Project whose history is shown (default `.`)                                                      |
+| `--limit <n>`     | Rows or projects, `0` for all; default `20` (`DEFAULT_LIMIT`), the terminal width with `--graph`  |
+| `--since <when>`  | Runs started at or after a date or a duration (`parse_since`)                                     |
+| `--all-scopes`    | Partial runs too                                                                                  |
+| `--graph`         | Chart instead of the table; takes no value                                                        |
+| `--metric <m>`    | `HistoryMetric`: `counted` (default), `score` or `severity`; series drawn by `--graph`            |
+| `--projects`      | Registry of every recorded project                                                                |
+| `--forget`        | Removes the runs of the project                                                                   |
+| `--all`           | With `--forget`: every project                                                                    |
+| `-y`, `--yes`     | With `--forget`: no confirmation                                                                  |
+| `--json`          | JSON output of the runs, the projects or the forgotten projects                                   |
+
+Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `--projects` with `--graph`,
+`--since` and `--all-scopes`; `--forget` with `--graph`, `--projects`, `--limit`, `--since` and `--all-scopes`;
+`--all` and `--yes` require `--forget`; `--metric` requires `--graph`. Checked by `_forget` (exit `2`): `--all` with
+`-r`, and no `-y` while stdin or stdout is not a terminal.
+
+### 10.2 Outputs
+
+- `render_runs`: a title line (`jccs history  <root>  (full runs, newest first)` or `all runs`), then a table of
+  date (local time), version, scope, files, the four severities, counted, score and grade, delta and the commit
+  shortened to 7 characters (`SHORT_COMMIT_LENGTH`). The delta (`_deltas`) is the counted findings minus those of
+  the next older listed run, `-` for the oldest.
+- `render_graph(runs, metric, width, ascii_only, all_scopes)`: one column per run, oldest left, the newest runs that
+  fit in the width (minus the 7-character labels of `severity`). `counted` and `score` draw one row with a header
+  `<metric>  <n> full runs  max <x>  min <y>  last <z>`; `severity` draws one row per severity on one shared scale.
+  Levels are `CHART_LEVELS` (eight block characters), or `ASCII_CHART_LEVELS` when the encoding of stdout is not
+  UTF-8; equal values use `FLAT_LEVEL`. A last line shows the first and last dates when they fit.
+- The width is `COLUMNS` when it is a positive integer, else the terminal size, else `80` (`DEFAULT_WIDTH`)
+  (`_terminal_width`).
+- `--json`: `schema_version` (`HISTORY_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `scopes`, and `runs`, each
+  from `run_payload` (every `RunRecord` column, `delta`, and `git` as `branch` and `commit`). `--projects --json`
+  prints `projects`; `--forget --json` prints `forgotten` (`id`, `root`, `runs`).
+
+### 10.3 Forget
+
+`_forget` opens `HistoryStore.open_writer(directory, create=False)`; no store, or no matching project, prints
+`nothing to forget` (or an empty `forgotten` list) and exits `0`. Without `-y` it asks
+`Forget <n> runs of <root>? [y/N]` (or `Forget <n> projects (<m> runs)? [y/N]` with `--all`) on stdout and reads one
+line of stdin; `y` or `yes` (`CONFIRMATIONS`, any case) confirms, anything else prints `nothing forgotten`. Then
+`HistoryStore.forget` removes the project (or every project) and prints `forgot <n> runs of <root>` or
+`forgot <n> projects (<m> runs)`.
+
+Exit codes: `0`, also with no history; `2` for usage errors; `4` for `HistoryStoreError` (unreadable, corrupt or newer
+store, relative `JCCS_GLOBAL_DIR`); `130` when interrupted.
+
+## 11. Extension points
 
 | Change                    | Where                                                                                                     |
 |---------------------------|-----------------------------------------------------------------------------------------------------------|
@@ -243,7 +327,7 @@ See `devs/docs/sources/integrations.md` §6 for the segment and the snippets.
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 11. Invariants and limits
+## 12. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
@@ -253,10 +337,16 @@ INVARIANT: `info` never imports the engine and imports the styling library only 
 INVARIANT: `--fix --diff`, `--check` of `update` and `prompt` write nothing.
 INVARIANT: `check` writes `.JCCS/status` only into an existing `.JCCS/`, never under `--ci`, `--diff` or `--stdin`
 (`JT_APPLICATION_JCCS_Prompt:JT_prompt_check_writes_status`, `JT_prompt_status_skipped`).
+INVARIANT: the history never changes the exit code of `check`; its problems are warnings
+(`check/handler.py:_record_history`, `JT_APPLICATION_JCCS_History:JT_history_settings`).
+INVARIANT: `history` never creates `.JCCS/`, the global directory or the store (`JT_history_listing`,
+`JT_history_forget`).
 INVARIANT: `--min-severity` never changes the exit code of `check`: `hide_below` runs after the outcome and keeps
 every counted diagnostic (`check/handler.py:run_check`, `JT_check_min_severity`).
 LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports `environment_checks` and
 `REPORT_SCHEMA_FILE` from `info/handler.py`, against the "no subcommand imports another" rule of plan 01.
+LIMIT:     `history` reads the project of `-r` without loading its config: a project whose config turns history off
+still shows the runs recorded before.
 LIMIT:     `check/handler.py` and `info/handler.py` call `Services.color_enabled` separately; there is no shared
 colour policy object.
 TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`, `--parallel`, `--timeout`) are refused until plans 06 and 09

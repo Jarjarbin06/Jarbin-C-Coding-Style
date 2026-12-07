@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py
 Plans:   02-cli-specification.md, flags-status.xit
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  partial
 Version: 2.0.0
 Prefix:  -
@@ -17,7 +17,8 @@ config keys, conflicts and exit codes are in `02-cli-specification.md`; the buil
 
 - Rows of 2.0.0 and 2.1.0 match `sources/constants.py:ROOT_COMMAND`; their descriptions are the `FlagSpec`
   descriptions. The `Since` column is `FlagSpec.since`, `2.0.0` when unset.
-- Rows of 2.2.0 come from the 2.2.0 decisions of plan 02 (sections 4.3 and 10 to 18); none is built.
+- Rows of 2.2.0 come from the 2.2.0 decisions of plan 02 (sections 4.3 and 10 to 18). The built ones (`prompt`,
+  `history`, `check --no-history`) match `sources/constants.py` and use the `FlagSpec` descriptions.
 - A flag declared but refused is listed with its state in `flags-status.xit` (`--baseline`, `--parallel`,
   `--timeout`).
 
@@ -82,7 +83,7 @@ Operands: `[PATH ...]`, files or directories to check (2.0.0).
 |       | `--group-by`        | `<file\|rule\|severity>`             | Group By              | Group the text report by file, rule or severity                                                | 2.2.0 |
 |       | `--top`             | `<n>`                                | Top Groups            | Show only the N largest groups of the text report                                              | 2.2.0 |
 | `-i`  | `--interactive`     |                                      | Interactive Fix       | With --fix, ask before applying each safe fix                                                  | 2.2.0 |
-|       | `--no-history`      |                                      | No History            | Do not record this run in the history                                                          | 2.2.0 |
+|       | `--no-history`      |                                      | No History            | Do not record this run in the history of ~/.JCCS-global                                        | 2.2.0 |
 
 ## 4. Command rule
 
@@ -233,18 +234,19 @@ Operands: `[PATH ...]` (2.2.0).
 
 ## 12. Command history
 
-| Short | Long           | Arguments                    | Name         | Description                                         | Since |
-|-------|----------------|------------------------------|--------------|-----------------------------------------------------|-------|
-| `-r`  | `--root`       | `<path>`                     | Root         | Project whose history is shown                      | 2.2.0 |
-|       | `--limit`      | `<n>`                        | Limit        | Number of runs shown (default 20, 0 for all)        | 2.2.0 |
-|       | `--since`      | `<date\|duration>`           | Since        | Runs since a date (2026-11-01) or a duration (7d)   | 2.2.0 |
-|       | `--all-scopes` |                              | All Scopes   | Include partial runs                                | 2.2.0 |
-|       | `--graph`      | `[counted\|score\|severity]` | Graph        | Draw a terminal chart of the runs (default counted) | 2.2.0 |
-|       | `--projects`   |                              | Projects     | List every recorded project                         | 2.2.0 |
-|       | `--forget`     |                              | Forget       | Remove the history of the current project           | 2.2.0 |
-|       | `--all`        |                              | All Projects | With --forget, remove the history of every project  | 2.2.0 |
-| `-y`  | `--yes`        |                              | Assume Yes   | Skip the confirmation of --forget                   | 2.2.0 |
-|       | `--json`       |                              | JSON Output  | Emit the runs as JSON                               | 2.2.0 |
+| Short | Long           | Arguments                    | Name         | Description                                                                                  | Since |
+|-------|----------------|------------------------------|--------------|----------------------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`       | `<path>`                     | Root         | Project whose history is shown                                                               | 2.2.0 |
+|       | `--limit`      | `<n>`                        | Limit        | Number of runs (or projects) shown, 0 for all (default 20; with --graph, the terminal width) | 2.2.0 |
+|       | `--since`      | `<when>`                     | Since        | Show the runs started since a date (2026-11-01) or a duration (30m, 12h, 7d, 2w)             | 2.2.0 |
+|       | `--all-scopes` |                              | All Scopes   | Include partial runs (paths, --changed-only, --only, --include) besides full runs            | 2.2.0 |
+|       | `--graph`      |                              | Graph        | Draw a terminal chart of the runs instead of the table                                       | 2.2.0 |
+|       | `--metric`     | `<counted\|score\|severity>` | Graph Metric | Value drawn by --graph (default counted; requires --graph)                                   | 2.2.0 |
+|       | `--projects`   |                              | Projects     | List every recorded project with its last result                                             | 2.2.0 |
+|       | `--forget`     |                              | Forget       | Remove the history of the project (asks for confirmation)                                    | 2.2.0 |
+|       | `--all`        |                              | All Projects | With --forget, remove the history of every project                                           | 2.2.0 |
+| `-y`  | `--yes`        |                              | Assume Yes   | Do not ask for confirmation before --forget                                                  | 2.2.0 |
+|       | `--json`       |                              | JSON Output  | Print the runs, the projects or the forgotten projects as JSON                               | 2.2.0 |
 
 ## 13. Command doctor
 

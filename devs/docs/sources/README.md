@@ -3,7 +3,7 @@
 Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sources/services.py, sources/constants.py,
          sources/enums.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -80,8 +80,9 @@ RULE_FLAGS                + RULE_EXCLUSIVE_GROUPS    -> RULE_COMMAND
 INFO_FLAGS                + INFO_EXCLUSIVE_GROUPS    -> INFO_COMMAND
 UPDATE_FLAGS              + UPDATE_EXCLUSIVE_GROUPS  -> UPDATE_COMMAND
 TEST_FLAGS                                           -> TEST_COMMAND
+HISTORY_FLAGS                                        -> HISTORY_COMMAND
 PROMPT_FLAGS              + PROMPT_EXCLUSIVE_GROUPS  -> PROMPT_COMMAND
-ROOT_COMMAND              program name, GLOBAL_FLAGS, the six subcommands
+ROOT_COMMAND              program name, GLOBAL_FLAGS, the seven subcommands
 ```
 
 Each subcommand block starts with a banner comment (`# === ... ===`), and every `FlagSpec` has a one-line comment
@@ -96,12 +97,13 @@ versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` ch
 Every enum of the program, so that `constants.py`, the CLI and the domain packages share one definition. Each member
 has a comment above it and the class docstring lists every member.
 
-| Group           | Enums                                                                                                                         |
-|-----------------|-------------------------------------------------------------------------------------------------------------------------------|
-| Process and CLI | `ExitCode`, `RepeatPolicy`, `OutputFormat`, `ReportFormat`, `SelfTestFormat`, `Shell`, `UpdateChannel`                        |
-| Analysis        | `FileKind`, `Layer`, `TokenKind`, `NodeKind`, `CodeContext`, `StorageFilter`                                                  |
-| Rules           | `SeverityLevel`, `Detection`, `RuleStatus`, `ReportMode`, `FixApplicability`, `BananaSupport`, `ArgumentType`, `ExampleKind`  |
-| Shell prompt    | `PromptShell` (`prompt --shell`), `PromptSymbols` (`prompt --symbols`), `RunState`, `RunScope` (fields of `.JCCS/status`)     |
+| Group           | Enums                                                                                                                        |
+|-----------------|------------------------------------------------------------------------------------------------------------------------------|
+| Process and CLI | `ExitCode`, `RepeatPolicy`, `OutputFormat`, `ReportFormat`, `SelfTestFormat`, `Shell`, `UpdateChannel`                       |
+| Analysis        | `FileKind`, `Layer`, `TokenKind`, `NodeKind`, `CodeContext`, `StorageFilter`                                                 |
+| Rules           | `SeverityLevel`, `Detection`, `RuleStatus`, `ReportMode`, `FixApplicability`, `BananaSupport`, `ArgumentType`, `ExampleKind` |
+| Shell prompt    | `PromptShell` (`prompt --shell`), `PromptSymbols` (`prompt --symbols`), `RunState`, `RunScope` (fields of `.JCCS/status`)    |
+| History         | `HistoryMetric` (`history --metric`); `RunScope` is also the `scope` column of the history store                             |
 
 `ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
 
@@ -119,23 +121,23 @@ bin/jccs or python -m sources
 
 ## 7. Package map
 
-| Package        | Page              | Role                                                                 |
-|----------------|-------------------|----------------------------------------------------------------------|
-| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; facts; the project context          |
-| `cache`        | `cache.md`        | Result cache: SQLite store, engine fingerprint, diagnostic codec     |
-| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion               |
-| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` loading              |
-| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                               |
-| `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples |
-| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                      |
-| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff    |
-| `insights`     | `insights.md`     | Score of a run, `.JCCS/status` file for the shell prompt             |
-| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt       |
-| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html)            |
-| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules        |
-| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)     |
-| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                     |
-| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator   |
+| Package        | Page              | Role                                                                       |
+|----------------|-------------------|----------------------------------------------------------------------------|
+| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; facts; the project context                |
+| `cache`        | `cache.md`        | Result cache: SQLite store, engine fingerprint, diagnostic codec           |
+| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion                     |
+| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` and global config loading  |
+| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                                     |
+| `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples       |
+| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                            |
+| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff          |
+| `insights`     | `insights.md`     | Score of a run, `.JCCS/status` file, history store of the global directory |
+| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt             |
+| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html)                  |
+| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules              |
+| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)           |
+| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                           |
+| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator         |
 
 ## 8. Invariants and limits
 

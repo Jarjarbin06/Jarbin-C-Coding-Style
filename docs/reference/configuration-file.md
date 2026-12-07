@@ -10,6 +10,8 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 - [Location](#location)
 - [Syntax](#syntax)
 - [`[jccs]`](#jccs)
+- [`[history]`](#history)
+- [Global configuration file](#global-configuration-file)
 - [`[paths]`](#paths)
 - [`[rules]`](#rules)
 - [`[rule:<id>]`](#ruleid)
@@ -92,6 +94,7 @@ Run settings.
 | `strict_heuristics` | boolean                           | `false`       | Heuristic review items count toward failure                               |
 | `cache`             | boolean                           | `true`        | Reuse the results of unchanged files between runs; since 2.1.0            |
 | `cache_dir`         | path                              | `.JCCS/cache` | Directory of the result cache; since 2.1.0                                |
+| `history`           | boolean                           | `true`        | Record each `jccs check` run in the history; since 2.2.0                  |
 
 - **`include`:** files outside the globs are still read, so project-wide rules see them, but they get no
   diagnostic.
@@ -106,6 +109,44 @@ Run settings.
   [`--cache`](cli/check.md#--cache) names a directory. See [Speed up checks with the cache](../guides/caching.md).
 - **`cache_dir`:** a relative path starts from the project root; an absolute path is accepted. The directory is
   created when needed and never analysed. `.JCCS/.gitignore` covers the default directory only.
+- **`history`:** with `false`, `jccs check` records nothing for this project. A `false` in the
+  [global configuration file](#global-configuration-file) wins over `true` here. See
+  [Follow your progress with the history](../guides/history.md).
+
+## `[history]`
+
+The history of `jccs check` runs, stored in `~/.JCCS-global/history.sqlite`. Since 2.2.0.
+
+| Key     | Type                         | Default | Effect                                                   |
+|---------|------------------------------|---------|----------------------------------------------------------|
+| `limit` | integer, `10` to `100000`    | not set | Runs kept per project; the oldest are removed first      |
+
+- **`limit`:** not set in the project file, the value of the global configuration file applies, else `500`.
+
+## Global configuration file
+
+`~/.JCCS-global/config.ini` holds your personal settings, shared by every project. It uses the same syntax as
+`.jccs.ini` and accepts only these keys:
+
+| Section     | Keys      | Effect                                                                     |
+|-------------|-----------|----------------------------------------------------------------------------|
+| `[jccs]`    | `history` | `false` turns the history off for every project, whatever the project says |
+| `[history]` | `limit`   | Runs kept per project when the project file does not set `limit`           |
+
+- The folder is `~/.JCCS-global/`, or the absolute path in the environment variable `JCCS_GLOBAL_DIR`. **JCCS**
+  creates it with the first recorded run; create `config.ini` yourself.
+- Keys that change the result of a check (`fail_on`, `max_errors`, rules) are project-only, so a project gives the
+  same result on every machine.
+- An invalid global file never stops a check: `jccs check` prints `jccs: warning: global config ignored: <reason>`
+  and uses the defaults for that run.
+
+```ini
+[jccs]
+history = true
+
+[history]
+limit = 200
+```
 
 ## `[paths]`
 
@@ -204,6 +245,8 @@ A flag given on the command line wins over the configuration file for that run. 
 | Result cache       | `cache`, `cache_dir`             | [`--cache`](cli/check.md#--cache)               | Cache on, in that directory |
 | Result cache       | `cache`                          | [`--no-cache`](cli/check.md#--no-cache)         | Cache off                   |
 | Result cache       | `cache`                          | [`--ci`](cli/check.md#--ci)                     | Cache off, unless `--cache` |
+| History            | `history`                        | [`--no-history`](cli/check.md#--no-history)     | Run not recorded            |
+| History            | `history`                        | [`--ci`](cli/check.md#--ci)                     | Run not recorded            |
 
 - With `--only`, the other keys of `[rule:<id>]` (severity, arguments, checks) still apply.
 - A file that matches both an `include` and an `exclude` glob is excluded.

@@ -21,6 +21,7 @@ trace
 coverage.xml
 .coverage
 uv.lock
+.directory
 
 # --- FORCE INCLUDE --- #
 !sources/outputs/json/report.schema.json

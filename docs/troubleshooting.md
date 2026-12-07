@@ -436,3 +436,4 @@ Open a new terminal, or run `exec zsh` in each terminal already open. Reinstalli
 - [Configuration file](reference/configuration-file.md): every key of `.JCCS/.jccs.ini`
 - [Caching](guides/caching.md): what the result cache reuses and how to turn it off
 - [Shell completion](guides/shell-completion.md): install and update the completion scripts
+- [History](guides/history.md): history warnings and how to turn the history off

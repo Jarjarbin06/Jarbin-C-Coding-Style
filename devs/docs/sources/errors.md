@@ -1,8 +1,8 @@
 # errors
 
 Code:    sources/errors/, sources/application.py
-Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
-Checked: 2026-12-03
+Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md
+Checked: 2026-12-07
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
 
@@ -35,6 +35,7 @@ JException (jarbin_toolkit_error)
     ConfigError                     exit 3 (CONFIG), optional path and line
       IniSyntaxError, RuleDefinitionError, ProjectConfigError, UnknownSelectorError
     ProjectEnvironmentError         exit 4 (ENVIRONMENT)
+    HistoryStoreError               exit 4 (ENVIRONMENT), history store or global directory unusable
   JErrorValue (jarbin_toolkit_error)
     ValueConversionError            raised by CLI converters, never reaches the entry point
 ```
@@ -44,6 +45,7 @@ JException (jarbin_toolkit_error)
 | `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature     |
 | `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector |
 | `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure    |
+| `HistoryStoreError`       | `4`  | Unusable history store, relative `JCCS_GLOBAL_DIR`             |
 | `InternalError`           | `1`  | Bugs: invalid flag specification                               |
 
 ## 4. Messages
@@ -79,6 +81,9 @@ raise SomeError(...) -> ... -> application.py:main
 INVARIANT: every `JccsError` reaching the entry point is printed once and returns its own `exit_code`
 (`sources/application.py:main`).
 INVARIANT: a crash never masks findings: unexpected exceptions return exit `1`, not `0` or `84`.
+LIMIT:     `HistoryStoreError` subclasses `JccsError`, not `ProjectEnvironmentError`: `except ProjectEnvironmentError`
+does not catch it. `jccs history` lets it reach `main` (exit `4`); `check` turns it into a warning
+(`sources/subcommands/check/handler.py:_record_history`).
 LIMIT:     the CLI parser converts `ValueConversionError` itself; raised elsewhere, it would be reported as an internal
 error.
 LIMIT:     plan 01 limits `errors` to the standard library; the package depends on `jarbin_toolkit_error` and

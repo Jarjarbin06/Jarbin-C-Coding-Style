@@ -23,6 +23,16 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("strict_heuristics", ArgumentType.BOOL, default=False, description="Let heuristic checks fail the run (manual checks never do)."),
     ArgumentSpec("cache", ArgumentType.BOOL, default=True, description="Reuse the results of unchanged files between runs (always off under --ci unless --cache is given)."),
     ArgumentSpec("cache_dir", ArgumentType.STR, default=DEFAULT_CACHE_DIRECTORY, description="Directory of the result cache, relative to the project root."),
+    ArgumentSpec("history", ArgumentType.BOOL, default=True, description="Record each check run in the history of ~/.JCCS-global (false in either the project or the global config turns it off)."),
+)
+
+# Runs kept per project in the history when no config sets `[history] limit` (plan 13, section 3.4).
+DEFAULT_HISTORY_LIMIT: int = 500
+
+# Keys of the `[history]` section (history store). The limit has no default in the file, so that an unset project
+# value lets the global config decide.
+HISTORY_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("limit", ArgumentType.INT, default=None, minimum=10, maximum=100000, description=f"Runs kept per project in the history, oldest removed first (not set: the global config, else {DEFAULT_HISTORY_LIMIT})."),
 )
 
 # Keys of the `[paths]` section (relative to the .JCCS directory).
@@ -61,6 +71,16 @@ FIXED_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyTy
     "jccs": JCCS_KEYS,
     "paths": PATHS_KEYS,
     "rules": RULES_KEYS,
+    "history": HISTORY_KEYS,
+})
+
+# Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
+GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
+
+# Sections and keys of the global config `~/.JCCS-global/config.ini` (plan 05, section 2).
+GLOBAL_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyType({
+    "jccs": GLOBAL_JCCS_KEYS,
+    "history": HISTORY_KEYS,
 })
 
 # Prefix of per-rule sections.

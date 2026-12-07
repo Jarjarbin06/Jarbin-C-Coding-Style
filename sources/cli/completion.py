@@ -586,11 +586,12 @@ complete -F _jccs jccs
 """
 
 # Zsh front-end: every candidate goes through compsys with a tag, so the user's styles apply (format, list-colors,
-# group-name, menu select). One line per flag: "-v, --version <x>   description"; the aliases are hidden matches.
+# group-name, menu select). One line per flag: "-v, --version <x>   description"; only the first alias matching the typed prefix
+# is a match (hidden aliases would show up, uncoloured, in menu selection).
 ZSH_FRONTEND: str = r"""
 _jccs_offer() {
     local tag=$1 label=$2 line names hint text left width=0 index ret=1 columns=${COLUMNS:-80}
-    local -a rows firsts others lefts texts matched expl display
+    local -a rows firsts lefts texts matched expl display
     (( columns > 0 )) || columns=80
     shift 2
     rows=("${(@f)$("$@")}")
@@ -606,7 +607,6 @@ _jccs_offer() {
         left=${(j:, :)${=names}}
         [[ -n $hint ]] && left+=" $hint"
         firsts+=("$matched[1]")
-        others+=("${(j: :)matched[2,-1]}")
         lefts+=("$left")
         texts+=("$text")
         (( $#left > width )) && width=$#left
@@ -622,7 +622,6 @@ _jccs_offer() {
         fi
         display[1]=${display[1][1,columns-6]}
         compadd "$expl[@]" -l -d display -- "$firsts[index]" && ret=0
-        [[ -n $others[index] ]] && compadd "$expl[@]" -n -- ${=others[index]}
     done
     return ret
 }

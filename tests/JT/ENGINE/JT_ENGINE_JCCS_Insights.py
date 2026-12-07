@@ -1,4 +1,7 @@
 import os
+import sqlite3
+import stat
+import subprocess
 import tempfile
 from fractions import Fraction
 from pathlib import Path
@@ -10,7 +13,10 @@ from sources.diagnostics.model import Diagnostic, Location
 from sources.enums import Detection, ExitCode, RunScope, RunState, SeverityLevel
 from sources.insights.recorder import STATUS_FILE_NAME, RunStatus, format_status, state_of, write_status
 from sources.insights.score import ScoreCounts, compute_score, count_code_lines, count_diagnostics, grade_of, score_files
-from tests.JT.helpers import suite_exit_code
+from sources.errors.exceptions import HistoryStoreError
+from sources.insights.recorder import git_metadata, utc_timestamp
+from sources.insights.store import HISTORY_FILE_NAME, SCHEMA_VERSION, HistoryStore, RunRecord, global_directory, project_id
+from tests.JT.helpers import expect_error, suite_exit_code
 
 
 # Worked examples of plan 13 section 7.2: fatal, major, minor, review, lines, expected score and grade. The review
@@ -146,6 +152,139 @@ def JT_status_write() -> None:
         Assertion(write_status(directory, RunStatus(RunState.FAIL, 2, 0, 80, 11, RunScope.FULL)), "status not replaced")
         Assertion.eq((directory / STATUS_FILE_NAME).read_text(encoding="ascii"), "fail 2 0 80 11 full\n", "content")
         Assertion.eq(sorted(os.listdir(directory)), [STATUS_FILE_NAME], "temporary file left")
+
+
+def _record(score: int = 90, scope: str = "full", started: str = "2026-12-07T10:00:00Z") -> RunRecord:
+    """
+        A history row.
+
+        Parameters
+        ----------
+        score : int
+            Its score.
+        scope : str
+            "full" or "partial".
+        started : str
+            Its start time.
+
+        Returns
+        ----------
+        RunRecord
+            The row.
+    """
+    return RunRecord(started, "2.2.0", scope, 3, 100, 2, 1, 0, 1, 1, 0, 0, score, grade_of(score), 84, "minor", 0, 12, "main", "abc", "0123456789abcdef")
+
+
+def JT_store_location() -> None:
+    """
+        The global directory is JCCS_GLOBAL_DIR (absolute only), else $HOME/.JCCS-global, else none; project ids are
+        16 hexadecimal characters of the resolved root.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(global_directory({"JCCS_GLOBAL_DIR": "/data/g", "HOME": "/home/u"}), Path("/data/g"), "override")
+    Assertion.eq(global_directory({"HOME": "/home/u"}), Path("/home/u/.JCCS-global"), "home")
+    Assertion(global_directory({}) is None, "directory without HOME")
+    expect_error(HistoryStoreError, global_directory, {"JCCS_GLOBAL_DIR": "relative"})
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = Path(directory)
+        identifier: str = project_id(root)
+        Assertion(len(identifier) == 16 and int(identifier, 16) >= 0, "id format")
+        Assertion.eq(project_id(root / "x" / ".."), identifier, "id of the same resolved root")
+        Assertion(project_id(root / "other") != identifier, "same id for another root")
+    Assertion.eq(utc_timestamp(0), "1970-01-01T00:00:00Z", "UTC timestamp")
+
+
+def JT_store_write_read() -> None:
+    """
+        The store is created private (0700 directory, 0600 file), records and prunes in one transaction, lists full
+        or every run newest first, filters by time, and forgets one or every project.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as temporary:
+        directory: Path = Path(temporary) / "global"
+        Assertion(HistoryStore.open_reader(directory) is None, "reader created a store")
+        Assertion(HistoryStore.open_writer(directory, create=False) is None, "writer created a store")
+        Assertion(not directory.exists(), "directory created")
+        store = HistoryStore.open_writer(directory)
+        assert store is not None
+        for index in range(15):
+            store.record("p1", Path("/x/one"), _record(score=50 + index, scope="partial" if index == 7 else "full", started=f"2026-12-07T10:00:{index:02d}Z"), 10)
+        store.record("p2", Path("/x/two"), _record(), 10)
+        store.close()
+        Assertion.eq(stat.S_IMODE(directory.stat().st_mode), 0o700, "directory mode")
+        Assertion.eq(stat.S_IMODE((directory / HISTORY_FILE_NAME).stat().st_mode), 0o600, "file mode")
+        reader = HistoryStore.open_reader(directory)
+        assert reader is not None
+        full = reader.runs("p1")
+        every = reader.runs("p1", all_scopes=True)
+        Assertion.eq((len(full), len(every)), (9, 10), "retention and scopes")
+        Assertion.eq([run.record.score for run in every[:2]], [64, 63], "newest first")
+        Assertion.eq(len(reader.runs("p1", all_scopes=True, since="2026-12-07T10:00:12Z")), 3, "since")
+        Assertion.eq(len(reader.runs("p1", limit=2)), 2, "limit")
+        projects = reader.projects()
+        Assertion.eq([(entry.id, entry.runs) for entry in projects], [("p1", 10), ("p2", 1)], "registry order (newest run first)")
+        Assertion.eq(projects[0].last_full.record.score if projects[0].last_full else None, 64, "last full run")
+        reader.close()
+        writer = HistoryStore.open_writer(directory, create=False)
+        assert writer is not None
+        Assertion.eq([(item.id, item.runs) for item in writer.forget("p1")], [("p1", 10)], "forget one")
+        Assertion.eq(writer.forget("p1"), [], "forget twice")
+        Assertion.eq([item.id for item in writer.forget(None)], ["p2"], "forget all")
+        writer.close()
+
+
+def JT_store_unusable() -> None:
+    """
+        A corrupt store, a store without schema version, or one written by a newer JCCS raises HistoryStoreError.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as temporary:
+        directory: Path = Path(temporary)
+        store = HistoryStore.open_writer(directory)
+        assert store is not None
+        store.close()
+        connection = sqlite3.connect(directory / HISTORY_FILE_NAME)
+        connection.execute("UPDATE meta SET value = ? WHERE name = 'schema_version'", (str(SCHEMA_VERSION + 1),))
+        connection.commit()
+        connection.close()
+        expect_error(HistoryStoreError, HistoryStore.open_reader, directory)
+        expect_error(HistoryStoreError, HistoryStore.open_writer, directory)
+        for name in os.listdir(directory):
+            os.unlink(directory / name)
+        (directory / HISTORY_FILE_NAME).write_bytes(b"not a database" * 100)
+        expect_error(HistoryStoreError, HistoryStore.open_reader, directory)
+        expect_error(HistoryStoreError, HistoryStore.open_writer, directory)
+
+
+def JT_git_metadata() -> None:
+    """
+        Branch and full commit of a work tree; "-" outside git.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as temporary:
+        root: Path = Path(temporary)
+        Assertion.eq(git_metadata(root), ("-", "-"), "outside git")
+        environment: dict[str, str] = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
+        for command in (["init", "-q", "-b", "trunk"], ["-c", "user.email=a@b", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"]):
+            subprocess.run(["git", "-C", str(root), *command], check=True, capture_output=True, env=environment)
+        branch, commit = git_metadata(root)
+        Assertion.eq((branch, len(commit)), ("trunk", 40), "work tree")
 
 
 # ---------------------------------------------------------------------------

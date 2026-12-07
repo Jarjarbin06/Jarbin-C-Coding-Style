@@ -725,3 +725,18 @@ class UnknownRuleError(UsageError):
         """
         super().__init__(f"Unknown rule '{rule_id}'.", _suggestion_hint(suggestions))
         self.rule_id: str = rule_id
+
+
+class HistoryStoreError(JccsError):
+    """
+        The history store of the global directory (`~/.JCCS-global/history.sqlite`) cannot be used: unreadable,
+        corrupt, locked or written by a newer JCCS (plan 13, section 2.5).
+        (JException -> JccsError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.ENVIRONMENT.
+    """
+
+    exit_code: ExitCode = ExitCode.ENVIRONMENT

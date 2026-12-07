@@ -23,19 +23,20 @@ before any subcommand.
 ## Synopsis
 
 ```text
-jccs [FLAGS] <check|rule|info|update|test|prompt> [...]
+jccs [FLAGS] <check|rule|info|update|test|history|prompt> [...]
 ```
 
 ## Commands
 
-| Command                    | Effect                                         |
-|----------------------------|------------------------------------------------|
-| [`jccs check`](check.md)   | Scan the project against rules                 |
-| [`jccs rule`](rule.md)     | Manage and inspect rules                       |
-| [`jccs info`](info.md)     | Program and environment info (CI-friendly)     |
-| [`jccs update`](update.md) | Update **JCCS** itself                         |
-| [`jccs test`](test.md)     | Run **JCCS**'s own internal test suite         |
-| [`jccs prompt`](prompt.md) | Show the last check result in the shell prompt |
+| Command                      | Effect                                         |
+|------------------------------|------------------------------------------------|
+| [`jccs check`](check.md)     | Scan the project against rules                 |
+| [`jccs rule`](rule.md)       | Manage and inspect rules                       |
+| [`jccs info`](info.md)       | Program and environment info (CI-friendly)     |
+| [`jccs update`](update.md)   | Update **JCCS** itself                         |
+| [`jccs test`](test.md)       | Run **JCCS**'s own internal test suite         |
+| [`jccs history`](history.md) | Show the recorded check runs of the project    |
+| [`jccs prompt`](prompt.md)   | Show the last check result in the shell prompt |
 
 ## `-h`
 

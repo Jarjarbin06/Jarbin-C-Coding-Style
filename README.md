@@ -4,6 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
+![WakAPI](https://wakapi.dev/api/badge/Jarjarbin06/interval:last_30_days/project:Jarbin-C-Coding-Style)
 
 **JCCS** checks that C sources follow the **Epitech C Coding Style**, or your own rules, explains every finding, and
 fixes the safe cases for you.
@@ -40,6 +41,8 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   `jccs rule`.
 - **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page.
 - **Fast reruns.** A result cache reuses the analysis of unchanged files, with the same findings as a full run.
+- **Progress over time.** Each check is recorded in a local history: `jccs history` lists or charts the findings
+  and the score of every run.
 - **In your prompt.** `jccs prompt` shows the last result (`JCCS(✔)`, `JCCS(✘ 12)`) in Bash, Zsh, Powerlevel10k or
   fish.
 - **Ready for CI.** Deterministic output with `--ci`, `--changed-only` for pull requests, a GitHub Action and
@@ -95,6 +98,7 @@ jccs check --fix --diff
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
 | `jccs info`                                              | Prints the version, paths and environment               |
+| `jccs history --graph`                                   | Charts the findings of the recorded runs of the project |
 | `jccs prompt --shell zsh`                                | Prints the snippet showing the last result in a prompt  |
 | `jccs --help`                                            | Lists every command; `jccs <command> --help` every flag |
 

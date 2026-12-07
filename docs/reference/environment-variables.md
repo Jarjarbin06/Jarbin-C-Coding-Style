@@ -10,6 +10,7 @@ are described in the [generated reference](flags.md); this page lists only what 
 - [Colour and output](#colour-and-output)
 - [Debugging](#debugging)
 - [GitHub Actions](#github-actions)
+- [History](#history)
 - [Updates](#updates)
 - [Git and Python](#git-and-python)
 - [See also](#see-also)
@@ -68,6 +69,22 @@ the report.
   does not change.
 
 The content of the summary and outputs is in [Report formats](report-formats.md#github).
+
+## History
+
+Read by `jccs check` (recording) and `jccs history`.
+
+| Variable          | Value              | Used for                                         | Default              |
+|-------------------|--------------------|--------------------------------------------------|----------------------|
+| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history.sqlite` and `config.ini` | `$HOME/.JCCS-global` |
+| `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set  | Home of the user     |
+
+- A relative `JCCS_GLOBAL_DIR` is refused: `jccs check` prints `jccs: warning: history not recorded: ...` and
+  `jccs history` stops with exit code `4`.
+- Without `JCCS_GLOBAL_DIR` and without `HOME`, the history is off: nothing is recorded and `jccs history` prints
+  `no history yet`.
+
+See [Follow your progress with the history](../guides/history.md).
 
 ## Updates
 

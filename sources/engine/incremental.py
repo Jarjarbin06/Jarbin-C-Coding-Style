@@ -285,6 +285,23 @@ class PlanSigner:
         except _Unstable:
             return None
 
+    def plan_digest(self) -> str:
+        """
+            Digest of the whole plan: every check with its rule, settings and arguments, and the analysis settings.
+            Fresh checks are named by their rule and position (their settings have no stable text). Two runs with the
+            same digest ran the same rules with the same settings (plan 13, section 4.3).
+
+            Returns
+            ----------
+            str
+                Hexadecimal SHA-256.
+        """
+        parts: list[str] = [
+            text if text is not None else f"fresh:{rule.rule.id}:{index}"
+            for index, ((rule, _, _), text) in enumerate(zip(self.entries, self._texts))
+        ]
+        return _sha256(self._settings, *parts)
+
     def is_fresh(self, bound: BoundCheck) -> bool:
         """
             Whether a check of the plan is never cached.

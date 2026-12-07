@@ -3,7 +3,7 @@
 Code:    sources/, tests/, bin/, scripts/
 Plans:   01-core-architecture.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
          13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  partial
 Version: 2.2.0
 Prefix:  -
@@ -65,10 +65,9 @@ sources/
   cli/
     parser.py  arguments.py  context.py  converters.py  help.py  completion.py
   configs/
-    ini.py  project.py  editor.py
+    ini.py  project.py  editor.py   project.py also reads ~/.JCCS-global/config.ini
     schema/
       project.py
-    global_config.py          ~/.JCCS-global/config.ini reader (2.2.0)
     presets/                  epitech.ini, strict.ini, relaxed.ini (2.2.0)
   diagnostics/
     model.py  fingerprint.py
@@ -122,16 +121,20 @@ sources/
       command.py  handler.py
     test/
       command.py  handler.py  render.py  runner.py
-    watch/  explain/  stats/  score/  history/  doctor/  init/  ui/  prompt/
+    history/
+      command.py  handler.py
+    prompt/
+      command.py  handler.py
+    watch/  explain/  stats/  score/  doctor/  init/  ui/
                               command.py, handler.py each (2.2.0)
   utils/
     build_info.py  git.py  globs.py  logging.py  schema.py  versions.py
-  insights/                   global store and derived views (2.2.0, plan 13)
+  insights/                   global store and derived views (plan 13)
     store.py                  ~/.JCCS-global location, history.sqlite schema, migrations
-    recorder.py               record a check run, projects/<id>.json, .JCCS/status
+    recorder.py               history row of a check run, .JCCS/status; projects/<id>.json deferred
     score.py                  score formula and grades
-    stats.py                  aggregations
-    badge.py                  SVG badge, shields JSON
+    stats.py                  aggregations (2.2.0)
+    badge.py                  SVG badge, shields JSON (2.2.0)
   watch/                      change detection and the watch loop (2.2.0, plan 14)
     poller.py
     loop.py
@@ -152,14 +155,14 @@ tests/
     JT_ANALYSIS.py      ANALYSIS/      Source, Lexer, Parser, Project, Facts
     JT_RULES.py         RULES/         Ini, Arguments, Loader, Catalog, Primitives,
                                        Primitives_Extended
-    JT_ENGINE.py        ENGINE/        Plan, Runner, Examples, Project, Cache, Incremental;
+    JT_ENGINE.py        ENGINE/        Plan, Runner, Examples, Project, Cache, Incremental,
+                                       Insights (score, status, store, recorder);
                                        GlobalConfig (2.2.0)
     JT_FIXERS.py        FIXERS/        Fixers
     JT_APPLICATION.py   APPLICATION/   Entry, Check, Rule, Completion, Formats, Fix, Info, Test,
-                                       Integrations, Update, Docs; Watch, Explain, Stats, Score,
-                                       History, Doctor, Init, Prompt, Ui, Display,
-                                       Interactive (2.2.0)
-    JT_INSIGHTS.py      INSIGHTS/      Store, Recorder, Score, Stats, Badge (2.2.0)
+                                       Integrations, Update, Prompt, History, Docs; Watch, Explain,
+                                       Stats, Score, Doctor, Init, Ui, Display, Interactive (2.2.0)
+    JT_INSIGHTS.py      INSIGHTS/      Stats, Badge (2.2.0)
     JT_WATCH.py         WATCH/         Poller, Loop (2.2.0)
     JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0)
     JT_EXPLAIN.py       EXPLAIN/       Model (2.2.0)

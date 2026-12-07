@@ -2,7 +2,7 @@
 
 Code:    tests/, sources/subcommands/test/, Makefile
 Plans:   devs/plans/11-testing-and-quality-assurance.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -141,15 +141,15 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.4 JT_ENGINE
 
-| Group         | Tests                                                                                                                                                                              |
-|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Plan`        | Active plan: default selection, enable/disable, `--only`, overrides                                                                                                                |
-| `Runner`      | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints                                                                                                  |
-| `Examples`    | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)                                                                                              |
-| `Project`     | Globs, discovery (git, walk, ignored root), `.JCCS` creation, root and config, `check_project`                                                                                     |
-| `Cache`       | `CacheStore` round trip, mismatch wipe, corrupted file, unwritable directory, lock, pruning; `engine_fingerprint`; codec                                                           |
-| `Incremental` | Cold, warm and uncached runs equal; invalidation by content, typedef, new caller, settings, rename; spanning check; `--stdin`, corrupted and read-only cache; stable setting texts |
-| `Insights`    | Score formula vectors, grades, counted and review counts; status line, atomic write, never creates `.JCCS/`                                                                        |
+| Group         | Tests                                                                                                                                                                                                                       |
+|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Plan`        | Active plan: default selection, enable/disable, `--only`, overrides                                                                                                                                                         |
+| `Runner`      | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints                                                                                                                                           |
+| `Examples`    | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)                                                                                                                                       |
+| `Project`     | Globs, discovery (git, walk, ignored root), `.JCCS` creation, root and config, `check_project`                                                                                                                              |
+| `Cache`       | `CacheStore` round trip, mismatch wipe, corrupted file, unwritable directory, lock, pruning; `engine_fingerprint`; codec                                                                                                    |
+| `Incremental` | Cold, warm and uncached runs equal; invalidation by content, typedef, new caller, settings, rename; spanning check; `--stdin`, corrupted and read-only cache; stable setting texts                                          |
+| `Insights`    | Score formula vectors, grades, counted and review counts; status line, atomic write, never creates `.JCCS/`; global directory resolution, store write, read, prune and forget, private modes, unusable stores, git metadata |
 
 ### 5.5 JT_FIXERS
 
@@ -172,6 +172,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files                                                                                                       |
 | `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                  |
 | `Prompt`       | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget      |
+| `History`      | `check` recording and skips, project and global `history` and `limit` keys, warnings, `jccs history` table, `--since`, `--json`, `--graph`, `--metric`, `--projects`, `--forget`, refusals   |
 | `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                             |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
@@ -180,6 +181,13 @@ The result cache tests of `Check` are `JT_check_cache_config_keys`, `JT_check_ca
 `JT_check_cache_directory_resolution`, `JT_check_cache_paths`, `JT_check_cache_runs` and `JT_check_cache_after_fix`
 (`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Check.py`). `tests/JT/ENGINE/JT_ENGINE_JCCS_Incremental.py` compares every
 cached run with an uncached one; a change of the cache keys or of a cross-file primitive needs a case there.
+
+The history tests of `Insights` are `JT_store_location`, `JT_store_write_read`, `JT_store_unusable` and
+`JT_git_metadata` (`tests/JT/ENGINE/JT_ENGINE_JCCS_Insights.py`). `tests/JT/APPLICATION/JT_APPLICATION_JCCS_History.py`
+(`JTT_JCCS_APPLICATION_History`) has `JT_history_recording`, `JT_history_settings`, `JT_history_listing`,
+`JT_history_graph_and_projects`, `JT_history_forget` and `JT_history_refusals`; it passes `JCCS_GLOBAL_DIR` set to a
+temporary directory in the environment of each run (`_run`), and a terminal stream (`TerminalStream`) for the
+`--forget` confirmation.
 
 ## 6. Bridge with jccs test
 
@@ -321,6 +329,8 @@ LIMIT:     `fetch()` collects every global `JT_*` callable, including one import
 by a name without the `JT_` prefix, never a test function.
 LIMIT:     `fetch()` collects every global `JarTest` object: a group file MUST NOT import another group's `JTT_*`
 object, only aggregators do.
+INVARIANT: no test records into the real `~/.JCCS-global`: `run_main` passes an empty environment (no `HOME`, so no
+global directory) and the history tests set `JCCS_GLOBAL_DIR` to a temporary directory.
 LIMIT:     tests needing external tools (git, bash, zsh, fish) run only the parts whose tool is installed.
 LIMIT:     the timeout test of `JT_APPLICATION_JCCS_Test` needs POSIX interval timers and is skipped elsewhere.
 LIMIT:     `JT_APPLICATION_JCCS_Test` runs `jccs test` on filtered subsets only; running the whole suite from inside

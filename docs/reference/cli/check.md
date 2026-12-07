@@ -39,6 +39,7 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--timeout`](#--timeout)
 - [`--cache`](#--cache)
 - [`--no-cache`](#--no-cache)
+- [`--no-history`](#--no-history)
 - [`--stdin-filelist`](#--stdin-filelist)
 - [`--null`](#--null)
 - [`--stdin`](#--stdin)
@@ -498,6 +499,20 @@ Example:
 
 ```bash
 jccs check --no-cache
+```
+
+## `--no-history`
+
+| Syntax         | Default | Since |
+|----------------|---------|-------|
+| `--no-history` | off     | 2.2.0 |
+
+Do not record this run in the history of ~/.JCCS-global.
+
+Example:
+
+```bash
+jccs check --no-history
 ```
 
 ## `--stdin-filelist`

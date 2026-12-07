@@ -5,13 +5,14 @@ from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.configs.project import PROJECT_DIRECTORY_NAME, find_project_root
+from sources.configs.project import PROJECT_DIRECTORY_NAME, GlobalConfig, find_project_root, history_settings, load_global_config
 from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
 from sources.enums import ExitCode, OutputFormat, ReportFormat, RunScope, RunState, SeverityLevel
-from sources.errors.exceptions import ConflictingFlagsError, FeatureUnavailableError, JccsError, ProjectEnvironmentError, UsageError
+from sources.errors.exceptions import ConflictingFlagsError, FeatureUnavailableError, HistoryStoreError, JccsError, ProjectEnvironmentError, UsageError
 from sources.fixers.journal import LATEST_JOURNAL, RollbackResult, rollback
-from sources.insights.recorder import RunStatus, state_of, write_status
+from sources.insights.recorder import RunStatus, build_run, selection_signature, state_of, write_status
 from sources.insights.score import Score, score_files
+from sources.insights.store import GLOBAL_CONFIG_FILE_NAME, HistoryStore, global_directory, project_id
 from sources.integrations.ci.github import in_github_actions
 from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
 from sources.outputs.report import ReportView, write_atomically
@@ -91,6 +92,8 @@ class CheckSettings:
             Journal to restore (`--rollback`), or None.
         max_annotations : int | None
             Largest number of GitHub annotations (`--max-annotations`), or None.
+        no_history : bool
+            Whether the run is not recorded in the history (`--no-history`).
     """
 
     level: int
@@ -110,6 +113,7 @@ class CheckSettings:
     backup: bool = True
     rollback: str | None = None
     max_annotations: int | None = None
+    no_history: bool = False
 
 
 def _reject_unavailable(flags: CommandArguments) -> None:
@@ -254,6 +258,7 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         backup=not flags["no_backup"].is_called,
         rollback=str(flags["rollback"].value) if flags["rollback"].is_called else None,
         max_annotations=int(flags["max_annotations"].value) if flags["max_annotations"].is_called else None,
+        no_history=flags["no_history"].is_called,
     )
 
 
@@ -659,6 +664,108 @@ def _write_run_status(root: Path, options: CheckOptions, settings: CheckSettings
     write_status(root / PROJECT_DIRECTORY_NAME, status)
 
 
+def _warn(text: str, settings: CheckSettings, services: Services, log: RunLog) -> None:
+    """
+        Print a warning on stderr (unless --super-silent or --extreme-silent) and write it to the run log.
+
+        Parameters
+        ----------
+        text : str
+            The warning.
+        settings : CheckSettings
+            Settings of the run.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    log.log("WARNING", text, scope="history")
+    if settings.level < LEVEL_SUPER_SILENT:
+        services.stderr.write(f"jccs: warning: {text}\n")
+
+
+def _error_text(error: JccsError) -> str:
+    """
+        First line of the message of an error, without its hint.
+
+        Parameters
+        ----------
+        error : JccsError
+            The error.
+
+        Returns
+        ----------
+        str
+            The text.
+    """
+    return str(error.args[0]).splitlines()[0] if error.args else type(error).__name__
+
+
+def _record_history(report: CheckReport, hidden: int, options: CheckOptions, settings: CheckSettings, services: Services, log: RunLog, started: float) -> None:
+    """
+        Record a run in the history of the global directory (plan 13, section 4), when the run allows it: not with
+        --no-history, --ci or --stdin, only for outcome 0 or 84, only when both the project and the global config
+        allow it. Without a global directory (no HOME, no JCCS_GLOBAL_DIR) history is off. Problems are warnings: the
+        exit code never changes.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report, before the display filters.
+        hidden : int
+            Diagnostics hidden by --min-severity.
+        options : CheckOptions
+            Options of the run.
+        settings : CheckSettings
+            Settings of the run.
+        services : Services
+            Process seams (environment, stderr).
+        log : RunLog
+            The run log.
+        started : float
+            Unix time of the start of the run.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if settings.no_history or settings.ci or options.buffer is not None or report.exit_code not in (ExitCode.OK, ExitCode.FINDINGS):
+        return
+    try:
+        directory: Path | None = global_directory(services.env)
+    except HistoryStoreError as error:
+        _warn(f"history not recorded: {_error_text(error)}", settings, services, log)
+        return
+    if directory is None:
+        return
+    try:
+        global_config: GlobalConfig = load_global_config(directory / GLOBAL_CONFIG_FILE_NAME)
+    except JccsError as error:
+        _warn(f"global config ignored: {_error_text(error)}", settings, services, log)
+        global_config = GlobalConfig()
+    enabled, limit = history_settings(report.config, global_config)
+    if not enabled:
+        return
+    duration_ms: int = int((time.time() - started) * 1000)
+    selection: str = selection_signature(report, options.only, report.config.include + options.include, report.config.exclude + options.exclude)
+    run = build_run(report, report_score(report), scope=run_scope(options), hidden=hidden, started=started, duration_ms=duration_ms, selection=selection)
+    try:
+        store: HistoryStore | None = HistoryStore.open_writer(directory)
+        assert store is not None
+        try:
+            store.record(project_id(report.root), report.root.resolve(), run, limit)
+        finally:
+            store.close()
+    except HistoryStoreError as error:
+        _warn(f"history not recorded: {_error_text(error)}", settings, services, log)
+
+
 def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
     """
         `jccs check`: load the project, run the active rules, write the report and compute the exit code
@@ -681,6 +788,7 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
         JccsError
             Usage, configuration or environment errors.
     """
+    started: float = time.time()
     settings: CheckSettings = read_settings(arguments, services)
     start: Path = services.cwd / Path(arguments.command["root"].value)
     if not start.is_dir():
@@ -713,6 +821,7 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
         report = run.report
         write_failed = bool(run.failed)
     _write_run_status(report.root, options, settings, report)
+    analysed: CheckReport = report
     report = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))
     rendered: str = _render(report, settings, services)
     if settings.output is not None:
@@ -724,6 +833,7 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
         services.stdout.write(rendered)
     _write_reports(report, settings, services, log)
     _github_files(report, settings, services, log)
+    _record_history(analysed, report.hidden, options, settings, services, log, started)
     exit_code: ExitCode = report.exit_code
     if settings.exit_zero and exit_code is ExitCode.FINDINGS:
         exit_code = ExitCode.OK

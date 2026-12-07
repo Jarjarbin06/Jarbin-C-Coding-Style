@@ -100,6 +100,7 @@ SAMPLE_VALUES: dict[str, str] = {
     "id": "latest",
     "version": "2.0.0",
     "pattern": "selftest",
+    "when": "7d",
 }
 
 # Preferred sample of a flag that takes one of a fixed set of values (else the first non-default choice).
@@ -108,6 +109,9 @@ PREFERRED_CHOICE: str = "json"
 # Examples that cannot be built from the flag alone (command, flag name): full command lines.
 EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("prompt", "symbols"): "jccs prompt --shell bash --symbols ascii",
+    ("history", "metric"): "jccs history --graph --metric score",
+    ("history", "all"): "jccs history --forget --all",
+    ("history", "yes"): "jccs history --forget -y",
     ("check", "exclude"): "jccs check --exclude tests build",
     ("check", "config"): "jccs check --config .JCCS/.jccs.ini",
     ("check", "output"): "jccs check --format json --output jccs.json",
@@ -182,6 +186,7 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
     "test": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT,
              ExitCode.INTERRUPTED),
     "prompt": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE),
+    "history": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
 }
 
 

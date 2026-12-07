@@ -1,10 +1,12 @@
 # configs
 
 Code:    sources/configs/
-Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md
-Checked: 2026-12-04
+Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
+         devs/plans/13-insights.md
+Checked: 2026-12-07
 
-INI reading and editing, and the project configuration: the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema.
+INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema) and
+the global configuration of the global directory.
 
 ## 1. Responsibility
 
@@ -12,7 +14,8 @@ INI reading and editing, and the project configuration: the `.JCCS` directory, `
 
 - the strict INI dialect of rule files (`ini.py`) and the line-preserving INI editor (`editor.py`);
 - the project configuration (`project.py`, `schema/project.py`): finding the project root, creating `.JCCS/`,
-  reading `.jccs.ini` into an immutable `ProjectConfig`.
+  reading `.jccs.ini` into an immutable `ProjectConfig`, and reading the personal keys of
+  `<global directory>/config.ini` into a `GlobalConfig`.
 
 It does not apply the configuration: `sources/engine/plan.py:build_plan` turns a `ProjectConfig` and a `RuleCatalog`
 into an active plan (rule selection, effective arguments, severities, path overrides).
@@ -29,12 +32,12 @@ into an active plan (rule selection, effective arguments, severities, path overr
 
 ## 2. Files
 
-| File                | Holds                                                                                                                                                                                                                                       |
-|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `ini.py`            | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                    |
-| `editor.py`         | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                   |
-| `project.py`        | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template`, `CACHE_DISABLED` |
-| `schema/project.py` | Keys of every `.jccs.ini` section as `ArgumentSpec` tuples, section prefixes, `DEFAULT_CACHE_DIRECTORY`                                                                                                                                     |
+| File                | Holds                                                                                                                                                                                                                                                                                                 |
+|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ini.py`            | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                              |
+| `editor.py`         | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                                                                             |
+| `project.py`        | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template`, `CACHE_DISABLED`, `GlobalConfig`, `load_global_config`, `history_settings` |
+| `schema/project.py` | Keys of every `.jccs.ini` section as `ArgumentSpec` tuples, section prefixes, `DEFAULT_CACHE_DIRECTORY`, `DEFAULT_HISTORY_LIMIT`, `GLOBAL_SECTIONS`                                                                                                                                                   |
 
 ## 3. Data flow
 
@@ -47,6 +50,11 @@ start directory
        configs/project.py:_ConfigReader              unknown keys refused, values coerced by ArgumentSpec
   -> configs/project.py:ProjectConfig
   -> engine/plan.py:build_plan
+
+<global directory>/config.ini                       (recording step of jccs check only)
+  -> configs/project.py:load_global_config          no file: GlobalConfig() defaults
+       configs/project.py:_ConfigReader              GLOBAL_SECTIONS keys only
+  -> configs/project.py:history_settings            (enabled, limit)
 
 rule file text
   -> configs/ini.py:parse_ini -> IniDocument      (used by rules/loader.py and jccs rule)
@@ -106,13 +114,14 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 `configparser` syntax, not the strict reader of section 4). Sections and keys are declared in
 `sources/configs/schema/project.py`:
 
-| Section             | Keys                                                                                                                                                                   |
-|---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir` |
-| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                              |
-| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors)                                                                                                                          |
-| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                 |
-| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                |
+| Section             | Keys                                                                                                                                                                              |
+|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history` |
+| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                         |
+| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors)                                                                                                                                     |
+| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                           |
+| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                            |
+| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                           |
 
 - Unknown sections and keys raise `ProjectConfigError` with a suggestion (`_ConfigReader.check_keys`).
 - Typed keys are coerced by their `ArgumentSpec` (`_ConfigReader.typed`); an empty value means "not set".
@@ -143,11 +152,46 @@ cache is enabled or not. The run's directory is chosen by `sources/engine/api.py
 `--cache` and `--no-cache` win over these keys (`devs/docs/sources/engine.md` §3.8). `PROJECT_GITIGNORE` already
 lists `cache/`.
 
+### 6.5 Global config and history keys
+
+The global config is `<global directory>/config.ini` (`sources/insights/store.py:GLOBAL_CONFIG_FILE_NAME`; the
+directory is resolved by `sources/insights/store.py:global_directory`, `devs/docs/sources/insights.md` §5.1). It
+holds personal settings shared by every project:
+
+| Section     | Keys                                                                    |
+|-------------|-------------------------------------------------------------------------|
+| `[jccs]`    | `GLOBAL_JCCS_KEYS`: `history` (the spec of `JCCS_KEYS`, filtered)       |
+| `[history]` | `HISTORY_KEYS`: `limit`                                                 |
+
+`sources/configs/project.py:load_global_config(config_file)` returns `GlobalConfig()` (no `source`, `history` true,
+no limit) when the path is `None` or the file does not exist. Otherwise it opens the file with `_open_config` and
+`_ConfigReader`, the reader of the project config: a section outside `GLOBAL_SECTIONS` raises `ProjectConfigError`
+naming the allowed sections, unknown keys are refused by `check_keys`, values are typed by their `ArgumentSpec`.
+Verdict keys (`fail_on`, `include`...) are project-only and refused there.
+
+History keys:
+
+| Key               | Spec                    | Field                                                       | Default                        |
+|-------------------|-------------------------|-------------------------------------------------------------|--------------------------------|
+| `[jccs] history`  | `BOOL`                  | `ProjectConfig.history`, `GlobalConfig.history`             | `true`                         |
+| `[history] limit` | `INT`, `10` to `100000` | `ProjectConfig.history_limit`, `GlobalConfig.history_limit` | none in the file; `500` in use |
+
+`sources/configs/project.py:history_settings(project, global_config)` returns `(enabled, limit)`:
+
+- `enabled` is `project.history and global_config.history`: `false` in either config stops recording, and a global
+  `false` always wins.
+- `limit` is the project value, else the global value, else `DEFAULT_HISTORY_LIMIT` (`500`). `[history] limit` has
+  no default in the spec (`default=None`), so an unset project value lets the global config decide.
+
+The only caller is `sources/subcommands/check/handler.py:_record_history`. An invalid global config there is a
+warning (`global config ignored: <message>`) and the defaults apply; `jccs history` does not read the global config.
+
 ## 7. Extension points
 
 | To add                   | Where                                                                                                                                          |
 |--------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
 | A key of a fixed section | `ArgumentSpec` in `sources/configs/schema/project.py`, field in `ProjectConfig`, read in `load_project_config_file`, used in `sources/engine/` |
+| A global config key      | The spec in `GLOBAL_SECTIONS`, a field in `GlobalConfig`, read in `load_global_config`                                                         |
 | A fixed section          | `FIXED_SECTIONS` in `sources/configs/schema/project.py`                                                                                        |
 | A per-check setting      | `CHECK_SETTING_KEYS` and `RuleSettings`                                                                                                        |
 | A new schema version     | `PROJECT_CONFIG_VERSION` and the `version` key bounds                                                                                          |
@@ -165,4 +209,8 @@ LIMIT:     `.jccs.ini` uses `configparser` syntax through `jarbin_toolkit_config
 plan 05 (CFG-01): `%` must be written `%%`, and only value errors carry a line (`_ConfigReader.line_of`).
 HACK:      `_open_config` reads the private `_config` attribute of the toolkit `Config` object, the only way to list
 sections and keys for unknown-key detection.
+INVARIANT: the global config accepts only `GLOBAL_SECTIONS` keys, read by the same `_ConfigReader` as `.jccs.ini`
+(`JT_APPLICATION_JCCS_History:JT_history_settings`).
+LIMIT:     the global config is read only by the recording step of `check`; `jccs --paths` and `info --config-path`
+do not list it.
 LIMIT:     outside a git repository, a stray `.JCCS/` in a parent directory captures nested projects that have none.

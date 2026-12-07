@@ -13,7 +13,10 @@ from sources.configs.schema.project import (
     CHECK_KEY_PREFIX,
     CHECK_SETTING_KEYS,
     DEFAULT_CACHE_DIRECTORY,
+    DEFAULT_HISTORY_LIMIT,
     FIXED_SECTIONS,
+    GLOBAL_SECTIONS,
+    HISTORY_KEYS,
     JCCS_KEYS,
     OVERRIDE_KEYS,
     OVERRIDE_SECTION_PREFIX,
@@ -144,6 +147,10 @@ class ProjectConfig:
         cache_dir : Path
             Result cache directory as written; a relative path is resolved against the project root
             (`cache_directory`).
+        history : bool
+            Whether check runs are recorded in the history (plan 13, section 4.1).
+        history_limit : int | None
+            `[history] limit`, or None when the file does not set it.
         rules_dir : str
             Custom rules directory, relative to the JCCS directory.
         enable : tuple[str, ...]
@@ -169,6 +176,8 @@ class ProjectConfig:
     strict_heuristics: bool = False
     cache: bool = True
     cache_dir: Path = Path(DEFAULT_CACHE_DIRECTORY)
+    history: bool = True
+    history_limit: int | None = None
     rules_dir: str = "rules"
     enable: tuple[str, ...] = ()
     disable: tuple[str, ...] = ()
@@ -756,12 +765,95 @@ def load_project_config_file(config_file: Path) -> ProjectConfig:
         strict_heuristics=values["strict_heuristics"],
         cache=values["cache"],
         cache_dir=Path(values["cache_dir"]),
+        history=values["history"],
+        history_limit=reader.typed("history", HISTORY_KEYS[0]),
         rules_dir=reader.typed("paths", PATHS_KEYS[0]),
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),
         rules=MappingProxyType(rules),
         overrides=tuple(overrides),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class GlobalConfig:
+    """
+        The resolved global configuration (`~/.JCCS-global/config.ini`, or the defaults): personal settings shared by
+        every project (plan 05, section 2).
+        (dataclass)
+
+        Attributes
+        ----------
+        source : str | None
+            Config file the values come from (None for the defaults).
+        history : bool
+            Whether check runs are recorded in the history; false wins over every project.
+        history_limit : int | None
+            `[history] limit`, or None when the file does not set it.
+    """
+
+    source: str | None = None
+    history: bool = True
+    history_limit: int | None = None
+
+
+def load_global_config(config_file: Path | None) -> GlobalConfig:
+    """
+        Load the global config file with the same reader and rules as the project config: unknown sections and keys
+        are errors, values are typed. Only the personal keys of GLOBAL_SECTIONS are accepted.
+
+        Parameters
+        ----------
+        config_file : Path | None
+            `<global directory>/config.ini`, or None without a global directory.
+
+        Returns
+        ----------
+        GlobalConfig
+            The configuration (defaults when the file does not exist).
+
+        Raises
+        ----------
+        ProjectConfigError
+            The file has an unknown section or key, or an invalid value.
+        ProjectEnvironmentError
+            The file cannot be read.
+    """
+    if config_file is None or not config_file.is_file():
+        return GlobalConfig()
+    path: str = str(config_file)
+    reader: _ConfigReader = _ConfigReader(path, _open_config(config_file))
+    for section in reader.parser.sections():
+        if section not in GLOBAL_SECTIONS:
+            raise ProjectConfigError(f"Unknown section [{section}].", "Expected one of: " + ", ".join(f"[{name}]" for name in GLOBAL_SECTIONS) + ".", path=path)
+        reader.check_keys(section, (spec.name for spec in GLOBAL_SECTIONS[section]))
+    return GlobalConfig(
+        source=path,
+        history=reader.typed("jccs", GLOBAL_SECTIONS["jccs"][0]),
+        history_limit=reader.typed("history", HISTORY_KEYS[0]),
+    )
+
+
+def history_settings(project: ProjectConfig, global_config: GlobalConfig) -> tuple[bool, int]:
+    """
+        Effective history settings of a project (plan 13, sections 3.4 and 4.1): recording needs both configs to
+        allow it (a global `history = false` always wins); the limit comes from the project, else the global
+        config, else DEFAULT_HISTORY_LIMIT.
+
+        Parameters
+        ----------
+        project : ProjectConfig
+            The project config.
+        global_config : GlobalConfig
+            The global config.
+
+        Returns
+        ----------
+        tuple[bool, int]
+            Whether runs are recorded, and the number of runs kept per project.
+    """
+    limit: int | None = project.history_limit if project.history_limit is not None else global_config.history_limit
+    return project.history and global_config.history, limit if limit is not None else DEFAULT_HISTORY_LIMIT
 
 
 def project_paths(cwd: Path) -> list[tuple[str, Path | str]]:

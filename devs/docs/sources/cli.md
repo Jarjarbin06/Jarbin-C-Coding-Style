@@ -2,7 +2,7 @@
 
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -132,8 +132,9 @@ Descriptions:
 - `BASH_FRONTEND:_jccs_offer` returns the bare word when one row matches, else one line per row padded to
   `$COLUMNS - 1`, so readline lists one per line; the line starts with the matching token, so the common prefix
   never shortens the typed word.
-- `ZSH_FRONTEND:_jccs_offer` adds the first matching token with `compadd -l -d` (one display line per flag) and
-  the other aliases as hidden matches (`-n`); `compadd -O` applies the user's matchers. Tags: `options`,
+- `ZSH_FRONTEND:_jccs_offer` adds only the first matching token, with `compadd -l -d` (one display line per flag);
+  `compadd -O` applies the user's matchers. The other aliases are not added: menu selection would list hidden
+  (`-n`) matches on an extra uncoloured line. Tags: `options`,
   `commands`, `categories`, `rules`, `values`. `_jccs_default_styles` sets `format` and `list-colors` for the
   `:completion:*:*:jccs:*` context only when the user has none (`zstyle -s` for `format`, `zstyle -L` on the exact
   pattern for `list-colors`).

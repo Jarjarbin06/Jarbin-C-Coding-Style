@@ -8,7 +8,7 @@ from sources.cli.converters import (
     positive_float,
     positive_int_or_auto,
 )
-from sources.enums import OutputFormat, PromptShell, PromptSymbols, RepeatPolicy, SelfTestFormat, SeverityLevel, Shell, UpdateChannel
+from sources.enums import HistoryMetric, OutputFormat, PromptShell, PromptSymbols, RepeatPolicy, SelfTestFormat, SeverityLevel, Shell, UpdateChannel
 
 
 # ============================================================
@@ -362,6 +362,13 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         description="Analyse every file again, without reading or writing the result cache.",
         conflicts=("cache",),
         since="2.1.0",
+    ),
+    # Run not recorded in the history (plan 13, section 4.1).
+    FlagSpec(
+        name="no_history",
+        long="--no-history",
+        description="Do not record this run in the history of ~/.JCCS-global.",
+        since="2.2.0",
     ),
     # File list from stdin.
     FlagSpec(
@@ -800,6 +807,113 @@ TEST_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `history` — recorded check runs
+# ============================================================
+
+# Flags of the `history` subcommand (plan 13, section 9).
+HISTORY_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Project whose history is shown.",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # Number of rows.
+    FlagSpec(
+        name="limit",
+        long="--limit",
+        description="Number of runs (or projects) shown, 0 for all (default 20; with --graph, the terminal width).",
+        values=(ValueSpec("n", non_negative_int),),
+        since="2.2.0",
+    ),
+    # Oldest run shown.
+    FlagSpec(
+        name="since",
+        long="--since",
+        description="Show the runs started since a date (2026-11-01) or a duration (30m, 12h, 7d, 2w).",
+        values=(ValueSpec("when", non_empty_str),),
+        since="2.2.0",
+    ),
+    # Partial runs too.
+    FlagSpec(
+        name="all_scopes",
+        long="--all-scopes",
+        description="Include partial runs (paths, --changed-only, --only, --include) besides full runs.",
+        since="2.2.0",
+    ),
+    # Chart instead of the table.
+    FlagSpec(
+        name="graph",
+        long="--graph",
+        description="Draw a terminal chart of the runs instead of the table.",
+        conflicts=("json",),
+        since="2.2.0",
+    ),
+    # Value drawn by the chart.
+    FlagSpec(
+        name="metric",
+        long="--metric",
+        description="Value drawn by --graph.",
+        values=(ValueSpec("metric", HistoryMetric),),
+        default=HistoryMetric.COUNTED,
+        requires=("graph",),
+        since="2.2.0",
+    ),
+    # Registry of the projects.
+    FlagSpec(
+        name="projects",
+        long="--projects",
+        description="List every recorded project with its last result.",
+        conflicts=("graph", "since", "all_scopes"),
+        since="2.2.0",
+    ),
+    # Remove recorded runs.
+    FlagSpec(
+        name="forget",
+        long="--forget",
+        description="Remove the history of the project (asks for confirmation).",
+        conflicts=("graph", "projects", "limit", "since", "all_scopes"),
+        since="2.2.0",
+    ),
+    # Every project.
+    FlagSpec(
+        name="all",
+        long="--all",
+        description="With --forget, remove the history of every project.",
+        requires=("forget",),
+        since="2.2.0",
+    ),
+    # No confirmation.
+    FlagSpec(
+        name="yes",
+        short="-y",
+        long="--yes",
+        description="Do not ask for confirmation before --forget.",
+        requires=("forget",),
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the runs, the projects or the forgotten projects as JSON.",
+        since="2.2.0",
+    ),
+)
+
+# The `history` subcommand.
+HISTORY_COMMAND: CommandSpec = CommandSpec(
+    name="history",
+    description="Show the recorded check runs of the project.",
+    flags=HISTORY_FLAGS,
+)
+
+
+# ============================================================
 # `prompt` — shell prompt segment
 # ============================================================
 
@@ -854,6 +968,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, PROMPT_COMMAND),
+    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, HISTORY_COMMAND, PROMPT_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

@@ -50,7 +50,7 @@ def _parse(*argv: str) -> ParsedArguments:
 
 def JT_tree_root() -> None:
     """
-        The root command is the program and owns the six documented subcommands.
+        The root command is the program and owns the seven documented subcommands.
 
         Returns
         ----------
@@ -61,7 +61,7 @@ def JT_tree_root() -> None:
     Assertion.eq(PROGRAM_NAME, "jccs", "invalid program name")
     Assertion.eq(
         ROOT_COMMAND.subcommand_names,
-        ("check", "rule", "info", "update", "test", "prompt"),
+        ("check", "rule", "info", "update", "test", "history", "prompt"),
         "invalid subcommands"
     )
 

@@ -3,7 +3,7 @@
 Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md,
          devs/plans/09-performance.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -241,6 +241,10 @@ Fresh checks are never cached and run on every analysed file at every run (`Plan
 `FILE_SET_CHECKS` (`spans_files`), whose findings for one file depend on the other files analysed in the same run
 (`naming` on `path_component` reports each directory once, on the first analysed file inside it), and the checks
 without a stable text.
+
+`PlanSigner.plan_digest` is the SHA-256 of the analysis settings and the text of every check of the plan, a fresh
+check without a stable text standing as `fresh:<rule ID>:<position>`. It does not depend on a file; the history uses
+it in `sources/insights/recorder.py:selection_signature` (`devs/docs/sources/insights.md` §6.3).
 
 Never stored:
 

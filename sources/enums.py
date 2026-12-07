@@ -928,3 +928,26 @@ class RunScope(StrEnum):
     FULL = "full"
     # A selection.
     PARTIAL = "partial"
+
+
+class HistoryMetric(StrEnum):
+    """
+        Value drawn by `jccs history --graph` (plan 13, section 9.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        COUNTED : str
+            Findings that count toward failure.
+        SCORE : str
+            Score from 0 to 100.
+        SEVERITY : str
+            Diagnostics of each severity, one row per severity.
+    """
+
+    # Counted findings.
+    COUNTED = "counted"
+    # Score.
+    SCORE = "score"
+    # One row per severity.
+    SEVERITY = "severity"

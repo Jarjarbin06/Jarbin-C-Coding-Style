@@ -1,8 +1,8 @@
 # Architecture
 
 Code:    sources/
-Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md
-Checked: 2026-12-04
+Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/plans/13-insights.md
+Checked: 2026-12-07
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
 the outside world.
@@ -14,7 +14,7 @@ the outside world.
                         |
                  cli  ->  subcommands/runner.py, registry.py
                         |
-                 subcommands/<name>/   (check, rule, info, test, update, prompt)
+                 subcommands/<name>/   (check, rule, info, test, update, history, prompt)
           +-------------+--------------+---------------+---------------+
           |             |              |               |               |
         engine        fixers        outputs       integrations      selftest
@@ -33,7 +33,7 @@ the outside world.
 | Entry   | `application.py`, `__main__.py`                                            | Process boundary                            |
 | Command | `cli`, `subcommands`                                                       | Parse argv, run one command                 |
 | Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects; result cache      |
-| Measure | `insights`                                                                 | Score and status file of a finished run     |
+| Measure | `insights`                                                                 | Score, status file and history of a run     |
 | Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, git, CI, network, shells |
 | Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
 
@@ -50,7 +50,7 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 | `cli`          | `enums`, `errors`                                                                                                       |
 | `utils`        | `constants`, `errors`                                                                                                   |
 | `integrations` | `constants`, `enums`, `errors`, `utils`                                                                                 |
-| `insights`     | `diagnostics`, `engine`, `enums`                                                                                        |
+| `insights`     | `constants`, `diagnostics`, `engine`, `enums`, `errors`, `utils`                                                        |
 | `configs`      | `constants`, `enums`, `errors`, `rules`, `utils`                                                                        |
 | `rules`        | `analysis`, `configs`, `enums`, `errors`, `fixers`, `utils`                                                             |
 | `engine`       | `analysis`, `cache`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`               |
@@ -129,6 +129,7 @@ argv
  -> engine.api.hide_below                                 --min-severity (outcome unchanged)
  -> subcommands.check.handler._render                     outputs.registry.render_report or terminal renderer
  -> stdout or --output, then _write_reports (--report), _github_files (--ci in GitHub Actions)
+ -> subcommands.check.handler._record_history             insights.store.HistoryStore.record
  -> ExitCode returned to application.main
 ```
 
@@ -148,6 +149,7 @@ Every place where JCCS leaves the process:
 | Result cache       | `sources/cache/store.py:CacheStore` (`<cache directory>/cache.sqlite`, default `.JCCS/cache/`), opened by `sources/engine/incremental.py:open_cache`                                       |
 | Project state      | `sources/configs/project.py:ensure_project_directory`, `sources/utils/logging.py:RunLog`, `sources/fixers/journal.py:create_journal`, `sources/subcommands/rule/handler.py` (custom rules) |
 | Prompt status      | `sources/insights/recorder.py:write_status` (`.JCCS/status`), called by `sources/subcommands/check/handler.py:_write_run_status`                                                           |
+| History store      | `sources/insights/store.py:HistoryStore` (`<global directory>/history.sqlite`, 0600), written by `sources/subcommands/check/handler.py:_record_history` and `history --forget`             |
 | User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                            |
 | CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                     |
 | Process exit       | `sources/application.py:run`                                                                                                                                                               |
@@ -158,6 +160,8 @@ INVARIANT: the only network access is in `sources/integrations/update/` and is r
 INVARIANT: every subprocess runs with an argument list and a timeout, never through a shell.
 INVARIANT: every git call goes through `sources/utils/git.py:git_run`, so no `GIT_*` variable of the caller reaches
 git.
+INVARIANT: the global directory and the history store are created only by
+`sources/insights/store.py:HistoryStore.open_writer`, called by a recording `check`; readers open the store read-only.
 INVARIANT: `cli` builds help, parsing and completion from `sources/constants.py` alone.
 LIMIT:     `rules` imports `configs` (`sources/rules/loader.py` uses `sources/configs/ini.py:parse_ini`); plan 01
 forbids it.

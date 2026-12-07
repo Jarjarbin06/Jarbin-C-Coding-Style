@@ -128,7 +128,10 @@ def JT_prompt_check_writes_status() -> None:
         Assertion.eq(run_main(["prompt", "--status", "--symbols", "ascii"], cwd=root)[1], "JCCS(x 2)\n", "ascii segment")
         run_main(["check", "src/main.c"], cwd=root)
         Assertion.eq(_status(root)[5], "partial", "paths give a partial scope")
-        run_main(["check", "--only", "control_structures"], cwd=root)
+        run_main(["check", "src/main.c"], cwd=root)
+        run_main(["check"], cwd=root)
+        Assertion.eq(_status(root)[5], "full", "full scope")
+        run_main(["check", "--only", "control_structures", "goto"], cwd=root)
         Assertion.eq(_status(root)[5], "partial", "--only gives a partial scope")
 
 

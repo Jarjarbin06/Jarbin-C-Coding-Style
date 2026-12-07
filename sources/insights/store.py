@@ -1,0 +1,690 @@
+import hashlib
+import os
+import sqlite3
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, fields
+from pathlib import Path
+from types import MappingProxyType
+
+from sources.constants import PROGRAM_VERSION
+from sources.enums import RunScope
+from sources.errors.exceptions import HistoryStoreError
+
+
+# Environment variable naming the global directory (tests, CI, read-only homes); it MUST be absolute (plan 13, 2.1).
+GLOBAL_DIRECTORY_VARIABLE: str = "JCCS_GLOBAL_DIR"
+
+# Name of the global directory in the home directory.
+GLOBAL_DIRECTORY_NAME: str = ".JCCS-global"
+
+# Global config file, in the global directory (plan 05, section 2).
+GLOBAL_CONFIG_FILE_NAME: str = "config.ini"
+
+# History database, in the global directory (plan 13, section 3).
+HISTORY_FILE_NAME: str = "history.sqlite"
+
+# Schema version of the history database this JCCS writes and reads.
+SCHEMA_VERSION: int = 1
+
+# Milliseconds a writer waits for a lock held by another process before giving up.
+BUSY_TIMEOUT_MS: int = 2000
+
+# Number of hexadecimal characters of a project id.
+PROJECT_ID_LENGTH: int = 16
+
+# Mode of the global directory and of the files created in it.
+DIRECTORY_MODE: int = 0o700
+
+# umask applied while the store creates directories and files (files 0600, directories 0700).
+CREATION_UMASK: int = 0o077
+
+# Pages freed after a prune that removed rows.
+VACUUM_PAGES: int = 64
+
+# Statements creating the current schema (plan 13, section 3.1).
+SCHEMA_STATEMENTS: tuple[str, ...] = (
+    "CREATE TABLE meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    "CREATE TABLE projects (id TEXT PRIMARY KEY, root TEXT NOT NULL, name TEXT NOT NULL, first_seen TEXT NOT NULL, "
+    "last_run TEXT NOT NULL)",
+    "CREATE TABLE runs (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+    "project_id TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE, started_at TEXT NOT NULL, "
+    "version TEXT NOT NULL, scope TEXT NOT NULL CHECK (scope IN ('full', 'partial')), files INTEGER NOT NULL, "
+    "lines INTEGER NOT NULL, counted INTEGER NOT NULL, review INTEGER NOT NULL, fatal INTEGER NOT NULL, "
+    "major INTEGER NOT NULL, minor INTEGER NOT NULL, info INTEGER NOT NULL, hidden INTEGER NOT NULL, "
+    "score INTEGER NOT NULL, grade TEXT NOT NULL CHECK (grade IN ('A', 'B', 'C', 'D', 'E', 'F')), "
+    "exit_code INTEGER NOT NULL CHECK (exit_code IN (0, 84)), fail_on TEXT NOT NULL, strict INTEGER NOT NULL, "
+    "duration_ms INTEGER NOT NULL, git_branch TEXT NOT NULL DEFAULT '-', git_commit TEXT NOT NULL DEFAULT '-', "
+    "selection TEXT NOT NULL)",
+    "CREATE INDEX runs_project_id ON runs (project_id, id DESC)",
+    "CREATE INDEX runs_project_scope ON runs (project_id, scope, id DESC)",
+)
+
+# Statements that bring the schema from version n to n + 1 (forward only; plan 13, section 3.3).
+MIGRATIONS: MappingProxyType[int, tuple[str, ...]] = MappingProxyType({})
+
+
+@dataclass(frozen=True, slots=True)
+class RunRecord:
+    """
+        Summary of one recorded `check` run, one row of the `runs` table (plan 13, section 3.1). It holds no source
+        text and no message.
+        (dataclass)
+
+        Attributes
+        ----------
+        started_at : str
+            Start of the run, UTC ISO 8601 with Z.
+        version : str
+            JCCS version.
+        scope : str
+            "full" or "partial".
+        files : int
+            Files analysed.
+        lines : int
+            Non-blank lines of the analysed files.
+        counted : int
+            Diagnostics counting toward failure.
+        review : int
+            Review items.
+        fatal : int
+            Diagnostics of each severity, counted or not, before --min-severity.
+        major : int
+            See fatal.
+        minor : int
+            See fatal.
+        info : int
+            See fatal.
+        hidden : int
+            Diagnostics hidden by --min-severity.
+        score : int
+            Score from 0 to 100.
+        grade : str
+            Letter grade.
+        exit_code : int
+            Outcome of the analysis, 0 or 84 (before --exit-zero).
+        fail_on : str
+            Lowest failing severity.
+        strict : int
+            1 with strict heuristics, else 0.
+        duration_ms : int
+            Duration of the run.
+        git_branch : str
+            Branch, "HEAD" when detached, "-" without git.
+        git_commit : str
+            Full commit hash, "-" without git.
+        selection : str
+            Selection signature (16 hexadecimal characters).
+    """
+
+    started_at: str
+    version: str
+    scope: str
+    files: int
+    lines: int
+    counted: int
+    review: int
+    fatal: int
+    major: int
+    minor: int
+    info: int
+    hidden: int
+    score: int
+    grade: str
+    exit_code: int
+    fail_on: str
+    strict: int
+    duration_ms: int
+    git_branch: str
+    git_commit: str
+    selection: str
+
+
+# Columns of RunRecord, in table order.
+RUN_COLUMNS: tuple[str, ...] = tuple(item.name for item in fields(RunRecord))
+
+
+@dataclass(frozen=True, slots=True)
+class StoredRun:
+    """
+        A recorded run with its id.
+        (dataclass)
+
+        Attributes
+        ----------
+        id : int
+            Run id; a greater id is a newer run.
+        record : RunRecord
+            The run.
+    """
+
+    id: int
+    record: RunRecord
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectEntry:
+    """
+        One project of the registry (plan 13, section 9.3).
+        (dataclass)
+
+        Attributes
+        ----------
+        id : str
+            Project id.
+        root : str
+            Absolute project root.
+        name : str
+            Last component of the root.
+        first_seen : str
+            First recorded run, UTC ISO 8601.
+        last_run : str
+            Newest recorded run, UTC ISO 8601.
+        runs : int
+            Number of rows kept.
+        last_full : StoredRun | None
+            Newest full run, or None.
+    """
+
+    id: str
+    root: str
+    name: str
+    first_seen: str
+    last_run: str
+    runs: int
+    last_full: StoredRun | None
+
+
+@dataclass(frozen=True, slots=True)
+class ForgottenProject:
+    """
+        A project removed by `history --forget`.
+        (dataclass)
+
+        Attributes
+        ----------
+        id : str
+            Project id.
+        root : str
+            Absolute project root.
+        runs : int
+            Number of rows removed.
+    """
+
+    id: str
+    root: str
+    runs: int
+
+
+def global_directory(env: Mapping[str, str]) -> Path | None:
+    """
+        The global directory: `JCCS_GLOBAL_DIR` when set, else `$HOME/.JCCS-global` (plan 13, section 2.1).
+
+        Parameters
+        ----------
+        env : Mapping[str, str]
+            Environment variables.
+
+        Returns
+        ----------
+        Path | None
+            The directory (it may not exist), or None when neither variable gives one: history is then off.
+
+        Raises
+        ----------
+        HistoryStoreError
+            JCCS_GLOBAL_DIR is not an absolute path.
+    """
+    override: str = env.get(GLOBAL_DIRECTORY_VARIABLE, "")
+    if override:
+        path: Path = Path(override)
+        if not path.is_absolute():
+            raise HistoryStoreError(f"{GLOBAL_DIRECTORY_VARIABLE} must be an absolute path (got '{override}').")
+        return path
+    home: str = env.get("HOME", "")
+    return Path(home) / GLOBAL_DIRECTORY_NAME if home else None
+
+
+def project_id(root: Path) -> str:
+    """
+        Id of a project: the first 16 hexadecimal characters of the SHA-256 of its resolved absolute root.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+
+        Returns
+        ----------
+        str
+            The id.
+    """
+    text: str = str(root.resolve())
+    return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:PROJECT_ID_LENGTH]
+
+
+@contextmanager
+def _private_creation() -> Iterator[None]:
+    """
+        Apply CREATION_UMASK while creating directories and files, then restore the previous umask.
+
+        Returns
+        ----------
+        Iterator[None]
+            Context.
+    """
+    previous: int = os.umask(CREATION_UMASK)
+    try:
+        yield
+    finally:
+        os.umask(previous)
+
+
+def _run_from_row(row: sqlite3.Row) -> StoredRun:
+    """
+        A run from a `runs` row.
+
+        Parameters
+        ----------
+        row : sqlite3.Row
+            The row (every column of `runs`).
+
+        Returns
+        ----------
+        StoredRun
+            The run.
+    """
+    return StoredRun(row["id"], RunRecord(**{name: row[name] for name in RUN_COLUMNS}))
+
+
+class HistoryStore:
+    """
+        The history database of the global directory (plan 13, section 3). Writers create it on first use; readers
+        open it read-only and never create nor migrate it.
+        (class)
+
+        Attributes
+        ----------
+        path : Path
+            The database file.
+        connection : sqlite3.Connection
+            Open connection.
+    """
+
+    def __init__(self, path: Path, connection: sqlite3.Connection) -> None:
+        """
+            Wrap an open connection (use open_writer or open_reader).
+
+            Parameters
+            ----------
+            path : Path
+                The database file.
+            connection : sqlite3.Connection
+                Open connection.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.path: Path = path
+        self.connection: sqlite3.Connection = connection
+        self.connection.row_factory = sqlite3.Row
+
+    @classmethod
+    def open_writer(cls, directory: Path, *, create: bool = True) -> "HistoryStore | None":
+        """
+            Open the store for writing: create the directory (0700) and the database (0600) when `create`, apply the
+            missing migrations.
+
+            Parameters
+            ----------
+            directory : Path
+                Global directory.
+            create : bool
+                Whether a missing store is created (False: None is returned instead).
+
+            Returns
+            ----------
+            HistoryStore | None
+                The store, or None when it does not exist and `create` is False.
+
+            Raises
+            ----------
+            HistoryStoreError
+                The directory or the database cannot be used.
+        """
+        path: Path = directory / HISTORY_FILE_NAME
+        if not create and not path.is_file():
+            return None
+        try:
+            with _private_creation():
+                directory.mkdir(mode=DIRECTORY_MODE, parents=True, exist_ok=True)
+                new: bool = not path.exists()
+                connection: sqlite3.Connection = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000, isolation_level=None)
+            store: HistoryStore = cls(path, connection)
+            store._configure()
+            if new:
+                store._create_schema()
+            else:
+                store._migrate()
+            return store
+        except (OSError, sqlite3.Error) as error:
+            raise HistoryStoreError(f"Cannot use the history store '{path}': {error}.") from None
+
+    @classmethod
+    def open_reader(cls, directory: Path) -> "HistoryStore | None":
+        """
+            Open the store for reading, without creating, writing or migrating it.
+
+            Parameters
+            ----------
+            directory : Path
+                Global directory.
+
+            Returns
+            ----------
+            HistoryStore | None
+                The store, or None when there is no database yet.
+
+            Raises
+            ----------
+            HistoryStoreError
+                The database is unreadable, corrupt or written by a newer JCCS.
+        """
+        path: Path = directory / HISTORY_FILE_NAME
+        if not path.is_file():
+            return None
+        try:
+            connection: sqlite3.Connection = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=BUSY_TIMEOUT_MS / 1000)
+            store: HistoryStore = cls(path, connection)
+            store.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+            version: int = store._schema_version()
+        except (OSError, sqlite3.Error) as error:
+            raise HistoryStoreError(f"Cannot read the history store '{path}': {error}.") from None
+        if version > SCHEMA_VERSION:
+            store.close()
+            raise HistoryStoreError(f"History store written by a newer jccs (schema {version}).", "Update JCCS.")
+        return store
+
+    def close(self) -> None:
+        """
+            Close the connection.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.connection.close()
+
+    def _configure(self) -> None:
+        """
+            Connection settings of a writer: WAL journal (kept as returned on file systems without shared memory),
+            lock timeout, foreign keys (cascade on forget), normal synchronisation.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+        self.connection.execute("PRAGMA journal_mode = WAL")
+        self.connection.execute("PRAGMA foreign_keys = ON")
+        self.connection.execute("PRAGMA synchronous = NORMAL")
+
+    def _create_schema(self) -> None:
+        """
+            Create the current schema in a new database, in one transaction.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.connection.execute("PRAGMA auto_vacuum = INCREMENTAL")
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            for statement in SCHEMA_STATEMENTS:
+                self.connection.execute(statement)
+            self.connection.execute("INSERT INTO meta VALUES ('schema_version', ?), ('created_by', ?)", (str(SCHEMA_VERSION), f"jccs {PROGRAM_VERSION}"))
+            self.connection.execute("COMMIT")
+        except sqlite3.Error:
+            self.connection.execute("ROLLBACK")
+            raise
+
+    def _schema_version(self) -> int:
+        """
+            Schema version stored in `meta`.
+
+            Returns
+            ----------
+            int
+                The version.
+
+            Raises
+            ----------
+            HistoryStoreError
+                The version is missing or not an integer.
+        """
+        row: sqlite3.Row | None = self.connection.execute("SELECT value FROM meta WHERE name = 'schema_version'").fetchone()
+        if row is None or not str(row["value"]).isdigit():
+            raise HistoryStoreError(f"History store '{self.path}' has no valid schema version.")
+        return int(row["value"])
+
+    def _migrate(self) -> None:
+        """
+            Bring an older schema to SCHEMA_VERSION in one transaction (forward only).
+
+            Returns
+            ----------
+            None
+                Nothing.
+
+            Raises
+            ----------
+            HistoryStoreError
+                The store was written by a newer JCCS, or a step is missing.
+        """
+        version: int = self._schema_version()
+        if version > SCHEMA_VERSION:
+            raise HistoryStoreError(f"History store written by a newer jccs (schema {version}).", "Update JCCS.")
+        if version == SCHEMA_VERSION:
+            return
+        self.connection.execute("BEGIN IMMEDIATE")
+        try:
+            for step in range(version, SCHEMA_VERSION):
+                if step not in MIGRATIONS:
+                    raise HistoryStoreError(f"No migration of the history store from schema {step}.")
+                for statement in MIGRATIONS[step]:
+                    self.connection.execute(statement)
+            self.connection.execute("UPDATE meta SET value = ? WHERE name = 'schema_version'", (str(SCHEMA_VERSION),))
+            self.connection.execute("COMMIT")
+        except BaseException:
+            self.connection.execute("ROLLBACK")
+            raise
+
+    def record(self, project: str, root: Path, run: RunRecord, limit: int) -> int:
+        """
+            Add a run: upsert the project, insert the run, prune the rows of the project beyond `limit`, in one
+            transaction.
+
+            Parameters
+            ----------
+            project : str
+                Project id.
+            root : Path
+                Resolved project root.
+            run : RunRecord
+                The run.
+            limit : int
+                Rows kept for the project.
+
+            Returns
+            ----------
+            int
+                Id of the new run.
+
+            Raises
+            ----------
+            HistoryStoreError
+                The transaction failed (lock timeout, disk full...).
+        """
+        values: dict[str, object] = asdict(run)
+        columns: str = ", ".join(RUN_COLUMNS)
+        placeholders: str = ", ".join("?" for _ in RUN_COLUMNS)
+        try:
+            self.connection.execute("BEGIN IMMEDIATE")
+            try:
+                self.connection.execute(
+                    "INSERT INTO projects VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET root = excluded.root, "
+                    "name = excluded.name, last_run = excluded.last_run",
+                    (project, str(root), root.name, run.started_at, run.started_at),
+                )
+                cursor: sqlite3.Cursor = self.connection.execute(
+                    f"INSERT INTO runs (project_id, {columns}) VALUES (?, {placeholders})",
+                    (project, *(values[name] for name in RUN_COLUMNS)),
+                )
+                run_id: int = int(cursor.lastrowid or 0)
+                pruned: int = self.connection.execute(
+                    "DELETE FROM runs WHERE project_id = ? AND id NOT IN "
+                    "(SELECT id FROM runs WHERE project_id = ? ORDER BY id DESC LIMIT ?)",
+                    (project, project, limit),
+                ).rowcount
+                self.connection.execute("COMMIT")
+            except BaseException:
+                self.connection.execute("ROLLBACK")
+                raise
+            if pruned > 0:
+                self.connection.execute(f"PRAGMA incremental_vacuum({VACUUM_PAGES})")
+        except sqlite3.Error as error:
+            raise HistoryStoreError(f"Cannot write the history store '{self.path}': {error}.") from None
+        return run_id
+
+    def runs(self, project: str, *, all_scopes: bool = False, since: str | None = None, limit: int = 0) -> list[StoredRun]:
+        """
+            Runs of a project, newest first.
+
+            Parameters
+            ----------
+            project : str
+                Project id.
+            all_scopes : bool
+                Whether partial runs are included (default: full runs only).
+            since : str | None
+                Only runs started at or after this UTC ISO 8601 time.
+            limit : int
+                Maximum number of runs; 0 for all.
+
+            Returns
+            ----------
+            list[StoredRun]
+                The runs.
+        """
+        query: str = "SELECT * FROM runs WHERE project_id = ?"
+        parameters: list[object] = [project]
+        if not all_scopes:
+            query += " AND scope = ?"
+            parameters.append(RunScope.FULL.value)
+        if since is not None:
+            query += " AND started_at >= ?"
+            parameters.append(since)
+        query += " ORDER BY id DESC"
+        if limit > 0:
+            query += " LIMIT ?"
+            parameters.append(limit)
+        try:
+            return [_run_from_row(row) for row in self.connection.execute(query, parameters)]
+        except sqlite3.Error as error:
+            raise HistoryStoreError(f"Cannot read the history store '{self.path}': {error}.") from None
+
+    def projects(self, limit: int = 0) -> list[ProjectEntry]:
+        """
+            Every project of the registry, newest run first.
+
+            Parameters
+            ----------
+            limit : int
+                Maximum number of projects; 0 for all.
+
+            Returns
+            ----------
+            list[ProjectEntry]
+                The projects.
+        """
+        query: str = (
+            "SELECT p.id, p.root, p.name, p.first_seen, p.last_run, "
+            "(SELECT count(*) FROM runs WHERE project_id = p.id) AS run_count, "
+            "(SELECT max(id) FROM runs WHERE project_id = p.id AND scope = 'full') AS last_full "
+            "FROM projects p ORDER BY p.last_run DESC, p.root"
+        )
+        if limit > 0:
+            query += f" LIMIT {int(limit)}"
+        try:
+            entries: list[ProjectEntry] = []
+            for row in self.connection.execute(query).fetchall():
+                last: StoredRun | None = None
+                if row["last_full"] is not None:
+                    last = _run_from_row(self.connection.execute("SELECT * FROM runs WHERE id = ?", (row["last_full"],)).fetchone())
+                entries.append(ProjectEntry(row["id"], row["root"], row["name"], row["first_seen"], row["last_run"], row["run_count"], last))
+            return entries
+        except sqlite3.Error as error:
+            raise HistoryStoreError(f"Cannot read the history store '{self.path}': {error}.") from None
+
+    def project(self, project: str) -> ProjectEntry | None:
+        """
+            One project of the registry.
+
+            Parameters
+            ----------
+            project : str
+                Project id.
+
+            Returns
+            ----------
+            ProjectEntry | None
+                The project, or None when it is not recorded.
+        """
+        return next((entry for entry in self.projects() if entry.id == project), None)
+
+    def forget(self, project: str | None) -> list[ForgottenProject]:
+        """
+            Remove one project (or every project with None) and its runs.
+
+            Parameters
+            ----------
+            project : str | None
+                Project id, or None for every project.
+
+            Returns
+            ----------
+            list[ForgottenProject]
+                The removed projects with their run counts.
+
+            Raises
+            ----------
+            HistoryStoreError
+                The transaction failed.
+        """
+        removed: list[ForgottenProject] = [
+            ForgottenProject(entry.id, entry.root, entry.runs) for entry in self.projects() if project is None or entry.id == project
+        ]
+        if not removed:
+            return []
+        try:
+            self.connection.execute("BEGIN IMMEDIATE")
+            try:
+                if project is None:
+                    self.connection.execute("DELETE FROM runs")
+                    self.connection.execute("DELETE FROM projects")
+                else:
+                    self.connection.execute("DELETE FROM runs WHERE project_id = ?", (project,))
+                    self.connection.execute("DELETE FROM projects WHERE id = ?", (project,))
+                self.connection.execute("COMMIT")
+            except BaseException:
+                self.connection.execute("ROLLBACK")
+                raise
+            self.connection.execute(f"PRAGMA incremental_vacuum({VACUUM_PAGES})")
+        except sqlite3.Error as error:
+            raise HistoryStoreError(f"Cannot write the history store '{self.path}': {error}.") from None
+        return removed

@@ -47,6 +47,7 @@ write scripts and CI jobs that react to the result of a run.
 | [`jccs info`](cli/info.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 | [`jccs update`](cli/update.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✓    | ✓     |
 | [`jccs test`](cli/test.md)             | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
+| [`jccs history`](cli/history.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs prompt`](cli/prompt.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
 | [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
 
@@ -54,6 +55,8 @@ write scripts and CI jobs that react to the result of a run.
   failing check.
 - `jccs rule --validate` returns `3` when the rule file is invalid or one of its examples fails.
 - `jccs --paths` returns `3` when the configuration file is invalid.
+- `jccs history` returns `4` when the history file `~/.JCCS-global/history.sqlite` is unreadable, corrupt, or written
+  by a newer **JCCS**, or when `JCCS_GLOBAL_DIR` is not absolute.
 
 ## When `jccs check` fails
 

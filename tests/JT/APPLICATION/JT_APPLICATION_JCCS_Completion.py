@@ -144,7 +144,7 @@ def JT_completion_shells() -> None:
         (["jccs", "check", "sr"], "src"),
         (["jccs", "check", "--min-severity", ""], "fatal info major minor"),
         (["jccs", "check", "--cache", ""], "src"),
-        (["jccs", "check", "--no-"], "--no-backup --no-cache --no-color --no-log"),
+        (["jccs", "check", "--no-"], "--no-backup --no-cache --no-color --no-history --no-log"),
     ]
     with tempfile.TemporaryDirectory() as directory:
         cwd = Path(directory)
@@ -246,6 +246,28 @@ def JT_completion_descriptions() -> None:
             output: str = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False, env={"HOME": str(cwd), "PATH": "/usr/bin:/bin"}).stdout
             Assertion("goto\tC-C3 goto" in output, f"fish rule description: {output!r}")
             Assertion(re.search(r"functions\t[0-9]+ rules", output) is not None, f"fish category description: {output!r}")
+
+
+def JT_completion_zsh_aliases() -> None:
+    """
+        Zsh adds one match per flag (the first alias matching the typed prefix), never its other aliases: menu
+        selection would list them on an extra line.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if shutil.which("zsh") is None:
+        Assertion(True, "zsh not available: skipped")
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        every: list[str] = _complete("zsh", ["jccs", "history", ""], cwd).split()
+        Assertion("-r" in every and "--root" not in every, f"zsh alias of -r offered: {every!r}")
+        Assertion("-y" in every and "--yes" not in every, f"zsh alias of -y offered: {every!r}")
+        Assertion.eq(len(every), len(set(every)), f"zsh duplicate matches: {every!r}")
+        Assertion.eq(_complete("zsh", ["jccs", "history", "--ro"], cwd), "--root", "zsh long alias by prefix")
 
 
 # ---------------------------------------------------------------------------

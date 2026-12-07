@@ -42,6 +42,7 @@ How-to guides, one task per page.
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
 | [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
 | [Shell completion](guides/shell-completion.md)    | Complete commands and flags in bash, zsh and fish           |
+| [History](guides/history.md)                      | Follow the findings and the score of a project over time    |
 
 ## Integrations
 
@@ -70,6 +71,7 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs info`](reference/cli/info.md)                          | The info command (generated)                        |
 | [`jccs update`](reference/cli/update.md)                      | The update command (generated)                      |
 | [`jccs test`](reference/cli/test.md)                          | The test command (generated)                        |
+| [`jccs history`](reference/cli/history.md)                    | The history command (generated)                     |
 | [`jccs prompt`](reference/cli/prompt.md)                      | The prompt command (generated)                      |
 | [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |

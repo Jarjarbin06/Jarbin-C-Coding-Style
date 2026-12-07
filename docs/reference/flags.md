@@ -14,6 +14,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [`jccs info`](#jccs-info)
 - [`jccs update`](#jccs-update)
 - [`jccs test`](#jccs-test)
+- [`jccs history`](#jccs-history)
 - [`jccs prompt`](#jccs-prompt)
 - [See also](#see-also)
 
@@ -65,6 +66,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Not available yet: abort the scan if it exceeds this time budget (CI pipeline safety) |
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
+| [`--no-history`](cli/check.md#--no-history) | - | off | Do not record this run in the history of ~/.JCCS-global |
 | [`--stdin-filelist`](cli/check.md#--stdin-filelist) | - | off | Read the list of files to scan from stdin (one per line) |
 | [`--null`](cli/check.md#--null) | - | off | With --stdin-filelist, paths are separated by NUL characters (git -z, find -print0) |
 | [`--stdin`](cli/check.md#--stdin) | - | off | Analyse the content read from stdin as the file named by --stdin-filename (unsaved editor buffer) |
@@ -142,6 +144,24 @@ Run **JCCS**'s own internal test suite. Details: [`jccs test`](cli/test.md).
 | [`--list`](cli/test.md#--list) | - | off | List available internal test suites without running them |
 | [`--seed`](cli/test.md#--seed) | `<n>` | - | Seed for reproducible randomized test ordering |
 | [`--timeout`](cli/test.md#--timeout) | `<seconds>` | - | Fail a test if it exceeds this duration |
+
+## `jccs history`
+
+Show the recorded check runs of the project. Details: [`jccs history`](cli/history.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/history.md#--root) | `<path>` | `.` | Project whose history is shown |
+| [`--limit`](cli/history.md#--limit) | `<n>` | - | Number of runs (or projects) shown, 0 for all (default 20; with --graph, the terminal width) |
+| [`--since`](cli/history.md#--since) | `<when>` | - | Show the runs started since a date (2026-11-01) or a duration (30m, 12h, 7d, 2w) |
+| [`--all-scopes`](cli/history.md#--all-scopes) | - | off | Include partial runs (paths, --changed-only, --only, --include) besides full runs |
+| [`--graph`](cli/history.md#--graph) | - | off | Draw a terminal chart of the runs instead of the table |
+| [`--metric`](cli/history.md#--metric) | `<counted\|score\|severity>` | `counted` | Value drawn by --graph |
+| [`--projects`](cli/history.md#--projects) | - | off | List every recorded project with its last result |
+| [`--forget`](cli/history.md#--forget) | - | off | Remove the history of the project (asks for confirmation) |
+| [`--all`](cli/history.md#--all) | - | off | With --forget, remove the history of every project |
+| [`-y`, `--yes`](cli/history.md#--yes) | - | off | Do not ask for confirmation before --forget |
+| [`--json`](cli/history.md#--json) | - | off | Print the runs, the projects or the forgotten projects as JSON |
 
 ## `jccs prompt`
 

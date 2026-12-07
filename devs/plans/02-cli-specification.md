@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py, sources/cli/, sources/subcommands/
 Plans:   01-core-architecture.md, 05-configuration-system.md, 08-output-and-reporting.md, 13-insights.md, flags.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  partial
 Version: 2.0.0
 Prefix:  CLI-
@@ -167,14 +167,14 @@ loaded as context.
 
 ### 4.3 Flags added in 2.2.0
 
-| Flag(s)               | Value type                  | Default | Config key (`[jccs]`)      | Repeatable | Status   | Notes                                                              |
-|-----------------------|-----------------------------|---------|----------------------------|------------|----------|--------------------------------------------------------------------|
-| `--explain`           | -                           | off     | `explain` (bool)           | no         | accepted | Adds `why:` and `see:` lines under each shown diagnostic (plan 15) |
-| `--since-last`        | -                           | off     | -                          | no         | accepted | Shows only diagnostics new since the last full run (plan 13)       |
-| `--group-by`          | enum `file\|rule\|severity` | `file`  | `group_by`                 | no         | accepted | Text renderer layout (plan 08)                                     |
-| `--top`               | int >= 1                    | all     | -                          | no         | accepted | Keeps the N largest groups of `--group-by` (text renderer)         |
-| `-i`, `--interactive` | -                           | off     | -                          | no         | accepted | With `--fix`: asks before each safe fix (plan 07)                  |
-| `--no-history`        | -                           | off     | `history` (bool, inverted) | no         | accepted | Does not record this run (plan 13)                                 |
+| Flag(s)               | Value type                  | Default | Config key (`[jccs]`)      | Repeatable | Status      | Notes                                                              |
+|-----------------------|-----------------------------|---------|----------------------------|------------|-------------|--------------------------------------------------------------------|
+| `--explain`           | -                           | off     | `explain` (bool)           | no         | accepted    | Adds `why:` and `see:` lines under each shown diagnostic (plan 15) |
+| `--since-last`        | -                           | off     | -                          | no         | accepted    | Shows only diagnostics new since the last full run (plan 13)       |
+| `--group-by`          | enum `file\|rule\|severity` | `file`  | `group_by`                 | no         | accepted    | Text renderer layout (plan 08)                                     |
+| `--top`               | int >= 1                    | all     | -                          | no         | accepted    | Keeps the N largest groups of `--group-by` (text renderer)         |
+| `-i`, `--interactive` | -                           | off     | -                          | no         | accepted    | With `--fix`: asks before each safe fix (plan 07)                  |
+| `--no-history`        | -                           | off     | `history` (bool, inverted) | no         | implemented | Does not record this run (plan 13)                                 |
 
 Semantics, normative for every plan:
 
@@ -553,35 +553,39 @@ Plan 13. Recorded runs of the current project, newest first.
 jccs history [FLAGS]
 ```
 
-| Flag           | Value                                           | Default              | Repeatable | Config key |
-|----------------|-------------------------------------------------|----------------------|------------|------------|
-| `-r`, `--root` | dir                                             | discovery            | no         | -          |
-| `--limit`      | int >= 0 (`0` = all)                            | `20`                 | no         | -          |
-| `--since`      | date `YYYY-MM-DD` or duration `7d`              | none                 | no         | -          |
-| `--all-scopes` | -                                               | off (full runs only) | no         | -          |
-| `--graph`      | enum `counted\|score\|severity`, optional value | `counted`            | no         | -          |
-| `--projects`   | -                                               | off                  | no         | -          |
-| `--forget`     | -                                               | off                  | no         | -          |
-| `--all`        | -                                               | off                  | no         | -          |
-| `-y`, `--yes`  | -                                               | off                  | no         | -          |
-| `--json`       | -                                               | off                  | no         | -          |
+| Flag           | Value                                               | Default                             | Repeatable | Config key |
+|----------------|-----------------------------------------------------|-------------------------------------|------------|------------|
+| `-r`, `--root` | dir                                                 | discovery                           | no         | -          |
+| `--limit`      | int >= 0 (`0` = all)                                | `20`; terminal width with `--graph` | no         | -          |
+| `--since`      | date `YYYY-MM-DD` or duration `7d`                  | none                                | no         | -          |
+| `--all-scopes` | -                                                   | off (full runs only)                | no         | -          |
+| `--graph`      | -                                                   | off                                 | no         | -          |
+| `--metric`     | enum `counted\|score\|severity`; requires `--graph` | `counted`                           | no         | -          |
+| `--projects`   | -                                                   | off                                 | no         | -          |
+| `--forget`     | -                                                   | off                                 | no         | -          |
+| `--all`        | -                                                   | off                                 | no         | -          |
+| `-y`, `--yes`  | -                                                   | off                                 | no         | -          |
+| `--json`       | -                                                   | off                                 | no         | -          |
 
-| ID  | Rule                                                                          | Result                                 | Status   |
-|-----|-------------------------------------------------------------------------------|----------------------------------------|----------|
-| H1  | `--graph` with `--json`                                                       | exit 2                                 | accepted |
-| H2  | `--forget` with `--graph`, `--projects`, `--limit`, `--since`, `--all-scopes` | exit 2                                 | accepted |
-| H3  | `--forget` without a TTY on stdin and stdout and without `-y`                 | exit 2                                 | accepted |
-| H4  | `--all` without `--forget`                                                    | exit 2                                 | accepted |
-| H5  | `-y` without `--forget`                                                       | exit 2                                 | accepted |
-| H6  | `--forget --all` with `-r`                                                    | exit 2 ("--all forgets every project") | accepted |
-| H7  | `--projects` with `--graph`, `--since`, `--all-scopes`                        | exit 2                                 | accepted |
-| H8  | `--limit` < 0, `--since` unparsable, `--graph` unknown value                  | exit 2                                 | accepted |
-| H9  | Store unreadable or newer schema                                              | exit 4                                 | accepted |
-| H10 | No store, or no row for the project                                           | "no history yet", exit 0               | accepted |
-| H11 | `--forget` with `--json`                                                      | allowed: JSON result                   | accepted |
+| ID  | Rule                                                                          | Result                                 | Status      |
+|-----|-------------------------------------------------------------------------------|----------------------------------------|-------------|
+| H1  | `--graph` with `--json`                                                       | exit 2                                 | implemented |
+| H2  | `--forget` with `--graph`, `--projects`, `--limit`, `--since`, `--all-scopes` | exit 2                                 | implemented |
+| H3  | `--forget` without a TTY on stdin and stdout and without `-y`                 | exit 2                                 | implemented |
+| H4  | `--all` without `--forget`                                                    | exit 2                                 | implemented |
+| H5  | `-y` without `--forget`                                                       | exit 2                                 | implemented |
+| H6  | `--forget --all` with `-r`                                                    | exit 2 ("--all forgets every project") | implemented |
+| H7  | `--projects` with `--graph`, `--since`, `--all-scopes`                        | exit 2                                 | implemented |
+| H8  | `--limit` < 0, `--since` unparsable, `--metric` unknown value                 | exit 2                                 | implemented |
+| H9  | Store unreadable or newer schema                                              | exit 4                                 | implemented |
+| H10 | No store, or no row for the project                                           | "no history yet", exit 0               | implemented |
+| H11 | `--forget` with `--json`                                                      | allowed: JSON result                   | implemented |
+| H12 | `--metric` without `--graph`                                                  | exit 2                                 | implemented |
 
 - No store yet: prints `no history yet`, exit 0, creates nothing.
-- The graph uses block characters, with an ASCII fallback when the terminal encoding is not UTF-8.
+- The graph uses block characters, with an ASCII fallback when the encoding of stdout is not UTF-8. `--graph` takes
+  no value; `--metric` chooses the series (CLI-31, plan 13 INS-18).
+- Spec: `sources/constants.py:HISTORY_FLAGS`; handler: `sources/subcommands/history/handler.py:run_history`.
 
 Exit codes: 0 shown or forgotten, 1, 2, 4 store unreadable, 130.
 
@@ -773,10 +777,12 @@ A `jccs check` run that completes an analysis (exit 0 or 84, also under `--exit-
 
 - `--no-history`, or `history = false` in the project or global config;
 - `--ci`, `--stdin`, `--diff`, `--rollback`;
-- the global store is unusable (warning on stderr, exit code unchanged).
+- the global store is unusable (warning on stderr, exit code unchanged);
+- there is no global directory (no `JCCS_GLOBAL_DIR`, no `HOME`): no row and no warning.
 
 `--extreme-silent` runs are recorded. A run is `full` when it has no PATH, no `--changed-only`, no `--stdin-filelist`,
-no `--only` and no `--include`; any other run is `partial`. Only `full` runs rewrite `projects/<id>.json`.
+no `--only` and no `--include`; any other run is `partial`. Only `full` runs rewrite `projects/<id>.json`
+(deferred, plan 13 §4.4).
 `--since-last`, `stats --last`, `score --last`, `history` and the prompt read the last `full` run.
 `.JCCS/status` is independent of the history: every `check` of files on disk writes it, whatever its scope,
 `--no-history` included, except under `--ci`, `--stdin`, `--diff` and `--rollback`; every `watch` iteration and every
@@ -793,10 +799,10 @@ no `--only` and no `--include`; any other run is `partial`. Only `full` runs rew
 | `explain`          | reads (`-c`, `-r`)                  | -             | -              | -                   | -                                   | -                           |
 | `stats`            | reads                               | reads, writes | -              | -                   | reads with `--last`                 | reads                       |
 | `score`            | reads                               | reads, writes | -              | -                   | reads (trend, `--last`)             | reads                       |
-| `history`          | -                                   | -             | -              | -                   | reads; `--forget` removes           | reads                       |
+| `history`          | -                                   | -             | -              | -                   | reads; `--forget` removes           | -                           |
 | `doctor`           | reads; `--fix` creates `.JCCS`      | reads         | -              | reads               | reads; `--fix` moves corrupt files  | reads                       |
 | `init`             | writes                              | -             | -              | -                   | -                                   | -                           |
-| `ui`               | reads, writes (rule, config writer) | reads, writes | writes         | writes, reads       | reads; never records               | reads                       |
+| `ui`               | reads, writes (rule, config writer) | reads, writes | writes         | writes, reads       | reads; never records                | reads                       |
 | `prompt`           | -                                   | -             | reads          | -                   | -                                   | reads                       |
 | `rule`             | reads, writes                       | -             | -              | -                   | -                                   | -                           |
 
@@ -949,8 +955,8 @@ Every command exits 1 on an internal error.
 | `CLI-19` | 2.2.0 display flags         | `--explain`, `--since-last`, `--group-by`, `--top` with K20 to K30                            | accepted    |
 | `CLI-20` | Display pipeline            | Outcome, min-severity, since-last, group-by, top, explain, render; exit code first            | accepted    |
 | `CLI-21` | Interactive fixing          | `-i`, `--interactive`, requires `--fix` and a TTY (K16 to K19)                                | accepted    |
-| `CLI-22` | History opt-out             | `--no-history` and config `history`; exclusions of section 19.3                               | accepted    |
-| `CLI-23` | New commands                | `watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt` as commands | accepted    |
+| `CLI-22` | History opt-out             | `--no-history` and config `history`; exclusions of section 19.3                               | implemented |
+| `CLI-23` | New commands                | `watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt` as commands | partial     |
 | `CLI-24` | Shared selection            | Project selection set of section 9 with the `check` rules                                     | accepted    |
 | `CLI-25` | Rule IDs per command        | Prefixes W, E, ST, SC, H, D, I, U, P                                                          | accepted    |
 | `CLI-26` | JSON flag                   | `--json` for every 2.2.0 command except `watch`, which shares `-f text\|json`                 | accepted    |
@@ -958,6 +964,7 @@ Every command exits 1 on an internal error.
 | `CLI-28` | Short flags of new commands | Only `-i` is new; `-r -c -e -R -s -f -y` reused with their existing meaning                   | accepted    |
 | `CLI-29` | `test --timeout`            | Per-test budget through POSIX interval timers                                                 | implemented |
 | `CLI-30` | `--changed-only :staged`    | Index of git as the changed set (hooks)                                                       | implemented |
+| `CLI-31` | `history` graph series      | `--graph` without value; `--metric <counted\|score\|severity>` requires `--graph`             | implemented |
 
 ## 26. Invariants and limits
 
@@ -966,7 +973,7 @@ INVARIANT: `explain`, `prompt`, `history`, `stats --last`, `score --last`, `doct
 INVARIANT: `watch` and `ui` never apply a fix without an explicit user action; every fix goes through the journal.
 INVARIANT: `--interactive` writes exactly the accepted edits, and `--rollback` restores them.
 INVARIANT: no letter is used twice as a short flag inside one command (sources/cli/arguments.py:CommandSpec).
-LIMIT:     `FlagSpec` has no optional value; `history --graph [metric]` needs parser support or an explicit value.
+LIMIT:     `FlagSpec` has no optional value; `history --graph` takes none and `--metric` carries the series (CLI-31).
 LIMIT:     `--interval`, `--debounce`, `--fail-under` need range converters; `positive_float` refuses `--debounce 0`.
 LIMIT:     `CommandSpec.operands` has no count; `explain` (exactly one) and `ui` (at most one) check it in the handler.
 LIMIT:     `rule -c` and `rule -s` keep meanings that differ from `check -c` and `check -s` (F2).
