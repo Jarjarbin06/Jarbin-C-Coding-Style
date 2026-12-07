@@ -12,6 +12,9 @@ that follows it and code that breaks it.
 Language extensions are not supported (e.g. __attribute__((noreturn)) instead of [[noreturn]], #pragma once instead of
 #ifndef/#define/#endif, \e instead of \x1B).
 
+Compiler extensions tie the code to one toolchain and are not part of standard C. Other compilers and checkers may
+reject or misread them, while standard forms express the same intent portably.
+
 | Property   | Value                            |
 |------------|----------------------------------|
 | ID         | `extensions/language_extensions` |

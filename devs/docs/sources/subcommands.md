@@ -4,11 +4,11 @@ Code:    sources/subcommands/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/07-automatic-fixing.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
-         devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md
+         devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
-`test`, `update`, `history`, `prompt`).
+`test`, `update`, `explain`, `history`, `prompt`).
 
 ## 1. Responsibility
 
@@ -19,7 +19,7 @@ streams and returns an `ExitCode`.
   `JccsError` subclass, and `sources/application.py:main` prints it and returns its `exit_code`.
 - Handlers MUST NOT read `sys` or `os.environ`: streams, environment and working directory come from
   `sources/services.py:Services`.
-- A subcommand package MUST NOT import another subcommand package (plan 01). See section 12 for the exceptions.
+- A subcommand package MUST NOT import another subcommand package (plan 01). See section 13 for the exceptions.
 - Handler modules are imported only when their command runs (`registry.py`), so `--help`, `--version` and `info`
   never load the engine.
 
@@ -30,6 +30,7 @@ streams and returns an `ExitCode`.
 | `base.py`            | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`                                             |
 | `registry.py`        | `COMMANDS` (name to `"module:Class"`), `load_command`                                                    |
 | `runner.py`          | `dispatch`, global actions                                                                               |
+| `clean.py`           | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                 |
 | `check/command.py`   | `CheckCommand`                                                                                           |
 | `check/handler.py`   | `run_check`, settings, options, rendering, rollback, run status, history recording                       |
 | `check/fixing.py`    | `run_fixes`: `--fix`, `--diff`, journal, rewrite, post-fix report                                        |
@@ -44,6 +45,8 @@ streams and returns an `ExitCode`.
 | `test/render.py`     | Text, JSON, JUnit reports and `--list`                                                                   |
 | `update/command.py`  | `UpdateCommand`                                                                                          |
 | `update/handler.py`  | `run_update`, `UpdateContext`                                                                            |
+| `explain/command.py` | `ExplainCommand`                                                                                         |
+| `explain/handler.py` | `run_explain`, `ExplainContext`, `_context` (project discovery, warnings), `_columns`                    |
 | `history/command.py` | `HistoryCommand`                                                                                         |
 | `history/handler.py` | `run_history`, `parse_since`, `render_runs`, `render_graph`, `render_projects`, `run_payload`, `_forget` |
 | `prompt/command.py`  | `PromptCommand`                                                                                          |
@@ -60,12 +63,18 @@ application.main(argv, services)
   -> subcommands.runner.dispatch(arguments, services)
        --help            -> cli.help.render_help(chain)         exit 0
        -h                -> cli.help.render_usage(chain)        exit 0
-       no subcommand     -> runner._global_action               --version, --paths, --completion, else usage (exit 2)
+       --restore, --clean-backups + subcommand -> UsageError    exit 2
+       --clean, --clean-all   -> clean.run_clean                first; a declined --clean-all stops here (exit 0)
+       no subcommand     -> runner._global_action               --version, --paths, --restore, --clean-backups,
+                                                                --completion, --clean alone (exit 0), else usage (exit 2)
        subcommand        -> registry.load_command(name).run(arguments, services)
 ```
 
 - `load_command` imports `"module:Class"` from `COMMANDS` and instantiates it; a name declared in
   `sources/constants.py` but absent from `COMMANDS` raises `FeatureUnavailableError` (exit `2`).
+- `--clean` and `--clean-all` act on the project of the subcommand's `-r` when it is called, else of the cwd
+  (`clean._target_root`). Their messages go to stderr before a subcommand, to stdout alone. File operations live in
+  `sources/configs/cleanup.py` (plan 05, section 10.1).
 - `jccs --paths` prints `sources/configs/project.py:project_paths` (root, `.JCCS/`, config, custom rules, logs, fix
   journal, then `cache: <directory>` or `cache: disabled`); `jccs info --config-path` uses the same function.
 
@@ -111,9 +120,9 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    already computed and does not change. Every output below sees the filtered report; `_trace_report` (step 5) and
    the `--diff` path (step 6) and the status (step 7) see the full one.
 9. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
-   `sources/outputs/registry.py:render_report`) to stdout or `--output`.
-10. `_write_reports` writes the `--report` artifacts; `_github_files` writes the GitHub job summary and outputs under
-    `--ci` in GitHub Actions (`sources/integrations/ci/github.py`).
+   `sources/outputs/registry.py:render_report`) to stdout or `--output`. The view comes from `_view` (section 4.4).
+10. `_write_reports` writes the `--report` artifacts (view from `_view` too); `_github_files` writes the GitHub job
+    summary and outputs under `--ci` in GitHub Actions (`sources/integrations/ci/github.py`).
 11. `_record_history` records the run in the history store (`devs/docs/sources/insights.md` §6). It receives the
     report before `hide_below` (post-fix with `--fix`) and the hidden count after it. It returns without recording
     with `--no-history` (`CheckSettings.no_history`), under `--ci`, for a `--stdin` buffer, when the outcome is
@@ -153,6 +162,23 @@ nothing, so it stores nothing. The fix engine itself never reads the cache.
 | `2`  | Usage error                                                                     |
 | `3`  | Invalid `.jccs.ini`, `--config` or rule file                                    |
 | `4`  | Missing root or path, git or stdin problem, write failure, rollback kept a file |
+
+### 4.4 Explanations
+
+`check --explain` (`CheckSettings.explain`) or `[jccs] explain = true` in the project config
+(`sources/configs/project.py:ProjectConfig.explain`) turns on the decoration of plan 15 §9. `check/handler.py:_view`
+builds the `ReportView` given to every renderer of steps 9 and 10:
+
+- off: `ReportView.build(report)`;
+- on: `ReportView.build(report, short_explanations(report.catalog, <rule IDs of the shown diagnostics>))`, with
+  `sources/explain/build.py:short_explanations`. The report is the one after `hide_below`, so hidden diagnostics are
+  not explained.
+
+The renderers print the decoration (`devs/docs/sources/outputs.md` §4.1). The outcome, the counts, the status file,
+the history row and the GitHub job files (`_github_files` builds its own view without explanations) do not change.
+`--explain` conflicts with `--summary-only`, `--super-silent` and `--extreme-silent` in its `FlagSpec`
+(`sources/constants.py:CHECK_FLAGS`, K21 of plan 02): the parser refuses them together (exit `2`). The config key
+never raises an error; with those flags it has nothing to decorate.
 
 ## 5. rule
 
@@ -267,19 +293,19 @@ It never analyses, never reads the global config, and never creates `.JCCS/`, th
 
 Spec: `sources/constants.py:HISTORY_FLAGS`, `HISTORY_COMMAND`; registry entry `"history"` in `registry.py:COMMANDS`.
 
-| Flag              | Effect                                                                                            |
-|-------------------|---------------------------------------------------------------------------------------------------|
-| `-r`, `--root`    | Project whose history is shown (default `.`)                                                      |
-| `--limit <n>`     | Rows or projects, `0` for all; default `20` (`DEFAULT_LIMIT`), the terminal width with `--graph`  |
-| `--since <when>`  | Runs started at or after a date or a duration (`parse_since`)                                     |
-| `--all-scopes`    | Partial runs too                                                                                  |
-| `--graph`         | Chart instead of the table; takes no value                                                        |
-| `--metric <m>`    | `HistoryMetric`: `counted` (default), `score` or `severity`; series drawn by `--graph`            |
-| `--projects`      | Registry of every recorded project                                                                |
-| `--forget`        | Removes the runs of the project                                                                   |
-| `--all`           | With `--forget`: every project                                                                    |
-| `-y`, `--yes`     | With `--forget`: no confirmation                                                                  |
-| `--json`          | JSON output of the runs, the projects or the forgotten projects                                   |
+| Flag             | Effect                                                                                           |
+|------------------|--------------------------------------------------------------------------------------------------|
+| `-r`, `--root`   | Project whose history is shown (default `.`)                                                     |
+| `--limit <n>`    | Rows or projects, `0` for all; default `20` (`DEFAULT_LIMIT`), the terminal width with `--graph` |
+| `--since <when>` | Runs started at or after a date or a duration (`parse_since`)                                    |
+| `--all-scopes`   | Partial runs too                                                                                 |
+| `--graph`        | Chart instead of the table; takes no value                                                       |
+| `--metric <m>`   | `HistoryMetric`: `counted` (default), `score` or `severity`; series drawn by `--graph`           |
+| `--projects`     | Registry of every recorded project                                                               |
+| `--forget`       | Removes the runs of the project                                                                  |
+| `--all`          | With `--forget`: every project                                                                   |
+| `-y`, `--yes`    | With `--forget`: no confirmation                                                                 |
+| `--json`         | JSON output of the runs, the projects or the forgotten projects                                  |
 
 Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `--projects` with `--graph`,
 `--since` and `--all-scopes`; `--forget` with `--graph`, `--projects`, `--limit`, `--since` and `--all-scopes`;
@@ -315,7 +341,48 @@ line of stdin; `y` or `yes` (`CONFIRMATIONS`, any case) confirms, anything else 
 Exit codes: `0`, also with no history; `2` for usage errors; `4` for `HistoryStoreError` (unreadable, corrupt or newer
 store, relative `JCCS_GLOBAL_DIR`); `130` when interrupted.
 
-## 11. Extension points
+## 11. explain
+
+`explain/handler.py:run_explain` explains a rule or an internal code, or lists every code (plan 15). It never runs
+the engine, never writes a file, never creates `.JCCS/` and never reads the global directory.
+
+1. Operand checks (exit `2`): `--list` with a code, no code without `--list`, more than one code
+   (`CommandSpec.operands` has no count). `--examples`, `--no-examples` and `--list` conflict in their `FlagSpec`
+   (`sources/constants.py:EXPLAIN_FLAGS`), so the parser refuses them together.
+2. `_context` builds an `ExplainContext` (`catalog`, `view`, `project`):
+   - built-in catalog (`RuleCatalog.load`); root from `find_project_root(<cwd>/<-r>)`;
+   - `-c`: `resolve_config_argument`; a path that names no configuration is a `UsageError` (exit `2`, E8);
+   - no `-c` and no `<root>/.JCCS/` directory: built-in values, `view` and `project` are `None`;
+   - else `load_project_config_file` or `load_project_config`, the custom rules directory loaded into the catalog,
+     and `sources/explain/build.py:project_view` (the plan of `check`, without `--only` and without file discovery);
+   - a `JccsError` while loading the config, or a `ConfigError` from the custom rules or the plan, prints
+     `jccs: warning: <first line of the message>; showing built-in values.` on stderr (`_warn`) and falls back to the
+     built-in catalog with `project.valid = false` (E9). The exit code stays `0`.
+3. `--list`: `sources/explain/render.py:list_entries` (catalog plus the titles of `INTERNAL_CODES`) and
+   `render_list` (tab-separated text, or JSON with `--json`).
+4. Otherwise `sources/explain/resolve.py:resolve_identifier` (unknown identifiers raise `UsageError`, exit `2`),
+   `sources/explain/build.py:build_explanations` with the `ExampleMode` of `--examples` (`ALL`), `--no-examples`
+   (`NONE`) or neither (`FIRST`), then `render_json` with `--json`, else `render_text` with a `Style` from
+   `Services.color_enabled` (`--no-color`, `NO_COLOR`) and the width of `_columns` (`COLUMNS`, else the terminal size,
+   else `EXPLAIN_WRAP_WIDTH`).
+
+Spec: `sources/constants.py:EXPLAIN_FLAGS`, `EXPLAIN_COMMAND` (operand metavar `code`); registry entry `"explain"` in
+`registry.py:COMMANDS`. The resolution, the model and the renderers are documented in `devs/docs/sources/explain.md`.
+
+| Flag             | Effect                                                                    |
+|------------------|---------------------------------------------------------------------------|
+| `<code>`         | Epitech code, rule ID, alias, check selector, custom code or `jccs/` code |
+| `--list`         | Every code with its title (step 3)                                        |
+| `--json`         | JSON output of the explanation or of the list                             |
+| `--examples`     | Every example, untruncated                                                |
+| `--no-examples`  | No example                                                                |
+| `-c`, `--config` | Configuration file or directory whose values are shown                    |
+| `-r`, `--root`   | Start directory of the project discovery (default `.`)                    |
+
+Exit codes: `0` (also with a configuration warning), `2` for usage errors and unknown codes, `1` for an internal
+error, `130` when interrupted.
+
+## 12. Extension points
 
 | Change                    | Where                                                                                                     |
 |---------------------------|-----------------------------------------------------------------------------------------------------------|
@@ -327,14 +394,17 @@ store, relative `JCCS_GLOBAL_DIR`); `130` when interrupted.
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 12. Invariants and limits
+## 13. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
 INVARIANT: handlers return an `ExitCode` or raise a `JccsError`; only `sources/application.py:main` prints errors.
 INVARIANT: `info` never imports the engine and imports the styling library only for coloured output
 (`JT_APPLICATION_JCCS_Info`).
-INVARIANT: `--fix --diff`, `--check` of `update` and `prompt` write nothing.
+INVARIANT: `--fix --diff`, `--check` of `update`, `prompt` and `explain` write nothing (`explain`:
+`JT_APPLICATION_JCCS_Explain:JT_explain_project_values` compares the project tree before and after).
+INVARIANT: `--explain` and `[jccs] explain` never change the exit code or the counts of `check`
+(`JT_APPLICATION_JCCS_Explain:JT_check_explain`).
 INVARIANT: `check` writes `.JCCS/status` only into an existing `.JCCS/`, never under `--ci`, `--diff` or `--stdin`
 (`JT_APPLICATION_JCCS_Prompt:JT_prompt_check_writes_status`, `JT_prompt_status_skipped`).
 INVARIANT: the history never changes the exit code of `check`; its problems are warnings

@@ -30,7 +30,8 @@ sys.path.insert(0, str(REPOSITORY))
 from sources.cli.arguments import CommandSpec, FlagSpec  # noqa: E402
 from sources.cli.help import render_usage  # noqa: E402
 from sources.cli.parser import ArgumentParser  # noqa: E402
-from sources.constants import PROGRAM_NAME, ROOT_COMMAND, UNAVAILABLE_FLAGS
+from sources.constants import CATEGORY_PAGES, PROGRAM_NAME, ROOT_COMMAND, UNAVAILABLE_FLAGS
+from sources.explain.links import category_page, heading_anchor as anchor, rule_heading, rule_order  # noqa: E402
 from sources.enums import Detection, ExampleKind, ExitCode, FixApplicability, RepeatPolicy, RuleStatus  # noqa: E402
 from sources.rules.arguments import ArgumentSpec  # noqa: E402
 from sources.rules.catalog import RuleCatalog  # noqa: E402
@@ -100,14 +101,28 @@ SAMPLE_VALUES: dict[str, str] = {
     "version": "2.0.0",
     "pattern": "selftest",
     "when": "7d",
+    "project": "my-project",
+    "code": "C-F4",
 }
 
 # Preferred sample of a flag that takes one of a fixed set of values (else the first non-default choice).
 PREFERRED_CHOICE: str = "json"
 
+# Guide of a command, listed first in the See also of its reference page: (label, link, why).
+COMMAND_GUIDES: dict[str, tuple[str, str, str]] = {
+    "explain": ("Understand a rule", "../../guides/explaining.md", "how to read an explanation and use check --explain"),
+}
+
 # Examples that cannot be built from the flag alone (command, flag name): full command lines.
 EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("prompt", "symbols"): "jccs prompt --shell bash --symbols ascii",
+    ("jccs", "clean"): "jccs check --clean",
+    ("explain", "examples"): "jccs explain C-F4 --examples",
+    ("explain", "no_examples"): "jccs explain C-F4 --no-examples",
+    ("explain", "json"): "jccs explain C-F4 --json",
+    ("explain", "config"): "jccs explain C-F4 --config .JCCS/.jccs.ini",
+    ("explain", "root"): "jccs explain C-F4 --root ../other-project",
+    ("jccs", "clean_backups"): "jccs --clean-backups all",
     ("history", "metric"): "jccs history --graph --metric score",
     ("history", "all"): "jccs history --forget --all",
     ("history", "yes"): "jccs history --forget -y",
@@ -174,7 +189,7 @@ EXIT_MEANING_OVERRIDES: dict[tuple[str, ExitCode], str] = {
 
 # Exit codes each command can return, in table order.
 EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
-    GLOBAL_PAGE: (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE),
+    GLOBAL_PAGE: (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "check": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT,
               ExitCode.INTERRUPTED),
     "rule": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT,
@@ -186,25 +201,13 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
              ExitCode.INTERRUPTED),
     "prompt": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE),
     "history": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "explain": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.INTERRUPTED),
 }
 
 
 # ============================================================
 # RULE PAGES
 # ============================================================
-
-# Page of each built-in category, in the order of the Epitech C Coding Style; other categories follow, kebab-case.
-CATEGORY_PAGES: dict[str, str] = {
-    "files_organization": "files-organization",
-    "global_scope": "global-scope",
-    "functions": "functions",
-    "layout_inside_a_function_scope": "layout",
-    "variables_and_types": "variables-and-types",
-    "control_structures": "control-structures",
-    "header_files": "header-files",
-    "advanced": "advanced",
-    "extensions": "extensions",
-}
 
 # What each detection level means for the reader.
 DETECTION_TEXTS: dict[Detection, str] = {
@@ -361,23 +364,6 @@ def table(header: tuple[str, ...], rows: Iterable[tuple[str, ...]], numeric: tup
         dashes: str = "-" * (width + 2 if aligned else 3)
         separators.append(dashes[:-1] + ":" if index in numeric else dashes)
     return [line(header), "|" + "|".join(separators) + "|", *(line(row) for row in body)]
-
-
-def anchor(heading: str) -> str:
-    """
-        Anchor GitHub generates for a heading.
-
-        Parameters
-        ----------
-        heading : str
-            Heading text, as written.
-
-        Returns
-        ----------
-        str
-            The anchor, without `#`.
-    """
-    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
 
 
 def fenced(language: str, text: str) -> list[str]:
@@ -837,7 +823,9 @@ def command_page(command: CommandSpec) -> Page:
     title: str = code(PROGRAM_NAME if is_root else f"{PROGRAM_NAME} {command.name}")
     synopsis: str = render_usage(chain_of(command)).removeprefix("Usage: ")
     sections: list[tuple[str, list[str]]] = [("Synopsis", fenced("text", synopsis))]
-    if command.operands is not None:
+    if command.operands is not None and command.single_operand:
+        sections.append(("Arguments", table(("Argument", "Default"), [(code(command.operands.display()), "-")]) + ["", *wrap(command.operand_help)]))
+    elif command.operands is not None:
         sections.append(("Arguments", table(("Argument", "Default"), [
             (code(f"{command.operands.display()} ..."), "the whole project"),
         ]) + ["", *wrap("Files or directories to report on. The whole project stays loaded, so rules that look at "
@@ -869,6 +857,8 @@ def command_page(command: CommandSpec) -> Page:
     if command.name in ("check", "rule"):
         see_also.append(("Rules", "../rules/README.md", "the rules these flags select and tune"))
     see_also.append(("Exit codes", "../exit-codes.md", "what each exit code means"))
+    if command.name in COMMAND_GUIDES:
+        see_also.insert(0, COMMAND_GUIDES[command.name])
     label: str = "Global flags" if is_root else command.name.capitalize()
     breadcrumb: list[tuple[str, str | None]] = [("Documentation", "../../README.md"), ("Reference", None), (label, None)]
     return Page(f"reference/cli/{page_name(command)}.md", page(title, breadcrumb, summary, sections, see_also))
@@ -939,23 +929,6 @@ def category_title(category: str) -> str:
     return words[:1].upper() + words[1:]
 
 
-def category_page(category: str) -> str:
-    """
-        File name (without extension) of the page of a category.
-
-        Parameters
-        ----------
-        category : str
-            Category directory.
-
-        Returns
-        ----------
-        str
-            The name.
-    """
-    return CATEGORY_PAGES.get(category, category.replace("_", "-"))
-
-
 def ordered_categories(catalog: RuleCatalog) -> list[str]:
     """
         Categories of the catalog: the built-in order first, the others sorted.
@@ -972,43 +945,6 @@ def ordered_categories(catalog: RuleCatalog) -> list[str]:
     """
     known: list[str] = [category for category in CATEGORY_PAGES if category in catalog.categories]
     return known + sorted(category for category in catalog.categories if category not in CATEGORY_PAGES)
-
-
-def rule_order(rule: RuleDefinition) -> tuple[Any, ...]:
-    """
-        Sort key of rules: code letters, then code number, then ID.
-
-        Parameters
-        ----------
-        rule : RuleDefinition
-            A rule.
-
-        Returns
-        ----------
-        tuple[Any, ...]
-            The key.
-    """
-    match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", rule.code)
-    if match is None:
-        return (1, rule.code, 0, rule.id)
-    return (0, match.group(1), int(match.group(2)), rule.id)
-
-
-def rule_heading(rule: RuleDefinition) -> str:
-    """
-        Section heading of a rule: code and title (title only when the rule has no short code).
-
-        Parameters
-        ----------
-        rule : RuleDefinition
-            A rule.
-
-        Returns
-        ----------
-        str
-            The heading text.
-    """
-    return rule.title if rule.code == rule.id else f"{rule.code} {rule.title}"
 
 
 def rule_label(rule: RuleDefinition) -> str:

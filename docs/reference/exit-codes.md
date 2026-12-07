@@ -49,14 +49,20 @@ write scripts and CI jobs that react to the result of a run.
 | [`jccs test`](cli/test.md)             | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs history`](cli/history.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs prompt`](cli/prompt.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
-| [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
+| [`jccs explain`](cli/explain.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
+| [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 
 - `jccs info` returns `3` when `--config-path` reads an invalid configuration, and `4` when `--check-env` finds a
   failing check.
 - `jccs rule --validate` returns `3` when the rule file is invalid or one of its examples fails.
 - `jccs --paths` returns `3` when the configuration file is invalid.
+- `jccs --clean`, `--clean-all`, `--restore` and `--clean-backups` return `4` when a file cannot be removed, backed up
+  or restored, or when the last three find no global directory (neither `HOME` nor `JCCS_GLOBAL_DIR`).
 - `jccs history` returns `4` when the history file `~/.JCCS-global/history.sqlite` is unreadable, corrupt, or written
   by a newer **JCCS**, or when `JCCS_GLOBAL_DIR` is not absolute.
+- `jccs explain` returns `2` for an unknown code, a category name, an unknown check of a known rule, or a `--config`
+  path without a configuration file. An invalid configuration or custom rule only prints a warning: the built-in
+  values are shown and the exit code is `0`.
 
 ## When `jccs check` fails
 

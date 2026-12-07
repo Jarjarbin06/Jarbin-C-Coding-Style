@@ -34,10 +34,10 @@ def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
         Returns
         ----------
         dict[str, Any]
-            The object (fixed key order).
+            The object (fixed key order; `explanation` only with `--explain`).
     """
     location = item.location
-    return {
+    document: dict[str, Any] = {
         "rule": item.rule_id,
         "check": item.check_id,
         "code": view.code(item),
@@ -55,6 +55,10 @@ def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
         "suppressed": None,
         "fix": None if item.fix.value == "none" else {"applicability": item.fix.value, "kind": item.fix_kind},
     }
+    short = view.explanations.get(item.rule_id)
+    if short is not None:
+        document["explanation"] = {"rationale": short.rationale, "advice": short.advice, "doc": short.doc}
+    return document
 
 
 def render_json(view: ReportView, *, include_timing: bool, summary_only: bool) -> str:

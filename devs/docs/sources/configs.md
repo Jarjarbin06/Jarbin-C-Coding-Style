@@ -2,7 +2,7 @@
 
 Code:    sources/configs/, sources/constants.py
 Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
-         devs/plans/13-insights.md
+         devs/plans/13-insights.md, devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema) and
@@ -36,11 +36,12 @@ into an active plan (rule selection, effective arguments, severities, path overr
 
 ## 2. Files
 
-| File         | Holds                                                                                                                                                                                                                                                                               |
-|--------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `ini.py`     | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                            |
-| `editor.py`  | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                                                           |
-| `project.py` | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template`, `GlobalConfig`, `load_global_config`, `history_settings` |
+| File         | Holds                                                                                                                                                                                                                                                                                               |
+|--------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ini.py`     | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                            |
+| `editor.py`  | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                                                                           |
+| `project.py` | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings` |
+| `cleanup.py` | `clean_generated`, `backup_key`, `backup_project`, `remove_project_directory`, `match_backup_key`, `find_backup`, `restore_project`, `remove_backups`, `ProjectBackup`                                                                                                                              |
 
 ## 3. Data flow
 
@@ -118,14 +119,14 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 `configparser` syntax, not the strict reader of section 4). Sections and keys are declared in
 `sources/constants.py` (section PROJECT AND GLOBAL CONFIGURATION):
 
-| Section             | Keys                                                                                                                                                                              |
-|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history` |
-| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                         |
-| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors)                                                                                                                                     |
-| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                           |
-| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                            |
-| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                           |
+| Section             | Keys                                                                                                                                                                                         |
+|---------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain` |
+| `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                    |
+| `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors)                                                                                                                                                |
+| `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                      |
+| `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                       |
+| `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                      |
 
 - Unknown sections and keys raise `ProjectConfigError` with a suggestion (`_ConfigReader.check_keys`).
 - Typed keys are coerced by their `ArgumentSpec` (`_ConfigReader.typed`); an empty value means "not set".
@@ -190,6 +191,37 @@ History keys:
 The only caller is `sources/subcommands/check/handler.py:_record_history`. An invalid global config there is a
 warning (`global config ignored: <message>`) and the defaults apply; `jccs history` does not read the global config.
 
+### 6.6 Cleaning and backups
+
+`cleanup.py` holds the file operations of `--clean`, `--clean-all`, `--restore` and `--clean-backups` (plan 05,
+section 10.1); the flags, the confirmation and the messages are in `sources/subcommands/clean.py`.
+
+- `clean_generated(root)` removes `GENERATED_ENTRIES` (`logs`, `fix-journal`, `status`) and the result cache: the
+  cache directory when it is inside `.JCCS`, else only `cache.sqlite` and its SQLite side files. An invalid config
+  falls back to `DEFAULT_CACHE_DIRECTORY`.
+- `backup_project(root, global_directory)` copies every other entry of `.JCCS` to
+  `<global>/backups/<backup_key(root)>/<UTC time>/` plus an `origin` file, under `private_creation` (0700/0600), and
+  prunes to `PROJECT_BACKUP_RETENTION`. It returns None when there is nothing to save.
+- `match_backup_key(global_directory, name)` matches a key, else a folder name (several: usage error); `find_backup`
+  returns its latest backup and `restore_project` copies it into `.JCCS` without removing other files.
+- `backup_keys_to_remove`, `count_backups` and `remove_backups` serve `--clean-backups`; `remove_backups` deletes the
+  `backups` folder once it is empty, never the rest of the global directory.
+
+### 6.7 Explain key
+
+| Key              | Spec   | Field                   | Default |
+|------------------|--------|-------------------------|---------|
+| `[jccs] explain` | `BOOL` | `ProjectConfig.explain` | `false` |
+
+`true` turns on the `check --explain` decoration for every `check` run of the project
+(`sources/subcommands/check/handler.py:_view`, `devs/docs/sources/subcommands.md` §4.4). It never raises a usage
+error: with `--summary-only` or a silent level it has nothing to decorate. The key is not in `GLOBAL_JCCS_KEYS`, so
+the global config refuses it.
+
+`sources/configs/project.py:default_text(spec)` writes the default of an `ArgumentSpec` as it would appear in an INI
+file (`""` for no value, `true`/`false`, comma-separated lists, regex patterns). It is used by the config template,
+by `sources/explain/build.py:explain_rule` (argument defaults) and by `JT_RULES_JCCS_Rationales`.
+
 ## 7. Extension points
 
 | To add                   | Where                                                                                                                             |
@@ -217,4 +249,8 @@ INVARIANT: the global config accepts only `GLOBAL_SECTIONS` keys, read by the sa
 (`JT_APPLICATION_JCCS_History:JT_history_settings`).
 LIMIT:     the global config is read only by the recording step of `check`; `jccs --paths` and `info --config-path`
 do not list it.
+LIMIT:     `[jccs] explain` is read from the project config only; the global config has no `explain` key (plan 05,
+CFG-15).
 LIMIT:     outside a git repository, a stray `.JCCS/` in a parent directory captures nested projects that have none.
+INVARIANT: `clean_generated` never removes a directory outside `.JCCS`; an outside `cache_dir` loses only its database
+           files.

@@ -39,6 +39,7 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--timeout`](#--timeout)
 - [`--cache`](#--cache)
 - [`--no-cache`](#--no-cache)
+- [`--explain`](#--explain)
 - [`--no-history`](#--no-history)
 - [`--stdin-filelist`](#--stdin-filelist)
 - [`--null`](#--null)
@@ -149,8 +150,9 @@ jccs check --silent
 |------------------|---------|-------|
 | `--super-silent` | off     | 2.0.0 |
 
-Only the final result. Cannot be combined with [`--silent`](#--silent), [`--extreme-silent`](#--extreme-silent),
-[`--verbose`](#--verbose), [`--super-verbose`](#--super-verbose) (one of them per run).
+Only the final result. Cannot be combined with [`--explain`](#--explain). Cannot be combined with
+[`--silent`](#--silent), [`--extreme-silent`](#--extreme-silent), [`--verbose`](#--verbose),
+[`--super-verbose`](#--super-verbose) (one of them per run).
 
 Example:
 
@@ -164,9 +166,9 @@ jccs check --super-silent
 |--------------------|---------|-------|
 | `--extreme-silent` | off     | 2.0.0 |
 
-No output at all. Cannot be combined with [`--silent`](#--silent), [`--super-silent`](#--super-silent),
-[`--verbose`](#--verbose), [`--super-verbose`](#--super-verbose) (one of them per run). With a format other than `text`,
-the report needs `--output`.
+No output at all. Cannot be combined with [`--explain`](#--explain). Cannot be combined with [`--silent`](#--silent),
+[`--super-silent`](#--super-silent), [`--verbose`](#--verbose), [`--super-verbose`](#--super-verbose) (one of them per
+run). With a format other than `text`, the report needs `--output`.
 
 Example:
 
@@ -401,7 +403,7 @@ jccs check --baseline jccs-baseline.json
 |------------------|---------|-------|
 | `--summary-only` | off     | 2.0.0 |
 
-Print just the pass/fail summary line.
+Print just the pass/fail summary line. Cannot be combined with [`--explain`](#--explain).
 
 Example:
 
@@ -499,6 +501,22 @@ Example:
 
 ```bash
 jccs check --no-cache
+```
+
+## `--explain`
+
+| Syntax      | Default | Since |
+|-------------|---------|-------|
+| `--explain` | off     | 2.2.0 |
+
+Print why each shown diagnostic matters and the jccs explain command to learn more (text and json formats). Cannot be
+combined with [`--summary-only`](#--summary-only), [`--super-silent`](#--super-silent),
+[`--extreme-silent`](#--extreme-silent).
+
+Example:
+
+```bash
+jccs check --explain
 ```
 
 ## `--no-history`
@@ -668,7 +686,7 @@ jccs check --rollback latest
 ## Global flags
 
 These flags of `jccs` are also accepted after `check`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color).
+[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
 
 ## Exit codes
 

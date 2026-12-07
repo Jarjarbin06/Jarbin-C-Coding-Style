@@ -53,7 +53,8 @@ first directory that holds a `.JCCS/` directory or a `.git` entry. Without eithe
 
 On the first run, **JCCS** creates `.JCCS/` at the root, with the project configuration `.JCCS/.jccs.ini`, a `rules/`
 directory for custom rules and a `.gitignore` for its local state (logs, fix journals, result cache). Every path in
-a report is relative to that root, and a path outside it is refused with exit code `4`.
+a report is relative to that root, and a path outside it is refused with exit code `4`. `jccs --clean` resets the local
+state; see [Cleaning](../guides/cleaning.md).
 
 ## File discovery
 

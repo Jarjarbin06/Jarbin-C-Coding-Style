@@ -2,7 +2,7 @@
 
 Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sources/services.py, sources/constants.py,
          sources/enums.py
-Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
+Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
@@ -81,13 +81,21 @@ INFO_FLAGS                + INFO_EXCLUSIVE_GROUPS    -> INFO_COMMAND
 UPDATE_FLAGS              + UPDATE_EXCLUSIVE_GROUPS  -> UPDATE_COMMAND
 TEST_FLAGS                                           -> TEST_COMMAND
 HISTORY_FLAGS                                        -> HISTORY_COMMAND
+EXPLAIN_FLAGS                                        -> EXPLAIN_COMMAND
 PROMPT_FLAGS              + PROMPT_EXCLUSIVE_GROUPS  -> PROMPT_COMMAND
-ROOT_COMMAND              program name, GLOBAL_FLAGS, the seven subcommands
+ROOT_COMMAND              program name, GLOBAL_FLAGS, the eight subcommands
 ```
 
 Each subcommand block starts with a banner comment (`# === ... ===`), and every `FlagSpec` has a one-line comment
 above it. The tree is data only: parsing (`sources/cli/parser.py`), help (`sources/cli/help.py`) and shell completion
 (`sources/cli/completion.py`) are generated from it.
+
+Shared constants of `jccs explain` sit before the CLI tree: `CATEGORY_PAGES` and `REPOSITORY_FILE_URL` (reference
+links, also used by `scripts/generate_docs.py`), `INTERNAL_CODE_PREFIX`, `EXPLAIN_SUGGESTION_COUNT`,
+`EXPLAIN_SUGGESTION_CUTOFF`, `EXPLAIN_INDENT`, `EXPLAIN_SCHEMA_VERSION`, `EXPLAIN_WRAP_WIDTH`, `EXPLAIN_SEPARATOR`,
+the example truncation budget (`EXAMPLE_LINE_BUDGET`, `EXAMPLE_HEAD_LINES`, `EXAMPLE_CONTEXT_LINES`,
+`EXAMPLE_TAIL_LINES`), and the rule file schemas (`RULE_SCHEMA_VERSION`, `SUPPORTED_RULE_SCHEMAS`,
+`RULE_KEY_SCHEMAS`). See `devs/docs/sources/explain.md` and `devs/docs/sources/rules.md` §4.1.
 
 `RUNTIME_DEPENDENCIES` and `MINIMUM_PYTHON` mirror `pyproject.toml`; `jccs info --check-env` checks the installed
 versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` checks the mirror.
@@ -104,6 +112,7 @@ has a comment above it and the class docstring lists every member.
 | Rules           | `SeverityLevel`, `Detection`, `RuleStatus`, `ReportMode`, `FixApplicability`, `BananaSupport`, `ArgumentType`, `ExampleKind` |
 | Shell prompt    | `PromptShell` (`prompt --shell`), `PromptSymbols` (`prompt --symbols`), `RunState`, `RunScope` (fields of `.JCCS/status`)    |
 | History         | `HistoryMetric` (`history --metric`); `RunScope` is also the `scope` column of the history store                             |
+| Explanations    | `ExplanationKind` (rule or internal), `MatchKind` (resolution step, JSON `matched_by`), `ExampleMode` (`explain` examples)   |
 
 `ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
 
@@ -129,6 +138,7 @@ bin/jccs or python -m sources
 | `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` and global config loading  |
 | `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                                     |
 | `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples       |
+| `explain`      | `explain.md`      | Rule explanations: resolution, model, text and JSON, reference links       |
 | `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                            |
 | `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff          |
 | `insights`     | `insights.md`     | Score of a run, `.JCCS/status` file, history store of the global directory |

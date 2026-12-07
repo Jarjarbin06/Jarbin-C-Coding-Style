@@ -226,6 +226,24 @@ def JT_loader_file_location() -> None:
         Assertion.eq(rule.examples[0].files[0].content, b"int x;", "fixture not read byte for byte")
 
 
+def JT_loader_rule_schemas() -> None:
+    """
+        Schemas 2 and 3 load; schema 3 adds `[rule] advice`, refused in a schema 2 file; another schema is refused.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    header3: str = RULE_HEADER.replace("schema = 2", "schema = 3")
+    rule: RuleDefinition = _load(header3 + "rationale =\n    First line.\n    Second line.\nadvice = Do it by hand.\n" + SIMPLE_CHECK)
+    Assertion.eq(rule.rationale, "First line.\nSecond line.", "rationale continuation lines")
+    Assertion.eq(rule.advice, "Do it by hand.", "advice of a schema 3 rule")
+    Assertion.eq(_load(RULE_HEADER + SIMPLE_CHECK).advice, "", "no advice in schema 2")
+    _error(RULE_HEADER + "advice = Do it by hand.\n" + SIMPLE_CHECK, "needs schema 3")
+    _error(RULE_HEADER.replace("schema = 2", "schema = 4") + SIMPLE_CHECK, "Unsupported schema")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

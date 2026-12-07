@@ -306,6 +306,11 @@ class CommandSpec:
         operands : ValueSpec | None
             Positional arguments taken by the command (any number of them, each converted by this spec), or None
             when the command takes none. A command cannot have both operands and subcommands.
+        operand_help : str
+            Description of the operands in help output and in the generated reference.
+        single_operand : bool
+            Whether the command expects one operand (`<code>`) rather than a list (`[<path> ...]`); the handler
+            checks the count.
     """
 
     name: str
@@ -314,6 +319,8 @@ class CommandSpec:
     subcommands: tuple[CommandSpec, ...] = ()
     exclusive_groups: tuple[tuple[str, ...], ...] = ()
     operands: ValueSpec | None = None
+    operand_help: str = "Files or directories to process (default: the whole project)."
+    single_operand: bool = False
     _flags_by_name: Mapping[str, FlagSpec] = field(init=False, repr=False, compare=False)
     _flags_by_token: Mapping[str, FlagSpec] = field(init=False, repr=False, compare=False)
     _subcommands_by_name: Mapping[str, CommandSpec] = field(init=False, repr=False, compare=False)

@@ -72,7 +72,8 @@ jccs info --license
 | GitHub job summary and outputs              | `--ci` inside **GitHub Actions**                     |
 
 `jccs rule` changes `.JCCS/.jccs.ini` or the rule files of `.JCCS/rules/` when you ask it to (`--set`, `--enable`,
-`--create`...). `jccs check --fix --diff` prints the changes and writes nothing.
+`--create`...). `jccs check --fix --diff` prints the changes and writes nothing. `jccs explain` only reads: it never
+creates `.JCCS/`.
 
 ## What to commit from .JCCS
 
@@ -82,8 +83,8 @@ cache.
 
 ## Offline use
 
-`jccs check`, `jccs rule`, `jccs info` and `jccs test` never use the network. Only `jccs update` contacts the release
-server, so **JCCS** works on a machine without network access once it is installed.
+`jccs check`, `jccs rule`, `jccs explain`, `jccs info` and `jccs test` never use the network. Only `jccs update`
+contacts the release server, so **JCCS** works on a machine without network access once it is installed.
 
 ## Reporting a bug
 

@@ -21,6 +21,8 @@ from sources.constants import (
     GLOBAL_SECTIONS,
     HISTORY_KEYS,
     JCCS_KEYS,
+    JOURNAL_DIRECTORY,
+    LOG_DIRECTORY_NAME,
     OVERRIDE_KEYS,
     OVERRIDE_SECTION_PREFIX,
     PATHS_KEYS,
@@ -141,6 +143,8 @@ class ProjectConfig:
             (`cache_directory`).
         history : bool
             Whether check runs are recorded in the history (plan 13, section 4.1).
+        explain : bool
+            Whether `check` explains the shown diagnostics by default (plan 15, section 9.1).
         history_limit : int | None
             `[history] limit`, or None when the file does not set it.
         rules_dir : str
@@ -170,6 +174,7 @@ class ProjectConfig:
     cache_dir: Path = Path(DEFAULT_CACHE_DIRECTORY)
     history: bool = True
     history_limit: int | None = None
+    explain: bool = False
     rules_dir: str = "rules"
     enable: tuple[str, ...] = ()
     disable: tuple[str, ...] = ()
@@ -245,7 +250,7 @@ def _comment_block(text: str) -> list[str]:
     return [f"# {line}" for line in text.split("\n")]
 
 
-def _default_text(spec: ArgumentSpec) -> str:
+def default_text(spec: ArgumentSpec) -> str:
     """
         Text of a default value as written in an INI file.
 
@@ -302,7 +307,7 @@ def render_config_template(rules: Iterable[Any] = ()) -> str:
             lines.extend(_comment_block(spec.description))
             if spec.choices:
                 lines.append("# One of: " + ", ".join(spec.choices) + ".")
-            lines.append(f"{spec.name} = {_default_text(spec)}".rstrip() if _default_text(spec) else f"{spec.name} =")
+            lines.append(f"{spec.name} = {default_text(spec)}".rstrip() if default_text(spec) else f"{spec.name} =")
         lines.append("")
     lines.extend([
         "# Per-rule settings. Uncomment a block to change a rule. Universal keys:",
@@ -315,7 +320,7 @@ def render_config_template(rules: Iterable[Any] = ()) -> str:
         lines.append(f"# [rule:{rule.id}]")
         lines.append(f"# ({rule.code}, {rule.severity}, {rule.status}) {rule.title}")
         for name, spec in rule.arguments.items():
-            lines.append(f"# {name} = {_default_text(spec)}".rstrip())
+            lines.append(f"# {name} = {default_text(spec)}".rstrip())
         lines.append("")
     lines.extend([
         "# Path-scoped overrides: [override:<glob>] with enable / disable selectors. Example:",
@@ -759,6 +764,7 @@ def load_project_config_file(config_file: Path) -> ProjectConfig:
         cache_dir=Path(values["cache_dir"]),
         history=values["history"],
         history_limit=reader.typed("history", HISTORY_KEYS[0]),
+        explain=values["explain"],
         rules_dir=reader.typed("paths", PATHS_KEYS[0]),
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),
@@ -877,7 +883,7 @@ def project_paths(cwd: Path) -> list[tuple[str, Path | str]]:
         ("config", directory / CONFIG_FILE_NAME),
         ("custom_rules", custom),
         ("builtin_rules", BUILTIN_RULES_DIRECTORY),
-        ("logs", directory / "logs"),
-        ("fix_journal", directory / "fix-journal"),
+        ("logs", directory / LOG_DIRECTORY_NAME),
+        ("fix_journal", directory / JOURNAL_DIRECTORY),
         ("cache", config.cache_directory(root) if config.cache else CACHE_DISABLED),
     ]

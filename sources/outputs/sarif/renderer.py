@@ -13,6 +13,7 @@ from sources.constants import (
 )
 from sources.diagnostics.model import Diagnostic
 from sources.enums import ExitCode, SeverityLevel
+from sources.explain.model import ShortExplanation
 from sources.outputs.json.renderer import json_data
 from sources.outputs.report import ReportView
 from sources.rules.definition import RuleDefinition
@@ -47,14 +48,42 @@ INTERNAL_RULES: dict[str, str] = {
 }
 
 
-def _rule_descriptor(rule: RuleDefinition) -> dict[str, Any]:
+def _help_markdown(code: str, short: ShortExplanation) -> str:
     """
-        SARIF reporting descriptor of a rule.
+        `help.markdown` of a reporting descriptor under `--explain` (plan 15, section 9.2): the rationale, the manual
+        fix advice, the `jccs explain` command and the documentation link.
+
+        Parameters
+        ----------
+        code : str
+            Rule code or internal code.
+        short : ShortExplanation
+            Its short explanation.
+
+        Returns
+        ----------
+        str
+            The Markdown text.
+    """
+    parts: list[str] = [short.rationale]
+    if short.advice:
+        parts.append(f"**How to fix:** {short.advice}")
+    see: str = f"See `jccs explain {code}`"
+    parts.append(f"{see} or [the reference]({short.doc})." if short.doc else f"{see}.")
+    return "\n\n".join(parts)
+
+
+def _rule_descriptor(rule: RuleDefinition, short: ShortExplanation | None = None) -> dict[str, Any]:
+    """
+        SARIF reporting descriptor of a rule; under `--explain`, `help` gains a Markdown text and `helpUri` falls back
+        to the reference page of the rule.
 
         Parameters
         ----------
         rule : RuleDefinition
             The rule.
+        short : ShortExplanation | None
+            Its short explanation (`--explain`), or None.
 
         Returns
         ----------
@@ -69,21 +98,27 @@ def _rule_descriptor(rule: RuleDefinition) -> dict[str, Any]:
     }
     if rule.rationale:
         descriptor["help"] = {"text": rule.rationale}
+    if short is not None:
+        descriptor["help"] = {"text": short.rationale, "markdown": _help_markdown(rule.code, short)}
     if rule.docs_url:
         descriptor["helpUri"] = rule.docs_url
+    elif short is not None and short.doc:
+        descriptor["helpUri"] = short.doc
     descriptor["defaultConfiguration"] = {"level": LEVEL_BY_SEVERITY[rule.severity]}
     descriptor["properties"] = {"tags": list(rule.tags), "category": rule.category, "detection": rule.detection.value}
     return descriptor
 
 
-def _internal_descriptor(code: str) -> dict[str, Any]:
+def _internal_descriptor(code: str, short: ShortExplanation | None = None) -> dict[str, Any]:
     """
-        SARIF reporting descriptor of an internal `jccs/*` code.
+        SARIF reporting descriptor of an internal `jccs/*` code; under `--explain`, with its help and link.
 
         Parameters
         ----------
         code : str
             The code.
+        short : ShortExplanation | None
+            Its short explanation (`--explain`), or None.
 
         Returns
         ----------
@@ -91,7 +126,12 @@ def _internal_descriptor(code: str) -> dict[str, Any]:
             The descriptor.
     """
     text: str = INTERNAL_RULES.get(code, code)
-    return {"id": code, "name": code, "shortDescription": {"text": text}, "fullDescription": {"text": text}}
+    descriptor: dict[str, Any] = {"id": code, "name": code, "shortDescription": {"text": text}, "fullDescription": {"text": text}}
+    if short is not None:
+        descriptor["help"] = {"text": short.rationale, "markdown": _help_markdown(code, short)}
+        if short.doc:
+            descriptor["helpUri"] = short.doc
+    return descriptor
 
 
 def _result(view: ReportView, item: Diagnostic, index: int) -> dict[str, Any]:
@@ -166,7 +206,8 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
     descriptors: list[dict[str, Any]] = []
     for rule_id in ordered:
         rule: RuleDefinition | None = report.catalog.rules.get(rule_id)
-        descriptors.append(_rule_descriptor(rule) if rule is not None else _internal_descriptor(rule_id))
+        short: ShortExplanation | None = view.explanations.get(rule_id)
+        descriptors.append(_rule_descriptor(rule, short) if rule is not None else _internal_descriptor(rule_id, short))
     root_uri: str = report.root.as_uri().rstrip("/") + "/"
     run: dict[str, Any] = {
         "tool": {"driver": {"name": PROGRAM_NAME, "version": PROGRAM_VERSION, "informationUri": PROGRAM_URL, "rules": descriptors}},

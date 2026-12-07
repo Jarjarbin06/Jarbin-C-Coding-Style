@@ -14,6 +14,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [`jccs info`](#jccs-info)
 - [`jccs update`](#jccs-update)
 - [`jccs test`](#jccs-test)
+- [`jccs explain`](#jccs-explain)
 - [`jccs history`](#jccs-history)
 - [`jccs prompt`](#jccs-prompt)
 - [See also](#see-also)
@@ -30,6 +31,10 @@ Accepted before any subcommand. Details: [`jccs`](cli/global.md).
 | [`--no-color`](cli/global.md#--no-color) | - | off | Disable ANSI colors globally, inherited by every subcommand |
 | [`--completion`](cli/global.md#--completion) | `<bash\|zsh\|fish>` | - | Print a shell completion script to stdout |
 | [`--paths`](cli/global.md#--paths) | - | off | Print the resolved config, rule and log directories in use |
+| [`--clean`](cli/global.md#--clean) | - | off | Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand |
+| [`--clean-all`](cli/global.md#--clean-all) | - | off | Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation |
+| [`--restore`](cli/global.md#--restore) | `<project>` | - | Restore the latest --clean-all backup of a project (folder name) into the .JCCS of the current project |
+| [`--clean-backups`](cli/global.md#--clean-backups) | `<project>` | - | Remove the --clean-all backups of a project (folder name), or of every project with 'all', after a confirmation |
 
 ## `jccs check`
 
@@ -66,6 +71,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Not available yet: abort the scan if it exceeds this time budget (CI pipeline safety) |
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
+| [`--explain`](cli/check.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text and json formats) |
 | [`--no-history`](cli/check.md#--no-history) | - | off | Do not record this run in the history of ~/.JCCS-global |
 | [`--stdin-filelist`](cli/check.md#--stdin-filelist) | - | off | Read the list of files to scan from stdin (one per line) |
 | [`--null`](cli/check.md#--null) | - | off | With --stdin-filelist, paths are separated by NUL characters (git -z, find -print0) |
@@ -144,6 +150,20 @@ Run **JCCS**'s own internal test suite. Details: [`jccs test`](cli/test.md).
 | [`--list`](cli/test.md#--list) | - | off | List available internal test suites without running them |
 | [`--seed`](cli/test.md#--seed) | `<n>` | - | Seed for reproducible randomized test ordering |
 | [`--timeout`](cli/test.md#--timeout) | `<seconds>` | - | Fail a test if it exceeds this duration |
+
+## `jccs explain`
+
+Explain why a rule exists, how it is set in the project and how to fix or turn it off. Details: [`jccs
+explain`](cli/explain.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`--list`](cli/explain.md#--list) | - | off | Print every code with its title, one per line |
+| [`--json`](cli/explain.md#--json) | - | off | Print the explanation (or the list) as JSON |
+| [`--examples`](cli/explain.md#--examples) | - | off | Show every example of the rule, untruncated, instead of the first bad and good ones |
+| [`--no-examples`](cli/explain.md#--no-examples) | - | off | Show no example |
+| [`-c`, `--config`](cli/explain.md#--config) | `<path>` | - | Configuration file (or directory) whose values are shown as the effective ones |
+| [`-r`, `--root`](cli/explain.md#--root) | `<path>` | `.` | Directory where the project discovery starts (default: the current directory) |
 
 ## `jccs history`
 

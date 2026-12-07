@@ -2,7 +2,8 @@
 
 Code:    sources/
 Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md,
-         devs/plans/09-performance.md, devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md
+         devs/plans/09-performance.md, devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md,
+         devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 One line per term used in the code, with the symbol that defines it.
@@ -128,3 +129,17 @@ One line per term used in the code, with the symbol that defines it.
 | run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                 | `sources/insights/store.py:RunRecord`                 |
 | selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                   | `sources/insights/recorder.py:selection_signature`    |
 | prompt segment      | Short text a shell prompt shows for the status file of the current project                                                             | `sources/integrations/shell/status.py:render_segment` |
+
+## 8. Explanations
+
+| Term              | Meaning                                                                                    | Defined by                                             |
+|-------------------|--------------------------------------------------------------------------------------------|--------------------------------------------------------|
+| rationale         | `[rule] rationale`: why a rule exists, plain sentences                                     | `sources/rules/definition.py:RuleDefinition.rationale` |
+| advice            | `[rule] advice` (rule schema 3): how to fix a finding by hand, printed in `Fix`            | `sources/rules/definition.py:RuleDefinition.advice`    |
+| lead              | First sentence of a rationale (up to the first `. `); the `why:` line of `check --explain` | `sources/explain/build.py:lead_sentence`               |
+| explanation       | What `jccs explain` prints about one rule or internal code                                 | `sources/explain/model.py:Explanation`                 |
+| short explanation | Lead, rationale and link of a rule, carried by the report view under `--explain`           | `sources/explain/model.py:ShortExplanation`            |
+| check selector    | `<code>:<check>` naming one check of a rule (`C-L3:binary_operator`)                       | `sources/explain/resolve.py:resolve_identifier`        |
+| custom code       | `[rule] code` of a custom rule; several rules MAY share one                                | `sources/explain/resolve.py:_resolve_rules`            |
+| effective value   | Argument or severity of a rule after the project config, shown by `explain`                | `sources/explain/build.py:explain_rule`                |
+| reference link    | `docs_url`, else the generated reference page of a built-in rule at the version tag        | `sources/explain/links.py:reference_link`              |

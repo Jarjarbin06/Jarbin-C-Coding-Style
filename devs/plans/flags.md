@@ -18,72 +18,77 @@ config keys, conflicts and exit codes are in `02-cli-specification.md`; the buil
 - Rows of 2.0.0 and 2.1.0 match `sources/constants.py:ROOT_COMMAND`; their descriptions are the `FlagSpec`
   descriptions. The `Since` column is `FlagSpec.since`, `2.0.0` when unset.
 - Rows of 2.2.0 come from the 2.2.0 decisions of plan 02 (sections 4.3 and 10 to 18). The built ones (`prompt`,
-  `history`, `check --no-history`) match `sources/constants.py` and use the `FlagSpec` descriptions.
+  `history`, `explain`, `check --no-history`, `check --explain`) match `sources/constants.py` and use the
+  `FlagSpec` descriptions.
 - A flag declared but refused is listed with its state in `flags-status.xit` (`--baseline`, `--parallel`,
   `--timeout`).
 
 ## 2. Global (no command)
 
-| Short | Long           | Arguments           | Name             | Description                                                 | Since |
-|-------|----------------|---------------------|------------------|-------------------------------------------------------------|-------|
-| `-h`  |                |                     | Usage            | Print short usage line and exit                             | 2.0.0 |
-|       | `--help`       |                     | Help             | Print full help documentation and exit                      | 2.0.0 |
-| `-v`  | `--version`    |                     | Version          | Print program name, version, author and exit                | 2.0.0 |
-|       | `--no-color`   |                     | No Color         | Disable ANSI colors globally, inherited by every subcommand | 2.0.0 |
-|       | `--completion` | `<bash\|zsh\|fish>` | Shell Completion | Print a shell completion script to stdout                   | 2.0.0 |
-|       | `--paths`      |                     | Show Paths       | Print the resolved config, rule and log directories in use  | 2.0.0 |
+| Short | Long              | Arguments           | Name             | Description                                                               | Since |
+|-------|-------------------|---------------------|------------------|---------------------------------------------------------------------------|-------|
+| `-h`  |                   |                     | Usage            | Print short usage line and exit                                           | 2.0.0 |
+|       | `--help`          |                     | Help             | Print full help documentation and exit                                    | 2.0.0 |
+| `-v`  | `--version`       |                     | Version          | Print program name, version, author and exit                              | 2.0.0 |
+|       | `--no-color`      |                     | No Color         | Disable ANSI colors globally, inherited by every subcommand               | 2.0.0 |
+|       | `--completion`    | `<bash\|zsh\|fish>` | Shell Completion | Print a shell completion script to stdout                                 | 2.0.0 |
+|       | `--paths`         |                     | Show Paths       | Print the resolved config, rule and log directories in use                | 2.0.0 |
+|       | `--clean`         |                     | Clean            | Remove cache, logs, fix journals and status of `.JCCS`; inherited         | 2.2.0 |
+|       | `--clean-all`     |                     | Clean All        | Back up `.JCCS` to the global folder, then remove it (asks); inherited    | 2.2.0 |
+|       | `--restore`       | `<project>`         | Restore          | Copy the latest `--clean-all` backup of a project into `.JCCS`            | 2.2.0 |
+|       | `--clean-backups` | `<project\|all>`    | Clean Backups    | Delete the `--clean-all` backups of a project, or of every project (asks) | 2.2.0 |
 
 ## 3. Command check
 
 Operands: `[PATH ...]`, files or directories to check (2.0.0).
 
-| Short | Long                | Arguments                            | Name                  | Description                                                                                    | Since |
-|-------|---------------------|--------------------------------------|-----------------------|------------------------------------------------------------------------------------------------|-------|
-| `-r`  | `--root`            | `<path>`                             | Root                  | Root directory to analyze                                                                      | 2.0.0 |
-| `-e`  | `--exclude`         | `<path> ...`                         | Exclude               | Exclude one or more paths from scanning                                                        | 2.0.0 |
-| `-R`  | `--only`            | `<category> <rule> ...`              | Select Rules          | Restrict this run to specific rule(s)                                                          | 2.0.0 |
-| `-S`  | `--override`        | `<category> <rule> <arg> <value>`    | Override Argument     | Override a rule argument for this run only, not persisted                                      | 2.0.0 |
-| `-s`  | `--silent`          |                                      | Silent                | Minimal output (summaries only)                                                                | 2.0.0 |
-|       | `--super-silent`    |                                      | Super Silent          | Only the final result                                                                          | 2.0.0 |
-|       | `--extreme-silent`  |                                      | Extreme Silent        | No output at all                                                                               | 2.0.0 |
-| `-V`  | `--verbose`         |                                      | Verbose               | Debug-level execution output                                                                   | 2.0.0 |
-|       | `--super-verbose`   |                                      | Super Verbose         | Full execution trace with timings                                                              | 2.0.0 |
-| `-j`  | `--json-log`        |                                      | JSON Log              | Write the run log in JSON instead of JAR-LOG                                                   | 2.0.0 |
-|       | `--no-log`          |                                      | No Log                | Disable log file creation                                                                      | 2.0.0 |
-|       | `--show-log`        |                                      | Show Log              | Print the generated log at termination                                                         | 2.0.0 |
-| `-c`  | `--config`          | `<path>`                             | Config File           | Use a specific .ini rule config file/dir instead of defaults                                   | 2.0.0 |
-| `-f`  | `--format`          | `<text\|json\|junit\|sarif\|github>` | Output Format         | Report format written to stdout or to --output                                                 | 2.0.0 |
-| `-o`  | `--output`          | `<path>`                             | Output File           | Write the report to a file instead of stdout                                                   | 2.0.0 |
-|       | `--report`          | `[<format>:]<path>`                  | Extra Report          | Write an extra report file; without FORMAT the extension decides; repeatable                   | 2.0.0 |
-|       | `--ci`              |                                      | CI Mode               | Bundle: no-color, non-interactive, deterministic exit codes                                    | 2.0.0 |
-|       | `--fail-on`         | `<info\|minor\|major\|fatal>`        | Fail Threshold        | Fail only on findings at or above this severity                                                | 2.0.0 |
-|       | `--min-severity`    | `<info\|minor\|major\|fatal>`        | Minimum Severity      | Hide diagnostics below this severity from the output and the reports (counted stay shown)      | 2.1.0 |
-|       | `--max-errors`      | `<n>`                                | Error Budget          | Allow up to N counted findings before failing (progressive adoption)                           | 2.0.0 |
-|       | `--changed-only`    | `<git-ref\|:staged>`                 | Changed Files Only    | Report only on files changed since a git ref, or `:staged` for the index                       | 2.0.0 |
-|       | `--baseline`        | `<path>`                             | Baseline File         | Ignore known findings listed in a baseline file                                                | 2.0.0 |
-|       | `--summary-only`    |                                      | Summary Only          | Print just the pass/fail summary line                                                          | 2.0.0 |
-|       | `--strict`          |                                      | Strict Mode           | Count heuristic review items toward failure                                                    | 2.0.0 |
-|       | `--include`         | `<glob> ...`                         | Include               | Only scan files matching the given glob(s)                                                     | 2.0.0 |
-| `-p`  | `--parallel`        | `<n\|auto>`                          | Parallel Jobs         | Number of worker threads/processes for scanning large projects                                 | 2.0.0 |
-|       | `--timeout`         | `<seconds>`                          | Timeout               | Abort the scan if it exceeds this time budget (CI pipeline safety)                             | 2.0.0 |
-|       | `--cache`           | `<dir>`                              | Cache Directory       | Reuse the results of unchanged files from this cache directory (turns the cache on under --ci) | 2.1.0 |
-|       | `--no-cache`        |                                      | No Cache              | Analyse every file again, without reading or writing the result cache                          | 2.1.0 |
-|       | `--stdin-filelist`  |                                      | Read Files From Stdin | Read the list of files to scan from stdin (one per line)                                       | 2.0.0 |
-|       | `--null`            |                                      | NUL Separated         | With --stdin-filelist, paths are separated by NUL characters                                   | 2.0.0 |
-|       | `--stdin`           |                                      | Stdin Buffer          | Analyse the content read from stdin as the file named by --stdin-filename                      | 2.0.0 |
-|       | `--stdin-filename`  | `<path>`                             | Stdin File Name       | Path the --stdin content belongs to                                                            | 2.0.0 |
-|       | `--max-annotations` | `<n>`                                | Annotation Cap        | With the github format, emit at most N annotations (most severe first)                         | 2.0.0 |
-|       | `--exit-zero`       |                                      | Force Exit Zero       | Always exit 0, whatever the findings                                                           | 2.0.0 |
-|       | `--fix`             |                                      | Auto-fix              | Apply the safe fixes (whitespace and layout only) and rewrite the files                        | 2.0.0 |
-|       | `--diff`            |                                      | Show Fix Diff         | With --fix, print a unified diff instead of writing changes                                    | 2.0.0 |
-|       | `--no-backup`       |                                      | No Fix Journal        | With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)               | 2.0.0 |
-|       | `--rollback`        | `<id\|latest>`                       | Rollback Fixes        | Restore the files of a fix journal; files edited since the fix are kept                        | 2.0.0 |
-|       | `--explain`         |                                      | Explain               | Print why each shown diagnostic matters and the `jccs explain` command to learn more           | 2.2.0 |
-|       | `--since-last`      |                                      | Since Last Run        | Show only the diagnostics that are new since the last full run, with New and Fixed counts      | 2.2.0 |
-|       | `--group-by`        | `<file\|rule\|severity>`             | Group By              | Group the text report by file, rule or severity                                                | 2.2.0 |
-|       | `--top`             | `<n>`                                | Top Groups            | Show only the N largest groups of the text report                                              | 2.2.0 |
-| `-i`  | `--interactive`     |                                      | Interactive Fix       | With --fix, ask before applying each safe fix                                                  | 2.2.0 |
-|       | `--no-history`      |                                      | No History            | Do not record this run in the history of ~/.JCCS-global                                        | 2.2.0 |
+| Short | Long                | Arguments                            | Name                  | Description                                                                                                | Since |
+|-------|---------------------|--------------------------------------|-----------------------|------------------------------------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`            | `<path>`                             | Root                  | Root directory to analyze                                                                                  | 2.0.0 |
+| `-e`  | `--exclude`         | `<path> ...`                         | Exclude               | Exclude one or more paths from scanning                                                                    | 2.0.0 |
+| `-R`  | `--only`            | `<category> <rule> ...`              | Select Rules          | Restrict this run to specific rule(s)                                                                      | 2.0.0 |
+| `-S`  | `--override`        | `<category> <rule> <arg> <value>`    | Override Argument     | Override a rule argument for this run only, not persisted                                                  | 2.0.0 |
+| `-s`  | `--silent`          |                                      | Silent                | Minimal output (summaries only)                                                                            | 2.0.0 |
+|       | `--super-silent`    |                                      | Super Silent          | Only the final result                                                                                      | 2.0.0 |
+|       | `--extreme-silent`  |                                      | Extreme Silent        | No output at all                                                                                           | 2.0.0 |
+| `-V`  | `--verbose`         |                                      | Verbose               | Debug-level execution output                                                                               | 2.0.0 |
+|       | `--super-verbose`   |                                      | Super Verbose         | Full execution trace with timings                                                                          | 2.0.0 |
+| `-j`  | `--json-log`        |                                      | JSON Log              | Write the run log in JSON instead of JAR-LOG                                                               | 2.0.0 |
+|       | `--no-log`          |                                      | No Log                | Disable log file creation                                                                                  | 2.0.0 |
+|       | `--show-log`        |                                      | Show Log              | Print the generated log at termination                                                                     | 2.0.0 |
+| `-c`  | `--config`          | `<path>`                             | Config File           | Use a specific .ini rule config file/dir instead of defaults                                               | 2.0.0 |
+| `-f`  | `--format`          | `<text\|json\|junit\|sarif\|github>` | Output Format         | Report format written to stdout or to --output                                                             | 2.0.0 |
+| `-o`  | `--output`          | `<path>`                             | Output File           | Write the report to a file instead of stdout                                                               | 2.0.0 |
+|       | `--report`          | `[<format>:]<path>`                  | Extra Report          | Write an extra report file; without FORMAT the extension decides; repeatable                               | 2.0.0 |
+|       | `--ci`              |                                      | CI Mode               | Bundle: no-color, non-interactive, deterministic exit codes                                                | 2.0.0 |
+|       | `--fail-on`         | `<info\|minor\|major\|fatal>`        | Fail Threshold        | Fail only on findings at or above this severity                                                            | 2.0.0 |
+|       | `--min-severity`    | `<info\|minor\|major\|fatal>`        | Minimum Severity      | Hide diagnostics below this severity from the output and the reports (counted stay shown)                  | 2.1.0 |
+|       | `--max-errors`      | `<n>`                                | Error Budget          | Allow up to N counted findings before failing (progressive adoption)                                       | 2.0.0 |
+|       | `--changed-only`    | `<git-ref\|:staged>`                 | Changed Files Only    | Report only on files changed since a git ref, or `:staged` for the index                                   | 2.0.0 |
+|       | `--baseline`        | `<path>`                             | Baseline File         | Ignore known findings listed in a baseline file                                                            | 2.0.0 |
+|       | `--summary-only`    |                                      | Summary Only          | Print just the pass/fail summary line                                                                      | 2.0.0 |
+|       | `--strict`          |                                      | Strict Mode           | Count heuristic review items toward failure                                                                | 2.0.0 |
+|       | `--include`         | `<glob> ...`                         | Include               | Only scan files matching the given glob(s)                                                                 | 2.0.0 |
+| `-p`  | `--parallel`        | `<n\|auto>`                          | Parallel Jobs         | Number of worker threads/processes for scanning large projects                                             | 2.0.0 |
+|       | `--timeout`         | `<seconds>`                          | Timeout               | Abort the scan if it exceeds this time budget (CI pipeline safety)                                         | 2.0.0 |
+|       | `--cache`           | `<dir>`                              | Cache Directory       | Reuse the results of unchanged files from this cache directory (turns the cache on under --ci)             | 2.1.0 |
+|       | `--no-cache`        |                                      | No Cache              | Analyse every file again, without reading or writing the result cache                                      | 2.1.0 |
+|       | `--stdin-filelist`  |                                      | Read Files From Stdin | Read the list of files to scan from stdin (one per line)                                                   | 2.0.0 |
+|       | `--null`            |                                      | NUL Separated         | With --stdin-filelist, paths are separated by NUL characters                                               | 2.0.0 |
+|       | `--stdin`           |                                      | Stdin Buffer          | Analyse the content read from stdin as the file named by --stdin-filename                                  | 2.0.0 |
+|       | `--stdin-filename`  | `<path>`                             | Stdin File Name       | Path the --stdin content belongs to                                                                        | 2.0.0 |
+|       | `--max-annotations` | `<n>`                                | Annotation Cap        | With the github format, emit at most N annotations (most severe first)                                     | 2.0.0 |
+|       | `--exit-zero`       |                                      | Force Exit Zero       | Always exit 0, whatever the findings                                                                       | 2.0.0 |
+|       | `--fix`             |                                      | Auto-fix              | Apply the safe fixes (whitespace and layout only) and rewrite the files                                    | 2.0.0 |
+|       | `--diff`            |                                      | Show Fix Diff         | With --fix, print a unified diff instead of writing changes                                                | 2.0.0 |
+|       | `--no-backup`       |                                      | No Fix Journal        | With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)                           | 2.0.0 |
+|       | `--rollback`        | `<id\|latest>`                       | Rollback Fixes        | Restore the files of a fix journal; files edited since the fix are kept                                    | 2.0.0 |
+|       | `--explain`         |                                      | Explain               | Print why each shown diagnostic matters and the jccs explain command to learn more (text and json formats) | 2.2.0 |
+|       | `--since-last`      |                                      | Since Last Run        | Show only the diagnostics that are new since the last full run, with New and Fixed counts                  | 2.2.0 |
+|       | `--group-by`        | `<file\|rule\|severity>`             | Group By              | Group the text report by file, rule or severity                                                            | 2.2.0 |
+|       | `--top`             | `<n>`                                | Top Groups            | Show only the N largest groups of the text report                                                          | 2.2.0 |
+| `-i`  | `--interactive`     |                                      | Interactive Fix       | With --fix, ask before applying each safe fix                                                              | 2.2.0 |
+|       | `--no-history`      |                                      | No History            | Do not record this run in the history of ~/.JCCS-global                                                    | 2.2.0 |
 
 ## 4. Command rule
 
@@ -181,16 +186,16 @@ Operands: `[PATH ...]` (2.2.0). Every row is 2.2.0.
 
 ## 9. Command explain
 
-Operands: `<code>`, one Epitech code, rule id, alias, check selector or internal code (2.2.0).
+Operands: `<code>`, one Epitech code, rule id, alias, check selector, custom rule code or internal code (2.2.0).
 
-| Short | Long            | Arguments | Name         | Description                                               | Since |
-|-------|-----------------|-----------|--------------|-----------------------------------------------------------|-------|
-|       | `--json`        |           | JSON Output  | Emit the explanation as JSON                              | 2.2.0 |
-|       | `--examples`    |           | All Examples | Show every example instead of the first bad and good ones | 2.2.0 |
-|       | `--no-examples` |           | No Examples  | Show no example                                           | 2.2.0 |
-|       | `--list`        |           | List Codes   | Print every code with its title, one per line             | 2.2.0 |
-| `-c`  | `--config`      | `<path>`  | Config File  | Config whose values are shown as the effective arguments  | 2.2.0 |
-| `-r`  | `--root`        | `<path>`  | Root         | Project whose config gives the effective arguments        | 2.2.0 |
+| Short | Long            | Arguments | Name         | Description                                                                         | Since |
+|-------|-----------------|-----------|--------------|-------------------------------------------------------------------------------------|-------|
+|       | `--list`        |           | List Codes   | Print every code with its title, one per line                                       | 2.2.0 |
+|       | `--json`        |           | JSON Output  | Print the explanation (or the list) as JSON                                         | 2.2.0 |
+|       | `--examples`    |           | All Examples | Show every example of the rule, untruncated, instead of the first bad and good ones | 2.2.0 |
+|       | `--no-examples` |           | No Examples  | Show no example                                                                     | 2.2.0 |
+| `-c`  | `--config`      | `<path>`  | Config File  | Configuration file (or directory) whose values are shown as the effective ones      | 2.2.0 |
+| `-r`  | `--root`        | `<path>`  | Root         | Directory where the project discovery starts (default: the current directory)       | 2.2.0 |
 
 ## 10. Command stats
 

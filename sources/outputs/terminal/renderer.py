@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from itertools import groupby
 
 from sources.analysis.source import SourceFile
-from sources.constants import LEVEL_EXTREME_SILENT, LEVEL_NORMAL, LEVEL_SILENT
+from sources.constants import EXPLAIN_INDENT, LEVEL_EXTREME_SILENT, LEVEL_NORMAL, LEVEL_SILENT
 from sources.diagnostics.model import Diagnostic
 from sources.enums import ExitCode
 from sources.outputs.report import ReportView
@@ -54,6 +54,31 @@ def _flat_line(view: ReportView, item: Diagnostic, review: bool) -> str:
     location = item.location
     suffix: str = " (to review)" if review else ""
     return f"{location.path}:{location.line}:{location.column}: {item.severity.value} [{view.code(item)}] {view.message(item)}{suffix}"
+
+
+def _explanation_lines(view: ReportView, item: Diagnostic, style: Style) -> list[str]:
+    """
+        `--explain` lines under a diagnostic (plan 15, section 9.2): the lead of the rationale and the command that
+        explains the code as printed.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        item : Diagnostic
+            The diagnostic.
+        style : Style
+            Colour adapter.
+
+        Returns
+        ----------
+        list[str]
+            The lines (empty without `--explain` or without a text for the rule).
+    """
+    short = view.explanations.get(item.rule_id)
+    if short is None:
+        return []
+    return [f"{EXPLAIN_INDENT}{style.dim('why: ' + short.lead)}", f"{EXPLAIN_INDENT}{style.dim('see: jccs explain ' + view.code(item))}"]
 
 
 def _excerpt(source: SourceFile | None, item: Diagnostic, style: Style) -> list[str]:
@@ -111,6 +136,7 @@ def _grouped(view: ReportView, items: tuple[Diagnostic, ...], style: Style, exce
             lines.append(f"  {position:<8} {severity}  {style.bold(view.code(item))}  {view.message(item)}")
             if excerpts:
                 lines.extend(_excerpt(files.get(path), item, style))
+            lines.extend(_explanation_lines(view, item, style))
         lines.append("")
     return lines
 
@@ -143,8 +169,10 @@ def render_text(view: ReportView, options: TextOptions) -> str:
                 lines.append(style.notice(f"To review ({len(view.review_items)}):"))
                 lines.extend(_grouped(view, view.review_items, style, excerpts=False))
         else:
-            lines.extend(_flat_line(view, item, False) for item in view.findings)
-            lines.extend(_flat_line(view, item, True) for item in view.review_items)
+            for review, items in ((False, view.findings), (True, view.review_items)):
+                for item in items:
+                    lines.append(_flat_line(view, item, review))
+                    lines.extend(_explanation_lines(view, item, style))
             if view.findings or view.review_items:
                 lines.append("")
     if options.level <= LEVEL_SILENT:

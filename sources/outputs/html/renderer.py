@@ -115,6 +115,11 @@ details.more > summary { cursor: pointer; color: var(--muted); font-size: 0.8rem
 .about { margin: 8px 0 0; color: var(--muted); }
 .about dt { font-weight: 600; color: var(--fg); }
 .about dd { margin: 0 0 6px; }
+details.explain > summary { color: var(--fg); }
+details.explain > summary .lead { color: var(--muted); }
+.explain-body { margin: 6px 0 0 18px; }
+.explain-body p { margin: 0 0 6px; }
+.explain-body .label { font-weight: 600; }
 .table { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
@@ -385,12 +390,51 @@ def _about(view: ReportView, item: Diagnostic) -> str:
     entries: list[tuple[str, str]] = [("Rule", f"{rule.code} {rule.title}".strip())]
     if rule.summary:
         entries.append(("Summary", rule.summary))
-    if rule.rationale:
+    if rule.rationale and item.rule_id not in view.explanations:
         entries.append(("Why", rule.rationale))
     entries.append(("Detection", f"{item.detection.value}, severity {item.severity.value}"))
     if rule.epitech.ref:
         entries.append(("Epitech C Coding Style", rule.epitech.ref))
     return '<dl class="about">' + "".join(f"<dt>{escape(name)}</dt><dd>{escape(value)}</dd>" for name, value in entries) + "</dl>"
+
+
+def _explanation(view: ReportView, item: Diagnostic) -> str:
+    """
+        `--explain` panel of a diagnostic (plan 15, section 9.2): a dropdown, collapsed by default, whose summary is
+        the lead of the rationale and whose body gives the whole rationale, the manual fix advice, the `jccs explain`
+        command (with a copy button) and the documentation link.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+        item : Diagnostic
+            The diagnostic.
+
+        Returns
+        ----------
+        str
+            The `<details>` element, or "" without `--explain` or without a text for the rule.
+    """
+    short = view.explanations.get(item.rule_id)
+    if short is None:
+        return ""
+    command: str = f"jccs explain {view.code(item)}"
+    body: list[str] = [f"<p>{escape(short.rationale)}</p>"]
+    if short.advice:
+        body.append(f'<p><span class="label">How to fix:</span> {escape(short.advice)}</p>')
+    body.append(
+        f'<p><span class="label">Learn more:</span> <code>{escape(command)}</code> '
+        f'<button type="button" class="copy js-only" data-copy="{escape(command)}">Copy</button>'
+    )
+    if short.doc:
+        body.append(f' or <a href="{escape(short.doc)}" rel="noopener noreferrer">the reference</a>')
+    body.append("</p>")
+    return (
+        '<details class="more explain"><summary>Why this matters: '
+        f'<span class="lead">{escape(short.lead)}</span></summary>'
+        f'<div class="explain-body">{"".join(body)}</div></details>'
+    )
 
 
 def _item(view: ReportView, item: Diagnostic, order: int) -> str:
@@ -440,6 +484,7 @@ def _item(view: ReportView, item: Diagnostic, order: int) -> str:
         '<details class="more"><summary>Source and rule</summary>'
         f"{_excerpt(view, item)}{_about(view, item)}"
         "</details>"
+        f"{_explanation(view, item)}"
         "</article>"
     )
 

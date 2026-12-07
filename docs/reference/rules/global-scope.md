@@ -25,6 +25,9 @@ code that follows it and code that breaks it.
 
 C files and Makefiles always start with the standard header of the school, with a description of the file.
 
+A standard header makes every file state its project and purpose in the same place. Readers and graders find the
+description without searching, and tools can check it automatically.
+
 | Property          | Value                      |
 |-------------------|----------------------------|
 | ID                | `global_scope/file_header` |
@@ -112,6 +115,9 @@ Expected findings: `main.c` line 1 (`c_header`), `Makefile` line 1 (`makefile_he
 
 Inside a source file, function implementations are separated by one and only one empty line.
 
+A single empty line between functions gives a clear and regular visual boundary. The same spacing everywhere makes files
+easy to scan and keeps diffs free of layout changes.
+
 | Property          | Value                                  |
 |-------------------|----------------------------------------|
 | ID                | `global_scope/separation_of_functions` |
@@ -168,6 +174,9 @@ Expected findings: line 5 (`between_functions`), line 11 (`between_functions`).
 
 Preprocessor directives are indented according to their level of indirection, with groups of 4 spaces and no tabulation,
 independently of the other code.
+
+Indenting nested directives shows which code each condition controls. Keeping that indentation independent of the C code
+avoids mixing two different nesting structures.
 
 | Property          | Value                                      |
 |-------------------|--------------------------------------------|
@@ -226,6 +235,9 @@ Expected findings: line 2 (`directive_indent`), line 3 (`directive_indent`), lin
 Only global constants are used: a global (or static) variable is constant if and only if it is marked with the const
 keyword.
 
+Mutable global state can be changed from anywhere, so any function may depend on hidden data. This makes behaviour
+harder to predict, test and reuse, and causes bugs once code becomes reentrant or threaded.
+
 | Property          | Value                           |
 |-------------------|---------------------------------|
 | ID                | `global_scope/global_variables` |
@@ -276,6 +288,9 @@ Expected findings: line 1 (`mutable_global`), line 2 (`mutable_global`), line 6 
 
 include directives only include C header (.h) files.
 
+Including a source file compiles its code again into every file that includes it. This leads to duplicate definitions at
+link time and hides the real dependencies between files.
+
 | Property          | Value                  |
 |-------------------|------------------------|
 | ID                | `global_scope/include` |
@@ -311,6 +326,9 @@ Expected findings: line 1 (`header_only`), line 2 (`header_only`).
 ## C-G6 Line endings
 
 Line endings are in UNIX style (\n) and never end with a backslash; \r is not used anywhere in the files.
+
+Mixed line endings make diffs, compilers and shell tools disagree about where a line ends. A backslash at the end of a
+line silently glues it to the next one, which is fragile and easy to overlook.
 
 | Property          | Value                       |
 |-------------------|-----------------------------|
@@ -357,6 +375,9 @@ Expected findings: line 1 (`carriage_return`), line 5 (`backslash_end`).
 
 No trailing spaces are present at the end of a line.
 
+Trailing spaces are invisible in most editors and serve no purpose. They create noisy diffs and merge conflicts when one
+editor removes them and another keeps them.
+
 | Property          | Value                          |
 |-------------------|--------------------------------|
 | ID                | `global_scope/trailing_spaces` |
@@ -399,6 +420,9 @@ Expected findings: line 1 (`trailing`), line 3 (`trailing`).
 
 No leading empty line is present, and no more than 1 trailing empty line.
 
+Empty lines at the start or end of a file carry no meaning and only add noise. Removing them keeps files consistent and
+avoids spurious changes in diffs.
+
 | Property          | Value                                 |
 |-------------------|---------------------------------------|
 | ID                | `global_scope/leading_trailing_lines` |
@@ -440,6 +464,9 @@ Expected findings: line 1 (`leading`), line 7 (`trailing`).
 ## C-G9 Constant values
 
 Non-trivial constant values are defined either as a global constant or as a macro.
+
+A named constant explains what a value means, where a bare number leaves the reader guessing. Defining it once also
+means a change happens in one place instead of in every scattered copy.
 
 | Property          | Value                          |
 |-------------------|--------------------------------|
@@ -490,6 +517,9 @@ Expected findings: line 3 (`magic_number`).
 ## C-G10 Inline assembly
 
 Inline assembly is never used: programming in C is done in C.
+
+Assembly ties the code to one processor and one compiler, so it is not portable. It also bypasses the type checks and
+optimisations of the compiler and is much harder to read and review.
 
 | Property          | Value                          |
 |-------------------|--------------------------------|

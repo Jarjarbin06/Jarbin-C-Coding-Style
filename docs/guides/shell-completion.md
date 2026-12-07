@@ -85,11 +85,13 @@ Type `jccs check --fail-on ` and press <kbd>Tab</kbd> twice. The shell offers th
 `major` and `fatal`.
 
 Completion offers commands, flags, fixed values (formats, severities, shells, channels), file paths, rule
-categories and built-in rule names.
+categories, built-in rule names, the codes of `jccs explain` (since 2.2.0: every built-in code with its title, then
+the internal `jccs/*` codes), and the projects saved by `--clean-all` after `--restore` and `--clean-backups` (plus
+`all`), each with its root and its number of backups.
 
 > [!NOTE]
-> Completion offers built-in rule names only: custom rules of a project, fix journal IDs and release versions are
-> not completed.
+> Completion offers built-in rule names and codes only: custom rules of a project, fix journal IDs and release
+> versions are not completed.
 
 If nothing happens, check that the script loads without a syntax error:
 
@@ -145,7 +147,9 @@ The **Zsh** script sets default styles for `jccs` only, and only those you have 
 | `:completion:*:*:jccs:*:options` `list-colors` | Flags in bold cyan, values in yellow          |
 | `:completion:*:*:jccs:*:commands`              | Commands in bold green                        |
 | `:completion:*:*:jccs:*:categories`            | Categories in bold blue                       |
+| `:completion:*:*:jccs:*:backups`               | Saved projects in bold blue                   |
 | `:completion:*:*:jccs:*:rules`                 | Rules in bold green, Epitech codes in magenta |
+| `:completion:*:*:jccs:*:codes`                 | Codes of `jccs explain` in bold magenta       |
 | `:completion:*:*:jccs:*:values`                | Fixed values in bold yellow                   |
 
 A `format` you set for every command (`zstyle ':completion:*:descriptions' format ...`) is kept. To change a color,

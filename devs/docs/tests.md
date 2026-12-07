@@ -1,7 +1,7 @@
 # tests
 
 Code:    tests/, sources/subcommands/test/, Makefile
-Plans:   devs/plans/11-testing-and-quality-assurance.md
+Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
@@ -104,7 +104,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `JT_JCCS_Errors`    | `sources/errors/` (all files): messages, hints, exit codes of each error                 |
 | `JT_CLI`            | `sources/cli/`                                                                           |
 | `JT_ANALYSIS`       | `sources/analysis/`                                                                      |
-| `JT_RULES`          | `sources/rules/` and `sources/configs/ini.py`                                            |
+| `JT_RULES`          | `sources/rules/`, `sources/configs/ini.py` and the rationales of the built-in rules      |
 | `JT_ENGINE`         | `sources/engine/`, `sources/cache/`, `sources/insights/`, `sources/configs/project.py`   |
 | `JT_FIXERS`         | `sources/fixers/`                                                                        |
 | `JT_APPLICATION`    | End to end: `sources/application.py:main` with in-memory streams, per subcommand         |
@@ -130,14 +130,15 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.3 JT_RULES
 
-| Group                 | Tests                                                                     |
-|-----------------------|---------------------------------------------------------------------------|
-| `Ini`                 | Strict INI reader: sections, values, code lines, errors with line numbers |
-| `Arguments`           | Rule argument types, `@argument` references, conversions                  |
-| `Loader`              | `.ini` rule schema: defaults, full rule, errors and hints                 |
-| `Catalog`             | Built-in rules load, selectors and aliases                                |
-| `Primitives`          | Check primitives on small sources (text, tokens, layout)                  |
-| `Primitives_Extended` | Structural primitives (`node_forbid` patterns, naming, metrics)           |
+| Group                 | Tests                                                                       |
+|-----------------------|-----------------------------------------------------------------------------|
+| `Ini`                 | Strict INI reader: sections, values, code lines, errors with line numbers   |
+| `Arguments`           | Rule argument types, `@argument` references, conversions                    |
+| `Loader`              | `.ini` rule schema: defaults, full rule, errors and hints, schemas 2 and 3  |
+| `Catalog`             | Built-in rules load, selectors and aliases                                  |
+| `Primitives`          | Check primitives on small sources (text, tokens, layout)                    |
+| `Primitives_Extended` | Structural primitives (`node_forbid` patterns, naming, metrics)             |
+| `Rationales`          | Rationale and advice of every built-in rule (plan 15 §11), `INTERNAL_CODES` |
 
 ### 5.4 JT_ENGINE
 
@@ -164,7 +165,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                      |
 | `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, logs, result cache (config keys, flags, directory resolution, `--paths`, runs, after `--fix`) |
 | `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                              |
-| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; zsh also inside compinit (`zsh/zpty`)                                                        |
+| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; `explain` codes; zsh also inside compinit (`zsh/zpty`)                         |
 | `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                      |
 | `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                                                                                                                       |
 | `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env                                                                                                      |
@@ -173,6 +174,8 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                  |
 | `Prompt`       | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget      |
 | `History`      | `check` recording and skips, project and global `history` and `limit` keys, warnings, `jccs history` table, `--since`, `--json`, `--graph`, `--metric`, `--projects`, `--forget`, refusals   |
+| `Explain`      | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, config key, refusal                                |
+| `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals), `--restore` (by name, by key, ambiguous), backup retention          |
 | `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                             |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
@@ -188,6 +191,22 @@ The history tests of `Insights` are `JT_store_location`, `JT_store_write_read`, 
 `JT_history_graph_and_projects`, `JT_history_forget` and `JT_history_refusals`; it passes `JCCS_GLOBAL_DIR` set to a
 temporary directory in the environment of each run (`_run`), and a terminal stream (`TerminalStream`) for the
 `--forget` confirmation.
+
+`tests/JT/RULES/JT_RULES_JCCS_Rationales.py` (`JTT_JCCS_RULES_Rationales`) enforces plan 15 §11 on every built-in
+rule: `JT_every_builtin_rule_has_a_rationale` (rationale, advice, current schema), `JT_rationale_lead_fits_one_line`,
+`JT_rationale_length_is_bounded`, `JT_rationale_is_not_the_summary`, `JT_rationale_has_no_markup`,
+`JT_rationale_has_no_tone_words`, `JT_rationale_has_no_digit_limit`, and `JT_internal_codes_are_explained` (every
+`jccs/` code of `sources/constants.py` is in `INTERNAL_CODES`). `JT_loader_rule_schemas`
+(`tests/JT/RULES/JT_RULES_JCCS_Loader.py`) covers schemas 2 and 3 and the refusal of `advice` in schema 2.
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Explain.py` (`JTT_JCCS_APPLICATION_Explain`) has `JT_explain_rule_text`,
+`JT_explain_resolution`, `JT_explain_project_values`, `JT_explain_examples_and_json`, `JT_explain_list`,
+`JT_explain_refusals` and `JT_check_explain`; `_project` builds a temporary project with a first check run, and
+`JT_explain_project_values` compares the project tree before and after `explain`. `JT_completion_explain_codes`
+(`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Completion.py`) checks the `explain` codes in the three scripts.
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Clean.py` (`JTT_JCCS_APPLICATION_Clean`) covers `--clean`, `--clean-all` and
+`--restore`; its `_run` makes stdin and stderr terminals when an answer is given, for the `--clean-all` question.
 
 ## 6. Bridge with jccs test
 

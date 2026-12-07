@@ -13,6 +13,7 @@ from sources.constants import (
     LEVEL_NORMAL,
     LEVEL_SILENT,
     LEVEL_SUPER_SILENT,
+    LOG_DIRECTORY_NAME,
     PROJECT_DIRECTORY_NAME,
     STDOUT_PATH,
     UNAVAILABLE_FLAGS,
@@ -22,6 +23,7 @@ from sources.enums import ExitCode, OutputFormat, ReportFormat, RunScope, RunSta
 from sources.errors.base import JccsError
 from sources.errors.environment import HistoryStoreError, ProjectEnvironmentError
 from sources.errors.usage import ConflictingFlagsError, FeatureUnavailableError, UsageError
+from sources.explain.build import short_explanations
 from sources.fixers.journal import RollbackResult, rollback
 from sources.insights.recorder import RunStatus, build_run, selection_signature, state_of, write_status
 from sources.insights.score import Score, score_files
@@ -91,6 +93,8 @@ class CheckSettings:
             Largest number of GitHub annotations (`--max-annotations`), or None.
         no_history : bool
             Whether the run is not recorded in the history (`--no-history`).
+        explain : bool
+            Whether the shown diagnostics are explained (`--explain`; `[jccs] explain` also turns it on).
     """
 
     level: int
@@ -111,6 +115,7 @@ class CheckSettings:
     rollback: str | None = None
     max_annotations: int | None = None
     no_history: bool = False
+    explain: bool = False
 
 
 def _reject_unavailable(flags: CommandArguments) -> None:
@@ -256,6 +261,7 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         rollback=str(flags["rollback"].value) if flags["rollback"].is_called else None,
         max_annotations=int(flags["max_annotations"].value) if flags["max_annotations"].is_called else None,
         no_history=flags["no_history"].is_called,
+        explain=flags["explain"].is_called,
     )
 
 
@@ -453,6 +459,29 @@ def _github_files(report: CheckReport, settings: CheckSettings, services: Servic
         log.log("WARNING", problem, scope="ci")
 
 
+def _view(report: CheckReport, settings: CheckSettings) -> ReportView:
+    """
+        View of a report, with the short explanations of its diagnostics under `--explain` or `[jccs] explain`
+        (plan 15, section 9.1); they never change the counts, the order or the exit code.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report (diagnostics below --min-severity already hidden).
+        settings : CheckSettings
+            Settings of the run.
+
+        Returns
+        ----------
+        ReportView
+            The view.
+    """
+    if not (settings.explain or report.config.explain):
+        return ReportView.build(report)
+    rule_ids: set[str] = {item.rule_id for item in report.result.diagnostics} | {bound.rule.id for bound in report.plan.rules}
+    return ReportView.build(report, short_explanations(report.catalog, rule_ids))
+
+
 def _render(report: CheckReport, settings: CheckSettings, services: Services) -> str:
     """
         Render the report in the requested format.
@@ -471,7 +500,7 @@ def _render(report: CheckReport, settings: CheckSettings, services: Services) ->
         str
             The rendered report.
     """
-    view: ReportView = ReportView.build(report)
+    view: ReportView = _view(report, settings)
     if settings.output_format is not OutputFormat.TEXT:
         return render_report(view, ReportFormat(settings.output_format.value), _render_options(settings))
     to_terminal: bool = settings.output is None
@@ -574,7 +603,7 @@ def _write_reports(report: CheckReport, settings: CheckSettings, services: Servi
     """
     if not settings.reports:
         return
-    view: ReportView = ReportView.build(report)
+    view: ReportView = _view(report, settings)
     options: RenderOptions = _render_options(settings)
     for target in settings.reports:
         content: str = render_report(view, target.format, options)
@@ -791,7 +820,7 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
     if not start.is_dir():
         raise ProjectEnvironmentError(f"Root directory '{start}' does not exist.")
     options: CheckOptions = read_options(arguments, services)
-    log_directory: Path | None = find_project_root(start) / PROJECT_DIRECTORY_NAME / "logs" if settings.log_enabled else None
+    log_directory: Path | None = find_project_root(start) / PROJECT_DIRECTORY_NAME / LOG_DIRECTORY_NAME if settings.log_enabled else None
     log: RunLog = RunLog(log_directory, json_format=settings.json_log)
     if settings.rollback is not None:
         return _run_rollback(find_project_root(start), settings, services, log)

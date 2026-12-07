@@ -99,6 +99,16 @@ Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To rev
 `<code>` is the rule code, followed by `:<check>` when the rule has several checks. The verbosity flags
 ([`--silent`](cli/check.md#--silent) and the others) remove parts of this output.
 
+Since 2.2.0, [`--explain`](cli/check.md#--explain) (or `explain = true` in `[jccs]`) adds two lines under each shown
+diagnostic, indented by 4 spaces: the first sentence of the rule rationale, and the command that explains the code as
+printed:
+
+```text
+main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
+    why: Uniform spacing lets the eye separate names, operators and punctuation without effort.
+    see: jccs explain C-L3:comma
+```
+
 ## JSON
 
 A single JSON object, contract version `1`, with keys in a fixed order. The JSON Schema (draft 2020-12) is printed by
@@ -254,6 +264,18 @@ report still says `84`.
 | `data`        | object          | Values of the message (`value`, `limit`, `name`, `question`...)                     |
 | `suppressed`  | null            | Reserved; always `null`                                                             |
 | `fix`         | object or null  | `applicability` (`safe`, `unsafe`) and `kind` of the fixer; `null` when not fixable |
+| `explanation` | object          | With `--explain` only: `rationale` and `doc`; since 2.2.0                           |
+
+`explanation` is present only with [`--explain`](cli/check.md#--explain) or `explain = true`; without them the key is
+left out. `rationale` is the full rationale of the rule (string), `doc` the URL of its reference page, or `null` when
+the rule has none:
+
+```json
+"explanation": {
+  "rationale": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
+  "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces"
+}
+```
 
 ### `fixes[]`
 
@@ -340,6 +362,7 @@ file.
 
 `tool.driver.rules` lists the active rules and every rule with a result. Rule `properties` hold `tags`, `category`
 and `detection`; `help` and `helpUri` come from `rationale` and `docs_url` of the [rule file](rule-file-format.md#rule).
+Since 2.2.0, every built-in rule has a rationale, so `help.text` is filled for each of them.
 
 ```bash
 jccs check --report sarif:jccs.sarif
@@ -456,7 +479,7 @@ is hidden.
 
 Each item shows its severity, code, location, message, and whether it is a review item or counts toward failure. Its
 **Source and rule** dropdown shows the source lines around the location, with a caret under the column, and the
-title, summary and rationale of the rule.
+title, summary and rationale of the rule. Since 2.2.0, every built-in rule has a rationale.
 
 The page works without JavaScript: every file dropdown is open. With JavaScript, it adds these controls:
 
@@ -489,6 +512,7 @@ With `--summary-only`, the page has no item list.
 | [`--diff`](cli/check.md#--diff)                       | With `--fix`: standard output is the diff; `--report` files describe the files before the fix |
 | [`--no-color`](cli/global.md#--no-color)              | Text format without colour                                                                    |
 | [`--min-severity`](cli/check.md#--min-severity)       | Every format: diagnostics below the level are left out; `run.min_severity`, `summary.hidden`  |
+| [`--explain`](cli/check.md#--explain)                 | Text: `why:` and `see:` lines; JSON: `diagnostics[].explanation`; other formats unchanged     |
 
 `jccs test` has its own `text`, `json` and `junit` reports: see [`jccs test`](cli/test.md#--format).
 

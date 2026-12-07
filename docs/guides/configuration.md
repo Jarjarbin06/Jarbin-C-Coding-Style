@@ -236,4 +236,5 @@ file is resolved from the directory of the file. See [`--config`](../reference/c
 - [Select rules](selecting-rules.md): run a subset of the rules, per run or per path
 - [Custom rules](custom-rules.md): add your own rules in `.JCCS/rules/`
 - [Caching](caching.md): what the result cache keeps and when it is used
+- [Cleaning](cleaning.md): back up, reset and restore `.JCCS/`
 - [`jccs check`](../reference/cli/check.md): every flag that overrides a key for one run

@@ -65,7 +65,8 @@ sources/
   cli/
     parser.py  arguments.py  context.py  converters.py  help.py  completion.py
   configs/
-    ini.py  project.py  editor.py   project.py also reads ~/.JCCS-global/config.ini
+    ini.py  project.py  editor.py  cleanup.py   project.py also reads ~/.JCCS-global/config.ini;
+                                                cleanup.py: --clean, --clean-all backups, --restore
     presets/                  epitech.ini, strict.ini, relaxed.ini (2.2.0)
   diagnostics/
     model.py  fingerprint.py
@@ -92,7 +93,7 @@ sources/
     terminal/
       renderer.py  style.py
     json/
-      renderer.py  report.schema.json
+      renderer.py  report.schema.json   explain.schema.json (2.2.0, plan 15)
     junit/  sarif/  github/  html/
       renderer.py
   rules/
@@ -109,7 +110,7 @@ sources/
   selftest/
     cases.py
   subcommands/
-    base.py  registry.py  runner.py
+    base.py  registry.py  runner.py  clean.py
     check/
       command.py  handler.py  fixing.py
     rule/
@@ -124,7 +125,9 @@ sources/
       command.py  handler.py
     prompt/
       command.py  handler.py
-    watch/  explain/  stats/  score/  doctor/  init/  ui/
+    explain/
+      command.py  handler.py
+    watch/  stats/  score/  doctor/  init/  ui/
                               command.py, handler.py each (2.2.0)
   utils/
     build_info.py  git.py  globs.py  logging.py  schema.py  versions.py
@@ -137,7 +140,13 @@ sources/
   watch/                      change detection and the watch loop (2.2.0, plan 14)
     poller.py
     loop.py
-  explain/                    rule explanation model and text (2.2.0, plan 15)
+  explain/                    rule explanations (plan 15)
+    model.py                  Explanation and its parts, ShortExplanation, InternalCode
+    resolve.py                identifier resolution, suggestions
+    build.py                  explanations from rules and the project plan; short explanations
+    internal.py               INTERNAL_CODES
+    links.py                  reference page links, shared with scripts/generate_docs.py
+    render.py                 text, JSON and list outputs
   setup/                      presets, init wizard, doctor checks (2.2.0, plan 16)
   ui/                         Textual app, screens, widgets, .tcss styles (2.2.0, plan 17)
 ```
@@ -153,18 +162,17 @@ tests/
     JT_CLI.py           CLI/           Arguments, Context, Converters, Parser
     JT_ANALYSIS.py      ANALYSIS/      Source, Lexer, Parser, Project, Facts
     JT_RULES.py         RULES/         Ini, Arguments, Loader, Catalog, Primitives,
-                                       Primitives_Extended
+                                       Primitives_Extended, Rationales
     JT_ENGINE.py        ENGINE/        Plan, Runner, Examples, Project, Cache, Incremental,
                                        Insights (score, status, store, recorder);
                                        GlobalConfig (2.2.0)
     JT_FIXERS.py        FIXERS/        Fixers
     JT_APPLICATION.py   APPLICATION/   Entry, Check, Rule, Completion, Formats, Fix, Info, Test,
-                                       Integrations, Update, Prompt, History, Docs; Watch, Explain,
-                                       Stats, Score, Doctor, Init, Ui, Display, Interactive (2.2.0)
+                                       Integrations, Update, Prompt, History, Explain, Clean, Docs;
+                                       Watch, Stats, Score, Doctor, Init, Ui, Display, Interactive (2.2.0)
     JT_INSIGHTS.py      INSIGHTS/      Stats, Badge (2.2.0)
     JT_WATCH.py         WATCH/         Poller, Loop (2.2.0)
     JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0)
-    JT_EXPLAIN.py       EXPLAIN/       Model (2.2.0)
     JT_SETUP.py         SETUP/         Presets, Doctor (2.2.0)
     JT_UI.py            UI/            Screens (2.2.0)
 ```
@@ -178,7 +186,7 @@ INVARIANT: each package of `sources/` has one page `devs/docs/sources/<package>.
 INVARIANT: `tests/` is never imported by `sources/`; `jccs test` loads it dynamically when present.
 LIMIT:     `sources/integrations/editors/` is an empty package; editor support lives in `docs/integrations/editors/`.
 LIMIT:     the import package is `sources`, not `jccs` (plan 12 §3.1).
-TODO:      the `(2.2.0)` entries, with their `devs/docs/sources/` pages (insights, watch, explain, setup, ui).
+TODO:      the `(2.2.0)` entries, with their `devs/docs/sources/` pages (watch, setup, ui).
 
 ## 6. Open questions
 

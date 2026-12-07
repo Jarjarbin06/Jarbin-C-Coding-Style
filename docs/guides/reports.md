@@ -12,6 +12,7 @@ report files, and make CI runs reproducible.
 - [Write several reports in one run](#write-several-reports-in-one-run)
 - [Run deterministically in CI](#run-deterministically-in-ci)
 - [Hide low-severity results](#hide-low-severity-results)
+- [Explain each result](#explain-each-result)
 - [Limit GitHub annotations](#limit-github-annotations)
 - [Keep or drop the run log](#keep-or-drop-the-run-log)
 - [See also](#see-also)
@@ -138,6 +139,31 @@ Files analysed: 2  |  Findings: 4 (0 fatal, 0 major, 4 minor, 0 info)  |  To rev
 Result: FAILED (4 finding(s) >= minor exceeded max_errors 0)
 ```
 
+## Explain each result
+
+Since 2.2.0, `--explain` adds why each shown result matters, and the command that tells more:
+
+```bash
+jccs check --explain
+```
+
+The output looks like this:
+
+```text
+main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
+    why: Uniform spacing lets the eye separate names, operators and punctuation without effort.
+    see: jccs explain C-L3:comma
+```
+
+- **Text:** two lines under each diagnostic, on the console and in `text` report files.
+- **JSON:** each diagnostic gets an `explanation` object with the full `rationale` and the `doc` URL. Without
+  `--explain`, the key is left out.
+- **Other formats:** unchanged. SARIF and HTML already carry the rationale of each rule that has one.
+
+`--explain` never changes the exit code, the counts nor the order of the results. It is refused with
+`--summary-only`, `--super-silent` and `--extreme-silent` (exit code `2`). To turn it on for every run of a project,
+set `explain = true` in `[jccs]` of `.JCCS/.jccs.ini`. See [Understand a rule](explaining.md).
+
 ## Limit GitHub annotations
 
 The `github` format writes one annotation per finding and review item shown, most severe first. **GitHub** shows
@@ -181,5 +207,6 @@ frequent runs (editor, hooks) or empty the folder from time to time.
 
 - [Report formats](../reference/report-formats.md): the fields of every format
 - [Exit codes](../reference/exit-codes.md): what each exit code means
+- [Understand a rule](explaining.md): what `jccs explain` prints about a code
 - [GitHub Actions](../integrations/ci-github.md): annotations, job summary and code scanning in a workflow
 - [`jccs check`](../reference/cli/check.md#--report): exact syntax of `--report` and the other flags

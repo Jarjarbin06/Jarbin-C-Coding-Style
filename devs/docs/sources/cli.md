@@ -1,7 +1,7 @@
 # cli
 
 Code:    sources/cli/
-Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
+Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
@@ -16,7 +16,8 @@ nothing about what a command does.
   this package.
 - `sources/cli/` MUST NOT import `engine`, `rules`, `analysis` or any subcommand (plan 01 module table). Today it
   imports only `sources/constants.py` (`BUILTIN_RULES_DIRECTORY` for completion), `sources/enums.py`,
-  `sources/errors/internal.py`, `sources/errors/usage.py` and `jarbin_toolkit_error`.
+  `sources/errors/internal.py`, `sources/errors/usage.py` and `jarbin_toolkit_error`, plus
+  `sources/explain/internal.py:INTERNAL_CODES`, imported inside `completion.py:builtin_explain_codes` (section 8).
 - `sources/constants.py` imports `arguments.py` and `converters.py` to build the command tree: those two modules
   MUST NOT import `sources/constants.py`.
 - Dispatching a parse result to a command is `sources/subcommands/runner.py:dispatch`, not this package.
@@ -129,22 +130,32 @@ Descriptions:
   `<metavar>`, `...` when variadic). `CommandCompletion.subcommand_descriptions` holds the subcommand descriptions.
 - `builtin_rule_details` reads `[epitech] ref` and `[rule] title` of each rule file with `configparser` (no rule
   system load); a file that cannot be read gets an empty description.
+- `builtin_explain_codes` gives the codes of the `jccs explain` operand (metavar `code`, `KIND_CODE`): the
+  `[rule] code`, else `[epitech] ref`, else `<category>/<name>` of each built-in rule file with its title (read with
+  `configparser`), in natural order (`C-G9` before `C-G10`), then the internal codes of `INTERNAL_CODES`.
 - `_row_functions` writes `_jccs_flag_rows`, `_jccs_subcommand_rows`, `_jccs_category_rows` and `_jccs_rule_rows`
-  for bash and zsh. Each prints rows `words<TAB>hint<TAB>description` (`ROW_SEPARATOR`), quoted by `_sh_quote`.
+  for bash and zsh; `_jccs_code_rows` holds the rows of `builtin_explain_codes`. Each prints rows
+  `words<TAB>hint<TAB>description` (`ROW_SEPARATOR`), quoted by `_sh_quote`.
 - `BASH_FRONTEND:_jccs_offer` returns the bare word when one row matches, else one line per row padded to
   `$COLUMNS - 1`, so readline lists one per line; the line starts with the matching token, so the common prefix
   never shortens the typed word.
 - `ZSH_FRONTEND:_jccs_offer` adds only the first matching token, with `compadd -l -d` (one display line per flag);
   `compadd -O` applies the user's matchers. The other aliases are not added: menu selection would list hidden
-  (`-n`) matches on an extra uncoloured line. Tags: `options`,
-  `commands`, `categories`, `rules`, `values`. `_jccs_default_styles` sets `format` and `list-colors` for the
+  (`-n`) matches on an extra uncoloured line. Tags: `options`, `commands`, `categories`, `rules`, `codes`,
+  `backups`, `values`. `_jccs_default_styles` sets `format` and `list-colors` for the
   `:completion:*:*:jccs:*` context only when the user has none (`zstyle -s` for `format`, `zstyle -L` on the exact
   pattern for `list-colors`).
-- fish uses `__jccs_rules` and `__jccs_categories`, which print `name<TAB>description`.
+- fish uses `__jccs_rules`, `__jccs_categories` and `__jccs_codes`, which print `name<TAB>description`; the operand
+  of a command whose metavar is `code` completes with `__jccs_codes`.
+- Backup names: `BACKUP_FLAG_KINDS` gives `--restore` the kind `backup` and `--clean-backups` the kind
+  `backup-or-all` (their metavar, `<project>`, is generic). `BACKUP_ROWS_FUNCTION` (`_jccs_backup_rows`, bash and
+  zsh) and fish `__jccs_backups` read `${JCCS_GLOBAL_DIR:-$HOME/.JCCS-global}/backups/` at completion time: one row per
+  project with at least one backup, its folder name (the full key when two projects share it), described by the
+  `origin` of its latest backup and its number of backups; `all` is added for `backup-or-all`. Zsh tag: `backups`.
 
-Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+-]+`) or a shell quoting
-function; anything else is dropped. Value kinds: path, dir (`ValueSpec` metavar `dir`, directories only), category,
-rule, enum choices, free text.
+Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+/-]+`, `/` for the rule IDs
+and `jccs/` codes) or a shell quoting function; anything else is dropped. Value kinds: path, dir (`ValueSpec` metavar
+`dir`, directories only), category, rule, code, enum choices, free text.
 
 The zsh script never calls `emulate`: compsys runs `_jccs` with its own options (`_comp_options`, `nullglob`
 among them), and `_files` breaks without them (`no matches found: *:globbed-files`). When the script is autoloaded
@@ -172,5 +183,9 @@ operands before it or use `--`.
 INVARIANT: the zsh front-end never declares a local named `words`, `PREFIX` or another compsys special parameter.
 INVARIANT: the zsh script keeps the caller's options: no `emulate`, only `setopt localoptions` inside functions
 (`JT_completion_zsh_compsys` runs it in a real compsys through `zsh/zpty`).
-LIMIT:     completion offers built-in rule names only, not the custom rules of a project.
+LIMIT:     completion offers built-in rule names and codes only, not the custom rules of a project.
+LIMIT:     `builtin_explain_codes` imports `sources/explain/internal.py`, which loads `sources/rules/definition.py`
+through `sources/explain/model.py`, when a completion script is generated (plan 01 forbids `cli` -> `rules`).
+LIMIT:     backup folder names with blanks are not offered (rows are split on blanks); `--restore` still accepts
+           them typed in quotes.
 LIMIT:     completion has no dynamic values (journal IDs, release versions).

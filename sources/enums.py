@@ -951,3 +951,80 @@ class HistoryMetric(StrEnum):
     SCORE = "score"
     # One row per severity.
     SEVERITY = "severity"
+
+
+class ExplanationKind(StrEnum):
+    """
+        What `jccs explain` explains (plan 15, section 4).
+        (StrEnum)
+
+        Attributes
+        ----------
+        RULE : str
+            A rule of the catalog.
+        INTERNAL : str
+            An internal `jccs/` diagnostic code.
+    """
+
+    # A rule of the catalog.
+    RULE = "rule"
+    # An internal `jccs/` diagnostic code.
+    INTERNAL = "internal"
+
+
+class MatchKind(StrEnum):
+    """
+        Resolution step that matched a `jccs explain` identifier (plan 15, section 3.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        INTERNAL : str
+            An internal `jccs/` code.
+        CHECK_SELECTOR : str
+            `<rule>:<check>`.
+        EPITECH_CODE : str
+            An Epitech code (`C-F4`).
+        RULE_ID : str
+            A rule ID (`functions/number_of_lines`).
+        ALIAS : str
+            An alias of a rule.
+        CUSTOM_CODE : str
+            The `code` of a custom rule.
+    """
+
+    # An internal `jccs/` code.
+    INTERNAL = "internal"
+    # `<rule>:<check>`.
+    CHECK_SELECTOR = "check_selector"
+    # An Epitech code (`C-F4`).
+    EPITECH_CODE = "epitech_code"
+    # A rule ID (`functions/number_of_lines`).
+    RULE_ID = "rule_id"
+    # An alias of a rule.
+    ALIAS = "alias"
+    # The `code` of a custom rule.
+    CUSTOM_CODE = "custom_code"
+
+
+class ExampleMode(StrEnum):
+    """
+        Examples `jccs explain` shows (plan 15, section 6.6).
+        (StrEnum)
+
+        Attributes
+        ----------
+        FIRST : str
+            The first bad example, then the first good one, truncated in text.
+        ALL : str
+            Every example, untruncated (`--examples`).
+        NONE : str
+            No example (`--no-examples`).
+    """
+
+    # The first bad example, then the first good one, truncated in text.
+    FIRST = "first"
+    # Every example, untruncated (`--examples`).
+    ALL = "all"
+    # No example (`--no-examples`).
+    NONE = "none"

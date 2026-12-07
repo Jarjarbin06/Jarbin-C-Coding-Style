@@ -33,7 +33,9 @@ The flags of 2.0.0 and 2.1.0 are implemented as described here unless the row sa
 
 ```text
 jccs [GLOBAL FLAGS] <command> [COMMAND FLAGS] [OPERAND ...]
-jccs -h | --help | -v | --version | --completion <shell> | --paths
+jccs -h | --help | -v | --version | --completion <shell> | --paths | --restore <project> | --clean-backups <project|all>
+jccs --clean | --clean-all
+jccs [--clean | --clean-all] <command> ...
 ```
 
 - Flags are POSIX style: `-x`, `--long`, `--long=value`, `--long value`. `--` ends flag parsing.
@@ -93,14 +95,18 @@ columns below list the proposed names; none of them is read today.
 
 ## 3. Global surface
 
-| Flag              | Type                   | Behaviour                                                       |
-|-------------------|------------------------|-----------------------------------------------------------------|
-| `-h`              | -                      | Short usage on stdout, exit 0; inherited by every command       |
-| `--help`          | -                      | Full help on stdout, exit 0; inherited by every command         |
-| `-v`, `--version` | -                      | `jccs <version>` and the author line, exit 0                    |
-| `--no-color`      | -                      | No ANSI colour; inherited: accepted before or after the command |
-| `--completion`    | enum `bash\|zsh\|fish` | Completion script on stdout, exit 0                             |
-| `--paths`         | -                      | Resolved project, config, rule, cache, log directories, exit 0  |
+| Flag              | Type                   | Behaviour                                                                 |
+|-------------------|------------------------|---------------------------------------------------------------------------|
+| `-h`              | -                      | Short usage on stdout, exit 0; inherited by every command                 |
+| `--help`          | -                      | Full help on stdout, exit 0; inherited by every command                   |
+| `-v`, `--version` | -                      | `jccs <version>` and the author line, exit 0                              |
+| `--no-color`      | -                      | No ANSI colour; inherited: accepted before or after the command           |
+| `--completion`    | enum `bash\|zsh\|fish` | Completion script on stdout, exit 0                                       |
+| `--paths`         | -                      | Resolved project, config, rule, cache, log directories, exit 0            |
+| `--clean`         | -                      | Remove the generated files of `.JCCS`; inherited (plan 05, 10.1)          |
+| `--clean-all`     | -                      | Back up then remove `.JCCS` after a question; inherited                   |
+| `--restore`       | `<project>`            | Copy the latest `--clean-all` backup into `.JCCS`, exit 0                 |
+| `--clean-backups` | `<project\|all>`       | Delete the `--clean-all` backups of a project or of all, after a question |
 
 Rules:
 
@@ -108,6 +114,9 @@ Rules:
 - `jccs` with no command prints `Missing subcommand.` and the usage hint on stderr and exits 2 (CLI-03).
 - An unknown command or flag exits 2 with a `Did you mean` hint. `check -v` hints `-V`.
 - `--paths` exits 3 when the project config is invalid.
+- `--restore` and `--clean-backups` join the exclusive group; they never run with a command (exit 2). `--clean` and
+  `--clean-all` conflict with each other and with every action flag; before or after a command, they clean first, then
+  the command runs. `--clean-all` needs a terminal (exit 2); a "no" stops the run (exit 0); file errors exit 4.
 
 ## 4. Command check
 
@@ -169,7 +178,7 @@ loaded as context.
 
 | Flag(s)               | Value type                  | Default | Config key (`[jccs]`)      | Repeatable | Status      | Notes                                                              |
 |-----------------------|-----------------------------|---------|----------------------------|------------|-------------|--------------------------------------------------------------------|
-| `--explain`           | -                           | off     | `explain` (bool)           | no         | accepted    | Adds `why:` and `see:` lines under each shown diagnostic (plan 15) |
+| `--explain`           | -                           | off     | `explain` (bool)           | no         | partial     | Adds `why:` and `see:` lines under each shown diagnostic (plan 15) |
 | `--since-last`        | -                           | off     | -                          | no         | accepted    | Shows only diagnostics new since the last full run (plan 13)       |
 | `--group-by`          | enum `file\|rule\|severity` | `file`  | `group_by`                 | no         | accepted    | Text renderer layout (plan 08)                                     |
 | `--top`               | int >= 1                    | all     | -                          | no         | accepted    | Keeps the N largest groups of `--group-by` (text renderer)         |
@@ -178,9 +187,11 @@ loaded as context.
 
 Semantics, normative for every plan:
 
-- `--explain`: the text renderer prints under each shown diagnostic one dim line `why: <rationale>` and one line
-  `see: jccs explain <code>`. JSON adds `diagnostics[].explanation` (`{rationale, doc}`). SARIF fills
+- `--explain`: the text renderer prints under each shown diagnostic one dim line `why: <lead of the rationale>` and
+  one line `see: jccs explain <code>`. JSON adds `diagnostics[].explanation` (`{rationale, doc}`). SARIF fills
   `rule.help.markdown` from the rationale. html shows it in the expanded row. junit and github ignore it silently.
+  Built: the text and JSON parts, the project key `[jccs] explain` and K21; SARIF and html are not built yet
+  (plan 15, EXP-12).
 - `--since-last`: display filter that keeps the diagnostics whose fingerprint is not in the last `full` run of the
   project (`~/.JCCS-global/projects/<id>.json`). The summary adds `New: N  Fixed: M`; fixed counts the fingerprints of
   the last run that no longer appear among the analysed files. JSON: `summary.since_last = {reference_run, new,
@@ -434,7 +445,8 @@ jccs explain --list [--json]
 ```
 
 `<code>`: one Epitech code (`C-F4`, case-insensitive), rule id (`functions/number_of_lines`), alias, check selector
-(`C-L3:binary_operator`) or internal code (`jccs/syntax-error`).
+(`C-L3:binary_operator`), custom rule code or internal code (`jccs/syntax-error`). Built:
+`sources/constants.py:EXPLAIN_FLAGS`, `EXPLAIN_COMMAND`, `sources/subcommands/explain/`.
 
 | Flag             | Value | Default   | Repeatable | Config key |
 |------------------|-------|-----------|------------|------------|
@@ -449,21 +461,21 @@ jccs explain --list [--json]
 - Inside a project, `Checks` shows the effective argument values of the project config; outside, the built-in values.
 - Several rules sharing a code are all shown.
 
-| ID  | Rule                                                              | Result                                               | Status   |
-|-----|-------------------------------------------------------------------|------------------------------------------------------|----------|
-| E1  | no identifier and no `--list`                                     | exit 2 ("explain needs a code or --list")            | accepted |
-| E2  | more than one identifier                                          | exit 2                                               | accepted |
-| E3  | `--list` with an identifier                                       | exit 2                                               | accepted |
-| E4  | `--list` with `--examples` or `--no-examples`                     | exit 2                                               | accepted |
-| E5  | `--examples` with `--no-examples`                                 | exit 2                                               | accepted |
-| E6  | `--json` with `--list`                                            | allowed: list JSON (plan 15 section 8)               | accepted |
-| E7  | `-c` with `-r`                                                    | allowed: same meaning as in `check`                  | accepted |
-| E8  | `-c` names no file and no directory holding a configuration       | exit 2                                               | accepted |
-| E9  | discovered or `-c` configuration invalid, or invalid custom rules | warning, built-in values, exit 0                     | accepted |
-| E10 | unknown identifier, category name, unknown check of a known rule  | exit 2 with suggestions (plan 15 section 3.4)        | accepted |
-| E11 | `--examples` or `--no-examples` with an internal code             | allowed, no effect                                   | accepted |
-| E12 | stdout not a TTY, `--no-color` or `NO_COLOR`                      | no styling, same text                                | accepted |
-| E13 | Any invocation                                                    | read-only: never creates `.JCCS` or `~/.JCCS-global` | accepted |
+| ID  | Rule                                                              | Result                                               | Status      |
+|-----|-------------------------------------------------------------------|------------------------------------------------------|-------------|
+| E1  | no identifier and no `--list`                                     | exit 2 ("explain needs a code or --list")            | implemented |
+| E2  | more than one identifier                                          | exit 2                                               | implemented |
+| E3  | `--list` with an identifier                                       | exit 2                                               | implemented |
+| E4  | `--list` with `--examples` or `--no-examples`                     | exit 2                                               | implemented |
+| E5  | `--examples` with `--no-examples`                                 | exit 2                                               | implemented |
+| E6  | `--json` with `--list`                                            | allowed: list JSON (plan 15 section 8)               | implemented |
+| E7  | `-c` with `-r`                                                    | allowed: same meaning as in `check`                  | implemented |
+| E8  | `-c` names no file and no directory holding a configuration       | exit 2                                               | implemented |
+| E9  | discovered or `-c` configuration invalid, or invalid custom rules | warning, built-in values, exit 0                     | implemented |
+| E10 | unknown identifier, category name, unknown check of a known rule  | exit 2 with suggestions (plan 15 section 3.4)        | implemented |
+| E11 | `--examples` or `--no-examples` with an internal code             | allowed, no effect                                   | implemented |
+| E12 | stdout not a TTY, `--no-color` or `NO_COLOR`                      | no styling, same text                                | implemented |
+| E13 | Any invocation                                                    | read-only: never creates `.JCCS` or `~/.JCCS-global` | implemented |
 
 Exit codes: 0 shown (also with a config warning, E9), 1 internal, 2 usage or unknown code, 130; never 3, 4 or 84.
 
@@ -860,7 +872,7 @@ No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `
 | `update`  | up to date, updated | usage, no TTY, unknown release | -                      | network, install method, permission          | never (10 available)   | yes           |
 | `test`    | passed              | usage, no match                | -                      | suite unavailable                            | failing test           | yes           |
 | `watch`   | stopped by user     | usage                          | config at start        | root or environment at start                 | never                  | no (0)        |
-| `explain` | shown               | usage, unknown code            | config (proposed)      | -                                            | never                  | yes           |
+| `explain` | shown               | usage, unknown code            | never (config warning) | -                                            | never                  | yes           |
 | `stats`   | shown               | usage                          | config                 | no recorded run with `--last`, environment   | never                  | yes           |
 | `score`   | shown               | usage                          | config                 | no recorded run with `--last`, environment   | `--fail-under` not met | yes           |
 | `history` | shown               | usage                          | -                      | store unreadable                             | never                  | yes           |
@@ -952,7 +964,7 @@ Every command exits 1 on an internal error.
 | `CLI-16` | `--parallel`, `--timeout`   | Not built for now; declared and refused with exit 2; exit 5 stays reserved                    | deferred    |
 | `CLI-17` | `--baseline`                | Declared, refused with exit 2 until plan 06 baselines exist                                   | accepted    |
 | `CLI-18` | Unlisted check rules        | K31 to K38 record the rules the code enforces                                                 | implemented |
-| `CLI-19` | 2.2.0 display flags         | `--explain`, `--since-last`, `--group-by`, `--top` with K20 to K30                            | accepted    |
+| `CLI-19` | 2.2.0 display flags         | `--explain`, `--since-last`, `--group-by`, `--top` with K20 to K30                            | partial     |
 | `CLI-20` | Display pipeline            | Outcome, min-severity, since-last, group-by, top, explain, render; exit code first            | accepted    |
 | `CLI-21` | Interactive fixing          | `-i`, `--interactive`, requires `--fix` and a TTY (K16 to K19)                                | accepted    |
 | `CLI-22` | History opt-out             | `--no-history` and config `history`; exclusions of section 19.3                               | implemented |

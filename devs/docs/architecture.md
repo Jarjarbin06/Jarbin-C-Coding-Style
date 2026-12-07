@@ -1,7 +1,8 @@
 # Architecture
 
 Code:    sources/
-Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/plans/13-insights.md
+Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
+         devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
@@ -14,10 +15,12 @@ the outside world.
                         |
                  cli  ->  subcommands/runner.py, registry.py
                         |
-                 subcommands/<name>/   (check, rule, info, test, update, history, prompt)
+                 subcommands/<name>/   (check, rule, info, test, update, explain, history, prompt)
           +-------------+--------------+---------------+---------------+
           |             |              |               |               |
         engine        fixers        outputs       integrations      selftest
+          |             |              |               |
+          |             |           explain            |
           |             |              |               |
           +------+------+------+-------+               |
           |      |             |                       |
@@ -34,6 +37,7 @@ the outside world.
 | Command | `cli`, `subcommands`                                                       | Parse argv, run one command                 |
 | Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects; result cache      |
 | Measure | `insights`                                                                 | Score, status file and history of a run     |
+| Explain | `explain`                                                                  | Rule explanations, links to the reference   |
 | Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, git, CI, network, shells |
 | Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
 
@@ -47,15 +51,16 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 | `diagnostics`  | `enums`                                                                                                                 |
 | `cache`        | `constants`, `diagnostics`, `enums`, `errors`                                                                           |
 | `errors`       | `analysis`, `enums`                                                                                                     |
-| `cli`          | `constants`, `enums`, `errors`                                                                                          |
+| `cli`          | `constants`, `enums`, `errors`, `explain` (function-level, completion)                                                  |
 | `utils`        | `constants`, `errors`                                                                                                   |
 | `integrations` | `constants`, `enums`, `errors`, `utils`                                                                                 |
 | `insights`     | `constants`, `diagnostics`, `engine`, `enums`, `errors`, `utils`                                                        |
 | `configs`      | `constants`, `enums`, `errors`, `rules`, `utils`                                                                        |
 | `rules`        | `analysis`, `configs`, `constants`, `enums`, `errors`, `utils`                                                          |
+| `explain`      | `configs`, `constants`, `engine`, `enums`, `errors`, `outputs`, `rules`                                                 |
 | `engine`       | `analysis`, `cache`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`               |
 | `fixers`       | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
-| `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
+| `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `explain`, `rules`                                 |
 | `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils` |
 | `subcommands`  | every package except `analysis` directly                                                                                |
 | `constants.py` | `cli`, `enums`, `integrations`, `rules` (leaf modules only, see §6)                                                     |
@@ -63,7 +68,7 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 Command to regenerate the table:
 
 ```bash
-for p in analysis cache cli configs diagnostics engine errors fixers insights integrations outputs rules selftest subcommands utils; do
+for p in analysis cache cli configs diagnostics engine errors explain fixers insights integrations outputs rules selftest subcommands utils; do
     echo "$p: $(grep -rhoE '^\s*(from|import) sources\.[a-z_]+' sources/$p | sed -E 's/.*sources\.//' | sort -u | grep -v "^$p$" | tr '\n' ' ')"
 done
 ```
@@ -81,6 +86,8 @@ Rules followed by the code:
   data. Only `engine` imports `cache` (`sources/engine/incremental.py`, `sources/engine/api.py`); the facts it stores
   are serialised by `sources/analysis/facts.py:FileFacts.to_dict` before they reach it.
 - `integrations` MUST NOT import the domain packages: it receives plain data (paths, JSON documents, environment).
+- `explain` imports `sources/engine/plan.py` only, never `sources/engine/api.py`: it builds the plan of a project
+  without running the engine. `outputs` imports `sources/explain/model.py` only.
 - No package imports `application`.
 - A subcommand package MUST NOT import another subcommand package. Shared helpers live in a domain package:
   `--paths` and `info --config-path` both use `sources/configs/project.py:project_paths`.
@@ -166,7 +173,12 @@ INVARIANT: every git call goes through `sources/utils/git.py:git_run`, so no `GI
 git.
 INVARIANT: the global directory and the history store are created only by
 `sources/insights/store.py:HistoryStore.open_writer`, called by a recording `check`; readers open the store read-only.
-INVARIANT: `cli` builds help, parsing and completion from `sources/constants.py` alone.
+INVARIANT: `cli` builds help and parsing from `sources/constants.py` alone.
+LIMIT:     completion also reads the built-in rule files with `configparser` and imports
+`sources/explain/internal.py:INTERNAL_CODES` inside `sources/cli/completion.py:builtin_explain_codes`.
+LIMIT:     `explain` and `outputs` import each other: `sources/explain/render.py` uses
+`sources/outputs/terminal/style.py:Style`, and `sources/outputs/report.py` uses `sources/explain/model.py`; there is
+no module-level cycle.
 LIMIT:     `rules` imports `configs` (`sources/rules/loader.py` uses `sources/configs/ini.py:parse_ini`); plan 01
 forbids it.
 LIMIT:     `sources/constants.py` imports leaf modules of upper packages (`sources/cli/arguments.py`,

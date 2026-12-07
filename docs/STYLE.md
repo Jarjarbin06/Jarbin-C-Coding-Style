@@ -56,7 +56,9 @@ docs/
 │   ├── reviewing.md
 │   ├── updating.md
 │   ├── shell-completion.md
-│   └── history.md
+│   ├── history.md
+│   ├── cleaning.md
+│   └── explaining.md
 ├── integrations/                 How-to guides for external tools
 │   ├── ci-github.md
 │   ├── ci-gitlab.md
@@ -80,7 +82,8 @@ docs/
 │   │   ├── update.md
 │   │   ├── test.md
 │   │   ├── history.md
-│   │   └── prompt.md
+│   │   ├── prompt.md
+│   │   └── explain.md
 │   ├── rules/                    Generated: one page per category (C-O, C-G, C-F, C-L, C-V, C-C, C-H, C-A, extensions)
 │   │   ├── README.md
 │   │   └── <category>.md

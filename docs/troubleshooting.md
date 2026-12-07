@@ -31,13 +31,15 @@ produced by `jccs` itself; paths in them are examples.
 - [Rollback keeps a file](#rollback-keeps-a-file)
 - [Escape codes in CI logs](#escape-codes-in-ci-logs)
 - [Zsh completion error](#zsh-completion-error)
+- [Unknown code for explain](#unknown-code-for-explain)
+- [Explain shows built-in values](#explain-shows-built-in-values)
 - [See also](#see-also)
 
 ## Find the entry by exit code
 
 | Exit code | Meaning                                   | Entries                                                    |
 |----------:|-------------------------------------------|------------------------------------------------------------|
-| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together) |
+| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Unknown code for explain](#unknown-code-for-explain) |
 | `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector) |
 | `4`       | Environment problem (git, network, files) | Launcher, git, paths, environment check and rollback entries |
 | `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md) |
@@ -428,6 +430,40 @@ A shell that already completed `jccs` keeps the old script in memory: the error 
 Open a new terminal, or run `exec zsh` in each terminal already open. Reinstalling **JCCS** (`make install`,
 `pipx`) does not change the script.
 
+## Unknown code for explain
+
+```text
+jccs: error: Unknown rule or code 'C-F44'.
+hint: Did you mean 'C-F4' or 'C-O4' or 'C-L4'?
+```
+
+**Cause:** `jccs explain` found no rule, check or internal code with that name. A category name (`functions`) and an
+unknown check of a known rule (`C-L3:comas`) are refused the same way, with exit code `2`.
+
+**Fix:** take a code from the hint, or list every code with its title:
+
+```bash
+jccs explain --list
+```
+
+Custom rules are found only inside their project: run the command from the project, or name it with `-r <dir>`.
+
+## Explain shows built-in values
+
+```text
+jccs: warning: Invalid value 'loud' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal; showing built-in values.
+```
+
+**Cause:** `.JCCS/.jccs.ini` or a custom rule file is invalid. `jccs explain` still answers, with the values of the
+built-in rules, and exits with `0`. The status line ends with `(built-in values)`.
+
+**Fix:** correct the key named in the warning. `jccs check` stops on the same problem and gives its line (see
+[Error in .jccs.ini](#error-in-jccsini)):
+
+```bash
+jccs check
+```
+
 ## See also
 
 - [FAQ](faq.md): short answers about compatibility, licence and the official checker
@@ -437,3 +473,4 @@ Open a new terminal, or run `exec zsh` in each terminal already open. Reinstalli
 - [Caching](guides/caching.md): what the result cache reuses and how to turn it off
 - [Shell completion](guides/shell-completion.md): install and update the completion scripts
 - [History](guides/history.md): history warnings and how to turn the history off
+- [Cleaning](guides/cleaning.md): `--clean`, `--clean-all` and `--restore` messages

@@ -303,7 +303,7 @@ class ExampleDefinition:
 @dataclass(frozen=True, slots=True)
 class RuleDefinition:
     """
-        A rule loaded from its `.ini` file (schema 2).
+        A rule loaded from its `.ini` file (schema 2 or 3).
         (dataclass)
 
         Attributes
@@ -325,7 +325,9 @@ class RuleDefinition:
         summary : str
             Paraphrase of the rule.
         rationale : str
-            Why the rule exists.
+            Why the rule exists (`jccs explain`, `check --explain`).
+        advice : str
+            How to fix a finding by hand (schema 3; `jccs explain`, section Fix).
         applies_to : frozenset[FileKind]
             File kinds the rule checks.
         severity : SeverityLevel
@@ -371,6 +373,7 @@ class RuleDefinition:
     title: str
     summary: str
     rationale: str
+    advice: str
     applies_to: frozenset[FileKind]
     severity: SeverityLevel
     detection: Detection

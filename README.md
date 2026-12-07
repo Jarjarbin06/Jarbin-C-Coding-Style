@@ -35,6 +35,8 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Findings and review items.** Exact checks fail the run; heuristic and manual checks become review items that a
   person confirms, so a guess never blocks a merge. `info` results stay out of the way until you ask for them with
   `--min-severity info`.
+- **Every rule explained.** `jccs explain C-F4` tells why a rule exists, how the project sets it, how to fix a
+  finding and how to turn the rule off; `jccs check --explain` adds the reason under each finding.
 - **Safe fixes.** `--fix` rewrites whitespace and layout only, verifies every change before writing, keeps a journal,
   and `--rollback` undoes a run.
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
@@ -95,11 +97,13 @@ jccs check --fix --diff
 | `jccs check --ci --report sarif:jccs.sarif`              | Runs for a pipeline and writes a SARIF report           |
 | `jccs check --changed-only main`                         | Reports only on files changed since `main`              |
 | `jccs check --no-cache`                                  | Analyses every file again, without the result cache     |
+| `jccs explain C-F4`                                      | Explains a rule: why, settings, fix, examples, opt-out  |
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
 | `jccs info`                                              | Prints the version, paths and environment               |
 | `jccs history --graph`                                   | Charts the findings of the recorded runs of the project |
 | `jccs prompt --shell zsh`                                | Prints the snippet showing the last result in a prompt  |
+| `jccs check --clean`                                     | Removes the cache, logs and status, then checks again   |
 | `jccs --help`                                            | Lists every command; `jccs <command> --help` every flag |
 
 Every flag of every command is in the [flag reference](docs/reference/flags.md).

@@ -1,7 +1,7 @@
 # rules
 
 Code:    sources/rules/
-Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md
+Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 Rule definitions: the `.ini` rule format, its loader, the rule catalog and the check primitives that rules run.
@@ -28,16 +28,16 @@ Dependencies today:
 
 ## 2. Files
 
-| File             | Holds                                                                                     |
-|------------------|-------------------------------------------------------------------------------------------|
-| `arguments.py`   | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers       |
-| `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`      |
-| `loader.py`      | `RuleFileReader` (schema 2 reader), `load_rule_file`, `load_rule_text`, `bind_parameters` |
-| `catalog.py`     | `RuleCatalog` (load, ID/alias lookup, selector resolution)                                |
-| `template.py`    | `RULE_SKELETON`, `render_rule_skeleton` (used by `jccs rule --create`)                    |
-| `data/verbs.txt` | English verbs, word set of `functions/naming_functions` (`C-F2`)                          |
-| `primitives/`    | `Primitive` base class, `CheckRun`, `Finding`, registry and every primitive (section 5)   |
-| `categories/`    | Built-in rule files, one folder per category (section 6)                                  |
+| File             | Holds                                                                                           |
+|------------------|-------------------------------------------------------------------------------------------------|
+| `arguments.py`   | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers             |
+| `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`            |
+| `loader.py`      | `RuleFileReader` (schema 2 and 3 reader), `load_rule_file`, `load_rule_text`, `bind_parameters` |
+| `catalog.py`     | `RuleCatalog` (load, ID/alias lookup, selector resolution)                                      |
+| `template.py`    | `RULE_SKELETON`, `render_rule_skeleton` (used by `jccs rule --create`)                          |
+| `data/verbs.txt` | English verbs, word set of `functions/naming_functions` (`C-F2`)                                |
+| `primitives/`    | `Primitive` base class, `CheckRun`, `Finding`, registry and every primitive (section 5)         |
+| `categories/`    | Built-in rule files, one folder per category (section 6)                                        |
 
 ## 3. Data flow
 
@@ -61,7 +61,10 @@ engine/plan.py:build_plan
 
 ### 4.1 Rule file schema
 
-The loader reads schema `2` only (`sources/rules/loader.py:RULE_SCHEMA_VERSION`). Sections:
+The loader reads the schemas of `sources/constants.py:SUPPORTED_RULE_SCHEMAS` (`2` and `3`); new files are written
+with `RULE_SCHEMA_VERSION` (`3`). Schema 3 adds one key, `[rule] advice`: `RULE_KEY_SCHEMAS` maps it to the first
+schema that accepts it, and the loader refuses it in a schema 2 file (`The key 'advice' needs schema 3.`, hint
+`Set 'schema = 3'.`). Any other schema value is refused with the list of readable schemas. Sections:
 
 | Section                      | Content                                                                                       |
 |------------------------------|-----------------------------------------------------------------------------------------------|
@@ -75,6 +78,17 @@ The loader reads schema `2` only (`sources/rules/loader.py:RULE_SCHEMA_VERSION`)
 Allowed keys are listed in `sources/rules/loader.py:RULE_KEYS`, `EPITECH_KEYS`, `ARGUMENT_KEYS`,
 `CHECK_GENERIC_KEYS`, `WHERE_KEYS`, `EXAMPLE_KEYS`, `EXAMPLE_FILE_KEYS`. Every other key is an error with a
 suggestion (`sources/rules/loader.py:_suggest`). The full field reference is plan 03 §5.
+
+Explanation keys of `[rule]`, read into `RuleDefinition` and shown by `jccs explain` (`devs/docs/sources/explain.md`):
+
+| Key         | Field       | Use                                                                                    |
+|-------------|-------------|----------------------------------------------------------------------------------------|
+| `rationale` | `rationale` | Why the rule exists; `Why` of `explain`, `why:` lead of `check --explain`, SARIF, html |
+| `advice`    | `advice`    | Manual fix advice (schema 3); printed after the safe-fix line in the `Fix` section     |
+| `docs_url`  | `docs_url`  | Documentation link; else `explain` links the generated reference page                  |
+
+Both texts MAY span continuation lines; the strict INI reader drops blank lines, so a value is one paragraph.
+Authoring rules for built-in rules are in `devs/docs/howto/add-rule.md` §1 and plan 15 §11.
 
 ### 4.2 Arguments and parameters
 
@@ -111,7 +125,8 @@ Selectors accepted by `RuleCatalog.resolve`: `*`, `<category>`, `<category>/*`, 
 ### 4.5 Rule skeleton
 
 `sources/rules/template.py:render_rule_skeleton` returns a complete, valid rule file with every field present and
-`status = preview` (no examples required). `jccs rule --create` writes it.
+`status = preview` (no examples required), at schema `RULE_SCHEMA_VERSION` (3) with empty `rationale` and
+`advice` keys. `jccs rule --create` writes it.
 
 ## 5. Primitives
 
@@ -179,6 +194,7 @@ in devs/plans/03-rule-system.md §4 and §4.1; it is not copied here.
 - Byte-exact example contents (binaries, files without a final line break) are files next to the rule, referenced
   by `fixture = <relative path>`; today `files_organization/fixtures/program` (an ELF file for `C-O1`).
 - Word lists are shared through `sources/rules/data/` and referenced with `file:../../data/<file>`.
+- Every built-in rule file is schema 3 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
 - Every example of every built-in rule runs in `JT_ENGINE_JCCS_Examples` and in `jccs test`
   (`selftest/rules/...`), including the fix verification of `sources/engine/examples.py:_fix_problems`.
 
@@ -200,6 +216,9 @@ INVARIANT: every `fix.kind` is in `FIX_KINDS`, and `FIX_KINDS` equals the fixer 
 INVARIANT: primitives never build diagnostics; they yield `Finding` objects
 (`sources/rules/primitives/base.py:Finding`).
 INVARIANT: every built-in rule example passes, findings and fixes (`JT_ENGINE_JCCS_Examples`).
+INVARIANT: every built-in rule has a rationale and an advice that pass the authoring rules of plan 15 §11
+(`JT_RULES_JCCS_Rationales`).
+INVARIANT: `advice` is refused in a schema 2 file (`JT_RULES_JCCS_Loader:JT_loader_rule_schemas`).
 LIMIT:     `kind = python` and `kind = plugin` are reserved and refused (`RESERVED_KINDS`); no Python entry points.
 LIMIT:     the `layer` of a primitive is declared, not enforced: a primitive can read any part of the project context.
 INVARIANT: a primitive reads files other than those of its `CheckRun` only through `ProjectContext` facts covered by

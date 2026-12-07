@@ -12,7 +12,10 @@ from sources.constants import (
     FIX_KINDS,
     IDENTIFIER_PATTERN,
     RESERVED_KINDS,
+    RULE_KEY_SCHEMAS,
+    RULE_SCHEMA_VERSION,
     STANDARD_PLACEHOLDERS,
+    SUPPORTED_RULE_SCHEMAS,
 )
 from sources.enums import (
     ArgumentType,
@@ -45,16 +48,12 @@ from sources.rules.primitives.base import Primitive
 from sources.rules.primitives.registry import PRIMITIVES
 
 
-# Schema version of rule files understood by this JCCS.
-RULE_SCHEMA_VERSION: str = "2"
-
-
 # Value meaning "every file kind" in `applies_to`.
 ANY_FILE_KIND: str = "any"
 
 # Keys of the `[rule]` section.
 RULE_KEYS: frozenset[str] = frozenset({
-    "schema", "id", "code", "title", "summary", "rationale", "applies_to", "severity", "detection", "status",
+    "schema", "id", "code", "title", "summary", "rationale", "advice", "applies_to", "severity", "detection", "status",
     "since", "deprecated_by", "aliases", "tags", "docs_url", "suppressible", "requires_jccs", "supersedes",
     "conflicts_with",
 })
@@ -148,7 +147,7 @@ def bind_parameters(primitive: Primitive, check: CheckDefinition, argument_value
 
 class RuleFileReader:
     """
-        Read and validate one rule file (schema 2) into a RuleDefinition.
+        Read and validate one rule file (schema 2 or 3) into a RuleDefinition.
 
         Attributes
         ----------
@@ -799,8 +798,15 @@ class RuleFileReader:
             raise self._error("Missing [rule] section.", None)
         self._check_keys(rule, RULE_KEYS)
         schema: str | None = rule.text("schema")
-        if schema != RULE_SCHEMA_VERSION:
-            raise self._error(f"Unsupported schema '{schema}'.", rule.entries["schema"].line if "schema" in rule.entries else rule.line, f"This JCCS reads schema {RULE_SCHEMA_VERSION}.")
+        if schema not in SUPPORTED_RULE_SCHEMAS:
+            raise self._error(
+                f"Unsupported schema '{schema}'.",
+                rule.entries["schema"].line if "schema" in rule.entries else rule.line,
+                f"This JCCS reads schemas {', '.join(SUPPORTED_RULE_SCHEMAS)}.",
+            )
+        for key, since in RULE_KEY_SCHEMAS.items():
+            if key in rule.entries and int(schema) < since:
+                raise self._error(f"The key '{key}' needs schema {since}.", rule.entries[key].line, f"Set 'schema = {RULE_SCHEMA_VERSION}'.")
         rule_id: str | None = rule.text("id")
         if rule_id != f"{category}/{name}":
             raise self._error(f"Rule id '{rule_id}' does not match its location '{category}/{name}'.", rule.entries["id"].line if "id" in rule.entries else rule.line)
@@ -839,6 +845,7 @@ class RuleFileReader:
             title=rule.text("title") or name.replace("_", " ").capitalize(),
             summary=rule.text("summary") or "",
             rationale=rule.text("rationale") or "",
+            advice=rule.text("advice") or "",
             applies_to=self._file_kinds(rule, "applies_to") or frozenset({FileKind.C, FileKind.H}),
             severity=severity,
             detection=detection,

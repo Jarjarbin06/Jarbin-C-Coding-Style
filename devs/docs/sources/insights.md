@@ -166,8 +166,8 @@ resolved absolute root.
 
 Writer details (`open_writer`, `_configure`, `_create_schema`, `_migrate`):
 
-- Creation runs under umask `077` (`CREATION_UMASK`, `_private_creation`): the directory is `0700`
-  (`DIRECTORY_MODE`), the database and its journal files `0600`.
+- Creation runs under umask `077` (`CREATION_UMASK`, `private_creation`, also used by the backups of
+  `sources/configs/cleanup.py`): the directory is `0700` (`DIRECTORY_MODE`), the database and its journal files `0600`.
 - Connection: `busy_timeout` `2000` ms (`BUSY_TIMEOUT_MS`), `journal_mode = WAL`, `foreign_keys = ON`,
   `synchronous = NORMAL`, autocommit mode with explicit `BEGIN IMMEDIATE` transactions.
 - A new database gets `auto_vacuum = INCREMENTAL`, then the schema and `meta` rows in one transaction.

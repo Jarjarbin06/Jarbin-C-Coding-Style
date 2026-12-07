@@ -9,6 +9,7 @@ from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
+from sources.constants import CONFIRMATIONS
 from sources.enums import ExitCode, HistoryMetric
 from sources.errors.usage import UsageError
 from sources.insights.store import ForgottenProject, HistoryStore, ProjectEntry, RunRecord, StoredRun, global_directory, project_id
@@ -48,7 +49,6 @@ STORE_TIME_FORMAT: str = "%Y-%m-%dT%H:%M:%SZ"
 
 # Characters of a commit shown in the table.
 SHORT_COMMIT_LENGTH: int = 7
-
 
 
 def _local(started_at: str) -> datetime:

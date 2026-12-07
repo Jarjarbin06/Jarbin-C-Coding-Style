@@ -7,6 +7,14 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Added
 
+- Global flag `--clean`: remove the cache, logs, fix journals and status of the project's `.JCCS/`, alone or before a
+  command (`jccs check --clean`). The configuration and the custom rules stay.
+- Global flag `--clean-all`: after a confirmation on a terminal, back up `.JCCS/` (configuration, custom rules) to
+  `~/.JCCS-global/backups/`, then remove it; the last 5 backups of each project are kept.
+- Global flag `--restore <project>`: copy the latest `--clean-all` backup of a project back into `.JCCS/`.
+- Global flag `--clean-backups <project|all>`: after a confirmation, delete the `--clean-all` backups of a project, or
+  of every project; the history and the global configuration stay.
+- Shell completion (bash, zsh, fish) offers the saved projects after `--restore` and `--clean-backups` (plus `all`).
 - `jccs history`: list the recorded `jccs check` runs of a project (counts, score, delta, git commit), draw a chart
   with `--graph` and `--metric counted|score|severity`, filter with `--limit`, `--since` and `--all-scopes`, list every
   project with `--projects`, remove runs with `--forget` (`--all`, `-y`), print JSON with `--json`.
@@ -26,6 +34,30 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   with group headers and default colors that your own `zstyle` settings override. Bash lists each candidate with its
   description when several match. Fish and zsh describe rules (Epitech code and title) and categories.
 - Shell completion offers directory names for `--cache <dir>`.
+- `jccs explain <code>`: explain an Epitech code (`C-F4`, any case), a rule ID, a check selector (`C-L3:comma`), an
+  alias, a custom code or an internal `jccs/*` code. It prints why the rule exists, its summary, its checks with the
+  effective arguments of the project, the safe fix and the manual advice, the first bad and good examples, how to turn
+  it off (and the entries that already do), and a link to its reference page. `--examples` shows every example,
+  `--no-examples` none, `--list` every code with its title, `--json` a JSON object; `-c` and `-r` choose the project.
+  Read-only; an invalid configuration or custom rule prints a warning and shows the built-in values.
+- `jccs check --explain`: under each shown diagnostic, text output adds `why:` (first sentence of the rule rationale)
+  and `see: jccs explain <code>`; JSON adds `diagnostics[].explanation` (`rationale`, `doc`). Exit code, counts and
+  order are unchanged. Refused with `--summary-only`, `--super-silent` and `--extreme-silent`.
+- Project configuration key `[jccs] explain = true|false` (default `false`): turn `--explain` on for every check of
+  the project.
+- Rule file schema 3, with the optional `[rule] advice` key: how to fix a finding by hand, shown by `jccs explain`.
+  Schema 2 files still load; `advice` in a schema 2 file is refused.
+- Every built-in rule has a rationale and a manual fix advice, shown by `jccs explain`, `check --explain` and the
+  generated rule reference.
+- Shell completion (bash, zsh, fish) offers the built-in codes, with their titles, and the internal codes after
+  `jccs explain`; zsh shows them in the `codes` group, in bold magenta by default.
+
+### Changed
+
+- SARIF `help.text` and the "Why" entry of the HTML report are now filled for every built-in rule, from its new
+  rationale.
+- `jccs rule --create` writes a schema 3 skeleton, with commented `rationale` and `advice` keys.
+- Built-in rule files use schema 3.
 
 ### Fixed
 

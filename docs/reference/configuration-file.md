@@ -95,6 +95,7 @@ Run settings.
 | `cache`             | boolean                           | `true`        | Reuse the results of unchanged files between runs; since 2.1.0            |
 | `cache_dir`         | path                              | `.JCCS/cache` | Directory of the result cache; since 2.1.0                                |
 | `history`           | boolean                           | `true`        | Record each `jccs check` run in the history; since 2.2.0                  |
+| `explain`           | boolean                           | `false`       | Explain each shown diagnostic, as `jccs check --explain`; since 2.2.0     |
 
 - **`include`:** files outside the globs are still read, so project-wide rules see them, but they get no
   diagnostic.
@@ -112,6 +113,10 @@ Run settings.
 - **`history`:** with `false`, `jccs check` records nothing for this project. A `false` in the
   [global configuration file](#global-configuration-file) wins over `true` here. See
   [Follow your progress with the history](../guides/history.md).
+- **`explain`:** with `true`, the text and `json` reports of `jccs check` add the reason of each shown diagnostic,
+  as [`--explain`](cli/check.md#--explain) does. Where `--explain` is refused (`--summary-only`, `--super-silent`,
+  `--extreme-silent`), the key is ignored. It is a project key only: in the global configuration file it is an
+  unknown key. See [Understand a rule](../guides/explaining.md).
 
 ## `[history]`
 
@@ -247,6 +252,7 @@ A flag given on the command line wins over the configuration file for that run. 
 | Result cache       | `cache`                          | [`--ci`](cli/check.md#--ci)                     | Cache off, unless `--cache` |
 | History            | `history`                        | [`--no-history`](cli/check.md#--no-history)     | Run not recorded            |
 | History            | `history`                        | [`--ci`](cli/check.md#--ci)                     | Run not recorded            |
+| Explanations       | `explain`                        | [`--explain`](cli/check.md#--explain)           | On for that run             |
 
 - With `--only`, the other keys of `[rule:<id>]` (severity, arguments, checks) still apply.
 - A file that matches both an `include` and an `exclude` glob is excluded.
@@ -320,6 +326,8 @@ strict_heuristics = false
 # Reuse the results of unchanged files, kept outside .JCCS/.
 cache = true
 cache_dir = build/jccs-cache
+# Print why each shown finding matters, as check --explain does.
+explain = true
 
 [paths]
 # Custom rules live in .JCCS/rules/<category>/<name>.ini.

@@ -7,6 +7,10 @@ Global (jccs)
 [x] --no-color - Disable ANSI colors globally, inherited by every subcommand
 [x] --completion <bash|zsh|fish> - Print a shell completion script to stdout
 [x] --paths - Print the resolved config, rule and log directories in use
+[x] --clean - Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand (2.2.0)
+[x] --clean-all - Back up .JCCS (config, custom rules) to ~/.JCCS-global/backups, then remove it, after a confirmation (2.2.0)
+[x] --restore <project> - Restore the latest --clean-all backup of a project into the current .JCCS (2.2.0)
+[x] --clean-backups <project|all> - Delete the --clean-all backups of a project, or of every project, after a confirmation (2.2.0)
 
 jccs check
 [x] [<path> ...] - Files or directories to check
@@ -49,7 +53,7 @@ jccs check
 [x] --diff - With --fix, print a unified diff instead of writing changes
 [x] --no-backup - With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)
 [x] --rollback <id|latest> - Restore the files of a fix journal; files edited since the fix are kept
-[ ] --explain - Print why each shown diagnostic matters and the jccs explain command (2.2.0)
+[x] --explain - Print why each shown diagnostic matters and the jccs explain command (2.2.0)
 [ ] --since-last - Show only the diagnostics new since the last full run, with New and Fixed counts (2.2.0)
 [ ] --group-by <file|rule|severity> - Group the text report by file, rule or severity (2.2.0)
 [ ] --top <n> - Show only the N largest groups of the text report (2.2.0)
@@ -119,13 +123,13 @@ jccs watch
 [ ] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
 
 jccs explain
-[ ] <code> - Epitech code, rule id, alias, check selector or internal code (2.2.0)
-[ ] --json - Emit the explanation as JSON (2.2.0)
-[ ] --examples - Show every example instead of the first bad and good ones (2.2.0)
-[ ] --no-examples - Show no example (2.2.0)
-[ ] --list - Print every code with its title, one per line (2.2.0)
-[ ] -c, --config <path> - Config whose values are shown as the effective arguments (2.2.0)
-[ ] -r, --root <path> - Project whose config gives the effective arguments (2.2.0)
+[x] <code> - Epitech code, rule id, alias, check selector or internal code (2.2.0)
+[x] --json - Emit the explanation as JSON (2.2.0)
+[x] --examples - Show every example instead of the first bad and good ones (2.2.0)
+[x] --no-examples - Show no example (2.2.0)
+[x] --list - Print every code with its title, one per line (2.2.0)
+[x] -c, --config <path> - Config whose values are shown as the effective arguments (2.2.0)
+[x] -r, --root <path> - Project whose config gives the effective arguments (2.2.0)
 
 jccs stats
 [ ] [<path> ...] - Files or directories to analyse (2.2.0)
@@ -148,16 +152,16 @@ jccs score
 [ ] --strict - Count heuristic review items in the score, weight 0.5 (2.2.0)
 
 jccs history
-[ ] -r, --root <path> - Project whose history is shown (2.2.0)
-[ ] --limit <n> - Number of runs shown, default 20, 0 for all (2.2.0)
-[ ] --since <date|duration> - Runs since a date (2026-11-01) or a duration (7d) (2.2.0)
-[ ] --all-scopes - Include partial runs (2.2.0)
-[ ] --graph [counted|score|severity] - Draw a terminal chart of the runs (2.2.0)
-[ ] --projects - List every recorded project (2.2.0)
-[ ] --forget - Remove the history of the current project (2.2.0)
-[ ] --all - With --forget, remove the history of every project (2.2.0)
-[ ] -y, --yes - Skip the confirmation of --forget (2.2.0)
-[ ] --json - Emit the runs as JSON (2.2.0)
+[x] -r, --root <path> - Project whose history is shown (2.2.0)
+[x] --limit <n> - Number of runs shown, default 20, 0 for all (2.2.0)
+[x] --since <date|duration> - Runs since a date (2026-11-01) or a duration (7d) (2.2.0)
+[x] --all-scopes - Include partial runs (2.2.0)
+[x] --graph [counted|score|severity] - Draw a terminal chart of the runs (2.2.0)
+[x] --projects - List every recorded project (2.2.0)
+[x] --forget - Remove the history of the current project (2.2.0)
+[x] --all - With --forget, remove the history of every project (2.2.0)
+[x] -y, --yes - Skip the confirmation of --forget (2.2.0)
+[x] --json - Emit the runs as JSON (2.2.0)
 
 jccs doctor
 [ ] --json - Emit the checks as JSON (2.2.0)

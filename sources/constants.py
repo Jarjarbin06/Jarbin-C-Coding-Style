@@ -145,6 +145,58 @@ RELEASE_SOURCES: frozenset[str] = frozenset({"pypi", "github-release"})
 # ============================================================
 
 
+# Reference page of each built-in category (docs/reference/rules/<page>.md), in the order of the Epitech C Coding
+# Style; other categories use their name in kebab-case.
+CATEGORY_PAGES: dict[str, str] = {
+    "files_organization": "files-organization",
+    "global_scope": "global-scope",
+    "functions": "functions",
+    "layout_inside_a_function_scope": "layout",
+    "variables_and_types": "variables-and-types",
+    "control_structures": "control-structures",
+    "header_files": "header-files",
+    "advanced": "advanced",
+    "extensions": "extensions",
+}
+
+# Repository page of a file at a release tag: format with `version` and `path` (`jccs explain` links).
+REPOSITORY_FILE_URL: str = PROGRAM_URL + "/blob/v{version}/{path}"
+
+# Prefix of the internal diagnostic codes (`jccs/syntax-error`).
+INTERNAL_CODE_PREFIX: str = "jccs/"
+
+# Suggestions given for an unknown `jccs explain` identifier, and their `difflib` similarity cutoff (plan 15, 3.4).
+EXPLAIN_SUGGESTION_COUNT: int = 3
+EXPLAIN_SUGGESTION_CUTOFF: float = 0.6
+
+# Indent of the `why:` and `see:` lines that `check --explain` prints under a diagnostic.
+EXPLAIN_INDENT: str = " " * 4
+
+# Version of the JSON printed by `jccs explain --json` (plan 15, section 7).
+EXPLAIN_SCHEMA_VERSION: int = 1
+
+# Widest line of a wrapped `jccs explain` paragraph.
+EXPLAIN_WRAP_WIDTH: int = 100
+
+# Line between two explanations of one `jccs explain` run.
+EXPLAIN_SEPARATOR: str = "-" * 40
+
+# Example truncation of `jccs explain` (plan 15, section 6.6): a file longer than the budget keeps its first lines,
+# every marked line with this many lines of context around it, and its last lines.
+EXAMPLE_LINE_BUDGET: int = 12
+EXAMPLE_HEAD_LINES: int = 5
+EXAMPLE_CONTEXT_LINES: int = 2
+EXAMPLE_TAIL_LINES: int = 4
+
+# Rule file schema written by this JCCS (`rule --create`, built-in rules); schema 3 adds `[rule] advice` (plan 03).
+RULE_SCHEMA_VERSION: str = "3"
+
+# Rule file schemas this JCCS reads.
+SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", RULE_SCHEMA_VERSION)
+
+# `[rule]` keys added by a schema, with the first schema that accepts them.
+RULE_KEY_SCHEMAS: dict[str, int] = {"advice": 3}
+
 # Valid argument and parameter name: snake_case words, possibly joined by dots (`placeholders.year`).
 ARGUMENT_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*")
 
@@ -227,6 +279,9 @@ PROJECT_BACKUPS_DIRECTORY_NAME: str = "backups"
 # Backups kept per project by `--clean-all`; older ones are removed.
 PROJECT_BACKUP_RETENTION: int = 5
 
+# Value of `--clean-backups` that removes the backups of every project.
+ALL_BACKUPS: str = "all"
+
 # File of a backup that holds the absolute root of the project it was made from.
 BACKUP_ORIGIN_FILE_NAME: str = "origin"
 
@@ -253,6 +308,7 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("cache", ArgumentType.BOOL, default=True, description="Reuse the results of unchanged files between runs (always off under --ci unless --cache is given)."),
     ArgumentSpec("cache_dir", ArgumentType.STR, default=DEFAULT_CACHE_DIRECTORY, description="Directory of the result cache, relative to the project root."),
     ArgumentSpec("history", ArgumentType.BOOL, default=True, description="Record each check run in the history of ~/.JCCS-global (false in either the project or the global config turns it off)."),
+    ArgumentSpec("explain", ArgumentType.BOOL, default=False, description="Print why each shown diagnostic matters, as with check --explain."),
 )
 
 # Runs kept per project in the history when no config sets `[history] limit` (plan 13, section 3.4).
@@ -599,7 +655,7 @@ GLOBAL_FLAGS: tuple[FlagSpec, ...] = (
         long="--clean",
         description="Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand.",
         inherited=True,
-        conflicts=("clean_all", "usage", "help", "version", "completion", "paths", "restore"),
+        conflicts=("clean_all", "usage", "help", "version", "completion", "paths", "restore", "clean_backups"),
         since="2.2.0",
     ),
     # Remove the whole project directory, after a backup (plan 05, section 10).
@@ -608,7 +664,7 @@ GLOBAL_FLAGS: tuple[FlagSpec, ...] = (
         long="--clean-all",
         description="Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation.",
         inherited=True,
-        conflicts=("clean", "usage", "help", "version", "completion", "paths", "restore"),
+        conflicts=("clean", "usage", "help", "version", "completion", "paths", "restore", "clean_backups"),
         since="2.2.0",
     ),
     # Restore a backup made by --clean-all (plan 05, section 10).
@@ -619,11 +675,19 @@ GLOBAL_FLAGS: tuple[FlagSpec, ...] = (
         values=(ValueSpec("project", non_empty_str),),
         since="2.2.0",
     ),
+    # Remove backups made by --clean-all (plan 05, section 10).
+    FlagSpec(
+        name="clean_backups",
+        long="--clean-backups",
+        description="Remove the --clean-all backups of a project (folder name), or of every project with 'all', after a confirmation.",
+        values=(ValueSpec("project", non_empty_str),),
+        since="2.2.0",
+    ),
 )
 
 # Global flags that select an action, at most one per run.
 GLOBAL_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("usage", "help", "version", "completion", "paths", "restore"),
+    ("usage", "help", "version", "completion", "paths", "restore", "clean_backups"),
 )
 
 
@@ -859,6 +923,14 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         description="Analyse every file again, without reading or writing the result cache.",
         conflicts=("cache",),
         since="2.1.0",
+    ),
+    # Explain the shown diagnostics (plan 15, section 9).
+    FlagSpec(
+        name="explain",
+        long="--explain",
+        description="Print why each shown diagnostic matters and the jccs explain command to learn more (text and json formats).",
+        conflicts=("summary_only", "super_silent", "extreme_silent"),
+        since="2.2.0",
     ),
     # Run not recorded in the history (plan 13, section 4.1).
     FlagSpec(
@@ -1411,6 +1483,74 @@ HISTORY_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `explain` — why a rule exists
+# ============================================================
+
+# Flags of the `explain` subcommand (plan 15, section 2).
+EXPLAIN_FLAGS: tuple[FlagSpec, ...] = (
+    # Every known code.
+    FlagSpec(
+        name="list",
+        long="--list",
+        description="Print every code with its title, one per line.",
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the explanation (or the list) as JSON.",
+        since="2.2.0",
+    ),
+    # Every example.
+    FlagSpec(
+        name="examples",
+        long="--examples",
+        description="Show every example of the rule, untruncated, instead of the first bad and good ones.",
+        conflicts=("no_examples", "list"),
+        since="2.2.0",
+    ),
+    # No example.
+    FlagSpec(
+        name="no_examples",
+        long="--no-examples",
+        description="Show no example.",
+        conflicts=("examples", "list"),
+        since="2.2.0",
+    ),
+    # Configuration file.
+    FlagSpec(
+        name="config",
+        short="-c",
+        long="--config",
+        description="Configuration file (or directory) whose values are shown as the effective ones.",
+        values=(VALUE_PATH,),
+        since="2.2.0",
+    ),
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Directory where the project discovery starts (default: the current directory).",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+)
+
+# The `explain` subcommand.
+EXPLAIN_COMMAND: CommandSpec = CommandSpec(
+    name="explain",
+    description="Explain why a rule exists, how it is set in the project and how to fix or turn it off.",
+    flags=EXPLAIN_FLAGS,
+    operands=ValueSpec("code", non_empty_str),
+    operand_help="Code to explain: Epitech code, rule ID, check selector, alias or internal code (not with --list).",
+    single_operand=True,
+)
+
+
+# ============================================================
 # `prompt` — shell prompt segment
 # ============================================================
 
@@ -1465,6 +1605,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, HISTORY_COMMAND, PROMPT_COMMAND),
+    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, HISTORY_COMMAND, PROMPT_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

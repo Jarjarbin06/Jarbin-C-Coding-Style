@@ -108,6 +108,15 @@
               "applicability": {"enum": ["safe", "unsafe"]},
               "kind": {"type": ["string", "null"]}
             }
+          },
+          "explanation": {
+            "type": "object",
+            "required": ["rationale", "advice", "doc"],
+            "properties": {
+              "rationale": {"type": "string"},
+              "advice": {"type": "string"},
+              "doc": {"type": ["string", "null"]}
+            }
           }
         }
       }

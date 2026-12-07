@@ -11,6 +11,9 @@ of code that follows it and code that breaks it.
 
 The repository contains no compiled file (.o, .a, .so...), no temporary file (*~, #*#...) and no unnecessary file.
 
+Compiled and temporary files are generated from the sources, so storing them only adds noise. They bloat the history,
+cause merge conflicts, go stale against the code and may not run on another machine.
+
 | Property          | Value                                           |
 |-------------------|-------------------------------------------------|
 | ID                | `files_organization/contents_of_the_repository` |
@@ -80,6 +83,9 @@ Expected findings: `main.o` line 1 (`compiled`), `main.o` line 1 (`unnecessary`)
 
 The sources of a C program only have the .c or .h extension.
 
+Build rules, editors and checkers recognise C sources by their extension. Another extension hides C code from them or
+makes it look like another language, such as C++.
+
 | Property          | Value                               |
 |-------------------|-------------------------------------|
 | ID                | `files_organization/file_extension` |
@@ -147,6 +153,9 @@ Expected findings: `tools.cpp` line 1 (`c_like_extension`), `tools.cpp` line 1 (
 ## C-O3 File coherence
 
 A source file matches one logical entity and holds at most 10 functions, including at most 5 non-static functions.
+
+A file that groups one logical entity is easy to find, read and reuse. Capping the number of functions, and of
+non-static ones in particular, keeps each file small and its public interface narrow.
 
 | Property          | Value                               |
 |-------------------|-------------------------------------|
@@ -228,6 +237,9 @@ Expected findings: line 1 (`non_static_per_file`), line 1 (`logical_entity`).
 ## C-O4 Naming files and folders
 
 File and folder names are clear, precise, explicit and unambiguous, in English, according to the snake_case convention.
+
+A file name is often the first clue about what the code inside does. Clear English names in one case convention make
+files easy to find, sort and type, while vague names such as utils hide their content.
 
 | Property          | Value                                         |
 |-------------------|-----------------------------------------------|

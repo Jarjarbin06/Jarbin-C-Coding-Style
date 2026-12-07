@@ -1,7 +1,7 @@
 # 05: Configuration system
 
 Code:    sources/configs/, sources/constants.py, sources/subcommands/rule/handler.py
-Plans:   02-cli-specification.md, 03-rule-system.md, 13-insights.md, 16-project-setup.md
+Plans:   02-cli-specification.md, 03-rule-system.md, 13-insights.md, 15-explanations.md, 16-project-setup.md
 Checked: 2026-12-07
 Status:  partial
 Version: 2.0.0 (global configuration and new keys: 2.2.0)
@@ -126,7 +126,9 @@ Keys added in 2.2.0 (CFG-15), all display or personal keys, also allowed in the 
   needs both layers to allow it: a global `history = false` always wins, even over a project `history = true`
   (personal privacy, not a precedence override); `--no-history` disables one run (plan 13).
 - Implemented: `history`, in both files (`sources/constants.py:JCCS_KEYS`, `GLOBAL_JCCS_KEYS`) and
-  combined by `sources/configs/project.py:history_settings`. `group_by` and `explain` are not built.
+  combined by `sources/configs/project.py:history_settings`. `explain`, in the project config only
+  (`JCCS_KEYS`, `ProjectConfig.explain`, read by `sources/subcommands/check/handler.py:_view`); the global config
+  refuses it until its global layer is built. `group_by` is not built.
 
 ### 4.2 `[paths]`
 
@@ -333,7 +335,7 @@ Phases, in order; the first failing phase stops the command with exit code 3:
 | `--baseline`                                    | `baseline` (proposed)          | -               | `JCCS_BASELINE`                            | proposed     |
 | `--no-color`                                    | -                              | CLI, env        | `NO_COLOR`, `JCCS_NO_COLOR`, `FORCE_COLOR` | implemented  |
 | `--ci`                                          | -                              | CLI only        | `JCCS_CI`                                  | proposed env |
-| `--explain`                                     | `explain`                      | project, global | -                                          | accepted     |
+| `--explain`                                     | `explain`                      | project         | -                                          | partial      |
 | `--group-by`                                    | `group_by`                     | project, global | -                                          | accepted     |
 | `--no-history`                                  | `history` (inverted)           | project, global | -                                          | implemented  |
 | `--top`, `--since-last`                         | -                              | CLI only        | -                                          | accepted     |
@@ -408,6 +410,41 @@ The draft proposed a `config` subcommand (CFG-09): `init [--preset]`, `show` (re
 | Validate                         | any command reading the file; `doctor` (plan 16)                   | implemented, accepted |
 | Explain a rule and its values    | `explain <code>` (plan 15), `rule --show`                          | accepted, implemented |
 | Show resolved values with origin | none                                                               | deferred              |
+| Reset the JCCS directory         | `--clean`, `--clean-all`, `--restore`, `--clean-backups` (10.1)    | implemented           |
+
+### 10.1 Cleaning and restoring `.JCCS` (2.2.0)
+
+Code: `sources/configs/cleanup.py` (file operations), `sources/subcommands/clean.py` (flags, messages, confirmation),
+`sources/subcommands/runner.py:dispatch`.
+
+| Flag                             | Scope                                      | Removes                                                    | Combines with a subcommand |
+|----------------------------------|--------------------------------------------|------------------------------------------------------------|----------------------------|
+| `--clean`                        | Project of the cwd, or of the command's -r | `GENERATED_ENTRIES` and the result cache                   | yes, runs first            |
+| `--clean-all`                    | Same                                       | The whole `.JCCS`, after a backup and a confirmation       | yes, runs first            |
+| `--restore <project>`            | Project of the cwd                         | Nothing: copies the latest backup into `.JCCS`             | no (usage error)           |
+| `--clean-backups <project\|all>` | Global directory                           | The backups of one project, or of every project with `all` | no (usage error)           |
+
+- `--clean` keeps `.jccs.ini`, `rules/`, `.gitignore` and every unknown file. A `cache_dir` inside `.JCCS` is removed
+  whole; outside it, only `cache.sqlite` and its `-wal`, `-shm`, `-journal` files go (a `cache_dir` of `.` must never
+  delete the project).
+- `--clean-all` copies every entry of `.JCCS` except the generated ones to
+  `<global>/backups/<folder name>-<first 8 characters of the project id>/<UTC time>/`, with an `origin` file holding
+  the project root, then removes `.JCCS`. It keeps `PROJECT_BACKUP_RETENTION` (5) backups per project. The question
+  goes to stderr; stdin and stderr must be terminals, else exit 2. A "no" removes nothing and the subcommand does not
+  run (exit 0). No global directory: exit 4, nothing removed.
+- `--restore` matches a backup key exactly, else by folder name; several projects with that folder name is a usage
+  error listing the keys. Saved files replace the files of the same name; other files stay. It never asks.
+- `--clean-backups` selects keys like `--restore` (`all`: every key, `ALL_BACKUPS`), asks like `--clean-all` (no
+  terminal: exit 2), removes `<global>/backups/<key>/` and then `backups/` when it is empty. History and global config
+  are never touched.
+- Before a subcommand, messages go to stderr so that stdout stays the payload (`--format json`); alone, to stdout.
+
+INVARIANT: no flag removes anything outside `.JCCS` except the cache database files of an outside `cache_dir`.
+INVARIANT: `--clean-all` never removes `.JCCS` without a written backup when there is something to save.
+LIMIT:     `--clean-all` cannot run without a terminal (no `-y`: a global `-y` would clash with `-y` of `update` and
+           `history`); scripts use `--clean` or remove `.JCCS` themselves.
+LIMIT:     a backup is restored into the project of the cwd, not into its recorded origin; `--restore` prints a note
+           when they differ.
 
 ## 11. Security
 
@@ -496,6 +533,7 @@ depends on the global directory, history or display flags.
 | `CFG-16` | New sections         | `[watch]` and `[history]` in project and global configs                                                          | partial     |
 | `CFG-17` | Global-only sections | `[ui]` (`theme`, `mouse`) and `[prompt]` (`symbols`)                                                             | accepted    |
 | `CFG-18` | Env vars for flags   | `JCCS_<FLAG>` between project config and CLI                                                                     | proposed    |
+| `CFG-19` | Clean and restore    | Global `--clean`, `--clean-all` (backup, confirmation), `--restore`, `--clean-backups` (section 10.1)            | implemented |
 
 ## 15. Invariants and limits
 
@@ -513,8 +551,9 @@ INVARIANT: the global config is read by the reader of the project config and acc
            (`sources/configs/project.py:load_global_config`, `JT_APPLICATION_JCCS_History:JT_history_settings`).
 LIMIT:     the global config is read only by the recording step of `check`; `--paths` does not list it.
 LIMIT:     the `global config ignored` warning gives the reason without the path of the file.
+LIMIT:     `[jccs] explain` is a project key only; the global config refuses it (plan 15, EXP-18).
 TODO:      global layer for `group_by`, `explain`, `[watch]`, `[ui]`, `[prompt]` (CFG-12, CFG-13, CFG-17).
-TODO:      keys `group_by`, `explain` and section `[watch]` in `sources/constants.py` (CFG-15, CFG-16).
+TODO:      key `group_by` and section `[watch]` in `sources/constants.py` (CFG-15, CFG-16).
 TODO:      precedence matrix tests (built-in, global, project, `--config`, CLI) in the `ENGINE` JarTest group (plan 11).
 TODO:      `JCCS_<FLAG>` environment variables (CFG-18).
 

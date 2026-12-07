@@ -2,7 +2,7 @@
 
 Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md,
-         devs/plans/09-performance.md
+         devs/plans/09-performance.md, devs/plans/15-explanations.md
 Checked: 2026-12-07
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
@@ -28,7 +28,7 @@ Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, 
 | `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
 | `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`, `FILE_SET_CHECKS`           |
 | `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files                                                                                   |
-| `plan.py`        | `build_plan`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                                          |
+| `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                         |
 | `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`: running checks, building diagnostics                                              |
 | `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`                                                                                         |
 | `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                               |
@@ -138,6 +138,11 @@ with a reason and become `jccs/file-skipped` diagnostics. If no file at all can 
 5. Each rule is bound (`_bind_rule`): effective arguments (defaults, config, `--override`), check parameters
    (`sources/rules/loader.py:bind_parameters`), effective severity and detection.
 6. `ActivePlan.layer` is the highest analysis layer used by any check.
+
+`sources/engine/plan.py:rule_settings(catalog, config)` maps the `[rule:<id>]` sections to resolved rule IDs
+(aliases accepted); `build_plan` uses it, and so does `sources/explain/build.py:project_view`, which shows the
+effective values of a project without running the engine (`devs/docs/sources/explain.md` §3.2). An unknown rule
+raises `UnknownSelectorError`, two sections naming one rule raise `ProjectConfigError`.
 
 ### 3.5 Run
 

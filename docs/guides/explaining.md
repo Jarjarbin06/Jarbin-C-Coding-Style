@@ -1,0 +1,289 @@
+# Understand a rule
+
+[Documentation](../README.md) › Guides › Understand a rule
+
+Learn why a rule exists, how your project sets it, how to fix its findings and how to turn it off, with
+`jccs explain` (since 2.2.0). Read this when a finding surprises you or before you change a rule.
+
+## Contents
+
+- [Explain a code](#explain-a-code)
+- [Read the explanation](#read-the-explanation)
+- [Codes you can explain](#codes-you-can-explain)
+- [See the values of a project](#see-the-values-of-a-project)
+- [Show more or fewer examples](#show-more-or-fewer-examples)
+- [List the codes and use JSON](#list-the-codes-and-use-json)
+- [Explain every finding of a check](#explain-every-finding-of-a-check)
+- [Troubleshooting](#troubleshooting)
+- [See also](#see-also)
+
+## Explain a code
+
+Give the code printed in a finding, in any case:
+
+```bash
+jccs explain C-F4
+```
+
+The output looks like this:
+
+```text
+C-F4  Number of lines  (functions/number_of_lines)
+Severity: major   Detection: automatic   Status: stable, enabled in this project
+
+Why
+  A short function fits on one screen and can be understood in a single read. Long bodies usually
+  mix several tasks, which makes them harder to test, review and reuse.
+
+Rule
+  The body of a function is as short as possible and does not exceed 20 lines.
+
+Checks
+  body_lines  major  automatic  max_lines = 20 (default)
+
+Fix
+  No safe fix. Move coherent groups of statements into helper functions with descriptive names.
+
+Example
+  bad   long.c  (1 finding, lines 6 to 20 cut)
+   1 > void count_up(void)
+       ^ body_lines
+   2   {
+   3       my_put_nbr(1);
+   4       my_put_nbr(2);
+   5       my_put_nbr(3);
+      ...
+  21       my_put_nbr(19);
+  22       my_put_nbr(20);
+  23       my_put_nbr(21);
+  24   }
+  good  short.c
+   1   int main(void)
+   2   {
+   3       printf("hello, world\n");
+   4       return 0;
+   5   }
+
+Turn off
+  For the whole project, in .JCCS/.jccs.ini:
+    [rules]
+    disable = C-F4
+  For some files only:
+    [override:<glob>]
+    disable = C-F4
+
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/functions.md#c-f4-number-of-lines
+```
+
+`jccs explain` takes exactly one code. It only reads: it never creates `.JCCS/` and never changes a file.
+
+## Read the explanation
+
+| Section   | Content                                                                                       |
+|-----------|-----------------------------------------------------------------------------------------------|
+| Title     | Code, title and rule ID                                                                       |
+| Status    | Severity, detection, status, and whether the rule is enabled in the project                   |
+| Why       | Why the rule exists                                                                           |
+| Rule      | What the rule requires                                                                        |
+| Arguments | Arguments not shown under Checks, with their value and where it comes from                    |
+| Checks    | One line per check: severity, detection, effective arguments; `>` marks the selected check    |
+| Fix       | Whether `jccs check --fix` fixes it safely, then how to fix it by hand                        |
+| Example   | The first bad example, with a mark under each finding, then the first good example            |
+| Turn off  | The configuration that turns the rule off, and the project entries that already do            |
+| See       | Link to the reference page of the rule, for the version of **JCCS** you run                   |
+
+- Sections without content are left out: a rule without arguments has no **Arguments** section.
+- Long example files are cut in the middle; the header says which lines, for example `lines 6 to 20 cut`.
+- A heuristic or manual rule adds a line under the status, such as
+  `Manual: JCCS cannot check this rule; it is listed for review.`
+
+## Codes you can explain
+
+| Form           | Example                     | Explains                                            |
+|----------------|-----------------------------|-----------------------------------------------------|
+| Epitech code   | `C-F4`, `c-f4`              | The rule with that code                             |
+| Rule ID        | `functions/number_of_lines` | That rule, built-in or custom (`team/no_todo`)      |
+| Check selector | `C-L3:comma`                | The rule, with that check marked by `>`             |
+| Alias          | a value of `aliases`        | The rule that declares the alias                    |
+| Custom code    | the `code` of a custom rule | That custom rule of the project                     |
+| Internal code  | `jccs/syntax-error`         | A diagnostic of **JCCS** itself                     |
+
+The internal codes are `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`, `jccs/fix-rejected` and
+`jccs/internal-error`. Their explanation gives the reason and the fix:
+
+```bash
+jccs explain jccs/syntax-error
+```
+
+```text
+jccs/syntax-error  Syntax error
+Detection: internal
+
+Why
+  JCCS could not parse part of the file, so the rules that need its structure skip that region. The
+  other rules still run on the whole file.
+
+Fix
+  Fix the syntax error and compile the file; the region is checked again on the next run.
+
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/troubleshooting.md
+```
+
+## See the values of a project
+
+Inside a project, `jccs explain` shows the effective values of `.JCCS/.jccs.ini`: severity, arguments and whether
+the rule is enabled. The project is found the same way as for `jccs check`, starting from the current directory.
+
+With `severity = minor` and `max_columns = 100` in `[rule:functions/number_of_columns]`:
+
+```bash
+jccs explain C-F3 --no-examples
+```
+
+```text
+C-F3  Number of columns  (functions/number_of_columns)
+Severity: minor (rule file: major)   Detection: automatic   Status: stable, enabled in this project
+...
+Checks
+  columns  minor  automatic  tab_width = 4 (default), max_columns = 100 (project; default 80)
+...
+```
+
+When the project turns the rule off, the status says `disabled in this project` and **Turn off** names the entry:
+
+```text
+  Already disabled by: [rules] disable = C-F4
+```
+
+| Flag              | Effect                                                                     |
+|-------------------|----------------------------------------------------------------------------|
+| `-r <dir>`        | Find the project from `<dir>` instead of the current directory             |
+| `-c <path>`       | Read this configuration file, or the `.jccs.ini` of this directory         |
+
+Outside a project, the status line ends with `(built-in values)`. Your global configuration
+(`~/.JCCS-global/config.ini`) is never read.
+
+## Show more or fewer examples
+
+| Command                           | Examples shown                                        |
+|-----------------------------------|-------------------------------------------------------|
+| `jccs explain C-L3`               | The first bad and the first good one, long files cut  |
+| `jccs explain C-L3 --examples`    | Every example, in full                                |
+| `jccs explain C-L3 --no-examples` | None                                                  |
+
+`--examples` and `--no-examples` cannot be used together, nor with `--list`.
+
+## List the codes and use JSON
+
+`--list` prints every code with its title, separated by a tab: built-in codes first, in natural order, then the
+internal codes.
+
+```bash
+jccs explain --list
+```
+
+```text
+C-A1	Constant pointers
+C-A2	Typing
+C-A3	Line break at the end of file
+...
+jccs/fix-rejected	Fix rejected
+jccs/internal-error	Internal error
+```
+
+`--json` prints one JSON object instead of the text, for scripts and editors:
+
+```bash
+jccs explain functions/number_of_lines --json
+```
+
+```json
+{
+  "schema_version": 1,
+  "jccs_version": "2.1.0",
+  "query": "functions/number_of_lines",
+  "matched_by": "rule_id",
+  "project": {
+    "root": "/home/user/demo",
+    "config": "/home/user/demo/.JCCS/.jccs.ini",
+    "valid": true
+  },
+  "explanations": [
+...
+```
+
+| Field            | Content                                                                                     |
+|------------------|---------------------------------------------------------------------------------------------|
+| `schema_version` | Always `1`                                                                                  |
+| `jccs_version`   | Version of **JCCS**                                                                         |
+| `query`          | The code as you typed it                                                                    |
+| `matched_by`     | `epitech_code`, `rule_id`, `check_selector`, `alias`, `custom_code` or `internal`           |
+| `project`        | `root`, `config` and `valid`; `null` outside a project                                      |
+| `explanations`   | One object per explained rule or code                                                       |
+
+Each explanation holds `kind` (`rule` or `internal`), `code`, `rule_id`, `title`, `severity`, `default_severity`,
+`detection`, `status`, `builtin`, `source`, `enabled`, `rationale`, `rationale_origin` (`rationale`; `summary` when the
+rule has no rationale; `none` when it has neither), `summary`, `advice`, `doc`, `selected_check`, `arguments`, `checks`,
+`examples` and `turn_off`. JSON examples are never cut. `jccs explain --list --json` prints the list as `codes`, each
+with `code`, `title`, `rule_id`, `kind` and `builtin`.
+
+## Explain every finding of a check
+
+`jccs check --explain` adds two lines under each finding and review item shown: the first sentence of why the rule
+exists, and the command that tells more.
+
+```bash
+jccs check --explain
+```
+
+```text
+main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
+    why: Uniform spacing lets the eye separate names, operators and punctuation without effort.
+    see: jccs explain C-L3:comma
+main.c:10:13: minor [C-L3:binary_operator] operator '+' must have one space on both sides
+    why: Uniform spacing lets the eye separate names, operators and punctuation without effort.
+    see: jccs explain C-L3:binary_operator
+
+Findings by rule:
+  C-L3     2  Spaces
+
+Files analysed: 1  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 0  |  Hidden: 5 below minor
+Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
+```
+
+- The `json` format adds an `explanation` object (`rationale`, `doc`) to each diagnostic. Other formats are
+  unchanged. See [Report formats](../reference/report-formats.md#diagnostics).
+- The exit code, the counts and the order of the results do not change.
+- `--explain` is refused with `--summary-only`, `--super-silent` and `--extreme-silent` (exit code `2`).
+
+To turn it on for every check of a project, set `explain` in `[jccs]` of `.JCCS/.jccs.ini`:
+
+```ini
+[jccs]
+explain = true
+```
+
+The key belongs to the project configuration only. With `--summary-only` or a silent level, it is ignored instead of
+refused.
+
+## Troubleshooting
+
+| Message or problem                                    | Cause and fix                                                                     |
+|-------------------------------------------------------|-----------------------------------------------------------------------------------|
+| `Unknown rule or code 'C-F44'.`                       | No such code: take one from the `Did you mean` hint, or run `jccs explain --list` |
+| `'functions' is a category, not a rule.`              | Give a rule of the category: `jccs rule --list --category functions`              |
+| `Rule 'C-L3' has no check 'comas'.`                   | Wrong check name: the hint lists the closest checks                               |
+| `explain needs a code or --list.`                     | Add a code: `jccs explain C-F4`                                                   |
+| `explain takes one code.`                             | Run one `jccs explain` per code                                                   |
+| `No config file at '<path>'.`                         | `-c` names no configuration file: give a `.jccs.ini` or its directory             |
+| `warning: <message>; showing built-in values.`        | The configuration or a custom rule is invalid: fix it, the exit code stays `0`    |
+| A custom rule is unknown                              | Custom rules are found inside their project only: run from it, or add `-r <dir>`  |
+| `Flags '--explain', '--summary-only' cannot be ...`   | `check --explain` needs the diagnostics: drop one of the two flags                |
+
+## See also
+
+- [`jccs explain` reference](../reference/cli/explain.md): every flag of `jccs explain`
+- [Rules](../reference/rules/README.md): every built-in rule, with its rationale and examples
+- [Rule file format](../reference/rule-file-format.md#rule): write `rationale` and `advice` for your own rules
+- [Select rules](selecting-rules.md): turn a rule off for the project or for some files
+- [Report formats](../reference/report-formats.md): the `explanation` field of JSON reports

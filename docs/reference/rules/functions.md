@@ -24,6 +24,9 @@ that follows it and code that breaks it.
 A function only does one thing, does not mix different levels of abstraction and respects the single-responsibility
 principle.
 
+A function that does one thing at one level of abstraction is easier to name, test and reuse. When it has a single
+reason to change, a fix in one concern cannot break another.
+
 | Property          | Value                              |
 |-------------------|------------------------------------|
 | ID                | `functions/coherence_of_functions` |
@@ -66,6 +69,9 @@ Expected findings: line 1 (`single_responsibility`).
 
 The name of a function defines the task it executes and contains a verb; it is in English, according to the snake_case
 convention.
+
+A name with a verb tells what a call does without opening the function. English names in snake_case keep the whole code
+base consistent and easy to search.
 
 | Property          | Value                        |
 |-------------------|------------------------------|
@@ -124,6 +130,9 @@ Expected findings: line 1 (`verb`), line 1 (`meaning`), line 6 (`snake_case`), l
 The length of a line does not exceed 80 columns; a tab represents 1 character but several columns. It applies to all C
 files and Makefiles.
 
+Short lines read without horizontal scrolling and fit in side-by-side diffs. Long lines also tend to pack too much logic
+into one place. Tabs count as several columns because that is how editors display them.
+
 | Property          | Value                         |
 |-------------------|-------------------------------|
 | ID                | `functions/number_of_columns` |
@@ -179,6 +188,9 @@ Expected findings: `bad.c` line 3 (`columns`), `Makefile` line 2 (`columns`).
 ## C-F4 Number of lines
 
 The body of a function is as short as possible and does not exceed 20 lines.
+
+A short function fits on one screen and can be understood in a single read. Long bodies usually mix several tasks, which
+makes them harder to test, review and reuse.
 
 | Property          | Value                       |
 |-------------------|-----------------------------|
@@ -247,6 +259,9 @@ Expected findings: line 1 (`body_lines`).
 
 A function has no more than 4 parameters; variadic functions are allowed but do not circumvent this limit.
 
+Each parameter is one more thing a caller must pass correctly and in the right order. A long list usually means the
+function does too much or that some values belong together in a structure.
+
 | Property          | Value                            |
 |-------------------|----------------------------------|
 | ID                | `functions/number_of_parameters` |
@@ -300,6 +315,9 @@ Expected findings: line 1 (`parameters`), line 3 (`parameters`), line 8 (`variad
 
 A function (or function pointer) taking no parameters takes void as a parameter in the function declaration.
 
+In C, empty parentheses declare a function with unspecified parameters, not one with none. Writing void lets the
+compiler reject calls that pass arguments by mistake.
+
 | Property          | Value                                    |
 |-------------------|------------------------------------------|
 | ID                | `functions/functions_without_parameters` |
@@ -335,6 +353,9 @@ Expected findings: line 1 (`empty_list`), line 2 (`empty_list`).
 ## C-F7 Structures as parameters
 
 Structures are passed to functions using a pointer, not by copy.
+
+Passing a structure by value copies all of its fields on each call, costing time and stack space. A pointer avoids the
+copy, and a const pointer still shows that the function does not modify the data.
 
 | Property          | Value                                |
 |-------------------|--------------------------------------|
@@ -376,6 +397,9 @@ Expected findings: line 5 (`by_copy`), line 6 (`by_copy`).
 ## C-F8 Comments inside a function
 
 There is no comment within a function.
+
+Comments inside a body tend to explain unclear code and drift out of date as the code changes. A short function with
+good names, documented once above its prototype, keeps the explanation in one place.
 
 | Property          | Value                                  |
 |-------------------|----------------------------------------|
