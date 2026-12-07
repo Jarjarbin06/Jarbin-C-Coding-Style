@@ -88,7 +88,7 @@ columns below list the proposed names; none of them is read today.
 - stdout carries only the primary payload: the report (`check`), JSON or plain values (`info`, `rule --json`, every
   `--json`), generated scripts (`--completion`, `prompt --shell`).
 - stderr carries logs, progress, notices, warnings, verbose output and error messages.
-- Error messages: `jccs: error: <message>` and an optional `hint: <text>` line (sources/errors/exceptions.py).
+- Error messages: `jccs: error: <message>` and an optional `hint: <text>` line (`sources/errors/`).
 - Every machine-readable output carries `schema_version`.
 
 ## 3. Global surface

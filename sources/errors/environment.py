@@ -1,0 +1,31 @@
+from sources.enums import ExitCode
+from sources.errors.base import JccsError
+
+
+class ProjectEnvironmentError(JccsError):
+    """
+        The project cannot be read or its JCCS directory cannot be created (filesystem, git...).
+        (JException -> JccsError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.ENVIRONMENT.
+    """
+
+    exit_code: ExitCode = ExitCode.ENVIRONMENT
+
+
+class HistoryStoreError(JccsError):
+    """
+        The history store of the global directory (`~/.JCCS-global/history.sqlite`) cannot be used: unreadable,
+        corrupt, locked or written by a newer JCCS (plan 13, section 2.5).
+        (JException -> JccsError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.ENVIRONMENT.
+    """
+
+    exit_code: ExitCode = ExitCode.ENVIRONMENT

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.enums import NodeKind, TokenKind
+from sources.errors.control import ParseError
 
 
 # Type names defined by the C standard library and POSIX headers, known without reading the headers.
@@ -74,38 +75,6 @@ CONSTANT_KEYWORDS: frozenset[str] = frozenset({"true", "false", "nullptr"})
 
 # Tokens that may follow the declarator name of a declaration in a block (`int a;`, `t_x a = ...`).
 DECLARATOR_FOLLOWERS: frozenset[str] = frozenset({";", "=", ",", "[", ")", "("})
-
-
-class ParseError(Exception):
-    """
-        Raised inside the parser when the tokens do not match the grammar. It never leaves the parser: the
-        region is turned into an ERROR node.
-        (Exception)
-
-        Attributes
-        ----------
-        token : Token | None
-            Token where the problem was found (None at the end of the file).
-    """
-
-    def __init__(self, message: str, token: Token | None) -> None:
-        """
-            Create the error.
-
-            Parameters
-            ----------
-            message : str
-                Description of the problem.
-            token : Token | None
-                Token where the problem was found.
-
-            Returns
-            ----------
-            None
-                Nothing.
-        """
-        super().__init__(message)
-        self.token: Token | None = token
 
 
 @dataclass(slots=True)

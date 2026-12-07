@@ -1,6 +1,6 @@
 # configs
 
-Code:    sources/configs/
+Code:    sources/configs/, sources/constants.py
 Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/13-insights.md
 Checked: 2026-12-07
@@ -13,31 +13,34 @@ the global configuration of the global directory.
 `sources/configs/` owns two separate things:
 
 - the strict INI dialect of rule files (`ini.py`) and the line-preserving INI editor (`editor.py`);
-- the project configuration (`project.py`, `schema/project.py`): finding the project root, creating `.JCCS/`,
-  reading `.jccs.ini` into an immutable `ProjectConfig`, and reading the personal keys of
-  `<global directory>/config.ini` into a `GlobalConfig`.
+- the project configuration (`project.py`): finding the project root, creating `.JCCS/`, reading `.jccs.ini` into
+  an immutable `ProjectConfig`, and reading the personal keys of `<global directory>/config.ini` into a
+  `GlobalConfig`.
+
+The schema of both files (keys as `ArgumentSpec` tuples, sections, prefixes, defaults) is data in
+`sources/constants.py`, section PROJECT AND GLOBAL CONFIGURATION, next to the other shared constants.
 
 It does not apply the configuration: `sources/engine/plan.py:build_plan` turns a `ProjectConfig` and a `RuleCatalog`
 into an active plan (rule selection, effective arguments, severities, path overrides).
 
-| Allowed by plan 01              | Used                                                                         |
-|---------------------------------|------------------------------------------------------------------------------|
-| `rules.catalog` (metadata only) | `sources/rules/arguments.py:ArgumentSpec` (key types and coercion)           |
-| `rules.catalog` (metadata only) | `sources/rules/paths.py:BUILTIN_RULES_DIRECTORY` (`project_paths`)           |
-| `utils`, `errors`               | `sources/utils/versions.py:check_constraint`, `sources/errors/exceptions.py` |
-| -                               | `sources/constants.py:PROGRAM_VERSION`, `sources/enums.py`                   |
+| Allowed by plan 01              | Used                                                                          |
+|---------------------------------|-------------------------------------------------------------------------------|
+| `rules.catalog` (metadata only) | `sources/rules/arguments.py:ArgumentSpec` (key types and coercion)            |
+| `utils`                         | `sources/utils/versions.py:check_constraint`                                  |
+| `errors`                        | `sources/errors/config.py`, `environment.py`, `usage.py:ValueConversionError` |
+| -                               | `sources/constants.py` (schema, `PROGRAM_VERSION`, `BUILTIN_RULES_DIRECTORY`) |
+| -                               | `sources/enums.py`                                                            |
 
 - MUST NOT import `engine`, `outputs`, `cli`, `subcommands`, or rule implementations (`rules/primitives/`).
 - Third-party: `jarbin_toolkit_config` (opens `.jccs.ini`), `jarbin_toolkit_error`.
 
 ## 2. Files
 
-| File                | Holds                                                                                                                                                                                                                                                                                                 |
-|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `ini.py`            | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                              |
-| `editor.py`         | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                                                                             |
-| `project.py`        | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template`, `CACHE_DISABLED`, `GlobalConfig`, `load_global_config`, `history_settings` |
-| `schema/project.py` | Keys of every `.jccs.ini` section as `ArgumentSpec` tuples, section prefixes, `DEFAULT_CACHE_DIRECTORY`, `DEFAULT_HISTORY_LIMIT`, `GLOBAL_SECTIONS`                                                                                                                                                   |
+| File         | Holds                                                                                                                                                                                                                                                                               |
+|--------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ini.py`     | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                            |
+| `editor.py`  | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                                                           |
+| `project.py` | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template`, `GlobalConfig`, `load_global_config`, `history_settings` |
 
 ## 3. Data flow
 
@@ -106,13 +109,14 @@ Users in `sources/subcommands/rule/handler.py`:
 - `sources/configs/project.py:project_paths` lists the directories and files JCCS uses for a project (root,
   `.JCCS/`, config, custom rules, built-in rules, logs, fix journal, cache); `jccs --paths` and
   `jccs info --config-path` print it. The `cache` entry is `ProjectConfig.cache_directory(root)`, or the text
-  `CACHE_DISABLED` (`disabled`) when `[jccs] cache = false`; it ignores `--cache` and `--no-cache`.
+  `sources/constants.py:CACHE_DISABLED` (`disabled`) when `[jccs] cache = false`; it ignores `--cache` and
+  `--no-cache`.
 
 ### 6.2 .jccs.ini
 
 Read by `sources/configs/project.py:load_project_config_file` through `jarbin_toolkit_config` (Python
 `configparser` syntax, not the strict reader of section 4). Sections and keys are declared in
-`sources/configs/schema/project.py`:
+`sources/constants.py` (section PROJECT AND GLOBAL CONFIGURATION):
 
 | Section             | Keys                                                                                                                                                                              |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -154,7 +158,7 @@ lists `cache/`.
 
 ### 6.5 Global config and history keys
 
-The global config is `<global directory>/config.ini` (`sources/insights/store.py:GLOBAL_CONFIG_FILE_NAME`; the
+The global config is `<global directory>/config.ini` (`sources/constants.py:GLOBAL_CONFIG_FILE_NAME`; the
 directory is resolved by `sources/insights/store.py:global_directory`, `devs/docs/sources/insights.md` §5.1). It
 holds personal settings shared by every project:
 
@@ -188,13 +192,13 @@ warning (`global config ignored: <message>`) and the defaults apply; `jccs histo
 
 ## 7. Extension points
 
-| To add                   | Where                                                                                                                                          |
-|--------------------------|------------------------------------------------------------------------------------------------------------------------------------------------|
-| A key of a fixed section | `ArgumentSpec` in `sources/configs/schema/project.py`, field in `ProjectConfig`, read in `load_project_config_file`, used in `sources/engine/` |
-| A global config key      | The spec in `GLOBAL_SECTIONS`, a field in `GlobalConfig`, read in `load_global_config`                                                         |
-| A fixed section          | `FIXED_SECTIONS` in `sources/configs/schema/project.py`                                                                                        |
-| A per-check setting      | `CHECK_SETTING_KEYS` and `RuleSettings`                                                                                                        |
-| A new schema version     | `PROJECT_CONFIG_VERSION` and the `version` key bounds                                                                                          |
+| To add                   | Where                                                                                                                             |
+|--------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| A key of a fixed section | `ArgumentSpec` in `sources/constants.py`, field in `ProjectConfig`, read in `load_project_config_file`, used in `sources/engine/` |
+| A global config key      | The spec in `sources/constants.py:GLOBAL_SECTIONS`, a field in `GlobalConfig`, read in `load_global_config`                       |
+| A fixed section          | `FIXED_SECTIONS` in `sources/constants.py`                                                                                        |
+| A per-check setting      | `CHECK_SETTING_KEYS` and `RuleSettings`                                                                                           |
+| A new schema version     | `PROJECT_CONFIG_VERSION` and the `version` key bounds                                                                             |
 
 The template of new projects follows the schema automatically (`render_config_template` iterates the specs).
 

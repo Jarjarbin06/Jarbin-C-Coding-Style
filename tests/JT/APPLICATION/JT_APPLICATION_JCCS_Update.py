@@ -10,21 +10,19 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.cli.parser import ArgumentParser
-from sources.constants import ROOT_COMMAND
-from sources.enums import ExitCode
-from sources.errors.exceptions import ProjectEnvironmentError, UsageError
-from sources.integrations.update.installers import InstallTarget, asset_name, detect_install
-from sources.integrations.update.releases import (
+from sources.constants import (
     DEFAULT_GITHUB_API_URL,
     DEFAULT_GITHUB_RAW_URL,
     DEFAULT_PYPI_URL,
     DISTRIBUTION_NAME,
     GITHUB_REPOSITORY,
-    Release,
-    changelog_section,
-    parse_release_version,
-    select_latest,
+    ROOT_COMMAND,
 )
+from sources.enums import ExitCode
+from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.usage import UsageError
+from sources.integrations.update.installers import InstallTarget, asset_name, detect_install
+from sources.integrations.update.releases import Release, changelog_section, parse_release_version, select_latest
 from sources.integrations.update.state import load_state
 from sources.services import Services
 from sources.subcommands.update.handler import run_update

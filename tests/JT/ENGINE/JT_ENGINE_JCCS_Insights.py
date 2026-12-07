@@ -8,14 +8,14 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.configs.project import PROJECT_GITIGNORE
+from sources.constants import HISTORY_FILE_NAME, PROJECT_GITIGNORE, SCHEMA_VERSION, STATUS_FILE_NAME
 from sources.diagnostics.model import Diagnostic, Location
 from sources.enums import Detection, ExitCode, RunScope, RunState, SeverityLevel
-from sources.insights.recorder import STATUS_FILE_NAME, RunStatus, format_status, state_of, write_status
+from sources.errors.environment import HistoryStoreError
+from sources.insights.recorder import RunStatus, format_status, state_of, write_status
 from sources.insights.score import ScoreCounts, compute_score, count_code_lines, count_diagnostics, grade_of, score_files
-from sources.errors.exceptions import HistoryStoreError
 from sources.insights.recorder import git_metadata, utc_timestamp
-from sources.insights.store import HISTORY_FILE_NAME, SCHEMA_VERSION, HistoryStore, RunRecord, global_directory, project_id
+from sources.insights.store import HistoryStore, RunRecord, global_directory, project_id
 from tests.JT.helpers import expect_error, suite_exit_code
 
 

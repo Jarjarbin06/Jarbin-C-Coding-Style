@@ -4,15 +4,12 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from sources.constants import SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckReport
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
-from sources.errors.exceptions import ProjectEnvironmentError
-
-
-# Severity names, from the most to the least severe (report order of the totals).
-SEVERITY_ORDER: tuple[SeverityLevel, ...] = (SeverityLevel.FATAL, SeverityLevel.MAJOR, SeverityLevel.MINOR, SeverityLevel.INFO)
+from sources.errors.environment import ProjectEnvironmentError
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,7 +3,7 @@
 Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, and the interactive shells that show the prompt segment.
@@ -13,9 +13,10 @@ Adapters to the world outside the project: the git executable, the CI environmen
 `sources/integrations/` talks to external programs, files and services, and turns them into plain Python values or
 `ProjectEnvironmentError` (exit `4`).
 
-- It MUST NOT depend on `engine` (plan 01). Today it imports only `sources/errors/exceptions.py`,
-  `sources/utils/git.py` (git runner), `sources/constants.py` (program name and version for the HTTP user agent),
-  `sources/enums.py` (`shell/`) and its own modules.
+- It MUST NOT depend on `engine` (plan 01). Today it imports only `sources/errors/environment.py`,
+  `sources/utils/git.py` (git runner), `sources/constants.py` (shared constants: program name and version, git
+  timeout, symbol sets, release names), `sources/enums.py` (`shell/`) and its own modules.
+- `sources/constants.py` imports `shell/symbols.py`: `symbols.py` MUST NOT import `sources/constants.py`.
 - It never reads `os.environ` implicitly when an environment mapping is passed: callers pass
   `sources/services.py:Services.env`.
 - Network access exists only in `update/` and is reached only from `jccs update` (plan 01: network confined to this
@@ -39,7 +40,8 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes   |
 | `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state` |
 | `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`   |
-| `shell/status.py`      | `SYMBOL_SETS`, `STALE_AFTER_SECONDS`, `find_status`, `parse_status`, segments   |
+| `shell/symbols.py`     | `SymbolSet` (marks of one prompt symbol set); no imports from `sources/`        |
+| `shell/status.py`      | `find_status`, `parse_status`, `render_segment`, `read_segment`                 |
 | `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`       |
 | `shell/snippets.py`    | `render_snippet`, `_checked`                                                    |
 | `editors/__init__.py`  | Empty                                                                           |
@@ -51,7 +53,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 `git/repository.py:run_git(directory, *arguments, environment)` is the entry point to git in this package. It runs
 `sources/utils/git.py:git_run`, the single call site of git for all of JCCS:
 
-- `git -C <directory> <arguments>` as an argument list, timeout `GIT_TIMEOUT` (30 s).
+- `git -C <directory> <arguments>` as an argument list, timeout `sources/constants.py:GIT_TIMEOUT` (30 s).
 - Environment: the given mapping (or `os.environ` when `None`) without any `GIT_*` variable (`GIT_DIR` or
   `GIT_WORK_TREE` could point git at another repository), plus `GIT_ENVIRONMENT` (`LC_ALL=C`, no optional locks, no
   prompt). Built by `sources/utils/git.py:git_environment`.
@@ -147,8 +149,8 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
 - `parse_status(line)`: state, counted findings and epoch; fields after the sixth are ignored; an unknown state or an
   empty line gives `None`, so the prompt shows nothing.
 - `render_segment(status, symbols, now)`: `passed`, `failed` followed by a space and the counted findings, or
-  `error` from the `SymbolSet` of `SYMBOL_SETS`; the `stale` suffix is added when the run is older than
-  `STALE_AFTER_SECONDS` (3600 s).
+  `error` from the `SymbolSet` of `sources/constants.py:SYMBOL_SETS`; the `stale` suffix is added when the run is
+  older than `sources/constants.py:STALE_AFTER_SECONDS` (3600 s).
 - `read_segment(start, symbols, now)`: the three steps above; `None` without a readable, valid status file.
 
 | Symbols   | Pass  | Fail mark | Error | Stale |
@@ -158,7 +160,8 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
 | `nerd`    | glyph | glyph     | glyph | glyph |
 
 The segment is `SEGMENT_LABEL(<mark><stale>)`, e.g. `JCCS(✘ 12)` or `JCCS(✔~)`
-(`sources/integrations/shell/status.py:render_segment`; the snippets build the same text).
+(`sources/integrations/shell/status.py:render_segment`, label `sources/constants.py:SEGMENT_LABEL`; the snippets
+build the same text).
 
 The `nerd` glyphs are the Nerd Fonts check, times, warning and clock icons; the pass and error glyphs are followed by
 a space and `jccs`, like the other sets.
@@ -213,7 +216,7 @@ which is the same value because the file is replaced at the end of each run.
 | Another release source   | A `<source>_releases` function in `update/releases.py`, a method in `installers.py`  |
 | Editor integration (LSP) | `editors/` (plan 10 §9, v2)                                                          |
 | Another shell or theme   | A `PromptShell` member, a body in `shell/snippets.py:SNIPPETS`, a case in the tests  |
-| Another symbol set       | A `PromptSymbols` member and a `SymbolSet` in `shell/status.py:SYMBOL_SETS`          |
+| Another symbol set       | A `PromptSymbols` member and a `SymbolSet` in `sources/constants.py:SYMBOL_SETS`     |
 
 ## 8. Invariants and limits
 
@@ -234,8 +237,8 @@ LIMIT:     the shell tests are skipped for a shell that is not installed.
 LIMIT:     read-only git queries also run outside this package (`sources/engine/scanner.py`,
 `sources/subcommands/check/fixing.py:dirty_files`, `sources/utils/build_info.py:_git`), through the same
 `sources/utils/git.py:git_run`.
-LIMIT:     `update/releases.py` imports `sources/constants.py`, outside the `utils`/`errors` dependencies allowed by
-plan 01.
+LIMIT:     `git/repository.py`, `update/releases.py`, `update/installers.py`, `shell/status.py` and `shell/snippets.py`
+import `sources/constants.py`, outside the `utils`/`errors` dependencies allowed by plan 01.
 LIMIT:     `ci/` only knows GitHub Actions; GitLab and Jenkins rely on report formats (plan 10 §6).
 LIMIT:     the update of a git checkout uses the `origin` remote and `v*` tags; a checkout without them has no release.
 LIMIT:     there is no starship snippet: a starship `custom` module spawns a shell for each prompt (plan 14 §5.8).

@@ -5,14 +5,12 @@ from pathlib import Path
 from typing import Any
 
 from sources.enums import ArgumentType
-from sources.errors.exceptions import ValueConversionError
+from sources.errors.usage import ValueConversionError
 
 
 # Longest regular expression accepted from a rule or config file (plan 03, section 7.4).
 MAX_REGEX_LENGTH: int = 1000
 
-# Valid argument and parameter name: snake_case words, possibly joined by dots (`placeholders.year`).
-ARGUMENT_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*")
 
 # `{placeholder}` marker of a template (`{{` and `}}` stand for literal braces).
 TEMPLATE_PLACEHOLDER_PATTERN: re.Pattern[str] = re.compile(r"\{\{|\}\}|\{([a-z][a-z0-9_]*)\}")

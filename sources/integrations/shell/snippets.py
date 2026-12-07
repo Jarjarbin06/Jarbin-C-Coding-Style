@@ -1,7 +1,8 @@
 from types import MappingProxyType
 
+from sources.constants import SEGMENT_LABEL, STALE_AFTER_SECONDS, SYMBOL_SETS
 from sources.enums import PromptShell, PromptSymbols
-from sources.integrations.shell.status import SEGMENT_LABEL, STALE_AFTER_SECONDS, SYMBOL_SETS, SymbolSet
+from sources.integrations.shell.symbols import SymbolSet
 
 
 # Characters a symbol text must not contain: it is written inside single and double quoted shell strings.

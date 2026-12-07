@@ -52,7 +52,7 @@ is not built. The draft `byte_range` for fixers is not used: fixes work on chara
 
 ## 3. Severity
 
-`info < minor < major < fatal` (`sources/diagnostics/model.py:SEVERITY_RANK`, definitions in plan 03). Mapping used
+`info < minor < major < fatal` (`sources/constants.py:SEVERITY_RANK`, definitions in plan 03). Mapping used
 by renderers:
 
 | JCCS    | SARIF `level` | GitHub annotation | JUnit                                                 |
@@ -184,7 +184,7 @@ Goal: a baseline of known violations survives unrelated edits (line numbers shif
   `--prune-baseline` flag is a later candidate.
 - The draft `preset` field is dropped: presets are copied into the project file (plan 05, CFG-07).
 
-`--baseline` is refused today (`sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS`).
+`--baseline` is refused today (`sources/constants.py:UNAVAILABLE_FLAGS`).
 
 ## 7. Suppression (DIAG-04, DIAG-05)
 
@@ -270,7 +270,7 @@ Timings are omitted under `--ci` (plan 08).
 INVARIANT: diagnostics are sorted and de-duplicated, then fingerprinted (`sources/engine/runner.py:finish_diagnostics`).
 INVARIANT: a fingerprint ignores line, column and message (`sources/diagnostics/fingerprint.py:compute_fingerprint`).
 INVARIANT: one `jccs/internal-error` makes the run exit 1 (`sources/engine/outcome.py`).
-INVARIANT: `jccs/file-skipped` and `jccs/fix-rejected` never count (`sources/diagnostics/model.py:NEVER_COUNTED_CODES`).
+INVARIANT: `jccs/file-skipped` and `jccs/fix-rejected` never count (`sources/constants.py:NEVER_COUNTED_CODES`).
 INVARIANT: stored run data never contains source text or messages (DIAG-11, plan 13).
 LIMIT:     a renamed file or an edited offending line gives new fingerprints: the finding shows as fixed and new.
 LIMIT:     two identical offending lines swap identity when one above them is removed (occurrence index).

@@ -9,6 +9,7 @@ from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.constants import (
+    INSTALL_ROOT,
     MINIMUM_PYTHON,
     PROGRAM_AUTHOR,
     PROGRAM_CONTACT,
@@ -17,12 +18,14 @@ from sources.constants import (
     PROGRAM_NAME,
     PROGRAM_URL,
     PROGRAM_VERSION,
+    REPORT_SCHEMA_FILE,
     RUNTIME_DEPENDENCIES,
+    STATUS_FAIL,
 )
 from sources.enums import ExitCode
-from sources.errors.exceptions import JccsError
+from sources.errors.base import JccsError
 from sources.services import Services
-from sources.utils.build_info import INSTALL_ROOT, collect_build_info
+from sources.utils.build_info import collect_build_info
 
 
 # Version of the `info --json` / `--plain` output contract (plan 02, section 6).
@@ -31,8 +34,6 @@ INFO_SCHEMA_VERSION: int = 1
 # Versions of the `check --format json` report contract this program writes (plan 08, section 8).
 REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (1,)
 
-# JSON Schema of the `check --format json` report (plan 08, section 4).
-REPORT_SCHEMA_FILE: Path = INSTALL_ROOT / "sources" / "outputs" / "json" / "report.schema.json"
 
 # License file of the installation.
 LICENSE_FILE: Path = INSTALL_ROOT / "LICENSE"
@@ -46,7 +47,6 @@ SUMMARY_KEYS: tuple[str, ...] = ("version", "author", "contact", "build", "rules
 # Status of an environment check.
 STATUS_OK: str = "ok"
 STATUS_WARN: str = "warn"
-STATUS_FAIL: str = "fail"
 
 # License notice printed by `info --license`.
 LICENSE_NOTICE: str = (
@@ -524,4 +524,3 @@ def run_info(arguments: ParsedArguments, services: Services) -> ExitCode:
     else:
         services.stdout.write(render_human(query, value, painter))
     return ExitCode.OK
-

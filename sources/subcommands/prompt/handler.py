@@ -3,7 +3,7 @@ import time
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.constants import PROGRAM_VERSION
 from sources.enums import ExitCode, PromptShell, PromptSymbols
-from sources.errors.exceptions import UsageError
+from sources.errors.usage import UsageError
 from sources.integrations.shell.snippets import render_snippet
 from sources.integrations.shell.status import read_segment
 from sources.services import Services

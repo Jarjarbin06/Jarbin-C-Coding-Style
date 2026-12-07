@@ -5,7 +5,6 @@ from pathlib import Path
 from types import MappingProxyType
 
 from sources.analysis.project import ProjectContext, build_project_context
-from sources.cache.store import CACHE_FILE_NAME
 from sources.configs.project import (
     ProjectConfig,
     ensure_project_directory,
@@ -14,14 +13,16 @@ from sources.configs.project import (
     load_project_config_file,
     resolve_config_argument,
 )
-from sources.diagnostics.model import SEVERITY_RANK, Diagnostic
+from sources.constants import CACHE_FILE_NAME, SEVERITY_RANK
+from sources.diagnostics.model import Diagnostic
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files
 from sources.enums import ExitCode, SeverityLevel
-from sources.errors.exceptions import ProjectConfigError, ProjectEnvironmentError
+from sources.errors.config import ProjectConfigError
+from sources.errors.environment import ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_any_glob
 

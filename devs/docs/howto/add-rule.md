@@ -2,7 +2,7 @@
 
 Code:    sources/rules/categories/, sources/rules/loader.py, sources/rules/catalog.py, sources/rules/template.py
 Plans:   devs/plans/03-rule-system.md
-Checked: 2026-12-03
+Checked: 2026-12-07
 
 Recipe for a built-in rule. A rule is data: one `.ini` file using existing primitives. When no primitive fits, add one
 first (`add-primitive.md`).
@@ -23,7 +23,7 @@ first (`add-primitive.md`).
    `sources/rules/primitives/registry.py:PRIMITIVES`, the other keys are its parameters. User-tunable values are
    `[argument:<name>]` sections referenced as `@name`. Heuristic and manual checks report at `info` (RULE-18).
 5. Declare a fix only when a fixer exists: `fix = safe` and `fix.kind = <name>` from
-   `sources/fixers/kinds.py:FIX_KINDS`.
+   `sources/constants.py:FIX_KINDS`.
 6. Add examples: at least one `kind = good` and one `kind = bad` with `expect = <line>:<column>:<check>` lines. Code
    lines start with `|` (plan 03 §5.1); byte-exact files use `fixture = <file>` next to the `.ini`.
 7. Validate the file:

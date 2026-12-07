@@ -6,18 +6,9 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.constants import STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
 from sources.subcommands.test.render import render_junit, render_text
-from sources.subcommands.test.runner import (
-    STATUS_ERROR,
-    STATUS_FAILED,
-    STATUS_PASSED,
-    TestCase,
-    jartest_cases,
-    matches,
-    plain_call,
-    run_cases,
-    timeout_supported,
-)
+from sources.subcommands.test.runner import TestCase, jartest_cases, matches, plain_call, run_cases, timeout_supported
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
 

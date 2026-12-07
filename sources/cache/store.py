@@ -8,27 +8,12 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any
 
+from sources.constants import CACHE_FILE_NAME, CACHE_ROW_SIZES, CACHE_SCHEMA_VERSION
 
-# Version of the database layout and of the encoded entries; any change of either must increase it.
-CACHE_SCHEMA_VERSION: int = 1
-
-# Name of the database file inside the cache directory.
-CACHE_FILE_NAME: str = "cache.sqlite"
 
 # Longest wait for a lock held by another JCCS process, in seconds (writers hold it only while closing).
 CACHE_BUSY_TIMEOUT: float = 1.0
 
-# Most `facts` entries kept by the LRU pruning (two per file version: lexical names and file facts).
-CACHE_MAX_FACT_ENTRIES: int = 50_000
-
-# Most bytes of `facts` keys and data kept by the LRU pruning.
-CACHE_MAX_FACT_BYTES: int = 64 * 1024 * 1024
-
-# Most `files` entries kept by the LRU pruning (one per path, so deleted files are the ones that go).
-CACHE_MAX_FILE_ENTRIES: int = 20_000
-
-# Most bytes of `files` paths, keys and data kept by the LRU pruning.
-CACHE_MAX_FILE_BYTES: int = 32 * 1024 * 1024
 
 # Statements creating the database layout (after `meta` is read, everything else is dropped on a mismatch).
 CACHE_SCHEMA: tuple[str, ...] = (
@@ -45,12 +30,6 @@ CACHE_PRUNE_STATEMENT: str = (
     "DELETE FROM {table} WHERE rowid IN (SELECT rowid FROM ("
     "SELECT rowid, ROW_NUMBER() OVER recent AS position, SUM({size}) OVER recent AS total FROM {table} "
     "WINDOW recent AS (ORDER BY last_used DESC, rowid DESC)) WHERE position > ? OR total > ?)"
-)
-
-# Byte size of one row, by table, used by the pruning.
-CACHE_ROW_SIZES: tuple[tuple[str, str, int, int], ...] = (
-    ("facts", "length(CAST(key AS BLOB)) + length(CAST(data AS BLOB))", CACHE_MAX_FACT_ENTRIES, CACHE_MAX_FACT_BYTES),
-    ("files", "length(CAST(path AS BLOB)) + length(CAST(key AS BLOB)) + length(CAST(data AS BLOB))", CACHE_MAX_FILE_ENTRIES, CACHE_MAX_FILE_BYTES),
 )
 
 

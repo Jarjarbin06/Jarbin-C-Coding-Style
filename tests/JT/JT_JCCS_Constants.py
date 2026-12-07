@@ -9,7 +9,7 @@ from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
 from sources.constants import PROGRAM_NAME, ROOT_COMMAND
 from sources.enums import OutputFormat, SelfTestFormat, SeverityLevel, UpdateChannel
-from sources.errors.exceptions import (
+from sources.errors.usage import (
     ConflictingFlagsError,
     InvalidFlagValueError,
     MissingRequiredFlagError,

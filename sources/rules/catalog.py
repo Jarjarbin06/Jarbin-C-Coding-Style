@@ -4,10 +4,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.errors.exceptions import RuleDefinitionError, UnknownSelectorError
+from sources.constants import BUILTIN_RULES_DIRECTORY
+from sources.errors.config import RuleDefinitionError, UnknownSelectorError
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file
-from sources.rules.paths import BUILTIN_RULES_DIRECTORY
 
 
 # Selector matching every rule.

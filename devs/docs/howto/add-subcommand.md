@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py, sources/subcommands/, tests/JT/APPLICATION/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
-Checked: 2026-12-03
+Checked: 2026-12-07
 
 Recipe for a new `jccs <name>` command. The CLI tree is data; the implementation is loaded only when the command runs.
 
@@ -38,6 +38,10 @@ Recipe for a new `jccs <name>` command. The CLI tree is data; the implementation
 
 Help, usage and shell completion come from the spec (`sources/cli/help.py`, `sources/cli/completion.py`); dispatch
 is done by `sources/subcommands/runner.py:dispatch`.
+
+A new error class goes in the `sources/errors/` file of its kind (`devs/docs/sources/errors.md` §2). A module-level
+constant used by more than one file goes in `sources/constants.py`, in the section of its domain; a constant used by
+one file stays in that file.
 
 ## 2. Files touched
 

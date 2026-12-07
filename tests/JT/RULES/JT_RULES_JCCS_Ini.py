@@ -1,7 +1,7 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.configs.ini import decode_code_line, parse_ini
-from sources.errors.exceptions import IniSyntaxError
+from sources.errors.config import IniSyntaxError
 from tests.JT.helpers import expect_error, suite_exit_code
 
 

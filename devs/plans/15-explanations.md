@@ -2,7 +2,7 @@
 
 Code:    sources/explain/, sources/subcommands/explain/, sources/outputs/ (`--explain` decoration)
 Plans:   02-cli-specification.md, 03-rule-system.md, 05-configuration-system.md, 08-output-and-reporting.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  accepted
 Version: 2.2.0
 Prefix:  EXP-
@@ -67,7 +67,7 @@ The identifier is stripped of surrounding white space. An empty identifier is a 
 | Rule id                       | contains one `/`                                 | lowered (rule ids are lowercase snake_case)    |
 | Alias or custom `code`        | anything else                                    | exact first, then case-insensitive if unique   |
 
-Rule ids, category names and check ids are lowercase by construction (`sources/rules/loader.py:IDENTIFIER_PATTERN`),
+Rule ids, category names and check ids are lowercase by construction (`sources/constants.py:IDENTIFIER_PATTERN`),
 so lowering them never changes a valid identifier. Aliases and custom codes keep their spelling; a case-insensitive
 match is used only when exactly one alias or code matches.
 
@@ -110,7 +110,7 @@ hint: Did you mean 'C-F4', 'C-F1' or 'C-F2'?
 - Candidates: every Epitech code and custom code, rule id, alias, check selector `<code>:<check>` and internal code.
 - Matching: `difflib.get_close_matches(<normalised identifier>, <candidates>, n=3, cutoff=0.6)`, candidates compared
   in the same normalised form as the identifier (upper-case for code-like input, lower-case otherwise).
-- The hint uses the existing format of `sources/errors/exceptions.py:_suggestion_hint`. No hint when nothing passes
+- The hint uses the existing format of `sources/errors/base.py:suggestion_hint`. No hint when nothing passes
   the cutoff; the hint is then `Run 'jccs explain --list' to see every code.`
 - A category name (`functions`) is not an identifier. It is refused with a dedicated hint:
   `'functions' is a category; run 'jccs rule --list functions' or 'jccs explain --list'.`

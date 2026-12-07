@@ -3,7 +3,7 @@
 Code:    sources/utils/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/08-output-and-reporting.md,
          devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+Checked: 2026-12-07
 
 Small helpers shared by several packages: path globs, version constraints, the run log, the git runner, build
 information and JSON schema validation.
@@ -13,7 +13,7 @@ information and JSON schema validation.
 `sources/utils/` holds helpers with no knowledge of rules, diagnostics or the CLI. Each module is independent.
 
 - It MUST NOT import `engine`, `rules`, `analysis`, `outputs`, `cli` or `subcommands`.
-- Today it imports `sources/constants.py` (`build_info.py`), `sources/errors/exceptions.py` (`logging.py`) and
+- Today it imports `sources/constants.py` (`build_info.py`), `sources/errors/environment.py` (`logging.py`) and
   its own `git.py` (`build_info.py`).
 
 ## 2. Files
@@ -117,4 +117,4 @@ checked.
 LIMIT:     two version parsers exist: `versions.py` (dotted integers, constraints) and
 `sources/integrations/update/releases.py` (release versions with pre-releases).
 LIMIT:     plan 01 limits `utils` to the standard library; `build_info.py` imports `sources/constants.py` and
-`git.py`, `logging.py` imports `sources/errors/exceptions.py` and `jarbin_toolkit_log`.
+`git.py`, `logging.py` imports `sources/errors/environment.py` and `jarbin_toolkit_log`.

@@ -3,8 +3,9 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from sources.constants import FIX_REJECTED_CODE
 from sources.diagnostics.fingerprint import assign_fingerprints
-from sources.diagnostics.model import FIX_REJECTED_CODE, Diagnostic, Location
+from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.api import CheckReport, FixRecord, remember_run
 from sources.engine.outcome import describe_outcome
 from sources.engine.runner import RunResult

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sources.constants import PROGRAM_VERSION
+from sources.constants import PROGRAM_VERSION, STATUS_FILE_NAME
 from sources.engine.api import CheckReport, analysis_settings
 from sources.engine.incremental import PlanSigner
 from sources.enums import ExitCode, RunScope, RunState, SeverityLevel
@@ -16,9 +16,6 @@ from sources.insights.score import Score
 from sources.insights.store import RunRecord
 from sources.utils.git import git_run
 
-
-# Name of the status file in the JCCS directory of a project, read by the shell prompt (plan 14, section 5.1).
-STATUS_FILE_NAME: str = "status"
 
 # Value written for a field that does not apply (counts and score of an error).
 MISSING_FIELD: str = "-"

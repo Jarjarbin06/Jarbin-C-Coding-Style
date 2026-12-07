@@ -9,16 +9,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.constants import BACKUP_DIRECTORY_NAME, DISTRIBUTION_NAME, METHOD_GIT, METHOD_RELEASE
+from sources.errors.environment import ProjectEnvironmentError
 from sources.integrations.git.repository import run_git
-from sources.integrations.update.releases import DISTRIBUTION_NAME, Fetcher, Release, git_tag_releases, github_releases, pypi_releases
-from sources.integrations.update.state import BACKUP_DIRECTORY_NAME, PreviousInstall
+from sources.integrations.update.releases import Fetcher, Release, git_tag_releases, github_releases, pypi_releases
+from sources.integrations.update.state import PreviousInstall
 
 
-# Install methods (build_info sources, plan 12).
-METHOD_GIT: str = "git"
 METHOD_PYPI: str = "pypi"
-METHOD_RELEASE: str = "github-release"
 METHOD_UNKNOWN: str = "unknown"
 
 # Installers of a PyPI install.

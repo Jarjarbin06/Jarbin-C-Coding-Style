@@ -13,19 +13,9 @@ from pathlib import Path
 from types import FrameType
 from typing import Any
 
-from sources.utils.build_info import INSTALL_ROOT
+from sources.constants import INSTALL_ROOT, JARTEST_SUITE, STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
+from sources.errors.control import TestTimeout
 
-
-# Suite of the self-test shipped with the program (plan 11, section 8).
-SELFTEST_SUITE: str = "selftest"
-
-# Suite of the development JarTest suite (tests/, checkout only).
-JARTEST_SUITE: str = "jartest"
-
-# Test statuses.
-STATUS_PASSED: str = "passed"
-STATUS_FAILED: str = "failed"
-STATUS_ERROR: str = "error"
 
 # Prefix of the JarTest group names, removed from test IDs.
 JARTEST_ROOT_NAME: str = "JTT_JCCS"
@@ -35,14 +25,6 @@ JARTEST_TEST_PREFIX: str = "JT_"
 
 # Characters that make a --filter pattern a glob.
 GLOB_CHARACTERS: frozenset[str] = frozenset("*?[")
-
-
-class TestTimeout(BaseException):
-    """
-        Raised in a test that exceeds `--timeout` (a BaseException so that test code catching Exception, and
-        JarTest's own benchmark, let it through).
-        (BaseException)
-    """
 
 
 @dataclass(frozen=True, slots=True)

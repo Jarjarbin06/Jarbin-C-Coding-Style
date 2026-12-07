@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
+from sources.constants import BUILTIN_RULES_DIRECTORY
 from sources.enums import Shell
-from sources.rules.paths import BUILTIN_RULES_DIRECTORY
 
 
 # Words allowed in generated scripts: tokens, command names, choices, categories and rule names. Anything else is

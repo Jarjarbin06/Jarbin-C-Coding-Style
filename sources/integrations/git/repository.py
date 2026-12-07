@@ -2,12 +2,10 @@ import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.constants import GIT_TIMEOUT
+from sources.errors.environment import ProjectEnvironmentError
 from sources.utils.git import git_run
 
-
-# Longest time given to one git call, in seconds.
-GIT_TIMEOUT: float = 30.0
 
 # `--changed-only` value selecting the files staged in the index (git hooks).
 STAGED_REF: str = ":staged"

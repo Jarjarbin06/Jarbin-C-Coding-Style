@@ -7,7 +7,8 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.application import main
-from sources.insights.store import HISTORY_FILE_NAME, HistoryStore, project_id
+from sources.constants import HISTORY_FILE_NAME
+from sources.insights.store import HistoryStore, project_id
 from sources.services import Services
 from tests.JT.helpers import suite_exit_code
 

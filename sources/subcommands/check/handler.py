@@ -5,38 +5,35 @@ from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.configs.project import PROJECT_DIRECTORY_NAME, GlobalConfig, find_project_root, history_settings, load_global_config
-from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
-from sources.enums import ExitCode, OutputFormat, ReportFormat, RunScope, RunState, SeverityLevel
-from sources.errors.exceptions import ConflictingFlagsError, FeatureUnavailableError, HistoryStoreError, JccsError, ProjectEnvironmentError, UsageError
-from sources.fixers.journal import LATEST_JOURNAL, RollbackResult, rollback
-from sources.insights.recorder import RunStatus, build_run, selection_signature, state_of, write_status
-from sources.insights.score import Score, score_files
-from sources.insights.store import GLOBAL_CONFIG_FILE_NAME, HistoryStore, global_directory, project_id
-from sources.integrations.ci.github import in_github_actions
-from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
-from sources.outputs.report import ReportView, write_atomically
-from sources.outputs.terminal.renderer import (
+from sources.configs.project import GlobalConfig, find_project_root, history_settings, load_global_config
+from sources.constants import (
+    GLOBAL_CONFIG_FILE_NAME,
+    LATEST_JOURNAL,
     LEVEL_EXTREME_SILENT,
     LEVEL_NORMAL,
     LEVEL_SILENT,
     LEVEL_SUPER_SILENT,
-    TextOptions,
-    render_text,
+    PROJECT_DIRECTORY_NAME,
+    STDOUT_PATH,
+    UNAVAILABLE_FLAGS,
 )
+from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
+from sources.enums import ExitCode, OutputFormat, ReportFormat, RunScope, RunState, SeverityLevel
+from sources.errors.base import JccsError
+from sources.errors.environment import HistoryStoreError, ProjectEnvironmentError
+from sources.errors.usage import ConflictingFlagsError, FeatureUnavailableError, UsageError
+from sources.fixers.journal import RollbackResult, rollback
+from sources.insights.recorder import RunStatus, build_run, selection_signature, state_of, write_status
+from sources.insights.score import Score, score_files
+from sources.insights.store import HistoryStore, global_directory, project_id
+from sources.integrations.ci.github import in_github_actions
+from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
+from sources.outputs.report import ReportView, write_atomically
+from sources.outputs.terminal.renderer import TextOptions, render_text
 from sources.outputs.terminal.style import Style
 from sources.services import Services
 from sources.subcommands.check.fixing import FixRun, dirty_files, run_fixes
 from sources.utils.logging import RunLog
-
-
-# `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
-UNAVAILABLE_FLAGS: tuple[str, ...] = (
-    "baseline", "parallel", "timeout",
-)
-
-# Value of `--output` / `--report` meaning standard output.
-STDOUT_PATH: str = "-"
 
 
 # Rule name meaning "every rule of the category" in `--only <category> <rule>`.

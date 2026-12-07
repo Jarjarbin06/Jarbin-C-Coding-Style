@@ -3,9 +3,8 @@ import xml.etree.ElementTree as ElementTree
 from itertools import groupby
 from typing import Any
 
-from sources.constants import PROGRAM_NAME
-from sources.outputs.junit.renderer import INVALID_XML_CHARACTERS
-from sources.subcommands.test.runner import STATUS_ERROR, STATUS_FAILED, STATUS_PASSED, TestCase, TestResult
+from sources.constants import INVALID_XML_CHARACTERS, PROGRAM_NAME, STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
+from sources.subcommands.test.runner import TestCase, TestResult
 
 
 # Version of the `test --format json` output.

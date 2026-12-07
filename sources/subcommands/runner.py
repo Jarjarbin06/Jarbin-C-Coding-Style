@@ -5,7 +5,7 @@ from sources.cli.context import ParsedArguments
 from sources.cli.help import command_chain, render_help, render_usage
 from sources.constants import PROGRAM_AUTHOR, PROGRAM_NAME, PROGRAM_VERSION, ROOT_COMMAND
 from sources.enums import ExitCode
-from sources.errors.exceptions import FeatureUnavailableError, MissingCommandError
+from sources.errors.usage import FeatureUnavailableError, MissingCommandError
 from sources.services import Services
 from sources.subcommands.base import Command
 from sources.subcommands.registry import load_command

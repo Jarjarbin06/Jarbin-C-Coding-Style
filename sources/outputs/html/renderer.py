@@ -1,11 +1,11 @@
 import json
 from html import escape
 
-from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
+from sources.constants import PROGRAM_NAME, PROGRAM_VERSION, SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
 from sources.enums import ExitCode, SeverityLevel
 from sources.outputs.json.renderer import json_document
-from sources.outputs.report import SEVERITY_ORDER, ReportView
+from sources.outputs.report import ReportView
 
 
 # Source lines shown before and after the line of a diagnostic in its excerpt.

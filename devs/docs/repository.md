@@ -25,19 +25,19 @@ integration definitions and version records.
 
 ## 2. pyproject.toml
 
-| Key                       | Value                                     | Kept in sync with                                           |
-|---------------------------|-------------------------------------------|-------------------------------------------------------------|
-| `project.name`            | `jarbin-c-coding-style`                   | `sources/integrations/update/releases.py:DISTRIBUTION_NAME` |
-| `project.version`         | `2.1.0`                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`           |
-| `project.authors`         | name and email                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT`    |
-| `project.requires-python` | `>=3.12`                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version`    |
-| `project.license`         | `GPL-3.0-or-later`                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`           |
-| `project.dependencies`    | jarbin toolkit packages, exact pins       | `sources/constants.py:RUNTIME_DEPENDENCIES`                 |
-| `dependency-groups.dev`   | `jarbin-toolkit-jartest`, exact pin       | -                                                           |
-| `project.scripts`         | `jccs = "sources.application:run"`        | `bin/jccs` (checkout launcher)                              |
-| `build-system`            | `hatchling`                               | -                                                           |
-| `tool.hatch.build`        | `sources/` (plus root files in the sdist) | -                                                           |
-| `tool.uv.package`         | `false`                                   | -                                                           |
+| Key                       | Value                                     | Kept in sync with                                        |
+|---------------------------|-------------------------------------------|----------------------------------------------------------|
+| `project.name`            | `jarbin-c-coding-style`                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
+| `project.version`         | `2.1.0`                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.authors`         | name and email                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
+| `project.requires-python` | `>=3.12`                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
+| `project.license`         | `GPL-3.0-or-later`                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
+| `project.dependencies`    | jarbin toolkit packages, exact pins       | `sources/constants.py:RUNTIME_DEPENDENCIES`              |
+| `dependency-groups.dev`   | `jarbin-toolkit-jartest`, exact pin       | -                                                        |
+| `project.scripts`         | `jccs = "sources.application:run"`        | `bin/jccs` (checkout launcher)                           |
+| `build-system`            | `hatchling`                               | -                                                        |
+| `tool.hatch.build`        | `sources/` (plus root files in the sdist) | -                                                        |
+| `tool.uv.package`         | `false`                                   | -                                                        |
 
 - Dependencies are pinned exactly (`==`). `jccs info --check-env` fails (exit `4`) when an installed version differs
   (`sources/subcommands/info/handler.py:environment_checks`).

@@ -6,23 +6,22 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.constants import (
+    DEFAULT_GITHUB_API_URL,
+    DEFAULT_GITHUB_RAW_URL,
+    DEFAULT_PYPI_URL,
+    DISTRIBUTION_NAME,
+    GITHUB_REPOSITORY,
+    PROGRAM_NAME,
+    PROGRAM_VERSION,
+)
+from sources.errors.environment import ProjectEnvironmentError
 
-
-# PyPI distribution of JCCS (plan 12, DIST-02).
-DISTRIBUTION_NAME: str = "jarbin-c-coding-style"
-
-# GitHub repository of JCCS (owner/name).
-GITHUB_REPOSITORY: str = "Jarjarbin06/Jarbin-C-Coding-Style"
 
 # Default service URLs; each can be replaced by an environment variable (mirrors, offline tests with file://).
 PYPI_URL_VARIABLE: str = "JCCS_PYPI_URL"
 GITHUB_API_URL_VARIABLE: str = "JCCS_GITHUB_API_URL"
 GITHUB_RAW_URL_VARIABLE: str = "JCCS_GITHUB_RAW_URL"
-DEFAULT_PYPI_URL: str = "https://pypi.org/pypi"
-DEFAULT_GITHUB_API_URL: str = "https://api.github.com"
-DEFAULT_GITHUB_RAW_URL: str = "https://raw.githubusercontent.com"
 
 # Optional token for the GitHub API rate limit (sent to the GitHub API host only, never printed).
 GITHUB_TOKEN_VARIABLE: str = "GITHUB_TOKEN"

@@ -4,13 +4,12 @@ from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
+from sources.constants import INSTALL_ROOT, METHOD_GIT, METHOD_RELEASE, PROGRAM_NAME, PROGRAM_VERSION
 from sources.enums import ExitCode
-from sources.errors.exceptions import ProjectEnvironmentError, UsageError
+from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.usage import UsageError
 from sources.integrations.git.repository import run_git
 from sources.integrations.update.installers import (
-    METHOD_GIT,
-    METHOD_RELEASE,
     CommandRunner,
     InstallTarget,
     available_releases,
@@ -23,7 +22,7 @@ from sources.integrations.update.installers import (
 from sources.integrations.update.releases import Fetcher, Release, Version, find_release, http_fetcher, parse_release_version, release_notes, select_latest
 from sources.integrations.update.state import PreviousInstall, UpdateState, load_state, save_state, state_directory
 from sources.services import Services
-from sources.utils.build_info import INSTALL_ROOT, BuildInfo, collect_build_info
+from sources.utils.build_info import BuildInfo, collect_build_info
 
 
 # Version of the `update --json` output.

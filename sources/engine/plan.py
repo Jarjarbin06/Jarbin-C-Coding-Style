@@ -6,7 +6,8 @@ from typing import Any
 from sources.configs.project import PathOverride, ProjectConfig, RuleSettings
 from sources.constants import PROGRAM_VERSION
 from sources.enums import Detection, FileKind, Layer, RuleStatus, SeverityLevel
-from sources.errors.exceptions import ProjectConfigError, ValueConversionError
+from sources.errors.config import ProjectConfigError
+from sources.errors.usage import ValueConversionError
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.catalog import RuleCatalog, SelectedRule
 from sources.rules.definition import CheckDefinition, RuleDefinition

@@ -16,9 +16,6 @@ from sources.rules.primitives.text import BlankLines, LineMetric, TextRegex
 from sources.rules.primitives.tokens import TokenForbid
 
 
-# Check kinds reserved for Python code (plan 03, section 7.3); not supported yet.
-RESERVED_KINDS: frozenset[str] = frozenset({"python", "plugin"})
-
 # Every available primitive, by `kind` (one stateless instance each).
 PRIMITIVES: MappingProxyType[str, Primitive] = MappingProxyType({
     primitive.kind: primitive

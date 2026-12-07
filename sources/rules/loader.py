@@ -7,6 +7,13 @@ from types import MappingProxyType
 from typing import Any
 
 from sources.configs.ini import IniDocument, IniEntry, IniSection, parse_ini
+from sources.constants import (
+    ARGUMENT_NAME_PATTERN,
+    FIX_KINDS,
+    IDENTIFIER_PATTERN,
+    RESERVED_KINDS,
+    STANDARD_PLACEHOLDERS,
+)
 from sources.enums import (
     ArgumentType,
     BananaSupport,
@@ -21,9 +28,9 @@ from sources.enums import (
     SeverityLevel,
     StorageFilter,
 )
-from sources.errors.exceptions import RuleDefinitionError, ValueConversionError
-from sources.fixers.kinds import FIX_KINDS
-from sources.rules.arguments import ARGUMENT_NAME_PATTERN, ArgumentSpec, adapt_reference_value, types_compatible
+from sources.errors.config import RuleDefinitionError
+from sources.errors.usage import ValueConversionError
+from sources.rules.arguments import ArgumentSpec, adapt_reference_value, types_compatible
 from sources.rules.definition import (
     CheckDefinition,
     EpitechInfo,
@@ -34,15 +41,13 @@ from sources.rules.definition import (
     RuleDefinition,
     Selection,
 )
-from sources.rules.primitives.base import STANDARD_PLACEHOLDERS, Primitive
-from sources.rules.primitives.registry import PRIMITIVES, RESERVED_KINDS
+from sources.rules.primitives.base import Primitive
+from sources.rules.primitives.registry import PRIMITIVES
 
 
 # Schema version of rule files understood by this JCCS.
 RULE_SCHEMA_VERSION: str = "2"
 
-# Valid category, rule name, check ID and example ID: snake_case.
-IDENTIFIER_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*")
 
 # Value meaning "every file kind" in `applies_to`.
 ANY_FILE_KIND: str = "any"

@@ -7,9 +7,9 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.constants import PROGRAM_VERSION
+from sources.constants import HISTORY_FILE_NAME, PROGRAM_VERSION, SCHEMA_VERSION
 from sources.enums import RunScope
-from sources.errors.exceptions import HistoryStoreError
+from sources.errors.environment import HistoryStoreError
 
 
 # Environment variable naming the global directory (tests, CI, read-only homes); it MUST be absolute (plan 13, 2.1).
@@ -18,14 +18,6 @@ GLOBAL_DIRECTORY_VARIABLE: str = "JCCS_GLOBAL_DIR"
 # Name of the global directory in the home directory.
 GLOBAL_DIRECTORY_NAME: str = ".JCCS-global"
 
-# Global config file, in the global directory (plan 05, section 2).
-GLOBAL_CONFIG_FILE_NAME: str = "config.ini"
-
-# History database, in the global directory (plan 13, section 3).
-HISTORY_FILE_NAME: str = "history.sqlite"
-
-# Schema version of the history database this JCCS writes and reads.
-SCHEMA_VERSION: int = 1
 
 # Milliseconds a writer waits for a lock held by another process before giving up.
 BUSY_TIMEOUT_MS: int = 2000
@@ -264,7 +256,7 @@ def project_id(root: Path) -> str:
 
 
 @contextmanager
-def _private_creation() -> Iterator[None]:
+def private_creation() -> Iterator[None]:
     """
         Apply CREATION_UMASK while creating directories and files, then restore the previous umask.
 
@@ -358,7 +350,7 @@ class HistoryStore:
         if not create and not path.is_file():
             return None
         try:
-            with _private_creation():
+            with private_creation():
                 directory.mkdir(mode=DIRECTORY_MODE, parents=True, exist_ok=True)
                 new: bool = not path.exists()
                 connection: sqlite3.Connection = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000, isolation_level=None)

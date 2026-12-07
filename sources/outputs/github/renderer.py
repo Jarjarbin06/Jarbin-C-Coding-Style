@@ -1,4 +1,5 @@
-from sources.diagnostics.model import SEVERITY_RANK, Diagnostic
+from sources.constants import SEVERITY_RANK
+from sources.diagnostics.model import Diagnostic
 from sources.enums import SeverityLevel
 from sources.outputs.report import ReportView
 

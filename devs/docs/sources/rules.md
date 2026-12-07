@@ -2,7 +2,7 @@
 
 Code:    sources/rules/
 Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 Rule definitions: the `.ini` rule format, its loader, the rule catalog and the check primitives that rules run.
 
@@ -14,15 +14,17 @@ nor bind them to a project config: that is `sources/engine/plan.py`.
 
 Dependencies today:
 
-| Allowed by plan 01         | Used                                                                         |
-|----------------------------|------------------------------------------------------------------------------|
-| `analysis` (types)         | primitives read `ProjectContext`, `CUnit`, `Token`, `Node`                   |
-| `diagnostics`              | not imported: primitives return `Finding`, the engine builds diagnostics     |
-| `enums`, `errors`, `utils` | `sources/enums.py`, `sources/errors/exceptions.py`, `sources/utils/globs.py` |
+| Allowed by plan 01         | Used                                                                                   |
+|----------------------------|----------------------------------------------------------------------------------------|
+| `analysis` (types)         | primitives read `ProjectContext`, `CUnit`, `Token`, `Node`                             |
+| `diagnostics`              | not imported: primitives return `Finding`, the engine builds diagnostics               |
+| `enums`, `errors`, `utils` | `sources/enums.py`, `sources/errors/config.py`, `usage.py`, `sources/utils/globs.py`   |
+| `constants`                | `sources/constants.py` (`BUILTIN_RULES_DIRECTORY`, `FIX_KINDS`, `RESERVED_KINDS`, ...) |
 
-- MUST NOT import `engine`, `outputs`, `cli`, `subcommands`.
-- Imports outside the plan 01 table: `sources/configs/ini.py:parse_ini` (rule files use the strict INI reader) and
-  `sources/fixers/kinds.py:FIX_KINDS` (an import-free constant, to validate `fix.kind`).
+- MUST NOT import `engine`, `outputs`, `cli`, `subcommands`, `fixers`.
+- Imports outside the plan 01 table: `sources/configs/ini.py:parse_ini` (rule files use the strict INI reader).
+  `fix.kind` is validated against `sources/constants.py:FIX_KINDS`, so `rules` does not import `fixers`.
+- `sources/constants.py` imports `arguments.py`: `arguments.py` MUST NOT import `sources/constants.py`.
 
 ## 2. Files
 
@@ -32,7 +34,6 @@ Dependencies today:
 | `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`      |
 | `loader.py`      | `RuleFileReader` (schema 2 reader), `load_rule_file`, `load_rule_text`, `bind_parameters` |
 | `catalog.py`     | `RuleCatalog` (load, ID/alias lookup, selector resolution)                                |
-| `paths.py`       | `BUILTIN_RULES_DIRECTORY`; no imports, so completion and `--paths` stay cheap             |
 | `template.py`    | `RULE_SKELETON`, `render_rule_skeleton` (used by `jccs rule --create`)                    |
 | `data/verbs.txt` | English verbs, word set of `functions/naming_functions` (`C-F2`)                          |
 | `primitives/`    | `Primitive` base class, `CheckRun`, `Finding`, registry and every primitive (section 5)   |
@@ -91,11 +92,11 @@ suggestion (`sources/rules/loader.py:_suggest`). The full field reference is pla
 `sources/rules/loader.py:RuleFileReader` refuses, with file and line:
 
 - an `id` that does not match the file location, an unknown section or key, a wrong schema;
-- an unknown `kind` (or a reserved one: `sources/rules/primitives/registry.py:RESERVED_KINDS`);
+- an unknown `kind` (or a reserved one: `sources/constants.py:RESERVED_KINDS`);
 - a `target` or `where.*` key the primitive does not accept, an unknown message placeholder
-  (`sources/rules/primitives/base.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and the arguments);
+  (`sources/constants.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and the arguments);
 - a manual check whose kind is not `manual_review`;
-- `fix` without `fix.kind`, or a `fix.kind` not in `sources/fixers/kinds.py:FIX_KINDS` (with a suggestion);
+- `fix` without `fix.kind`, or a `fix.kind` not in `sources/constants.py:FIX_KINDS` (with a suggestion);
 - a `stable` rule without at least one good and one bad example.
 
 ### 4.4 Catalog
@@ -171,7 +172,7 @@ primitive that reads another file outside the facts, or a fact the digest does n
 ## 6. Built-in rule files
 
 `sources/rules/categories/<category>/<name>.ini`, one file per rule, `<category>` and `<name>` in snake_case
-(`sources/rules/loader.py:IDENTIFIER_PATTERN`). The nine category folders are the sections of the
+(`sources/constants.py:IDENTIFIER_PATTERN`). The nine category folders are the sections of the
 Epitech C Coding Style plus `extensions/`. The rule-by-rule matrix (codes, checks, detection, fixes) is maintained
 in devs/plans/03-rule-system.md §4 and §4.1; it is not copied here.
 

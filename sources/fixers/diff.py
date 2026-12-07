@@ -1,12 +1,11 @@
 import difflib
 from collections.abc import Iterable
 
+from sources.constants import NO_NEWLINE_MARKER
+
 
 # Context lines around each change (plan 07, section 4).
 CONTEXT_LINES: int = 3
-
-# Marker git prints after a line that has no end of line.
-NO_NEWLINE_MARKER: str = "\\ No newline at end of file\n"
 
 
 def _lines(content: bytes) -> list[str]:

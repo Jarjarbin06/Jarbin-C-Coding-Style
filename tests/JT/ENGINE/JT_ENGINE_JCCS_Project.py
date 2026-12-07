@@ -4,17 +4,13 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.configs.project import (
-    CONFIG_FILE_NAME,
-    PROJECT_DIRECTORY_NAME,
-    ensure_project_directory,
-    find_project_root,
-    load_project_config,
-)
+from sources.configs.project import ensure_project_directory, find_project_root, load_project_config
+from sources.constants import CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
 from sources.engine.api import CheckOptions, check_project
 from sources.engine.scanner import discover_files, load_files
 from sources.enums import ExitCode, SeverityLevel
-from sources.errors.exceptions import ProjectConfigError, ProjectEnvironmentError, UnknownSelectorError
+from sources.errors.config import ProjectConfigError, UnknownSelectorError
+from sources.errors.environment import ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_glob
 from tests.JT.helpers import expect_error, suite_exit_code

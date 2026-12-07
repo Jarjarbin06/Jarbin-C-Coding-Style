@@ -2,15 +2,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import PurePath
 
+from sources.constants import LEVEL_NORMAL
 from sources.enums import ReportFormat
-from sources.errors.exceptions import UsageError
+from sources.errors.usage import UsageError
 from sources.outputs.github.renderer import render_github
 from sources.outputs.html.renderer import render_html
 from sources.outputs.json.renderer import render_json
 from sources.outputs.junit.renderer import render_junit
 from sources.outputs.report import ReportView
 from sources.outputs.sarif.renderer import render_sarif
-from sources.outputs.terminal.renderer import LEVEL_NORMAL, TextOptions, render_text
+from sources.outputs.terminal.renderer import TextOptions, render_text
 from sources.outputs.terminal.style import Style
 
 

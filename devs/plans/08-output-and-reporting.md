@@ -35,7 +35,7 @@ Three channels, never mixed:
 
 ## 2. Console verbosity
 
-The levels map the legacy semantics (`sources/outputs/terminal/renderer.py:LEVEL_NORMAL` to `LEVEL_EXTREME_SILENT`).
+The levels map the legacy semantics (`sources/constants.py:LEVEL_NORMAL` to `LEVEL_EXTREME_SILENT`).
 
 | Flag               | Console level | What is printed                                           |
 |--------------------|---------------|-----------------------------------------------------------|

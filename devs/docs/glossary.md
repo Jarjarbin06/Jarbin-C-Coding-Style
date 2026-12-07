@@ -9,26 +9,26 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 1. Project and analysis
 
-| Term              | Meaning                                                                             | Defined by                                          |
-|-------------------|-------------------------------------------------------------------------------------|-----------------------------------------------------|
-| project root      | Nearest directory upwards holding `.JCCS` or `.git`, else the start directory       | `sources/configs/project.py:find_project_root`      |
-| project directory | `.JCCS/` at the project root: config, custom rules, logs, fix journal, cache        | `sources/configs/project.py:PROJECT_DIRECTORY_NAME` |
-| project config    | Resolved `.JCCS/.jccs.ini` (or defaults)                                            | `sources/configs/project.py:ProjectConfig`          |
-| path override     | `[override:<glob>]` section enabling or disabling rules for some files              | `sources/configs/project.py:PathOverride`           |
-| source file       | One decoded file with its physical lines                                            | `sources/analysis/source.py:SourceFile`             |
-| line              | One physical line: text, start offset, end of line                                  | `sources/analysis/source.py:Line`                   |
-| file kind         | `c`, `h`, `make` or other, from the file name                                       | `sources/enums.py:FileKind`                         |
-| token             | Lossless lexer token with offset, line and column                                   | `sources/analysis/tokens.py:Token`                  |
-| node              | Syntax tree node of the hand-written parser                                         | `sources/analysis/syntax.py:Node`                   |
-| unit              | A parsed C/H file: tokens, tree, directives, functions                              | `sources/analysis/unit.py:CUnit`                    |
-| project context   | Every file of the project in memory, with cross-file indexes                        | `sources/analysis/project.py:ProjectContext`        |
-| facts             | Plain-data summary of one C/H file (functions, calls, typedefs...), no path or line | `sources/analysis/facts.py:FileFacts`               |
-| lexical names     | Typedef names a file declares, found from its tokens only                           | `sources/analysis/facts.py:lexical_typedef_names`   |
-| lazy unit         | Unit parsed on first `unit(path)`, not when the context is built                    | `sources/analysis/project.py:LazyUnits`             |
-| located fact      | A fact with the path of its file, entry of a cross-file index                       | `sources/analysis/project.py:Located`               |
-| dependency digest | Hash of every cross-file fact a check on a file may read                            | `ProjectContext.dependency_digest`                  |
-| layer             | Analysis depth a check needs: repository, text, tokens, syntax, project             | `sources/enums.py:Layer`                            |
-| code context      | Where a token or node sits (file scope, function body, condition...)                | `sources/enums.py:CodeContext`                      |
+| Term              | Meaning                                                                             | Defined by                                        |
+|-------------------|-------------------------------------------------------------------------------------|---------------------------------------------------|
+| project root      | Nearest directory upwards holding `.JCCS` or `.git`, else the start directory       | `sources/configs/project.py:find_project_root`    |
+| project directory | `.JCCS/` at the project root: config, custom rules, logs, fix journal, cache        | `sources/constants.py:PROJECT_DIRECTORY_NAME`     |
+| project config    | Resolved `.JCCS/.jccs.ini` (or defaults)                                            | `sources/configs/project.py:ProjectConfig`        |
+| path override     | `[override:<glob>]` section enabling or disabling rules for some files              | `sources/configs/project.py:PathOverride`         |
+| source file       | One decoded file with its physical lines                                            | `sources/analysis/source.py:SourceFile`           |
+| line              | One physical line: text, start offset, end of line                                  | `sources/analysis/source.py:Line`                 |
+| file kind         | `c`, `h`, `make` or other, from the file name                                       | `sources/enums.py:FileKind`                       |
+| token             | Lossless lexer token with offset, line and column                                   | `sources/analysis/tokens.py:Token`                |
+| node              | Syntax tree node of the hand-written parser                                         | `sources/analysis/syntax.py:Node`                 |
+| unit              | A parsed C/H file: tokens, tree, directives, functions                              | `sources/analysis/unit.py:CUnit`                  |
+| project context   | Every file of the project in memory, with cross-file indexes                        | `sources/analysis/project.py:ProjectContext`      |
+| facts             | Plain-data summary of one C/H file (functions, calls, typedefs...), no path or line | `sources/analysis/facts.py:FileFacts`             |
+| lexical names     | Typedef names a file declares, found from its tokens only                           | `sources/analysis/facts.py:lexical_typedef_names` |
+| lazy unit         | Unit parsed on first `unit(path)`, not when the context is built                    | `sources/analysis/project.py:LazyUnits`           |
+| located fact      | A fact with the path of its file, entry of a cross-file index                       | `sources/analysis/project.py:Located`             |
+| dependency digest | Hash of every cross-file fact a check on a file may read                            | `ProjectContext.dependency_digest`                |
+| layer             | Analysis depth a check needs: repository, text, tokens, syntax, project             | `sources/enums.py:Layer`                          |
+| code context      | Where a token or node sits (file scope, function body, condition...)                | `sources/enums.py:CodeContext`                    |
 
 ## 2. Rules
 
@@ -78,7 +78,7 @@ One line per term used in the code, with the symbol that defines it.
 |---------------|--------------------------------------------------------------------------------|--------------------------------------------|
 | edit          | One text replacement at character offsets                                      | `sources/fixers/model.py:Edit`             |
 | fix           | Edits resolving one diagnostic, applied all together or not at all             | `sources/fixers/model.py:Fix`              |
-| fix kind      | Name of the fixer a check declares in `fix.kind`                               | `sources/fixers/kinds.py:FIX_KINDS`        |
+| fix kind      | Name of the fixer a check declares in `fix.kind`                               | `sources/constants.py:FIX_KINDS`           |
 | applicability | `safe` (whitespace only) or `unsafe`                                           | `sources/enums.py:FixApplicability`        |
 | fixer         | Turns a diagnostic into edits                                                  | `sources/fixers/base.py:Fixer`             |
 | conflict      | Two edits that overlap or touch ambiguously; the lower-priority fix is dropped | `sources/fixers/conflicts.py:conflicts`    |
@@ -116,15 +116,15 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 7. Insights, history and prompt
 
-| Term                | Meaning                                                                                                                                | Defined by                                         |
-|---------------------|----------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------|
-| score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                    | `sources/insights/score.py:compute_score`          |
-| status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check                                                  | `sources/insights/recorder.py:RunStatus`           |
-| run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes` | `sources/enums.py:RunScope`                        |
-| global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                   | `sources/insights/store.py:global_directory`       |
-| global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`)                                                   | `sources/configs/project.py:GlobalConfig`          |
-| history store       | `<global directory>/history.sqlite`: project registry and one row per recorded check run                                               | `sources/insights/store.py:HistoryStore`           |
-| project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                            | `sources/insights/store.py:project_id`             |
-| run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                 | `sources/insights/store.py:RunRecord`              |
-| selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                   | `sources/insights/recorder.py:selection_signature` |
-| prompt segment      | Short text a shell prompt shows for the status file of the current project                                                             | `sources/integrations/shell/status.py:SymbolSet`   |
+| Term                | Meaning                                                                                                                                | Defined by                                            |
+|---------------------|----------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------|
+| score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                    | `sources/insights/score.py:compute_score`             |
+| status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check                                                  | `sources/insights/recorder.py:RunStatus`              |
+| run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes` | `sources/enums.py:RunScope`                           |
+| global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                   | `sources/insights/store.py:global_directory`          |
+| global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`)                                                   | `sources/configs/project.py:GlobalConfig`             |
+| history store       | `<global directory>/history.sqlite`: project registry and one row per recorded check run                                               | `sources/insights/store.py:HistoryStore`              |
+| project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                            | `sources/insights/store.py:project_id`                |
+| run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                 | `sources/insights/store.py:RunRecord`                 |
+| selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                   | `sources/insights/recorder.py:selection_signature`    |
+| prompt segment      | Short text a shell prompt shows for the status file of the current project                                                             | `sources/integrations/shell/status.py:render_segment` |

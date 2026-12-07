@@ -1,10 +1,10 @@
 # 03: Rule system
 
-Code:    sources/rules/, sources/fixers/kinds.py, sources/engine/plan.py
+Code:    sources/rules/, sources/constants.py, sources/engine/plan.py
 Plans:   01-core-architecture.md, 02-cli-specification.md, 04-c-source-analysis.md, 05-configuration-system.md,
          06-diagnostic-system.md, 07-automatic-fixing.md, 09-performance.md, 11-testing-and-quality-assurance.md,
          15-explanations.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  partial
 Version: 2.0.0
 Prefix:  RULE-
@@ -200,7 +200,7 @@ and manual checks never carry a fix.
 | `C-V3` | `asterisk`                                                                                            | `fix_spacing`                | Asterisk attached to its right, preceded by a space unless after `(` or `*`                                                                                        |
 | `C-A3` | `final_newline`                                                                                       | `ensure_final_newline`       | Line break (the file's dominant end of line) added at the end                                                                                                      |
 
-The loader MUST refuse a `fix.kind` that is not in this catalogue (`sources/fixers/kinds.py:FIX_KINDS`). Rule
+The loader MUST refuse a `fix.kind` that is not in this catalogue (`sources/constants.py:FIX_KINDS`). Rule
 examples that produce fixable findings are also fixed when the examples run: the fixes MUST reach a fixpoint without
 any rejected fix, and fixing the result again MUST change nothing.
 
@@ -475,7 +475,7 @@ Fallback when a key is missing:
 - The catalogue is versioned with `[rule] schema`. New primitives are added in minor versions. Removing a parameter
   or changing its meaning requires a new schema version.
 - `kind = python` with `entry = module:Class` and `kind = plugin` are reserved: the loader refuses them
-  (`sources/rules/primitives/registry.py:RESERVED_KINDS`, decision of 2026-12-01). The matrix of section 4 uses only
+  (`sources/constants.py:RESERVED_KINDS`, decision of 2026-12-01). The matrix of section 4 uses only
   catalogue primitives.
 
 ### 7.2 Selection (target and where keys)
@@ -849,7 +849,7 @@ Known overlaps in the Epitech set, kept as separate rules because the document r
 ## 12. Configuration of a rule
 
 Every rule accepts these universal keys in config (`[rule:<id>]`, 05-configuration-system.md,
-`sources/configs/schema/project.py`): `enabled`, `severity`, `include`, `exclude`, `check.<check_id>.enabled`,
+`sources/constants.py:RULE_SETTING_KEYS`): `enabled`, `severity`, `include`, `exclude`, `check.<check_id>.enabled`,
 `check.<check_id>.severity`, plus its declared arguments.
 
 Where changes are written (`RULE-07`): rule definition files hold defaults and are never modified by `--set`,
@@ -982,8 +982,8 @@ LIMIT:     only `verbs.txt` is shipped under `sources/rules/data/`; there is no 
 TODO:      write a `rationale` for each of the 42 built-in rules and the JarTest test that requires it (`RULE-21`,
 15-explanations.md).
 TODO:      enforce `supersedes` and `conflicts_with` in `sources/engine/plan.py:build_plan`.
-TODO:      a machine-readable rule schema (`sources/configs/schema/`) used by `rule --validate`; today the loader
-constants and `docs/reference/rule-file-format.md` describe it.
+TODO:      a machine-readable rule schema used by `rule --validate`; today the loader constants and
+`docs/reference/rule-file-format.md` describe it.
 TODO:      per-primitive triggers and single-pass dispatch (09-performance.md).
 TODO:      regex time budget and `jccs/rule-timeout` (09-performance.md).
 TODO:      differential testing against Banana for the fully checked rules (11-testing-and-quality-assurance.md).

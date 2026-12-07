@@ -16,7 +16,7 @@ from sources.fixers.text import (
 )
 
 
-# Every fixer, by the name used in `fix.kind` (must match sources.fixers.kinds.FIX_KINDS).
+# Every fixer, by the name used in `fix.kind` (must match sources.constants.FIX_KINDS).
 FIXERS: Mapping[str, Fixer] = MappingProxyType({
     fixer.kind: fixer
     for fixer in (

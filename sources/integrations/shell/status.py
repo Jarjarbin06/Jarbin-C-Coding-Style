@@ -1,55 +1,16 @@
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
 
+from sources.constants import SEGMENT_LABEL, STALE_AFTER_SECONDS, SYMBOL_SETS
 from sources.enums import PromptSymbols, RunState
 
 
 # Path of the status file below a project root (plan 14, section 5.1).
 STATUS_RELATIVE_PATH: str = ".JCCS/status"
 
-# Seconds after which the prompt marks a status as stale (plan 14, section 5.2).
-STALE_AFTER_SECONDS: int = 3600
-
-# Name around the mark of the segment, so the segment says it comes from JCCS: `JCCS(✘ 12)`.
-SEGMENT_LABEL: str = "JCCS"
 
 # Number of fields of a status line read by the prompt; extra fields are ignored.
 STATUS_FIELD_COUNT: int = 6
-
-
-@dataclass(frozen=True, slots=True)
-class SymbolSet:
-    """
-        Marks of the prompt segment for one symbol set (plan 14, section 5.2); the segment is
-        `JCCS(<mark><stale>)`.
-        (dataclass)
-
-        Attributes
-        ----------
-        passed : str
-            Mark of a passing project.
-        failed : str
-            Mark of a failing project, followed by a space and the counted findings.
-        error : str
-            Mark of a project whose last run ended with an error.
-        stale : str
-            Added after the mark when the status is older than STALE_AFTER_SECONDS.
-    """
-
-    passed: str
-    failed: str
-    error: str
-    stale: str
-
-
-# Segment texts of each symbol set. Nerd glyphs are Font Awesome code points of Nerd Fonts (check, times, warning,
-# clock).
-SYMBOL_SETS: MappingProxyType[PromptSymbols, SymbolSet] = MappingProxyType({
-    PromptSymbols.UNICODE: SymbolSet("✔", "✘", "!", "~"),
-    PromptSymbols.ASCII: SymbolSet("+", "x", "!", "~"),
-    PromptSymbols.NERD: SymbolSet("\uf00c", "\uf00d", "\uf071", " \uf017"),
-})
 
 
 @dataclass(frozen=True, slots=True)

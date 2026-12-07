@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, field
 
-from sources.errors.exceptions import IniSyntaxError
+from sources.errors.config import IniSyntaxError
 
 
 # Section header line: `[name]` (names may contain `:`, `/`, `*`, `.`...).

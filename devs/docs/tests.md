@@ -101,7 +101,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 |---------------------|------------------------------------------------------------------------------------------|
 | `JT_JCCS_Constants` | The CLI tree of `sources/constants.py`: every flag documented, every switch parses alone |
 | `JT_JCCS_Enums`     | `sources/enums.py`: exit code values and uniqueness, values of every enum                |
-| `JT_JCCS_Errors`    | `sources/errors/exceptions.py`: messages, hints, exit codes of each error                |
+| `JT_JCCS_Errors`    | `sources/errors/` (all files): messages, hints, exit codes of each error                 |
 | `JT_CLI`            | `sources/cli/`                                                                           |
 | `JT_ANALYSIS`       | `sources/analysis/`                                                                      |
 | `JT_RULES`          | `sources/rules/` and `sources/configs/ini.py`                                            |

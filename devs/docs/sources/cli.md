@@ -15,8 +15,10 @@ nothing about what a command does.
 - The command tree itself (every command and flag of JCCS) is data in `sources/constants.py:ROOT_COMMAND`, not in
   this package.
 - `sources/cli/` MUST NOT import `engine`, `rules`, `analysis` or any subcommand (plan 01 module table). Today it
-  imports only `sources/enums.py`, `sources/errors/exceptions.py`, `jarbin_toolkit_error`, and
-  `sources/rules/paths.py` (one path constant, no imports) for completion.
+  imports only `sources/constants.py` (`BUILTIN_RULES_DIRECTORY` for completion), `sources/enums.py`,
+  `sources/errors/internal.py`, `sources/errors/usage.py` and `jarbin_toolkit_error`.
+- `sources/constants.py` imports `arguments.py` and `converters.py` to build the command tree: those two modules
+  MUST NOT import `sources/constants.py`.
 - Dispatching a parse result to a command is `sources/subcommands/runner.py:dispatch`, not this package.
 
 ## 2. Files
@@ -116,8 +118,8 @@ back to specs. Both are called by `sources/subcommands/runner.py:dispatch`.
 `generate_completion(root, shell)` builds scripts from the same specs:
 
 1. `collect_commands` flattens the tree into `CommandCompletion` records (flags, inherited flags, value kinds).
-2. `builtin_rule_names` reads rule names from the file names of `sources/rules/paths.py:BUILTIN_RULES_DIRECTORY`,
-   a module without imports, so the rule system is not loaded.
+2. `builtin_rule_names` reads rule names from the file names of `sources/constants.py:BUILTIN_RULES_DIRECTORY`,
+   so the rule system is not loaded.
 3. `generate_bash` and `generate_zsh` embed `SHARED_PARSER`, a POSIX-ish shell function that replays the command
    line to find the current command and the kind of value expected; `generate_fish` uses fish conditions.
 
@@ -172,5 +174,3 @@ INVARIANT: the zsh script keeps the caller's options: no `emulate`, only `setopt
 (`JT_completion_zsh_compsys` runs it in a real compsys through `zsh/zpty`).
 LIMIT:     completion offers built-in rule names only, not the custom rules of a project.
 LIMIT:     completion has no dynamic values (journal IDs, release versions).
-LIMIT:     `completion.py` imports `sources/rules/paths.py` (one constant, no imports) for the built-in rules
-directory; it is the only import of `cli` from `rules`.

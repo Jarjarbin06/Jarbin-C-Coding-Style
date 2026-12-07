@@ -54,7 +54,7 @@ sources/
   __main__.py                 python -m sources
   application.py              main, run
   services.py                 Services: streams, environment, working directory
-  constants.py                program constants, CLI tree
+  constants.py                every constant shared by several files, CLI tree, config schema
   enums.py                    exit codes and enums
   build_info.json             written by scripts/write_build_info.py (release builds only)
   analysis/
@@ -66,17 +66,15 @@ sources/
     parser.py  arguments.py  context.py  converters.py  help.py  completion.py
   configs/
     ini.py  project.py  editor.py   project.py also reads ~/.JCCS-global/config.ini
-    schema/
-      project.py
     presets/                  epitech.ini, strict.ini, relaxed.ini (2.2.0)
   diagnostics/
     model.py  fingerprint.py
   engine/
     api.py  scanner.py  plan.py  runner.py  outcome.py  incremental.py  examples.py
   errors/
-    exceptions.py
+    base.py  internal.py  usage.py  config.py  environment.py  control.py
   fixers/
-    base.py  registry.py  kinds.py  engine.py  conflicts.py  text.py  layout.py  model.py
+    base.py  registry.py  engine.py  conflicts.py  text.py  layout.py  model.py
     diff.py  verify.py  writer.py  journal.py
   integrations/
     ci/
@@ -87,7 +85,8 @@ sources/
     update/
       releases.py  installers.py  state.py
     notify/                   notify-send and gdbus backends (2.2.0)
-    shell/                    prompt snippets per shell (2.2.0)
+    shell/
+      snippets.py  status.py  symbols.py
   outputs/
     registry.py  report.py
     terminal/
@@ -97,7 +96,7 @@ sources/
     junit/  sarif/  github/  html/
       renderer.py
   rules/
-    catalog.py  definition.py  loader.py  arguments.py  paths.py  template.py
+    catalog.py  definition.py  loader.py  arguments.py  template.py
     categories/               built-in rule .ini files, one folder per Epitech category
       advanced/  control_structures/  extensions/  files_organization/  functions/  global_scope/
       header_files/  layout_inside_a_function_scope/  variables_and_types/

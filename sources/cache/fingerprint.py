@@ -2,8 +2,7 @@ import hashlib
 import os
 from pathlib import Path
 
-from sources.cache.store import CACHE_SCHEMA_VERSION
-from sources.constants import PROGRAM_VERSION
+from sources.constants import CACHE_SCHEMA_VERSION, PROGRAM_VERSION
 
 
 # Directory of the installed `sources` package, hashed by default.

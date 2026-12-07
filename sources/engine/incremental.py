@@ -11,13 +11,16 @@ from sources.analysis.facts import FileFacts, lexical_typedef_names
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile, build_source_file, detect_file_kind
 from sources.analysis.unit import CUnit
-from sources.cache.codec import CacheCodecError, decode_diagnostic, encode_diagnostic
+from sources.cache.codec import decode_diagnostic, encode_diagnostic
 from sources.cache.fingerprint import engine_fingerprint
 from sources.cache.store import CacheStore
-from sources.diagnostics.model import INTERNAL_ERROR_CODE, Diagnostic
+from sources.constants import INTERNAL_ERROR_CODE
+from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule
 from sources.engine.runner import RunResult, execute_plan, finish_diagnostics
 from sources.enums import FileKind
+from sources.errors.control import UnstableValueError
+from sources.errors.internal import CacheCodecError
 
 
 # Version of the recipe of the per-file cache keys; changing it makes every stored file entry a miss.
@@ -89,13 +92,6 @@ class CachedProject:
     type_hash: str
 
 
-class _Unstable(Exception):
-    """
-        A value has no text that stays the same from one process to the next (internal to `_stable`).
-        (Exception)
-    """
-
-
 def _stable(value: Any) -> str:
     """
         Text of a setting value that is the same in every process (sets sorted, patterns by source, dataclasses
@@ -113,7 +109,7 @@ def _stable(value: Any) -> str:
 
         Raises
         ----------
-        _Unstable
+        UnstableValueError
             The value has no stable text (e.g. an object shown by its address).
     """
     if isinstance(value, Enum):
@@ -135,7 +131,7 @@ def _stable(value: Any) -> str:
         return f"{type(value).__name__}(" + ",".join(parts) + ")"
     text: str = repr(value)
     if " at 0x" in text:
-        raise _Unstable(text)
+        raise UnstableValueError(text)
     return f"{type(value).__qualname__}:{text}"
 
 
@@ -241,7 +237,7 @@ class PlanSigner:
 
             Raises
             ----------
-            _Unstable
+            UnstableValueError
                 The rule file cannot be read.
         """
         if rule.rule.builtin:
@@ -252,7 +248,7 @@ class PlanSigner:
             try:
                 digest = hashlib.sha256(Path(source).read_bytes()).hexdigest()
             except OSError as error:
-                raise _Unstable(source) from error
+                raise UnstableValueError(source) from error
             self._sources[source] = digest
         return digest
 
@@ -282,7 +278,7 @@ class PlanSigner:
                 _stable(bound.check), _stable(bound.parameters), _stable(bound.severity), _stable(bound.detection),
                 _stable(bound.file_kinds), bound.primitive.kind, str(active),
             ))
-        except _Unstable:
+        except UnstableValueError:
             return None
 
     def plan_digest(self) -> str:

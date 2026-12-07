@@ -8,7 +8,7 @@ from sources.application import main
 from sources.cli.help import command_chain, render_help, render_usage
 from sources.cli.parser import ArgumentParser
 from sources.constants import CHECK_COMMAND, PROGRAM_VERSION, ROOT_COMMAND
-from sources.errors.exceptions import InvalidOperandError
+from sources.errors.usage import InvalidOperandError
 from sources.services import Services
 from tests.JT.helpers import expect_error, suite_exit_code
 

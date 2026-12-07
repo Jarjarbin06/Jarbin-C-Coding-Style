@@ -61,7 +61,7 @@ On success the script prints the destination path on stdout and exits `0`. Argum
 
 Written by `sources/utils/build_info.py:write_build_info` (indented JSON, final line break). Read back by
 `sources/utils/build_info.py:_from_file`, which accepts the file only when `source` is one of
-`sources/utils/build_info.py:RELEASE_SOURCES` and replaces empty fields with `unknown`.
+`sources/constants.py:RELEASE_SOURCES` and replaces empty fields with `unknown`.
 
 ### 2.4 Consumers
 
@@ -120,7 +120,7 @@ message on stderr).
   Rule pages use `RuleDefinition.since` the same way.
 - Flag paragraphs: the `FlagSpec` description, choices, `variadic`, `repeat`, `inherited`, `requires`, `conflicts`
   (declared on either side), exclusive groups, then `FLAG_NOTES` for rules enforced by the handlers only.
-- `check` flags in `sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS` get a `[!WARNING]` callout.
+- `check` flags in `sources/constants.py:UNAVAILABLE_FLAGS` get a `[!WARNING]` callout.
 - Examples: `EXAMPLE_OVERRIDES`, else the command, the required flags and `SAMPLE_VALUES`. Each example is parsed
   with `sources/cli/parser.py:ArgumentParser` (the part after a `|`, before a `<`); a failure stops the generation.
 - Example files: CR characters and trailing whitespace are removed from the block and announced in a sentence

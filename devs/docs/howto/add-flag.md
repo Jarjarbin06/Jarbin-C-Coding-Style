@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py, sources/cli/, sources/subcommands/<name>/handler.py
 Plans:   devs/plans/02-cli-specification.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 Recipe for a new global or subcommand flag. Parsing, help and shell completion are generated from the flag spec.
 
@@ -33,7 +33,7 @@ Recipe for a new global or subcommand flag. Parsing, help and shell completion a
 2. Read it in the handler of the command: `flags["<name>"].is_called` for a switch, `flags["<name>"].value` for a
    value. `check` reads flags in `sources/subcommands/check/handler.py:read_settings` (output and console) or
    `sources/subcommands/check/handler.py:read_options` (engine options).
-3. While the behaviour does not exist, add the name to `sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS` (or
+3. While the behaviour does not exist, add the name to `sources/constants.py:UNAVAILABLE_FLAGS` (or
    the equivalent refusal of the command): the flag is then accepted by the parser and refused with
    "not available yet" (exit `2`).
 4. Validate combinations the spec cannot express in the handler, raising `UsageError` or `ConflictingFlagsError`
@@ -42,6 +42,10 @@ Recipe for a new global or subcommand flag. Parsing, help and shell completion a
    on the exit code) goes in `scripts/generate_docs.py:FLAG_NOTES`, keyed by `(command, name)`.
 6. Report the new flag and its status to the maintainer: `devs/plans/flags-status.xit` is maintained by hand and is
    not edited by contributors.
+
+A new error class goes in the `sources/errors/` file of its kind (`devs/docs/sources/errors.md` §2). A module-level
+constant used by more than one file goes in `sources/constants.py`, in the section of its domain; a constant used by
+one file stays in that file.
 
 ## 2. Files touched
 

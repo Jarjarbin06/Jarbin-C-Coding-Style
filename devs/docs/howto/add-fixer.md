@@ -1,8 +1,8 @@
 # Add a fixer
 
-Code:    sources/fixers/, sources/rules/categories/
+Code:    sources/fixers/, sources/constants.py, sources/rules/categories/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md
-Checked: 2026-12-03
+Checked: 2026-12-07
 
 Recipe for a new fix primitive: code that turns one diagnostic of a check into edits, used by `jccs check --fix`.
 
@@ -17,7 +17,7 @@ Recipe for a new fix primitive: code that turns one diagnostic of a check into e
    - return `()` when the diagnostic cannot be fixed mechanically (a comment or a directive in the way).
    Helpers: `sources/fixers/base.py:set_gap_before`, `set_gap_after`, `delete_line`, `token_at`,
    `only_layout_between`.
-3. Add the name to `sources/fixers/kinds.py:FIX_KINDS` (with a comment naming the rule) and register an instance in
+3. Add the name to `sources/constants.py:FIX_KINDS` (with a comment naming the rule) and register an instance in
    `sources/fixers/registry.py:FIXERS`.
 4. Declare it on the checks it fixes, in their `.ini`: `fix = safe` and `fix.kind = <name>`. The loader refuses an
    unknown `fix.kind` (`sources/rules/loader.py`).
@@ -27,12 +27,16 @@ Recipe for a new fix primitive: code that turns one diagnostic of a check into e
 A `safe` fixer MUST change only whitespace and line breaks: `sources/fixers/verify.py:whitespace_only` rejects any other
 change, and the fix is reported as `jccs/fix-rejected`. `unsafe` fixes are modelled but not applied by `--fix`.
 
+A new error class goes in the `sources/errors/` file of its kind (`devs/docs/sources/errors.md` §2). A module-level
+constant used by more than one file goes in `sources/constants.py`, in the section of its domain; a constant used by
+one file stays in that file.
+
 ## 2. Files touched
 
 | File                                                   | Change                             |
 |--------------------------------------------------------|------------------------------------|
 | `sources/fixers/text.py` or `sources/fixers/layout.py` | The `Fixer` subclass               |
-| `sources/fixers/kinds.py`                              | Name in `FIX_KINDS`                |
+| `sources/constants.py`                                 | Name in `FIX_KINDS`                |
 | `sources/fixers/registry.py`                           | Import and entry in `FIXERS`       |
 | `sources/rules/categories/<category>/<name>.ini`       | `fix` and `fix.kind` on the checks |
 | `devs/plans/03-rule-system.md`                         | Row of section 4.1                 |

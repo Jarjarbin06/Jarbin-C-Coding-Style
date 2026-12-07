@@ -43,21 +43,22 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 
 | Package        | Imports from                                                                                                            |
 |----------------|-------------------------------------------------------------------------------------------------------------------------|
-| `analysis`     | `enums`                                                                                                                 |
+| `analysis`     | `constants`, `enums`, `errors`                                                                                          |
 | `diagnostics`  | `enums`                                                                                                                 |
 | `cache`        | `constants`, `diagnostics`, `enums`, `errors`                                                                           |
-| `errors`       | `enums`                                                                                                                 |
-| `cli`          | `enums`, `errors`                                                                                                       |
+| `errors`       | `analysis`, `enums`                                                                                                     |
+| `cli`          | `constants`, `enums`, `errors`                                                                                          |
 | `utils`        | `constants`, `errors`                                                                                                   |
 | `integrations` | `constants`, `enums`, `errors`, `utils`                                                                                 |
 | `insights`     | `constants`, `diagnostics`, `engine`, `enums`, `errors`, `utils`                                                        |
 | `configs`      | `constants`, `enums`, `errors`, `rules`, `utils`                                                                        |
-| `rules`        | `analysis`, `configs`, `enums`, `errors`, `fixers`, `utils`                                                             |
+| `rules`        | `analysis`, `configs`, `constants`, `enums`, `errors`, `utils`                                                          |
 | `engine`       | `analysis`, `cache`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`               |
 | `fixers`       | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
 | `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
 | `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils` |
 | `subcommands`  | every package except `analysis` directly                                                                                |
+| `constants.py` | `cli`, `enums`, `integrations`, `rules` (leaf modules only, see §6)                                                     |
 
 Command to regenerate the table:
 
@@ -70,9 +71,12 @@ done
 Rules followed by the code:
 
 - `cli` MUST NOT import `subcommands`, `engine` or `rules`: the parser and the generated help and completion only
-  read `sources/constants.py`. `sources/cli/completion.py:builtin_rule_names` lists rule files from the directory
-  instead of loading the catalog.
-- `analysis` and `diagnostics` import nothing but `enums`.
+  read `sources/constants.py`. `sources/cli/completion.py:builtin_rule_names` lists rule files from
+  `sources/constants.py:BUILTIN_RULES_DIRECTORY` instead of loading the catalog.
+- `analysis` imports nothing but `constants`, `enums` and `errors` (`sources/errors/control.py:ParseError`);
+  `diagnostics` imports nothing but `enums`.
+- A module-level constant used by more than one file lives in `sources/constants.py`; an error class lives in the
+  file of its kind under `sources/errors/` (`devs/docs/sources/errors.md` §2).
 - `cache` MUST NOT import `analysis`, `engine`, `rules`, `configs` or any upper layer: it stores opaque keys and JSON
   data. Only `engine` imports `cache` (`sources/engine/incremental.py`, `sources/engine/api.py`); the facts it stores
   are serialised by `sources/analysis/facts.py:FileFacts.to_dict` before they reach it.
@@ -84,8 +88,8 @@ Rules followed by the code:
 ## 3. Lazy imports
 
 Commands that do not scan (`--help`, `--version`, `--paths`, `--completion`, `info`) never import the engine or the
-styling library (plan 01, P8). `--paths` reads the built-in rules directory from `sources/rules/paths.py`, which has
-no imports; the `info` summary loads the rule catalog, not the engine.
+styling library (plan 01, P8). `--paths` reads the built-in rules directory from
+`sources/constants.py:BUILTIN_RULES_DIRECTORY`; the `info` summary loads the rule catalog, not the engine.
 
 | Mechanism                                      | Effect                                                               |
 |------------------------------------------------|----------------------------------------------------------------------|
@@ -165,8 +169,13 @@ INVARIANT: the global directory and the history store are created only by
 INVARIANT: `cli` builds help, parsing and completion from `sources/constants.py` alone.
 LIMIT:     `rules` imports `configs` (`sources/rules/loader.py` uses `sources/configs/ini.py:parse_ini`); plan 01
 forbids it.
-LIMIT:     `rules` imports `fixers` (`sources/rules/loader.py` uses `sources/fixers/kinds.py:FIX_KINDS`) to validate
-`fix.kind`; `kinds.py` has no imports, so no cycle at module level.
+LIMIT:     `sources/constants.py` imports leaf modules of upper packages (`sources/cli/arguments.py`,
+`sources/cli/converters.py`, `sources/rules/arguments.py`, `sources/integrations/shell/symbols.py`); those modules
+MUST NOT import `sources/constants.py`, which would create an import cycle.
+LIMIT:     `errors` imports `analysis` (`sources/errors/control.py` uses `sources/analysis/tokens.py:Token` for
+`ParseError`); `tokens.py` does not import `errors`, so there is no cycle.
+LIMIT:     registries built from classes or handlers (`PRIMITIVES`, `FIXERS`, `COMMANDS`) and `AUTO_KEYWORD` stay in
+their packages: moving them to `sources/constants.py` creates import cycles.
 LIMIT:     `engine` and `fixers` import each other: `sources/engine/examples.py` uses `sources/fixers/engine.py`, which
 uses `sources/engine/plan.py` and `sources/engine/runner.py`; there is no module-level cycle.
 LIMIT:     `fixers` imports private helpers of `rules` (`sources/rules/primitives/indentation.py:_Layout`,

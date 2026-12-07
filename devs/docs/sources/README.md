@@ -47,7 +47,7 @@ With `JCCS_DEBUG` set (`sources/application.py:DEBUG_VARIABLE`), an internal err
 Standard streams are flushed in a `finally` block; flush errors are ignored.
 
 `report_error` splits the hint from the message (`sources/application.py:_error_parts`) because
-`sources/errors/exceptions.py:JccsError` stores both joined by a line break.
+`sources/errors/base.py:JccsError` stores both joined by a line break.
 
 ## 3. services.py
 

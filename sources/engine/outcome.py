@@ -1,7 +1,8 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from sources.diagnostics.model import INTERNAL_ERROR_CODE, NEVER_COUNTED_CODES, SEVERITY_RANK, Diagnostic
+from sources.constants import INTERNAL_ERROR_CODE, NEVER_COUNTED_CODES, SEVERITY_RANK
+from sources.diagnostics.model import Diagnostic
 from sources.enums import Detection, ExitCode, SeverityLevel
 
 

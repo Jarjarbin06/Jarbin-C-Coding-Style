@@ -2,14 +2,13 @@ from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
+from sources.constants import JARTEST_SUITE, SELFTEST_SUITE, STATUS_PASSED, STDOUT_PATH
 from sources.enums import ExitCode, SelfTestFormat
-from sources.errors.exceptions import ProjectEnvironmentError, UsageError
+from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.usage import UsageError
 from sources.services import Services
 from sources.subcommands.test.render import render_json, render_junit, render_list, render_text, summary_line
 from sources.subcommands.test.runner import (
-    JARTEST_SUITE,
-    SELFTEST_SUITE,
-    STATUS_PASSED,
     TestCase,
     TestResult,
     jartest_cases,
@@ -19,10 +18,6 @@ from sources.subcommands.test.runner import (
     run_cases,
     timeout_supported,
 )
-
-
-# Value of `--output` meaning standard output.
-STDOUT_PATH: str = "-"
 
 
 def _targets_only(pattern: str | None, suite: str) -> bool:

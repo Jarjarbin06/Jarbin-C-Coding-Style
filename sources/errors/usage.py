@@ -1,50 +1,9 @@
 from collections.abc import Sequence
 
-from jarbin_toolkit_error import FormatType, JErrorValue, JException
+from jarbin_toolkit_error import JErrorValue
 
 from sources.enums import ExitCode
-
-
-class JccsError(JException):
-    """
-        Base class of every error raised by JCCS. Library code raises it, only the
-        application entry point turns it into a message and an exit code.
-        Rendering is delegated to jarbin-toolkit-error: the entry point picks the style through the
-        `format` property (e.g. FormatType.PRETTY for users, FormatType.TRACEBACK for debugging).
-        (JException)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Exit code the process must return when this error reaches the entry point.
-        message : str
-            Full text of the error (description, then the hint on its own line when there is one).
-        hint : str | None
-            Optional suggestion on how to fix the error.
-    """
-
-    exit_code: ExitCode = ExitCode.INTERNAL
-
-    def __init__(self, message: str, hint: str | None = None, *, format: FormatType = FormatType.TRACEBACK) -> None:
-        """
-            Create the error.
-
-            Parameters
-            ----------
-            message : str
-                Human-readable description of the error.
-            hint : str | None
-                Optional suggestion on how to fix the error.
-            format : FormatType
-                jarbin-toolkit-error rendering style used by `str(error)`.
-
-            Returns
-            ----------
-            None
-                Nothing.
-        """
-        super().__init__(message if hint is None else f"{message}\n{hint}", format=format)
-        self.hint: str | None = hint
+from sources.errors.base import JccsError, suggestion_hint
 
 
 class ValueConversionError(JErrorValue):
@@ -82,33 +41,6 @@ class ValueConversionError(JErrorValue):
         self.raw: str = raw
 
 
-class InternalError(JccsError):
-    """
-        Error caused by a bug in JCCS itself, never by the user.
-        (JException -> JccsError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.INTERNAL.
-    """
-
-    exit_code: ExitCode = ExitCode.INTERNAL
-
-
-class FlagDefinitionError(InternalError):
-    """
-        A flag or command definition is invalid (duplicate name, bad token, unknown reference...).
-        Raised when the definitions are built, so it surfaces as soon as the program starts.
-        (JException -> JccsError -> InternalError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.INTERNAL.
-    """
-
-
 class UsageError(JccsError):
     """
         The command line given by the user is invalid.
@@ -121,25 +53,6 @@ class UsageError(JccsError):
     """
 
     exit_code: ExitCode = ExitCode.USAGE
-
-
-def _suggestion_hint(suggestions: Sequence[str]) -> str | None:
-    """
-        Build a "did you mean" hint from a list of close matches.
-
-        Parameters
-        ----------
-        suggestions : Sequence[str]
-            Close matches, best first.
-
-        Returns
-        ----------
-        str | None
-            The hint, or None when there is no suggestion.
-    """
-    if not suggestions:
-        return None
-    return "Did you mean " + " or ".join(f"'{suggestion}'" for suggestion in suggestions) + "?"
 
 
 class UnknownFlagError(UsageError):
@@ -173,7 +86,7 @@ class UnknownFlagError(UsageError):
             None
                 Nothing.
         """
-        super().__init__(f"Unknown flag '{token}' for '{command}'.", _suggestion_hint(suggestions))
+        super().__init__(f"Unknown flag '{token}' for '{command}'.", suggestion_hint(suggestions))
         self.token: str = token
         self.command: str = command
 
@@ -209,7 +122,7 @@ class UnknownCommandError(UsageError):
             None
                 Nothing.
         """
-        super().__init__(f"Unknown command '{token}' for '{command}'.", _suggestion_hint(suggestions))
+        super().__init__(f"Unknown command '{token}' for '{command}'.", suggestion_hint(suggestions))
         self.token: str = token
         self.command: str = command
 
@@ -450,156 +363,6 @@ class MissingRequiredFlagError(UsageError):
         self.required: str = required
 
 
-def _located(message: str, path: str | None, line: int | None) -> str:
-    """
-        Prefix a message with "path:line: " when a location is known.
-
-        Parameters
-        ----------
-        message : str
-            Description of the problem.
-        path : str | None
-            File the problem was found in.
-        line : int | None
-            1-based line of the problem in that file.
-
-        Returns
-        ----------
-        str
-            The located message.
-    """
-    if path is None:
-        return message
-    if line is None:
-        return f"{path}: {message}"
-    return f"{path}:{line}: {message}"
-
-
-class ConfigError(JccsError):
-    """
-        A configuration file or a rule definition file is invalid.
-        (JException -> JccsError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.CONFIG.
-        path : str | None
-            File the problem was found in.
-        line : int | None
-            1-based line of the problem in that file.
-    """
-
-    exit_code: ExitCode = ExitCode.CONFIG
-
-    def __init__(self, message: str, hint: str | None = None, *, path: str | None = None, line: int | None = None) -> None:
-        """
-            Create the error.
-
-            Parameters
-            ----------
-            message : str
-                Description of the problem.
-            hint : str | None
-                Optional suggestion on how to fix the problem.
-            path : str | None
-                File the problem was found in.
-            line : int | None
-                1-based line of the problem in that file.
-
-            Returns
-            ----------
-            None
-                Nothing.
-        """
-        super().__init__(_located(message, path, line), hint)
-        self.path: str | None = path
-        self.line: int | None = line
-
-
-class IniSyntaxError(ConfigError):
-    """
-        A rule file breaks the strict INI dialect (duplicate key, stray line, bad code line...).
-        (JException -> JccsError -> ConfigError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.CONFIG.
-    """
-
-
-class RuleDefinitionError(ConfigError):
-    """
-        A rule file is syntactically valid INI but its content is not a valid rule (schema 2).
-        (JException -> JccsError -> ConfigError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.CONFIG.
-    """
-
-
-class ProjectConfigError(ConfigError):
-    """
-        The project configuration (`.JCCS/.jccs.ini`) is invalid.
-        (JException -> JccsError -> ConfigError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.CONFIG.
-    """
-
-
-class UnknownSelectorError(ConfigError):
-    """
-        A rule selector matches no known rule, category or check.
-        (JException -> JccsError -> ConfigError)
-
-        Attributes
-        ----------
-        selector : str
-            The selector as written by the user.
-    """
-
-    def __init__(self, selector: str, suggestions: Sequence[str] = (), *, path: str | None = None) -> None:
-        """
-            Create the error.
-
-            Parameters
-            ----------
-            selector : str
-                The selector as written by the user.
-            suggestions : Sequence[str]
-                Close matches among the known selectors.
-            path : str | None
-                File the selector was found in.
-
-            Returns
-            ----------
-            None
-                Nothing.
-        """
-        super().__init__(f"Unknown rule selector '{selector}'.", _suggestion_hint(suggestions), path=path)
-        self.selector: str = selector
-
-
-class ProjectEnvironmentError(JccsError):
-    """
-        The project cannot be read or its JCCS directory cannot be created (filesystem, git...).
-        (JException -> JccsError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.ENVIRONMENT.
-    """
-
-    exit_code: ExitCode = ExitCode.ENVIRONMENT
-
-
 class InvalidOperandError(UsageError):
     """
         A positional argument could not be converted to the type expected by its command.
@@ -723,20 +486,5 @@ class UnknownRuleError(UsageError):
             None
                 Nothing.
         """
-        super().__init__(f"Unknown rule '{rule_id}'.", _suggestion_hint(suggestions))
+        super().__init__(f"Unknown rule '{rule_id}'.", suggestion_hint(suggestions))
         self.rule_id: str = rule_id
-
-
-class HistoryStoreError(JccsError):
-    """
-        The history store of the global directory (`~/.JCCS-global/history.sqlite`) cannot be used: unreadable,
-        corrupt, locked or written by a newer JCCS (plan 13, section 2.5).
-        (JException -> JccsError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.ENVIRONMENT.
-    """
-
-    exit_code: ExitCode = ExitCode.ENVIRONMENT

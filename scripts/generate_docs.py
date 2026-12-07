@@ -30,12 +30,11 @@ sys.path.insert(0, str(REPOSITORY))
 from sources.cli.arguments import CommandSpec, FlagSpec  # noqa: E402
 from sources.cli.help import render_usage  # noqa: E402
 from sources.cli.parser import ArgumentParser  # noqa: E402
-from sources.constants import PROGRAM_NAME, ROOT_COMMAND  # noqa: E402
+from sources.constants import PROGRAM_NAME, ROOT_COMMAND, UNAVAILABLE_FLAGS
 from sources.enums import Detection, ExampleKind, ExitCode, FixApplicability, RepeatPolicy, RuleStatus  # noqa: E402
 from sources.rules.arguments import ArgumentSpec  # noqa: E402
 from sources.rules.catalog import RuleCatalog  # noqa: E402
 from sources.rules.definition import ExampleDefinition, ExampleFile, RuleDefinition  # noqa: E402
-from sources.subcommands.check.handler import UNAVAILABLE_FLAGS  # noqa: E402
 
 
 # ============================================================

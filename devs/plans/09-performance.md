@@ -100,7 +100,7 @@ repository contents reason about the listed files, which are the tracked and unt
 
 ### 6.1 Location and switches
 
-- Per project: `.JCCS/cache/cache.sqlite` (`sources/cache/store.py:CACHE_FILE_NAME`), stdlib `sqlite3`.
+- Per project: `.JCCS/cache/cache.sqlite` (`sources/constants.py:CACHE_FILE_NAME`), stdlib `sqlite3`.
 - On by default locally. Off under `--ci` unless `--cache <dir>` is given (clean-room determinism by default).
   `--no-cache` turns it off. Config keys `[jccs] cache` and `cache_dir` (plan 05). Resolution:
   `sources/engine/api.py:resolve_cache_directory`.
@@ -152,7 +152,7 @@ MAY be added for stricter setups.
 ## 7. Parallelism and run timeout (PERF-02, PERF-09: deferred)
 
 Decision of 2026-12-04: `--parallel` (`-p`) and `check --timeout` are not built for now. Both flags stay declared and
-are refused (`sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS`); exit code 5 (`TIMEOUT`) stays reserved and
+are refused (`sources/constants.py:UNAVAILABLE_FLAGS`); exit code 5 (`TIMEOUT`) stays reserved and
 unused. Reason: on 837 files the rules phase is ~1.3 s against ~2.0 s for analysis (section 2), a rules-only pool gains
 little, and the warm cache already brings repeated runs under the targets.
 

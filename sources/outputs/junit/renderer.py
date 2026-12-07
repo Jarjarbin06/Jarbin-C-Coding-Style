@@ -1,15 +1,11 @@
-import re
 import xml.etree.ElementTree as ElementTree
 from itertools import groupby
 
-from sources.constants import PROGRAM_NAME
+from sources.constants import INVALID_XML_CHARACTERS, PROGRAM_NAME
 from sources.diagnostics.model import Diagnostic
 from sources.enums import SeverityLevel
 from sources.outputs.report import ReportView
 
-
-# Characters XML 1.0 cannot contain, even escaped (replaced by U+FFFD).
-INVALID_XML_CHARACTERS: re.Pattern[str] = re.compile("[^\t\n\r -퟿-�\U00010000-\U0010ffff]")
 
 # Name of the passing test case of a file without counted findings (plan 08, OUT-07).
 CLEAN_CASE: str = "clean"

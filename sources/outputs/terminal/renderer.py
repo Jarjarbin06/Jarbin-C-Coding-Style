@@ -2,23 +2,11 @@ from dataclasses import dataclass
 from itertools import groupby
 
 from sources.analysis.source import SourceFile
+from sources.constants import LEVEL_EXTREME_SILENT, LEVEL_NORMAL, LEVEL_SILENT
 from sources.diagnostics.model import Diagnostic
 from sources.enums import ExitCode
 from sources.outputs.report import ReportView
 from sources.outputs.terminal.style import Style
-
-
-# Console level: per-file findings, review items, per-rule summary and result.
-LEVEL_NORMAL: int = 0
-
-# Console level (`-s`): per-rule summary and result.
-LEVEL_SILENT: int = 1
-
-# Console level (`--super-silent`): result line only.
-LEVEL_SUPER_SILENT: int = 2
-
-# Console level (`--extreme-silent`): nothing.
-LEVEL_EXTREME_SILENT: int = 3
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,33 +6,6 @@ from typing import Any
 from sources.enums import Detection, FixApplicability, SeverityLevel
 
 
-# Order of severities, from least to most severe.
-SEVERITY_RANK: Mapping[SeverityLevel, int] = MappingProxyType({
-    SeverityLevel.INFO: 0,
-    SeverityLevel.MINOR: 1,
-    SeverityLevel.MAJOR: 2,
-    SeverityLevel.FATAL: 3,
-})
-
-# Code of the diagnostic emitted when a check or an analysis step crashes.
-INTERNAL_ERROR_CODE: str = "jccs/internal-error"
-
-# Code of the diagnostic emitted once per file that could only be partially parsed.
-SYNTAX_ERROR_CODE: str = "jccs/syntax-error"
-
-# Code of the diagnostic emitted for files that are not valid UTF-8.
-ENCODING_CODE: str = "jccs/encoding"
-
-# Code of the diagnostic emitted for files whose content was not loaded.
-FILE_SKIPPED_CODE: str = "jccs/file-skipped"
-
-# Code of the diagnostic emitted for a fix the verification rejected (plan 07, section 4).
-FIX_REJECTED_CODE: str = "jccs/fix-rejected"
-
-# Internal codes that never count toward failure, whatever the threshold (plan 06, section 4).
-NEVER_COUNTED_CODES: frozenset[str] = frozenset({FILE_SKIPPED_CODE, FIX_REJECTED_CODE})
-
-
 @dataclass(frozen=True, slots=True)
 class Location:
     """

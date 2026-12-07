@@ -2,7 +2,7 @@
 
 Code:    sources/fixers/, sources/subcommands/check/fixing.py
 Plans:   03-rule-system.md, 04-c-source-analysis.md, 06-diagnostic-system.md, 13-insights.md, 17-terminal-ui.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  partial
 Version: 2.0.0 (interactive fixing: 2.2.0)
 Prefix:  FIX-
@@ -46,7 +46,7 @@ class Fix:
 - A `Fix` resolves one diagnostic. Its edits form an atomic group: applied together or not at all.
 - Offsets are character offsets into the decoded text; `sources/fixers/verify.py:encode_text` maps back to bytes,
   keeping the BOM. The draft `Edit.path` moved to `Fix.path`.
-- A check names its fix primitive in its rule file (`fix.kind`, plan 03); `sources/fixers/kinds.py:FIX_KINDS` lists
+- A check names its fix primitive in its rule file (`fix.kind`, plan 03); `sources/constants.py:FIX_KINDS` lists
   the valid names and `sources/fixers/registry.py:FIXERS` maps each to a `Fixer`. A check without a fix costs nothing.
 - Diagnostics carry only the applicability and the kind (plan 06, DIAG-01); `sources/fixers/engine.py:collect_fixes`
   builds the edits on demand.
@@ -161,7 +161,7 @@ After applying the edits in memory and before writing (`sources/fixers/engine.py
 
 ## 10. Fix primitives
 
-`sources/fixers/kinds.py:FIX_KINDS`, all `safe`:
+`sources/constants.py:FIX_KINDS`, all `safe`:
 
 | Kind                         | Rule           | Fixer (`sources/fixers/`)          |
 |------------------------------|----------------|------------------------------------|

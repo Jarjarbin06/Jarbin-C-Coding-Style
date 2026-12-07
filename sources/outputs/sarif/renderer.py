@@ -2,8 +2,16 @@ import json
 from typing import Any
 from urllib.parse import quote
 
-from sources.constants import PROGRAM_NAME, PROGRAM_URL, PROGRAM_VERSION
-from sources.diagnostics.model import ENCODING_CODE, FILE_SKIPPED_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE, Diagnostic
+from sources.constants import (
+    ENCODING_CODE,
+    FILE_SKIPPED_CODE,
+    INTERNAL_ERROR_CODE,
+    PROGRAM_NAME,
+    PROGRAM_URL,
+    PROGRAM_VERSION,
+    SYNTAX_ERROR_CODE,
+)
+from sources.diagnostics.model import Diagnostic
 from sources.enums import ExitCode, SeverityLevel
 from sources.outputs.json.renderer import json_data
 from sources.outputs.report import ReportView

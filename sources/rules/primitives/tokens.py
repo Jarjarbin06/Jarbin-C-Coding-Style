@@ -1,10 +1,11 @@
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+from sources.constants import DEFAULT_TOKEN_EXCLUDED_CONTEXTS
 from sources.enums import ArgumentType, CodeContext, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
-from sources.rules.primitives.base import DEFAULT_TOKEN_EXCLUDED_CONTEXTS, CheckRun, Finding, Primitive, token_finding
+from sources.rules.primitives.base import CheckRun, Finding, Primitive, token_finding
 
 
 class TokenForbid(Primitive):

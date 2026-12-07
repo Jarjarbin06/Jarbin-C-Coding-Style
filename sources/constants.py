@@ -1,4 +1,7 @@
+import re
+from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
 from sources.cli.converters import (
@@ -8,7 +11,23 @@ from sources.cli.converters import (
     positive_float,
     positive_int_or_auto,
 )
-from sources.enums import HistoryMetric, OutputFormat, PromptShell, PromptSymbols, RepeatPolicy, SelfTestFormat, SeverityLevel, Shell, UpdateChannel
+from sources.enums import (
+    ArgumentType,
+    CodeContext,
+    HistoryMetric,
+    NodeKind,
+    OutputFormat,
+    PromptShell,
+    PromptSymbols,
+    RepeatPolicy,
+    SelfTestFormat,
+    SeverityLevel,
+    Shell,
+    TokenKind,
+    UpdateChannel,
+)
+from sources.integrations.shell.symbols import SymbolSet
+from sources.rules.arguments import ArgumentSpec
 
 
 # ============================================================
@@ -50,6 +69,458 @@ RUNTIME_DEPENDENCIES: dict[str, str] = {
     "jarbin-toolkit-log": "1.0.1.2",
     "jarbin-toolkit-console": "1.0.0.2",
 }
+
+
+# ============================================================
+# ANALYSIS (lexer, source text)
+# ============================================================
+
+
+# End of a physical line: CRLF, LF or a lone CR (never `str.splitlines`, which also splits on form feeds).
+EOL_PATTERN: re.Pattern[str] = re.compile(r"\r\n|\n|\r")
+
+# UTF-8 byte order mark.
+UTF8_BOM: bytes = b"\xef\xbb\xbf"
+
+# C keywords (C11, plus the C23 spellings of the most common ones).
+KEYWORDS: frozenset[str] = frozenset({
+    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
+    "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return",
+    "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
+    "volatile", "while", "_Alignas", "_Alignof", "_Atomic", "_Bool", "_Complex", "_Generic",
+    "_Imaginary", "_Noreturn", "_Static_assert", "_Thread_local", "bool", "true", "false",
+    "alignas", "alignof", "static_assert", "thread_local", "nullptr", "typeof", "typeof_unqual",
+})
+
+
+# ============================================================
+# DIAGNOSTICS
+# ============================================================
+
+
+# Order of severities, from least to most severe.
+SEVERITY_RANK: Mapping[SeverityLevel, int] = MappingProxyType({
+    SeverityLevel.INFO: 0,
+    SeverityLevel.MINOR: 1,
+    SeverityLevel.MAJOR: 2,
+    SeverityLevel.FATAL: 3,
+})
+
+# Code of the diagnostic emitted when a check or an analysis step crashes.
+INTERNAL_ERROR_CODE: str = "jccs/internal-error"
+
+# Code of the diagnostic emitted once per file that could only be partially parsed.
+SYNTAX_ERROR_CODE: str = "jccs/syntax-error"
+
+# Code of the diagnostic emitted for files that are not valid UTF-8.
+ENCODING_CODE: str = "jccs/encoding"
+
+# Code of the diagnostic emitted for files whose content was not loaded.
+FILE_SKIPPED_CODE: str = "jccs/file-skipped"
+
+# Code of the diagnostic emitted for a fix the verification rejected (plan 07, section 4).
+FIX_REJECTED_CODE: str = "jccs/fix-rejected"
+
+# Internal codes that never count toward failure, whatever the threshold (plan 06, section 4).
+NEVER_COUNTED_CODES: frozenset[str] = frozenset({FILE_SKIPPED_CODE, FIX_REJECTED_CODE})
+
+
+# ============================================================
+# INSTALLATION AND BUILD
+# ============================================================
+
+
+# Root of the JCCS installation (the directory that holds `sources/`).
+INSTALL_ROOT: Path = Path(__file__).resolve().parents[1]
+
+# File written by the release pipeline for installs without git (PyPI, GitHub release).
+BUILD_INFO_FILE: Path = INSTALL_ROOT / "sources" / "build_info.json"
+
+# Release sources a build_info.json may declare.
+RELEASE_SOURCES: frozenset[str] = frozenset({"pypi", "github-release"})
+
+
+# ============================================================
+# RULES AND PRIMITIVES
+# ============================================================
+
+
+# Valid argument and parameter name: snake_case words, possibly joined by dots (`placeholders.year`).
+ARGUMENT_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*")
+
+# Valid category, rule name, check ID and example ID: snake_case.
+IDENTIFIER_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*")
+
+# Directory of the built-in rule files.
+BUILTIN_RULES_DIRECTORY: Path = INSTALL_ROOT / "sources" / "rules" / "categories"
+
+# Contexts excluded by default from token checks (plan 03, section 6.2).
+DEFAULT_TOKEN_EXCLUDED_CONTEXTS: frozenset[CodeContext] = frozenset({CodeContext.COMMENT, CodeContext.STRING})
+
+# Message placeholders every check may use (plan 03, section 5.2).
+STANDARD_PLACEHOLDERS: frozenset[str] = frozenset({"code", "check", "path", "line", "column", "name", "value", "limit"})
+
+# Parents whose compound body opens with a brace at the end of the header line.
+BLOCK_OWNERS: frozenset[NodeKind] = frozenset({
+    NodeKind.IF_STATEMENT, NodeKind.WHILE_STATEMENT, NodeKind.FOR_STATEMENT, NodeKind.DO_STATEMENT,
+    NodeKind.SWITCH_STATEMENT, NodeKind.CASE_STATEMENT, NodeKind.LABELED_STATEMENT,
+})
+
+# Node kinds of structure, union and enumeration specifiers.
+RECORD_KINDS: tuple[NodeKind, ...] = (NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER, NodeKind.ENUM_SPECIFIER)
+
+# Marker returned when a token is the first code of its line (only indentation before it).
+LINE_START: str = "<line start>"
+
+# Marker returned when a token is the last thing on its line (only trailing whitespace after it).
+LINE_END: str = "<line end>"
+
+# Marker returned when the neighbour of a token is a comment (separated by the given whitespace).
+BEFORE_COMMENT: str = "<comment>"
+
+# Token kinds that end a physical line.
+LINE_BREAK_KINDS: frozenset[TokenKind] = frozenset({TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
+
+# Check kinds reserved for Python code (plan 03, section 7.3); not supported yet.
+RESERVED_KINDS: frozenset[str] = frozenset({"python", "plugin"})
+
+# Node kinds that are declarations inside a function body.
+DECLARATION_KINDS: tuple[NodeKind, ...] = (NodeKind.DECLARATION, NodeKind.TYPE_DEFINITION)
+
+
+# ============================================================
+# PROJECT AND GLOBAL CONFIGURATION
+# ============================================================
+
+
+# Name of the JCCS directory at the project root (config, custom rules, state).
+PROJECT_DIRECTORY_NAME: str = ".JCCS"
+
+# Name of the project config file inside the JCCS directory, without its `.ini` extension.
+CONFIG_FILE_STEM: str = ".jccs"
+
+# Full name of the project config file.
+CONFIG_FILE_NAME: str = f"{CONFIG_FILE_STEM}.ini"
+
+# Content of the `.gitignore` created in the JCCS directory (state that must not be committed).
+PROJECT_GITIGNORE: str = "# Generated by JCCS: local state, never committed.\ncache/\nlogs/\nfix-journal/\nstatus\n"
+
+# Name of the status file in the JCCS directory of a project, read by the shell prompt (plan 14, section 5.1).
+STATUS_FILE_NAME: str = "status"
+
+# Folder of the run logs, inside the JCCS directory.
+LOG_DIRECTORY_NAME: str = "logs"
+
+# Folder of the fix journals, inside the JCCS directory (plan 07, section 6).
+JOURNAL_DIRECTORY: str = "fix-journal"
+
+# Entries of the JCCS directory that JCCS recreates on its own, removed by `--clean` (plan 05, section 10); the
+# result cache is removed separately, wherever `cache_dir` puts it.
+GENERATED_ENTRIES: tuple[str, ...] = (LOG_DIRECTORY_NAME, JOURNAL_DIRECTORY, STATUS_FILE_NAME)
+
+# Answers that confirm a destructive action (`history --forget`, `--clean-all`), compared in lower case.
+CONFIRMATIONS: frozenset[str] = frozenset({"y", "yes"})
+
+# Folder of the global directory that holds the project backups made by `--clean-all` (plan 05, section 10).
+PROJECT_BACKUPS_DIRECTORY_NAME: str = "backups"
+
+# Backups kept per project by `--clean-all`; older ones are removed.
+PROJECT_BACKUP_RETENTION: int = 5
+
+# File of a backup that holds the absolute root of the project it was made from.
+BACKUP_ORIGIN_FILE_NAME: str = "origin"
+
+# Value of the cache entry of `project_paths` when the project config turns the cache off.
+CACHE_DISABLED: str = "disabled"
+
+# Schema version of `.jccs.ini` understood by this JCCS.
+PROJECT_CONFIG_VERSION: int = 1
+
+# Default result cache directory, relative to the project root (plan 09, section 6).
+DEFAULT_CACHE_DIRECTORY: str = ".JCCS/cache"
+
+# Keys of the `[jccs]` section (run settings).
+JCCS_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("version", ArgumentType.INT, default=PROJECT_CONFIG_VERSION, minimum=1, maximum=PROJECT_CONFIG_VERSION, description="Schema version of this file."),
+    ArgumentSpec("min_jccs_version", ArgumentType.STR, default="", description="Oldest JCCS version able to check this project, e.g. 2.0.0."),
+    ArgumentSpec("include", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Only analyse files matching these globs (every file stays in the project context)."),
+    ArgumentSpec("exclude", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Files removed from the project entirely (vendored code, build output...)."),
+    ArgumentSpec("max_file_size", ArgumentType.INT, default=1048576, minimum=1, description="Files larger than this many bytes are listed but not loaded."),
+    ArgumentSpec("use_gitignore", ArgumentType.BOOL, default=True, description="In a git repository, only consider files git does not ignore."),
+    ArgumentSpec("fail_on", ArgumentType.ENUM, default=SeverityLevel.MINOR.value, choices=tuple(level.value for level in SeverityLevel), description="Lowest severity that makes the run fail."),
+    ArgumentSpec("max_errors", ArgumentType.INT, default=0, minimum=0, description="Number of failing findings tolerated before the run fails."),
+    ArgumentSpec("strict_heuristics", ArgumentType.BOOL, default=False, description="Let heuristic checks fail the run (manual checks never do)."),
+    ArgumentSpec("cache", ArgumentType.BOOL, default=True, description="Reuse the results of unchanged files between runs (always off under --ci unless --cache is given)."),
+    ArgumentSpec("cache_dir", ArgumentType.STR, default=DEFAULT_CACHE_DIRECTORY, description="Directory of the result cache, relative to the project root."),
+    ArgumentSpec("history", ArgumentType.BOOL, default=True, description="Record each check run in the history of ~/.JCCS-global (false in either the project or the global config turns it off)."),
+)
+
+# Runs kept per project in the history when no config sets `[history] limit` (plan 13, section 3.4).
+DEFAULT_HISTORY_LIMIT: int = 500
+
+# Keys of the `[history]` section (history store). The limit has no default in the file, so that an unset project
+# value lets the global config decide.
+HISTORY_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("limit", ArgumentType.INT, default=None, minimum=10, maximum=100000, description=f"Runs kept per project in the history, oldest removed first (not set: the global config, else {DEFAULT_HISTORY_LIMIT})."),
+)
+
+# Keys of the `[paths]` section (relative to the .JCCS directory).
+PATHS_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("rules_dir", ArgumentType.STR, default="rules", description="Directory of custom rules (<category>/<name>.ini)."),
+)
+
+# Keys of the `[rules]` section (rule selection).
+RULES_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enable", ArgumentType.LIST, default=(), description="Selectors enabled on top of the stable rules (preview rules included)."),
+    ArgumentSpec("disable", ArgumentType.LIST, default=(), description="Selectors disabled (a selector may name one check: C-L1:check_id)."),
+)
+
+# Universal keys of a `[rule:<id>]` section, besides the rule arguments and `check.<id>.*` keys.
+RULE_SETTING_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enabled", ArgumentType.BOOL, description="Force the rule on or off."),
+    ArgumentSpec("severity", ArgumentType.ENUM, choices=tuple(level.value for level in SeverityLevel), description="Severity of the rule."),
+    ArgumentSpec("include", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Only check files matching these globs."),
+    ArgumentSpec("exclude", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Never check files matching these globs."),
+)
+
+# Keys of a `check.<check_id>.<key>` entry of a `[rule:<id>]` section.
+CHECK_SETTING_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enabled", ArgumentType.BOOL, description="Turn one check on or off."),
+    ArgumentSpec("severity", ArgumentType.ENUM, choices=tuple(level.value for level in SeverityLevel), description="Severity of one check."),
+)
+
+# Keys of an `[override:<glob>]` section.
+OVERRIDE_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enable", ArgumentType.LIST, default=(), description="Selectors enabled for matching files."),
+    ArgumentSpec("disable", ArgumentType.LIST, default=(), description="Selectors disabled for matching files."),
+)
+
+# Fixed sections and their keys.
+FIXED_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyType({
+    "jccs": JCCS_KEYS,
+    "paths": PATHS_KEYS,
+    "rules": RULES_KEYS,
+    "history": HISTORY_KEYS,
+})
+
+# Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
+GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
+
+# Sections and keys of the global config `~/.JCCS-global/config.ini` (plan 05, section 2).
+GLOBAL_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyType({
+    "jccs": GLOBAL_JCCS_KEYS,
+    "history": HISTORY_KEYS,
+})
+
+# Prefix of per-rule sections.
+RULE_SECTION_PREFIX: str = "rule:"
+
+# Prefix of path-scoped override sections.
+OVERRIDE_SECTION_PREFIX: str = "override:"
+
+# Prefix of per-check keys inside a `[rule:<id>]` section.
+CHECK_KEY_PREFIX: str = "check."
+
+
+# ============================================================
+# RESULT CACHE
+# ============================================================
+
+
+# Version of the database layout and of the encoded entries; any change of either must increase it.
+CACHE_SCHEMA_VERSION: int = 1
+
+# Name of the database file inside the cache directory.
+CACHE_FILE_NAME: str = "cache.sqlite"
+
+# Most `facts` entries kept by the LRU pruning (two per file version: lexical names and file facts).
+CACHE_MAX_FACT_ENTRIES: int = 50_000
+
+# Most bytes of `facts` keys and data kept by the LRU pruning.
+CACHE_MAX_FACT_BYTES: int = 64 * 1024 * 1024
+
+# Most `files` entries kept by the LRU pruning (one per path, so deleted files are the ones that go).
+CACHE_MAX_FILE_ENTRIES: int = 20_000
+
+# Most bytes of `files` paths, keys and data kept by the LRU pruning.
+CACHE_MAX_FILE_BYTES: int = 32 * 1024 * 1024
+
+# Byte size of one row, by table, used by the pruning.
+CACHE_ROW_SIZES: tuple[tuple[str, str, int, int], ...] = (
+    ("facts", "length(CAST(key AS BLOB)) + length(CAST(data AS BLOB))", CACHE_MAX_FACT_ENTRIES, CACHE_MAX_FACT_BYTES),
+    ("files", "length(CAST(path AS BLOB)) + length(CAST(key AS BLOB)) + length(CAST(data AS BLOB))", CACHE_MAX_FILE_ENTRIES, CACHE_MAX_FILE_BYTES),
+)
+
+
+# ============================================================
+# FIXERS
+# ============================================================
+
+
+# Spaces per indentation level, and columns between two tab stops (rule decision: tab width of 4 columns).
+INDENT_WIDTH: int = 4
+
+# Token kinds that end a physical line.
+BREAK_KINDS: frozenset[TokenKind] = frozenset({TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
+
+# Marker git prints after a line that has no end of line.
+NO_NEWLINE_MARKER: str = "\\ No newline at end of file\n"
+
+# Number of journals kept; older ones are deleted when a new one is created (plan 07, FIX-05).
+JOURNAL_RETENTION: int = 5
+
+# `--rollback` value meaning the most recent journal.
+LATEST_JOURNAL: str = "latest"
+
+# Fix primitives a rule check may name in `fix.kind` (plan 07, section 10). Kept free of imports so the rule
+# loader can validate `fix.kind` without loading the fixers; tests check it matches the fixer registry.
+FIX_KINDS: frozenset[str] = frozenset({
+    # C-G7: trailing spaces and tabs.
+    "strip_trailing_whitespace",
+    # C-G8: empty lines at the start of a file.
+    "remove_leading_blank_lines",
+    # C-G8: empty lines at the end of a file beyond the tolerated number.
+    "trim_trailing_blank_lines",
+    # C-A3: missing line break at the end of a file.
+    "ensure_final_newline",
+    # C-G6: carriage returns in line endings.
+    "normalize_line_endings",
+    # C-L2: tabulations in the indentation.
+    "indent_with_spaces",
+    # C-L2: indentation that is not a whole number of levels.
+    "round_indentation",
+    # C-G3: indentation of preprocessor directives.
+    "indent_directive",
+    # C-L3 / C-V3: spaces around tokens.
+    "fix_spacing",
+    # C-L4: position of curly brackets.
+    "place_braces",
+    # C-G2: exactly one empty line between function implementations.
+    "separate_functions",
+    # C-L6: exactly one blank line after the variable declarations.
+    "blank_after_declarations",
+    # C-L6: blank line inside a function.
+    "remove_blank_line",
+})
+
+
+# ============================================================
+# ENGINE
+# ============================================================
+
+
+# Longest time given to git to list the files of a repository, in seconds.
+GIT_TIMEOUT: float = 30.0
+
+
+# ============================================================
+# OUTPUTS
+# ============================================================
+
+
+# Characters XML 1.0 cannot contain, even escaped (replaced by U+FFFD).
+INVALID_XML_CHARACTERS: re.Pattern[str] = re.compile("[^\t\n\r -퟿-�\U00010000-\U0010ffff]")
+
+# Severity names, from the most to the least severe (report order of the totals).
+SEVERITY_ORDER: tuple[SeverityLevel, ...] = (SeverityLevel.FATAL, SeverityLevel.MAJOR, SeverityLevel.MINOR, SeverityLevel.INFO)
+
+# Console level: per-file findings, review items, per-rule summary and result.
+LEVEL_NORMAL: int = 0
+
+# Console level (`-s`): per-rule summary and result.
+LEVEL_SILENT: int = 1
+
+# Console level (`--super-silent`): result line only.
+LEVEL_SUPER_SILENT: int = 2
+
+# Console level (`--extreme-silent`): nothing.
+LEVEL_EXTREME_SILENT: int = 3
+
+
+# ============================================================
+# INSIGHTS (status, history)
+# ============================================================
+
+# Global config file, in the global directory (plan 05, section 2).
+GLOBAL_CONFIG_FILE_NAME: str = "config.ini"
+
+# History database, in the global directory (plan 13, section 3).
+HISTORY_FILE_NAME: str = "history.sqlite"
+
+# Schema version of the history database this JCCS writes and reads.
+SCHEMA_VERSION: int = 1
+
+
+# ============================================================
+# INTEGRATIONS (git, shell prompt, update)
+# ============================================================
+
+
+# Seconds after which the prompt marks a status as stale (plan 14, section 5.2).
+STALE_AFTER_SECONDS: int = 3600
+
+# Name around the mark of the segment, so the segment says it comes from JCCS: `JCCS(✘ 12)`.
+SEGMENT_LABEL: str = "JCCS"
+
+# Segment texts of each symbol set. Nerd glyphs are Font Awesome code points of Nerd Fonts (check, times, warning,
+# clock).
+SYMBOL_SETS: MappingProxyType[PromptSymbols, SymbolSet] = MappingProxyType({
+    PromptSymbols.UNICODE: SymbolSet("✔", "✘", "!", "~"),
+    PromptSymbols.ASCII: SymbolSet("+", "x", "!", "~"),
+    PromptSymbols.NERD: SymbolSet("\uf00c", "\uf00d", "\uf071", " \uf017"),
+})
+
+# Install methods (build_info sources, plan 12).
+METHOD_GIT: str = "git"
+
+METHOD_RELEASE: str = "github-release"
+
+# PyPI distribution of JCCS (plan 12, DIST-02).
+DISTRIBUTION_NAME: str = "jarbin-c-coding-style"
+
+# GitHub repository of JCCS (owner/name).
+GITHUB_REPOSITORY: str = "Jarjarbin06/Jarbin-C-Coding-Style"
+
+DEFAULT_PYPI_URL: str = "https://pypi.org/pypi"
+
+DEFAULT_GITHUB_API_URL: str = "https://api.github.com"
+
+DEFAULT_GITHUB_RAW_URL: str = "https://raw.githubusercontent.com"
+
+# Directory of the binaries kept for `--rollback` (GitHub release installs).
+BACKUP_DIRECTORY_NAME: str = "backups"
+
+
+# ============================================================
+# SUBCOMMANDS
+# ============================================================
+
+
+# `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
+UNAVAILABLE_FLAGS: tuple[str, ...] = (
+    "baseline", "parallel", "timeout",
+)
+
+# Value of `--output` / `--report` meaning standard output.
+STDOUT_PATH: str = "-"
+
+# JSON Schema of the `check --format json` report (plan 08, section 4).
+REPORT_SCHEMA_FILE: Path = INSTALL_ROOT / "sources" / "outputs" / "json" / "report.schema.json"
+
+STATUS_FAIL: str = "fail"
+
+# Suite of the self-test shipped with the program (plan 11, section 8).
+SELFTEST_SUITE: str = "selftest"
+
+# Suite of the development JarTest suite (tests/, checkout only).
+JARTEST_SUITE: str = "jartest"
+
+# Test statuses.
+STATUS_PASSED: str = "passed"
+
+STATUS_FAILED: str = "failed"
+
+STATUS_ERROR: str = "error"
 
 
 # ============================================================
@@ -122,11 +593,37 @@ GLOBAL_FLAGS: tuple[FlagSpec, ...] = (
         long="--paths",
         description="Print the resolved config, rule and log directories in use."
     ),
+    # Remove the generated files of the project (plan 05, section 10).
+    FlagSpec(
+        name="clean",
+        long="--clean",
+        description="Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand.",
+        inherited=True,
+        conflicts=("clean_all", "usage", "help", "version", "completion", "paths", "restore"),
+        since="2.2.0",
+    ),
+    # Remove the whole project directory, after a backup (plan 05, section 10).
+    FlagSpec(
+        name="clean_all",
+        long="--clean-all",
+        description="Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation.",
+        inherited=True,
+        conflicts=("clean", "usage", "help", "version", "completion", "paths", "restore"),
+        since="2.2.0",
+    ),
+    # Restore a backup made by --clean-all (plan 05, section 10).
+    FlagSpec(
+        name="restore",
+        long="--restore",
+        description="Restore the latest --clean-all backup of a project (folder name) into the .JCCS of the current project.",
+        values=(ValueSpec("project", non_empty_str),),
+        since="2.2.0",
+    ),
 )
 
 # Global flags that select an action, at most one per run.
 GLOBAL_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("usage", "help", "version", "completion", "paths"),
+    ("usage", "help", "version", "completion", "paths", "restore"),
 )
 
 

@@ -7,19 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.constants import JOURNAL_DIRECTORY, JOURNAL_RETENTION, LATEST_JOURNAL, PROGRAM_NAME, PROGRAM_VERSION
+from sources.errors.environment import ProjectEnvironmentError
 from sources.fixers.writer import inside, replace_file, sha256_hex
 
-
-# Directory of the fix journals, inside the project directory (.JCCS).
-JOURNAL_DIRECTORY: str = "fix-journal"
-
-# Number of journals kept; older ones are deleted when a new one is created (plan 07, FIX-05).
-JOURNAL_RETENTION: int = 5
-
-# `--rollback` value meaning the most recent journal.
-LATEST_JOURNAL: str = "latest"
 
 # Name of a journal directory: UTC timestamp and a short random suffix.
 JOURNAL_ID_PATTERN: re.Pattern[str] = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{6}$")

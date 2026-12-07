@@ -1,19 +1,7 @@
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import BEFORE_COMMENT, LINE_BREAK_KINDS, LINE_END, LINE_START
 from sources.enums import TokenKind
-
-
-# Marker returned when a token is the first code of its line (only indentation before it).
-LINE_START: str = "<line start>"
-
-# Marker returned when a token is the last thing on its line (only trailing whitespace after it).
-LINE_END: str = "<line end>"
-
-# Marker returned when the neighbour of a token is a comment (separated by the given whitespace).
-BEFORE_COMMENT: str = "<comment>"
-
-# Token kinds that end a physical line.
-LINE_BREAK_KINDS: frozenset[TokenKind] = frozenset({TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
 
 
 def gap_before(unit: CUnit, token: Token) -> str:

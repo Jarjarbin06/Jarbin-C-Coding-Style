@@ -4,7 +4,7 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.enums import Detection, FileKind, ReportMode, RuleStatus, SeverityLevel
-from sources.errors.exceptions import RuleDefinitionError
+from sources.errors.config import RuleDefinitionError
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file, load_rule_text
 from tests.JT.helpers import expect_error, suite_exit_code

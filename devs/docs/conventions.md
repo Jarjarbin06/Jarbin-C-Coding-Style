@@ -2,7 +2,7 @@
 
 Code:    sources/
 Plans:   devs/plans/01-core-architecture.md
-Checked: 2026-12-03
+Checked: 2026-12-07
 
 The code conventions every module of `sources/` follows. New code MUST follow them; review rejects code that does not.
 
@@ -92,6 +92,9 @@ class LoadedFiles:
   ```
 
 - Constants are `UPPER_SNAKE_CASE`, typed, and defined after the imports, before the first class or function.
+- A constant used by more than one file lives in `sources/constants.py`, in the section of its domain; a constant
+  used by one file only stays in that file. Registries built from classes or handlers (`PRIMITIVES`, `FIXERS`,
+  `COMMANDS`) stay in their packages to avoid import cycles.
 - Mappings exposed as constants are read-only: `MappingProxyType`, `frozenset`, tuples.
 - Every enum lives in `sources/enums.py`; each member has a comment above it, and the class docstring lists every
   member. `StrEnum` for values that appear in files or on the command line, `IntEnum` for exit codes and layers.
@@ -107,8 +110,11 @@ class LoadedFiles:
 
 ## 6. Errors
 
-- Every error the user can meet is a subclass of `sources/errors/exceptions.py:JccsError`, with a class-level
+- Every error the user can meet is a subclass of `sources/errors/base.py:JccsError`, with a class-level
   `exit_code` from `sources/enums.py:ExitCode`.
+- A new error class goes in the `sources/errors/` file of its kind (`internal.py`, `usage.py`, `config.py`,
+  `environment.py`); exceptions used for control flow and never shown go in `control.py`
+  (`devs/docs/sources/errors.md` §2).
 - Constructor: `JccsError(message, hint)`. The message states what is wrong, ends with a period, and quotes values
   with single quotes; the hint says what to do.
 - Library code raises; only `sources/application.py:main` prints and turns errors into exit codes. Handlers return

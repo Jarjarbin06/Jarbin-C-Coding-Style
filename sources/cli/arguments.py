@@ -8,7 +8,8 @@ from types import MappingProxyType
 from typing import Any
 
 from sources.enums import RepeatPolicy
-from sources.errors.exceptions import FlagDefinitionError, ValueConversionError
+from sources.errors.internal import FlagDefinitionError
+from sources.errors.usage import ValueConversionError
 
 
 # Callable turning one raw command-line string into a typed value; must raise ValueError or TypeError on bad input.

@@ -256,10 +256,12 @@ the global directory never change it.
 
 ### 8.4 Error propagation
 
-- `sources/errors/exceptions.py:JccsError` is the base class (it derives from the jarbin toolkit `JException`). Its
+- `sources/errors/base.py:JccsError` is the base class (it derives from the jarbin toolkit `JException`). Its
   families are `UsageError` (exit 2), `ConfigError` (exit 3), `ProjectEnvironmentError` (exit 4) and
   `InternalError` (exit 1), each with subclasses. Each error carries its exit code, a user message and an optional
   hint.
+- Each family lives in its own file of `sources/errors/` (`usage.py`, `config.py`, `environment.py`, `internal.py`);
+  exceptions used only for control flow, never shown to the user, live in `sources/errors/control.py`.
 - Library code raises; it never prints and never exits. `sources/application.py:report_error` is the single
   translator (message to stderr, log entry, exit code).
 - Per-file failures (unreadable file, encoding problem, rule crash) are data, not control flow: they become `jccs/*`
@@ -375,7 +377,8 @@ write (02-cli-specification.md section 19.4; tests in 11-testing-and-quality-ass
 INVARIANT: history, status file and since-last data never contain source text (13-insights.md).
 LIMIT:     `rules` imports `configs` (`sources/rules/loader.py` uses `sources/configs/ini.py:parse_ini`), which
 section 4.2 forbids.
-LIMIT:     `rules` imports `sources/fixers/kinds.py:FIX_KINDS` to validate `fix.kind`; `kinds.py` has no imports.
+LIMIT:     `sources/constants.py` holds every module-level constant used by more than one file; it imports leaf
+modules of `cli`, `rules` and `integrations` (`arguments.py`, `converters.py`, `symbols.py`), which MUST NOT import it.
 LIMIT:     `engine` and `fixers` import each other (`sources/engine/examples.py`, `sources/fixers/engine.py`), with no
 module-level cycle.
 LIMIT:     `fixers` imports private helpers of `rules` (`sources/rules/primitives/indentation.py:_Layout`).

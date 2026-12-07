@@ -6,7 +6,7 @@ from typing import NoReturn
 from sources.cli.parser import ArgumentParser
 from sources.constants import PROGRAM_NAME, ROOT_COMMAND
 from sources.enums import ExitCode
-from sources.errors.exceptions import JccsError
+from sources.errors.base import JccsError
 from sources.services import Services
 
 

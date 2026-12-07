@@ -9,32 +9,26 @@ from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.editor import IniEditor
 from sources.configs.ini import IniDocument, parse_ini
 from sources.configs.project import (
-    CONFIG_FILE_NAME,
     ProjectConfig,
     RuleSettings,
     ensure_project_directory,
     find_project_root,
     load_project_config,
 )
-from sources.configs.schema.project import CHECK_SETTING_KEYS, RULE_SETTING_KEYS
+from sources.constants import CHECK_SETTING_KEYS, CONFIG_FILE_NAME, IDENTIFIER_PATTERN, RULE_SETTING_KEYS
 from sources.engine.examples import ExampleResult, run_rule_examples
 from sources.engine.plan import build_plan
 from sources.enums import ExitCode
-from sources.errors.exceptions import (
-    IniSyntaxError,
-    JccsError,
-    ProjectEnvironmentError,
-    RuleDefinitionError,
-    UnknownRuleError,
-    UsageError,
-    ValueConversionError,
-)
+from sources.errors.base import JccsError
+from sources.errors.config import IniSyntaxError, RuleDefinitionError
+from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.usage import UnknownRuleError, UsageError, ValueConversionError
 from sources.outputs.report import write_atomically
 from sources.outputs.terminal.style import Style
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.catalog import BUILTIN_RULES_DIRECTORY, RuleCatalog
 from sources.rules.definition import RuleDefinition
-from sources.rules.loader import IDENTIFIER_PATTERN, load_rule_text
+from sources.rules.loader import load_rule_text
 from sources.rules.template import render_rule_skeleton
 from sources.services import Services
 from sources.subcommands.rule.render import (

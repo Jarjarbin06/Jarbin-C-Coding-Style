@@ -7,10 +7,10 @@ from typing import Any
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.cli.parser import ArgumentParser
-from sources.configs.project import CACHE_DISABLED, ProjectConfig, ensure_project_directory, load_project_config, project_paths
-from sources.constants import ROOT_COMMAND
+from sources.configs.project import ProjectConfig, ensure_project_directory, load_project_config, project_paths
+from sources.constants import CACHE_DISABLED, ROOT_COMMAND
 from sources.engine.api import CheckOptions, resolve_cache_directory
-from sources.errors.exceptions import ProjectConfigError
+from sources.errors.config import ProjectConfigError
 from sources.services import Services
 from sources.subcommands.check.handler import read_options
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main

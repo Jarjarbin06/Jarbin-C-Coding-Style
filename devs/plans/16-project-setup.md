@@ -2,7 +2,7 @@
 
 Code:    sources/setup/, sources/configs/preset.py, sources/configs/presets/, sources/subcommands/{init,doctor}/
 Plans:   02-cli-specification.md, 05-configuration-system.md, 10-integrations.md, 12-distribution-and-maintenance.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 Status:  accepted
 Version: 2.2.0
 Prefix:  SETUP-
@@ -112,7 +112,7 @@ disable =
     extensions/language_extensions
 ```
 
-- `epitech` sets the built-in defaults of `sources/configs/schema/project.py:JCCS_KEYS` explicitly; its effective
+- `epitech` sets the built-in defaults of `sources/constants.py:JCCS_KEYS` explicitly; its effective
   configuration MUST equal the one of an empty `.jccs.ini` (INVARIANT, section 11).
 - `strict` turns preview rules on with `enable = *` (`[rules] enable` turns on preview rules, plan 05). No built-in
   rule is in preview on 2026-12-04, so today `strict` differs from `epitech` by the thresholds only.
@@ -367,7 +367,7 @@ rc line that loads its output. Nothing is written. An unsupported shell prints t
 ### 3.9 `.gitignore`
 
 - `.JCCS/.gitignore` (created by `ensure_project_directory`) ignores `cache/`, `logs/` and `fix-journal/` in
-  2.1.0. In 2.2.0, `sources/configs/project.py:PROJECT_GITIGNORE` gains `status` (the prompt status file written by
+  2.1.0. In 2.2.0, `sources/constants.py:PROJECT_GITIGNORE` gains `status` (the prompt status file written by
   every `check`, plan 14), and `_upgrade_gitignore` adds it to the generated files of older versions on the next
   run. The root lines are added for tools that read only the root `.gitignore` (archives, editors, packagers).
 - Added only when the root is inside a git work tree or a root `.gitignore` already exists; otherwise `keep` with

@@ -8,8 +8,15 @@ from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.constants import PROGRAM_AUTHOR, PROGRAM_CONTACT, PROGRAM_VERSION, RUNTIME_DEPENDENCIES
-from sources.subcommands.info.handler import REPORT_SCHEMA_FILE, STATUS_FAIL, environment_checks, render_plain
+from sources.constants import (
+    PROGRAM_AUTHOR,
+    PROGRAM_CONTACT,
+    PROGRAM_VERSION,
+    REPORT_SCHEMA_FILE,
+    RUNTIME_DEPENDENCIES,
+    STATUS_FAIL,
+)
+from sources.subcommands.info.handler import environment_checks, render_plain
 from sources.services import Services
 from sources.utils.build_info import collect_build_info, write_build_info
 from sources.utils.schema import schema_errors

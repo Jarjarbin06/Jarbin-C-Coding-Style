@@ -5,7 +5,7 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.enums import ArgumentType
-from sources.errors.exceptions import ValueConversionError
+from sources.errors.usage import ValueConversionError
 from sources.rules.arguments import ArgumentSpec, parse_template, split_list, types_compatible
 from tests.JT.helpers import expect_error, suite_exit_code
 

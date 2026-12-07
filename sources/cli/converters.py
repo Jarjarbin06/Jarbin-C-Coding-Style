@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from sources.errors.exceptions import ValueConversionError
+from sources.errors.usage import ValueConversionError
 
 
 # Literal accepted by `positive_int_or_auto` to let JCCS choose the value.

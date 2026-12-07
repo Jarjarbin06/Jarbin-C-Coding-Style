@@ -13,7 +13,7 @@ of the global directory.
 grade, the one-line status file `.JCCS/status`, and one row per recorded run in the history store
 `<global directory>/history.sqlite`.
 
-- It imports `sources/constants.py`, `sources/enums.py`, `sources/errors/exceptions.py`,
+- It imports `sources/constants.py`, `sources/enums.py`, `sources/errors/environment.py`,
   `sources/diagnostics/model.py:Diagnostic`, `sources/engine/outcome.py:counts_toward_failure`,
   `sources/engine/api.py` (`CheckReport`, `analysis_settings`), `sources/engine/incremental.py:PlanSigner` and
   `sources/utils/git.py:git_run`; nothing else of `sources/`.
@@ -111,7 +111,7 @@ after the sixth, so later versions MAY append fields (`sources/integrations/shel
 
 The only caller is `sources/subcommands/check/handler.py:_write_run_status`, described in
 `devs/docs/sources/subcommands.md` §4.1. The status file is listed in `.JCCS/.gitignore`
-(`sources/configs/project.py:PROJECT_GITIGNORE`).
+(`sources/constants.py:PROJECT_GITIGNORE`).
 
 ## 5. History store
 

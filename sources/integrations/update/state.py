@@ -18,8 +18,6 @@ STATE_DIRECTORY_NAME: str = "jccs"
 # State file of `jccs update`.
 STATE_FILE_NAME: str = "update.json"
 
-# Directory of the binaries kept for `--rollback` (GitHub release installs).
-BACKUP_DIRECTORY_NAME: str = "backups"
 
 # Version of the state file format.
 STATE_VERSION: int = 1
