@@ -1,14 +1,15 @@
 # 02: CLI specification
 
 Code:    sources/constants.py, sources/cli/, sources/subcommands/
-Plans:   01-core-architecture.md, 05-configuration-system.md, 08-output-and-reporting.md, 13-insights.md, flags.md
+Plans:   01-core-architecture.md, 05-configuration-system.md, 08-output-and-reporting.md, 13-insights.md,
+         18-addon-system.md, 21-extension-registries.md, flags.md
 Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0
 Prefix:  CLI-
 
 Every command, flag, value type, default, combination rule, conflict and exit code of `jccs`, including the 2.2.0
-commands.
+commands and the 2.3.0 addon surface.
 
 ## 1. Purpose and scope
 
@@ -18,14 +19,16 @@ repeatability, combination and conflict rules, exit codes, the stdout and stderr
 commands, and an audit of the flag names (section 21).
 
 In scope: the command line of every command (`check`, `rule`, `info`, `update`, `test`, and the 2.2.0 commands
-`watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt`).
+`watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt`, and the 2.3.0 command `addons`
+with the addon flags of the other commands, section 24).
 
 Out of scope: what the commands compute. Each 2.2.0 command has its own plan for its behaviour
 (`13-insights.md`, `14-watch-and-shell.md`, `15-explanations.md`, `16-project-setup.md`, `17-terminal-ui.md`); this
 plan fixes only their command-line surface. Configuration files are plan 05, report formats plan 08.
 
 The flags of 2.0.0 and 2.1.0 are implemented as described here unless the row says otherwise. Sections 4.3, 4.5,
-4.7 and 9 to 19 describe 2.2.0 and are `accepted`, not built.
+4.7 and 9 to 19 describe 2.2.0 and are `accepted`, not built. Section 24 describes 2.3.0 (plan 18) and is
+`accepted`, not built.
 
 ## 2. Grammar and conventions
 
@@ -80,6 +83,10 @@ Implemented: `NO_COLOR`, `JCCS_NO_COLOR`, `FORCE_COLOR`, `TERM=dumb` (colour), `
 Accepted for 2.2.0: `JCCS_GLOBAL_DIR` (location of `~/.JCCS-global`, plan 13), and `JCCS_EXIT`, `JCCS_COUNTED`,
 `JCCS_NEW`, `JCCS_FIXED` set for the `watch --on-change` command (section 10).
 
+Accepted for 2.3.0 (plan 18 §7.4): `JCCS_DISABLE_ADDONS=1` (same as `--no-addons` for every command) and
+`JCCS_ADDON_PATH` (`:`-separated source directories of addons in development). Neither maps to a flag of the CLI-09
+scheme: `--no-addons` is the only flag form, and `JCCS_ADDON_PATH` has none (CLI-35).
+
 Proposed (CLI-09, not implemented): every non-destructive flag settable as `JCCS_<LONG_NAME_UPPER>` with precedence
 CLI > environment > config. Destructive or side-effecting flags (`--fix`, `--rollback`, `--yes`, `rule --create`,
 `--delete`, `--import`, `init`, `history --forget`, `doctor --fix`) MUST NOT be settable by environment. The `Env`
@@ -107,6 +114,7 @@ columns below list the proposed names; none of them is read today.
 | `--clean-all`     | -                      | Back up then remove `.JCCS` after a question; inherited                   |
 | `--restore`       | `<project>`            | Copy the latest `--clean-all` backup into `.JCCS`, exit 0                 |
 | `--clean-backups` | `<project\|all>`       | Delete the `--clean-all` backups of a project or of all, after a question |
+| `--no-addons`     | -                      | Load no addon for this run (2.3.0, section 24.1); inherited               |
 
 Rules:
 
@@ -313,6 +321,7 @@ Exactly one action per invocation (`RULE_EXCLUSIVE_GROUPS`, exit 2); with none, 
 - `--create` refuses to overwrite an existing file (exit 4) and prints the created path on stdout.
 - `--validate`: exit 0 valid, 3 invalid (each problem as `file:line: message`).
 - An unknown rule exits 2 with suggestions (`UnknownRuleError`).
+- 2.3.0 (section 24.3): `--create <category> <name> --language <name>`; addon rules are immutable like built-in ones.
 
 ## 6. Command info
 
@@ -328,6 +337,7 @@ Exactly one action per invocation (`RULE_EXCLUSIVE_GROUPS`, exit 2); with none, 
   `jccs --paths` and exits 3 on an invalid config.
 - `--check-env`: exit 0 healthy, 4 on a failing check (Python version, pinned dependency, built-in catalog); a missing
   git or an invalid project config only warns. `doctor` (section 15) is the human-facing superset; `--check-env` stays.
+- 2.3.0 (section 24.4): query flag `--addons` joins the exclusive group.
 
 ## 7. Command update
 
@@ -492,16 +502,16 @@ of the project.
 jccs stats [FLAGS]
 ```
 
-| Flag              | Value                                            | Default       | Repeatable | Config key |
-|-------------------|--------------------------------------------------|---------------|------------|------------|
-| `-r`, `--root`    | dir                                              | discovery     | no         | -          |
-| `--by`            | enum `rule\|file\|category\|directory\|severity` | every section | yes        | -          |
-| `--top`           | int >= 1                                         | `10`          | no         | -          |
-| `--all-rows`      | -                                                | off           | no         | -          |
-| `--graph`         | -                                                | off           | no         | -          |
-| `--json`          | -                                                | off           | no         | -          |
-| `--fail-on`       | enum `info\|minor\|major\|fatal`                 | recorded run  | no         | -          |
-| `--min-severity`  | enum `info\|minor\|major\|fatal`                 | `info`        | no         | -          |
+| Flag             | Value                                                      | Default       | Repeatable | Config key |
+|------------------|------------------------------------------------------------|---------------|------------|------------|
+| `-r`, `--root`   | dir                                                        | discovery     | no         | -          |
+| `--by`           | enum `rule\|file\|category\|directory\|severity\|language` | every section | yes        | -          |
+| `--top`          | int >= 1                                                   | `10`          | no         | -          |
+| `--all-rows`     | -                                                          | off           | no         | -          |
+| `--graph`        | -                                                          | off           | no         | -          |
+| `--json`         | -                                                          | off           | no         | -          |
+| `--fail-on`      | enum `info\|minor\|major\|fatal`                           | recorded run  | no         | -          |
+| `--min-severity` | enum `info\|minor\|major\|fatal`                           | `info`        | no         | -          |
 
 - `stats` never analyses (plan 13 INS-22): it reads the snapshot `~/.JCCS-global/projects/<id>.json` that every
   recorded full `check` writes (plan 13 §4.4), loads no configuration and writes nothing. Analysis belongs to
@@ -514,6 +524,8 @@ jccs stats [FLAGS]
 - The text leaves out the rows without failing findings of the rule, file, category and directory sections, with a
   line that counts them; `--all-rows` lists them. JSON always keeps every row (plan 13 §8.1, INS-23).
 - `--top` here limits the rows of each section; in `check` it limits groups (F14).
+- `--by language` (2.3.0, plan 13): findings per language of the recorded run; read from the snapshot, no addon
+  loaded.
 
 | ID   | Rule                                                                                      | Result                                                   | Status      |
 |------|-------------------------------------------------------------------------------------------|----------------------------------------------------------|-------------|
@@ -856,6 +868,7 @@ no `--only` and no `--include`; any other run is `partial`. Only `full` runs rew
 | `init`             | writes                              | -             | -              | -                   | -                                   | -                           |
 | `ui`               | reads, writes (rule, config writer) | reads, writes | writes         | writes, reads       | reads; never records                | reads                       |
 | `prompt`           | -                                   | -             | reads          | -                   | -                                   | reads                       |
+| `addons` (2.3.0)   | reads `[addons]`                    | -             | -              | -                   | -                                   | reads `[addons] disable`    |
 | `rule`             | reads, writes                       | -             | -              | -                   | -                                   | -                           |
 
 - The project config wins over the global config; flags win over both. Keys that change the verdict (`fail_on`,
@@ -881,6 +894,7 @@ no `--only` and no `--include`; any other run is `partial`. Only `full` runs rew
 | `init`    | `-r -y`                                          |
 | `ui`      | `-c`                                             |
 | `prompt`  | none                                             |
+| `addons`  | none                                             |
 
 No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `-R`, `-f`, `-y` keep the meaning of
 `check` and `update`, except `rule -c` (create) and `rule -s` (set), kept for compatibility (F2). `-i` exists in
@@ -920,8 +934,10 @@ No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `
 | `init`    | set up              | usage, edited config, preset   | invalid preset         | not a git tree for hooks, write error        | never                  | yes           |
 | `ui`      | quit                | usage, no TTY                  | config at start        | Textual missing                              | never                  | no (0)        |
 | `prompt`  | printed             | usage                          | -                      | -                                            | never                  | yes           |
+| `addons`  | shown               | usage, unknown addon           | broken addon (`--check`) | -                                          | never                  | yes           |
 
-Every command exits 1 on an internal error.
+Every command exits 1 on an internal error. In 2.3.0, every command that loads the addons of the project (plan 18
+§5.2) exits 4 when an enabled addon is missing or outside its version range (ADD-18) and 3 when it is invalid.
 
 ## 21. Audit of the flag names
 
@@ -947,32 +963,87 @@ Every command exits 1 on an internal error.
 
 ## 22. Candidate additions
 
-| Candidate                                | Command | Needed by                                      | State       |
-|------------------------------------------|---------|------------------------------------------------|-------------|
-| Positional `PATH ...`                    | `check` | pre-commit, editors                            | implemented |
-| `--stdin` and `--stdin-filename`         | `check` | unsaved-buffer linting (plan 10)               | implemented |
-| `--null`                                 | `check` | paths with newlines (`git -z`, `find -print0`) | implemented |
-| `--max-annotations <n>`                  | `check` | GitHub annotation limits (plan 08)             | implemented |
-| `--no-backup`, `--rollback <ID\|latest>` | `check` | fixing safety (plan 07)                        | implemented |
-| `--write-baseline <path>`                | `check` | creating baselines (plan 06)                   | proposed    |
-| `--color auto\|always\|never`            | global  | CI logs rendering ANSI without a TTY           | proposed    |
-| `--unsafe-fixes`                         | `check` | non-whitespace fixes (plan 07)                 | proposed    |
-| `--scope project\|user`                  | `rule`  | where mutations are written (plans 03, 05)     | proposed    |
-| `--force`, `--dry-run`                   | `rule`  | overwrite on `--create`/`--import`, previews   | proposed    |
-| `--allow-plugins`                        | `check` | plugin rules (plan 03)                         | proposed    |
-| `--log-dir`, `--log-file`                | `check` | CI artifact collection (plan 08)               | proposed    |
-| `config` command (`show`, `validate`)    | -       | inspecting `.jccs.ini`; `init` covers creation | proposed    |
-| `info --schema <name>`                   | `info`  | schemas of the 2.2.0 JSON outputs (plan 08)    | proposed    |
+| Candidate                                | Command | Needed by                                      | State                                                   |
+|------------------------------------------|---------|------------------------------------------------|---------------------------------------------------------|
+| Positional `PATH ...`                    | `check` | pre-commit, editors                            | implemented                                             |
+| `--stdin` and `--stdin-filename`         | `check` | unsaved-buffer linting (plan 10)               | implemented                                             |
+| `--null`                                 | `check` | paths with newlines (`git -z`, `find -print0`) | implemented                                             |
+| `--max-annotations <n>`                  | `check` | GitHub annotation limits (plan 08)             | implemented                                             |
+| `--no-backup`, `--rollback <ID\|latest>` | `check` | fixing safety (plan 07)                        | implemented                                             |
+| `--write-baseline <path>`                | `check` | creating baselines (plan 06)                   | proposed                                                |
+| `--color auto\|always\|never`            | global  | CI logs rendering ANSI without a TTY           | proposed                                                |
+| `--unsafe-fixes`                         | `check` | non-whitespace fixes (plan 07)                 | proposed                                                |
+| `--scope project\|user`                  | `rule`  | where mutations are written (plans 03, 05)     | proposed                                                |
+| `--force`, `--dry-run`                   | `rule`  | overwrite on `--create`/`--import`, previews   | proposed                                                |
+| `--allow-plugins`                        | `check` | plugin rules (plan 03)                         | superseded by ADD-01 (`[addons] enable`, `--no-addons`) |
+| `--log-dir`, `--log-file`                | `check` | CI artifact collection (plan 08)               | proposed                                                |
+| `config` command (`show`, `validate`)    | -       | inspecting `.jccs.ini`; `init` covers creation | proposed                                                |
+| `info --schema <name>`                   | `info`  | schemas of the 2.2.0 JSON outputs (plan 08)    | proposed                                                |
 
 ## 23. Help, usage and completion
 
 - One declarative spec per command (`sources/constants.py`) feeds the parser, `-h` and `--help`, the completion
   scripts (`bash`, `zsh`, `fish`) and the generated reference (`make docs`, `scripts/generate_docs.py`).
 - The `Docs` JarTest group fails when the generated reference is out of date (plan 11).
-- `FlagSpec.since` gives the release of each flag; 2.2.0 flags MUST set `since="2.2.0"`.
+- `FlagSpec.since` gives the release of each flag; 2.2.0 flags MUST set `since="2.2.0"`, 2.3.0 flags
+  `since="2.3.0"`.
+- Completion scripts embed the rule names, categories, codes and presets of the installed addons at generation
+  (plan 18 §11.9).
 - Colour in help follows the output rules (plan 08), with an ASCII fallback when the stream encoding is not UTF-8.
 
-## 24. Risks
+## 24. Addon surface (2.3.0)
+
+Plan 18 decides the behaviour; this section fixes the command line.
+
+### 24.1 Global flag `--no-addons`
+
+- Inherited by every command, before or after it (like `--no-color`). Same effect as `JCCS_DISABLE_ADDONS=1`.
+- No addon is loaded or imported; a project that enables addons is checked for its vanilla languages only, with one
+  warning per skipped language on stderr. The run is not recorded in the history (plan 18 §6.1, ADD-16).
+- Accepted with `--help`, `--version`, `--completion` and `--paths` (no effect on the first two; the last two list no
+  addon).
+
+### 24.2 Command addons
+
+```text
+jccs addons [--list | --show <name> | --check [<name>]] [--json]
+```
+
+| Flag      | Value      | Default         | Effect                                                                                                       |
+|-----------|------------|-----------------|--------------------------------------------------------------------------------------------------------------|
+| `--list`  | -          | action          | Every installed addon: name, version, source, API, state for this project                                    |
+| `--show`  | `<name>`   | -               | One addon: manifest, languages, file kinds, primitives, fixers, rules, presets, config keys, install command |
+| `--check` | `[<name>]` | every installed | Full load (references, rule files, presets, examples)                                                        |
+| `--json`  | -          | off             | JSON on stdout (`ADDONS_SCHEMA_VERSION = 1`)                                                                 |
+
+| ID  | Rule                                                    | Result                                                            | Status   |
+|-----|---------------------------------------------------------|-------------------------------------------------------------------|----------|
+| A1  | `--list`, `--show`, `--check` together                  | exit 2 (mutually exclusive)                                       | accepted |
+| A2  | `--show` or `--check` with a name that is not installed | exit 2 with suggestions and the install command                   | accepted |
+| A3  | `--check` finds an invalid or broken addon              | exit 3; every addon is still checked                              | accepted |
+| A4  | `--no-addons` or `JCCS_DISABLE_ADDONS=1`                | listed with the state `disabled`; `--check` loads nothing, exit 0 | accepted |
+| A5  | No project (outside a project)                          | allowed: states `enabled` and `missing` are not shown             | accepted |
+| A6  | Invalid project config                                  | warning; states read without the project                          | accepted |
+
+- `--check` takes an optional value; since `FlagSpec` has no optional value (section 27), `--check` alone checks
+  every addon and the name is an operand: `jccs addons --check python` (the handler checks the count).
+- Read-only: writes nothing, records nothing. Exit codes: 0 shown, 1, 2, 3, 130; never 4 nor 84.
+
+### 24.3 Changes to existing commands
+
+| Command                | Flag or value                                   | Rule                                                                                                                                                        |
+|------------------------|-------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `rule`                 | `--language <name>`                             | Only with `--create` (else exit 2); a language no loaded package provides exits 2 with the install hint; writes a schema 4 rule with `language =` (plan 21) |
+| `rule`                 | `--delete`, `--reset`, `--set` on an addon rule | exit 2, like a built-in rule; hint `--duplicate`                                                                                                            |
+| `rule`                 | `--category`                                    | Accepts qualified categories (`python:naming`)                                                                                                              |
+| `info`                 | `--addons`                                      | Query flag, exclusive with the other query flags; one line per installed addon (`name version state api`); `--json` gains `addons`                          |
+| `stats`                | `--by language`                                 | New section value (section 12)                                                                                                                              |
+| `check`, `watch`, `ui` | selectors                                       | `-R/--only` and `-S` accept qualified names (`python:naming/*`, `language:python`)                                                                          |
+| `test`                 | `--filter addons/<name>/*`                      | Selects the self-test cases of one addon (plan 18 §12.3)                                                                                                    |
+| `init`                 | `--preset <addon>:<name>`                       | Writes the preset and enables its addon (plan 16, REG-12)                                                                                                   |
+| `--paths`              | -                                               | Lists the location of each enabled addon                                                                                                                    |
+
+## 25. Risks
 
 | Risk                                                   | Mitigation                                                       |
 |--------------------------------------------------------|------------------------------------------------------------------|
@@ -982,43 +1053,47 @@ Every command exits 1 on an internal error.
 | Same long name with different meanings across commands | Audit F13 to F17; help line names the unit                       |
 | Conflict rules spread over handlers                    | One test per K, W, E, ST, SC, H, D, I, U, P row (plan 11)        |
 
-## 25. Decisions
+## 26. Decisions
 
-| ID       | Topic                       | Decision                                                                                      | Status      |
-|----------|-----------------------------|-----------------------------------------------------------------------------------------------|-------------|
-| `CLI-01` | Parser                      | In-house parser over a declarative spec (`sources/cli/`); argparse, click, typer rejected     | implemented |
-| `CLI-02` | Global flag placement       | Before the command; `-h`, `--help`, `--no-color` also after it                                | implemented |
-| `CLI-03` | Default command             | None; no command prints usage on stderr, exit 2                                               | implemented |
-| `CLI-04` | Exit-code table             | Extended table (section 20), keeping 84 for findings                                          | implemented |
-| `CLI-05` | Rule selector syntax        | CLI: `<category> <rule>` pairs with `*`; config: `cat/rule`, codes, aliases, check selectors  | partial     |
-| `CLI-06` | Positional paths            | `check [PATH ...]`                                                                            | implemented |
-| `CLI-07` | `--report` form             | Repeatable `[FORMAT:]PATH`                                                                    | implemented |
-| `CLI-08` | Stream discipline           | Payload on stdout, everything else on stderr                                                  | implemented |
-| `CLI-09` | Environment mapping         | `JCCS_<LONG>` for non-destructive flags                                                       | proposed    |
-| `CLI-10` | `rule` structure            | Mutually exclusive action flags                                                               | implemented |
-| `CLI-11` | `--exit-zero` scope         | Masks exit 84 only                                                                            | implemented |
-| `CLI-12` | `--strict` meaning          | `--fail-on info` plus heuristic review items counted                                          | implemented |
-| `CLI-13` | `-j` assignment             | Give `-j` to `--parallel`: rejected, `-j` stays `--json-log`                                  | rejected    |
-| `CLI-14` | `--summary-only` vs silent  | Separate: report content vs console                                                           | implemented |
-| `CLI-15` | `--min-severity` (2.1.0)    | Display filter after the outcome; counted diagnostics always shown                            | implemented |
-| `CLI-16` | `--parallel`, `--timeout`   | Not built for now; declared and refused with exit 2; exit 5 stays reserved                    | deferred    |
-| `CLI-17` | `--baseline`                | Declared, refused with exit 2 until plan 06 baselines exist                                   | accepted    |
-| `CLI-18` | Unlisted check rules        | K31 to K38 record the rules the code enforces                                                 | implemented |
-| `CLI-19` | 2.2.0 display flags         | `--explain`, `--since-last`, `--group-by`, `--top` with K20 to K30                            | partial     |
-| `CLI-20` | Display pipeline            | Outcome, min-severity, since-last, group-by, top, explain, render; exit code first            | accepted    |
-| `CLI-21` | Interactive fixing          | `-i`, `--interactive`, requires `--fix` and a TTY (K16 to K19)                                | accepted    |
-| `CLI-22` | History opt-out             | `--no-history` and config `history`; exclusions of section 19.3                               | implemented |
-| `CLI-23` | New commands                | `watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt` as commands | partial     |
-| `CLI-24` | Shared selection            | Project selection set of section 9 with the `check` rules                                     | accepted    |
-| `CLI-25` | Rule IDs per command        | Prefixes W, E, ST, SC, H, D, I, U, P                                                          | accepted    |
-| `CLI-26` | JSON flag                   | `--json` for every 2.2.0 command except `watch`, which shares `-f text\|json`                 | accepted    |
-| `CLI-27` | `--ci` scope                | `check` only; refused by `watch`, unknown to `ui`                                             | accepted    |
-| `CLI-28` | Short flags of new commands | Only `-i` is new; `-r -c -e -R -s -f -y` reused with their existing meaning                   | accepted    |
-| `CLI-29` | `test --timeout`            | Per-test budget through POSIX interval timers                                                 | implemented |
-| `CLI-30` | `--changed-only :staged`    | Index of git as the changed set (hooks)                                                       | implemented |
-| `CLI-31` | `history` graph series      | `--graph` without value; `--metric <counted\|score\|severity>` requires `--graph`             | implemented |
+| ID       | Topic                       | Decision                                                                                                           | Status      |
+|----------|-----------------------------|--------------------------------------------------------------------------------------------------------------------|-------------|
+| `CLI-01` | Parser                      | In-house parser over a declarative spec (`sources/cli/`); argparse, click, typer rejected                          | implemented |
+| `CLI-02` | Global flag placement       | Before the command; `-h`, `--help`, `--no-color` also after it                                                     | implemented |
+| `CLI-03` | Default command             | None; no command prints usage on stderr, exit 2                                                                    | implemented |
+| `CLI-04` | Exit-code table             | Extended table (section 20), keeping 84 for findings                                                               | implemented |
+| `CLI-05` | Rule selector syntax        | CLI: `<category> <rule>` pairs with `*`; config: `cat/rule`, codes, aliases, check selectors                       | partial     |
+| `CLI-06` | Positional paths            | `check [PATH ...]`                                                                                                 | implemented |
+| `CLI-07` | `--report` form             | Repeatable `[FORMAT:]PATH`                                                                                         | implemented |
+| `CLI-08` | Stream discipline           | Payload on stdout, everything else on stderr                                                                       | implemented |
+| `CLI-09` | Environment mapping         | `JCCS_<LONG>` for non-destructive flags                                                                            | proposed    |
+| `CLI-10` | `rule` structure            | Mutually exclusive action flags                                                                                    | implemented |
+| `CLI-11` | `--exit-zero` scope         | Masks exit 84 only                                                                                                 | implemented |
+| `CLI-12` | `--strict` meaning          | `--fail-on info` plus heuristic review items counted                                                               | implemented |
+| `CLI-13` | `-j` assignment             | Give `-j` to `--parallel`: rejected, `-j` stays `--json-log`                                                       | rejected    |
+| `CLI-14` | `--summary-only` vs silent  | Separate: report content vs console                                                                                | implemented |
+| `CLI-15` | `--min-severity` (2.1.0)    | Display filter after the outcome; counted diagnostics always shown                                                 | implemented |
+| `CLI-16` | `--parallel`, `--timeout`   | Not built for now; declared and refused with exit 2; exit 5 stays reserved                                         | deferred    |
+| `CLI-17` | `--baseline`                | Declared, refused with exit 2 until plan 06 baselines exist                                                        | accepted    |
+| `CLI-18` | Unlisted check rules        | K31 to K38 record the rules the code enforces                                                                      | implemented |
+| `CLI-19` | 2.2.0 display flags         | `--explain`, `--since-last`, `--group-by`, `--top` with K20 to K30                                                 | partial     |
+| `CLI-20` | Display pipeline            | Outcome, min-severity, since-last, group-by, top, explain, render; exit code first                                 | accepted    |
+| `CLI-21` | Interactive fixing          | `-i`, `--interactive`, requires `--fix` and a TTY (K16 to K19)                                                     | accepted    |
+| `CLI-22` | History opt-out             | `--no-history` and config `history`; exclusions of section 19.3                                                    | implemented |
+| `CLI-23` | New commands                | `watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt` as commands                      | partial     |
+| `CLI-24` | Shared selection            | Project selection set of section 9 with the `check` rules                                                          | accepted    |
+| `CLI-25` | Rule IDs per command        | Prefixes W, E, ST, SC, H, D, I, U, P                                                                               | accepted    |
+| `CLI-26` | JSON flag                   | `--json` for every 2.2.0 command except `watch`, which shares `-f text\|json`                                      | accepted    |
+| `CLI-27` | `--ci` scope                | `check` only; refused by `watch`, unknown to `ui`                                                                  | accepted    |
+| `CLI-28` | Short flags of new commands | Only `-i` is new; `-r -c -e -R -s -f -y` reused with their existing meaning                                        | accepted    |
+| `CLI-29` | `test --timeout`            | Per-test budget through POSIX interval timers                                                                      | implemented |
+| `CLI-30` | `--changed-only :staged`    | Index of git as the changed set (hooks)                                                                            | implemented |
+| `CLI-31` | `history` graph series      | `--graph` without value; `--metric <counted\|score\|severity>` requires `--graph`                                  | implemented |
+| `CLI-32` | Addon kill switch           | Global inherited `--no-addons` (ADD-16); same effect as `JCCS_DISABLE_ADDONS=1`                                    | accepted    |
+| `CLI-33` | `addons` command            | Read-only `jccs addons` with `--list`, `--show`, `--check`, `--json`; rules A1 to A6; exits 0, 1, 2, 3 (ADD-09)    | accepted    |
+| `CLI-34` | Addon flags                 | `rule --create --language`, `info --addons`, `stats --by language`, qualified selectors (section 24.3)             | accepted    |
+| `CLI-35` | Addon environment and exits | `JCCS_DISABLE_ADDONS`, `JCCS_ADDON_PATH` have no `JCCS_<LONG>` flag form; a missing enabled addon exits 4 (ADD-18) | accepted    |
 
-## 26. Invariants and limits
+## 27. Invariants and limits
 
 INVARIANT: the exit code of `check` never depends on the global directory, the history or a display flag (plan 13).
 INVARIANT: `explain`, `prompt`, `history`, `stats`, `score`, `doctor` write nothing without a write flag (`score
@@ -1026,16 +1101,19 @@ INVARIANT: `explain`, `prompt`, `history`, `stats`, `score`, `doctor` write noth
 INVARIANT: `watch` and `ui` never apply a fix without an explicit user action; every fix goes through the journal.
 INVARIANT: `--interactive` writes exactly the accepted edits, and `--rollback` restores them.
 INVARIANT: no letter is used twice as a short flag inside one command (sources/cli/arguments.py:CommandSpec).
+INVARIANT: `jccs addons` and `--no-addons` never write and never import code of an addon that is not checked
+           (plan 18 §5.2).
 LIMIT:     `FlagSpec` has no optional value; `history --graph` takes none and `--metric` carries the series (CLI-31).
 LIMIT:     `--interval`, `--debounce` need range converters; `positive_float` refuses `--debounce 0`. `score
            --fail-under` uses `non_negative_int` and its handler refuses values above 100 (exit 2).
 LIMIT:     `CommandSpec.operands` has no count; `explain` (exactly one) and `ui` (at most one) check it in the handler.
 LIMIT:     `rule -c` and `rule -s` keep meanings that differ from `check -c` and `check -s` (F2).
+LIMIT:     `addons --check [<name>]` takes the name as an operand, since `FlagSpec` has no optional value.
 TODO:      one end-to-end test per row of sections 4.4, 4.5 and 10 to 18 (plan 11).
 TODO:      `sources/cli/converters.py:non_negative_float` so that `watch --debounce 0` is accepted (range 0 to 5).
 TODO:      `JCCS_<LONG>` environment table as generated documentation once CLI-09 is accepted.
 
-## 27. Open questions
+## 28. Open questions
 
 1. `--interactive` with a non-`text` `-f` on stdout: the prompts share the terminal with the report. Refuse (exit 2)
    or require `--output`?

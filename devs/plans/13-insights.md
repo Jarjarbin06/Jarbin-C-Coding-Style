@@ -5,7 +5,8 @@ Code:    sources/insights/store.py, sources/insights/recorder.py, sources/insigh
          sources/subcommands/score/handler.py, sources/subcommands/history/handler.py,
          sources/subcommands/check/handler.py, sources/outputs/terminal/layout.py
 Plans:   01-core-architecture.md, 02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md,
-         08-output-and-reporting.md, 09-performance.md, 14-watch-and-shell.md, 17-terminal-ui.md
+         08-output-and-reporting.md, 09-performance.md, 14-watch-and-shell.md, 17-terminal-ui.md,
+         18-addon-system.md, 21-extension-registries.md
 Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
@@ -208,6 +209,10 @@ The upsert, the insert and the prune of one run are in the same `BEGIN IMMEDIATE
 - A store with a newer version than known: writers do not record (warning
   `history store written by a newer jccs (schema N)`), readers exit 4 with the same text.
 - A new database is created with the full current schema, not by replaying migrations.
+- 2.3.0 (INS-25): migration `1 -> 2` adds `runs.addons TEXT NOT NULL DEFAULT '{}'`, the JSON object
+  `{name: version}` of the addons enabled for the run (`{}` for a vanilla run and for every older row), and
+  `runs.languages TEXT NOT NULL DEFAULT 'c,make'`, the checked languages. Runs under `--no-addons` or
+  `JCCS_DISABLE_ADDONS` are not recorded (ADD-16).
 
 ### 3.4 Retention
 
@@ -315,6 +320,13 @@ diagnostic after baseline filtering, before `--min-severity`:
   `history snapshot not written: <reason>`.
 - `history --forget` deletes the snapshot with the project (`sources/insights/snapshot.py:delete_snapshots`).
 - A snapshot with a greater `schema_version`, or that is not a valid snapshot, makes its readers exit 4 (§2.5).
+- 2.3.0 (INS-25), optional keys, `schema_version` stays 1: `run.addons` (`{name: version}`), `run.languages`, a
+  `languages` object mapping each analysed file to its language (files of no language are left out), and for each
+  rule of `rules` an object `{title, code, language}` instead of the bare title when the run has addons. Rule ids of
+  addon rules are qualified (`python:naming/class_name`, REG-02). The snapshot is self-sufficient: `stats` and
+  `score` load no addon and still name the rules of an addon uninstalled since the check (plan 18 §11.6). Readers
+  of a snapshot without these keys derive the language from the file name (`c` for `.c` and `.h`, `make` for
+  Makefiles).
 
 ### 4.5 Recorder sequence
 
@@ -637,6 +649,7 @@ after that check does not change the output until the next recorded full `check`
 | Categories  | `category`  | first component of the rule id (`layout`, `functions`)               | failing, all               |
 | Directories | `directory` | first path component, `(root)` for files at the root (`.` in JSON)   | failing, all, per kLOC     |
 | Severities  | `severity`  | fatal, major, minor, info                                            | failing, all, note         |
+| Languages   | `language`  | language of the file (`c`, `make`, `python`), from the snapshot (2.3.0) | failing, all, per kLOC  |
 | Next        | always      | commands to run next (text only)                                     | command, explanation       |
 
 - `failing` is the counted findings (`counted` in JSON): at or above the effective `fail_on`, the ones that make
@@ -658,6 +671,10 @@ after that check does not change the output until the next recorded full `check`
   safe fix exists; always `jccs history --graph`.
 - Without `--by`, every section is printed; with `--by`, Totals, Density, Fixable, the named sections and Next, in the
   order of the table whatever the order of the flags. A repeated value is kept once.
+- Languages (2.3.0, INS-26): printed without `--by` only when the snapshot holds more than one language, so that the
+  output of a C-only project stays the 2.2.0 one (ADD-13); `--by language` always prints it. Rows are ordered like
+  the other sections; findings on files of no language are counted under `(none)`. Rule rows of addon rules show
+  the qualified id.
 
 ### 8.2 Text output
 
@@ -730,16 +747,16 @@ rows carry `title` (`""` without one in the snapshot). JSON keeps every row, as 
 
 ### 8.4 Flags and exit codes
 
-| Flag             | Value                                         | Default   | Meaning                                       |
-|------------------|-----------------------------------------------|-----------|-----------------------------------------------|
-| `-r`, `--root`   | `<dir>`                                       | discovery | Project whose last recorded check is shown    |
-| `--by`           | `rule\|file\|category\|directory\|severity`   | all       | Sections to print; repeatable                 |
-| `--top`          | `<n>` int >= 1                                | `10`      | Rows per section                              |
-| `--all-rows`     | -                                             | off       | Also list rows without failing findings       |
-| `--graph`        | -                                             | off       | Bars instead of tables (§8.5)                 |
-| `--json`         | -                                             | off       | JSON of §8.3                                  |
-| `--fail-on`      | severity                                      | recorded  | What counts (default: the recorded `fail_on`) |
-| `--min-severity` | severity                                      | `info`    | What enters the section tables                |
+| Flag             | Value                                                 | Default   | Meaning                                       |
+|------------------|-------------------------------------------------------|-----------|-----------------------------------------------|
+| `-r`, `--root`   | `<dir>`                                               | discovery | Project whose last recorded check is shown    |
+| `--by`           | `rule\|file\|category\|directory\|severity\|language` | all       | Sections to print; repeatable                 |
+| `--top`          | `<n>` int >= 1                                        | `10`      | Rows per section                              |
+| `--all-rows`     | -                                                     | off       | Also list rows without failing findings       |
+| `--graph`        | -                                                     | off       | Bars instead of tables (§8.5)                 |
+| `--json`         | -                                                     | off       | JSON of §8.3                                  |
+| `--fail-on`      | severity                                              | recorded  | What counts (default: the recorded `fail_on`) |
+| `--min-severity` | severity                                              | `info`    | What enters the section tables                |
 
 `stats` has no operands and none of the project selection set of `check` (`[PATH ...]`, `-c`, `-e`, `--include`,
 `-R/--only`, `--cache`, `--no-cache`), nor `--last`: it always reads the last recorded full check.
@@ -960,32 +977,35 @@ jccs check
 
 ## 11. Decisions
 
-| ID       | Topic                | Decision                                                                                                                                 | Status      |
-|----------|----------------------|------------------------------------------------------------------------------------------------------------------------------------------|-------------|
-| `INS-01` | Store location       | `~/.JCCS-global/`, override `JCCS_GLOBAL_DIR` (absolute only), mode `0700`, files `0600`                                                 | implemented |
-| `INS-02` | Store backend        | SQLite (stdlib) for runs, JSON snapshot per project; no new dependency                                                                   | implemented |
-| `INS-03` | Concurrency          | WAL, `busy_timeout` 2 s, one `BEGIN IMMEDIATE` per run, atomic JSON replace                                                              | implemented |
-| `INS-04` | Failure policy       | Unusable store never changes a `check` exit code; warning only; readers exit 4                                                           | implemented |
-| `INS-05` | Project identity     | sha256 of the resolved root, 16 hex; moving a project starts a new history                                                               | implemented |
-| `INS-06` | Recording conditions | Outcome 0 or 84; not with `--no-history`, `--ci`, `--stdin`, `--diff`, `--rollback`; project and global `history` both allow it          | implemented |
-| `INS-07` | Scope                | `full` without PATH, `--changed-only`, `--stdin-filelist`, `--only`, `--include`                                                         | implemented |
-| `INS-08` | Selection signature  | sha256 of only, include, exclude, overrides, plan digest; 16 hex                                                                         | implemented |
-| `INS-09` | Snapshot fields      | Spec fields plus `detection`, `review`, `fixable`, `check`, `files` (lines per file), `rules` (titles); never message nor column         | implemented |
-| `INS-10` | Since-last           | Display filter on fingerprints vs the last full snapshot; fixed limited to analysed paths when partial                                   | accepted    |
-| `INS-11` | Score                | Fixed weights 10/3/1/0, review 0.5 with `--strict`, exact fractions, round half up                                                       | implemented |
-| `INS-12` | Shields JSON         | shields endpoint format as is, no `schema_version` key                                                                                   | implemented |
-| `INS-13` | Retention            | `[history] limit` per project, default 500, pruned on insert                                                                             | implemented |
-| `INS-14` | Status file writer   | Every on-disk `check` writes `.JCCS/status`, history settings ignored; not `--ci`, `--stdin`, `--diff`, `--rollback`                     | implemented |
-| `INS-15` | Score runs           | `score` analyses without recording, without status, without creating `.JCCS/`; superseded by `INS-22` (stats) and `INS-24` (score)       | superseded  |
-| `INS-16` | Score trend          | Newest same-signature full run before today, else oldest of today, never the scored run                                                  | implemented |
-| `INS-17` | Configurable weights | Score weights in config                                                                                                                  | proposed    |
-| `INS-18` | Graph series         | `--graph` takes no value; `--metric <counted\|score\|severity>` (requires `--graph`) picks the series, the parser has no optional values | implemented |
-| `INS-19` | Snapshot timing      | Every recorded full `check` writes `projects/<id>.json`; readers `stats` and `score`, then `--since-last`                                | implemented |
-| `INS-20` | No home directory    | Without `JCCS_GLOBAL_DIR` and `HOME`, history is off silently: no warning, no recording                                                  | implemented |
-| `INS-21` | Stats graph          | `stats --graph`: one bar per row, counted then rest of the total, scaled per section, ASCII fallback; conflicts with `--json`            | implemented |
-| `INS-22` | Stats source         | `stats` reads only recorded checks (the snapshot); analysis belongs to `check`; no paths, selection, cache or `--last` (2026-12-08)      | implemented |
-| `INS-23` | Stats wording        | Text says what each number means (`failing`, `to review`, score), hides rows without failing findings (`--all-rows`), ends with Next     | implemented |
-| `INS-24` | Score source         | `score` reads only the last recorded full check (the snapshot), like `stats`; no paths, selection, cache or `--last` (2026-12-08)        | implemented |
+| ID       | Topic                | Decision                                                                                                                                                                                              | Status      |
+|----------|----------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `INS-01` | Store location       | `~/.JCCS-global/`, override `JCCS_GLOBAL_DIR` (absolute only), mode `0700`, files `0600`                                                                                                              | implemented |
+| `INS-02` | Store backend        | SQLite (stdlib) for runs, JSON snapshot per project; no new dependency                                                                                                                                | implemented |
+| `INS-03` | Concurrency          | WAL, `busy_timeout` 2 s, one `BEGIN IMMEDIATE` per run, atomic JSON replace                                                                                                                           | implemented |
+| `INS-04` | Failure policy       | Unusable store never changes a `check` exit code; warning only; readers exit 4                                                                                                                        | implemented |
+| `INS-05` | Project identity     | sha256 of the resolved root, 16 hex; moving a project starts a new history                                                                                                                            | implemented |
+| `INS-06` | Recording conditions | Outcome 0 or 84; not with `--no-history`, `--ci`, `--stdin`, `--diff`, `--rollback`; project and global `history` both allow it                                                                       | implemented |
+| `INS-07` | Scope                | `full` without PATH, `--changed-only`, `--stdin-filelist`, `--only`, `--include`                                                                                                                      | implemented |
+| `INS-08` | Selection signature  | sha256 of only, include, exclude, overrides, plan digest; 16 hex                                                                                                                                      | implemented |
+| `INS-09` | Snapshot fields      | Spec fields plus `detection`, `review`, `fixable`, `check`, `files` (lines per file), `rules` (titles); never message nor column                                                                      | implemented |
+| `INS-10` | Since-last           | Display filter on fingerprints vs the last full snapshot; fixed limited to analysed paths when partial                                                                                                | accepted    |
+| `INS-11` | Score                | Fixed weights 10/3/1/0, review 0.5 with `--strict`, exact fractions, round half up                                                                                                                    | implemented |
+| `INS-12` | Shields JSON         | shields endpoint format as is, no `schema_version` key                                                                                                                                                | implemented |
+| `INS-13` | Retention            | `[history] limit` per project, default 500, pruned on insert                                                                                                                                          | implemented |
+| `INS-14` | Status file writer   | Every on-disk `check` writes `.JCCS/status`, history settings ignored; not `--ci`, `--stdin`, `--diff`, `--rollback`                                                                                  | implemented |
+| `INS-15` | Score runs           | `score` analyses without recording, without status, without creating `.JCCS/`; superseded by `INS-22` (stats) and `INS-24` (score)                                                                    | superseded  |
+| `INS-16` | Score trend          | Newest same-signature full run before today, else oldest of today, never the scored run                                                                                                               | implemented |
+| `INS-17` | Configurable weights | Score weights in config                                                                                                                                                                               | proposed    |
+| `INS-18` | Graph series         | `--graph` takes no value; `--metric <counted\|score\|severity>` (requires `--graph`) picks the series, the parser has no optional values                                                              | implemented |
+| `INS-19` | Snapshot timing      | Every recorded full `check` writes `projects/<id>.json`; readers `stats` and `score`, then `--since-last`                                                                                             | implemented |
+| `INS-20` | No home directory    | Without `JCCS_GLOBAL_DIR` and `HOME`, history is off silently: no warning, no recording                                                                                                               | implemented |
+| `INS-21` | Stats graph          | `stats --graph`: one bar per row, counted then rest of the total, scaled per section, ASCII fallback; conflicts with `--json`                                                                         | implemented |
+| `INS-22` | Stats source         | `stats` reads only recorded checks (the snapshot); analysis belongs to `check`; no paths, selection, cache or `--last` (2026-12-08)                                                                   | implemented |
+| `INS-23` | Stats wording        | Text says what each number means (`failing`, `to review`, score), hides rows without failing findings (`--all-rows`), ends with Next                                                                  | implemented |
+| `INS-24` | Score source         | `score` reads only the last recorded full check (the snapshot), like `stats`; no paths, selection, cache or `--last` (2026-12-08)                                                                     | implemented |
+| `INS-25` | Addons in history    | Store schema 2 with `runs.addons` and `runs.languages`; snapshot `run.addons`, `run.languages`, file languages, rule titles, codes and languages; qualified rule ids; `--no-addons` runs not recorded | accepted    |
+| `INS-26` | Stats by language    | `stats --by language`; the section is printed by default only for multi-language snapshots                                                                                                            | accepted    |
+| `INS-27` | Addon set changes    | `--since-last`, the score trend and `history --graph` print a note when the compared runs differ in addons or addon versions; the comparison still runs                                               | accepted    |
 
 ## 12. Invariants and limits
 
@@ -1014,10 +1034,13 @@ LIMIT:     a read-only open of a WAL database whose `-shm` file is missing in a 
 LIMIT:     two concurrent full runs write the snapshot in an undefined order; the last writer wins.
 LIMIT:     `stats` shows the project as of its last full check; later edits appear after the next recorded full run.
 LIMIT:     since-last compares with the last full run even when the rules changed in between; a notice says so.
+LIMIT:     a run with another addon set compares with the last full run all the same; a note names the addons that
+           changed (INS-27).
 LIMIT:     `score --strict` shows no trend (`trend` is null): the history keeps only the normal score of each check.
 LIMIT:     `score` shows the project as of its last full check; later edits appear after the next recorded full run.
 TODO:      `info --schema` for the JSON outputs of this plan (proposed).
 TODO:      `check --since-last` (§5); it reads the snapshot of §4.4.
+TODO:      store schema 2, snapshot additions and `stats --by language` (INS-25 to INS-27, 2.3.0).
 
 ## 13. Open questions
 

@@ -2,7 +2,8 @@
 
 Code:    sources/diagnostics/, sources/engine/outcome.py, sources/engine/runner.py:finish_diagnostics
 Plans:   03-rule-system.md, 04-c-source-analysis.md, 05-configuration-system.md, 07-automatic-fixing.md,
-         08-output-and-reporting.md, 13-insights.md
+         08-output-and-reporting.md, 13-insights.md, 18-addon-system.md, 20-language-frontends.md,
+         21-extension-registries.md
 Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0 (fingerprint reuse: 2.2.0)
@@ -25,23 +26,24 @@ that keeps fingerprints between runs (plan 13).
 `sources/diagnostics/model.py:Diagnostic` is a frozen dataclass with `__slots__` (cheap to create in large numbers,
 picklable for workers, plan 09).
 
-| Field         | Type                | Notes                                                              | State       |
-|---------------|---------------------|--------------------------------------------------------------------|-------------|
-| `rule_id`     | str                 | `<category>/<name>`, or an internal `jccs/*` code                  | implemented |
-| `check_id`    | str or None         | Check of the rule that produced it                                 | implemented |
-| `code`        | str                 | Display code (`C-F4`); equals `rule_id` for `jccs/*`               | implemented |
-| `severity`    | `SeverityLevel`     | Effective severity after config (plan 03)                          | implemented |
-| `message`     | str                 | Rendered from the message template of the rule                     | implemented |
-| `location`    | `Location`          | Primary span                                                       | implemented |
-| `detection`   | `Detection`         | `automatic`, `heuristic` or `manual` (plan 03)                     | implemented |
-| `review`      | bool                | Item needing a human review; never counted unless heuristics count | implemented |
-| `data`        | mapping             | Structured payload, e.g. `{"actual": 25, "limit": 20}` (DIAG-09)   | implemented |
-| `fix`         | `FixApplicability`  | `none`, `safe` or `unsafe`; edits are built on demand (plan 07)    | implemented |
-| `fix_kind`    | str or None         | Fix primitive of the check (plan 07)                               | implemented |
-| `tags`        | tuple of str        | From rule metadata                                                 | implemented |
-| `fingerprint` | str                 | Stable identity (section 6); `""` until the runner assigns it      | implemented |
-| `related`     | tuple of `Location` | Secondary spans (the opening brace of a block)                     | proposed    |
-| `suppressed`  | `SuppressionState`  | `none`, `inline`, `baseline`, with the reason text                 | proposed    |
+| Field         | Type                | Notes                                                                                                          | State       |
+|---------------|---------------------|----------------------------------------------------------------------------------------------------------------|-------------|
+| `rule_id`     | str                 | `<category>/<name>`, or an internal `jccs/*` code; `<addon>:<category>/<name>` for addon rules (2.3.0, REG-02) | implemented |
+| `check_id`    | str or None         | Check of the rule that produced it                                                                             | implemented |
+| `code`        | str                 | Display code (`C-F4`); equals `rule_id` for `jccs/*`                                                           | implemented |
+| `severity`    | `SeverityLevel`     | Effective severity after config (plan 03)                                                                      | implemented |
+| `message`     | str                 | Rendered from the message template of the rule                                                                 | implemented |
+| `location`    | `Location`          | Primary span                                                                                                   | implemented |
+| `detection`   | `Detection`         | `automatic`, `heuristic` or `manual` (plan 03)                                                                 | implemented |
+| `review`      | bool                | Item needing a human review; never counted unless heuristics count                                             | implemented |
+| `data`        | mapping             | Structured payload, e.g. `{"actual": 25, "limit": 20}` (DIAG-09)                                               | implemented |
+| `fix`         | `FixApplicability`  | `none`, `safe` or `unsafe`; edits are built on demand (plan 07)                                                | implemented |
+| `fix_kind`    | str or None         | Fix primitive of the check (plan 07)                                                                           | implemented |
+| `tags`        | tuple of str        | From rule metadata                                                                                             | implemented |
+| `fingerprint` | str                 | Stable identity (section 6); `""` until the runner assigns it                                                  | implemented |
+| `related`     | tuple of `Location` | Secondary spans (the opening brace of a block)                                                                 | proposed    |
+| `suppressed`  | `SuppressionState`  | `none`, `inline`, `baseline`, with the reason text                                                             | proposed    |
+| `language`    | str or None         | Language of the file (`c`, `make`, an addon language); None for `other` files (2.3.0, DIAG-13)                 | accepted    |
 
 The draft attached a `Fix` object to the diagnostic. The code keeps only the applicability and the kind; edits are
 built on demand by `sources/fixers/engine.py:collect_fixes`, so diagnostics stay small and cacheable.
@@ -78,24 +80,34 @@ Rule findings carry the rule id as identity and the Epitech code as display code
 operation of JCCS use the reserved namespace `jccs/`, defined in code (`sources/diagnostics/model.py`), not in rule
 files:
 
-| Code                       | Meaning                                      | Severity | Counts toward exit 84        | State       |
-|----------------------------|----------------------------------------------|----------|------------------------------|-------------|
-| `jccs/internal-error`      | A check or an analysis step crashed          | `fatal`  | No: the run exits 1          | implemented |
-| `jccs/syntax-error`        | File only partly parsed (error regions)      | `info`   | By threshold                 | implemented |
-| `jccs/encoding`            | File is not valid UTF-8                      | `minor`  | By threshold                 | implemented |
-| `jccs/file-skipped`        | File listed but not loaded (size cap)        | `info`   | Never                        | implemented |
-| `jccs/fix-rejected`        | Verification rejected a fix (plan 07)        | `info`   | Never                        | implemented |
-| `jccs/rule-timeout`        | Rule exceeded its time budget on a file      | `major`  | Yes                          | deferred    |
-| `jccs/unreadable-file`     | Permission or I/O error on a file            | `major`  | Exit 4 when nothing was read | proposed    |
-| `jccs/unused-suppression`  | A suppression comment matched nothing        | `minor`  | By threshold                 | proposed    |
-| `jccs/invalid-suppression` | Malformed or unknown target in a suppression | `minor`  | By threshold                 | proposed    |
-| `jccs/truncated`           | Diagnostic cap reached (section 8)           | `info`   | Never                        | proposed    |
+| Code                       | Meaning                                                                                         | Severity | Counts toward exit 84        | State       |
+|----------------------------|-------------------------------------------------------------------------------------------------|----------|------------------------------|-------------|
+| `jccs/internal-error`      | A check or an analysis step crashed                                                             | `fatal`  | No: the run exits 1          | implemented |
+| `jccs/analysis-error`      | A language frontend raised on a file (2.3.0, plan 20 §6.3); the file's other checks are skipped | `fatal`  | No: the run exits 1          | accepted    |
+| `jccs/syntax-error`        | File only partly parsed (error regions)                                                         | `info`   | By threshold                 | implemented |
+| `jccs/encoding`            | File is not valid UTF-8                                                                         | `minor`  | By threshold                 | implemented |
+| `jccs/file-skipped`        | File listed but not loaded (size cap)                                                           | `info`   | Never                        | implemented |
+| `jccs/fix-rejected`        | Verification rejected a fix (plan 07)                                                           | `info`   | Never                        | implemented |
+| `jccs/rule-timeout`        | Rule exceeded its time budget on a file                                                         | `major`  | Yes                          | deferred    |
+| `jccs/unreadable-file`     | Permission or I/O error on a file                                                               | `major`  | Exit 4 when nothing was read | proposed    |
+| `jccs/unused-suppression`  | A suppression comment matched nothing                                                           | `minor`  | By threshold                 | proposed    |
+| `jccs/invalid-suppression` | Malformed or unknown target in a suppression                                                    | `minor`  | By threshold                 | proposed    |
+| `jccs/truncated`           | Diagnostic cap reached (section 8)                                                              | `info`   | Never                        | proposed    |
 
 - `NEVER_COUNTED_CODES` holds the codes that never count, whatever the threshold.
 - `sources/engine/outcome.py` returns exit 1 as soon as one `jccs/internal-error` exists; it is never masked by
   `--exit-zero` or thresholds.
 - `jccs/rule-timeout` follows `--timeout`, deferred (plan 09).
 - `jccs explain jccs/<code>` takes its text from a table in code (plan 15).
+- 2.3.0 (DIAG-15): a `jccs/internal-error` raised by a primitive or fixer of an addon, and every
+  `jccs/analysis-error`, names the language, the addon and its version in the message, and the `issues` URL of the
+  addon manifest in the hint (plan 18 §9.3). `jccs/analysis-error` counts like `jccs/internal-error`: the run exits
+  1, never masked.
+- Errors of addons (exceptions, not diagnostics) reach the user as `jccs: error: [<addon>] <message>`
+  (ADD-10); an unexpected exception in addon code outside a check is `jccs: internal error in addon jccs-<name>
+  <version>: <type>: <message>` with the `issues` hint, exit 1.
+- The `jccs/` namespace stays reserved to JCCS; addon error codes use `<addon>:<id>` (REG-02) and are never
+  diagnostic codes.
 
 ## 5. Messages
 
@@ -119,6 +131,8 @@ fingerprint = sha256( rule_id \0 path \0 normalized_line_text \0 occurrence_inde
   collapsed to one space (`sources/diagnostics/fingerprint.py:normalize_line_text`).
 - `occurrence_index`: rank of the diagnostic among identical `(rule_id, path, text)` triples, in final sorted order.
 - Line numbers are excluded on purpose: a fingerprint survives edits elsewhere in the file.
+- 2.3.0: addon rules use their qualified `rule_id`; vanilla rule ids stay bare, so vanilla fingerprints do not change
+  (ADD-13). The language is not part of the fingerprint: the path already decides it.
 - Code: `sources/diagnostics/fingerprint.py:compute_fingerprint`, `assign_fingerprints`, called by
   `sources/engine/runner.py:finish_diagnostics` after de-duplication and sorting, and by
   `sources/subcommands/check/fixing.py` for the diagnostics left after fixing.
@@ -261,26 +275,30 @@ severity counts. A rejected verdict makes the outcome `84` whatever `fail_on` an
 
 ## 11. Decisions
 
-| ID        | Topic               | Decision                                                                      | Status      |
-|-----------|---------------------|-------------------------------------------------------------------------------|-------------|
-| `DIAG-01` | Model shape         | Frozen dataclass with slots; applicability and kind instead of a `Fix` object | implemented |
-| `DIAG-02` | Diagnostic code     | Rule id as identity, Epitech code for display; reserved `jccs/*` namespace    | implemented |
-| `DIAG-03` | Fingerprint         | Content-based, line-independent, 32 hex characters (section 6.1)              | implemented |
-| `DIAG-04` | Inline suppression  | Comments; off by default                                                      | proposed    |
-| `DIAG-05` | Unused suppressions | Reported as `jccs/unused-suppression`                                         | proposed    |
-| `DIAG-06` | Ordering and caps   | Sorted and de-duplicated (built); caps with true totals (not built)           | partial     |
-| `DIAG-07` | Paths in reports    | Root-relative POSIX; files outside the root refused                           | implemented |
-| `DIAG-08` | Style score         | Preset weights after confirmation; superseded by the fixed formula of plan 13 | superseded  |
-| `DIAG-09` | Structured data     | `data` payload                                                                | implemented |
-| `DIAG-10` | Fingerprint reuse   | `--since-last`, `projects/<id>.json`, `watch` and `ui` compare fingerprints   | accepted    |
-| `DIAG-11` | Stored data         | Fingerprints, ids, codes, severities, paths, lines only; never source text    | accepted    |
-| `DIAG-12` | Limits verdict      | Per-severity counts against `[limits]` in the outcome; rejected exits `84`    | implemented |
+| ID        | Topic               | Decision                                                                                                                                | Status      |
+|-----------|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `DIAG-01` | Model shape         | Frozen dataclass with slots; applicability and kind instead of a `Fix` object                                                           | implemented |
+| `DIAG-02` | Diagnostic code     | Rule id as identity, Epitech code for display; reserved `jccs/*` namespace                                                              | implemented |
+| `DIAG-03` | Fingerprint         | Content-based, line-independent, 32 hex characters (section 6.1)                                                                        | implemented |
+| `DIAG-04` | Inline suppression  | Comments; off by default                                                                                                                | proposed    |
+| `DIAG-05` | Unused suppressions | Reported as `jccs/unused-suppression`                                                                                                   | proposed    |
+| `DIAG-06` | Ordering and caps   | Sorted and de-duplicated (built); caps with true totals (not built)                                                                     | partial     |
+| `DIAG-07` | Paths in reports    | Root-relative POSIX; files outside the root refused                                                                                     | implemented |
+| `DIAG-08` | Style score         | Preset weights after confirmation; superseded by the fixed formula of plan 13                                                           | superseded  |
+| `DIAG-09` | Structured data     | `data` payload                                                                                                                          | implemented |
+| `DIAG-10` | Fingerprint reuse   | `--since-last`, `projects/<id>.json`, `watch` and `ui` compare fingerprints                                                             | accepted    |
+| `DIAG-11` | Stored data         | Fingerprints, ids, codes, severities, paths, lines only; never source text                                                              | accepted    |
+| `DIAG-12` | Limits verdict      | Per-severity counts against `[limits]` in the outcome; rejected exits `84`                                                              | implemented |
+| `DIAG-13` | Language field      | `Diagnostic.language` (2.3.0); serialised by every format with a language field (plan 08)                                               | accepted    |
+| `DIAG-14` | Analysis errors     | `jccs/analysis-error` for a frontend crash on a file; exit 1 like an internal error (LANG-01)                                           | accepted    |
+| `DIAG-15` | Addon attribution   | Internal and analysis errors of addon code name the addon, its version and its `issues` URL; addon errors prefixed `[<addon>]` (ADD-10) | accepted    |
 
 ## 12. Invariants and limits
 
 INVARIANT: diagnostics are sorted and de-duplicated, then fingerprinted (`sources/engine/runner.py:finish_diagnostics`).
 INVARIANT: a fingerprint ignores line, column and message (`sources/diagnostics/fingerprint.py:compute_fingerprint`).
-INVARIANT: one `jccs/internal-error` makes the run exit 1 (`sources/engine/outcome.py`).
+INVARIANT: one `jccs/internal-error` makes the run exit 1 (`sources/engine/outcome.py`); in 2.3.0 so does one
+           `jccs/analysis-error` (DIAG-14).
 INVARIANT: `jccs/file-skipped` and `jccs/fix-rejected` never count (`sources/constants.py:NEVER_COUNTED_CODES`).
 INVARIANT: stored run data never contains source text or messages (DIAG-11, plan 13).
 INVARIANT: the limits verdict counts with `counts_toward_failure` at threshold `info` and ignores `max_errors`

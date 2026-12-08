@@ -3,7 +3,7 @@
 Code:    sources/integrations/, action.yml, .pre-commit-hooks.yaml, docs/integrations/
 Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
          09-performance.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
-         14-watch-and-shell.md, 16-project-setup.md
+         14-watch-and-shell.md, 16-project-setup.md, 18-addon-system.md
 Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
@@ -121,6 +121,14 @@ annotations and the job summary are the fallback; `actions/checkout` clones shal
 `fetch-depth: 0` or an explicit fetch. The action is versioned with release tags following plan 12, and installs
 from PyPI.
 
+Addons in CI (2.3.0, INT-14): a project that enables addons (`[addons] enable`, plan 18 §7.2) needs them installed in
+the environment of `jccs`, with the install command of plan 18 §3.2 (`pipx inject jarbin-c-coding-style
+jccs-<name>` after the pipx install, or `uv tool install --with jccs-<name> jarbin-c-coding-style`); a missing
+enabled addon stops the run with exit 4 and that command (ADD-18). A job that checks only the vanilla languages
+passes `--no-addons` (or sets `JCCS_DISABLE_ADDONS=1`): the addon languages are skipped with a warning and the run is
+never recorded. The action gains an `addons` input (space-separated distributions, injected after the install)
+(INT-15, proposed); until then a workflow runs the inject command in its own step.
+
 ## 6. Other CI systems (INT-07)
 
 | System                            | Mechanism                                                                                                                            |
@@ -141,6 +149,10 @@ from PyPI.
 A commit hook MUST NOT fix files by default: a hook that modifies files surprises users. `jccs-fix` is an opt-in
 stage. Plain git hook example (documented in `docs/integrations/git-hooks.md`):
 `jccs check --changed-only :staged --ci -s`.
+
+The hooks are unchanged in 2.3.0: `language: system` runs the `jccs` of the PATH, with the addons installed in its
+environment. `types_or: [c, header]` passes C files only; a project with an addon language overrides `types_or` or
+`files` in its own `.pre-commit-config.yaml`, since pre-commit cannot read `[addons] enable`.
 
 ### 7.2 Hooks installed by init (2.2.0)
 
@@ -275,6 +287,9 @@ digest, SBOM and provenance (plan 12).
 
 - CI often analyses untrusted pull requests. JCCS executes no repository code, loads rules only from the project and
   user config, never follows symlinks, enforces file-size limits, and makes no network call in `check`.
+- 2.3.0: a pull request can add an addon to `[addons] enable`, but code runs only when the CI job installed that
+  distribution itself (ADD-04); an enabled addon that is not installed stops the run (exit 4). CI workflows SHOULD
+  pin the addons they install, like JCCS itself.
 - JCCS does not print environment variables; tokens that appear in paths or messages are masked.
 - CI documentation recommends pinned, hash-verified installs and `pull_request` over `pull_request_target`
   (`docs/integrations/ci-trust.md`).
@@ -298,21 +313,23 @@ digest, SBOM and provenance (plan 12).
 
 ## 15. Decisions
 
-| ID       | Topic                 | Decision                                                                                        | Status      |
-|----------|-----------------------|-------------------------------------------------------------------------------------------------|-------------|
-| `INT-01` | Git access            | `git` subprocess with strict argument handling                                                  | implemented |
-| `INT-02` | GitHub Actions        | Composite action in this repository and docs; no Docker image                                   | implemented |
-| `INT-03` | pre-commit            | Ship `.pre-commit-hooks.yaml`, fix hook on the manual stage                                     | implemented |
-| `INT-04` | Editors               | Output formats and `--stdin` first; LSP later                                                   | partial     |
-| `INT-05` | Epitech               | Parity tests; compatible output after spike S4                                                  | proposed    |
-| `INT-06` | CI trust model        | Explicit documented model (section 13, `docs/integrations/ci-trust.md`)                         | implemented |
-| `INT-07` | Other CI systems      | Generic formats and docs; formats added on demand                                               | implemented |
-| `INT-08` | Desktop notifications | `notify-send`, `gdbus` fallback, 2 s rate limit, urgency from the result change                 | accepted    |
-| `INT-09` | Shell prompt          | Status file `.JCCS/status` read by builtin-only snippets; no rc edits                           | accepted    |
-| `INT-10` | Hooks from init       | `init --hooks git\|pre-commit`, backup and `--force` for a different hook, text append for YAML | accepted    |
-| `INT-11` | Docker image          | No image                                                                                        | rejected    |
-| `INT-12` | LSP server            | `jccs lsp` subcommand                                                                           | deferred    |
-| `INT-13` | Limits in CI          | `jccs: limits:` stderr line under `--ci`, job summary line, step output `limits`                | implemented |
+| ID       | Topic                 | Decision                                                                                                               | Status      |
+|----------|-----------------------|------------------------------------------------------------------------------------------------------------------------|-------------|
+| `INT-01` | Git access            | `git` subprocess with strict argument handling                                                                         | implemented |
+| `INT-02` | GitHub Actions        | Composite action in this repository and docs; no Docker image                                                          | implemented |
+| `INT-03` | pre-commit            | Ship `.pre-commit-hooks.yaml`, fix hook on the manual stage                                                            | implemented |
+| `INT-04` | Editors               | Output formats and `--stdin` first; LSP later                                                                          | partial     |
+| `INT-05` | Epitech               | Parity tests; compatible output after spike S4                                                                         | proposed    |
+| `INT-06` | CI trust model        | Explicit documented model (section 13, `docs/integrations/ci-trust.md`)                                                | implemented |
+| `INT-07` | Other CI systems      | Generic formats and docs; formats added on demand                                                                      | implemented |
+| `INT-08` | Desktop notifications | `notify-send`, `gdbus` fallback, 2 s rate limit, urgency from the result change                                        | accepted    |
+| `INT-09` | Shell prompt          | Status file `.JCCS/status` read by builtin-only snippets; no rc edits                                                  | accepted    |
+| `INT-10` | Hooks from init       | `init --hooks git\|pre-commit`, backup and `--force` for a different hook, text append for YAML                        | accepted    |
+| `INT-11` | Docker image          | No image                                                                                                               | rejected    |
+| `INT-12` | LSP server            | `jccs lsp` subcommand                                                                                                  | deferred    |
+| `INT-13` | Limits in CI          | `jccs: limits:` stderr line under `--ci`, job summary line, step output `limits`                                       | implemented |
+| `INT-14` | Addons in CI          | Installed by the job with the plan 18 install command; `--no-addons` for vanilla-only jobs; pre-commit hooks unchanged | accepted    |
+| `INT-15` | Action input `addons` | Space-separated addon distributions injected after installing JCCS                                                     | proposed    |
 
 ## 16. Risks
 
@@ -336,6 +353,7 @@ INVARIANT: JCCS never edits shell rc files; it prints the line or snippet to add
 INVARIANT: prompt snippets use shell builtins only and never write.
 INVARIANT: the status file holds counts, score, state, time and scope only; never paths or source text.
 INVARIANT: a missing notification backend or a failed status write never changes the verdict of `check`.
+INVARIANT: CI runs no addon code that the job did not install itself (ADD-04).
 LIMIT:     `--changed-only :staged` analyses the working-tree content of the staged files, not the staged blobs.
 LIMIT:     hooks run `jccs check --ci`, which turns the cache off unless `--cache` is given (plan 09, PERF-10);
            the hooks installed by `init` pass `--cache .JCCS/cache`.

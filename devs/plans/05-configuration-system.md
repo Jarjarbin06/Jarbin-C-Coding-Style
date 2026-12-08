@@ -2,10 +2,11 @@
 
 Code:    sources/configs/, sources/constants.py, sources/subcommands/rule/handler.py
 Plans:   02-cli-specification.md, 03-rule-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
-         13-insights.md, 15-explanations.md, 16-project-setup.md
+         13-insights.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md, 20-language-frontends.md,
+         21-extension-registries.md
 Checked: 2026-12-08
 Status:  partial
-Version: 2.0.0 (global configuration and new keys: 2.2.0)
+Version: 2.0.0 (global configuration and new keys: 2.2.0; schema 3 and addons: 2.3.0)
 Prefix:  CFG-
 
 Configuration files of JCCS: the project file `.JCCS/.jccs.ini`, the global file `~/.JCCS-global/config.ini`, their
@@ -99,19 +100,19 @@ Fall-back considered: `configparser` plus `configupdater`; not needed since `Ini
 
 Keys implemented in `sources/constants.py:JCCS_KEYS`:
 
-| Key                 | Type                        | Default       | Since |
-|---------------------|-----------------------------|---------------|-------|
-| `version`           | int, `1` to `2`             | `2`           | 2.0.0 |
-| `min_jccs_version`  | version string              | not set       | 2.0.0 |
-| `include`           | list of globs               | empty         | 2.0.0 |
-| `exclude`           | list of globs               | empty         | 2.0.0 |
-| `max_file_size`     | int >= 1, bytes             | `1048576`     | 2.0.0 |
-| `use_gitignore`     | bool                        | `true`        | 2.0.0 |
-| `fail_on`           | `info\|minor\|major\|fatal` | `minor`       | 2.0.0 |
-| `max_errors`        | int >= 0                    | `0`           | 2.0.0 |
-| `strict_heuristics` | bool                        | `false`       | 2.0.0 |
-| `cache`             | bool                        | `true`        | 2.1.0 |
-| `cache_dir`         | path, relative to the root  | `.JCCS/cache` | 2.1.0 |
+| Key                 | Type                           | Default            | Since |
+|---------------------|--------------------------------|--------------------|-------|
+| `version`           | int, `1` to `2` (`3` in 2.3.0) | `2` (`3` in 2.3.0) | 2.0.0 |
+| `min_jccs_version`  | version string                 | not set            | 2.0.0 |
+| `include`           | list of globs                  | empty              | 2.0.0 |
+| `exclude`           | list of globs                  | empty              | 2.0.0 |
+| `max_file_size`     | int >= 1, bytes                | `1048576`          | 2.0.0 |
+| `use_gitignore`     | bool                           | `true`             | 2.0.0 |
+| `fail_on`           | `info\|minor\|major\|fatal`    | `minor`            | 2.0.0 |
+| `max_errors`        | int >= 0                       | `0`                | 2.0.0 |
+| `strict_heuristics` | bool                           | `false`            | 2.0.0 |
+| `cache`             | bool                           | `true`             | 2.1.0 |
+| `cache_dir`         | path, relative to the root     | `.JCCS/cache`      | 2.1.0 |
 
 Keys added in 2.2.0 (CFG-15), all display or personal keys, also allowed in the global config:
 
@@ -219,24 +220,26 @@ project writes `limit =` (not set) with the fallback in its comment.
 
 ### 4.9 Draft keys not implemented
 
-| Key                                  | Section     | Purpose                                  | State      |
-|--------------------------------------|-------------|------------------------------------------|------------|
-| `extends`                            | `[jccs]`    | Presets or files layered underneath      | superseded |
-| `inherit`                            | `[jccs]`    | Stop the upward search of parent configs | rejected   |
-| `languages`                          | `[jccs]`    | Shorthand for the default include globs  | proposed   |
-| `format`                             | `[jccs]`    | Default `--format`                       | proposed   |
-| `parallel`, `timeout`                | `[jccs]`    | Defaults of `--parallel`, `--timeout`    | deferred   |
-| `baseline`                           | `[jccs]`    | Baseline file (plan 06)                  | proposed   |
-| `allow_inline_suppression`           | `[jccs]`    | Inline suppression switch (plan 06)      | proposed   |
-| `require_suppression_reason`         | `[jccs]`    | Reason after `--` mandatory (plan 06)    | proposed   |
-| `report_unused_suppressions`         | `[jccs]`    | `jccs/unused-suppression` (plan 06)      | proposed   |
-| `max_diagnostics_per_file`, `_total` | `[jccs]`    | Diagnostic caps (plan 06, DIAG-06)       | proposed   |
-| `allow`, module paths                | `[plugins]` | Code-loading plugins, user config only   | proposed   |
+| Key                                  | Section     | Purpose                                  | State                                                   |
+|--------------------------------------|-------------|------------------------------------------|---------------------------------------------------------|
+| `extends`                            | `[jccs]`    | Presets or files layered underneath      | superseded                                              |
+| `inherit`                            | `[jccs]`    | Stop the upward search of parent configs | rejected                                                |
+| `languages`                          | `[jccs]`    | Shorthand for the default include globs  | superseded by CFG-21 (languages checked, section 4.11)  |
+| `format`                             | `[jccs]`    | Default `--format`                       | proposed                                                |
+| `parallel`, `timeout`                | `[jccs]`    | Defaults of `--parallel`, `--timeout`    | deferred                                                |
+| `baseline`                           | `[jccs]`    | Baseline file (plan 06)                  | proposed                                                |
+| `allow_inline_suppression`           | `[jccs]`    | Inline suppression switch (plan 06)      | proposed                                                |
+| `require_suppression_reason`         | `[jccs]`    | Reason after `--` mandatory (plan 06)    | proposed                                                |
+| `report_unused_suppressions`         | `[jccs]`    | `jccs/unused-suppression` (plan 06)      | proposed                                                |
+| `max_diagnostics_per_file`, `_total` | `[jccs]`    | Diagnostic caps (plan 06, DIAG-06)       | proposed                                                |
+| `allow`, module paths                | `[plugins]` | Code-loading plugins, user config only   | superseded by ADD-01, ADD-04 (`[addons]`, section 4.11) |
 
 - `extends` is superseded by presets rendered into the project file by `init --preset` (CFG-07, plan 16).
 - `inherit` has no use without a chain of parent configs (CFG-08, section 5).
 - `languages = c, h` was the only key where commas separated items; configparser lists now accept commas everywhere.
-- `[plugins]` MUST be honoured only from the global config if it is ever built (section 11).
+  2.3.0 reuses the name with another meaning: the languages checked (section 4.11).
+- `[plugins]` is not built: addons replace it (18-addon-system.md). The project enables them; the global config can
+  only disable them (section 4.11, ADD-04).
 
 ### 4.10 Example
 
@@ -274,6 +277,36 @@ minor = 3
 ```
 
 The example sets `[limits]`, so `[jccs]` needs `version = 2`, the default of a file that does not set it.
+
+### 4.11 Schema 3: languages and addons (2.3.0)
+
+18-addon-system.md §7 decides the content; this section fixes the schema (CFG-21):
+
+| Key or section     | Default      | Type                                          | Effect                                                                         |
+|--------------------|--------------|-----------------------------------------------|--------------------------------------------------------------------------------|
+| `[jccs] languages` | empty (auto) | list of language names                        | Languages checked; empty: `c`, `make` and every language of the enabled addons |
+| `[addons] enable`  | empty        | list of `name` or `name<op>version` (PEP 440) | Addons loaded for this project                                                 |
+| `[addon:<name>]`   | -            | keys declared by the addon manifest           | Settings of one enabled addon (`ConfigKey` specs)                              |
+| `[files] <glob>`   | -            | `<language>` or `<language>:<kind>`           | Language (and kind) of matching files, before detection (LANG-04)              |
+
+- `PROJECT_CONFIG_VERSION` becomes `3`. `CONFIG_SECTION_SCHEMAS` gains `addons: 3`, `files: 3` and the prefix
+  `addon:*: 3`; a new `CONFIG_KEY_SCHEMAS` maps the key `jccs.languages` to `3`, since a key of an older section
+  needs its own entry. Version 1 and 2 files keep loading unchanged (C and Make only); a schema 3 section or key in
+  them exits 3 with the hint `Set version = 3 in [jccs].`
+- `[addon:<name>]` for an addon not in `enable` is an unknown section (exit 3, hint to enable it). A language of
+  `languages` that no loaded package provides exits 3 with the name of the addon that provides it, or the install
+  hint. An enabled addon that is missing or out of range exits 4 (ADD-18).
+- `[files]` keys are globs relative to the root; the first matching glob wins. `<language>` alone gives the first
+  kind the language declares (`c` gives `c:source`); `<language>:<kind>` names the kind (`*.inl = c:header`).
+- Every key of this section is a verdict key (section 12.4).
+- The commented template of a new project writes `languages =`, an empty `[addons]` and, per enabled addon, a
+  commented `[addon:<name>]` block (plan 18 §7.3).
+
+Loading is two-phase (CFG-22, plan 18 §10.1): phase 1 reads `[jccs]` and `[addons]` and builds the `AddonSet`
+(`sources/addons/loader.py:load_addons`); phase 2 validates the whole file (section 7) with the sections, keys,
+rule settings and selectors the addons declare. `--config`, presets and the global config follow the same order.
+`--no-addons` or `JCCS_DISABLE_ADDONS=1` skip the loading: `[addon:*]` sections are then accepted without validation
+and the languages of the addons are skipped with a warning (ADD-16).
 
 ## 5. Discovery
 
@@ -333,7 +366,9 @@ the file it comes from, so the user can tell the global file from the project fi
 
 The draft `ResolvedConfig.hash()` in the cache key is replaced by the plan signature of the result cache
 (`sources/engine/incremental.py`, plan 09): the effective settings of the checks, not the config text. Global keys
-MUST NOT enter that signature, since none of them changes the analysis.
+MUST NOT enter that signature, since none of them changes the analysis. In 2.3.0 the signature MUST also hold the
+values of the `[addon:<name>]` sections, `[files]` and the checked languages, since they change the analysis
+(CFG-24); the global `[addons] disable` acts only through the set of loaded addons (ADD-11).
 
 ## 7. Validation
 
@@ -495,7 +530,8 @@ LIMIT:     a backup is restored into the project of the cwd, not into its record
 ## 11. Security
 
 - Configuration values MUST NOT be executed. No key holds a command; `watch --on-change` is a flag only.
-- `[plugins]` (proposed, plan 03) MUST be honoured only from the global config, never from a project file.
+- `[plugins]` is superseded by addons (ADD-01). The project file MAY enable installed addons; it can never bring code:
+  an addon runs only when the user installed its distribution (ADD-04). The global config can only disable addons.
 - The project file of a scanned repository is untrusted in CI: it MAY select rules, thresholds and exclusions; it
   MUST NOT read outside the project or spawn processes.
 - `exclude` and rule selection can weaken a gate; CI users who care pass a protected `--config` outside the
@@ -517,13 +553,14 @@ LIMIT:     a backup is restored into the project of the cwd, not into its record
 
 ### 12.2 Allowed sections and keys
 
-| Section     | Keys                                                                    | Notes                                |
-|-------------|-------------------------------------------------------------------------|--------------------------------------|
-| `[jccs]`    | `group_by`, `explain`, `history`                                        | Display and personal keys only       |
-| `[watch]`   | `interval`, `debounce`, `notify`, `notify_on`, `clear`                  | Same types and ranges as section 4.7 |
-| `[history]` | `limit`                                                                 | Same type and range as section 4.8   |
-| `[ui]`      | `theme` (theme name, default `jccs-dark`), `mouse` (bool, `true`)       | Global only (plan 17)                |
-| `[prompt]`  | `symbols` (`ascii\|unicode\|nerd`, `unicode`)                           | Global only (plan 14)                |
+| Section     | Keys                                                              | Notes                                        |
+|-------------|-------------------------------------------------------------------|----------------------------------------------|
+| `[jccs]`    | `group_by`, `explain`, `history`                                  | Display and personal keys only               |
+| `[watch]`   | `interval`, `debounce`, `notify`, `notify_on`, `clear`            | Same types and ranges as section 4.7         |
+| `[history]` | `limit`                                                           | Same type and range as section 4.8           |
+| `[ui]`      | `theme` (theme name, default `jccs-dark`), `mouse` (bool, `true`) | Global only (plan 17)                        |
+| `[prompt]`  | `symbols` (`ascii\|unicode\|nerd`, `unicode`)                     | Global only (plan 14)                        |
+| `[addons]`  | `disable` (list of addon names) (2.3.0)                           | Only `disable`; `enable` is refused (CFG-23) |
 
 Implemented today: `[jccs] history` and `[history] limit` (`sources/constants.py:GLOBAL_SECTIONS`). The
 other rows are added with their features; until then they make the global file invalid like any unknown key.
@@ -542,9 +579,12 @@ recording needs both files to allow it, so a global `history = false` always dis
 ### 12.4 Verdict keys are project-only (CFG-14)
 
 Keys that change the verdict (`fail_on`, `max_errors`, `strict_heuristics`, rule selection and settings, `include`,
-`exclude`, `use_gitignore`, `max_file_size`) MUST be read from the project file or the command line only, so that a
+`exclude`, `use_gitignore`, `max_file_size`, and in 2.3.0 `languages`, `[addons] enable`, `[addon:<name>]`,
+`[files]`) MUST be read from the project file or the command line only, so that a
 project gives the same verdict on every machine. Plan 13 states the general rule: the exit code of `check` never
-depends on the global directory, history or display flags.
+depends on the global directory, history or display flags. The global `[addons] disable` is the one exception
+allowed: it can only remove addons, and a run that skips the languages of a disabled addon warns about it and is
+reported with the addon `disabled` (ADD-04).
 
 ## 13. Risks
 
@@ -559,28 +599,32 @@ depends on the global directory, history or display flags.
 
 ## 14. Decisions
 
-| ID       | Topic                | Decision                                                                                                         | Status      |
-|----------|----------------------|------------------------------------------------------------------------------------------------------------------|-------------|
-| `CFG-01` | INI implementation   | configparser (toolkit) for configs; strict reader and `IniEditor` for rule files and edits                       | partial     |
-| `CFG-02` | Names and locations  | `.JCCS/.jccs.ini`, state in `.JCCS/`, root = nearest `.JCCS` or `.git`                                           | implemented |
-| `CFG-03` | Precedence chain     | Draft seven-layer chain (defaults, presets, user, project chain, env, CLI, `--override`); superseded by `CFG-13` | superseded  |
-| `CFG-04` | List merging         | Replace by default, `key+` appends; no file layer holds lists twice today                                        | deferred    |
-| `CFG-05` | Unknown keys         | Error (exit 3) with a "Did you mean" hint                                                                        | implemented |
-| `CFG-06` | Provenance           | Per value `(layer, file, line)`; built: source file, line of invalid values                                      | partial     |
-| `CFG-07` | Presets              | Draft `extends = preset:<name>`, pinnable; superseded by `init --preset` templates (plan 16)                     | superseded  |
-| `CFG-08` | Monorepo support     | `[override:<glob>]` with `enable` and `disable`; no nested config files                                          | implemented |
-| `CFG-09` | Config creation      | `config` subcommand; superseded by implicit creation, `init`, `doctor`, `explain`, `rule`                        | superseded  |
-| `CFG-10` | Empty value          | `key =` means not set                                                                                            | implemented |
-| `CFG-11` | User config          | XDG `$XDG_CONFIG_HOME/jccs/config.ini`; superseded by `CFG-12`                                                   | superseded  |
-| `CFG-12` | Global config        | `~/.JCCS-global/config.ini`, location overridden by `JCCS_GLOBAL_DIR`                                            | partial     |
-| `CFG-13` | Precedence           | CLI > project > global > built-in; `--override` above CLI for rule arguments                                     | partial     |
-| `CFG-14` | Verdict keys         | Project-only; refused in the global config                                                                       | implemented |
-| `CFG-15` | New `[jccs]` keys    | `group_by`, `explain`, `history`                                                                                 | partial     |
-| `CFG-16` | New sections         | `[watch]` and `[history]` in project and global configs                                                          | partial     |
-| `CFG-17` | Global-only sections | `[ui]` (`theme`, `mouse`) and `[prompt]` (`symbols`)                                                             | accepted    |
-| `CFG-18` | Env vars for flags   | `JCCS_<FLAG>` between project config and CLI                                                                     | proposed    |
-| `CFG-19` | Clean and restore    | Global `--clean`, `--clean-all` (backup, confirmation), `--restore`, `--clean-backups` (section 10.1)            | implemented |
-| `CFG-20` | Grader limits        | `[limits]` per-severity tolerances, schema 2, verdict fails the run with `84` (section 4.6)                      | implemented |
+| ID       | Topic                | Decision                                                                                                                                                           | Status      |
+|----------|----------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `CFG-01` | INI implementation   | configparser (toolkit) for configs; strict reader and `IniEditor` for rule files and edits                                                                         | partial     |
+| `CFG-02` | Names and locations  | `.JCCS/.jccs.ini`, state in `.JCCS/`, root = nearest `.JCCS` or `.git`                                                                                             | implemented |
+| `CFG-03` | Precedence chain     | Draft seven-layer chain (defaults, presets, user, project chain, env, CLI, `--override`); superseded by `CFG-13`                                                   | superseded  |
+| `CFG-04` | List merging         | Replace by default, `key+` appends; no file layer holds lists twice today                                                                                          | deferred    |
+| `CFG-05` | Unknown keys         | Error (exit 3) with a "Did you mean" hint                                                                                                                          | implemented |
+| `CFG-06` | Provenance           | Per value `(layer, file, line)`; built: source file, line of invalid values                                                                                        | partial     |
+| `CFG-07` | Presets              | Draft `extends = preset:<name>`, pinnable; superseded by `init --preset` templates (plan 16)                                                                       | superseded  |
+| `CFG-08` | Monorepo support     | `[override:<glob>]` with `enable` and `disable`; no nested config files                                                                                            | implemented |
+| `CFG-09` | Config creation      | `config` subcommand; superseded by implicit creation, `init`, `doctor`, `explain`, `rule`                                                                          | superseded  |
+| `CFG-10` | Empty value          | `key =` means not set                                                                                                                                              | implemented |
+| `CFG-11` | User config          | XDG `$XDG_CONFIG_HOME/jccs/config.ini`; superseded by `CFG-12`                                                                                                     | superseded  |
+| `CFG-12` | Global config        | `~/.JCCS-global/config.ini`, location overridden by `JCCS_GLOBAL_DIR`                                                                                              | partial     |
+| `CFG-13` | Precedence           | CLI > project > global > built-in; `--override` above CLI for rule arguments                                                                                       | partial     |
+| `CFG-14` | Verdict keys         | Project-only; refused in the global config                                                                                                                         | implemented |
+| `CFG-15` | New `[jccs]` keys    | `group_by`, `explain`, `history`                                                                                                                                   | partial     |
+| `CFG-16` | New sections         | `[watch]` and `[history]` in project and global configs                                                                                                            | partial     |
+| `CFG-17` | Global-only sections | `[ui]` (`theme`, `mouse`) and `[prompt]` (`symbols`)                                                                                                               | accepted    |
+| `CFG-18` | Env vars for flags   | `JCCS_<FLAG>` between project config and CLI                                                                                                                       | proposed    |
+| `CFG-19` | Clean and restore    | Global `--clean`, `--clean-all` (backup, confirmation), `--restore`, `--clean-backups` (section 10.1)                                                              | implemented |
+| `CFG-20` | Grader limits        | `[limits]` per-severity tolerances, schema 2, verdict fails the run with `84` (section 4.6)                                                                        | implemented |
+| `CFG-21` | Schema 3             | `PROJECT_CONFIG_VERSION = 3`: `[jccs] languages`, `[addons] enable`, `[addon:<name>]`, `[files]`; `CONFIG_SECTION_SCHEMAS` and `CONFIG_KEY_SCHEMAS` (section 4.11) | accepted    |
+| `CFG-22` | Two-phase loading    | Phase 1 `[jccs]` and `[addons]`, then the addon set, then phase 2 validates everything with addon declarations                                                     | accepted    |
+| `CFG-23` | Global addons        | Global `[addons] disable` only; the global config never enables an addon (ADD-04); supersedes `[plugins]`                                                          | accepted    |
+| `CFG-24` | Addon keys           | Schema 3 keys are project-only verdict keys; addon settings, `[files]` and languages enter the plan signature                                                      | accepted    |
 
 ## 15. Invariants and limits
 
@@ -606,10 +650,12 @@ INVARIANT: the `[limits]` verdict ignores `fail_on` and `max_errors` (`sources/e
 LIMIT:     the limits are compared with the analysed files only; a run on some paths or with `--changed-only` judges
            part of the project.
 LIMIT:     a file at schema 2 is refused by a JCCS older than 2.2.0, even without `[limits]`.
+LIMIT:     a file at schema 3 is refused by a JCCS older than 2.3.0, even without addons.
 TODO:      global layer for `group_by`, `explain`, `[watch]`, `[ui]`, `[prompt]` (CFG-12, CFG-13, CFG-17).
 TODO:      key `group_by` and section `[watch]` in `sources/constants.py` (CFG-15, CFG-16).
 TODO:      precedence matrix tests (built-in, global, project, `--config`, CLI) in the `ENGINE` JarTest group (plan 11).
 TODO:      `JCCS_<FLAG>` environment variables (CFG-18).
+TODO:      schema 3, two-phase loading and global `[addons] disable` (CFG-21 to CFG-24, 18-addon-system.md).
 
 ## 16. Open questions
 

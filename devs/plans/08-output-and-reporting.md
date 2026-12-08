@@ -3,7 +3,8 @@
 Code:    sources/outputs/, sources/subcommands/check/handler.py, sources/engine/api.py,
          sources/integrations/ci/github.py
 Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 09-performance.md,
-         10-integrations.md, 13-insights.md, 15-explanations.md, 16-project-setup.md
+         10-integrations.md, 13-insights.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md,
+         20-language-frontends.md
 Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
@@ -305,6 +306,24 @@ the rule rationale, or the rule summary when the rationale is empty; internal `j
   `diagnostics[].explanation` (with `--explain`). Contract stays `schema_version` 1; the schema file declares both
   keys as optional properties.
 
+### 5.3 Addons and languages (2.3.0)
+
+18-addon-system.md §10.6 lists the additions; in every format they appear only when at least one addon is enabled
+for the run, or when `--no-addons` skipped languages, so that a vanilla report stays byte-identical (ADD-13, OUT-18):
+
+| Format | Addition                                                                                                                                                                       |
+|--------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| text   | Header line `Addons: python 1.0.0, cpp 1.2.0`; with `--no-addons`, one line per skipped language                                                                               |
+| JSON   | `tool.addons: [{name, version, api}]`, `run.languages`, `diagnostics[].language` (null for `other` files); with `--no-addons`, `run.addons: "disabled"`                        |
+| SARIF  | `runs[0].tool.extensions[]`: one per addon (`name`, `version`, `informationUri`, the `rules[]` of that addon); results of addon rules point to it through `rule.toolComponent` |
+| JUnit  | `<properties>` with one `addon.<name>` property per addon (value: version)                                                                                                     |
+| github | Annotations unchanged; the job summary lists the addons                                                                                                                        |
+| HTML   | Addons in the header; a language filter beside the severity filter                                                                                                             |
+
+- The JSON additions are optional properties of `report.schema.json`: `schema_version` stays `1` (OUT-08). The
+  rule IDs of addon rules are qualified (`python:naming/class_name`, REG-02).
+- `--group-by` accepts no new value; `stats --by language` covers the per-language view (plan 13).
+
 ## 6. SARIF
 
 Target: SARIF 2.1.0, the version GitHub code scanning accepts (`sources/outputs/sarif/renderer.py:render_sarif`). The
@@ -365,17 +384,18 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
 `report.schema.json` in `sources/outputs/json/`. JSON goes to stdout; messages go to stderr. `info --schema <name>`
 (proposed, plan 02) prints a schema by name; today `info --schema` prints the report schema.
 
-| Command and flag      | Schema file                | `schema_version`                    | Top-level keys after the envelope                                                                   | Content owner |
-|-----------------------|----------------------------|-------------------------------------|-----------------------------------------------------------------------------------------------------|---------------|
-| `check --format json` | `report.schema.json`       | 1                                   | `run`, `summary`, `diagnostics`, `fixes`, `errors`                                                  | this plan     |
-| `watch -f json`       | `report.schema.json`       | 1                                   | One compact report per line (NDJSON), one line per run                                              | plan 14       |
-| `info --json`         | none yet                   | 1                                   | Version, build, rule counts, `report_schema_versions`                                               | plan 02       |
-| `stats --json`        | `stats.schema.json`        | 1                                   | `project`, `source`, `run`, `fail_on`, `totals`, `density`, `fixable`, `sections`, `truncated`      | plan 13       |
-| `score --json`        | `score.schema.json`        | 1                                   | `project`, `score`, `grade`, `density`, `weights`, `trend`                                          | plan 13       |
-| `history --json`      | `history.schema.json`      | 1                                   | `project`, `runs[]`; with `--projects`: `projects[]`                                                | plan 13       |
-| `doctor --json`       | `doctor.schema.json`       | 1                                   | `checks[]` (`group`, `name`, `status`, `message`, `hint`), `errors`, `warnings`                     | plan 16       |
-| `explain --json`      | `explain.schema.json`      | 1                                   | `explanations[]` (plan 15 §7); `--list --json`: `codes[]` (plan 15 §8); schema file not written yet | plan 15       |
-| `score --shields`     | shields.io endpoint schema | (`schemaVersion` 1, shields format) | `label`, `message`, `color`                                                                         | plan 13       |
+| Command and flag      | Schema file                | `schema_version`                    | Top-level keys after the envelope                                                                               | Content owner |
+|-----------------------|----------------------------|-------------------------------------|-----------------------------------------------------------------------------------------------------------------|---------------|
+| `check --format json` | `report.schema.json`       | 1                                   | `run`, `summary`, `diagnostics`, `fixes`, `errors`                                                              | this plan     |
+| `watch -f json`       | `report.schema.json`       | 1                                   | One compact report per line (NDJSON), one line per run                                                          | plan 14       |
+| `info --json`         | none yet                   | 1                                   | Version, build, rule counts, `report_schema_versions`                                                           | plan 02       |
+| `addons --json`       | `addons.schema.json`       | 1 (`ADDONS_SCHEMA_VERSION`, 2.3.0)  | `addons[]` (`name`, `version`, `source`, `api`, `state`, `languages`); `--show`: `addon`; `--check`: `checks[]` | plan 18       |
+| `stats --json`        | `stats.schema.json`        | 1                                   | `project`, `source`, `run`, `fail_on`, `totals`, `density`, `fixable`, `sections`, `truncated`                  | plan 13       |
+| `score --json`        | `score.schema.json`        | 1                                   | `project`, `score`, `grade`, `density`, `weights`, `trend`                                                      | plan 13       |
+| `history --json`      | `history.schema.json`      | 1                                   | `project`, `runs[]`; with `--projects`: `projects[]`                                                            | plan 13       |
+| `doctor --json`       | `doctor.schema.json`       | 1                                   | `checks[]` (`group`, `name`, `status`, `message`, `hint`), `errors`, `warnings`                                 | plan 16       |
+| `explain --json`      | `explain.schema.json`      | 1                                   | `explanations[]` (plan 15 §7); `--list --json`: `codes[]` (plan 15 §8); schema file not written yet             | plan 15       |
+| `score --shields`     | shields.io endpoint schema | (`schemaVersion` 1, shields format) | `label`, `message`, `color`                                                                                     | plan 13       |
 
 - `history` reads the global store; when it does not exist, `history --json` prints an empty `runs` array, exit 0.
 - `stats` reads the snapshot of the last full `check` (plan 13 §4.4, INS-22); without it, it exits 4. `stats --json`
@@ -481,6 +501,9 @@ The text line is printed at every verbosity that prints the result line. The res
 | `OUT-15` | Explain decoration   | text, json, sarif, html decorated; junit and github ignore it                                 | implemented |
 | `OUT-16` | JSON of new commands | One schema file per output in `sources/outputs/json/`, `schema_version` 1 each                | accepted    |
 | `OUT-17` | Limits verdict       | text line, JSON `run.limits`, SARIF `properties.limits`, GitHub annotation, HTML; not JUnit   | implemented |
+| `OUT-18` | Addons in reports    | Section 5.3 additions, only when addons are enabled; JSON keys additive, `schema_version` 1   | accepted    |
+| `OUT-19` | SARIF extensions     | One `tool.extensions[]` component per addon, holding its rules                                | accepted    |
+| `OUT-20` | `addons --json`      | `addons.schema.json`, `ADDONS_SCHEMA_VERSION = 1` (plan 18 §6.2)                              | accepted    |
 
 ## 15. Risks
 
@@ -501,6 +524,7 @@ INVARIANT: two `--ci` runs on identical input give byte-identical reports (`json
 INVARIANT: every JSON output carries `schema_version` and has a schema file in `sources/outputs/json/` (contract tests).
 INVARIANT: renderers do no I/O and read no clock (`outputs/registry.py:RENDERERS`).
 INVARIANT: the default flat text line keeps the format `<path>:<line>:<column>: <severity> [<code>] <message>`.
+INVARIANT: without an enabled addon, every report is byte-identical to 2.2.0 (OUT-18, ADD-13).
 INVARIANT: the `[limits]` verdict is rendered from `Outcome.limits` only (`engine/outcome.py:limits_payload`,
 `limits_record`, `limits_sentence`; `JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
 LIMIT:     JUnit carries no limits verdict.

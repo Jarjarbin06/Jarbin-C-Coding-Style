@@ -2,28 +2,32 @@
 
 Code:    sources/, tests/, bin/, scripts/
 Plans:   01-core-architecture.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
-         13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md
+         13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md,
+         18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md
 Checked: 2026-12-08
 Status:  partial
-Version: 2.2.0
+Version: 2.2.0 (addon system: 2.3.0)
 Prefix:  -
 
-The target tree of the repository: what exists in 2.1.0 and the packages, modules and test areas that 2.2.0 adds.
+The target tree of the repository: what exists in 2.1.0 and the packages, modules and test areas that 2.2.0 and
+2.3.0 add.
 
 ## 1. Purpose and scope
 
 This page lists the folders and modules of the repository, so that a plan can name where its code goes. Entries
-marked `(2.2.0)` are planned; every other entry exists. The responsibility of each existing package is described in
-`devs/docs/sources/<package>.md`; this page does not repeat it.
+marked `(2.2.0)` or `(2.3.0)` are planned; every other entry exists. The responsibility of each existing package is
+described in `devs/docs/sources/<package>.md`; this page does not repeat it.
 
-Out of scope: files of `docs/` and `devs/docs/` (their own `STYLE.md` pages hold their trees), `__pycache__/`,
-`__init__.py` files of packages, and local files that git ignores (`.venv/`, `.JCCS/`, `dist/`).
+Out of scope: files of `docs/` and `devs/docs/` (their own `STYLE.md` pages hold their trees), except the new
+`docs/addons/` folder of 2.3.0 (section 6), `__pycache__/`, `__init__.py` files of packages, and local files that
+git ignores (`.venv/`, `.JCCS/`, `dist/`).
 
 ## 2. Repository root
 
 ```text
 Jarbin-C-Coding-Style/
   sources/                    the jccs package (section 3)
+  jccs_api/                   public API for addons, second package of the wheel (2.3.0, section 5)
   tests/                      JarTest suite (section 4)
   bin/
     jccs                      checkout launcher (python -I, .venv)
@@ -39,7 +43,8 @@ Jarbin-C-Coding-Style/
   .github/workflows/          codeql.yml
   action.yml                  composite GitHub Action
   .pre-commit-hooks.yaml      pre-commit hooks for other repositories
-  pyproject.toml              metadata, pins, hatchling build; [ui] extra (2.2.0)
+  pyproject.toml              metadata, pins, hatchling build; [ui] extra (2.2.0); packages sources and jccs_api,
+                              [addon-dev] extra, tool.uv.package = true (2.3.0)
   Makefile                    install, update, uninstall, tests, docs, clean
   CHANGELOG.md
   VERSION
@@ -57,9 +62,24 @@ sources/
   constants.py                every constant shared by several files, CLI tree, config schema
   enums.py                    exit codes and enums
   build_info.json             written by scripts/write_build_info.py (release builds only)
-  analysis/
+  analysis/                   internals of the C frontend from 2.3.0 (plan 20 §9.1)
     source.py  lexer.py  tokens.py  directives.py  parser.py  syntax.py
     unit.py  facts.py  project.py
+  addons/                     addon discovery and loading (2.3.0, plan 18)
+    discovery.py              find_candidates: entry points of group jccs.addons, JCCS_ADDON_PATH
+    loader.py                 load_addons, AddonSet, LoadedAddon
+    manifest.py               validate_manifest
+    testing.py                fixture_addons: AddonSet of the test fixtures
+  languages/                  language frontends (2.3.0, plan 20)
+    kinds.py                  FileKindRegistry, aliases c, h, make, other
+    assign.py                 assign_language: [files], claims, conflicts
+    model.py                  generic SourceFile, Line, Token, Node, Unit and Facts protocols (leaf module)
+    c/
+      frontend.py             CFrontend over sources/analysis/
+    make/
+      frontend.py             MakeFrontend, TEXT layer only
+  registries/                 qualified registries (2.3.0, plan 21)
+    registry.py               Registry: primitives, fixers, rules, presets, error codes
   cache/
     store.py  codec.py  fingerprint.py
   cli/
@@ -76,6 +96,8 @@ sources/
     api.py  scanner.py  plan.py  runner.py  outcome.py  incremental.py  examples.py
   errors/
     base.py  internal.py  usage.py  config.py  environment.py  control.py
+    addons.py                 AddonError, AddonLoadError, AddonMissingError, AddonConflictError, AddonApiError
+                              (2.3.0)
   fixers/
     base.py  registry.py  engine.py  conflicts.py  text.py  layout.py  model.py
     diff.py  verify.py  writer.py  journal.py
@@ -139,6 +161,8 @@ sources/
       command.py  handler.py
     watch/  ui/
                               command.py, handler.py each (2.2.0)
+    addons/                   jccs addons (2.3.0, plan 18 §6.2)
+      command.py  handler.py  render.py
   utils/
     build_info.py  git.py  globs.py  logging.py  schema.py  versions.py
   insights/                   global store and derived views (plan 13)
@@ -192,19 +216,76 @@ tests/
     JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0)
     JT_SETUP.py         SETUP/         Presets, Hooks, PreCommit (the doctor tests are in APPLICATION)
     JT_UI.py            UI/            Screens (2.2.0)
+    JT_API.py           API/           Surface, Isolation, Errors, Testing, Docs; surface.json (2.3.0)
+    JT_ADDONS.py        ADDONS/        Discovery, Manifest, Activation (2.3.0)
+    JT_LANG.py          LANG/          Kinds, Assign, Frontend, Mixed, Verifier (2.3.0)
+  fixtures/
+    addons/                   addons found through JCCS_ADDON_PATH by the tests (2.3.0)
+      jccs-sample/            complete sample addon, template of real addons (ADD-12)
+        pyproject.toml        distribution jccs-sample, entry point sample = jccs_sample.addon:ADDON
+        jccs_sample/
+          addon.py            ADDON manifest
+          frontend.py         SampleFrontend for *.smp files
+          primitives.py       two primitives
+          fixers.py           one fixer
+          errors.py           one addon error
+          selftest.py         two self-test cases
+          rules/              three rule files <category>/<name>.ini with examples
+          presets/            only.ini, with-epitech.ini (presets sample:only, sample:with-epitech)
+        tests/                JarTest suite of the addon (addon_contract_suite)
 ```
 
 Group files follow `tests/JT/<AREA>/JT_<AREA>_JCCS_<Name>.py` (devs/docs/tests.md §9). The 2.2.0 groups are listed
-with their content in plan 11 §10.1.
+with their content in plan 11 §10.1, the 2.3.0 groups in plan 11 §10.11.
 
-## 5. Invariants and limits
+## 5. jccs_api (2.3.0)
+
+Plan 19 §2.1:
+
+```text
+jccs_api/
+  __init__.py                 API_VERSION, API_REVISION, require, the common names
+  addon.py                    Addon, Language, ConfigKey, ref, LazyRef
+  analysis.py                 SourceFile, Line, Token, Node, Unit, Facts, Position, CommonNodeKind, CommonTokenKind
+  frontend.py                 LanguageFrontend, FileKindSpec, ProjectHints, LanguageIndex, Vocabulary, Verifier, Health
+  primitives.py               Primitive, CheckRun, ProjectView, Finding, node_finding, token_finding, Layer,
+                              ArgumentSpec, ArgumentType
+  fixers.py                   Fixer, FixContext, Edit, FixApplicability
+  errors.py                   JccsError, ConfigError, UsageError, ProjectEnvironmentError, AddonError, ExitCode
+  testing.py                  test kit: check_* helpers, run_check, run_fix, SelfTestCase, addon_contract_suite
+  docs.py                     generate_rule_pages
+  py.typed
+```
+
+## 6. docs/addons (2.3.0)
+
+Plan 18 §13; the user pages follow `docs/STYLE.md`:
+
+```text
+docs/
+  addons/                     pages for addon authors (2.3.0)
+    README.md                 index
+    writing-an-addon.md       step by step from the sample addon
+    manifest.md
+    frontend.md
+    primitives-and-fixers.md
+    testing.md
+  guides/addons.md            install, enable, list, presets, troubleshooting (users)
+  reference/api/              generated from the jccs_api docstrings
+  reference/cli/addons.md     generated
+```
+
+## 7. Invariants and limits
 
 INVARIANT: each package of `sources/` has one page `devs/docs/sources/<package>.md` (devs/docs/STYLE.md §2).
 INVARIANT: `tests/` is never imported by `sources/`; `jccs test` loads it dynamically when present.
+INVARIANT: `sources/` imports `jccs_api` only from `sources/addons/` (API-03).
 LIMIT:     `sources/integrations/editors/` is an empty package; editor support lives in `docs/integrations/editors/`.
 LIMIT:     the import package is `sources`, not `jccs` (plan 12 §3.1).
 TODO:      the `(2.2.0)` entries, with their `devs/docs/sources/` pages (watch, ui; `setup.md` exists for doctor).
+TODO:      the `(2.3.0)` entries, with `devs/docs/sources/addons.md`, `languages.md`, `registries.md` and
+           `devs/docs/jccs_api.md`.
 
-## 6. Open questions
+## 8. Open questions
 
 1. Resolved: `setup/` holds the doctor checks and repairs; `subcommands/doctor/` holds the handler and rendering.

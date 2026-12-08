@@ -1,7 +1,7 @@
 # Flag inventory
 
 Code:    sources/constants.py
-Plans:   02-cli-specification.md, flags-status.xit
+Plans:   02-cli-specification.md, 18-addon-system.md, flags-status.xit
 Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0
@@ -22,6 +22,7 @@ config keys, conflicts and exit codes are in `02-cli-specification.md`; the buil
   `sources/constants.py` and use the `FlagSpec` descriptions.
 - A flag declared but refused is listed with its state in `flags-status.xit` (`--baseline`, `--parallel`,
   `--timeout`).
+- Rows of 2.3.0 come from the addon decisions of plan 02 (section 24) and plan 18; none is built.
 
 ## 2. Global (no command)
 
@@ -37,6 +38,7 @@ config keys, conflicts and exit codes are in `02-cli-specification.md`; the buil
 |       | `--clean-all`     |                     | Clean All        | Back up `.JCCS` to the global folder, then remove it (asks); inherited    | 2.2.0 |
 |       | `--restore`       | `<project>`         | Restore          | Copy the latest `--clean-all` backup of a project into `.JCCS`            | 2.2.0 |
 |       | `--clean-backups` | `<project\|all>`    | Clean Backups    | Delete the `--clean-all` backups of a project, or of every project (asks) | 2.2.0 |
+|       | `--no-addons`     |                     | No Addons        | Load no addon for this run (like `JCCS_DISABLE_ADDONS=1`); inherited      | 2.3.0 |
 
 ## 3. Command check
 
@@ -109,25 +111,27 @@ Operands: `[PATH ...]`, files or directories to check (2.0.0).
 |       | `--export`    | `<category> <rule> <path>`        | Export Rule        | Write a rule's current config out to a given path                                | 2.0.0 |
 |       | `--import`    | `<path>`                          | Import Rule        | Add a rule from an external .ini file                                            | 2.0.0 |
 |       | `--search`    | `<keyword>`                       | Search Rules       | Find rules by keyword in their name or description                               | 2.0.0 |
+|       | `--language`  | `<name>`                          | Rule Language      | With --create: language of the new rule (schema 4 `language =`)                  | 2.3.0 |
 
 The `FlagSpec` description of `--category` says "Scope --list/--show"; the handler accepts it with `--list` and
 `--search` only (plan 02 section 5). The table states the behaviour.
 
 ## 5. Command info
 
-| Short | Long            | Arguments | Name                  | Description                                               | Since |
-|-------|-----------------|-----------|-----------------------|-----------------------------------------------------------|-------|
-|       | `--version`     |           | Version               | Print program version                                     | 2.0.0 |
-|       | `--json`        |           | JSON Output           | Emit version, author, contact, build, rule counts as JSON | 2.0.0 |
-|       | `--author`      |           | Author                | Print author name only                                    | 2.0.0 |
-|       | `--contact`     |           | Contact               | Print contact email only                                  | 2.0.0 |
-|       | `--build`       |           | Build Info            | Print build date, commit hash, compiler/runtime info      | 2.0.0 |
-|       | `--rules-count` |           | Rules Count           | Print number of available categories/rules                | 2.0.0 |
-|       | `--plain`       |           | Plain Text            | Force uncolored single-line output for log scraping       | 2.0.0 |
-|       | `--schema`      |           | Report Schema         | Print the JSON schema used by `check --format json`       | 2.0.0 |
-|       | `--config-path` |           | Config Path           | Print the resolved config/rule path(s) in effect          | 2.0.0 |
-|       | `--check-env`   |           | Environment Preflight | Verify runtime dependencies and environment setup         | 2.0.0 |
-|       | `--license`     |           | License               | Print license information                                 | 2.0.0 |
+| Short | Long            | Arguments | Name                  | Description                                                    | Since |
+|-------|-----------------|-----------|-----------------------|----------------------------------------------------------------|-------|
+|       | `--version`     |           | Version               | Print program version                                          | 2.0.0 |
+|       | `--json`        |           | JSON Output           | Emit version, author, contact, build, rule counts as JSON      | 2.0.0 |
+|       | `--author`      |           | Author                | Print author name only                                         | 2.0.0 |
+|       | `--contact`     |           | Contact               | Print contact email only                                       | 2.0.0 |
+|       | `--build`       |           | Build Info            | Print build date, commit hash, compiler/runtime info           | 2.0.0 |
+|       | `--rules-count` |           | Rules Count           | Print number of available categories/rules                     | 2.0.0 |
+|       | `--plain`       |           | Plain Text            | Force uncolored single-line output for log scraping            | 2.0.0 |
+|       | `--schema`      |           | Report Schema         | Print the JSON schema used by `check --format json`            | 2.0.0 |
+|       | `--config-path` |           | Config Path           | Print the resolved config/rule path(s) in effect               | 2.0.0 |
+|       | `--check-env`   |           | Environment Preflight | Verify runtime dependencies and environment setup              | 2.0.0 |
+|       | `--license`     |           | License               | Print license information                                      | 2.0.0 |
+|       | `--addons`      |           | Addons                | Print one line per installed addon (name, version, state, API) | 2.3.0 |
 
 ## 6. Command update
 
@@ -213,6 +217,8 @@ No operands: `stats` shows the last full `check` of the project, read from its s
 |       | `--fail-on`      | `<info\|minor\|major\|fatal>`                 | Fail Threshold   | Lowest severity of a counted finding (default: the one of the recorded check)                    | 2.2.0 |
 |       | `--min-severity` | `<info\|minor\|major\|fatal>`                 | Minimum Severity | Lowest severity entering the section tables (raised no higher than --fail-on)                    | 2.2.0 |
 
+2.3.0 adds the value `language` to `--by` (findings per language of the recorded check, plan 13 INS-26).
+
 ## 11. Command score
 
 No operands: `score` scores the last full `check` of the project, read from its snapshot; it never analyses
@@ -294,3 +300,14 @@ Operands: `[PATH]`, the project root (2.2.0).
 |       | `--shell`   | `<bash\|zsh\|fish\|p10k>` | Shell   | Print the prompt snippet for this shell     | 2.2.0 |
 |       | `--status`  |                           | Status  | Print the segment of the current directory  | 2.2.0 |
 |       | `--symbols` | `<ascii\|unicode\|nerd>`  | Symbols | Symbol set of the segment (default unicode) | 2.2.0 |
+
+## 17. Command addons
+
+`jccs addons` (2.3.0, plan 18 §6.2, plan 02 §24.2): installed addons and their state for the project; read-only.
+
+| Short | Long      | Arguments  | Name        | Description                                                                         | Since |
+|-------|-----------|------------|-------------|-------------------------------------------------------------------------------------|-------|
+|       | `--list`  |            | List Addons | List every installed addon: name, version, source, API, state (default action)      | 2.3.0 |
+|       | `--show`  | `<name>`   | Show Addon  | Show one addon: languages, primitives, fixers, rules, presets, config keys, install | 2.3.0 |
+|       | `--check` | `[<name>]` | Check Addon | Load every installed addon (or one) fully and report broken ones (exit 3)           | 2.3.0 |
+|       | `--json`  |            | JSON Output | Emit the listing, the addon or the check results as JSON                            | 2.3.0 |

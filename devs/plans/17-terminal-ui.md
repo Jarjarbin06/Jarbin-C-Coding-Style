@@ -1,8 +1,8 @@
 # 17: Terminal UI
 
 Code:    sources/ui/, sources/subcommands/ui/, sources/configs/editor.py, sources/configs/rule_settings.py
-Plans:   07-automatic-fixing.md, 13-insights.md, 14-watch-and-shell.md, 15-explanations.md
-Checked: 2026-12-04
+Plans:   07-automatic-fixing.md, 13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 18-addon-system.md
+Checked: 2026-12-08
 Status:  accepted
 Version: 2.2.0
 Prefix:  UI-
@@ -386,6 +386,10 @@ Purpose: browse the catalog, enable or disable rules and checks, edit arguments 
 - Invalid input is refused in the field (red border plus the message under it, for example `must be at least 1`);
   `Save` is disabled while a field is invalid.
 - Custom rules appear under their category with a `custom` tag; preview rules with `preview`.
+- 2.3.0 (UI-17): with enabled addons, the tree gains a package level (`jccs`, then each addon); addon rules carry an
+  `addon:<name>` tag, are read-only like built-in ones (toggles and arguments are still written to `.jccs.ini`), and
+  rules of a language that is not checked show `language off`. The Findings filters gain `language`. Without addons,
+  both screens are unchanged (ADD-13). `ui` loads the addons the project enables, like `check`.
 
 ### 5.6 History
 
@@ -666,24 +670,25 @@ async def _open_findings() -> str:
 
 ## 15. Decisions
 
-| ID      | Topic                   | Decision                                                                                     | Status   |
-|---------|-------------------------|----------------------------------------------------------------------------------------------|----------|
-| `UI-01` | Toolkit                 | Textual, optional extra `[ui]`, exact pin                                                    | accepted |
-| `UI-02` | Engine access           | In-process `check_project` through a `Backend` seam; never CLI output                        | accepted |
-| `UI-03` | Flags                   | `PATH`, `--screen`, `--watch`, `--theme`, `--no-mouse`, `-c` only; filters replace selection flags | accepted |
-| `UI-04` | Threading               | Thread workers for every JCCS call; widgets updated in the event loop only                   | accepted |
-| `UI-05` | Cancellation            | Exclusive check workers, stale results dropped by generation; no engine cancellation hook    | accepted |
-| `UI-06` | History                 | UI runs do not record history rows; they write the status file                               | accepted |
-| `UI-07` | Writes                  | Only CLI code paths, write lock, explicit action and confirmation                            | accepted |
-| `UI-08` | Configuration writes    | Rule-writing code moved from `subcommands/rule/handler.py` to `configs/editor.py` and `configs/rule_settings.py`, shared by `jccs rule` and the UI; diff preview; no merge on conflict | accepted |
-| `UI-09` | Per-hunk fixes          | The `--interactive` selection entry point of plan 07                                         | accepted |
-| `UI-10` | Splitter                | Custom widget, mouse capture, 20% to 80%, keyboard resize, session-only sizes                | accepted |
-| `UI-11` | Themes                  | `jccs-dark` default, light and high-contrast, Textual themes accepted, severity variables    | accepted |
-| `UI-12` | Accessibility           | No colour-only signal; `--no-mouse`; `NO_COLOR`; every mouse action has a key                | accepted |
-| `UI-13` | Minimum size            | 80x24, responsive stacking below 120 columns                                                 | accepted |
-| `UI-14` | Start-up order          | flags, TTY, Textual presence, pin warning, configuration                                     | accepted |
-| `UI-15` | Tests                   | `App.run_test` pilot inside JarTest functions, fake backend, plain-text snapshots            | accepted |
-| `UI-16` | Editor                  | `o` suspends the app and opens `$VISUAL` / `$EDITOR` at the line                             | accepted |
+| ID      | Topic                | Decision                                                                                                                                                                               | Status   |
+|---------|----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
+| `UI-01` | Toolkit              | Textual, optional extra `[ui]`, exact pin                                                                                                                                              | accepted |
+| `UI-02` | Engine access        | In-process `check_project` through a `Backend` seam; never CLI output                                                                                                                  | accepted |
+| `UI-03` | Flags                | `PATH`, `--screen`, `--watch`, `--theme`, `--no-mouse`, `-c` only; filters replace selection flags                                                                                     | accepted |
+| `UI-04` | Threading            | Thread workers for every JCCS call; widgets updated in the event loop only                                                                                                             | accepted |
+| `UI-05` | Cancellation         | Exclusive check workers, stale results dropped by generation; no engine cancellation hook                                                                                              | accepted |
+| `UI-06` | History              | UI runs do not record history rows; they write the status file                                                                                                                         | accepted |
+| `UI-07` | Writes               | Only CLI code paths, write lock, explicit action and confirmation                                                                                                                      | accepted |
+| `UI-08` | Configuration writes | Rule-writing code moved from `subcommands/rule/handler.py` to `configs/editor.py` and `configs/rule_settings.py`, shared by `jccs rule` and the UI; diff preview; no merge on conflict | accepted |
+| `UI-09` | Per-hunk fixes       | The `--interactive` selection entry point of plan 07                                                                                                                                   | accepted |
+| `UI-10` | Splitter             | Custom widget, mouse capture, 20% to 80%, keyboard resize, session-only sizes                                                                                                          | accepted |
+| `UI-11` | Themes               | `jccs-dark` default, light and high-contrast, Textual themes accepted, severity variables                                                                                              | accepted |
+| `UI-12` | Accessibility        | No colour-only signal; `--no-mouse`; `NO_COLOR`; every mouse action has a key                                                                                                          | accepted |
+| `UI-13` | Minimum size         | 80x24, responsive stacking below 120 columns                                                                                                                                           | accepted |
+| `UI-14` | Start-up order       | flags, TTY, Textual presence, pin warning, configuration                                                                                                                               | accepted |
+| `UI-15` | Tests                | `App.run_test` pilot inside JarTest functions, fake backend, plain-text snapshots                                                                                                      | accepted |
+| `UI-16` | Editor               | `o` suspends the app and opens `$VISUAL` / `$EDITOR` at the line                                                                                                                       | accepted |
+| `UI-17` | Addons in the UI     | Package level and `addon:<name>` tag in Rules, `language` filter in Findings, only with addons                                                                                         | accepted |
 
 ## 16. Invariants and limits
 
