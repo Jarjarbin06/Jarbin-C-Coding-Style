@@ -102,7 +102,7 @@ Show how to add JCCS to the zsh prompt? [y/N]:
 | Preset     | `none` and each preset name | `epitech` | The configuration is written and `--preset` is absent               |
 | Git hook   | `none`, `git`, `pre-commit` | `none`    | `--hooks` is absent; `git` is offered inside a git work tree only   |
 | Completion | `y`, `n`                    | `n`       | `--completion` is absent, `$SHELL` is supported, not loaded already |
-| Prompt     | `y`, `n`                    | `n`       | `--prompt` is absent and `$SHELL` is `bash`, `zsh` or `fish`        |
+| Prompt     | `y`, `n`                    | `n`       | `--prompt` is absent, `$SHELL` is supported, not loaded already     |
 
 - **Answers:** an empty answer takes the default, and a unique prefix is enough (`t` for `team`, `st` for `strict`;
   `s` matches both `school` and `strict` and is asked again).

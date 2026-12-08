@@ -70,8 +70,15 @@ Next steps:
   Check the project: jccs check
 ```
 
-When your start-up file already loads the segment, the line reads `kept ~/.zshrc already loads the JCCS prompt
-segment`. Without a supported `$SHELL`, it prints the `jccs prompt --shell <bash|zsh|fish|p10k>` command to adapt.
+When your start-up file already sources the snippet, the step reads `kept ~/.zshrc already loads the JCCS prompt
+segment`, the wizard does not ask the question, and the next steps tell how to refresh the snippet after an update:
+
+```text
+Next steps:
+  The prompt segment is already installed; after a JCCS update, refresh it with jccs prompt --shell zsh > ~/.jccs-prompt.zsh (the file ~/.zshrc sources).
+  Check the project: jccs check
+```
+ Without a supported `$SHELL`, it prints the `jccs prompt --shell <bash|zsh|fish|p10k>` command to adapt.
 See [Set up a project](../guides/init.md#shell-prompt).
 
 ## Bash

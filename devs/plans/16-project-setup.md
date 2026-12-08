@@ -305,7 +305,7 @@ Show how to add JCCS to the zsh prompt? [y/N]:
 | 1     | Preset     | `none` and the valid preset names | epitech | the configuration is (re)written, `--preset` absent, at least one valid preset exists                       |
 | 2     | Git hook   | `none`, `git`, `pre-commit`       | none    | `--hooks` absent; `git` offered in a work tree only                                                         |
 | 3     | Completion | `y`, `n`                          | n       | `--completion` absent, `$SHELL` is bash/zsh/fish, `HOME` set, the rc file does not load `jccs --completion` |
-| 4     | Prompt     | `y`, `n`                          | n       | `--prompt` absent and `$SHELL` is bash/zsh/fish                                                             |
+| 4     | Prompt     | `y`, `n`                          | n       | `--prompt` absent, `$SHELL` is bash/zsh/fish, the segment is not loaded already (`prompt_loaded`)           |
 
 - Answers are case-insensitive; an empty answer takes the default; a unique prefix is accepted (`t` = `team`,
   `st` = `strict`; `s` matches `school` and `strict` and is asked again).
@@ -506,9 +506,11 @@ These are the first candidates of section 4.4 (`shells.py:completion_candidates`
 
 Prints, for the shell of `$SHELL`, the instructions of plan 14: `jccs prompt --shell <shell> > ~/.jccs-prompt.<shell>`
 and the rc line `source ~/.jccs-prompt.<shell>` (zsh adds the `--shell p10k` note; fish saves the snippet in
-`~/.config/fish/conf.d/jccs-prompt.fish`, loaded by fish itself). Nothing is written. When the rc file already holds
-`jccs prompt` or `jccs-prompt`, the step is `keep`. An unsupported shell prints the command with
-`--shell <bash|zsh|fish|p10k>` instead.
+`~/.config/fish/conf.d/jccs-prompt.fish`, loaded by fish itself). Nothing is written. When the rc file already runs
+`jccs prompt`, the step is `keep` (always current). When it sources a `jccs-prompt` file (or, for fish, the `conf.d`
+file exists), the step is `keep` and a next step tells how to refresh the snippet after an update
+(`jccs prompt --shell <shell> > ~/.jccs-prompt.<shell>`); the wizard does not ask the question then. An unsupported
+shell prints the command with `--shell <bash|zsh|fish|p10k>` instead.
 
 ### 3.9 `.gitignore`
 
