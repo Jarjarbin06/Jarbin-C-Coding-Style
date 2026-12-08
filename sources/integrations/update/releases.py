@@ -155,7 +155,7 @@ def service_url(environment: Mapping[str, str], variable: str, default: str) -> 
     return url.rstrip("/")
 
 
-def http_fetcher(environment: Mapping[str, str]) -> Fetcher:
+def http_fetcher(environment: Mapping[str, str], timeout: float = HTTP_TIMEOUT) -> Fetcher:
     """
         Fetcher using the standard library (proxies from the environment, TLS verification on, timeout, size
         cap). The GitHub token, when set, is sent to the GitHub API host only.
@@ -164,6 +164,8 @@ def http_fetcher(environment: Mapping[str, str]) -> Fetcher:
         ----------
         environment : Mapping[str, str]
             Process environment.
+        timeout : float
+            Seconds before a request gives up (HTTP_TIMEOUT; `doctor` uses DOCTOR_HTTP_TIMEOUT).
 
         Returns
         ----------
@@ -181,7 +183,7 @@ def http_fetcher(environment: Mapping[str, str]) -> Fetcher:
             headers["Authorization"] = f"Bearer {token}"
         request: urllib.request.Request = urllib.request.Request(url, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 body: bytes = response.read(MAX_RESPONSE_SIZE + 1)
         except urllib.error.HTTPError as error:
             raise ProjectEnvironmentError(f"Cannot download {url.split('?')[0]}: HTTP {error.code}.") from None

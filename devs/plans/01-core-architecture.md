@@ -247,7 +247,7 @@ the global directory never change it.
 | `watch`   | `watch`, `engine` API, `insights` (status), `integrations/notify`| yes    | `.JCCS/status`, `--report` file; never history               |
 | `explain` | `explain`, `rules`, `configs`                                    | no     | nothing                                                      |
 | `stats`   | `insights` (snapshot of the last full `check`)                   | no     | nothing                                                      |
-| `score`   | `engine` API or `insights` (`--last`), `insights/badge.py`       | unless `--last` | `--badge` file                                      |
+| `score`   | `insights` (snapshot of the last full `check`), `insights/badge.py` | no  | `--badge` file                                               |
 | `history` | `insights`                                                       | no     | only with `--forget`                                         |
 | `doctor`  | `setup`, `cli/completion.py`, `cache`, `insights`, `integrations`| no     | only with `--fix`                                            |
 | `init`    | `setup`, `configs/presets/`, `integrations` (git hooks, shell)   | no     | `.JCCS/`, hooks, `.gitignore`, completion file               |
@@ -266,8 +266,9 @@ the global directory never change it.
   translator (message to stderr, log entry, exit code).
 - Per-file failures (unreadable file, encoding problem, rule crash) are data, not control flow: they become `jccs/*`
   diagnostics (06-diagnostic-system.md), so one bad file cannot hide the results of the rest of the project.
-- Global store failures are warnings, never errors, for `check`, `watch` and `score`; they are errors (exit 4) only for
-  `history`, `stats` and `score --last` (13-insights.md).
+- Global store failures are warnings, never errors, for `check` and `watch`; they are errors (exit 4) for `history`,
+  `stats` and `score` (a missing or unreadable snapshot); an unusable store only removes the `score` trend
+  (13-insights.md).
 
 ## 9. Exit codes
 
@@ -290,7 +291,7 @@ Use by the 2.2.0 subcommands (02-cli-specification.md holds the full matrix):
 | `watch`   | stopped by user | usage                      | config (start) | root or environment (start)            | never                  |
 | `explain` | shown           | usage, unknown code        | -              | -                                      | never                  |
 | `stats`   | shown           | usage                      | -              | no recorded check, store, environment  | never                  |
-| `score`   | shown           | usage                      | config         | environment                            | `--fail-under` not met |
+| `score`   | shown           | usage                      | -              | no recorded check, snapshot, badge     | `--fail-under` not met |
 | `history` | shown           | usage                      | -              | store unreadable                       | never                  |
 | `doctor`  | no error        | usage                      | -              | at least one error                     | never                  |
 | `init`    | created         | usage, already initialised | -              | not a git tree for hooks, write error  | never                  |
@@ -372,8 +373,8 @@ INVARIANT: every git call goes through `sources/utils/git.py:git_run`.
 INVARIANT: the only network access is in `sources/integrations/update/`, reached only by `jccs update` (and `doctor`
 without `--offline` in 2.2.0, 16-project-setup.md).
 INVARIANT: `info --plain` loads neither `sources.engine` nor `jarbin_toolkit_console` (`JT_info_startup`).
-INVARIANT: `explain`, `prompt`, `history` (read), `stats`, `score --last` and `doctor` without `--fix` never
-write (02-cli-specification.md section 19.4; tests in 11-testing-and-quality-assurance.md).
+INVARIANT: `explain`, `prompt`, `history` (read), `stats`, `score` without `--badge` and `doctor` without `--fix`
+never write (02-cli-specification.md section 19.4; tests in 11-testing-and-quality-assurance.md).
 INVARIANT: history, status file and since-last data never contain source text (13-insights.md).
 LIMIT:     `rules` imports `configs` (`sources/rules/loader.py` uses `sources/configs/ini.py:parse_ini`), which
 section 4.2 forbids.

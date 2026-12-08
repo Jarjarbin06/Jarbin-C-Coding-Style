@@ -1,0 +1,293 @@
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from sources.cli.context import CommandArguments, ParsedArguments
+from sources.configs.project import find_project_root
+from sources.constants import CONFIRMATIONS, DOCTOR_SCHEMA_VERSION, PROGRAM_VERSION, PROJECT_DIRECTORY_NAME, UTC_STAMP_FORMAT
+from sources.enums import DoctorGroup, DoctorStatus, ExitCode
+from sources.errors.base import JccsError
+from sources.errors.usage import UsageError
+from sources.insights.store import global_directory, private_creation
+from sources.outputs.terminal.style import Style
+from sources.services import Services
+from sources.setup.doctor import CheckResult, DoctorContext, run_checks
+
+
+# Style of each status word.
+STATUS_STYLES: dict[DoctorStatus, str] = {
+    DoctorStatus.OK: "success",
+    DoctorStatus.WARNING: "notice",
+    DoctorStatus.ERROR: "error",
+    DoctorStatus.SKIPPED: "dim",
+}
+
+# Width of the status and name columns of the text output.
+STATUS_WIDTH: int = 9
+NAME_WIDTH: int = 22
+
+# Indent of the rows of a group, and of a fix hint under its row.
+INDENT: str = "  "
+HINT_INDENT: str = " " * (len(INDENT) + STATUS_WIDTH)
+
+# Folder of the global directory holding the `doctor --fix` logs.
+LOG_DIRECTORY: str = "logs"
+
+
+def _context(flags: CommandArguments, services: Services) -> DoctorContext:
+    """
+        What the checks look at: the project (when the discovered root holds `.JCCS` or `.git`, or `-r` is given),
+        the global directory and the network setting.
+
+        Parameters
+        ----------
+        flags : CommandArguments
+            Flags of the command.
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        DoctorContext
+            The context.
+
+        Raises
+        ----------
+        UsageError
+            `-r` is not an existing directory.
+    """
+    start: Path = services.cwd / Path(flags["root"].value)
+    if not start.is_dir():
+        raise UsageError(f"'{start}' is not a directory.", "Give -r an existing project directory.")
+    root: Path = find_project_root(start).resolve()
+    in_project: bool = flags["root"].is_called or (root / PROJECT_DIRECTORY_NAME).is_dir() or (root / ".git").exists()
+    try:
+        directory: Path | None = global_directory(services.env)
+    except JccsError:
+        directory = None
+    return DoctorContext(services, root if in_project else None, directory, flags["offline"].is_called, (root / ".git").exists() if in_project else False)
+
+
+def summary(results: list[CheckResult]) -> dict[str, int]:
+    """
+        Counts of the results by status, and of the repairable ones.
+
+        Parameters
+        ----------
+        results : list[CheckResult]
+            The results.
+
+        Returns
+        ----------
+        dict[str, int]
+            ok, warning, error, skipped and fixable counts.
+    """
+    counts: dict[str, int] = {status.value: sum(1 for result in results if result.status is status) for status in DoctorStatus}
+    counts["fixable"] = sum(1 for result in results if result.fixable)
+    return counts
+
+
+def render_text(results: list[CheckResult], root: Path | None, style: Style) -> str:
+    """
+        Text output of `jccs doctor` (plan 16, section 4.5): one block per group, one line per check (status word
+        always written, never only a colour), the fix hint under problems, then a summary.
+
+        Parameters
+        ----------
+        results : list[CheckResult]
+            The results.
+        root : Path | None
+            Project root, or None outside a project.
+        style : Style
+            Styling.
+
+        Returns
+        ----------
+        str
+            The text, ending with a newline.
+    """
+    lines: list[str] = [f"{style.bold('jccs doctor')}  JCCS {PROGRAM_VERSION}  {root if root is not None else '(not inside a project)'}", ""]
+    group: DoctorGroup | None = None
+    for result in results:
+        if result.group is not group:
+            group = result.group
+            lines.append(style.bold(group.value))
+        word: str = getattr(style, STATUS_STYLES[result.status])(f"{result.status.value:<{STATUS_WIDTH}}")
+        name: str = result.id.split(".", 1)[1]
+        lines.append(f"{INDENT}{word}{name:<{NAME_WIDTH}}{result.message}".rstrip())
+        if result.hint and result.status in (DoctorStatus.WARNING, DoctorStatus.ERROR):
+            suffix: str = "   (jccs doctor --fix)" if result.fixable and "jccs doctor --fix" not in result.hint else ""
+            lines.append(f"{HINT_INDENT}{style.dim('fix: ' + result.hint + suffix)}")
+    counts: dict[str, int] = summary(results)
+    text: str = f"Summary: {counts['ok']} ok, {counts['warning']} warning, {counts['error']} error, {counts['skipped']} skipped."
+    if counts["fixable"]:
+        text += f" {counts['fixable']} problem{'s' if counts['fixable'] != 1 else ''} can be repaired with jccs doctor --fix."
+    lines.extend(["", text])
+    return "\n".join(lines) + "\n"
+
+
+def render_json(results: list[CheckResult], root: Path | None, offline: bool, groups: list[DoctorGroup], repairs: list[dict[str, str]]) -> str:
+    """
+        JSON output of `jccs doctor` (plan 16, section 4.5).
+
+        Parameters
+        ----------
+        results : list[CheckResult]
+            The (final) results.
+        root : Path | None
+            Project root, or None.
+        offline : bool
+            Whether `--offline` was given.
+        groups : list[DoctorGroup]
+            Groups run.
+        repairs : list[dict[str, str]]
+            Repairs applied by `--fix`.
+
+        Returns
+        ----------
+        str
+            The JSON text, ending with a newline.
+    """
+    payload: dict[str, Any] = {
+        "schema_version": DOCTOR_SCHEMA_VERSION,
+        "jccs_version": PROGRAM_VERSION,
+        "root": None if root is None else str(root),
+        "offline": offline,
+        "groups": [group.value for group in groups],
+        "checks": [
+            {"id": result.id, "group": result.group.value, "status": result.status.value, "message": result.message,
+             "hint": result.hint or None, "fixable": result.fixable, "details": result.details}
+            for result in results
+        ],
+        "summary": summary(results),
+        "repairs": repairs,
+    }
+    return json.dumps(payload, indent=2) + "\n"
+
+
+def _write_log(context: DoctorContext, repairs: list[dict[str, str]]) -> None:
+    """
+        Log of the repairs of `--fix`, in `<global>/logs/doctor-<UTC time>.log` (plan 16, section 4.7). Best effort:
+        without a global directory, or when it cannot be written, there is no log.
+
+        Parameters
+        ----------
+        context : DoctorContext
+            Context.
+        repairs : list[dict[str, str]]
+            The repairs and their results.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if context.global_directory is None or not repairs:
+        return
+    stamp: str = datetime.now(timezone.utc).strftime(UTC_STAMP_FORMAT)
+    try:
+        with private_creation():
+            folder: Path = context.global_directory / LOG_DIRECTORY
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"doctor-{stamp}.log").write_text(
+                "".join(f"{item['result']}  {item['id']}  {item['action']}  {item['message']}".rstrip() + "\n" for item in repairs), encoding="utf-8"
+            )
+    except OSError:
+        return
+
+
+def _repair(results: list[CheckResult], flags: CommandArguments, services: Services, context: DoctorContext) -> list[dict[str, str]] | None:
+    """
+        `--fix`: list the repairs, ask for a confirmation (unless `-y`), apply each one (a failure does not stop the
+        others) and log them.
+
+        Parameters
+        ----------
+        results : list[CheckResult]
+            Results of the first run.
+        flags : CommandArguments
+            Flags of the command.
+        services : Services
+            Process seams.
+        context : DoctorContext
+            Context.
+
+        Returns
+        ----------
+        list[dict[str, str]] | None
+            The repairs and their results, or None when the user declined.
+
+        Raises
+        ----------
+        UsageError
+            No terminal to ask and no `-y`.
+    """
+    todo: list[CheckResult] = [result for result in results if result.fixable]
+    if not todo:
+        services.stderr.write("Nothing to repair.\n")
+        return []
+    for result in todo:
+        assert result.repair is not None
+        services.stderr.write(f"repair: {result.repair.action}\n")
+    if not flags["yes"].is_called:
+        if not services.is_tty(services.stdin):
+            raise UsageError("--fix needs a terminal to confirm.", "Add -y to repair without a question.")
+        services.stderr.write(f"Apply {len(todo)} repair{'s' if len(todo) != 1 else ''}? [y/N] ")
+        services.stderr.flush()
+        if services.stdin.readline().strip().lower() not in CONFIRMATIONS:
+            services.stderr.write("Nothing repaired.\n")
+            return None
+    done: list[dict[str, str]] = []
+    for result in todo:
+        assert result.repair is not None
+        try:
+            result.repair.apply()
+            done.append({"id": result.id, "action": result.repair.action, "result": "done", "message": ""})
+        except (OSError, JccsError) as error:
+            message: str = getattr(error, "strerror", None) or str(error).splitlines()[0]
+            done.append({"id": result.id, "action": result.repair.action, "result": "failed", "message": message})
+            services.stderr.write(f"repair failed: {result.repair.action}: {message}\n")
+    _write_log(context, done)
+    return done
+
+
+def run_doctor(arguments: ParsedArguments, services: Services) -> ExitCode:
+    """
+        `jccs doctor`: check the installation, the shell files, the project, the global folder and the tools, and
+        with `--fix` apply the safe local repairs (plan 16, section 4). Without `--fix` nothing is written.
+
+        Parameters
+        ----------
+        arguments : ParsedArguments
+            Parsed command line.
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        ExitCode
+            OK without error results, ENVIRONMENT (4) with at least one (after the repairs with `--fix`).
+
+        Raises
+        ----------
+        UsageError
+            `-r` is not a directory, or `--fix` has no terminal to ask and no `-y`.
+    """
+    flags: CommandArguments = arguments.command
+    context: DoctorContext = _context(flags, services)
+    chosen: set[DoctorGroup] = {DoctorGroup(value) for value in flags["only"].value} or set(DoctorGroup)
+    groups: list[DoctorGroup] = [group for group in DoctorGroup if group in chosen]
+    results: list[CheckResult] = run_checks(context, groups)
+    repairs: list[dict[str, str]] = []
+    if flags["fix"].is_called:
+        applied: list[dict[str, str]] | None = _repair(results, flags, services, context)
+        if applied:
+            repairs = applied
+            results = run_checks(context, groups)
+    if flags["json"].is_called:
+        services.stdout.write(render_json(results, context.root, context.offline, groups, repairs))
+    else:
+        style: Style = Style(services.color_enabled(services.stdout, disabled=bool(arguments.value("no_color"))))
+        services.stdout.write(render_text(results, context.root, style))
+    return ExitCode.ENVIRONMENT if any(result.status is DoctorStatus.ERROR for result in results) else ExitCode.OK

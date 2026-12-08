@@ -4,11 +4,12 @@ Code:    sources/subcommands/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/07-automatic-fixing.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
-         devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md
+         devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
+         devs/plans/16-project-setup.md
 Checked: 2026-12-08
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
-`test`, `update`, `explain`, `stats`, `history`, `prompt`).
+`test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `prompt`).
 
 ## 1. Responsibility
 
@@ -19,7 +20,7 @@ streams and returns an `ExitCode`.
   `JccsError` subclass, and `sources/application.py:main` prints it and returns its `exit_code`.
 - Handlers MUST NOT read `sys` or `os.environ`: streams, environment and working directory come from
   `sources/services.py:Services`.
-- A subcommand package MUST NOT import another subcommand package (plan 01). See section 14 for the exceptions.
+- A subcommand package MUST NOT import another subcommand package (plan 01). See section 16 for the exceptions.
 - Handler modules are imported only when their command runs (`registry.py`), so `--help`, `--version` and `info`
   never load the engine.
 
@@ -50,8 +51,12 @@ streams and returns an `ExitCode`.
 | `stats/command.py`   | `StatsCommand`                                                                                           |
 | `stats/handler.py`   | `run_stats`, `NO_SNAPSHOT_HINT`                                                                          |
 | `stats/render.py`    | `render_stats` (text and `--graph`), `stats_payload`, `render_stats_json`, `SECTION_TITLES`              |
+| `score/command.py`   | `ScoreCommand`                                                                                           |
+| `score/handler.py`   | `run_score`, `trend_reference`, `score_payload`, `render_score`, `NO_SNAPSHOT_HINT`                      |
 | `history/command.py` | `HistoryCommand`                                                                                         |
 | `history/handler.py` | `run_history`, `parse_since`, `render_runs`, `render_graph`, `render_projects`, `run_payload`, `_forget` |
+| `doctor/command.py`  | `DoctorCommand`                                                                                          |
+| `doctor/handler.py`  | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`, `_write_log`               |
 | `prompt/command.py`  | `PromptCommand`                                                                                          |
 | `prompt/handler.py`  | `run_prompt`                                                                                             |
 
@@ -219,6 +224,9 @@ custom rules cannot reuse a built-in name. Unknown rules raise `UnknownRuleError
 - `_value` computes one key; `_summary` computes all of them and replaces project-dependent keys by `null` when the
   project config or a custom rule is invalid.
 - `--schema` prints `REPORT_SCHEMA_FILE`; `--check-env` runs `environment_checks` and exits `4` on a `fail` status.
+  `environment_checks` gets the Python, dependency and built-in rule results from `sources/setup/environment.py`
+  (`python_status`, `dependency_status`, `builtin_rules_status`), shared with `doctor` (section 14); it adds the git
+  and project configuration lines itself.
 - Build information comes from `sources/utils/build_info.py:collect_build_info`; paths from
   `sources/configs/project.py:project_paths`.
 - The styling library is imported only for coloured human output (`_Painter`); the engine is never imported.
@@ -420,16 +428,16 @@ never analyses files: it reads the snapshot that `check` writes (section 4.1 ste
 Spec: `sources/constants.py:STATS_FLAGS`, `STATS_COMMAND` (no operands); registry entry `"stats"` in
 `registry.py:COMMANDS`.
 
-| Flag                  | Effect                                                                                    |
-|-----------------------|-------------------------------------------------------------------------------------------|
-| `-r`, `--root`        | Project whose last recorded check is shown (default `.`)                                  |
-| `--by <section>`      | `StatsSection`, repeatable: sections shown; the totals are always shown                   |
-| `--top <n>`           | Rows per section, `positive_int`, default `10` (`DEFAULT_STATS_TOP`); Severities not cut  |
-| `--all-rows`          | Keep the rows without failing findings in the text (`failing_only=False`); JSON always    |
-| `--graph`             | Bars instead of tables                                                                    |
-| `--json`              | JSON output                                                                               |
-| `--fail-on <level>`   | Lowest severity of a counted (failing) finding (default: the one of the recorded check)   |
-| `--min-severity <l>`  | Lowest severity entering the section tables, default `info`, lowered to `--fail-on`       |
+| Flag                 | Effect                                                                                   |
+|----------------------|------------------------------------------------------------------------------------------|
+| `-r`, `--root`       | Project whose last recorded check is shown (default `.`)                                 |
+| `--by <section>`     | `StatsSection`, repeatable: sections shown; the totals are always shown                  |
+| `--top <n>`          | Rows per section, `positive_int`, default `10` (`DEFAULT_STATS_TOP`); Severities not cut |
+| `--all-rows`         | Keep the rows without failing findings in the text (`failing_only=False`); JSON always   |
+| `--graph`            | Bars instead of tables                                                                   |
+| `--json`             | JSON output                                                                              |
+| `--fail-on <level>`  | Lowest severity of a counted (failing) finding (default: the one of the recorded check)  |
+| `--min-severity <l>` | Lowest severity entering the section tables, default `info`, lowered to `--fail-on`      |
 
 Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `--top` below `1` and an unknown
 `--by` value are refused by their converters; a path operand and the analysis flags of `check` (`-c`, `-e`,
@@ -437,8 +445,8 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
 
 ### 12.2 Outputs
 
-- `render_stats`: the title `jccs stats  <root>  (<run label>)`, where `_run_label` gives
-  `last check <local time>, jccs <version>` (`started_at` read with `STORE_TIME_FORMAT`, shown in local time with
+- `render_stats`: the title `jccs stats  <root>  (<run label>)`, where `sources/insights/snapshot.py:describe_run`
+  gives `last check <local time>, jccs <version>` (`started_at` read with `STORE_TIME_FORMAT`, shown in local time with
   `LOCAL_TIME_FORMAT`; the raw value or `unknown time` when it does not parse). Then `_header`: the Totals block, one
   `_labelled` line each (label, value, dim explanation): `files`, `lines of code` (`non-blank lines`), `diagnostics`
   (the four severities in their colours), `failing` (`ProjectStats.counted`, `at or above <fail_on>: these make jccs
@@ -475,7 +483,128 @@ Exit codes: `0` shown, `2` for usage errors, `4` without a global directory, wit
 project, or for an unreadable snapshot, `1` for an internal error, `130` when interrupted. Never `3` (no
 configuration is loaded) nor `84`.
 
-## 13. Extension points
+## 13. score
+
+`score/handler.py:run_score` prints the score of the last full `check` of the project (plan 13 §7). Like `stats`, it
+never analyses files: it reads the snapshot that `check` writes (section 4.1 step 11). It writes only the `--badge`
+file (no `.JCCS/`, no status, no history row, no snapshot, no global directory).
+
+1. `--fail-under` above `MAXIMUM_SCORE` raises `UsageError` (exit `2`); its converter `non_negative_int` already
+   refuses negative and non-integer values.
+2. The root, the global directory and the snapshot are read as in `stats` (section 12, steps 1 to 3), with the
+   messages `score reads the recorded checks, and neither HOME nor JCCS_GLOBAL_DIR is set.` and
+   `No recorded check for '<root>'.` with `NO_SNAPSHOT_HINT` (exit `4`).
+3. Without `--strict`, `fail_on` and strict heuristics are those of the recorded run (`run["fail_on"]`,
+   `run["strict"]`), so `snapshot_counts` uses the recorded `counted` flags and the score equals the recorded one.
+   With `--strict`, `fail_on = info` and strict heuristics: the counts are recomputed
+   (`devs/docs/sources/insights.md` §6.5). `compute_score` gets those counts and the sum of `Snapshot.files`.
+4. `trend_reference(directory, project, snapshot)`: the runs of the store (`HistoryStore.open_reader`, read-only)
+   with the selection signature of the snapshot run, the scored run excluded; the newest one started before today
+   (local date of `started_at`), else the oldest of today. No store, or a `HistoryStoreError`, gives `None`.
+5. Output: `--shields` writes `shields_payload` on one line; `--json` writes `score_payload` (indent 2); else
+   `render_score` with a `Style` from `Services.color_enabled` (`--no-color`, `NO_COLOR`).
+6. `--badge`: `sources/outputs/report.py:write_atomically(<cwd>/<path>, render_badge(...))`, after the output, so an
+   unwritable path raises `ProjectEnvironmentError` (exit `4`) with the score already printed. Missing parent folders
+   are created.
+7. Exit `84` (`ExitCode.FINDINGS`) when `--fail-under` is given and the score is below it, else `0`.
+
+### 13.1 Flags
+
+Spec: `sources/constants.py:SCORE_FLAGS`, `SCORE_COMMAND` (no operands); registry entry `"score"` in
+`registry.py:COMMANDS`.
+
+| Flag               | Effect                                                                            |
+|--------------------|-----------------------------------------------------------------------------------|
+| `-r`, `--root`     | Project whose last recorded check is scored (default `.`)                         |
+| `--json`           | JSON output; conflicts with `--shields`                                           |
+| `--badge <path>`   | Also write the SVG badge (`sources/insights/badge.py:render_badge`)               |
+| `--shields`        | Print the shields.io endpoint object instead of the text; conflicts with `--json` |
+| `--fail-under <n>` | `non_negative_int`, at most `MAXIMUM_SCORE`; exit `84` when the score is below    |
+| `--strict`         | `fail_on = info`, strict heuristics: review items count and weigh `0.5`           |
+
+Relations checked by the parser (exit `2`): `--json` conflicts with `--shields`. A path operand, `--last` and the
+selection flags of `check` (`-c`, `-e`, `--include`, `-R`, `--cache`, `--no-cache`) are unknown to `score`.
+
+### 13.2 Outputs
+
+- `render_score`: the title `jccs score  <root>  (<describe_run>)`, a blank line, then one row per line: a bold label
+  padded to `SCORE_LABEL_WIDTH`, the value padded to the widest value, and a dim note. Rows: `Score`
+  (`<value>/100 (<grade>)`, bold, note on the grade thresholds), `Density` (`weighted / kLOC` with one decimal, note
+  on the weights, `review 0.5` added with `--strict`), `Counted` (`fatal major minor`, `review` added with
+  `--strict`; note `failing findings (fail on <fail_on>)` or the strict note), `Lines`, and `Trend`
+  (`+N since <local date>`, note `score then: <reference score>`) when `trend_reference` found a run.
+- `score_payload` (`--json`): `schema_version` (`SCORE_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `source`
+  (`last`), `run` (the snapshot run), `score`, `grade`, `weighted` (float), `lines`, `density` (rounded to 3
+  decimals), `strict`, `counts` (`fatal`, `major`, `minor`, `review`), `trend` (`delta`, `reference_run`, `since`)
+  or `null`, `fail_under`, `passed`.
+- `shields_payload` (`--shields`): `schemaVersion` `1`, `label` `BADGE_LABEL`, `message` `<score> <grade>`, `color`
+  the shields name of the grade (`badge.py:GRADE_COLOURS`).
+
+Exit codes: `0`, `84` when `--fail-under` is not met, `2` for usage errors, `4` without a global directory, without a
+recorded full check of the project, for an unreadable snapshot or an unwritable badge, `1` for an internal error,
+`130` when interrupted. Never `3` (no configuration is loaded).
+
+## 14. doctor
+
+`doctor/handler.py:run_doctor` checks the installation, the shell files, the project, the global directory and git
+(plan 16 §4). The checks live in `sources/setup/doctor.py` (`devs/docs/sources/setup.md`); the handler builds their
+context, runs them, applies `--fix` and renders the results. Without `--fix` it writes nothing.
+
+1. `_context`: `-r` (default `.`) relative to `Services.cwd`; a path that is not a directory raises `UsageError`
+   (exit `2`). `find_project_root` from there; the project is kept when `-r` is called or the root holds `.JCCS/` or
+   `.git`, else `DoctorContext.root` is `None`. `global_directory(Services.env)` gives the global directory; a
+   `JccsError` (no `HOME`, relative `JCCS_GLOBAL_DIR`) gives `None`. `git_work_tree` is `.git` existing at the root.
+2. Groups: the `--only` values, or every `DoctorGroup`, in enum order. `run_checks(context, groups)`.
+3. `--fix`: `_repair` (below). When it applied at least one repair, `run_checks` runs again and its results replace
+   the first ones.
+4. Output: `render_json` with `--json`, else `render_text` with a `Style` from `Services.color_enabled`.
+5. Exit `4` (`ExitCode.ENVIRONMENT`) when a result is `DoctorStatus.ERROR`, else `0`.
+
+`_repair` takes the `fixable` results. None: `Nothing to repair.` on stderr. Otherwise it writes
+`repair: <action>` per result on stderr; without `-y`, a stdin that is not a terminal raises `UsageError`
+(`--fix needs a terminal to confirm.`, hint `Add -y to repair without a question.`, exit `2`), else it asks
+`Apply N repairs? [y/N]` on stderr and an answer outside `CONFIRMATIONS` prints `Nothing repaired.` and keeps the
+first results. Each `Repair.apply` runs in order; an `OSError` or `JccsError` is recorded as `failed`, printed as
+`repair failed: <action>: <reason>`, and the next repair runs. `_write_log` then writes
+`<global directory>/logs/doctor-<UTC UTC_STAMP_FORMAT>.log` under `private_creation`, one line
+`<result>  <id>  <action>  <message>` per repair; an `OSError` or no global directory means no log.
+
+### 14.1 Flags
+
+Spec: `sources/constants.py:DOCTOR_FLAGS`, `DOCTOR_COMMAND` (no operands); registry entry `"doctor"` in
+`registry.py:COMMANDS`.
+
+| Flag             | Effect                                                                                   |
+|------------------|------------------------------------------------------------------------------------------|
+| `-r`, `--root`   | Start of the project discovery; when called, the project checks run even without `.JCCS` |
+| `--only <group>` | `DoctorGroup` value, `RepeatPolicy.ACCUMULATE`: the groups add up                        |
+| `--offline`      | `DoctorContext.offline`: `install.update` is `skipped`                                   |
+| `--json`         | JSON output (`render_json`)                                                              |
+| `--fix`          | Apply the repairs of the fixable results, then check again                               |
+| `-y`, `--yes`    | No confirmation; `requires=("fix",)`                                                     |
+
+Relations checked by the parser (exit `2`): `-y` requires `--fix`; an unknown `--only` value is refused by the
+`DoctorGroup` converter.
+
+### 14.2 Outputs
+
+- `render_text`: the title `jccs doctor  JCCS <version>  <root or (not inside a project)>`, a blank line, then a
+  bold group name before the first result of each group, and one row per result: `INDENT`, the status word padded to
+  `STATUS_WIDTH` and styled by `STATUS_STYLES`, the check name without its group padded to `NAME_WIDTH`, the message.
+  A `warning` or `error` with a hint adds a dim `fix: <hint>` row at `HINT_INDENT`, ending with
+  `   (jccs doctor --fix)` when the result is fixable. Last, a blank line and
+  `Summary: N ok, N warning, N error, N skipped.`, followed by `N problem(s) can be repaired with jccs doctor --fix.`
+  when some are.
+- `render_json`: `schema_version` (`DOCTOR_SCHEMA_VERSION`, `1`), `jccs_version`, `root` (or `null`), `offline`,
+  `groups`, `checks` (`id`, `group`, `status`, `message`, `hint` or `null`, `fixable`, `details`), `summary`
+  (`ok`, `warning`, `error`, `skipped`, `fixable`), `repairs` (`id`, `action`, `result` `done` or `failed`,
+  `message`). With `--fix`, `checks` and `summary` are those of the second run.
+
+Exit codes: `0`, `4` when a result is an `error` (after the repairs with `--fix`), `2` for usage errors, `1` for an
+internal error, `130` when interrupted. Never `3`: an invalid configuration is the `project.config` or
+`global.config` result.
+
+## 15. Extension points
 
 | Change                    | Where                                                                                                     |
 |---------------------------|-----------------------------------------------------------------------------------------------------------|
@@ -484,10 +613,11 @@ configuration is loaded) nor `84`.
 | New `check` output format | `sources/outputs/registry.py`; the handler needs no change                                                |
 | New `rule` action         | `ACTIONS`, a `RuleActions` method, a case in `run_rule`                                                   |
 | New `info` query          | `QUERY_FLAGS`, `SUMMARY_KEYS` if it belongs to the summary, `_value`, `render_human`                      |
+| New `doctor` check        | A function of `sources/setup/doctor.py` in its group (`devs/docs/sources/setup.md` §4)                    |
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 14. Invariants and limits
+## 16. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
@@ -508,6 +638,11 @@ INVARIANT: `stats` never analyses and writes nothing; it exits `0` whatever the 
 (`JT_APPLICATION_JCCS_Stats:JT_stats_text`).
 INVARIANT: the text of `stats` leaves out only rows without failing findings, and says how many
 (`JT_APPLICATION_JCCS_Stats:JT_stats_wording`); `--json` keeps every row.
+INVARIANT: `doctor` without `--fix` writes nothing, inside or outside the project, and never creates the global
+directory (`JT_APPLICATION_JCCS_Doctor:JT_doctor_report`); with `--fix` it repairs only after a confirmation or `-y`
+(`JT_doctor_fix`).
+INVARIANT: `score` never analyses and writes only the `--badge` file; without `--strict` it prints the score the
+check recorded (`JT_APPLICATION_JCCS_Score:JT_score_text`, `JT_score_outputs`).
 INVARIANT: only a recorded `full` run of `check` writes the snapshot; `history --forget` removes it
 (`JT_APPLICATION_JCCS_Stats:JT_stats_snapshot`).
 INVARIANT: `--min-severity` never changes the exit code of `check`: `hide_below` runs after the outcome and keeps
@@ -516,8 +651,10 @@ LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports
 `REPORT_SCHEMA_FILE` from `info/handler.py`, against the "no subcommand imports another" rule of plan 01.
 LIMIT:     `history` reads the project of `-r` without loading its config: a project whose config turns history off
 still shows the runs recorded before.
-LIMIT:     the handlers of `check`, `info`, `rule`, `test`, `explain` and `stats` call `Services.color_enabled`
-separately; there is no shared colour policy object.
+LIMIT:     `doctor` prints no line for an applied repair: the second run shows the result, and the log keeps the list.
+LIMIT:     `score --strict` shows no trend: the history keeps only the normal score of each check.
+LIMIT:     the handlers of `check`, `info`, `rule`, `test`, `explain`, `stats`, `score` and `doctor` call
+`Services.color_enabled` separately; there is no shared colour policy object.
 LIMIT:     `stats` shows the project as of its last full `check`; edits since then are not counted, and a project
 checked only with paths, `--only`, `--include`, `--ci` or `--no-history` has no statistics.
 TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`, `--parallel`, `--timeout`) are refused until plans 06 and 09

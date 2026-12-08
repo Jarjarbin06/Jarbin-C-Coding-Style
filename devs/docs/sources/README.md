@@ -3,7 +3,7 @@
 Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sources/services.py, sources/constants.py,
          sources/enums.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
-         devs/plans/15-explanations.md
+         devs/plans/15-explanations.md, devs/plans/16-project-setup.md
 Checked: 2026-12-08
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
@@ -102,10 +102,16 @@ the example truncation budget (`EXAMPLE_LINE_BUDGET`, `EXAMPLE_HEAD_LINES`, `EXA
 Shared constants of the insights and terminal layout sit there too: `ANY_RULE` (`*` in `--only <category> *`, used
 by `check`), `LINES_PER_KLOC` (score and stats densities), `STORE_TIME_FORMAT` (UTC times of the history store and
 the snapshots) and `LOCAL_TIME_FORMAT` (local times of the `history` tables and the `stats` header),
-`SNAPSHOT_DIRECTORY_NAME` (`projects`) and `SNAPSHOT_SCHEMA_VERSION` (snapshot files), `STATS_SCHEMA_VERSION`,
+`SNAPSHOT_DIRECTORY_NAME` (`projects`) and `SNAPSHOT_SCHEMA_VERSION` (snapshot files), `MAXIMUM_SCORE` (highest score,
+`--fail-under` bound), `BADGE_LABEL` and `SCORE_SCHEMA_VERSION` (`jccs score`), `STATS_SCHEMA_VERSION`,
 `DEFAULT_STATS_TOP`, `STATS_BAR_WIDTH`, `STATS_BAR_CHARS` and `ASCII_STATS_BAR_CHARS` (`stats --graph`), and
 `DEFAULT_TERMINAL_WIDTH` (`sources/outputs/terminal/layout.py:terminal_width`). See
-`devs/docs/sources/insights.md` §6.5 and §7 and `devs/docs/sources/subcommands.md` §12.
+`devs/docs/sources/insights.md` §3, §6.5 and §7 and `devs/docs/sources/subcommands.md` §12 and §13.
+
+Shared constants of `jccs doctor`: `DOCTOR_HTTP_TIMEOUT` (3 s, update check), `DOCTOR_SCHEMA_VERSION` (`--json`),
+`CACHE_WARNING_SIZE` (512 MiB, `project.cache`), `HOOK_MARKER` (`# jccs-hook:`, `project.hooks`),
+`DIRECTORY_PRIVATE_MODE` (`0700`, global directory, also used by `sources/insights/store.py`) and
+`UTC_STAMP_FORMAT` (UTC time of a file moved aside). See `devs/docs/sources/setup.md` §4.
 
 `RUNTIME_DEPENDENCIES` and `MINIMUM_PYTHON` mirror `pyproject.toml`; `jccs info --check-env` checks the installed
 versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` checks the mirror.
@@ -123,6 +129,7 @@ has a comment above it and the class docstring lists every member.
 | Shell prompt    | `PromptShell` (`prompt --shell`), `PromptSymbols` (`prompt --symbols`), `RunState`, `RunScope` (fields of `.JCCS/status`)    |
 | History, stats  | `HistoryMetric` (`history --metric`), `StatsSection` (`stats --by`); `RunScope` is also a column of the history store        |
 | Explanations    | `ExplanationKind` (rule or internal), `MatchKind` (resolution step, JSON `matched_by`), `ExampleMode` (`explain` examples)   |
+| Doctor          | `DoctorGroup` (`doctor --only`, run order of the groups), `DoctorStatus` (`ok`, `warning`, `error`, `skipped`)               |
 
 `ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
 
@@ -156,6 +163,7 @@ bin/jccs or python -m sources
 | `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html), terminal layout helpers     |
 | `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules                          |
 | `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)                       |
+| `setup`        | `setup.md`        | `jccs doctor` checks and repairs, environment checks shared with `info --check-env`    |
 | `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                                       |
 | `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator                     |
 

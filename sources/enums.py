@@ -1059,3 +1059,61 @@ class StatsSection(StrEnum):
     DIRECTORY = "directory"
     # fatal, major, minor, info.
     SEVERITY = "severity"
+
+
+class DoctorGroup(StrEnum):
+    """
+        Groups of `jccs doctor` checks, in run order (plan 16, section 4.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        INSTALL : str
+            The JCCS installation.
+        SHELL : str
+            Completion and prompt files.
+        PROJECT : str
+            The project of the current directory.
+        GLOBAL : str
+            The global directory.
+        INTEGRATIONS : str
+            External tools.
+    """
+
+    # The JCCS installation.
+    INSTALL = "install"
+    # Completion and prompt files.
+    SHELL = "shell"
+    # The project of the current directory.
+    PROJECT = "project"
+    # The global directory.
+    GLOBAL = "global"
+    # External tools.
+    INTEGRATIONS = "integrations"
+
+
+class DoctorStatus(StrEnum):
+    """
+        Result of one `jccs doctor` check (plan 16, section 4.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        OK : str
+            Nothing to do.
+        WARNING : str
+            Worth a look; never changes the exit code.
+        ERROR : str
+            Broken; exit code 4.
+        SKIPPED : str
+            Does not apply here.
+    """
+
+    # Nothing to do.
+    OK = "ok"
+    # Worth a look; never changes the exit code.
+    WARNING = "warning"
+    # Broken; exit code 4.
+    ERROR = "error"
+    # Does not apply here.
+    SKIPPED = "skipped"

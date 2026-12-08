@@ -48,6 +48,10 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Where the findings are.** `jccs stats` counts the findings of the last full check by rule, file, category,
   directory and severity, with their density per 1000 lines, as tables or bars, without analysing again, and names
   the commands to run next.
+- **A score and a badge.** `jccs score` turns the last full check into a score from 0 to 100 and a grade from A to
+  F, writes an SVG badge for your README or a shields.io endpoint, and fails a pipeline under a minimum score.
+- **A health check.** `jccs doctor` checks the installation, the completion scripts, the project and the global
+  folder, says how to fix each problem, and repairs the safe cases with `--fix`.
 - **In your prompt.** `jccs prompt` shows the last result (`JCCS(✔)`, `JCCS(✘ 12)`) in Bash, Zsh, Powerlevel10k or
   fish.
 - **Ready for CI.** Deterministic output with `--ci`, `--changed-only` for pull requests, a GitHub Action and
@@ -105,8 +109,10 @@ jccs check --fix --diff
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
 | `jccs info`                                              | Prints the version, paths and environment               |
 | `jccs stats --graph`                                     | Draws the findings of the last full check as bars       |
+| `jccs score --badge docs/coding-style.svg`               | Prints the score and writes it as a badge for a README  |
 | `jccs history --graph`                                   | Charts the findings of the recorded runs of the project |
 | `jccs prompt --shell zsh`                                | Prints the snippet showing the last result in a prompt  |
+| `jccs doctor`                                            | Checks the installation, shell files and project        |
 | `jccs check --clean`                                     | Removes the cache, logs and status, then checks again   |
 | `jccs --help`                                            | Lists every command; `jccs <command> --help` every flag |
 

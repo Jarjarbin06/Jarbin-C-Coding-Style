@@ -208,5 +208,5 @@ machine whose home is read-only.
 - [`jccs history` reference](../reference/cli/history.md): every flag of `jccs history`
 - [Shell prompt](../integrations/shell-prompt.md): show the last result in your prompt
 - [Statistics](statistics.md): see which rules and files held the findings at the last full check
-- [Configuration](configuration.md): the project configuration file
+- [Score](score.md): read the score of the last check, show a badge, gate a pipeline
 - [Environment variables](../reference/environment-variables.md): `JCCS_GLOBAL_DIR`

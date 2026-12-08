@@ -486,5 +486,5 @@ hint: Run 'jccs check' on the whole project first (runs with --no-history, --ci 
 - [`jccs stats` reference](../reference/cli/stats.md): every flag of `jccs stats`
 - [History](history.md): follow the failing findings and the score over time, and forget a project
 - [Fixing](fixing.md): apply the safe fixes counted under Fixable
-- [Selecting rules](selecting-rules.md): turn off a rule that tops the list on purpose
+- [Score](score.md): how the score is computed, the badge and the CI gate
 - [Exit codes](../reference/exit-codes.md): what each exit code means

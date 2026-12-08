@@ -2,8 +2,8 @@
 
 Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
-         devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md
-Checked: 2026-12-07
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md, devs/plans/16-project-setup.md
+Checked: 2026-12-08
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, and the interactive shells that show the prompt segment.
@@ -19,8 +19,8 @@ Adapters to the world outside the project: the git executable, the CI environmen
 - `sources/constants.py` imports `shell/symbols.py`: `symbols.py` MUST NOT import `sources/constants.py`.
 - It never reads `os.environ` implicitly when an environment mapping is passed: callers pass
   `sources/services.py:Services.env`.
-- Network access exists only in `update/` and is reached only from `jccs update` (plan 01: network confined to this
-  command).
+- Network access exists only in `update/` and is reached only from `jccs update` and from the `install.update` check
+  of `jccs doctor` (plan 01 confines the network to `update`; plan 16 §4.6 adds the doctor check, 3 s timeout).
 - Every external process runs with an argument list (never a shell) and a timeout.
 
 | Sub-package | Used by                                                                                           |
@@ -50,10 +50,11 @@ Adapters to the world outside the project: the git executable, the CI environmen
 
 ### 3.1 run_git
 
-`git/repository.py:run_git(directory, *arguments, environment)` is the entry point to git in this package. It runs
-`sources/utils/git.py:git_run`, the single call site of git for all of JCCS:
+`git/repository.py:run_git(directory, *arguments, environment, timeout)` is the entry point to git in this package. It
+runs `sources/utils/git.py:git_run`, the single call site of git for all of JCCS:
 
-- `git -C <directory> <arguments>` as an argument list, timeout `sources/constants.py:GIT_TIMEOUT` (30 s).
+- `git -C <directory> <arguments>` as an argument list, timeout `sources/constants.py:GIT_TIMEOUT` (30 s) unless the
+  caller gives `timeout` (`jccs doctor` gives `DOCTOR_HTTP_TIMEOUT`, 3 s, through `available_releases`).
 - Environment: the given mapping (or `os.environ` when `None`) without any `GIT_*` variable (`GIT_DIR` or
   `GIT_WORK_TREE` could point git at another repository), plus `GIT_ENVIRONMENT` (`LC_ALL=C`, no optional locks, no
   prompt). Built by `sources/utils/git.py:git_environment`.
@@ -112,8 +113,9 @@ subcommands.update.handler.run_update
 - `parse_release_version` accepts `X.Y.Z` with an optional pre-release (`-beta.1`, `-rc.2`, PEP 440 `b1`, `rc2`,
   `a1`); `Version` orders pre-releases before the final release (`PRERELEASE_RANK`, `FINAL_RANK`).
 - `select_latest(releases, beta=...)` is the channel rule: stable excludes pre-releases.
-- `http_fetcher(environment)` returns the production `Fetcher` (`Callable[[str], bytes]`): standard library,
-  TLS verification, proxies from the environment, `HTTP_TIMEOUT`, `MAX_RESPONSE_SIZE`, `ALLOWED_SCHEMES` only.
+- `http_fetcher(environment, timeout)` returns the production `Fetcher` (`Callable[[str], bytes]`): standard library,
+  TLS verification, proxies from the environment, `timeout` (default `HTTP_TIMEOUT`; `jccs doctor` gives
+  `DOCTOR_HTTP_TIMEOUT`), `MAX_RESPONSE_SIZE`, `ALLOWED_SCHEMES` only.
   `GITHUB_TOKEN` is sent to the GitHub API host only.
 - `service_url` lets `JCCS_PYPI_URL`, `JCCS_GITHUB_API_URL`, `JCCS_GITHUB_RAW_URL` replace the services (mirrors,
   `file://` in tests).

@@ -1,9 +1,9 @@
 import json
-from datetime import datetime, timezone
 from typing import Any
 
-from sources.constants import ASCII_STATS_BAR_CHARS, LOCAL_TIME_FORMAT, SEVERITY_RANK, STATS_BAR_CHARS, STATS_BAR_WIDTH, STATS_SCHEMA_VERSION, STORE_TIME_FORMAT
+from sources.constants import ASCII_STATS_BAR_CHARS, SEVERITY_RANK, STATS_BAR_CHARS, STATS_BAR_WIDTH, STATS_SCHEMA_VERSION
 from sources.enums import SeverityLevel, StatsSection
+from sources.insights.snapshot import describe_run
 from sources.insights.stats import ROOT_DIRECTORY, ProjectStats, SectionStats, StatsRow
 from sources.outputs.terminal.layout import text_table
 from sources.outputs.terminal.style import Style
@@ -84,28 +84,6 @@ def _row_name(row: StatsRow, section: StatsSection) -> list[str]:
     return [row.name]
 
 
-def _run_label(stats: ProjectStats) -> str:
-    """
-        Which run the statistics come from: its local start time and the JCCS version that recorded it.
-
-        Parameters
-        ----------
-        stats : ProjectStats
-            The statistics.
-
-        Returns
-        ----------
-        str
-            E.g. "last check 2026-12-04 14:02, jccs 2.2.0".
-    """
-    started: str = str(stats.run.get("started_at", ""))
-    try:
-        local: str = datetime.strptime(started, STORE_TIME_FORMAT).replace(tzinfo=timezone.utc).astimezone().strftime(LOCAL_TIME_FORMAT)
-    except ValueError:
-        local = started or "unknown time"
-    return f"last check {local}, jccs {stats.run.get('version', '?')}"
-
-
 def _labelled(style: Style, label: str, value: Any, note: str = "") -> str:
     """
         One line of the Totals block: label, value, then a dim explanation.
@@ -149,7 +127,7 @@ def _header(stats: ProjectStats, style: Style) -> list[str]:
     severities: str = "  ".join(style.severity(f"{level.value} {stats.severities[level]}", level) for level in stats.severities)
     threshold: str = stats.fail_on.value
     lines: list[str] = [
-        f"{style.bold('jccs stats')}  {stats.root}  ({_run_label(stats)})",
+        f"{style.bold('jccs stats')}  {stats.root}  ({describe_run(stats.run)})",
         "",
         style.bold("Totals"),
         _labelled(style, "files", stats.files),

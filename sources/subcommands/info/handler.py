@@ -1,16 +1,13 @@
 import json
 import shutil
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from importlib import metadata
 from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.constants import (
     INSTALL_ROOT,
-    MINIMUM_PYTHON,
     PROGRAM_AUTHOR,
     PROGRAM_CONTACT,
     PROGRAM_LICENSE,
@@ -25,6 +22,7 @@ from sources.constants import (
 from sources.enums import ExitCode
 from sources.errors.base import JccsError
 from sources.services import Services
+from sources.setup.environment import builtin_rules_status, dependency_status, python_status
 from sources.utils.build_info import collect_build_info
 
 
@@ -221,24 +219,12 @@ def environment_checks(services: Services, *, dependencies: dict[str, str] = RUN
             One entry per check, in a fixed order.
     """
     checks: list[EnvironmentCheck] = []
-    current: str = ".".join(str(part) for part in sys.version_info[:3])
-    minimum: str = ".".join(str(part) for part in MINIMUM_PYTHON)
-    checks.append(EnvironmentCheck("python", STATUS_OK if sys.version_info[:2] >= MINIMUM_PYTHON else STATUS_FAIL, f"{current} (>= {minimum} required)"))
-    for name, required in dependencies.items():
-        try:
-            installed: str = metadata.version(name)
-        except metadata.PackageNotFoundError:
-            checks.append(EnvironmentCheck(name, STATUS_FAIL, f"not installed ({required} required)"))
-            continue
-        status: str = STATUS_OK if installed == required else STATUS_FAIL
-        checks.append(EnvironmentCheck(name, status, installed if status == STATUS_OK else f"{installed} installed, {required} required"))
-    try:
-        from sources.rules.catalog import RuleCatalog
-
-        catalog = RuleCatalog.load()
-        checks.append(EnvironmentCheck("builtin_rules", STATUS_OK, f"{len(catalog.rules)} rules load"))
-    except Exception as error:  # noqa: BLE001 - any failure to load the built-in rules is the finding
-        checks.append(EnvironmentCheck("builtin_rules", STATUS_FAIL, str(error).splitlines()[0] if str(error) else type(error).__name__))
+    python_ok, python_text = python_status()
+    checks.append(EnvironmentCheck("python", STATUS_OK if python_ok else STATUS_FAIL, python_text))
+    for name, ok, text in dependency_status(dependencies):
+        checks.append(EnvironmentCheck(name, STATUS_OK if ok else STATUS_FAIL, text))
+    rules_ok, rules_text, _ = builtin_rules_status()
+    checks.append(EnvironmentCheck("builtin_rules", STATUS_OK if rules_ok else STATUS_FAIL, rules_text))
     git: str | None = shutil.which("git", path=services.env.get("PATH"))
     checks.append(EnvironmentCheck("git", STATUS_OK, git) if git else EnvironmentCheck("git", STATUS_WARN, "not found (.gitignore support and git build info disabled)"))
     try:

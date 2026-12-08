@@ -2,15 +2,16 @@ import json
 import os
 import tempfile
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from sources.constants import NEVER_COUNTED_CODES, SEVERITY_RANK, SNAPSHOT_DIRECTORY_NAME, SNAPSHOT_SCHEMA_VERSION
+from sources.constants import LOCAL_TIME_FORMAT, NEVER_COUNTED_CODES, SEVERITY_RANK, SNAPSHOT_DIRECTORY_NAME, SNAPSHOT_SCHEMA_VERSION, STORE_TIME_FORMAT
 from sources.engine.api import CheckReport
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import Detection, FixApplicability, SeverityLevel
 from sources.errors.environment import HistoryStoreError
-from sources.insights.score import count_code_lines
+from sources.insights.score import ScoreCounts, count_code_lines
 from sources.insights.store import RunRecord, private_creation
 
 
@@ -288,3 +289,61 @@ def delete_snapshots(global_directory: Path, projects: list[str] | None) -> None
             path.unlink(missing_ok=True)
         except OSError:
             continue
+
+
+def snapshot_counts(snapshot: Snapshot, fail_on: SeverityLevel, strict_heuristics: bool) -> ScoreCounts:
+    """
+        Counted diagnostics of a snapshot for the score (plan 13, sections 6.3 and 7.1): with the recorded threshold
+        the recorded `counted` flags are used, else they are recomputed; counted review items weigh as reviews.
+
+        Parameters
+        ----------
+        snapshot : Snapshot
+            The snapshot.
+        fail_on : SeverityLevel
+            Failure threshold.
+        strict_heuristics : bool
+            Whether review items count.
+
+        Returns
+        ----------
+        ScoreCounts
+            The counts.
+    """
+    recorded: bool = fail_on.value == snapshot.run.get("fail_on") and strict_heuristics == bool(snapshot.run.get("strict", False))
+    by_severity: dict[SeverityLevel, int] = {level: 0 for level in SeverityLevel}
+    review: int = 0
+    for item in snapshot.diagnostics:
+        if not (item.counted if recorded else item.counts(fail_on, strict_heuristics)):
+            continue
+        if item.review:
+            review += 1
+        else:
+            by_severity[item.severity] += 1
+    return ScoreCounts(
+        by_severity[SeverityLevel.FATAL], by_severity[SeverityLevel.MAJOR], by_severity[SeverityLevel.MINOR],
+        by_severity[SeverityLevel.INFO], review,
+    )
+
+
+def describe_run(run: dict[str, Any]) -> str:
+    """
+        Which recorded check a `stats` or `score` output comes from: its local start time and the JCCS version that
+        recorded it.
+
+        Parameters
+        ----------
+        run : dict[str, Any]
+            The `run` object of a snapshot.
+
+        Returns
+        ----------
+        str
+            E.g. "last check 2026-12-04 14:02, jccs 2.2.0".
+    """
+    started: str = str(run.get("started_at", ""))
+    try:
+        local: str = datetime.strptime(started, STORE_TIME_FORMAT).replace(tzinfo=timezone.utc).astimezone().strftime(LOCAL_TIME_FORMAT)
+    except ValueError:
+        local = started or "unknown time"
+    return f"last check {local}, jccs {run.get('version', '?')}"

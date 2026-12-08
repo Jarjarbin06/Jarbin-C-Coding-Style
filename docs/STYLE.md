@@ -59,7 +59,9 @@ docs/
 │   ├── history.md
 │   ├── cleaning.md
 │   ├── explaining.md
-│   └── statistics.md
+│   ├── statistics.md
+│   ├── score.md
+│   └── doctor.md
 ├── integrations/                 How-to guides for external tools
 │   ├── ci-github.md
 │   ├── ci-gitlab.md
@@ -85,7 +87,9 @@ docs/
 │   │   ├── history.md
 │   │   ├── prompt.md
 │   │   ├── explain.md
-│   │   └── stats.md
+│   │   ├── stats.md
+│   │   ├── score.md
+│   │   └── doctor.md
 │   ├── rules/                    Generated: one page per category (C-O, C-G, C-F, C-L, C-V, C-C, C-H, C-A, extensions)
 │   │   ├── README.md
 │   │   └── <category>.md

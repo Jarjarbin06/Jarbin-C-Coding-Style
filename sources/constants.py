@@ -15,6 +15,7 @@ from sources.cli.converters import (
 from sources.enums import (
     ArgumentType,
     CodeContext,
+    DoctorGroup,
     HistoryMetric,
     NodeKind,
     OutputFormat,
@@ -201,6 +202,36 @@ STORE_TIME_FORMAT: str = "%Y-%m-%dT%H:%M:%SZ"
 
 # Format of a local time shown to the user (history tables, stats header).
 LOCAL_TIME_FORMAT: str = "%Y-%m-%d %H:%M"
+
+# Highest score.
+MAXIMUM_SCORE: int = 100
+
+# Hint of `stats` and `score` for a project without a recorded full check.
+NO_SNAPSHOT_HINT: str = "Run 'jccs check' on the whole project first (runs with --no-history, --ci or paths are not kept)."
+
+# Seconds before the update check of `jccs doctor` gives up (plan 16, section 4.6).
+DOCTOR_HTTP_TIMEOUT: float = 3.0
+
+# Version of the JSON printed by `jccs doctor --json` (plan 16, section 4.5).
+DOCTOR_SCHEMA_VERSION: int = 1
+
+# Size above which `jccs doctor` warns about the result cache, in bytes (plan 16, section 4.3).
+CACHE_WARNING_SIZE: int = 512 * 1024 * 1024
+
+# Marker of the git hook written by `jccs init --hooks git` (plan 16, section 3.5).
+HOOK_MARKER: str = "# jccs-hook:"
+
+# Mode of the global directory (owner only), checked and restored by `jccs doctor`.
+DIRECTORY_PRIVATE_MODE: int = 0o700
+
+# UTC time stamp of the files `jccs doctor --fix` writes: corrupt files moved aside (`<name>.corrupt-<stamp>`), logs.
+UTC_STAMP_FORMAT: str = "%Y%m%dT%H%M%SZ"
+
+# Label of the score badge and of the shields.io endpoint (plan 13, sections 7.5 and 7.6).
+BADGE_LABEL: str = "coding style"
+
+# Version of the JSON printed by `jccs score --json` (plan 13, section 7.3).
+SCORE_SCHEMA_VERSION: int = 1
 
 # Folder of the global directory holding the snapshot of the last full run of each project (plan 13, section 4.4).
 SNAPSHOT_DIRECTORY_NAME: str = "projects"
@@ -1672,6 +1703,138 @@ STATS_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `score` — score of the last check
+# ============================================================
+
+# Flags of the `score` subcommand (plan 13, section 7.7). `score` never analyses: it reads the snapshot of the last
+# full `check` run of the project.
+SCORE_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Project whose last recorded full check is scored.",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the score as JSON.",
+        conflicts=("shields",),
+        since="2.2.0",
+    ),
+    # SVG badge.
+    FlagSpec(
+        name="badge",
+        long="--badge",
+        description="Also write an SVG badge of the score to this file.",
+        values=(VALUE_PATH,),
+        since="2.2.0",
+    ),
+    # shields.io endpoint.
+    FlagSpec(
+        name="shields",
+        long="--shields",
+        description="Print the shields.io endpoint JSON instead of the text.",
+        conflicts=("json",),
+        since="2.2.0",
+    ),
+    # Minimum score.
+    FlagSpec(
+        name="fail_under",
+        long="--fail-under",
+        description="Exit 84 when the score is below N (0 to 100).",
+        values=(ValueSpec("n", non_negative_int),),
+        since="2.2.0",
+    ),
+    # Strict score.
+    FlagSpec(
+        name="strict",
+        long="--strict",
+        description="Score as with check --strict: every severity counts and review items weigh 0.5.",
+        since="2.2.0",
+    ),
+)
+
+# The `score` subcommand.
+SCORE_COMMAND: CommandSpec = CommandSpec(
+    name="score",
+    description="Show the score (0 to 100, A to F) of the last full check of the project, with a badge for READMEs.",
+    flags=SCORE_FLAGS,
+)
+
+
+# ============================================================
+# `doctor` — health of the installation and the project
+# ============================================================
+
+# Flags of the `doctor` subcommand (plan 16, section 4.1).
+DOCTOR_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Directory where the project discovery starts (default: the current directory).",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # Groups.
+    FlagSpec(
+        name="only",
+        long="--only",
+        description="Run only this group of checks (repeatable).",
+        values=(ValueSpec("group", DoctorGroup),),
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since="2.2.0",
+    ),
+    # No network.
+    FlagSpec(
+        name="offline",
+        long="--offline",
+        description="Skip the update check, the only check that uses the network.",
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the results as JSON.",
+        since="2.2.0",
+    ),
+    # Repairs.
+    FlagSpec(
+        name="fix",
+        long="--fix",
+        description="Apply the safe local repairs (after a confirmation), then check again.",
+        since="2.2.0",
+    ),
+    # No confirmation.
+    FlagSpec(
+        name="yes",
+        short="-y",
+        long="--yes",
+        description="Do not ask for confirmation before --fix.",
+        requires=("fix",),
+        since="2.2.0",
+    ),
+)
+
+# The `doctor` subcommand.
+DOCTOR_COMMAND: CommandSpec = CommandSpec(
+    name="doctor",
+    description="Check the installation, the shell files, the project and the global folder, and repair what is safe.",
+    flags=DOCTOR_FLAGS,
+)
+
+
+# ============================================================
 # `prompt` — shell prompt segment
 # ============================================================
 
@@ -1726,6 +1889,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, HISTORY_COMMAND, PROMPT_COMMAND),
+    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, PROMPT_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

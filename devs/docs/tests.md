@@ -160,24 +160,26 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.6 JT_APPLICATION
 
-| Group          | Tests                                                                                                                                                                                        |
-|----------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                      |
-| `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, logs, result cache (config keys, flags, directory resolution, `--paths`, runs, after `--fix`) |
-| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                              |
-| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; `explain` codes; zsh also inside compinit (`zsh/zpty`)                         |
-| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                      |
-| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                                                                                                                       |
-| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env                                                                                                      |
-| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                                                                                                                               |
-| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files                                                                                                       |
-| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                  |
-| `Prompt`       | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget      |
-| `History`      | `check` recording and skips, project and global `history` and `limit` keys, warnings, `jccs history` table, `--since`, `--json`, `--graph`, `--metric`, `--projects`, `--forget`, refusals   |
-| `Explain`      | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, SARIF, html, config key, refusal                   |
-| `Stats`        | `jccs stats`: density, directories, check snapshot (written, kept, forgotten), no analysis, `--by`, `--top`, `--json`, `--graph`, `--fail-on`, `--min-severity`, `-r`, refusals              |
-| `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals), `--restore` (by name, by key, ambiguous), backup retention          |
-| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                             |
+| Group          | Tests                                                                                                                                                                                             |
+|----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                           |
+| `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, logs, result cache (config keys, flags, directory resolution, `--paths`, runs, after `--fix`)      |
+| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                                   |
+| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; `explain` codes; zsh also inside compinit (`zsh/zpty`)                              |
+| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                           |
+| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                                                                                                                            |
+| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env                                                                                                           |
+| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                                                                                                                                    |
+| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files                                                                                                            |
+| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                       |
+| `Prompt`       | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget           |
+| `History`      | `check` recording and skips, project and global `history` and `limit` keys, warnings, `jccs history` table, `--since`, `--json`, `--graph`, `--metric`, `--projects`, `--forget`, refusals        |
+| `Explain`      | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, SARIF, html, config key, refusal                        |
+| `Stats`        | `jccs stats`: density, wording, Next block, check snapshot (kept, forgotten), no analysis, `--by`, `--top`, `--all-rows`, `--json`, `--graph`, `--fail-on`, `--min-severity`, `-r`, refusals      |
+| `Score`        | `jccs score`: badge (deterministic SVG, grade colour, text widths), shields object, text equals the recorded score, trend, no analysis, `--json`, `--badge`, `--strict`, `--fail-under`, refusals |
+| `Doctor`       | `jccs doctor`: read-only report, completion decision table, `--fix` (terminal, `-y`, repairs, log), project checks, refusals                                                                      |
+| `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals), `--restore` (by name, by key, ambiguous), backup retention               |
+| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                                  |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
 
@@ -211,11 +213,36 @@ project with a first check run, and
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Stats.py` (`JTT_JCCS_APPLICATION_Stats`) has `JT_stats_measures`
 (`density`, `directory_of`), `JT_stats_snapshot` (a full `check` writes `projects/<id>.json`; a partial run,
 `--no-history` and `--ci` keep it; `history --forget` removes it), `JT_stats_text` (a file changed after the check
-does not change the output), `JT_stats_sections_and_top`, `JT_stats_json`, `JT_stats_graph` and
-`JT_stats_thresholds_and_refusals` (exit `2` for removed flags and path operands, exit `4` without a recorded check or
-a global directory). Its `_project` builds a project (git marker and sample files) with `JCCS_GLOBAL_DIR` in the
-temporary directory, then runs one full `check` so that the project has a snapshot. `JT_history_settings` empties the
-global directory with `shutil.rmtree`, since it now holds a `projects/` folder.
+does not change the output), `JT_stats_sections_and_top`, `JT_stats_wording` (totals with their meaning and the
+score, `failing` and `all` columns, rule titles, `(root)`, `n/a`, rows without failing findings left out unless
+`--all-rows`, the Next block, JSON titles and every row), `JT_stats_json`, `JT_stats_graph` (one legend line,
+`1 of 1`, severity notes) and `JT_stats_thresholds_and_refusals` (exit `2` for removed flags and path operands,
+exit `4` without a recorded check or a global directory). Its `_project` builds a project (git marker and sample
+files) with `JCCS_GLOBAL_DIR` in the temporary directory, then runs one full `check` so that the project has a
+snapshot. `JT_history_settings` empties the global directory with `shutil.rmtree`, since it now holds a `projects/`
+folder.
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Score.py` (`JTT_JCCS_APPLICATION_Score`) has `JT_score_badge` (the same
+score gives the same SVG, grade colour, no script, shields key names, `text_width`), `JT_score_text` (the score
+equals `run.score` of the snapshot, the text explains each line, a file added after the check does not change the
+output, a second check gives a `Trend` line), `JT_score_outputs` (JSON keys, `--shields`, `--badge` with
+`--shields`, `--strict`, `--fail-under` exit `84` and `passed`) and `JT_score_refusals` (exit `2` for `--json` with
+`--shields`, `--fail-under 101`, a path, `--last`, `--no-cache`; exit `4` without a recorded check, without a global
+directory, and for an unwritable badge after the score is printed). Its `_project` builds a project with
+`JCCS_GLOBAL_DIR` in the temporary directory and runs one full `check`, as the `Stats` group does.
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Doctor.py` (`JTT_JCCS_APPLICATION_Doctor`) has `JT_doctor_report` (every
+group, a status per check, the summary, `--offline`, and the tree of the project, `HOME` and the global directory
+unchanged), `JT_doctor_completion` (old zsh script `error` and exit `4`, stale script repairable `warning`, current
+script `ok`, foreign file `warning` without repair, rc loader `ok`), `JT_doctor_fix` (exit `2` without a terminal, a
+declined answer changes nothing, `--fix -y --json` applies five repairs: completion, `.JCCS/`, mode `0700`, history
+and snapshot moved aside, log written; then `Nothing to repair.`) and `JT_doctor_project_and_refusals` (corrupt cache
+repairable `warning`, ignored local state `ok`, invalid configuration `error` and exit `4`, project checks `skipped`
+outside a project with `root` `null`, exit `2` for `-y` without `--fix`, an unknown group and a `-r` that is not a
+directory). Its `_sandbox` builds a temporary `HOME` with `SHELL=/bin/zsh`, a `JCCS_GLOBAL_DIR` path and a project in
+a real git work tree; `_run` gives a `TerminalStream` stdin when an answer is typed. Plan 16 §7 proposed a `SETUP`
+group; the tests live in `APPLICATION` and go through `run_main`.
+`JT_JCCS_Constants` expects eleven subcommands.
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Clean.py` (`JTT_JCCS_APPLICATION_Clean`) covers `--clean`, `--clean-all` and
 `--restore`; its `_run` makes stdin and stderr terminals when an answer is given, for the `--clean-all` question.
@@ -366,3 +393,5 @@ LIMIT:     tests needing external tools (git, bash, zsh, fish) run only the part
 LIMIT:     the timeout test of `JT_APPLICATION_JCCS_Test` needs POSIX interval timers and is skipped elsewhere.
 LIMIT:     `JT_APPLICATION_JCCS_Test` runs `jccs test` on filtered subsets only; running the whole suite from inside
 the suite would recurse.
+LIMIT:     `JT_APPLICATION_JCCS_Doctor` runs every check with `--offline`: `install.update` online and the
+`project.gitignore` repair have no test.

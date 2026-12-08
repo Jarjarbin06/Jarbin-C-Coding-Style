@@ -129,17 +129,21 @@ sources/
       command.py  handler.py
     stats/
       command.py  handler.py  render.py
-    watch/  score/  doctor/  init/  ui/
+    score/
+      command.py  handler.py
+    doctor/
+      command.py  handler.py
+    watch/  init/  ui/
                               command.py, handler.py each (2.2.0)
   utils/
     build_info.py  git.py  globs.py  logging.py  schema.py  versions.py
   insights/                   global store and derived views (plan 13)
     store.py                  ~/.JCCS-global location, history.sqlite schema, migrations
     recorder.py               history row of a check run, .JCCS/status
-    snapshot.py               projects/<id>.json: last full run of a project, read by stats
+    snapshot.py               projects/<id>.json: last full run of a project, read by stats and score
     score.py                  score formula and grades
     stats.py                  jccs stats measures and sections, from the snapshot
-    badge.py                  SVG badge, shields JSON (2.2.0)
+    badge.py                  SVG badge and shields endpoint JSON of a score
   watch/                      change detection and the watch loop (2.2.0, plan 14)
     poller.py
     loop.py
@@ -150,7 +154,13 @@ sources/
     internal.py               INTERNAL_CODES
     links.py                  reference page links, shared with scripts/generate_docs.py
     render.py                 text, JSON and list outputs
-  setup/                      presets, init wizard, doctor checks (2.2.0, plan 16)
+  setup/                      doctor checks and repairs (plan 16)
+    doctor.py                 CheckResult, Repair, DoctorContext, checks by group, run_checks
+    environment.py            Python, dependency and built-in rule status (doctor and info --check-env)
+    repairs.py                move aside, regenerate completion, chmod 700
+    shells.py                 login shell, completion candidate paths, rc files (read-only)
+    actions.py  wizard.py  hooks.py  precommit.py  gitignore.py
+                              init actions, wizard, hooks, pre-commit merge, root .gitignore (2.2.0)
   ui/                         Textual app, screens, widgets, .tcss styles (2.2.0, plan 17)
 ```
 
@@ -171,12 +181,12 @@ tests/
                                        GlobalConfig (2.2.0)
     JT_FIXERS.py        FIXERS/        Fixers
     JT_APPLICATION.py   APPLICATION/   Entry, Check, Rule, Completion, Formats, Fix, Info, Test,
-                                       Integrations, Update, Prompt, History, Explain, Stats, Clean, Docs;
-                                       Watch, Score, Doctor, Init, Ui, Display, Interactive (2.2.0)
+                                       Integrations, Update, Prompt, History, Explain, Stats, Score, Doctor,
+                                       Clean, Docs; Watch, Init, Ui, Display, Interactive (2.2.0)
     JT_INSIGHTS.py      INSIGHTS/      Stats, Badge (2.2.0)
     JT_WATCH.py         WATCH/         Poller, Loop (2.2.0)
     JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0)
-    JT_SETUP.py         SETUP/         Presets, Doctor (2.2.0)
+    JT_SETUP.py         SETUP/         Presets, Hooks, PreCommit (2.2.0; the doctor tests are in APPLICATION)
     JT_UI.py            UI/            Screens (2.2.0)
 ```
 
@@ -189,8 +199,8 @@ INVARIANT: each package of `sources/` has one page `devs/docs/sources/<package>.
 INVARIANT: `tests/` is never imported by `sources/`; `jccs test` loads it dynamically when present.
 LIMIT:     `sources/integrations/editors/` is an empty package; editor support lives in `docs/integrations/editors/`.
 LIMIT:     the import package is `sources`, not `jccs` (plan 12 §3.1).
-TODO:      the `(2.2.0)` entries, with their `devs/docs/sources/` pages (watch, setup, ui).
+TODO:      the `(2.2.0)` entries, with their `devs/docs/sources/` pages (watch, ui; `setup.md` exists for doctor).
 
 ## 6. Open questions
 
-1. Does `setup/` hold the doctor checks, or do they move to `subcommands/doctor/` next to its handler?
+1. Resolved: `setup/` holds the doctor checks and repairs; `subcommands/doctor/` holds the handler and rendering.

@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from sources.constants import BACKUP_DIRECTORY_NAME, DISTRIBUTION_NAME, METHOD_GIT, METHOD_RELEASE
+from sources.constants import BACKUP_DIRECTORY_NAME, DISTRIBUTION_NAME, GIT_TIMEOUT, METHOD_GIT, METHOD_RELEASE
 from sources.errors.environment import ProjectEnvironmentError
 from sources.integrations.git.repository import run_git
 from sources.integrations.update.releases import Fetcher, Release, git_tag_releases, github_releases, pypi_releases
@@ -196,7 +196,7 @@ def manual_command(target: InstallTarget, version: str) -> str:
     return f"pipx install --force {DISTRIBUTION_NAME}=={version}"
 
 
-def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mapping[str, str]) -> list[Release]:
+def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mapping[str, str], git_timeout: float = GIT_TIMEOUT) -> list[Release]:
     """
         Releases this installation can move to: tags of the git remote, PyPI releases, or GitHub releases.
 
@@ -208,6 +208,8 @@ def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mappi
             HTTP fetcher.
         environment : Mapping[str, str]
             Process environment.
+        git_timeout : float
+            Seconds before `git ls-remote` of a git checkout is stopped (`doctor` uses DOCTOR_HTTP_TIMEOUT).
 
         Returns
         ----------
@@ -220,7 +222,7 @@ def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mappi
             Network or git failure.
     """
     if target.method == METHOD_GIT:
-        output: str = run_git(target.location, "ls-remote", "--tags", "--refs", "origin", environment=environment).decode("utf-8", "replace")
+        output: str = run_git(target.location, "ls-remote", "--tags", "--refs", "origin", environment=environment, timeout=git_timeout).decode("utf-8", "replace")
         tags: list[str] = [line.split("refs/tags/", 1)[1] for line in output.splitlines() if "refs/tags/" in line]
         return git_tag_releases(tags)
     if target.method == METHOD_RELEASE:

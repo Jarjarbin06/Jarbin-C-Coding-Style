@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.constants import HISTORY_FILE_NAME, PROGRAM_VERSION, SCHEMA_VERSION
+from sources.constants import DIRECTORY_PRIVATE_MODE, HISTORY_FILE_NAME, PROGRAM_VERSION, SCHEMA_VERSION
 from sources.enums import RunScope
 from sources.errors.environment import HistoryStoreError
 
@@ -24,9 +24,6 @@ BUSY_TIMEOUT_MS: int = 2000
 
 # Number of hexadecimal characters of a project id.
 PROJECT_ID_LENGTH: int = 16
-
-# Mode of the global directory and of the files created in it.
-DIRECTORY_MODE: int = 0o700
 
 # umask applied while the store creates directories and files (files 0600, directories 0700).
 CREATION_UMASK: int = 0o077
@@ -351,7 +348,7 @@ class HistoryStore:
             return None
         try:
             with private_creation():
-                directory.mkdir(mode=DIRECTORY_MODE, parents=True, exist_ok=True)
+                directory.mkdir(mode=DIRECTORY_PRIVATE_MODE, parents=True, exist_ok=True)
                 new: bool = not path.exists()
                 connection: sqlite3.Connection = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000, isolation_level=None)
             store: HistoryStore = cls(path, connection)

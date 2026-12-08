@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-07
+Checked: 2026-12-08
 Status:  -
 Version: -
 Prefix:  -
@@ -37,7 +37,7 @@ and this table is a bug.
 | `13-insights.md`                      | `INS-`   | partial     | 2.2.0   | Global store, run recording, `history`, `stats`, `score`, `--since-last`   |
 | `14-watch-and-shell.md`               | `WATCH-` | accepted    | 2.2.0   | `watch`, `--notify`, `prompt` (shell prompt segment)                       |
 | `15-explanations.md`                  | `EXP-`   | partial     | 2.2.0   | `explain`, `check --explain`, rationale and advice of the built-in rules   |
-| `16-project-setup.md`                 | `SETUP-` | accepted    | 2.2.0   | `init --preset`, `doctor`                                                  |
+| `16-project-setup.md`                 | `SETUP-` | partial     | 2.2.0   | `init --preset` (planned), `doctor` (implemented)                          |
 | `17-terminal-ui.md`                   | `UI-`    | accepted    | 2.2.0   | `jccs ui` (Textual, mouse, live mode)                                      |
 | `flags.md`                            | -        | partial     | 2.0.0   | Inventory of every command and flag, one table per command                 |
 | `flags-status.xit`                    | -        | -           | -       | Implementation checklist of every flag (xit format, owned by the user)     |

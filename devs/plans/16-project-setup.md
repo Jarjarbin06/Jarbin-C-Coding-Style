@@ -2,13 +2,14 @@
 
 Code:    sources/setup/, sources/configs/preset.py, sources/configs/presets/, sources/subcommands/{init,doctor}/
 Plans:   02-cli-specification.md, 05-configuration-system.md, 10-integrations.md, 12-distribution-and-maintenance.md
-Checked: 2026-12-07
-Status:  accepted
+Checked: 2026-12-08
+Status:  partial
 Version: 2.2.0
 Prefix:  SETUP-
 
 How a project is set up with `jccs init` (presets, hooks, completion) and how an installation is diagnosed and
-repaired with `jccs doctor`.
+repaired with `jccs doctor`. `doctor` is implemented (section 4, with the deviations of SETUP-23 to SETUP-28); presets
+and `init` are not.
 
 ## 1. Purpose and scope
 
@@ -424,9 +425,10 @@ jccs doctor [-r <dir>] [--only <group>]... [--offline] [--json] [--fix [-y]]
 | `--fix`        | -                                                     | off         | Apply the safe local repairs, then re-check    |
 | `-y`, `--yes`  | -                                                     | off         | No confirmation for `--fix`                    |
 
-`info --check-env` stays as it is (narrow, script-friendly, plan 08). `doctor` reuses its building blocks
-(`sources/subcommands/info/handler.py:environment_checks` is split so that `install.python`,
-`install.dependencies` and `install.rules` call the same functions).
+`info --check-env` stays as it is (narrow, script-friendly, plan 08). `doctor` reuses its building blocks:
+`sources/setup/environment.py` (`python_status`, `dependency_status`, `builtin_rules_status`) is called by both
+`sources/subcommands/info/handler.py:environment_checks` and `install.python`, `install.dependencies` and
+`install.rules` (SETUP-26).
 
 ### 4.2 Statuses
 
@@ -447,24 +449,24 @@ Checks run in this order; within a group, a failed check MAY mark the checks tha
 | `install.method`          | install      | install method known                          | `sources/integrations/update/installers.py:detect_install`           | warning when `unknown`                  | reinstall with pipx or from a git checkout       | no      |
 | `install.path`            | install      | `jccs` on `PATH` is the running one           | `shutil.which("jccs")`, `os.path.realpath` of it vs the running entry | warning (absent or another one first)   | the directory to put first in `PATH`             | no      |
 | `install.update`          | install      | newer release                                 | `available_releases` + `select_latest`, one request, 3 s timeout     | warning (newer, or unreachable)         | `jccs update`                                    | no      |
-| `install.ui`              | install      | optional `[ui]` extra                         | `importlib.metadata.version("textual")` vs the pin of plan 17        | ok when absent; warning on another version | `pipx inject jarbin-c-coding-style textual==<pin>` | no   |
+| `install.ui`              | install      | optional `[ui]` extra                         | `importlib.metadata.version("textual")` vs the pin of plan 17        | ok when absent; warning on another version (SETUP-27) | `pipx inject jarbin-c-coding-style textual==<pin>` | no |
 | `shell.completion.bash`   | shell        | bash completion current                       | section 4.4                                                          | warning (stale)                         | `jccs --completion bash > <path>`                | yes     |
 | `shell.completion.zsh`    | shell        | zsh completion current                        | section 4.4                                                          | warning (stale), error (old `emulate` script) | `jccs --completion zsh > <path> && rm -f ~/.zcompdump*` | yes |
 | `shell.completion.fish`   | shell        | fish completion current                       | section 4.4                                                          | warning (stale)                         | `jccs --completion fish > <path>`                | yes     |
 | `shell.prompt`            | shell        | prompt snippet installed                      | rc file of `$SHELL` read for the plan 14 marker                      | ok when absent (optional)               | `jccs prompt --shell <shell>`                    | no      |
-| `project.directory`       | project      | `.JCCS/` exists                               | `stat`                                                               | warning                                 | `jccs init`                                      | yes     |
+| `project.directory`       | project      | `.JCCS/` exists                               | `stat`                                                               | warning                                 | `jccs init` (`jccs check creates it` until then) | yes     |
 | `project.config`          | project      | configuration valid                           | `load_project_config` (plus the 2.2.0 global merge of plan 05)       | error (loader message and line)         | the loader hint                                  | no      |
-| `project.rules`           | project      | custom rules valid                            | `RuleCatalog.load([<rules_dir>])`                                    | error                                   | `jccs rule validate <file>`                      | no      |
-| `project.cache`           | project      | result cache healthy                          | SQLite `mode=ro` URI, `PRAGMA quick_check`, file size                | warning (corrupt, or over 512 MiB)      | `rm -rf <cache_dir>`                             | yes (corrupt: moved aside) |
+| `project.rules`           | project      | custom rules valid                            | `RuleCatalog.load([<rules_dir>])`                                    | error                                   | `jccs rule --validate <file>`                    | no      |
+| `project.cache`           | project      | result cache healthy                          | SQLite `mode=ro` URI, `PRAGMA quick_check`, file size                | warning (corrupt, or over 512 MiB)      | `jccs doctor --fix`; over 512 MiB `jccs --clean` | yes (corrupt: moved aside) |
 | `project.journal`         | project      | fix journals readable                         | `list_journals`, `manifest.json` parsed                              | warning (unreadable manifest)           | delete the journal directory named               | no      |
-| `project.hooks`           | project      | hook or pre-commit entry                      | hook marker `# jccs-hook:`, `id: jccs-check` in `.pre-commit-config.yaml`, its `rev` | ok when none; warning (old marker, old `rev`, pre-commit hook not installed) | `jccs init --hooks <kind> --force`, `pre-commit install` | no |
-| `project.gitignore`       | project      | cache, logs and status ignored by git         | `git check-ignore -q` on `.JCCS/status` and a path inside each directory | warning                                 | add the lines of section 3.9                     | yes     |
+| `project.hooks`           | project      | hook or pre-commit entry                      | hook marker `# jccs-hook:`, `id: jccs-check` in `.pre-commit-config.yaml`, its `rev` | ok when none; warning (old marker, old `rev`, pre-commit hook not installed; SETUP-25) | `jccs init --hooks <kind> --force`, `pre-commit install` | no |
+| `project.gitignore`       | project      | cache, logs, journals and status ignored      | `git check-ignore -q` on `.JCCS/status` and a path inside `cache/`, `logs/`, `fix-journal/` | warning              | add them to `.JCCS/.gitignore` (SETUP-23)        | yes     |
 | `global.directory`        | global       | `~/.JCCS-global` writable, mode `0700`        | `JCCS_GLOBAL_DIR` or home path, `os.access`, `stat`                  | ok when absent; error (not writable); warning (mode) | `chmod 700 <dir>`                     | yes (mode) |
 | `global.config`           | global       | `config.ini` valid                            | global configuration reader of plan 05                               | error                                   | the loader hint                                  | no      |
 | `global.history`          | global       | `history.sqlite` healthy                      | SQLite `mode=ro`, `quick_check`, schema version (plan 13)            | error                                   | `jccs doctor --fix`                              | yes (moved aside) |
 | `global.projects`         | global       | `projects/*.json` readable                    | `json.loads` of each file                                            | warning (names the files)               | `jccs doctor --fix`                              | yes (moved aside) |
 | `integrations.git`        | integrations | git available                                 | `shutil.which("git")`                                                | warning                                 | install git                                      | no      |
-| `integrations.notify`     | integrations | `notify-send` or `gdbus` available            | `shutil.which`                                                       | warning (`watch --notify` unavailable)  | install libnotify (`notify-send`)                | no      |
+| `integrations.notify`     | integrations | `notify-send` or `gdbus` available            | `shutil.which`                                                       | warning (`watch --notify` unavailable)  | install libnotify (`notify-send`); SETUP-28      | no      |
 
 - Project checks run when the discovered root holds `.JCCS/` or `.git`, or when `-r` is given; otherwise they are
   `skipped` with `not inside a project`. `project.gitignore` and the hook part of `project.hooks` are `skipped`
@@ -589,7 +591,8 @@ JSON (`--json`), schema file `sources/outputs/json/doctor.schema.json`:
    exit on the results.
 3. Print the repairs, one line each (`regenerate ~/.zfunc/_jccs`, `move ~/.JCCS-global/history.sqlite aside`), then
    ask `Apply 2 repairs? [y/N]` on stderr. `-y` skips the question. Without a TTY on stdin and without `-y`: exit 2
-   (`--fix needs a terminal to confirm; add -y`).
+   (`--fix needs a terminal to confirm.`, hint `Add -y to repair without a question.`). A declined answer prints
+   `Nothing repaired.` and exits on the first results.
 4. Apply each repair; a failed repair is reported and does not stop the others.
 5. Run the selected checks again and print them; the exit code follows the second run.
 
@@ -598,9 +601,9 @@ Repairs, all local and reversible by hand:
 | Check                   | Repair                                                                   |
 |-------------------------|--------------------------------------------------------------------------|
 | `shell.completion.*`    | rewrite the JCCS-generated file at its path with `generate_completion`   |
-| `project.directory`     | `ensure_project_directory` (preset `epitech`)                            |
+| `project.directory`     | `ensure_project_directory` (preset `epitech` once presets exist)         |
 | `project.cache`         | move the corrupt `cache.sqlite` aside (the next `check` rebuilds it)     |
-| `project.gitignore`     | add the lines of section 3.9 to the root `.gitignore`                    |
+| `project.gitignore`     | add the missing `PROJECT_GITIGNORE` lines to `.JCCS/.gitignore`          |
 | `global.directory`      | `chmod 0700`                                                             |
 | `global.history`        | move `history.sqlite` aside                                              |
 | `global.projects`       | move each unreadable `projects/<id>.json` aside                          |
@@ -645,8 +648,9 @@ repairs is written to `<global dir>/logs/doctor-<UTC timestamp>.log`; without `-
 | `sources/setup/hooks.py`                   | `render_git_hook`, hook path lookup (`--git-path`), marker parsing               |
 | `sources/setup/precommit.py`               | `merge_pre_commit` (line-based, section 3.6)                            |
 | `sources/setup/shells.py`                  | shell detection, completion paths, rc lookup (read-only)                |
-| `sources/setup/gitignore.py`               | root `.gitignore` lines (shared by `init` and `doctor --fix`)           |
-| `sources/setup/doctor.py`                  | `DoctorCheck`, `CheckResult`, check registry in catalogue order         |
+| `sources/setup/gitignore.py`               | root `.gitignore` lines of `init` (not used by `doctor`, SETUP-23)      |
+| `sources/setup/doctor.py`                  | `CheckResult`, `Repair`, `DoctorContext`, `GROUP_CHECKS`, `run_checks`  |
+| `sources/setup/environment.py`             | checks shared with `info --check-env` (SETUP-26)                        |
 | `sources/setup/repairs.py`                 | repairs of section 4.7                                                  |
 | `sources/subcommands/init/`                | `command.py`, `handler.py`: `run_init`                                  |
 | `sources/subcommands/doctor/`              | `command.py`, `handler.py`: `run_doctor`, text and JSON rendering       |
@@ -673,14 +677,15 @@ No new `JCCS_*` variable is introduced by this plan.
 
 ### 7.1 Presets and internals
 
-New JarTest group `SETUP` (`tests/JT/SETUP/`, aggregator `tests/JT/JT_SETUP.py`, listed in `devs/docs/tests.md`):
+New JarTest group `SETUP` (`tests/JT/SETUP/`, aggregator `tests/JT/JT_SETUP.py`, listed in `devs/docs/tests.md`).
+The doctor checks are tested through the command line instead (section 7.2, SETUP-24):
 
 | File                              | Tests                                                                                   |
 |-----------------------------------|-----------------------------------------------------------------------------------------|
 | `JT_SETUP_JCCS_Presets.py`        | every preset loads; only allowed keys; rendered file loads with the preset values; `epitech` equals an empty file; `relaxed` disables exactly the info-severity built-in rules |
 | `JT_SETUP_JCCS_Hooks.py`          | script content, subdirectory `cd`, marker parsing, existing-hook table of section 3.5    |
 | `JT_SETUP_JCCS_PreCommit.py`      | each rule of section 3.6 on fixture files (absent, present, block, flow, anchors, tabs)  |
-| `JT_SETUP_JCCS_Doctor.py`         | each catalogue check with a temporary `HOME`, `JCCS_GLOBAL_DIR`, fake fetcher            |
+| `JT_SETUP_JCCS_Doctor.py`         | not created (SETUP-24); a fake fetcher test of `install.update` is still missing         |
 
 ### 7.2 Command line
 
@@ -689,32 +694,41 @@ temporary directories with a temporary `HOME`: every row of I1..I15 and D1..D10,
 listing before and after), backups are numbered, `doctor` without `--fix` leaves the file tree unchanged (including
 `HOME`), the old zsh script fixture gives `error` and exit 4, `--fix -y` repairs it and exits 0.
 
+`JT_APPLICATION_JCCS_Doctor.py` exists (`JT_doctor_report`, `JT_doctor_completion`, `JT_doctor_fix`,
+`JT_doctor_project_and_refusals`) and covers D1 to D4, D6 to D9 and the tree snapshot; D5 and D10 have no test.
+
 ## 8. Decisions
 
-| ID         | Topic                    | Decision                                                                                       | Status   |
-|------------|--------------------------|------------------------------------------------------------------------------------------------|----------|
-| `SETUP-01` | Preset format            | Overlay `.ini` with allowed keys and kept comments, rendered through `render_config_template`  | accepted |
-| `SETUP-02` | Silent creation          | `check` renders the `epitech` preset; same effective configuration as an empty file            | accepted |
-| `SETUP-03` | `relaxed` rule list      | Explicit codes of the info-severity rules, guarded by a JarTest                                | accepted |
-| `SETUP-04` | `strict` preview rules   | `[rules] enable = *`                                                                           | accepted |
-| `SETUP-05` | Wizard                   | 4 questions on stderr, defaults shown, prefix answers, 3 retries; no TTY = `-y`                | accepted |
-| `SETUP-06` | Write order              | Every question first, then an ordered action list; dry run prints the same list               | accepted |
-| `SETUP-07` | Backups                  | `.bak`, then `.bak.1`, `.bak.2`; never overwritten                                             | accepted |
-| `SETUP-08` | Git hook                 | `#!/bin/sh` script with `# jccs-hook: 1` marker, fails closed without `jccs`, `cd` to the root | accepted |
-| `SETUP-09` | JCCS-owned files         | A hook with the marker or a completion file with the JCCS header is replaced without `--force` | accepted |
-| `SETUP-10` | pre-commit merge         | Line-based insertion, no YAML dependency; unreadable layouts refused with the block printed    | accepted |
-| `SETUP-11` | `pre-commit install`     | Never run by JCCS; printed as a next step                                                      | accepted |
-| `SETUP-12` | Completion install       | Standard user paths of the guide; rc files never read by `init`, never written by anyone       | accepted |
-| `SETUP-13` | Root `.gitignore`        | Only in a git work tree or when the file exists; lines skipped when already ignored            | accepted |
-| `SETUP-14` | Doctor statuses          | `ok`, `warning`, `error`, `skipped`; only `error` gives exit 4                                 | accepted |
-| `SETUP-15` | Doctor network           | Only `install.update`, one request, 3 s, warning on failure, none with `--offline`             | accepted |
-| `SETUP-16` | Stale completion         | Byte comparison with `generate_completion`; zsh `emulate -L zsh` script is an error            | accepted |
-| `SETUP-17` | Doctor repairs           | Local, reversible, confirmed; no packages, no rc files, no hooks, no deletion                  | accepted |
-| `SETUP-18` | Doctor writes            | Nothing without `--fix`; with `--fix`, a log in the global `logs/` directory                   | accepted |
-| `SETUP-19` | `info --check-env`       | Unchanged; doctor shares its check functions                                                   | accepted |
-| `SETUP-20` | Hook cache               | Hooks keep `--ci` and add `--cache .JCCS/cache` (git hook and pre-commit `args`)               | accepted |
-| `SETUP-21` | Hook path                | `git rev-parse --git-path hooks/pre-commit`, never a hard-coded `.git/hooks/pre-commit`        | accepted |
-| `SETUP-22` | Ignored local state      | `.JCCS/status` ignored by `PROJECT_GITIGNORE`, its upgrade, and the root lines of `init`       | accepted |
+| ID         | Topic                  | Decision                                                                                       | Status      |
+|------------|------------------------|------------------------------------------------------------------------------------------------|-------------|
+| `SETUP-01` | Preset format          | Overlay `.ini` with allowed keys and kept comments, rendered through `render_config_template`  | accepted    |
+| `SETUP-02` | Silent creation        | `check` renders the `epitech` preset; same effective configuration as an empty file            | accepted    |
+| `SETUP-03` | `relaxed` rule list    | Explicit codes of the info-severity rules, guarded by a JarTest                                | accepted    |
+| `SETUP-04` | `strict` preview rules | `[rules] enable = *`                                                                           | accepted    |
+| `SETUP-05` | Wizard                 | 4 questions on stderr, defaults shown, prefix answers, 3 retries; no TTY = `-y`                | accepted    |
+| `SETUP-06` | Write order            | Every question first, then an ordered action list; dry run prints the same list                | accepted    |
+| `SETUP-07` | Backups                | `.bak`, then `.bak.1`, `.bak.2`; never overwritten                                             | accepted    |
+| `SETUP-08` | Git hook               | `#!/bin/sh` script with `# jccs-hook: 1` marker, fails closed without `jccs`, `cd` to the root | accepted    |
+| `SETUP-09` | JCCS-owned files       | A hook with the marker or a completion file with the JCCS header is replaced without `--force` | accepted    |
+| `SETUP-10` | pre-commit merge       | Line-based insertion, no YAML dependency; unreadable layouts refused with the block printed    | accepted    |
+| `SETUP-11` | `pre-commit install`   | Never run by JCCS; printed as a next step                                                      | accepted    |
+| `SETUP-12` | Completion install     | Standard user paths of the guide; rc files never read by `init`, never written by anyone       | accepted    |
+| `SETUP-13` | Root `.gitignore`      | Only in a git work tree or when the file exists; lines skipped when already ignored            | accepted    |
+| `SETUP-14` | Doctor statuses        | `ok`, `warning`, `error`, `skipped`; only `error` gives exit 4                                 | implemented |
+| `SETUP-15` | Doctor network         | Only `install.update`, one request, 3 s, warning on failure, none with `--offline`             | implemented |
+| `SETUP-16` | Stale completion       | Byte comparison with `generate_completion`; zsh `emulate -L zsh` script is an error            | implemented |
+| `SETUP-17` | Doctor repairs         | Local, reversible, confirmed; no packages, no rc files, no hooks, no deletion                  | implemented |
+| `SETUP-18` | Doctor writes          | Nothing without `--fix`; with `--fix`, a log in the global `logs/` directory                   | implemented |
+| `SETUP-19` | `info --check-env`     | Unchanged; doctor shares its check functions                                                   | implemented |
+| `SETUP-20` | Hook cache             | Hooks keep `--ci` and add `--cache .JCCS/cache` (git hook and pre-commit `args`)               | accepted    |
+| `SETUP-21` | Hook path              | `git rev-parse --git-path hooks/pre-commit`, never a hard-coded `.git/hooks/pre-commit`        | accepted    |
+| `SETUP-22` | Ignored local state    | `.JCCS/status` ignored by `PROJECT_GITIGNORE`, its upgrade, and the root lines of `init`       | accepted    |
+| `SETUP-23` | Doctor ignore repair   | Missing `PROJECT_GITIGNORE` lines go to `.JCCS/.gitignore`, never the root `.gitignore`        | implemented |
+| `SETUP-24` | Doctor tests           | `JT_APPLICATION_JCCS_Doctor` through the command line; no `SETUP` group for doctor             | implemented |
+| `SETUP-25` | `project.hooks`        | Detection only, always `ok`; the hook version warnings wait for `init --hooks`                 | partial     |
+| `SETUP-26` | Shared environment     | `sources/setup/environment.py`, used by `info --check-env` and three `install.*` checks        | implemented |
+| `SETUP-27` | `install.ui`           | `ok` with or without `textual`; the version check waits for the pin of plan 17                 | partial     |
+| `SETUP-28` | `integrations.notify`  | Not built until `watch --notify` exists (plan 14)                                              | deferred    |
 
 ## 9. Invariants and limits
 
@@ -724,7 +738,7 @@ INVARIANT: `init --dry-run` writes nothing, inside or outside the project (`JT_A
 INVARIANT: `doctor` without `--fix` writes nothing and creates no directory, `.JCCS` and the global directory
            included (`JT_APPLICATION_JCCS_Doctor`, tree snapshot of the project and `HOME`).
 INVARIANT: `doctor --fix` never installs packages, never edits shell rc files, never deletes a file
-           (`sources/setup/repairs.py` has no such operation; `JT_SETUP_JCCS_Doctor`).
+           (`sources/setup/repairs.py` has no such operation; `JT_APPLICATION_JCCS_Doctor:JT_doctor_fix`).
 INVARIANT: every preset renders into a configuration that loads and gives the preset values (`JT_SETUP_JCCS_Presets`).
 INVARIANT: the `epitech` preset gives the same effective configuration as an empty `.jccs.ini`
            (`JT_SETUP_JCCS_Presets`).
@@ -733,6 +747,10 @@ LIMIT:     `doctor` finds completion files only at the paths of section 4.4; a f
 LIMIT:     `shell.prompt` and the rc part of `shell.completion.*` look for literal text and miss rc files that source
            other files.
 LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
+LIMIT:     `doctor` prints no line for an applied repair; the second run and the log under `<global dir>/logs/` show it.
+TODO:      `sources/outputs/json/doctor.schema.json` and a schema test of `doctor --json` (section 4.5).
+TODO:      `integrations.notify` with `watch --notify` (SETUP-28, plan 14).
+TODO:      a fake fetcher test of `install.update`, and a test of the `project.gitignore` repair (section 7).
 
 ## 10. Open questions
 

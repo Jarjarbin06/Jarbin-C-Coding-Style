@@ -46,6 +46,8 @@ How-to guides, one task per page.
 | [Cleaning](guides/cleaning.md)                    | Reset `.JCCS/`, back it up, restore it, delete old backups  |
 | [Understand a rule](guides/explaining.md)         | Learn why a rule exists, how it is set and how to fix it    |
 | [Statistics](guides/statistics.md)                | See which rules, files and folders have the most findings   |
+| [Score](guides/score.md)                          | Score a project, show a badge and gate a pipeline on it     |
+| [Doctor](guides/doctor.md)                        | Check the installation, shell files and project, and repair |
 
 ## Integrations
 
@@ -78,6 +80,8 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs prompt`](reference/cli/prompt.md)                      | The prompt command (generated)                      |
 | [`jccs explain`](reference/cli/explain.md)                    | The explain command (generated)                     |
 | [`jccs stats`](reference/cli/stats.md)                        | The stats command (generated)                       |
+| [`jccs score`](reference/cli/score.md)                        | The score command (generated)                       |
+| [`jccs doctor`](reference/cli/doctor.md)                      | The doctor command (generated)                      |
 | [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |

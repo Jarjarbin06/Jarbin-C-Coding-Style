@@ -102,8 +102,8 @@ Effects:
 |--------------------------------|----------------------------------------------------------------------------|
 | `check` (recording)            | Warning on stderr, run not recorded, exit code unchanged                   |
 | `check --since-last`           | Notice on stderr, behaves as "no previous run" (§5.3), exit code unchanged |
-| `stats`, `score --last`        | Exit 4 with the reason                                                     |
-| `score` (trend only)           | Trend omitted, notice on stderr, exit code unchanged                       |
+| `stats`, `score` (snapshot)    | Exit 4 with the reason                                                     |
+| `score` (trend only)           | Trend omitted, no message, exit code unchanged                             |
 | `history`                      | Exit 4 with the reason                                                     |
 | `doctor`                       | Error in the `global` group; `--fix` moves the file aside (plan 16)        |
 
@@ -237,8 +237,8 @@ A `check` run records one row when every condition holds:
 5. The store is usable (§2.5).
 
 `--diff` is `--fix --diff`. `--fix` without `--diff` records the diagnostics left after the fixes. Runs that end with
-exit 1, 2, 3, 4 or 130 never record. `watch` iterations, `score` and `ui` analyses never record (plan 14 §2.8,
-plan 17); `stats` never analyses (INS-22).
+exit 1, 2, 3, 4 or 130 never record. `watch` iterations and `ui` analyses never record (plan 14 §2.8, plan 17);
+`stats` and `score` never analyse (INS-22, INS-24).
 
 ### 4.2 Scope
 
@@ -267,8 +267,8 @@ signature.
 
 ### 4.4 Snapshot `projects/<id>.json`
 
-Implemented in 2.2.0 (INS-19) by `sources/insights/snapshot.py`. Its first reader is `stats` (§8, INS-22);
-`--since-last` and `score --last` read it once they are built.
+Implemented in 2.2.0 (INS-19) by `sources/insights/snapshot.py`. Its readers are `stats` (§8, INS-22) and `score`
+(§7, INS-24); `--since-last` reads it once it is built.
 
 Written only by recording `full` runs, after the row is committed (`build_snapshot`, `write_snapshot`). It holds every
 diagnostic after baseline filtering, before `--min-severity`:
@@ -292,6 +292,7 @@ diagnostic after baseline filtering, before `--min-severity`:
   "totals": {"files": 42, "lines": 6214, "counted": 37, "review": 5,
              "fatal": 0, "major": 6, "minor": 36, "info": 4},
   "files": {"src/parser.c": 312, "src/main.c": 48},
+  "rules": {"layout/spaces": "Spaces"},
   "diagnostics": [
     {"fingerprint": "9f2c41d07a8e3b5566c1f0e2d9a4b871", "rule_id": "layout/spaces", "code": "C-L3",
      "check": "binary_operator", "severity": "minor", "path": "src/parser.c", "line": 88, "counted": true,
@@ -305,7 +306,10 @@ diagnostic after baseline filtering, before `--min-severity`:
 - `files` maps each analysed file to its lines of code (§6.2). It and `check` extend the field list of the
   specification, so that `stats` computes the densities of files and directories without the source.
 - `detection`, `review` and `fixable` (safe fix available) extend it too; they let `stats --fail-on` and
-  `score --last --strict` recompute counts without the source (INS-09).
+  `score --strict` recompute counts without the source (INS-09).
+- `rules` maps the rule id of each rule with a diagnostic to its catalog title, so that `stats` names rules by code
+  and title (§8.1). Readers treat it as optional: a snapshot written before it has none, `stats` then shows the rule
+  id, and `schema_version` stays 1.
 - No `message`, no `column`, no excerpt (§2.6).
 - A failed snapshot write leaves the committed row and the previous snapshot; warning
   `history snapshot not written: <reason>`.
@@ -414,15 +418,12 @@ usual, so the second run has a reference.
 
 ## 6. Shared measures
 
-### 6.1 Analysis for score
+### 6.1 No analysis outside check
 
-`score` without `--last` calls `sources/engine/api.py:check_project` with the project selection flags, the cache
-rules of `check` (plan 09 §6.1) and `create_project_directory = False`: it never creates `.JCCS/`. It does not record
-history, does not write a snapshot and does not write `.JCCS/status`. The cache is read and written when `.JCCS/`
-exists or when `--cache <dir>` names a directory; without `.JCCS/` and without `--cache` the cache is off, so no
-cache directory is created.
-
-`stats` never analyses: it reads the snapshot of the last full `check` (§8, INS-22).
+`stats` and `score` never analyse: they read the snapshot of the last full `check` (§4.4, INS-22, INS-24). They load
+no configuration, use no cache, create neither `.JCCS/` nor the global directory, and record nothing. Analysis
+belongs to `check`. (Until 2026-12-08 this section specified a `score` that ran `check_project` itself, with the
+project selection flags; that design is dropped.)
 
 ### 6.2 Lines of code
 
@@ -437,12 +438,18 @@ cache directory is created.
 - Counted: `sources/engine/outcome.py:counts_toward_failure` with the run's `fail_on` and strict heuristics.
 - Review item: a diagnostic with `review = True` that is not counted, or a manual one.
 - Fixable: `fix = safe` (`sources/enums.py:FixApplicability.SAFE`).
-- From a snapshot (`stats`, `score --last`) the same values come from `counted`, `review`, `detection` and
+- From a snapshot (`stats`, `score`) the same values come from `counted`, `review`, `detection` and
   `fixable`; when `--fail-on` or `--strict` differs from the recorded run, counted is recomputed from `severity`,
   `detection` and `review` with the rules of `counts_toward_failure` (manual never counts, heuristic only with strict;
   `sources/insights/snapshot.py:SnapshotDiagnostic.counts`).
 
 ## 7. Score
+
+`score` shows the score of the last full `check` of the project, read from its snapshot (§4.4), with its trend, an
+optional SVG badge and an optional shields.io endpoint object. Like `stats`, it never analyses files and never loads a
+configuration (INS-24, user decision 2026-12-08): analysis belongs to `check`. Implemented in 2.2.0 by
+`sources/subcommands/score/handler.py` and `sources/insights/badge.py`. A project checked only with paths, `--only`,
+`--include`, `--no-history` or `--ci` has no snapshot, so `score` exits 4 (SC4).
 
 ### 7.1 Formula (normative)
 
@@ -482,15 +489,29 @@ test vectors of JarTest `INSIGHTS` (`JT_score_formula_vectors`).
 
 ### 7.3 Output
 
-Text, one line on stdout:
+`score` scores the snapshot of the last full `check` (§4.4). Without `--strict`, `fail_on` and strict heuristics are
+those of the recorded run, so the counts are the recorded `counted` flags and the score equals the `score` of the
+recorded run. With `--strict` the counts are recomputed (§6.3,
+`sources/insights/snapshot.py:snapshot_counts`). Lines of code are the sum of the snapshot `files`.
+
+Text on stdout, one header and one line per value, each with a dim note that says what it means:
 
 ```text
-Score 56/100 (E)  density 7.9 per kLOC  trend +4 since 2026-11-30
+jccs score  /home/user/demo  (last check 2026-12-08 11:36, jccs 2.1.0)
+
+Score    59/100 (E)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
+Density  7.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
+Counted  fatal 0  major 1  minor 4  failing findings (fail on minor)
+Lines    39                         non-blank lines of code
+Trend    +25 since 2026-12-08       score then: 34
 ```
 
-- `density` is `weighted / kloc` with one decimal.
-- `trend` is shown when a reference exists (§7.4): signed delta (`+4`, `-2`, `+0`) and the local date of the
-  reference run. No reference: the `trend` part is omitted.
+- The header names the root and the recorded run (`sources/insights/snapshot.py:describe_run`, shared with `stats`).
+- `Density` is `weighted / kloc` with one decimal; with `--strict` its note adds `review 0.5`.
+- `Counted` lists the counted findings per severity; with `--strict` it adds `review <n>` and the note becomes
+  `strict: every severity and review items count`.
+- `Trend` is shown when a reference exists (§7.4): signed delta (`+4`, `-2`, `+0`), the local date of the reference
+  run, and its score as the note. No reference: no `Trend` line.
 
 JSON (`--json`):
 
@@ -498,7 +519,10 @@ JSON (`--json`):
 {
   "schema_version": 1,
   "project": {"id": "3f9a0c4e1b27d865", "root": "/home/user/minishell"},
-  "source": "analysis",
+  "source": "last",
+  "run": {"id": 412, "started_at": "2026-12-04T13:02:11Z", "version": "2.2.0", "scope": "full",
+          "selection": "7d9e890c3e462076", "fail_on": "minor", "strict": false, "exit_code": 84,
+          "score": 56, "grade": "E"},
   "score": 56,
   "grade": "E",
   "weighted": 49,
@@ -512,15 +536,17 @@ JSON (`--json`):
 }
 ```
 
-`source` is `analysis` or `last`; `trend` is `null` without a reference; `weighted` and `density` are numbers
+`source` is always `last` (kept for a future source); `run` is the `run` object of the snapshot, as in `stats --json`
+(§8.3); `trend` is `null` without a reference; `weighted` and `density` are numbers
 (`density` rounded to 3 decimals); `passed` is `false` only when `--fail-under` is given and not met.
 
 ### 7.4 Trend reference
 
 The reference is the newest `full` row of the project with the same selection signature whose `started_at` is before
 the start of the current local day. When none exists, the oldest `full` row of the current day with the same
-signature, excluding the run being scored with `--last`. When none exists, no trend. A missing or unusable store
-gives no trend and no error.
+signature. The scored run (the snapshot run) is never the reference. When none exists, no trend. A missing or
+unusable store gives no trend and no error (`sources/subcommands/score/handler.py:trend_reference`). The delta
+compares with the recorded `score` of the reference, also under `--strict` (§12 LIMIT).
 
 ### 7.5 Badge
 
@@ -546,11 +572,11 @@ gives no trend and no error.
   printable ASCII in `sources/insights/badge.py`, so the output is byte-identical for the same score and grade.
 - The SVG holds a `<title>coding style: 56 E</title>`, two `<rect>`, a light gradient overlay, the texts with a 1 px
   shadow (`fill-opacity .3`), `role="img"` and `aria-label`. No script, no external reference, no timestamp.
-- An unwritable path: exit 4, after the score line is printed.
+- Missing parent folders are created. An unwritable path: exit 4, after the output is printed.
 
 ### 7.6 Shields endpoint
 
-`--shields` prints on stdout, instead of the text line:
+`--shields` prints on stdout, instead of the text:
 
 ```json
 {"schemaVersion": 1, "label": "coding style", "message": "56 E", "color": "orange"}
@@ -561,32 +587,36 @@ This is the shields.io endpoint format; its `schemaVersion` key is shields', so 
 
 ### 7.7 Flags and exit codes
 
-| Flag                  | Value        | Default | Meaning                                                                           |
-|-----------------------|--------------|---------|-----------------------------------------------------------------------------------|
-| project selection set | -            | -       | `-r`, `-c`, `-e`, `--include`, `-R/--only`, `--cache`, `--no-cache`, `[PATH ...]` |
-| `--last`              | -            | off     | Score the last recorded full run (snapshot), no analysis                          |
-| `--json`              | -            | off     | JSON object of §7.3                                                               |
-| `--badge`             | `<path>`     | -       | Write the SVG badge                                                               |
-| `--shields`           | -            | off     | Print the shields endpoint JSON                                                   |
-| `--fail-under`        | `<n>` 0..100 | -       | Exit 84 when score < n                                                            |
-| `--strict`            | -            | off     | `fail_on = info`, strict heuristics, review items weigh 0.5                       |
+| Flag           | Value        | Default | Meaning                                                      |
+|----------------|--------------|---------|--------------------------------------------------------------|
+| `-r`, `--root` | `<path>`     | `.`     | Project whose last recorded full check is scored (discovery) |
+| `--json`       | -            | off     | JSON object of §7.3                                          |
+| `--badge`      | `<path>`     | -       | Also write the SVG badge (§7.5)                              |
+| `--shields`    | -            | off     | Print the shields endpoint JSON instead of the text (§7.6)   |
+| `--fail-under` | `<n>` 0..100 | -       | Exit 84 when score < n                                       |
+| `--strict`     | -            | off     | `fail_on = info`, strict heuristics, review items weigh 0.5  |
 
-| ID   | Rule                                                                                      | Result                                           |
-|------|-------------------------------------------------------------------------------------------|--------------------------------------------------|
-| SC1  | `--json` with `--shields`                                                                 | exit 2                                           |
-| SC2  | `--fail-under` not an integer in 0..100                                                   | exit 2                                           |
-| SC3  | `--last` with `-R/--only`, `--include`, `-e`, `[PATH ...]`, `--cache`, `--no-cache`, `-c` | exit 2                                           |
-| SC4  | `--last` with no snapshot for the project                                                 | exit 4 ("no recorded run; run jccs check first") |
-| SC5  | `--last` with an unusable store                                                           | exit 4                                           |
-| SC6  | `--badge` with `--shields`                                                                | allowed: both outputs                            |
-| SC7  | `--badge` with `--json`                                                                   | allowed                                          |
-| SC8  | `--badge` path not writable                                                               | exit 4 (score printed first)                     |
-| SC9  | `--strict` with `--last`                                                                  | allowed: recomputed from the snapshot (§6.3)     |
-| SC10 | `--fail-under` with `--shields` or `--json`                                               | allowed: exit 84 when not met                    |
-| SC11 | `--cache` with `--no-cache`                                                               | exit 2 (K5)                                      |
-| SC12 | Zero active rules                                                                         | exit 3 (K12)                                     |
+`score` has no operands and none of the project selection set of `check` (`[PATH ...]`, `-c`, `-e`, `--include`,
+`-R/--only`, `--cache`, `--no-cache`), nor `--last`: it always scores the last recorded full check (INS-24).
 
-Exit codes: 0 shown, 84 `--fail-under` not met, 2 usage, 3 config, 4 environment, 1 internal, 130 Ctrl-C.
+| ID   | Rule                                                                                      | Result                                                       |
+|------|-------------------------------------------------------------------------------------------|--------------------------------------------------------------|
+| SC1  | `--json` with `--shields`                                                                 | exit 2                                                       |
+| SC2  | `--fail-under` not an integer in 0..100                                                   | exit 2                                                       |
+| SC3  | `[PATH ...]`, `-c`, `-e`, `--include`, `-R/--only`, `--cache`, `--no-cache`, `--last`     | exit 2 (unknown to `score`)                                  |
+| SC4  | No snapshot for the project (never checked in full, or only partial or unrecorded runs)   | exit 4 ("No recorded check for '<root>'.", run `check`)      |
+| SC5  | No global directory (no `JCCS_GLOBAL_DIR`, no `HOME`), relative `JCCS_GLOBAL_DIR`, or an  | exit 4                                                       |
+|      | unreadable or newer snapshot                                                              |                                                              |
+| SC6  | `--badge` with `--shields`                                                                | allowed: both outputs                                        |
+| SC7  | `--badge` with `--json`                                                                   | allowed                                                      |
+| SC8  | `--badge` path not writable                                                               | exit 4 (output printed first); missing folders are created   |
+| SC9  | `--strict`                                                                                | allowed: recomputed from the snapshot (§6.3)                 |
+| SC10 | `--fail-under` with `--shields` or `--json`                                               | allowed: exit 84 when not met                                |
+| SC11 | Unusable history store                                                                    | allowed: no trend, no message                                |
+| SC12 | `-r` inside the project                                                                   | allowed: the project root is discovered from that folder     |
+
+Exit codes: 0 shown, 84 `--fail-under` not met, 2 usage, 4 environment, 1 internal, 130 Ctrl-C; never 3 (no
+configuration is loaded). `score` writes only the `--badge` file and never records history.
 
 ## 8. Stats
 
@@ -597,54 +627,77 @@ after that check does not change the output until the next recorded full `check`
 
 ### 8.1 Sections and metrics
 
-| Section     | `--by`      | Rows                                                             | Columns                 |
-|-------------|-------------|------------------------------------------------------------------|-------------------------|
-| Totals      | always      | files, lines of code, diagnostics, counted, review, per severity | value                   |
-| Density     | always      | counted per 1000 lines of code                                   | value                   |
-| Fixable     | always      | diagnostics with a safe fix, share of all diagnostics            | count, percent          |
-| Top rules   | `rule`      | rule code without check id (snapshot `code`), rule id            | counted, total          |
-| Top files   | `file`      | project-relative path                                            | counted, total, density |
-| Categories  | `category`  | first component of the rule id (`layout`, `functions`)           | counted, total          |
-| Directories | `directory` | first path component, `.` for files at the root                  | counted, total, density |
-| Severities  | `severity`  | fatal, major, minor, info                                        | counted, total          |
+| Section     | `--by`      | Rows                                                                 | Columns                    |
+|-------------|-------------|----------------------------------------------------------------------|----------------------------|
+| Totals      | always      | files, lines of code, diagnostics, failing, to review, score         | value, explanation         |
+| Density     | always      | failing findings per 1000 lines of code                              | value, explanation         |
+| Fixable     | always      | diagnostics with a safe fix, of all diagnostics                      | count, `--fix` hint        |
+| Top rules   | `rule`      | rule code without check id (snapshot `code`), rule title             | failing, all               |
+| Top files   | `file`      | project-relative path                                                | failing, all, per kLOC     |
+| Categories  | `category`  | first component of the rule id (`layout`, `functions`)               | failing, all               |
+| Directories | `directory` | first path component, `(root)` for files at the root (`.` in JSON)   | failing, all, per kLOC     |
+| Severities  | `severity`  | fatal, major, minor, info                                            | failing, all, note         |
+| Next        | always      | commands to run next (text only)                                     | command, explanation       |
 
-- Density is `counted / (lines / 1000)` with two decimals; `-` when lines is 0. It is the raw density, not the
+- `failing` is the counted findings (`counted` in JSON): at or above the effective `fail_on`, the ones that make
+  `check` fail. `to review` is the review items that do not count, plus manual items. `all` is every diagnostic of
+  the row (`total` in JSON). The score line is the `score` and `grade` of the recorded run, shown when both exist.
+- Density is `counted / (lines / 1000)` with two decimals; `n/a` when lines is 0. It is the raw density, not the
   weighted one of the score. `1000` is `sources/constants.py:LINES_PER_KLOC`, shared with the score.
+- The rule title comes from the snapshot `rules` object (§4.4); the rule id replaces it when the snapshot has none.
+- A Severities row below the effective `fail_on` carries the note `below <fail_on>: never fails`.
 - Files and lines of code come from the snapshot `files` object; the diagnostics from its `diagnostics` list.
 - Diagnostics entering the tables are those at or above the effective `--min-severity`; Totals always count all.
-- Rows are ordered by counted (descending), then total (descending), then name (ascending). Each table keeps
-  `--top` rows (default 10) and prints `... K more` when rows were dropped. Severities are never cut and keep the
-  fixed order fatal, major, minor, info.
-- Without `--by`, every section is printed; with `--by`, Totals, Density, Fixable and the named sections, in the
+- Rows are ordered by counted (descending), then total (descending), then name (ascending). In the text without
+  `--all-rows`, the rows of Top rules, Top files, Categories and Directories without any failing finding are left
+  out and summarised as `... K <rows> without failing findings (--all-rows)`; JSON always keeps them. Each table then
+  keeps `--top` rows (default 10) and prints `... K more (--top)` when rows were dropped. Severities are never cut nor
+  filtered and keep the fixed order fatal, major, minor, info.
+- Next lists `jccs explain <rule>` and `jccs check <file>` for the rule and the file with most failing findings over
+  the whole snapshot (whatever `--by`, `--top`, `--min-severity`), when a finding fails; `jccs check --fix` when a
+  safe fix exists; always `jccs history --graph`.
+- Without `--by`, every section is printed; with `--by`, Totals, Density, Fixable, the named sections and Next, in the
   order of the table whatever the order of the flags. A repeated value is kept once.
 
 ### 8.2 Text output
 
 ```text
-jccs stats  /home/user/minishell  (last check 2026-12-04 14:02, jccs 2.2.0)
+jccs stats  /home/user/demo  (last check 2026-12-08 10:51, jccs 2.1.0)
 
 Totals
-  files            42
-  lines of code    6214
-  diagnostics      46   fatal 0  major 6  minor 36  info 4
-  counted          37   (fail on minor)
-  review items     5
+  files            4
+  lines of code    36          non-blank lines
+  diagnostics      42          fatal 0  major 1  minor 16  info 25
+  failing          17          at or above minor: these make jccs check fail
+  to review        25          heuristic or manual checks: never fail, read them by hand
+  score            34/100 (F)  of the recorded check, 100 is best
 
-Density            5.95 counted findings per 1000 lines
-Fixable            14 of 46 diagnostics (30%) have a safe fix
+Density            472.22      failing findings per 1000 lines of code (lower is better)
+Fixable            12 of 42 diagnostics have a safe fix; jccs check --fix applies them
 
-Top rules                                   counted  total
-  C-L3   layout/spaces                           12     12
-  C-F4   functions/number_of_lines                6      6
-  ... 7 more
+Top rules                    failing  all
+  C-L6     Blank lines             4    4
+  C-L3     Spaces                  3    3
+  C-F2     Naming functions        2    7
+  ... 6 more (--top)
+  ... 6 rules without failing findings (--all-rows)
 
-Top files                                   counted  total  density
-  src/parser.c                                   15     17    10.42
-  ... 20 more
+Top files      failing  all  per kLOC
+  src/utils.c       11   23   1000.00
+  src/utils.h        3    7   3000.00
+  src/main.c         2    6    142.86
+  ... 1 more (--top)
+
+Next
+  jccs explain C-L6       why the rule with most failing findings exists and how to fix it
+  jccs check src/utils.c  the findings of the file with most failing findings
+  jccs check --fix        apply the 12 safe fixes
+  jccs history --graph    how these numbers changed over time
 ```
 
-The header names the recorded run: its `started_at` in local time (`sources/constants.py:LOCAL_TIME_FORMAT`) and the
-JCCS version that recorded it. A section without rows prints `none` under its title.
+This is `jccs stats --by file --by rule --top 3` on a demo project. The header names the recorded run: its
+`started_at` in local time (`sources/constants.py:LOCAL_TIME_FORMAT`) and the JCCS version that recorded it. A
+section without rows prints `none` under its title.
 
 ### 8.3 JSON output
 
@@ -662,7 +715,7 @@ JCCS version that recorded it. A section without rows prints `none` under its ti
   "density": 5.95,
   "fixable": {"count": 14, "share": 0.3043},
   "sections": {
-    "rule": [{"name": "C-L3", "rule_id": "layout/spaces", "counted": 12, "total": 12}],
+    "rule": [{"name": "C-L3", "rule_id": "layout/spaces", "title": "Spaces", "counted": 12, "total": 12}],
     "file": [{"name": "src/parser.c", "counted": 15, "total": 17, "density": 10.42}],
     "category": [], "directory": [], "severity": []
   },
@@ -671,7 +724,9 @@ JCCS version that recorded it. A section without rows prints `none` under its ti
 ```
 
 `source` is always `last` and `run` is the snapshot `run` object. `fail_on` is the effective threshold (`--fail-on`,
-else the recorded one). Sections not selected with `--by` are absent. `density` is `null` when lines is 0.
+else the recorded one). Sections not selected with `--by` are absent. `density` is `null` when lines is 0. Rule
+rows carry `title` (`""` without one in the snapshot). JSON keeps every row, as `--all-rows` does for the text, so
+`truncated` counts the rows without failing findings too; the root directory row is `.`.
 
 ### 8.4 Flags and exit codes
 
@@ -680,6 +735,7 @@ else the recorded one). Sections not selected with `--by` are absent. `density` 
 | `-r`, `--root`   | `<dir>`                                       | discovery | Project whose last recorded check is shown    |
 | `--by`           | `rule\|file\|category\|directory\|severity`   | all       | Sections to print; repeatable                 |
 | `--top`          | `<n>` int >= 1                                | `10`      | Rows per section                              |
+| `--all-rows`     | -                                             | off       | Also list rows without failing findings       |
 | `--graph`        | -                                             | off       | Bars instead of tables (§8.5)                 |
 | `--json`         | -                                             | off       | JSON of §8.3                                  |
 | `--fail-on`      | severity                                      | recorded  | What counts (default: the recorded `fail_on`) |
@@ -703,6 +759,8 @@ else the recorded one). Sections not selected with `--by` are absent. `density` 
 | ST11 | `--graph` with `--json`                                                                   | exit 2                                                   |
 | ST12 | `--graph` with `--by`, `--top`, `--min-severity`                                          | allowed: same rows, drawn as bars                        |
 | ST13 | No global directory (no `JCCS_GLOBAL_DIR`, no `HOME`), or a relative `JCCS_GLOBAL_DIR`    | exit 4                                                   |
+| ST14 | `--all-rows` with `--json`                                                                | allowed: no effect, JSON always keeps every row          |
+| ST15 | `--all-rows` with `--top`, `--graph`                                                      | allowed: rows without failing findings, then `--top` cut |
 
 Exit codes: 0 shown (stats never fail on findings), 2 usage, 4 environment, 1 internal, 130 Ctrl-C. Never 3 (no
 configuration is loaded) nor 84.
@@ -710,28 +768,34 @@ configuration is loaded) nor 84.
 ### 8.5 Graph
 
 `--graph` (no value) draws each selected section as horizontal bars instead of a table (INS-21); the title line,
-Totals, Density and Fixable are printed as in §8.2. The rows, their order, `--top` and `... K more` are those of the
-table.
+Totals, Density, Fixable and Next are printed as in §8.2. The rows, their order, `--top`, `--all-rows` and the
+left-out lines are those of the table. `jccs stats --graph --by file --by severity` on the demo project of §8.2,
+100 columns wide (header and Next left out):
 
 ```text
-Top files  (counted █, others ░)
-  src/util.c  █████████████░░░░░░░░░░░░░░░░░░░░░░░░░░░  4/12  1333.33/kLOC
-  main.c      ██████████░░░░░░░░░░░░░                    3/7  600.00/kLOC
+Bars: █ failing  ░ not failing, scaled on the largest row of each section
 
-Severities  (counted █, others ░)
-  fatal                                             0/0
-  major                                             0/0
-  minor  ███████████████████████                    7/7
-  info   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  0/12
+Top files
+  src/utils.c        ███████████████████░░░░░░░░░░░░░░░░░░░░░  11 of 23  1000.00 per kLOC
+  src/utils.h        █████░░░░░░░                                3 of 7  3000.00 per kLOC
+  src/main.c         ███░░░░░░░                                  2 of 6  142.86 per kLOC
+  tests/test_main.c  ██░░░░░░░░                                  1 of 6  100.00 per kLOC
+
+Severities
+  fatal                                              0 of 0
+  major  ██                                          1 of 1
+  minor  ██████████████████████████                16 of 16
+  info   ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░   0 of 25  below minor: never fails
 ```
 
-- One bar per row: the counted part in `█`, then the rest of the total in `░`. The title carries the legend.
+- One bar per row: the counted part in `█`, then the rest of the total in `░`. One dim legend line comes before
+  the sections.
 - Bars are scaled on the largest total of the section: a row of `t` total and `c` counted gets `round(t * w / max)`
   cells, of which `round(c * w / max)` are counted; a non-zero count never rounds to 0 cells.
 - The bar width `w` is `min(STATS_BAR_WIDTH, terminal room)`: `STATS_BAR_WIDTH` is 40; the room is the terminal width
   (`COLUMNS`, else the terminal size, else 80) minus the indent, the label, the numbers and the gaps; never below 10.
-- Each bar ends with `counted/total`, right-aligned; Top files and Directories add the density as `<d>/kLOC` (`-`
-  without lines).
+- Each bar ends with `<counted> of <total>`, right-aligned; Top files and Directories add the density as
+  `<d> per kLOC` (`n/a` without lines); Severities rows add their note.
 - The counted part of a Severities row takes the colour of its severity; `--no-color` and `NO_COLOR` remove it.
 - ASCII fallback, when the encoding of stdout is not UTF-8: `#` for counted, `.` for the rest (as `history --graph`,
   §9.2).
@@ -889,8 +953,8 @@ jccs check
      |
      +-> write_snapshot (full runs) ----------> ~/.JCCS-global/projects/<id>.json
                                                  |
-                                                 +-> stats (read only, no analysis)
-                                                 +-> check --since-last, score --last
+                                                 +-> stats, score (read only, no analysis)
+                                                 +-> check --since-last
                                                  +-> ui Overview/Findings (new-since-last)
 ```
 
@@ -906,20 +970,22 @@ jccs check
 | `INS-06` | Recording conditions | Outcome 0 or 84; not with `--no-history`, `--ci`, `--stdin`, `--diff`, `--rollback`; project and global `history` both allow it          | implemented |
 | `INS-07` | Scope                | `full` without PATH, `--changed-only`, `--stdin-filelist`, `--only`, `--include`                                                         | implemented |
 | `INS-08` | Selection signature  | sha256 of only, include, exclude, overrides, plan digest; 16 hex                                                                         | implemented |
-| `INS-09` | Snapshot fields      | Spec fields plus `detection`, `review`, `fixable`, `check` and `files` (lines per file); never message nor column                        | implemented |
+| `INS-09` | Snapshot fields      | Spec fields plus `detection`, `review`, `fixable`, `check`, `files` (lines per file), `rules` (titles); never message nor column         | implemented |
 | `INS-10` | Since-last           | Display filter on fingerprints vs the last full snapshot; fixed limited to analysed paths when partial                                   | accepted    |
 | `INS-11` | Score                | Fixed weights 10/3/1/0, review 0.5 with `--strict`, exact fractions, round half up                                                       | implemented |
-| `INS-12` | Shields JSON         | shields endpoint format as is, no `schema_version` key                                                                                   | accepted    |
+| `INS-12` | Shields JSON         | shields endpoint format as is, no `schema_version` key                                                                                   | implemented |
 | `INS-13` | Retention            | `[history] limit` per project, default 500, pruned on insert                                                                             | implemented |
 | `INS-14` | Status file writer   | Every on-disk `check` writes `.JCCS/status`, history settings ignored; not `--ci`, `--stdin`, `--diff`, `--rollback`                     | implemented |
-| `INS-15` | Score runs           | `score` analyses without recording, without status, without creating `.JCCS/`; the `stats` part is superseded by `INS-22`                | accepted    |
-| `INS-16` | Score trend          | Newest same-signature full run before today, else oldest of today                                                                        | accepted    |
+| `INS-15` | Score runs           | `score` analyses without recording, without status, without creating `.JCCS/`; superseded by `INS-22` (stats) and `INS-24` (score)       | superseded  |
+| `INS-16` | Score trend          | Newest same-signature full run before today, else oldest of today, never the scored run                                                  | implemented |
 | `INS-17` | Configurable weights | Score weights in config                                                                                                                  | proposed    |
 | `INS-18` | Graph series         | `--graph` takes no value; `--metric <counted\|score\|severity>` (requires `--graph`) picks the series, the parser has no optional values | implemented |
-| `INS-19` | Snapshot timing      | Every recorded full `check` writes `projects/<id>.json`; first reader `stats`, then `--since-last` and `score --last`                    | implemented |
+| `INS-19` | Snapshot timing      | Every recorded full `check` writes `projects/<id>.json`; readers `stats` and `score`, then `--since-last`                                | implemented |
 | `INS-20` | No home directory    | Without `JCCS_GLOBAL_DIR` and `HOME`, history is off silently: no warning, no recording                                                  | implemented |
 | `INS-21` | Stats graph          | `stats --graph`: one bar per row, counted then rest of the total, scaled per section, ASCII fallback; conflicts with `--json`            | implemented |
 | `INS-22` | Stats source         | `stats` reads only recorded checks (the snapshot); analysis belongs to `check`; no paths, selection, cache or `--last` (2026-12-08)      | implemented |
+| `INS-23` | Stats wording        | Text says what each number means (`failing`, `to review`, score), hides rows without failing findings (`--all-rows`), ends with Next     | implemented |
+| `INS-24` | Score source         | `score` reads only the last recorded full check (the snapshot), like `stats`; no paths, selection, cache or `--last` (2026-12-08)        | implemented |
 
 ## 12. Invariants and limits
 
@@ -928,12 +994,15 @@ INVARIANT: the exit code of `check` never depends on the global directory, histo
            store and invalid global config keep the exit code).
 INVARIANT: the store, the snapshots and `.JCCS/status` never contain source text nor diagnostic messages
            (`sources/insights/recorder.py` builds rows from an allow-list of fields).
-INVARIANT: `history` (without `--forget`) and `score --last` never write; they open SQLite with `mode=ro`.
+INVARIANT: `history` (without `--forget`) and `score` never write the store; they open SQLite with `mode=ro`.
 INVARIANT: `stats` never analyses and writes nothing; it reads only the snapshot
            (`JT_APPLICATION_JCCS_Stats:JT_stats_text`).
 INVARIANT: only a recorded full `check` writes the snapshot; `history --forget` removes it
            (`JT_APPLICATION_JCCS_Stats:JT_stats_snapshot`).
 INVARIANT: `stats` and `score` never create `.JCCS/` nor the global directory, and never record.
+INVARIANT: `score` never analyses and writes only the `--badge` file; without `--strict` it equals the score the check
+           recorded (`JT_APPLICATION_JCCS_Score:JT_score_text`).
+INVARIANT: the badge of a score is byte-identical on every run (`JT_APPLICATION_JCCS_Score:JT_score_badge`).
 INVARIANT: `--since-last` never changes the exit code (computed on every diagnostic before the filter).
 INVARIANT: the score of a given set of counts and lines is identical on every platform (exact fractions, test vectors
            §7.2).
@@ -945,8 +1014,10 @@ LIMIT:     a read-only open of a WAL database whose `-shm` file is missing in a 
 LIMIT:     two concurrent full runs write the snapshot in an undefined order; the last writer wins.
 LIMIT:     `stats` shows the project as of its last full check; later edits appear after the next recorded full run.
 LIMIT:     since-last compares with the last full run even when the rules changed in between; a notice says so.
+LIMIT:     `score --strict` shows no trend (`trend` is null): the history keeps only the normal score of each check.
+LIMIT:     `score` shows the project as of its last full check; later edits appear after the next recorded full run.
 TODO:      `info --schema` for the JSON outputs of this plan (proposed).
-TODO:      `check --since-last`, `score` (with `score --last`) and the badge (§5, §7); they read the snapshot of §4.4.
+TODO:      `check --since-last` (§5); it reads the snapshot of §4.4.
 
 ## 13. Open questions
 

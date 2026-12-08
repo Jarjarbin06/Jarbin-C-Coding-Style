@@ -18,7 +18,7 @@ config keys, conflicts and exit codes are in `02-cli-specification.md`; the buil
 - Rows of 2.0.0 and 2.1.0 match `sources/constants.py:ROOT_COMMAND`; their descriptions are the `FlagSpec`
   descriptions. The `Since` column is `FlagSpec.since`, `2.0.0` when unset.
 - Rows of 2.2.0 come from the 2.2.0 decisions of plan 02 (sections 4.3 and 10 to 18). The built ones (`prompt`,
-  `history`, `explain`, `stats`, `check --no-history`, `check --explain`) match
+  `history`, `explain`, `stats`, `doctor`, `check --no-history`, `check --explain`) match
   `sources/constants.py` and use the `FlagSpec` descriptions.
 - A flag declared but refused is listed with its state in `flags-status.xit` (`--baseline`, `--parallel`,
   `--timeout`).
@@ -202,35 +202,33 @@ Operands: `<code>`, one Epitech code, rule id, alias, check selector, custom rul
 No operands: `stats` shows the last full `check` of the project, read from its snapshot; it never analyses
 (plan 13 INS-22).
 
-| Short | Long             | Arguments                                     | Name             | Description                                                                                        | Since |
-|-------|------------------|-----------------------------------------------|------------------|----------------------------------------------------------------------------------------------------|-------|
-| `-r`  | `--root`         | `<path>`                                      | Root             | Project whose last recorded check is shown                                                         | 2.2.0 |
-|       | `--by`           | `<rule\|file\|category\|directory\|severity>` | Section          | Show only this section (repeatable); the totals are always shown                                   | 2.2.0 |
-|       | `--top`          | `<n>`                                         | Rows             | Rows per section (the severities section is never cut)                                             | 2.2.0 |
-|       | `--graph`        |                                               | Graph            | Draw each section as horizontal bars (counted, then the rest of the total) instead of a table      | 2.2.0 |
-|       | `--json`         |                                               | JSON Output      | Print the statistics as JSON                                                                       | 2.2.0 |
-|       | `--fail-on`      | `<info\|minor\|major\|fatal>`                 | Fail Threshold   | Lowest severity of a counted finding (default: the one of the recorded check)                      | 2.2.0 |
-|       | `--min-severity` | `<info\|minor\|major\|fatal>`                 | Minimum Severity | Lowest severity entering the section tables (raised no higher than --fail-on)                      | 2.2.0 |
+| Short | Long             | Arguments                                     | Name             | Description                                                                                      | Since |
+|-------|------------------|-----------------------------------------------|------------------|--------------------------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`         | `<path>`                                      | Root             | Project whose last recorded check is shown                                                       | 2.2.0 |
+|       | `--by`           | `<rule\|file\|category\|directory\|severity>` | Section          | Show only this section (repeatable); the totals are always shown                                 | 2.2.0 |
+|       | `--top`          | `<n>`                                         | Rows             | Rows per section (the severities section is never cut)                                           | 2.2.0 |
+|       | `--all-rows`     |                                               | All Rows         | Also list the rules, files, categories and folders that have no failing finding (always in JSON) | 2.2.0 |
+|       | `--graph`        |                                               | Graph            | Draw each section as horizontal bars (failing findings, then the others) instead of a table      | 2.2.0 |
+|       | `--json`         |                                               | JSON Output      | Print the statistics as JSON                                                                     | 2.2.0 |
+|       | `--fail-on`      | `<info\|minor\|major\|fatal>`                 | Fail Threshold   | Lowest severity of a counted finding (default: the one of the recorded check)                    | 2.2.0 |
+|       | `--min-severity` | `<info\|minor\|major\|fatal>`                 | Minimum Severity | Lowest severity entering the section tables (raised no higher than --fail-on)                    | 2.2.0 |
 
 ## 11. Command score
 
-Operands: `[PATH ...]` (2.2.0).
+No operands: `score` scores the last full `check` of the project, read from its snapshot; it never analyses
+(plan 13 INS-24).
 
-| Short | Long           | Arguments               | Name            | Description                                                    | Since |
-|-------|----------------|-------------------------|-----------------|----------------------------------------------------------------|-------|
-| `-r`  | `--root`       | `<path>`                | Root            | Root directory to analyze                                      | 2.2.0 |
-| `-c`  | `--config`     | `<path>`                | Config File     | Use a specific .ini config file/dir instead of defaults        | 2.2.0 |
-| `-e`  | `--exclude`    | `<path> ...`            | Exclude         | Exclude one or more paths from scanning                        | 2.2.0 |
-|       | `--include`    | `<glob> ...`            | Include         | Only scan files matching the given glob(s)                     | 2.2.0 |
-| `-R`  | `--only`       | `<category> <rule> ...` | Select Rules    | Restrict the score to specific rule(s)                         | 2.2.0 |
-|       | `--cache`      | `<dir>`                 | Cache Directory | Reuse the results of unchanged files from this cache directory | 2.2.0 |
-|       | `--no-cache`   |                         | No Cache        | Analyse every file again                                       | 2.2.0 |
-|       | `--last`       |                         | Last Run        | Use the last recorded full run instead of analysing            | 2.2.0 |
-|       | `--json`       |                         | JSON Output     | Emit the score as JSON                                         | 2.2.0 |
-|       | `--badge`      | `<path>`                | Badge           | Write an SVG badge of the score                                | 2.2.0 |
-|       | `--shields`    |                         | Shields JSON    | Print shields.io endpoint JSON on stdout                       | 2.2.0 |
-|       | `--fail-under` | `<n>`                   | Fail Under      | Exit 84 when the score is below N (0 to 100)                   | 2.2.0 |
-|       | `--strict`     |                         | Strict Mode     | Count heuristic review items in the score (weight 0.5)         | 2.2.0 |
+| Short | Long           | Arguments | Name         | Description                                                                 | Since |
+|-------|----------------|-----------|--------------|-----------------------------------------------------------------------------|-------|
+| `-r`  | `--root`       | `<path>`  | Root         | Project whose last recorded full check is scored                            | 2.2.0 |
+|       | `--json`       |           | JSON Output  | Print the score as JSON (conflicts with --shields)                          | 2.2.0 |
+|       | `--badge`      | `<path>`  | Badge        | Also write an SVG badge of the score to this file                           | 2.2.0 |
+|       | `--shields`    |           | Shields JSON | Print the shields.io endpoint JSON instead of the text                      | 2.2.0 |
+|       | `--fail-under` | `<n>`     | Fail Under   | Exit 84 when the score is below N (0 to 100)                                | 2.2.0 |
+|       | `--strict`     |           | Strict Mode  | Score as with check --strict: every severity counts, review items weigh 0.5 | 2.2.0 |
+
+Removed before release (plan 13 INS-24): the project selection set (`[PATH ...]`, `-c`, `-e`, `--include`, `-R`,
+`--cache`, `--no-cache`) and `--last`.
 
 ## 12. Command history
 
@@ -250,14 +248,16 @@ Operands: `[PATH ...]` (2.2.0).
 
 ## 13. Command doctor
 
-| Short | Long        | Arguments                                         | Name        | Description                                    | Since |
-|-------|-------------|---------------------------------------------------|-------------|------------------------------------------------|-------|
-|       | `--json`    |                                                   | JSON Output | Emit the checks as JSON                        | 2.2.0 |
-|       | `--offline` |                                                   | Offline     | Skip the checks that need the network          | 2.2.0 |
-|       | `--only`    | `<install\|shell\|project\|global\|integrations>` | Only Group  | Run only this group of checks; repeatable      | 2.2.0 |
-|       | `--fix`     |                                                   | Repair      | Apply the safe local repairs, then check again | 2.2.0 |
-| `-y`  | `--yes`     |                                                   | Assume Yes  | Skip the confirmation of --fix                 | 2.2.0 |
-| `-r`  | `--root`    | `<path>`                                          | Root        | Project to check                               | 2.2.0 |
+No operands (plan 16 §4).
+
+| Short | Long        | Arguments                                         | Name        | Description                                                                   | Since |
+|-------|-------------|---------------------------------------------------|-------------|-------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`    | `<path>`                                          | Root        | Directory where the project discovery starts (default: the current directory) | 2.2.0 |
+|       | `--only`    | `<install\|shell\|project\|global\|integrations>` | Only Group  | Run only this group of checks (repeatable)                                    | 2.2.0 |
+|       | `--offline` |                                                   | Offline     | Skip the update check, the only check that uses the network                   | 2.2.0 |
+|       | `--json`    |                                                   | JSON Output | Print the results as JSON                                                     | 2.2.0 |
+|       | `--fix`     |                                                   | Repair      | Apply the safe local repairs (after a confirmation), then check again         | 2.2.0 |
+| `-y`  | `--yes`     |                                                   | Assume Yes  | Do not ask for confirmation before --fix                                      | 2.2.0 |
 
 ## 14. Command init
 
@@ -288,8 +288,8 @@ Operands: `[PATH]`, the project root (2.2.0).
 
 ## 16. Command prompt
 
-| Short | Long        | Arguments                           | Name    | Description                                 | Since |
-|-------|-------------|-------------------------------------|---------|---------------------------------------------|-------|
-|       | `--shell`   | `<bash\|zsh\|fish\|p10k>`           | Shell   | Print the prompt snippet for this shell     | 2.2.0 |
-|       | `--status`  |                                     | Status  | Print the segment of the current directory  | 2.2.0 |
-|       | `--symbols` | `<ascii\|unicode\|nerd>`            | Symbols | Symbol set of the segment (default unicode) | 2.2.0 |
+| Short | Long        | Arguments                 | Name    | Description                                 | Since |
+|-------|-------------|---------------------------|---------|---------------------------------------------|-------|
+|       | `--shell`   | `<bash\|zsh\|fish\|p10k>` | Shell   | Print the prompt snippet for this shell     | 2.2.0 |
+|       | `--status`  |                           | Status  | Print the segment of the current directory  | 2.2.0 |
+|       | `--symbols` | `<ascii\|unicode\|nerd>`  | Symbols | Symbol set of the segment (default unicode) | 2.2.0 |

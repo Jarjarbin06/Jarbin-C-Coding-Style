@@ -143,6 +143,16 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
    Every line starts with `ok`, and the last line reads `Environment: healthy`. The command exits with exit code `0`.
    Any other result exits with exit code `4`: see [Troubleshooting](../troubleshooting.md).
 
+3. Since 2.2.0, check the whole setup: the install method, your `PATH`, the completion scripts and the global
+   folder. `--offline` skips the update check.
+
+   ```bash
+   jccs doctor --offline
+   ```
+
+   No line reads `error`, and the command exits with exit code `0`. Lines marked `warning` are worth a look: see
+   [Doctor](../guides/doctor.md).
+
 **JCCS** is installed. Continue with [First check](first-check.md).
 
 ## Uninstall
@@ -175,3 +185,4 @@ From a checkout:
 - [Updating](../guides/updating.md): move to a newer release with `jccs update`
 - [Shell completion](../guides/shell-completion.md): complete `jccs` flags in your shell
 - [Troubleshooting](../troubleshooting.md): `jccs info --check-env` reports a problem
+- [Doctor](../guides/doctor.md): what each `jccs doctor` check means and what `--fix` repairs

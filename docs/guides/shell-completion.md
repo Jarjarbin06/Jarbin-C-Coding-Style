@@ -176,8 +176,13 @@ the same command as above. The methods that load at start-up need nothing: they 
 > completes a file name (`jccs check <Tab>`). Generate it again with `jccs --completion zsh > ~/.zfunc/_jccs`, then
 > open a new terminal.
 
+`jccs doctor` finds a saved script that another version generated (`warning`) and the old **Zsh** script (`error`),
+in the usual places of each shell. `jccs doctor --fix` regenerates them when they are writable; it never rewrites a
+file that **JCCS** did not generate. See [Doctor](doctor.md#shell-checks).
+
 ## See also
 
 - [Installation](../getting-started/installation.md): put `jccs` on your `PATH`
 - [Global flags](../reference/cli/global.md#--completion): exact syntax of `--completion`
 - [Flags](../reference/flags.md): every flag that completion offers
+- [Doctor](doctor.md): find and regenerate stale completion scripts

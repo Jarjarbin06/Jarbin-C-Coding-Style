@@ -12,6 +12,7 @@ are described in the [generated reference](flags.md); this page lists only what 
 - [GitHub Actions](#github-actions)
 - [History](#history)
 - [Updates](#updates)
+- [Doctor](#doctor)
 - [Git and Python](#git-and-python)
 - [See also](#see-also)
 
@@ -111,15 +112,29 @@ Read by `jccs update` only.
 - A git checkout lists its releases with `git ls-remote` on its `origin` remote, not through these URLs.
 - The proxy variables are read by the **Python** standard library.
 
+## Doctor
+
+Read by `jccs doctor` (since 2.2.0), besides `JCCS_GLOBAL_DIR`, `HOME`, the update variables above and `PATH`.
+
+| Variable          | Value           | Used for                                                             | Default              |
+|-------------------|-----------------|----------------------------------------------------------------------|----------------------|
+| `SHELL`           | Path of a shell | Your shell: a missing completion file is a `warning` for it only     | Not set              |
+| `XDG_DATA_HOME`   | Directory       | **Bash** completion file `bash-completion/completions/jccs` under it | `$HOME/.local/share` |
+| `XDG_CONFIG_HOME` | Directory       | **fish** completion file and `fish/config.fish` under it             | `$HOME/.config`      |
+| `ZDOTDIR`         | Directory       | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it         | `$HOME`              |
+
+- `PATH` tells `install.path` which `jccs` comes first, and `integrations.git` where `git` is.
+- `jccs doctor` only reads these files: it never edits a shell start-up file. See [Doctor](../guides/doctor.md).
+
 ## Git and Python
 
-| Variable                                    | Effect                                                                                                 |
-|---------------------------------------------|--------------------------------------------------------------------------------------------------------|
-| `PATH`                                      | Where `git` is found, for `use_gitignore`, `--changed-only`, `jccs update` and `jccs info --check-env` |
-| `GIT_*`                                     | Removed from the environment of every git call **JCCS** makes                                          |
-| `LC_ALL`                                    | Forced to `C` for git calls, so messages are stable                                                    |
-| `PYTHONPATH`, `PYTHONHOME`, other `PYTHON*` | Ignored: the `jccs` launcher runs **Python** in isolated mode (`-I`)                                   |
-| `JARBIN_CONSOLE_NO_BANNER`                  | Set to `1` by **JCCS** for its console library; not meant to be changed                                |
+| Variable                                    | Effect                                                                                                                |
+|---------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| `PATH`                                      | Where `git` is found, for `use_gitignore`, `--changed-only`, `jccs update`, `jccs info --check-env` and `jccs doctor` |
+| `GIT_*`                                     | Removed from the environment of every git call **JCCS** makes                                                         |
+| `LC_ALL`                                    | Forced to `C` for git calls, so messages are stable                                                                   |
+| `PYTHONPATH`, `PYTHONHOME`, other `PYTHON*` | Ignored: the `jccs` launcher runs **Python** in isolated mode (`-I`)                                                  |
+| `JARBIN_CONSOLE_NO_BANNER`                  | Set to `1` by **JCCS** for its console library; not meant to be changed                                               |
 
 Git calls also get `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`: **JCCS** never takes optional locks in your
 repository and git never waits for a password.

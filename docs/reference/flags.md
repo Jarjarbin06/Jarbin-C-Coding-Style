@@ -16,7 +16,9 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [`jccs test`](#jccs-test)
 - [`jccs explain`](#jccs-explain)
 - [`jccs stats`](#jccs-stats)
+- [`jccs score`](#jccs-score)
 - [`jccs history`](#jccs-history)
+- [`jccs doctor`](#jccs-doctor)
 - [`jccs prompt`](#jccs-prompt)
 - [See also](#see-also)
 
@@ -182,6 +184,20 @@ findings. Details: [`jccs stats`](cli/stats.md).
 | [`--fail-on`](cli/stats.md#--fail-on) | `<info\|minor\|major\|fatal>` | - | Lowest severity of a counted finding (default: the one of the recorded check) |
 | [`--min-severity`](cli/stats.md#--min-severity) | `<info\|minor\|major\|fatal>` | `info` | Lowest severity entering the section tables (raised no higher than --fail-on) |
 
+## `jccs score`
+
+Show the score (0 to 100, A to F) of the last full check of the project, with a badge for READMEs. Details: [`jccs
+score`](cli/score.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/score.md#--root) | `<path>` | `.` | Project whose last recorded full check is scored |
+| [`--json`](cli/score.md#--json) | - | off | Print the score as JSON |
+| [`--badge`](cli/score.md#--badge) | `<path>` | - | Also write an SVG badge of the score to this file |
+| [`--shields`](cli/score.md#--shields) | - | off | Print the shields.io endpoint JSON instead of the text |
+| [`--fail-under`](cli/score.md#--fail-under) | `<n>` | - | Exit 84 when the score is below N (0 to 100) |
+| [`--strict`](cli/score.md#--strict) | - | off | Score as with check --strict: every severity counts and review items weigh 0.5 |
+
 ## `jccs history`
 
 Show the recorded check runs of the project. Details: [`jccs history`](cli/history.md).
@@ -199,6 +215,20 @@ Show the recorded check runs of the project. Details: [`jccs history`](cli/histo
 | [`--all`](cli/history.md#--all) | - | off | With --forget, remove the history of every project |
 | [`-y`, `--yes`](cli/history.md#--yes) | - | off | Do not ask for confirmation before --forget |
 | [`--json`](cli/history.md#--json) | - | off | Print the runs, the projects or the forgotten projects as JSON |
+
+## `jccs doctor`
+
+Check the installation, the shell files, the project and the global folder, and repair what is safe. Details: [`jccs
+doctor`](cli/doctor.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/doctor.md#--root) | `<path>` | `.` | Directory where the project discovery starts (default: the current directory) |
+| [`--only`](cli/doctor.md#--only) | `<install\|shell\|project\|global\|integrations>` | none | Run only this group of checks (repeatable) |
+| [`--offline`](cli/doctor.md#--offline) | - | off | Skip the update check, the only check that uses the network |
+| [`--json`](cli/doctor.md#--json) | - | off | Print the results as JSON |
+| [`--fix`](cli/doctor.md#--fix) | - | off | Apply the safe local repairs (after a confirmation), then check again |
+| [`-y`, `--yes`](cli/doctor.md#--yes) | - | off | Do not ask for confirmation before --fix |
 
 ## `jccs prompt`
 

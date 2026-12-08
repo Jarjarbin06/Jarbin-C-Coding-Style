@@ -112,6 +112,8 @@ PREFERRED_CHOICE: str = "json"
 COMMAND_GUIDES: dict[str, tuple[str, str, str]] = {
     "explain": ("Understand a rule", "../../guides/explaining.md", "how to read an explanation and use check --explain"),
     "stats": ("Statistics", "../../guides/statistics.md", "how to read the statistics and the --graph bars"),
+    "score": ("Score", "../../guides/score.md", "how the score is computed, the badge and the CI gate"),
+    "doctor": ("Doctor", "../../guides/doctor.md", "what each check means and what --fix repairs"),
     "history": ("History", "../../guides/history.md", "how to follow the findings and the score over time"),
 }
 
@@ -121,6 +123,10 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("jccs", "clean"): "jccs check --clean",
     ("explain", "examples"): "jccs explain C-F4 --examples",
     ("stats", "by"): "jccs stats --by rule --by file",
+    ("score", "badge"): "jccs score --badge docs/coding-style.svg",
+    ("doctor", "only"): "jccs doctor --only shell --only project",
+    ("doctor", "yes"): "jccs doctor --fix -y",
+    ("score", "fail_under"): "jccs score --fail-under 80",
     ("stats", "fail_on"): "jccs stats --fail-on major",
     ("stats", "top"): "jccs stats --top 5",
     ("stats", "graph"): "jccs stats --graph --by rule",
@@ -191,6 +197,9 @@ EXIT_MEANING_OVERRIDES: dict[tuple[str, ExitCode], str] = {
     ("test", ExitCode.OK): "Every test passed",
     ("test", ExitCode.FINDINGS): "At least one test failed",
     ("update", ExitCode.OK): "Up to date, or the update succeeded",
+    ("score", ExitCode.FINDINGS): "The score is below --fail-under",
+    ("doctor", ExitCode.OK): "No check is an error (warnings allowed)",
+    ("doctor", ExitCode.ENVIRONMENT): "At least one check is an error (after the repairs with --fix)",
 }
 
 # Exit codes each command can return, in table order.
@@ -209,6 +218,8 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
     "history": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "explain": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.INTERRUPTED),
     "stats": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "score": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "doctor": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
 }
 
 

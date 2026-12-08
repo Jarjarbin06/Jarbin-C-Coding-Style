@@ -7,6 +7,7 @@ produced by `jccs` itself; paths in them are examples.
 
 ## Contents
 
+- [Start with jccs doctor](#start-with-jccs-doctor)
 - [Find the entry by exit code](#find-the-entry-by-exit-code)
 - [Command not found](#command-not-found)
 - [JCCS was not found](#jccs-was-not-found)
@@ -35,13 +36,25 @@ produced by `jccs` itself; paths in them are examples.
 - [Explain shows built-in values](#explain-shows-built-in-values)
 - [See also](#see-also)
 
+## Start with jccs doctor
+
+Since 2.2.0, `jccs doctor` checks the installation, the completion scripts, the project, the global folder and git in
+one run. Each problem comes with a `fix:` line, and `jccs doctor --fix` repairs the safe cases after a confirmation:
+
+```bash
+jccs doctor
+```
+
+Lines marked `error` make `jccs doctor` exit with exit code `4`. See [Doctor](guides/doctor.md) for what each check
+means and what `--fix` repairs.
+
 ## Find the entry by exit code
 
 | Exit code | Meaning                                   | Entries                                                    |
 |----------:|-------------------------------------------|------------------------------------------------------------|
 | `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Unknown code for explain](#unknown-code-for-explain) |
 | `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector) |
-| `4`       | Environment problem (git, network, files) | Launcher, git, paths, environment check and rollback entries |
+| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check and rollback entries |
 | `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md) |
 | `127`     | The shell found no `jccs` command         | [Command not found](#command-not-found)                    |
 
@@ -429,6 +442,9 @@ jccs --completion zsh > ~/.zfunc/_jccs
 A shell that already completed `jccs` keeps the old script in memory: the error stays there until you reload it.
 Open a new terminal, or run `exec zsh` in each terminal already open. Reinstalling **JCCS** (`make install`,
 `pipx`) does not change the script.
+
+`jccs doctor` reports the old script as an `error` on `shell.completion.zsh`, and `jccs doctor --fix` writes the new
+one over it when the file is writable (see [Doctor](guides/doctor.md#shell-checks)).
 
 ## Unknown code for explain
 

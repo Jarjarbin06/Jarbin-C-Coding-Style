@@ -3,7 +3,7 @@
 Code:    sources/
 Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md,
          devs/plans/09-performance.md, devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md,
-         devs/plans/15-explanations.md
+         devs/plans/15-explanations.md, devs/plans/16-project-setup.md
 Checked: 2026-12-08
 
 One line per term used in the code, with the symbol that defines it.
@@ -117,22 +117,27 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 7. Insights, statistics, history and prompt
 
-| Term                | Meaning                                                                                                                                | Defined by                                            |
-|---------------------|----------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------|
-| score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                    | `sources/insights/score.py:compute_score`             |
-| lines of code       | Non-blank lines of the analysed files; comment and preprocessor lines count                                                            | `sources/insights/score.py:count_code_lines`          |
-| density             | `jccs stats`: counted findings per 1000 lines of code (kLOC), two decimals; raw, not the weighted density of the score                 | `sources/insights/stats.py:density`                   |
-| stats section       | One table of `jccs stats` (rules, files, categories, directories, severities), chosen by `--by`, cut by `--top`                        | `sources/enums.py:StatsSection`                       |
-| status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check                                                  | `sources/insights/recorder.py:RunStatus`              |
-| run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes` | `sources/enums.py:RunScope`                           |
-| global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                   | `sources/insights/store.py:global_directory`          |
-| global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`)                                                   | `sources/configs/project.py:GlobalConfig`             |
-| history store       | `<global directory>/history.sqlite`: project registry and one row per recorded check run                                               | `sources/insights/store.py:HistoryStore`              |
-| snapshot            | `<global directory>/projects/<id>.json`: last recorded full run of a project with its diagnostics, no message, read by `stats`         | `sources/insights/snapshot.py:Snapshot`               |
-| project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                            | `sources/insights/store.py:project_id`                |
-| run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                 | `sources/insights/store.py:RunRecord`                 |
-| selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                   | `sources/insights/recorder.py:selection_signature`    |
-| prompt segment      | Short text a shell prompt shows for the status file of the current project                                                             | `sources/integrations/shell/status.py:render_segment` |
+| Term                | Meaning                                                                                                                                   | Defined by                                             |
+|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|
+| score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                       | `sources/insights/score.py:compute_score`              |
+| grade               | Letter of a score: A from 90, B 80, C 70, D 60, E 50, else F                                                                              | `sources/insights/score.py:grade_of`                   |
+| score density       | Weighted counted findings per kLOC, at least 1 kLOC; 10 halves the score; one decimal in `jccs score`                                     | `sources/insights/score.py:Score`                      |
+| badge               | Flat SVG of a score: `coding style`, then `<score> <grade>` in the grade colour; byte-identical for the same score (`jccs score --badge`) | `sources/insights/badge.py:render_badge`               |
+| shields endpoint    | shields.io endpoint JSON of a score (`schemaVersion`, `label`, `message`, `color`), printed by `jccs score --shields`                     | `sources/insights/badge.py:shields_payload`            |
+| trend reference     | Run a score is compared with: newest same-selection full run before today, else oldest of today, never the scored run                     | `sources/subcommands/score/handler.py:trend_reference` |
+| lines of code       | Non-blank lines of the analysed files; comment and preprocessor lines count                                                               | `sources/insights/score.py:count_code_lines`           |
+| density             | `jccs stats`: failing (counted) findings per 1000 lines of code (kLOC), two decimals; raw, not the weighted density of the score          | `sources/insights/stats.py:density`                    |
+| stats section       | One table of `jccs stats` (rules, files, categories, directories, severities), chosen by `--by`, cut by `--top`                           | `sources/enums.py:StatsSection`                        |
+| status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check                                                     | `sources/insights/recorder.py:RunStatus`               |
+| run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes`    | `sources/enums.py:RunScope`                            |
+| global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                      | `sources/insights/store.py:global_directory`           |
+| global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`)                                                      | `sources/configs/project.py:GlobalConfig`              |
+| history store       | `<global directory>/history.sqlite`: project registry and one row per recorded check run                                                  | `sources/insights/store.py:HistoryStore`               |
+| snapshot            | `<global directory>/projects/<id>.json`: last recorded full run of a project with its diagnostics, no message, read by `stats`, `score`   | `sources/insights/snapshot.py:Snapshot`                |
+| project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                               | `sources/insights/store.py:project_id`                 |
+| run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                    | `sources/insights/store.py:RunRecord`                  |
+| selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                      | `sources/insights/recorder.py:selection_signature`     |
+| prompt segment      | Short text a shell prompt shows for the status file of the current project                                                                | `sources/integrations/shell/status.py:render_segment`  |
 
 ## 8. Explanations
 
@@ -147,3 +152,15 @@ One line per term used in the code, with the symbol that defines it.
 | custom code       | `[rule] code` of a custom rule; several rules MAY share one                                | `sources/explain/resolve.py:_resolve_rules`            |
 | effective value   | Argument or severity of a rule after the project config, shown by `explain`                | `sources/explain/build.py:explain_rule`                |
 | reference link    | `docs_url`, else the generated reference page of a built-in rule at the version tag        | `sources/explain/links.py:reference_link`              |
+
+## 9. Doctor
+
+| Term             | Meaning                                                                                  | Defined by                                       |
+|------------------|------------------------------------------------------------------------------------------|--------------------------------------------------|
+| doctor check     | One health check of `jccs doctor`, ID `<group>.<name>` (`shell.completion.zsh`)          | `sources/setup/doctor.py:CheckResult`            |
+| check group      | `install`, `shell`, `project`, `global` or `integrations`; the run order of the checks   | `sources/enums.py:DoctorGroup`                   |
+| doctor status    | `ok`, `warning`, `error` or `skipped`; only `error` gives exit `4`                       | `sources/enums.py:DoctorStatus`                  |
+| repair           | Local change `doctor --fix` applies to a fixable result, after a confirmation or `-y`    | `sources/setup/doctor.py:Repair`                 |
+| fixable          | A result with a repair and a `warning` or `error` status                                 | `sources/setup/doctor.py:CheckResult.fixable`    |
+| moved aside      | Corrupt file renamed `<name>.corrupt-<UTC time>` in its folder instead of being deleted  | `sources/setup/repairs.py:move_aside`            |
+| stale completion | Completion file with the JCCS header whose bytes differ from the running version script  | `sources/setup/doctor.py:_completion_check`      |

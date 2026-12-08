@@ -2,7 +2,7 @@
 
 Code:    sources/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
-         devs/plans/15-explanations.md
+         devs/plans/15-explanations.md, devs/plans/16-project-setup.md
 Checked: 2026-12-08
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
@@ -15,7 +15,8 @@ the outside world.
                         |
                  cli  ->  subcommands/runner.py, registry.py
                         |
-                 subcommands/<name>/   (check, rule, info, test, update, explain, stats, history, prompt)
+                 subcommands/<name>/   (check, rule, info, test, update, explain, stats, score, history, doctor,
+                                        prompt)
           +-------------+--------------+---------------+---------------+
           |             |              |               |               |
         engine        fixers        outputs       integrations      selftest
@@ -38,6 +39,7 @@ the outside world.
 | Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects; result cache      |
 | Measure | `insights`                                                                 | Score, status, history, snapshot, stats     |
 | Explain | `explain`                                                                  | Rule explanations, links to the reference   |
+| Setup   | `setup`                                                                    | `doctor` checks and repairs, environment    |
 | Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, git, CI, network, shells |
 | Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
 
@@ -62,13 +64,14 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 | `fixers`       | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
 | `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `explain`, `rules`, `services`                     |
 | `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils` |
+| `setup`        | `cli`, `configs`, `constants`, `enums`, `errors`, `fixers`, `insights`, `integrations`, `rules`, `services`, `utils`    |
 | `subcommands`  | every package except `analysis` and `cache` directly                                                                    |
 | `constants.py` | `cli`, `enums`, `integrations`, `rules` (leaf modules only, see §6)                                                     |
 
 Command to regenerate the table:
 
 ```bash
-for p in analysis cache cli configs diagnostics engine errors explain fixers insights integrations outputs rules selftest subcommands utils; do
+for p in analysis cache cli configs diagnostics engine errors explain fixers insights integrations outputs rules selftest setup subcommands utils; do
     echo "$p: $(grep -rhoE '^\s*(from|import) sources\.[a-z_]+' sources/$p | sed -E 's/.*sources\.//' | sort -u | grep -v "^$p$" | tr '\n' ' ')"
 done
 ```
@@ -91,8 +94,11 @@ Rules followed by the code:
 - `insights` imports `engine` for types and counting rules only: `sources/engine/api.py` (`CheckReport`,
   `analysis_settings`, `effective_min_severity`), `sources/engine/outcome.py:counts_toward_failure` (`score.py`,
   `snapshot.py`) and `sources/engine/incremental.py:PlanSigner`; it never runs `check_project`.
-- `sources/subcommands/stats/` imports no `engine` module: `stats` reads the snapshot of the last full `check`
-  (`sources/insights/snapshot.py:read_snapshot`) and never analyses.
+- `sources/subcommands/stats/` and `sources/subcommands/score/` import no `engine` module: `stats` and `score` read
+  the snapshot of the last full `check` (`sources/insights/snapshot.py:read_snapshot`) and never analyse.
+- `setup` MUST NOT import `engine` (plan 16 §5): `doctor` runs no analysis. Its imports of `fixers` (`journal.py`),
+  `insights` (`store.py`), `integrations`, `rules` (`catalog.py`) and `utils` sit inside the check functions, and none
+  of them loads an `engine` module. Only `subcommands` (`doctor`, `info`) imports `setup`.
 - No package imports `application`.
 - A subcommand package MUST NOT import another subcommand package. Shared helpers live in a domain package:
   `--paths` and `info --config-path` both use `sources/configs/project.py:project_paths`.
@@ -158,7 +164,7 @@ Every place where JCCS leaves the process:
 
 | Effect             | Where                                                                                                                                                                                      |
 |--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Network            | `sources/integrations/update/releases.py:http_fetcher` (only `jccs update`)                                                                                                                |
+| Network            | `sources/integrations/update/releases.py:http_fetcher` (`jccs update`, and `jccs doctor` for `install.update` with a 3 s timeout)                                                          |
 | git subprocess     | `sources/utils/git.py:git_run`, the only call site of git (sanitised environment, timeout)                                                                                                 |
 | Other subprocesses | `sources/integrations/update/installers.py:run_command` (pipx, uv, pip)                                                                                                                    |
 | Source rewrites    | `sources/fixers/writer.py:replace_file` (`--fix`, `--rollback`)                                                                                                                            |
@@ -170,17 +176,20 @@ Every place where JCCS leaves the process:
 | Run snapshot       | `sources/insights/snapshot.py:write_snapshot` (`<global directory>/projects/<id>.json`, 0600), called by `_record_history` for full runs; `delete_snapshots` by `history --forget`         |
 | User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                            |
 | CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                     |
+| Doctor repairs     | `sources/setup/repairs.py` and the `Repair` callables of `sources/setup/doctor.py`, run by `sources/subcommands/doctor/handler.py:_repair`; log by `_write_log` (`<global>/logs/`)         |
 | Process exit       | `sources/application.py:run`                                                                                                                                                               |
 
 ## 6. Invariants and limits
 
-INVARIANT: the only network access is in `sources/integrations/update/` and is reached only by `jccs update`.
+INVARIANT: the only network access is in `sources/integrations/update/` and is reached only by `jccs update` and the
+`install.update` check of `jccs doctor` (`sources/setup/doctor.py:_update_check`, skipped with `--offline`).
 INVARIANT: every subprocess runs with an argument list and a timeout, never through a shell.
 INVARIANT: every git call goes through `sources/utils/git.py:git_run`, so no `GIT_*` variable of the caller reaches
 git.
 INVARIANT: the global directory, the history store and the snapshots are created only by
 `sources/insights/store.py:HistoryStore.open_writer` and `sources/insights/snapshot.py:write_snapshot`, called by a
-recording `check`; readers (`history`, `stats`) open them read-only.
+recording `check`; readers (`history`, `stats`, `score`, `doctor`) open them read-only. `doctor --fix` only changes
+the mode of the global directory, moves corrupt files aside and writes its log there.
 INVARIANT: `cli` builds help and parsing from `sources/constants.py` alone.
 LIMIT:     completion also reads the built-in rule files with `configparser` and imports
 `sources/explain/internal.py:INTERNAL_CODES` inside `sources/cli/completion.py:builtin_explain_codes`.

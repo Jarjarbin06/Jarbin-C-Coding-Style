@@ -142,14 +142,12 @@ jccs stats
 [x] --min-severity <info|minor|major|fatal> - Lowest severity included in the section tables (2.2.0)
 
 jccs score
-[ ] [<path> ...] - Files or directories to analyse (2.2.0)
-[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
-[ ] --last - Use the last recorded full run instead of analysing (2.2.0)
-[ ] --json - Emit the score as JSON (2.2.0)
-[ ] --badge <path> - Write an SVG badge of the score (2.2.0)
-[ ] --shields - Print shields.io endpoint JSON on stdout (2.2.0)
-[ ] --fail-under <n> - Exit 84 when the score is below N, 0 to 100 (2.2.0)
-[ ] --strict - Count heuristic review items in the score, weight 0.5 (2.2.0)
+[x] -r, --root <path> - Project whose last recorded full check is scored (2.2.0)
+[x] --json - Emit the score as JSON (2.2.0)
+[x] --badge <path> - Also write an SVG badge of the score (2.2.0)
+[x] --shields - Print shields.io endpoint JSON on stdout (2.2.0)
+[x] --fail-under <n> - Exit 84 when the score is below N, 0 to 100 (2.2.0)
+[x] --strict - Score as with check --strict: every severity counts, review items weigh 0.5 (2.2.0)
 
 jccs history
 [x] -r, --root <path> - Project whose history is shown (2.2.0)
@@ -164,12 +162,12 @@ jccs history
 [x] --json - Emit the runs as JSON (2.2.0)
 
 jccs doctor
-[ ] --json - Emit the checks as JSON (2.2.0)
-[ ] --offline - Skip the checks that need the network (2.2.0)
-[ ] --only <install|shell|project|global|integrations> - Run only this group of checks, repeatable (2.2.0)
-[ ] --fix - Apply the safe local repairs, then check again (2.2.0)
-[ ] -y, --yes - Skip the confirmation of --fix (2.2.0)
-[ ] -r, --root <path> - Project to check (2.2.0)
+[x] -r, --root <path> - Directory where the project discovery starts (2.2.0)
+[x] --only <install|shell|project|global|integrations> - Run only this group of checks, repeatable (2.2.0)
+[x] --offline - Skip the update check, the only check that uses the network (2.2.0)
+[x] --json - Emit the checks as JSON (2.2.0)
+[x] --fix - Apply the safe local repairs after a confirmation, then check again (2.2.0)
+[x] -y, --yes - Skip the confirmation of --fix (2.2.0)
 
 jccs init
 [ ] -r, --root <path> - Directory to initialise (2.2.0)

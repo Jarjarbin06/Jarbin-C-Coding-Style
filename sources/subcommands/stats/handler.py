@@ -2,6 +2,7 @@ from pathlib import Path
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
+from sources.constants import NO_SNAPSHOT_HINT
 from sources.enums import ExitCode, SeverityLevel, StatsSection
 from sources.errors.environment import HistoryStoreError
 from sources.insights.snapshot import Snapshot, read_snapshot
@@ -11,10 +12,6 @@ from sources.outputs.terminal.layout import ascii_only, terminal_width
 from sources.outputs.terminal.style import Style
 from sources.services import Services
 from sources.subcommands.stats.render import render_stats, render_stats_json
-
-
-# Hint of a project without a recorded full check.
-NO_SNAPSHOT_HINT: str = "Run 'jccs check' on the whole project first (runs with --no-history, --ci or paths are not kept)."
 
 
 def run_stats(arguments: ParsedArguments, services: Services) -> ExitCode:

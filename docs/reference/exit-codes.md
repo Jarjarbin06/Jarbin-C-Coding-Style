@@ -51,6 +51,8 @@ write scripts and CI jobs that react to the result of a run.
 | [`jccs prompt`](cli/prompt.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
 | [`jccs explain`](cli/explain.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
 | [`jccs stats`](cli/stats.md)           | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
+| [`jccs score`](cli/score.md)           | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
+| [`jccs doctor`](cli/doctor.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 
 - `jccs info` returns `3` when `--config-path` reads an invalid configuration, and `4` when `--check-env` finds a
@@ -68,6 +70,14 @@ write scripts and CI jobs that react to the result of a run.
   for `--top 0`, an unknown `--by` section, `--graph` with `--json`, a path or a flag it does not take, and `4` when
   there is no global directory (neither `HOME` nor `JCCS_GLOBAL_DIR`), when the project has no recorded full
   `jccs check`, or when the snapshot `~/.JCCS-global/projects/<id>.json` is unreadable.
+- `jccs score` returns `84` only when the score is below `--fail-under`, never because of findings alone. It returns
+  `2` for `--json` with `--shields`, a `--fail-under` value outside `0` to `100`, a path or a flag it does not take,
+  and `4` when there is no global directory, when the project has no recorded full `jccs check`, when the snapshot is
+  unreadable, or when the `--badge` file cannot be written (the score is printed first). It never returns `3`.
+- `jccs doctor` returns `4` when at least one check is an `error`, after the repairs with `--fix`; warnings never
+  change the code. An invalid configuration is reported as a check, so it never returns `3`. It returns `2` for `-y`
+  without `--fix`, an unknown `--only` group, a `-r` path that is not a directory, and `--fix` without a terminal and
+  without `-y`.
 
 ## When `jccs check` fails
 
@@ -111,13 +121,13 @@ say `84`. See [Report formats](report-formats.md#run).
 
 ## Causes of each error code
 
-| Exit code | Typical causes                                                                                                                                                            |
-|----------:|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `1`       | A rule check raised an error during the analysis; an unexpected error in **JCCS**                                                                                         |
-| `2`       | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--parallel`, `--timeout`), unknown `--report` extension |
-| `3`       | Invalid `.jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`), invalid rule file, unknown selector, no active rule       |
-| `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure             |
-| `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command                                                                                                                           |
+| Exit code | Typical causes                                                                                                                                                                                  |
+|----------:|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `1`       | A rule check raised an error during the analysis; an unexpected error in **JCCS**                                                                                                               |
+| `2`       | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--parallel`, `--timeout`), unknown `--report` extension                       |
+| `3`       | Invalid `.jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`), invalid rule file, unknown selector, no active rule                             |
+| `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure, a `jccs doctor` check in `error` |
+| `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command                                                                                                                                                 |
 
 Every error writes `jccs: error: <message>` on standard error, often followed by a `hint:` line.
 

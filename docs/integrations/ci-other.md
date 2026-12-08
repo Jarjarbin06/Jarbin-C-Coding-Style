@@ -11,6 +11,7 @@ shell commands and reads JUnit reports.
 - [Install JCCS in the job](#install-jccs-in-the-job)
 - [Run the check](#run-the-check)
 - [Cache results between jobs](#cache-results-between-jobs)
+- [Gate on the score](#gate-on-the-score)
 - [Jenkins](#jenkins)
 - [Other services](#other-services)
 - [See also](#see-also)
@@ -93,6 +94,20 @@ workspace that is not wiped). Follow these rules:
 - **Expect one varying field:** the JSON and HTML reports carry `summary.files.cache_hits`, which differs between a
   run with an empty cache and a run with a full one. The other reports and the exit code do not change.
 - **No version in the key:** a cache from another **JCCS** version is cleared on the first run.
+
+## Gate on the score
+
+Since 2.2.0, a job can fail under a minimum score instead of on every finding. `jccs score` reads the last recorded
+check, and `--ci` runs are never recorded, so record the check with `--exit-zero` first:
+
+```bash
+jccs check --exit-zero --no-color --report json:jccs.json
+jccs score --fail-under 80 --badge coding-style.svg
+```
+
+The job fails with exit code `84` when the score is below `80`; a crash or a broken configuration still fails it at
+the first command. Keep `coding-style.svg` as an artifact to show the badge. See
+[Gate a pipeline on the score](../guides/score.md#gate-a-pipeline-on-the-score).
 
 ## Jenkins
 

@@ -4,7 +4,7 @@ from fractions import Fraction
 from math import floor
 from types import MappingProxyType
 
-from sources.constants import LINES_PER_KLOC
+from sources.constants import LINES_PER_KLOC, MAXIMUM_SCORE
 from sources.diagnostics.model import Diagnostic
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
@@ -24,9 +24,6 @@ REVIEW_WEIGHT: Fraction = Fraction(1, 2)
 
 # Density that halves the score: score = 100 / (1 + density / DENSITY_SCALE).
 DENSITY_SCALE: int = 10
-
-# Highest score.
-MAXIMUM_SCORE: int = 100
 
 # Lowest score of each grade, best grade first; a score below every threshold gets FAILING_GRADE.
 GRADE_THRESHOLDS: tuple[tuple[int, str], ...] = ((90, "A"), (80, "B"), (70, "C"), (60, "D"), (50, "E"))

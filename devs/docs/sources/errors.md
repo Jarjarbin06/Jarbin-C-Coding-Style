@@ -75,7 +75,8 @@ BaseException
 | `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature                                              |
 | `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector                                          |
 | `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                             |
-| `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats` with no snapshot or no global directory |
+| `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global  |
+|                           |      | directory                                                                                               |
 | `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic                                                |
 
 ## 4. Messages

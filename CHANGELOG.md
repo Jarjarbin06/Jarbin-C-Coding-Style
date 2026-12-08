@@ -76,6 +76,25 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   each file and the title of each rule found; no source text, no message. Partial runs and unrecorded runs keep the
   previous snapshot. A failed write prints `jccs: warning: history snapshot not written: <reason>`.
 - `jccs history --forget` also deletes the snapshot of the project, and `--forget --all` every snapshot.
+- `jccs score`: print the score (0 to 100) and grade (A to F) of the last full `jccs check` of the project, without
+  analysing any file, with what each line means: the score, the weighted density of failing findings per 1000 lines
+  (fatal 10, major 3, minor 1), the counted findings, the lines of code and the trend since an earlier recorded
+  check. `--badge <path>` also writes a flat SVG badge (`coding style | 59 E`, colour of the grade, byte-identical for
+  the same score), `--shields` prints the shields.io endpoint JSON instead, `--json` a JSON object (`"source":
+  "last"`, the recorded `run`, counts, trend, `passed`), `--fail-under <n>` exits with `84` under a minimum score,
+  `--strict` scores as `jccs check --strict` (review items weigh 0.5), and `-r` chooses the project. It takes no path
+  and exits with `4` when the project has no recorded full check.
+- `jccs doctor`: check the installation (Python, pinned dependencies, built-in rules, install method, `PATH`, a newer
+  release, the optional UI), the completion files of bash, zsh and fish (stale scripts, the old zsh script), the
+  prompt snippet, the project (`.JCCS/`, configuration, custom rules, cache, fix journals, hooks, ignored local
+  state), the global folder (mode, configuration, history, snapshots) and git. Each line gives a status (`ok`,
+  `warning`, `error`, `skipped`) and a `fix:` hint; only an `error` exits with `4`. `--fix` lists the safe local
+  repairs, asks for a confirmation (`-y` skips it), applies them, checks again and writes
+  `~/.JCCS-global/logs/doctor-<time>.log`: it regenerates stale completion scripts of **JCCS**, creates `.JCCS/`,
+  adds the missing lines to `.JCCS/.gitignore`, sets the global folder to mode `700`, and moves a corrupt cache,
+  history or snapshot aside as `<name>.corrupt-<time>`. It never installs packages, edits shell start-up files,
+  writes hooks or deletes files. `--only <group>` runs some groups, `--offline` skips the update check (3 second
+  timeout otherwise), `--json` prints a JSON object, and `-r` chooses the project. Without `--fix` it writes nothing.
 
 ### Changed
 
