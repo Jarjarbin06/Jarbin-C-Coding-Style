@@ -45,6 +45,9 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Fast reruns.** A result cache reuses the analysis of unchanged files, with the same findings as a full run.
 - **Progress over time.** Each check is recorded in a local history: `jccs history` lists or charts the findings
   and the score of every run.
+- **Where the findings are.** `jccs stats` counts the findings of the last full check by rule, file, category,
+  directory and severity, with their density per 1000 lines, as tables or bars, without analysing again, and names
+  the commands to run next.
 - **In your prompt.** `jccs prompt` shows the last result (`JCCS(✔)`, `JCCS(✘ 12)`) in Bash, Zsh, Powerlevel10k or
   fish.
 - **Ready for CI.** Deterministic output with `--ci`, `--changed-only` for pull requests, a GitHub Action and
@@ -101,6 +104,7 @@ jccs check --fix --diff
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
 | `jccs info`                                              | Prints the version, paths and environment               |
+| `jccs stats --graph`                                     | Draws the findings of the last full check as bars       |
 | `jccs history --graph`                                   | Charts the findings of the recorded runs of the project |
 | `jccs prompt --shell zsh`                                | Prints the snippet showing the last result in a prompt  |
 | `jccs check --clean`                                     | Removes the cache, logs and status, then checks again   |

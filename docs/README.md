@@ -45,6 +45,7 @@ How-to guides, one task per page.
 | [History](guides/history.md)                      | Follow the findings and the score of a project over time    |
 | [Cleaning](guides/cleaning.md)                    | Reset `.JCCS/`, back it up, restore it, delete old backups  |
 | [Understand a rule](guides/explaining.md)         | Learn why a rule exists, how it is set and how to fix it    |
+| [Statistics](guides/statistics.md)                | See which rules, files and folders have the most findings   |
 
 ## Integrations
 
@@ -76,6 +77,7 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs history`](reference/cli/history.md)                    | The history command (generated)                     |
 | [`jccs prompt`](reference/cli/prompt.md)                      | The prompt command (generated)                      |
 | [`jccs explain`](reference/cli/explain.md)                    | The explain command (generated)                     |
+| [`jccs stats`](reference/cli/stats.md)                        | The stats command (generated)                       |
 | [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |

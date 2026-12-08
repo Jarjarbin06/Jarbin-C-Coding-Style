@@ -15,6 +15,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [`jccs update`](#jccs-update)
 - [`jccs test`](#jccs-test)
 - [`jccs explain`](#jccs-explain)
+- [`jccs stats`](#jccs-stats)
 - [`jccs history`](#jccs-history)
 - [`jccs prompt`](#jccs-prompt)
 - [See also](#see-also)
@@ -71,7 +72,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Not available yet: abort the scan if it exceeds this time budget (CI pipeline safety) |
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
-| [`--explain`](cli/check.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text and json formats) |
+| [`--explain`](cli/check.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html) |
 | [`--no-history`](cli/check.md#--no-history) | - | off | Do not record this run in the history of ~/.JCCS-global |
 | [`--stdin-filelist`](cli/check.md#--stdin-filelist) | - | off | Read the list of files to scan from stdin (one per line) |
 | [`--null`](cli/check.md#--null) | - | off | With --stdin-filelist, paths are separated by NUL characters (git -z, find -print0) |
@@ -145,7 +146,7 @@ Run **JCCS**'s own internal test suite. Details: [`jccs test`](cli/test.md).
 | Flag | Value | Default | Effect |
 |---|---|---|---|
 | [`--filter`](cli/test.md#--filter) | `<pattern>` | - | Run only tests matching a name pattern |
-| [`-f`, `--format`](cli/test.md#--format) | `<text\|json\|junit>` | `text` | Choose test report format for CI dashboards |
+| [`-f`, `--format`](cli/test.md#--format) | `<text\|json\|junit>` | `text` | Report format: text (each test printed as soon as it has run, as [i/N], then a summary), json or junit for CI dashboards |
 | [`-o`, `--output`](cli/test.md#--output) | `<path>` | stdout | Write the test report to a file |
 | [`--list`](cli/test.md#--list) | - | off | List available internal test suites without running them |
 | [`--seed`](cli/test.md#--seed) | `<n>` | - | Seed for reproducible randomized test ordering |
@@ -164,6 +165,22 @@ explain`](cli/explain.md).
 | [`--no-examples`](cli/explain.md#--no-examples) | - | off | Show no example |
 | [`-c`, `--config`](cli/explain.md#--config) | `<path>` | - | Configuration file (or directory) whose values are shown as the effective ones |
 | [`-r`, `--root`](cli/explain.md#--root) | `<path>` | `.` | Directory where the project discovery starts (default: the current directory) |
+
+## `jccs stats`
+
+Show statistics of the last full check of the project: totals, density, and the rules, files and directories with most
+findings. Details: [`jccs stats`](cli/stats.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/stats.md#--root) | `<path>` | `.` | Project whose last recorded check is shown |
+| [`--by`](cli/stats.md#--by) | `<rule\|file\|category\|directory\|severity>` | none | Show only this section (repeatable); the totals are always shown |
+| [`--top`](cli/stats.md#--top) | `<n>` | `10` | Rows per section (the severities section is never cut) |
+| [`--all-rows`](cli/stats.md#--all-rows) | - | off | Also list the rules, files, categories and folders that have no failing finding (always in JSON) |
+| [`--graph`](cli/stats.md#--graph) | - | off | Draw each section as horizontal bars (failing findings, then the others) instead of a table |
+| [`--json`](cli/stats.md#--json) | - | off | Print the statistics as JSON |
+| [`--fail-on`](cli/stats.md#--fail-on) | `<info\|minor\|major\|fatal>` | - | Lowest severity of a counted finding (default: the one of the recorded check) |
+| [`--min-severity`](cli/stats.md#--min-severity) | `<info\|minor\|major\|fatal>` | `info` | Lowest severity entering the section tables (raised no higher than --fail-on) |
 
 ## `jccs history`
 

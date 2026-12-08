@@ -27,21 +27,22 @@ before any subcommand.
 ## Synopsis
 
 ```text
-jccs [FLAGS] <check|rule|info|update|test|explain|history|prompt> [...]
+jccs [FLAGS] <check|rule|info|update|test|explain|stats|history|prompt> [...]
 ```
 
 ## Commands
 
-| Command                      | Effect                                                                                |
-|------------------------------|---------------------------------------------------------------------------------------|
-| [`jccs check`](check.md)     | Scan the project against rules                                                        |
-| [`jccs rule`](rule.md)       | Manage and inspect rules                                                              |
-| [`jccs info`](info.md)       | Program and environment info (CI-friendly)                                            |
-| [`jccs update`](update.md)   | Update **JCCS** itself                                                                |
-| [`jccs test`](test.md)       | Run **JCCS**'s own internal test suite                                                |
+| Command | Effect |
+|---|---|
+| [`jccs check`](check.md) | Scan the project against rules |
+| [`jccs rule`](rule.md) | Manage and inspect rules |
+| [`jccs info`](info.md) | Program and environment info (CI-friendly) |
+| [`jccs update`](update.md) | Update **JCCS** itself |
+| [`jccs test`](test.md) | Run **JCCS**'s own internal test suite |
 | [`jccs explain`](explain.md) | Explain why a rule exists, how it is set in the project and how to fix or turn it off |
-| [`jccs history`](history.md) | Show the recorded check runs of the project                                           |
-| [`jccs prompt`](prompt.md)   | Show the last check result in the shell prompt                                        |
+| [`jccs stats`](stats.md) | Show statistics of the last full check of the project: totals, density, and the rules, files and directories with most findings |
+| [`jccs history`](history.md) | Show the recorded check runs of the project |
+| [`jccs prompt`](prompt.md) | Show the last check result in the shell prompt |
 
 ## `-h`
 

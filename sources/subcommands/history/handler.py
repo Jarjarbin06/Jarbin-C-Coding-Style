@@ -1,6 +1,5 @@
 import json
 import re
-import shutil
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta, timezone
 from math import floor
@@ -9,10 +8,12 @@ from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
-from sources.constants import CONFIRMATIONS
+from sources.constants import CONFIRMATIONS, LOCAL_TIME_FORMAT, STORE_TIME_FORMAT
 from sources.enums import ExitCode, HistoryMetric
 from sources.errors.usage import UsageError
 from sources.insights.store import ForgottenProject, HistoryStore, ProjectEntry, RunRecord, StoredRun, global_directory, project_id
+from sources.insights.snapshot import delete_snapshots
+from sources.outputs.terminal.layout import ascii_only, terminal_width, text_table
 from sources.services import Services
 
 
@@ -21,9 +22,6 @@ HISTORY_SCHEMA_VERSION: int = 1
 
 # Rows shown when --limit is not given (without --graph).
 DEFAULT_LIMIT: int = 20
-
-# Width of the chart when the terminal width is unknown.
-DEFAULT_WIDTH: int = 80
 
 # Levels of the chart, lowest first, and their ASCII fallback (same indexes).
 CHART_LEVELS: str = "▁▂▃▄▅▆▇█"
@@ -43,9 +41,6 @@ DURATION_PATTERN: re.Pattern[str] = re.compile(r"(\d+)([mhdw])")
 
 # Length of each unit of DURATION_PATTERN.
 DURATION_UNITS: dict[str, timedelta] = {"m": timedelta(minutes=1), "h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=1)}
-
-# Format of a UTC time in the store.
-STORE_TIME_FORMAT: str = "%Y-%m-%dT%H:%M:%SZ"
 
 # Characters of a commit shown in the table.
 SHORT_COMMIT_LENGTH: int = 7
@@ -118,32 +113,6 @@ def _signed(value: int) -> str:
     return f"{value:+d}"
 
 
-def _table(headers: Sequence[str], rows: Sequence[Sequence[str]], right: frozenset[int]) -> list[str]:
-    """
-        Lines of a text table: columns separated by two spaces, the columns of `right` aligned right.
-
-        Parameters
-        ----------
-        headers : Sequence[str]
-            Column titles.
-        rows : Sequence[Sequence[str]]
-            Cells.
-        right : frozenset[int]
-            Indexes of the right-aligned columns.
-
-        Returns
-        ----------
-        list[str]
-            The header line and one line per row.
-    """
-    widths: list[int] = [max(len(cell) for cell in column) for column in zip(headers, *rows)]
-    lines: list[str] = []
-    for cells in (headers, *rows):
-        parts: list[str] = [cell.rjust(widths[index]) if index in right else cell.ljust(widths[index]) for index, cell in enumerate(cells)]
-        lines.append("  ".join(parts).rstrip())
-    return lines
-
-
 def run_payload(run: StoredRun, delta: int | None) -> dict[str, Any]:
     """
         JSON object of a run (plan 13, section 9.5).
@@ -213,13 +182,13 @@ def render_runs(root: Path, runs: Sequence[StoredRun], all_scopes: bool) -> str:
         record: RunRecord = run.record
         commit: str = record.git_commit[:SHORT_COMMIT_LENGTH] if record.git_commit != "-" else "-"
         rows.append([
-            _local(record.started_at).strftime("%Y-%m-%d %H:%M"), record.version, record.scope, str(record.files),
+            _local(record.started_at).strftime(LOCAL_TIME_FORMAT), record.version, record.scope, str(record.files),
             str(record.fatal), str(record.major), str(record.minor), str(record.info), str(record.counted),
             f"{record.score} {record.grade}", "-" if delta is None else _signed(delta), commit,
         ])
     kind: str = "all runs" if all_scopes else "full runs"
     lines: list[str] = [f"jccs history  {root}  ({kind}, newest first)", ""]
-    lines.extend(_table(headers, rows, frozenset({3, 4, 5, 6, 7, 8, 10})))
+    lines.extend(text_table(headers, rows, frozenset({3, 4, 5, 6, 7, 8, 10})))
     return "\n".join(lines) + "\n"
 
 
@@ -314,8 +283,8 @@ def render_projects(entries: Sequence[ProjectEntry]) -> str:
         last: StoredRun | None = entry.last_full
         result: str = "-" if last is None else ("PASSED" if last.record.exit_code == 0 else "FAILED")
         score: str = "-" if last is None else f"{last.record.score} {last.record.grade}"
-        rows.append([path, _local(entry.last_run).strftime("%Y-%m-%d %H:%M"), result, score, str(entry.runs)])
-    return "\n".join(_table(("Path", "Last run", "Result", "Score", "Runs"), rows, frozenset({4}))) + "\n"
+        rows.append([path, _local(entry.last_run).strftime(LOCAL_TIME_FORMAT), result, score, str(entry.runs)])
+    return "\n".join(text_table(("Path", "Last run", "Result", "Score", "Runs"), rows, frozenset({4}))) + "\n"
 
 
 def _projects_payload(entries: Sequence[ProjectEntry]) -> list[dict[str, Any]]:
@@ -363,26 +332,6 @@ def _project_root(flags: CommandArguments, services: Services) -> Path:
     """
     start: Path = services.cwd / Path(flags["root"].value)
     return find_project_root(start).resolve() if start.is_dir() else start.resolve()
-
-
-def _terminal_width(services: Services) -> int:
-    """
-        Terminal width: COLUMNS of the environment, else the size of the terminal, else DEFAULT_WIDTH.
-
-        Parameters
-        ----------
-        services : Services
-            Process seams.
-
-        Returns
-        ----------
-        int
-            Columns.
-    """
-    columns: str = services.env.get("COLUMNS", "")
-    if columns.isdigit() and int(columns) > 0:
-        return int(columns)
-    return shutil.get_terminal_size((DEFAULT_WIDTH, 24)).columns
 
 
 def _is_terminal(stream: Any) -> bool:
@@ -458,6 +407,7 @@ def _forget(flags: CommandArguments, services: Services, directory: Path | None,
         removed: list[ForgottenProject] = store.forget(target)
     finally:
         store.close()
+    delete_snapshots(directory, None if target is None else [item.id for item in removed])
     if as_json:
         services.stdout.write(json.dumps({"schema_version": HISTORY_SCHEMA_VERSION, "forgotten": [{"id": item.id, "root": item.root, "runs": item.runs} for item in removed]}) + "\n")
     elif target is not None:
@@ -511,7 +461,7 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
             services.stdout.write(render_projects(entries) if entries else NO_HISTORY + "\n")
         return ExitCode.OK
     graph: bool = flags["graph"].is_called
-    width: int = _terminal_width(services)
+    width: int = terminal_width(services)
     default_limit: int = width if graph else DEFAULT_LIMIT
     limit = int(flags["limit"].value) if flags["limit"].is_called else default_limit
     all_scopes: bool = flags["all_scopes"].is_called
@@ -535,9 +485,8 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
         services.stdout.write(NO_HISTORY + "\n")
         return ExitCode.OK
     if graph:
-        encoding: str = (getattr(services.stdout, "encoding", None) or "utf-8").lower().replace("-", "")
         metric: HistoryMetric = HistoryMetric(flags["metric"].value)
-        services.stdout.write(render_graph(runs, metric, width, ascii_only=encoding != "utf8", all_scopes=all_scopes))
+        services.stdout.write(render_graph(runs, metric, width, ascii_only=ascii_only(services.stdout), all_scopes=all_scopes))
     else:
         services.stdout.write(render_runs(root, runs, all_scopes))
     return ExitCode.OK

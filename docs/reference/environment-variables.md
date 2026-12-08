@@ -72,17 +72,20 @@ The content of the summary and outputs is in [Report formats](report-formats.md#
 
 ## History
 
-Read by `jccs check` (recording), `jccs history`, `--clean-all`, `--restore` and `--clean-backups` (backups).
+Read by `jccs check` (recording), `jccs history`, `jccs stats`, `--clean-all`, `--restore` and `--clean-backups`
+(backups).
 
-| Variable          | Value              | Used for                                                       | Default              |
-|-------------------|--------------------|----------------------------------------------------------------|----------------------|
-| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history.sqlite`, `config.ini` and `backups/`   | `$HOME/.JCCS-global` |
-| `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                | Home of the user     |
+| Variable          | Value              | Used for                                                                  | Default              |
+|-------------------|--------------------|---------------------------------------------------------------------------|----------------------|
+| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history.sqlite`, `projects/`, `config.ini` and `backups/` | `$HOME/.JCCS-global` |
+| `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                           | Home of the user     |
 
 - A relative `JCCS_GLOBAL_DIR` is refused: `jccs check` prints `jccs: warning: history not recorded: ...` and
   `jccs history` stops with exit code `4`.
 - Without `JCCS_GLOBAL_DIR` and without `HOME`, the history is off: nothing is recorded and `jccs history` prints
-  `no history yet`. `--clean-all`, `--restore` and `--clean-backups` stop with exit code `4`.
+  `no history yet`. `jccs stats`, `--clean-all`, `--restore` and `--clean-backups` stop with exit code `4`.
+- `projects/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. See
+  [Files of the global folder](../guides/history.md#files-of-the-global-folder).
 
 See [Follow your progress with the history](../guides/history.md).
 

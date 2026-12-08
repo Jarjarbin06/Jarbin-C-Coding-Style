@@ -207,6 +207,7 @@ These flags of `jccs` are also accepted after `history`: [`-h`](global.md#-h), [
 
 ## See also
 
+- [History](../../guides/history.md): how to follow the findings and the score over time
 - [Flags](../flags.md): every flag of every command on one page
 - [Global flags](global.md): flags accepted by every command
 - [Exit codes](../exit-codes.md): what each exit code means

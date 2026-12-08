@@ -113,10 +113,10 @@ Run settings.
 - **`history`:** with `false`, `jccs check` records nothing for this project. A `false` in the
   [global configuration file](#global-configuration-file) wins over `true` here. See
   [Follow your progress with the history](../guides/history.md).
-- **`explain`:** with `true`, the text and `json` reports of `jccs check` add the reason of each shown diagnostic,
-  as [`--explain`](cli/check.md#--explain) does. Where `--explain` is refused (`--summary-only`, `--super-silent`,
-  `--extreme-silent`), the key is ignored. It is a project key only: in the global configuration file it is an
-  unknown key. See [Understand a rule](../guides/explaining.md).
+- **`explain`:** with `true`, the text, `json`, `sarif` and `html` reports of `jccs check` add the reason of each
+  shown diagnostic, as [`--explain`](cli/check.md#--explain) does. Where `--explain` is refused (`--summary-only`,
+  `--super-silent`, `--extreme-silent`), the key is ignored. It is a project key only: in the global configuration
+  file it is an unknown key. See [Understand a rule](../guides/explaining.md).
 
 ## `[history]`
 

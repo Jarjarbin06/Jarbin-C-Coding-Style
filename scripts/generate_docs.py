@@ -111,6 +111,8 @@ PREFERRED_CHOICE: str = "json"
 # Guide of a command, listed first in the See also of its reference page: (label, link, why).
 COMMAND_GUIDES: dict[str, tuple[str, str, str]] = {
     "explain": ("Understand a rule", "../../guides/explaining.md", "how to read an explanation and use check --explain"),
+    "stats": ("Statistics", "../../guides/statistics.md", "how to read the statistics and the --graph bars"),
+    "history": ("History", "../../guides/history.md", "how to follow the findings and the score over time"),
 }
 
 # Examples that cannot be built from the flag alone (command, flag name): full command lines.
@@ -118,6 +120,10 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("prompt", "symbols"): "jccs prompt --shell bash --symbols ascii",
     ("jccs", "clean"): "jccs check --clean",
     ("explain", "examples"): "jccs explain C-F4 --examples",
+    ("stats", "by"): "jccs stats --by rule --by file",
+    ("stats", "fail_on"): "jccs stats --fail-on major",
+    ("stats", "top"): "jccs stats --top 5",
+    ("stats", "graph"): "jccs stats --graph --by rule",
     ("explain", "no_examples"): "jccs explain C-F4 --no-examples",
     ("explain", "json"): "jccs explain C-F4 --json",
     ("explain", "config"): "jccs explain C-F4 --config .JCCS/.jccs.ini",
@@ -202,6 +208,7 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
     "prompt": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE),
     "history": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "explain": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.INTERRUPTED),
+    "stats": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
 }
 
 

@@ -4,7 +4,7 @@ Code:    sources/outputs/, sources/subcommands/check/handler.py, sources/engine/
          sources/integrations/ci/github.py
 Plans:   02-cli-specification.md, 06-diagnostic-system.md, 09-performance.md, 10-integrations.md, 13-insights.md,
          15-explanations.md, 16-project-setup.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
 Prefix:  OUT-
@@ -213,24 +213,26 @@ C-L3 layout_inside_a_function_scope/spaces (7)
 `--explain` (config `[jccs] explain`) decorates each shown diagnostic with the reason of its rule. The text comes from
 the rule rationale, or the rule summary when the rationale is empty; internal `jccs/*` codes use the table of plan 15.
 
-| Format | Decoration                                                                                    |
-|--------|-----------------------------------------------------------------------------------------------|
-| text   | Under each diagnostic, dim lines `why: <lead>` and `see: jccs explain <code>`                 |
-| json   | `diagnostics[].explanation = {rationale, doc}`; `doc` is the rule documentation URL or `null` |
-| sarif  | `tool.driver.rules[].help.markdown` built from the rationale and the `jccs explain` hint      |
-| html   | The expanded row shows the `jccs explain <code>` hint under the rationale                     |
-| junit  | Ignored (no place for it)                                                                     |
-| github | Ignored (annotation size and line breaks)                                                     |
+| Format | Decoration                                                                                     |
+|--------|------------------------------------------------------------------------------------------------|
+| text   | Under each diagnostic, dim lines `why: <lead>` and `see: jccs explain <code>`                  |
+| json   | `diagnostics[].explanation = {rationale, advice, doc}`; `doc` is the documentation URL or null |
+| sarif  | `tool.driver.rules[].help.markdown`: rationale, advice, `jccs explain` hint, reference link    |
+| html   | A collapsed "Why this matters" panel per diagnostic: rationale, advice, command, link          |
+| junit  | Ignored (no place for it)                                                                      |
+| github | Ignored (annotation size and line breaks)                                                      |
 
 - The rationale is written on one line: runs of whitespace become one space.
 - `--explain` with `--summary-only`, `--super-silent` or `--extreme-silent` is a usage error (K21); with `--fix --diff`
   the explanations follow the remaining diagnostics (K28).
-- SARIF `help.text` and the HTML rule dropdown already carry the rationale without `--explain` (2.1.0).
+- SARIF `help.text` and the HTML rule dropdown already carry the rationale without `--explain` (2.1.0); without
+  `--explain` both outputs stay as before. Details of the SARIF Markdown and the html panel: plan 15 §9.2.
 - `<lead>` is the first sentence of the rationale (plan 15 §4.1); JSON carries the full rationale.
-- Built: text (stdout, `--output`, `--report text`) and json, through `ReportView.explanations`
+- Built: text (stdout, `--output`, `--report text`), json, sarif and html, through `ReportView.explanations`
   (`sources/outputs/report.py`), filled by `sources/subcommands/check/handler.py:_view` with
-  `sources/explain/build.py:short_explanations`; `report.schema.json` declares `diagnostics[].explanation`
-  (`rationale` string, `doc` string or `null`) as optional. sarif and html are not decorated yet (OUT-15).
+  `sources/explain/build.py:short_explanations` for the rules of the shown diagnostics and of the active plan;
+  `report.schema.json` declares `diagnostics[].explanation` as optional, with `rationale` (string), `advice`
+  (string, empty when the rule has none) and `doc` (string or `null`) required inside it.
 
 ## 5. JSON report
 
@@ -365,15 +367,16 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
 | `check --format json` | `report.schema.json`       | 1                                   | `run`, `summary`, `diagnostics`, `fixes`, `errors`                                                  | this plan     |
 | `watch -f json`       | `report.schema.json`       | 1                                   | One compact report per line (NDJSON), one line per run                                              | plan 14       |
 | `info --json`         | none yet                   | 1                                   | Version, build, rule counts, `report_schema_versions`                                               | plan 02       |
-| `stats --json`        | `stats.schema.json`        | 1                                   | `project`, `source` (`analysis` or `last`), `totals`, `density`, `fixable`, `sections`              | plan 13       |
+| `stats --json`        | `stats.schema.json`        | 1                                   | `project`, `source`, `run`, `fail_on`, `totals`, `density`, `fixable`, `sections`, `truncated`      | plan 13       |
 | `score --json`        | `score.schema.json`        | 1                                   | `project`, `score`, `grade`, `density`, `weights`, `trend`                                          | plan 13       |
 | `history --json`      | `history.schema.json`      | 1                                   | `project`, `runs[]`; with `--projects`: `projects[]`                                                | plan 13       |
 | `doctor --json`       | `doctor.schema.json`       | 1                                   | `checks[]` (`group`, `name`, `status`, `message`, `hint`), `errors`, `warnings`                     | plan 16       |
 | `explain --json`      | `explain.schema.json`      | 1                                   | `explanations[]` (plan 15 §7); `--list --json`: `codes[]` (plan 15 §8); schema file not written yet | plan 15       |
 | `score --shields`     | shields.io endpoint schema | (`schemaVersion` 1, shields format) | `label`, `message`, `color`                                                                         | plan 13       |
 
-- `history` and `stats --last` read the global store; when it does not exist, `history --json` prints an empty
-  `runs` array, exit 0.
+- `history` reads the global store; when it does not exist, `history --json` prints an empty `runs` array, exit 0.
+- `stats` reads the snapshot of the last full `check` (plan 13 §4.4, INS-22); without it, it exits 4. `stats --json`
+  has `source` `last` and `run` set to the recorded run.
 - `score --shields` follows the external shields.io endpoint format; it carries no `tool` block, and `--json` with
   `--shields` is a usage error (plan 13 §7.7, SC1).
 - `doctor --json` `status` values are `ok`, `warning`, `error`; the exit code follows plan 16.
@@ -454,7 +457,7 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
 | `OUT-12` | Since-last rendering | Only new diagnostics shown; `New: N  Fixed: M`; JSON `summary.since_last`                     | accepted    |
 | `OUT-13` | Group by             | Text only, `file`, `rule`, `severity`; explicit flag with non-text output is exit 2           | accepted    |
 | `OUT-14` | Top groups           | Text only, ranked groups, hidden groups line                                                  | accepted    |
-| `OUT-15` | Explain decoration   | text, json, sarif, html decorated; junit and github ignore it                                 | partial     |
+| `OUT-15` | Explain decoration   | text, json, sarif, html decorated; junit and github ignore it                                 | implemented |
 | `OUT-16` | JSON of new commands | One schema file per output in `sources/outputs/json/`, `schema_version` 1 each                | accepted    |
 
 ## 15. Risks
@@ -484,7 +487,6 @@ TODO:      ASCII glyph fallback and a `--color auto|always|never` flag (OUT-04, 
 TODO:      progress counter on stderr for terminals.
 TODO:      SARIF `suppressions[]` and `fixes[]` once suppressions, baselines and fix edit ranges exist (plans 06, 07).
 TODO:      display pipeline, `since_last` and the five new schema files (OUT-11 to OUT-16, 2.2.0).
-TODO:      `--explain` decoration of sarif and html (OUT-15, plan 15 EXP-12).
 TODO:      decide which deferred formats (OUT-06) earn a slot, after a concrete CI request.
 
 ## 17. Open questions

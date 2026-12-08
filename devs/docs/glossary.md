@@ -4,7 +4,7 @@ Code:    sources/
 Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md,
          devs/plans/09-performance.md, devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md,
          devs/plans/15-explanations.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -115,16 +115,20 @@ One line per term used in the code, with the symbol that defines it.
 | plan digest        | Hash of the analysis settings and every check of the plan, for the selection signature   | `PlanSigner.plan_digest`                          |
 | fresh check        | Check never cached, run on every analysed file at each run (spans files, unstable text)  | `PlanSigner.fresh`, `FILE_SET_CHECKS`             |
 
-## 7. Insights, history and prompt
+## 7. Insights, statistics, history and prompt
 
 | Term                | Meaning                                                                                                                                | Defined by                                            |
 |---------------------|----------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------|
 | score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                    | `sources/insights/score.py:compute_score`             |
+| lines of code       | Non-blank lines of the analysed files; comment and preprocessor lines count                                                            | `sources/insights/score.py:count_code_lines`          |
+| density             | `jccs stats`: counted findings per 1000 lines of code (kLOC), two decimals; raw, not the weighted density of the score                 | `sources/insights/stats.py:density`                   |
+| stats section       | One table of `jccs stats` (rules, files, categories, directories, severities), chosen by `--by`, cut by `--top`                        | `sources/enums.py:StatsSection`                       |
 | status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check                                                  | `sources/insights/recorder.py:RunStatus`              |
 | run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes` | `sources/enums.py:RunScope`                           |
 | global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                   | `sources/insights/store.py:global_directory`          |
 | global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`)                                                   | `sources/configs/project.py:GlobalConfig`             |
 | history store       | `<global directory>/history.sqlite`: project registry and one row per recorded check run                                               | `sources/insights/store.py:HistoryStore`              |
+| snapshot            | `<global directory>/projects/<id>.json`: last recorded full run of a project with its diagnostics, no message, read by `stats`         | `sources/insights/snapshot.py:Snapshot`               |
 | project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                            | `sources/insights/store.py:project_id`                |
 | run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                 | `sources/insights/store.py:RunRecord`                 |
 | selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                   | `sources/insights/recorder.py:selection_signature`    |
@@ -138,7 +142,7 @@ One line per term used in the code, with the symbol that defines it.
 | advice            | `[rule] advice` (rule schema 3): how to fix a finding by hand, printed in `Fix`            | `sources/rules/definition.py:RuleDefinition.advice`    |
 | lead              | First sentence of a rationale (up to the first `. `); the `why:` line of `check --explain` | `sources/explain/build.py:lead_sentence`               |
 | explanation       | What `jccs explain` prints about one rule or internal code                                 | `sources/explain/model.py:Explanation`                 |
-| short explanation | Lead, rationale and link of a rule, carried by the report view under `--explain`           | `sources/explain/model.py:ShortExplanation`            |
+| short explanation | Lead, rationale, advice and link of a rule, carried by the report view under `--explain`   | `sources/explain/model.py:ShortExplanation`            |
 | check selector    | `<code>:<check>` naming one check of a rule (`C-L3:binary_operator`)                       | `sources/explain/resolve.py:resolve_identifier`        |
 | custom code       | `[rule] code` of a custom rule; several rules MAY share one                                | `sources/explain/resolve.py:_resolve_rules`            |
 | effective value   | Argument or severity of a rule after the project config, shown by `explain`                | `sources/explain/build.py:explain_rule`                |

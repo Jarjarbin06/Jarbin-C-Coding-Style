@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py
 Plans:   02-cli-specification.md, flags-status.xit
-Checked: 2026-12-07
+Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0
 Prefix:  -
@@ -18,8 +18,8 @@ config keys, conflicts and exit codes are in `02-cli-specification.md`; the buil
 - Rows of 2.0.0 and 2.1.0 match `sources/constants.py:ROOT_COMMAND`; their descriptions are the `FlagSpec`
   descriptions. The `Since` column is `FlagSpec.since`, `2.0.0` when unset.
 - Rows of 2.2.0 come from the 2.2.0 decisions of plan 02 (sections 4.3 and 10 to 18). The built ones (`prompt`,
-  `history`, `explain`, `check --no-history`, `check --explain`) match `sources/constants.py` and use the
-  `FlagSpec` descriptions.
+  `history`, `explain`, `stats`, `check --no-history`, `check --explain`) match
+  `sources/constants.py` and use the `FlagSpec` descriptions.
 - A flag declared but refused is listed with its state in `flags-status.xit` (`--baseline`, `--parallel`,
   `--timeout`).
 
@@ -199,23 +199,18 @@ Operands: `<code>`, one Epitech code, rule id, alias, check selector, custom rul
 
 ## 10. Command stats
 
-Operands: `[PATH ...]` (2.2.0).
+No operands: `stats` shows the last full `check` of the project, read from its snapshot; it never analyses
+(plan 13 INS-22).
 
-| Short | Long             | Arguments                                     | Name             | Description                                                    | Since |
-|-------|------------------|-----------------------------------------------|------------------|----------------------------------------------------------------|-------|
-| `-r`  | `--root`         | `<path>`                                      | Root             | Root directory to analyze                                      | 2.2.0 |
-| `-c`  | `--config`       | `<path>`                                      | Config File      | Use a specific .ini config file/dir instead of defaults        | 2.2.0 |
-| `-e`  | `--exclude`      | `<path> ...`                                  | Exclude          | Exclude one or more paths from scanning                        | 2.2.0 |
-|       | `--include`      | `<glob> ...`                                  | Include          | Only scan files matching the given glob(s)                     | 2.2.0 |
-| `-R`  | `--only`         | `<category> <rule> ...`                       | Select Rules     | Restrict the statistics to specific rule(s)                    | 2.2.0 |
-|       | `--cache`        | `<dir>`                                       | Cache Directory  | Reuse the results of unchanged files from this cache directory | 2.2.0 |
-|       | `--no-cache`     |                                               | No Cache         | Analyse every file again                                       | 2.2.0 |
-|       | `--by`           | `<rule\|file\|category\|directory\|severity>` | Section          | Show only this section; repeatable (default every section)     | 2.2.0 |
-|       | `--top`          | `<n>`                                         | Rows             | Rows per section (default 10)                                  | 2.2.0 |
-|       | `--last`         |                                               | Last Run         | Use the last recorded full run instead of analysing            | 2.2.0 |
-|       | `--json`         |                                               | JSON Output      | Emit the statistics as JSON                                    | 2.2.0 |
-|       | `--fail-on`      | `<info\|minor\|major\|fatal>`                 | Fail Threshold   | Severity from which a finding is counted                       | 2.2.0 |
-|       | `--min-severity` | `<info\|minor\|major\|fatal>`                 | Minimum Severity | Lowest severity included in the statistics                     | 2.2.0 |
+| Short | Long             | Arguments                                     | Name             | Description                                                                                        | Since |
+|-------|------------------|-----------------------------------------------|------------------|----------------------------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`         | `<path>`                                      | Root             | Project whose last recorded check is shown                                                         | 2.2.0 |
+|       | `--by`           | `<rule\|file\|category\|directory\|severity>` | Section          | Show only this section (repeatable); the totals are always shown                                   | 2.2.0 |
+|       | `--top`          | `<n>`                                         | Rows             | Rows per section (the severities section is never cut)                                             | 2.2.0 |
+|       | `--graph`        |                                               | Graph            | Draw each section as horizontal bars (counted, then the rest of the total) instead of a table      | 2.2.0 |
+|       | `--json`         |                                               | JSON Output      | Print the statistics as JSON                                                                       | 2.2.0 |
+|       | `--fail-on`      | `<info\|minor\|major\|fatal>`                 | Fail Threshold   | Lowest severity of a counted finding (default: the one of the recorded check)                      | 2.2.0 |
+|       | `--min-severity` | `<info\|minor\|major\|fatal>`                 | Minimum Severity | Lowest severity entering the section tables (raised no higher than --fail-on)                      | 2.2.0 |
 
 ## 11. Command score
 

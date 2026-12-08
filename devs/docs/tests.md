@@ -2,7 +2,7 @@
 
 Code:    tests/, sources/subcommands/test/, Makefile
 Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/15-explanations.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -174,7 +174,8 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                  |
 | `Prompt`       | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget      |
 | `History`      | `check` recording and skips, project and global `history` and `limit` keys, warnings, `jccs history` table, `--since`, `--json`, `--graph`, `--metric`, `--projects`, `--forget`, refusals   |
-| `Explain`      | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, config key, refusal                                |
+| `Explain`      | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, SARIF, html, config key, refusal                   |
+| `Stats`        | `jccs stats`: density, directories, check snapshot (written, kept, forgotten), no analysis, `--by`, `--top`, `--json`, `--graph`, `--fail-on`, `--min-severity`, `-r`, refusals              |
 | `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals), `--restore` (by name, by key, ambiguous), backup retention          |
 | `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                             |
 
@@ -201,9 +202,20 @@ rule: `JT_every_builtin_rule_has_a_rationale` (rationale, advice, current schema
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Explain.py` (`JTT_JCCS_APPLICATION_Explain`) has `JT_explain_rule_text`,
 `JT_explain_resolution`, `JT_explain_project_values`, `JT_explain_examples_and_json`, `JT_explain_list`,
-`JT_explain_refusals` and `JT_check_explain`; `_project` builds a temporary project with a first check run, and
+`JT_explain_refusals`, `JT_check_explain` and `JT_check_explain_sarif_html` (SARIF `help.markdown` and `helpUri`,
+the collapsed html panel, JSON `advice`, and neither addition without the flag); `_project` builds a temporary
+project with a first check run, and
 `JT_explain_project_values` compares the project tree before and after `explain`. `JT_completion_explain_codes`
 (`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Completion.py`) checks the `explain` codes in the three scripts.
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Stats.py` (`JTT_JCCS_APPLICATION_Stats`) has `JT_stats_measures`
+(`density`, `directory_of`), `JT_stats_snapshot` (a full `check` writes `projects/<id>.json`; a partial run,
+`--no-history` and `--ci` keep it; `history --forget` removes it), `JT_stats_text` (a file changed after the check
+does not change the output), `JT_stats_sections_and_top`, `JT_stats_json`, `JT_stats_graph` and
+`JT_stats_thresholds_and_refusals` (exit `2` for removed flags and path operands, exit `4` without a recorded check or
+a global directory). Its `_project` builds a project (git marker and sample files) with `JCCS_GLOBAL_DIR` in the
+temporary directory, then runs one full `check` so that the project has a snapshot. `JT_history_settings` empties the
+global directory with `shutil.rmtree`, since it now holds a `projects/` folder.
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Clean.py` (`JTT_JCCS_APPLICATION_Clean`) covers `--clean`, `--clean-all` and
 `--restore`; its `_run` makes stdin and stderr terminals when an answer is given, for the `--clean-all` question.

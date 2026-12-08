@@ -264,15 +264,16 @@ report still says `84`.
 | `data`        | object          | Values of the message (`value`, `limit`, `name`, `question`...)                     |
 | `suppressed`  | null            | Reserved; always `null`                                                             |
 | `fix`         | object or null  | `applicability` (`safe`, `unsafe`) and `kind` of the fixer; `null` when not fixable |
-| `explanation` | object          | With `--explain` only: `rationale` and `doc`; since 2.2.0                           |
+| `explanation` | object          | With `--explain` only: `rationale`, `advice` and `doc`; since 2.2.0                 |
 
 `explanation` is present only with [`--explain`](cli/check.md#--explain) or `explain = true`; without them the key is
-left out. `rationale` is the full rationale of the rule (string), `doc` the URL of its reference page, or `null` when
-the rule has none:
+left out. The three keys are always present. `rationale` is the full rationale of the rule (string), `advice` how to
+fix a finding by hand (string), and `doc` the URL of its reference page, or `null` when the rule has none:
 
 ```json
 "explanation": {
   "rationale": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
+  "advice": "Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.",
   "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces"
 }
 ```
@@ -363,6 +364,19 @@ file.
 `tool.driver.rules` lists the active rules and every rule with a result. Rule `properties` hold `tags`, `category`
 and `detection`; `help` and `helpUri` come from `rationale` and `docs_url` of the [rule file](rule-file-format.md#rule).
 Since 2.2.0, every built-in rule has a rationale, so `help.text` is filled for each of them.
+
+Since 2.2.0, [`--explain`](cli/check.md#--explain) (or `explain = true` in `[jccs]`) adds `help.markdown` to every
+rule descriptor, internal `jccs/*` codes included: the rationale, `**How to fix:**` with the advice, and a line that
+names the `jccs explain` command and links to the reference page. `helpUri` then falls back to that reference page
+when the rule file has no `docs_url`, and `help.text` holds the rationale as one paragraph:
+
+```json
+"help": {
+  "text": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
+  "markdown": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.\n\n**How to fix:** Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.\n\nSee `jccs explain C-L3` or [the reference](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces)."
+},
+"helpUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces"
+```
 
 ```bash
 jccs check --report sarif:jccs.sarif
@@ -481,6 +495,11 @@ Each item shows its severity, code, location, message, and whether it is a revie
 **Source and rule** dropdown shows the source lines around the location, with a caret under the column, and the
 title, summary and rationale of the rule. Since 2.2.0, every built-in rule has a rationale.
 
+Since 2.2.0, with [`--explain`](cli/check.md#--explain) (or `explain = true` in `[jccs]`), each item also gets a
+closed **Why this matters** dropdown, whose title shows the first sentence of the rationale. It holds the full
+rationale, **How to fix** with the advice, **Learn more** with the `jccs explain <code>` command and a **Copy** button
+for it, and a link to the reference page. The **Source and rule** dropdown then leaves out its **Why** entry.
+
 The page works without JavaScript: every file dropdown is open. With JavaScript, it adds these controls:
 
 | Control             | Effect                                                                                 |
@@ -492,7 +511,7 @@ The page works without JavaScript: every file dropdown is open. With JavaScript,
 | Expand, Collapse    | Opens or closes every dropdown                                                         |
 | Summary cards       | Show only the items of that card                                                       |
 | Rule codes          | Group by rule and show only the items of that rule                                     |
-| Copy                | Copies the `path:line:column` of an item                                               |
+| Copy                | Copies the `path:line:column` of an item, or its `jccs explain` command                |
 | Theme               | Switches between the system theme, light and dark; the choice is kept in the browser   |
 | Download JSON       | Saves the embedded JSON report as `jccs-report.json`                                   |
 
@@ -512,7 +531,7 @@ With `--summary-only`, the page has no item list.
 | [`--diff`](cli/check.md#--diff)                       | With `--fix`: standard output is the diff; `--report` files describe the files before the fix |
 | [`--no-color`](cli/global.md#--no-color)              | Text format without colour                                                                    |
 | [`--min-severity`](cli/check.md#--min-severity)       | Every format: diagnostics below the level are left out; `run.min_severity`, `summary.hidden`  |
-| [`--explain`](cli/check.md#--explain)                 | Text: `why:` and `see:` lines; JSON: `diagnostics[].explanation`; other formats unchanged     |
+| [`--explain`](cli/check.md#--explain)                 | Text: `why:`, `see:`; JSON: `explanation`; SARIF: `help.markdown`; HTML: Why this matters     |
 
 `jccs test` has its own `text`, `json` and `junit` reports: see [`jccs test`](cli/test.md#--format).
 

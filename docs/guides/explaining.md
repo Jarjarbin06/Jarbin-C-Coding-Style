@@ -251,8 +251,12 @@ Files analysed: 1  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To rev
 Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 ```
 
-- The `json` format adds an `explanation` object (`rationale`, `doc`) to each diagnostic. Other formats are
-  unchanged. See [Report formats](../reference/report-formats.md#diagnostics).
+- The `json` format adds an `explanation` object (`rationale`, `advice`, `doc`) to each diagnostic.
+- The `sarif` format adds `help.markdown` to each rule: the rationale, **How to fix**, and the `jccs explain`
+  command with a link to the reference page.
+- The `html` report adds a **Why this matters** dropdown under each item, with a **Copy** button for the
+  `jccs explain` command.
+- The `junit` and `github` formats are unchanged. See [Report formats](../reference/report-formats.md#diagnostics).
 - The exit code, the counts and the order of the results do not change.
 - `--explain` is refused with `--summary-only`, `--super-silent` and `--extreme-silent` (exit code `2`).
 

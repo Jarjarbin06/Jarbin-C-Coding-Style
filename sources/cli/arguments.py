@@ -115,6 +115,8 @@ class ValueSpec:
         try:
             return self.converter(raw)
         except (ValueError, TypeError) as error:
+            if self.choices:
+                raise ValueConversionError("not one of the accepted values", raw) from error
             raise ValueConversionError(str(error), raw) from error
 
 

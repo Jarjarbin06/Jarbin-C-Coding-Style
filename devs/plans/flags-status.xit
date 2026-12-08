@@ -132,14 +132,14 @@ jccs explain
 [x] -r, --root <path> - Project whose config gives the effective arguments (2.2.0)
 
 jccs stats
-[ ] [<path> ...] - Files or directories to analyse (2.2.0)
-[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
-[ ] --by <rule|file|category|directory|severity> - Show only this section, repeatable (2.2.0)
-[ ] --top <n> - Rows per section, default 10 (2.2.0)
-[ ] --last - Use the last recorded full run instead of analysing (2.2.0)
-[ ] --json - Emit the statistics as JSON (2.2.0)
-[ ] --fail-on <info|minor|major|fatal> - Severity from which a finding is counted (2.2.0)
-[ ] --min-severity <info|minor|major|fatal> - Lowest severity included in the statistics (2.2.0)
+[x] -r, --root <path> - Project whose last recorded full check is shown (2.2.0)
+[x] --by <rule|file|category|directory|severity> - Show only this section, repeatable (2.2.0)
+[x] --top <n> - Rows per section, default 10 (2.2.0)
+[x] --all-rows - Also list the rules, files, categories and folders without failing findings (2.2.0)
+[x] --graph - Draw each section as horizontal bars (failing findings, then the others) instead of a table (2.2.0)
+[x] --json - Emit the statistics as JSON (2.2.0)
+[x] --fail-on <info|minor|major|fatal> - Severity from which a finding is counted, recomputed from the recorded check (2.2.0)
+[x] --min-severity <info|minor|major|fatal> - Lowest severity included in the section tables (2.2.0)
 
 jccs score
 [ ] [<path> ...] - Files or directories to analyse (2.2.0)

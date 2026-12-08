@@ -3,7 +3,7 @@
 Code:    sources/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/15-explanations.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
 the outside world.
@@ -15,7 +15,7 @@ the outside world.
                         |
                  cli  ->  subcommands/runner.py, registry.py
                         |
-                 subcommands/<name>/   (check, rule, info, test, update, explain, history, prompt)
+                 subcommands/<name>/   (check, rule, info, test, update, explain, stats, history, prompt)
           +-------------+--------------+---------------+---------------+
           |             |              |               |               |
         engine        fixers        outputs       integrations      selftest
@@ -36,7 +36,7 @@ the outside world.
 | Entry   | `application.py`, `__main__.py`                                            | Process boundary                            |
 | Command | `cli`, `subcommands`                                                       | Parse argv, run one command                 |
 | Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects; result cache      |
-| Measure | `insights`                                                                 | Score, status file and history of a run     |
+| Measure | `insights`                                                                 | Score, status, history, snapshot, stats     |
 | Explain | `explain`                                                                  | Rule explanations, links to the reference   |
 | Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, git, CI, network, shells |
 | Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
@@ -55,14 +55,14 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 | `utils`        | `constants`, `errors`                                                                                                   |
 | `integrations` | `constants`, `enums`, `errors`, `utils`                                                                                 |
 | `insights`     | `constants`, `diagnostics`, `engine`, `enums`, `errors`, `utils`                                                        |
-| `configs`      | `constants`, `enums`, `errors`, `rules`, `utils`                                                                        |
+| `configs`      | `constants`, `enums`, `errors`, `insights`, `rules`, `utils`                                                            |
 | `rules`        | `analysis`, `configs`, `constants`, `enums`, `errors`, `utils`                                                          |
 | `explain`      | `configs`, `constants`, `engine`, `enums`, `errors`, `outputs`, `rules`                                                 |
 | `engine`       | `analysis`, `cache`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`               |
 | `fixers`       | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                            |
-| `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `explain`, `rules`                                 |
+| `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `explain`, `rules`, `services`                     |
 | `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils` |
-| `subcommands`  | every package except `analysis` directly                                                                                |
+| `subcommands`  | every package except `analysis` and `cache` directly                                                                    |
 | `constants.py` | `cli`, `enums`, `integrations`, `rules` (leaf modules only, see §6)                                                     |
 
 Command to regenerate the table:
@@ -88,6 +88,11 @@ Rules followed by the code:
 - `integrations` MUST NOT import the domain packages: it receives plain data (paths, JSON documents, environment).
 - `explain` imports `sources/engine/plan.py` only, never `sources/engine/api.py`: it builds the plan of a project
   without running the engine. `outputs` imports `sources/explain/model.py` only.
+- `insights` imports `engine` for types and counting rules only: `sources/engine/api.py` (`CheckReport`,
+  `analysis_settings`, `effective_min_severity`), `sources/engine/outcome.py:counts_toward_failure` (`score.py`,
+  `snapshot.py`) and `sources/engine/incremental.py:PlanSigner`; it never runs `check_project`.
+- `sources/subcommands/stats/` imports no `engine` module: `stats` reads the snapshot of the last full `check`
+  (`sources/insights/snapshot.py:read_snapshot`) and never analyses.
 - No package imports `application`.
 - A subcommand package MUST NOT import another subcommand package. Shared helpers live in a domain package:
   `--paths` and `info --config-path` both use `sources/configs/project.py:project_paths`.
@@ -141,6 +146,7 @@ argv
  -> subcommands.check.handler._render                     outputs.registry.render_report or terminal renderer
  -> stdout or --output, then _write_reports (--report), _github_files (--ci in GitHub Actions)
  -> subcommands.check.handler._record_history             insights.store.HistoryStore.record
+      (insights.snapshot.write_snapshot)                  full runs: <global directory>/projects/<id>.json
  -> ExitCode returned to application.main
 ```
 
@@ -161,6 +167,7 @@ Every place where JCCS leaves the process:
 | Project state      | `sources/configs/project.py:ensure_project_directory`, `sources/utils/logging.py:RunLog`, `sources/fixers/journal.py:create_journal`, `sources/subcommands/rule/handler.py` (custom rules) |
 | Prompt status      | `sources/insights/recorder.py:write_status` (`.JCCS/status`), called by `sources/subcommands/check/handler.py:_write_run_status`                                                           |
 | History store      | `sources/insights/store.py:HistoryStore` (`<global directory>/history.sqlite`, 0600), written by `sources/subcommands/check/handler.py:_record_history` and `history --forget`             |
+| Run snapshot       | `sources/insights/snapshot.py:write_snapshot` (`<global directory>/projects/<id>.json`, 0600), called by `_record_history` for full runs; `delete_snapshots` by `history --forget`         |
 | User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                            |
 | CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                     |
 | Process exit       | `sources/application.py:run`                                                                                                                                                               |
@@ -171,8 +178,9 @@ INVARIANT: the only network access is in `sources/integrations/update/` and is r
 INVARIANT: every subprocess runs with an argument list and a timeout, never through a shell.
 INVARIANT: every git call goes through `sources/utils/git.py:git_run`, so no `GIT_*` variable of the caller reaches
 git.
-INVARIANT: the global directory and the history store are created only by
-`sources/insights/store.py:HistoryStore.open_writer`, called by a recording `check`; readers open the store read-only.
+INVARIANT: the global directory, the history store and the snapshots are created only by
+`sources/insights/store.py:HistoryStore.open_writer` and `sources/insights/snapshot.py:write_snapshot`, called by a
+recording `check`; readers (`history`, `stats`) open them read-only.
 INVARIANT: `cli` builds help and parsing from `sources/constants.py` alone.
 LIMIT:     completion also reads the built-in rule files with `configparser` and imports
 `sources/explain/internal.py:INTERNAL_CODES` inside `sources/cli/completion.py:builtin_explain_codes`.
@@ -194,6 +202,10 @@ LIMIT:     `fixers` imports private helpers of `rules` (`sources/rules/primitive
 `sources/rules/primitives/braces.py:_required_follower`).
 LIMIT:     `outputs` imports `engine` (`sources/outputs/report.py` uses `sources/engine/api.py:CheckReport`); plan 01
 says `outputs` MUST NOT depend on `engine`.
+LIMIT:     `outputs` imports `services` (`sources/outputs/terminal/layout.py:terminal_width` reads `COLUMNS` from
+`Services.env`); the layout helpers are shared by `history` and `stats`, not used by the report renderers.
+LIMIT:     `configs` imports `insights` (`sources/configs/cleanup.py` uses `sources/insights/store.py:private_creation`
+and `project_id`).
 LIMIT:     `utils` and `integrations` import `sources/constants.py` (version, program name); plan 01 lists `utils` as
 standard library only.
 LIMIT:     `selftest` imports `sources/subcommands/info/handler.py` (environment checks, schema path).

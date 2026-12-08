@@ -51,9 +51,37 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   generated rule reference.
 - Shell completion (bash, zsh, fish) offers the built-in codes, with their titles, and the internal codes after
   `jccs explain`; zsh shows them in the `codes` group, in bold magenta by default.
+- `jccs check --explain` in SARIF: every rule descriptor, internal `jccs/*` codes included, gets `help.markdown`
+  (rationale, `**How to fix:**` advice, the `jccs explain <code>` command and a link to the reference page);
+  `helpUri` falls back to the reference page.
+- `jccs check --explain` in HTML: each item gets a closed "Why this matters" dropdown with the rationale, how to fix,
+  the `jccs explain <code>` command with a Copy button, and a link to the reference page; the "Why" entry of the
+  "Source and rule" dropdown is then left out.
+- JSON `diagnostics[].explanation.advice`: how to fix the finding by hand. The report schema requires `rationale`,
+  `advice` and `doc` in every `explanation`. `junit` and `github` ignore `--explain`.
+- `jccs stats`: print the statistics of the last full `jccs check` of the project, without analysing any file.
+  Totals say what each number means: files, lines of code, diagnostics per severity, failing findings (the ones that
+  make `jccs check` fail), findings to review (never fail) and the score of the recorded check; then the density of
+  failing findings per 1000 lines and the diagnostics with a safe fix. The top rules (code and title), files,
+  categories, directories and severities follow, as `failing` and `all` columns, with `per kLOC` for files and
+  directories; rows without any failing finding are summarised in one line, and `--all-rows` lists them. A `Next`
+  block ends the output with the commands to run: `jccs explain` of the top rule, `jccs check` of the top file,
+  `jccs check --fix` and `jccs history --graph`. `--by` chooses the sections, `--top <n>` the rows per section,
+  `--graph` draws them as horizontal bars, `--json` prints a JSON object (`"source": "last"`, the recorded `run`,
+  every row, rule titles); `--fail-on` recomputes what fails from the recorded check and `--min-severity` chooses
+  what is listed; `-r` chooses the project. It takes no path, exits with `0` whatever the findings, writes nothing,
+  and exits with `4` when the project has no recorded full check.
+- `jccs check` writes a snapshot of each recorded full run to `~/.JCCS-global/projects/<id>.json` (private, written
+  atomically), read by `jccs stats`: rule, severity, path, line and status of each diagnostic, the lines of code of
+  each file and the title of each rule found; no source text, no message. Partial runs and unrecorded runs keep the
+  previous snapshot. A failed write prints `jccs: warning: history snapshot not written: <reason>`.
+- `jccs history --forget` also deletes the snapshot of the project, and `--forget --all` every snapshot.
 
 ### Changed
 
+- `jccs test` prints each test as soon as it has run, with its position (`[122/499] PASS  <id>  (1.2 ms)`), instead
+  of printing nothing until the end; a text report file numbers its lines the same way. With `--format json` or
+  `junit` on stdout, the progress goes to stderr when it is a terminal.
 - SARIF `help.text` and the "Why" entry of the HTML report are now filled for every built-in rule, from its new
   rationale.
 - `jccs rule --create` writes a schema 3 skeleton, with commented `rationale` and `advice` keys.
@@ -61,6 +89,8 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Fixed
 
+- An invalid value of a flag with fixed choices now says `not one of the accepted values` instead of naming an
+  internal Python type (`'loud' is not a valid SeverityLevel`); the hint still lists the accepted values.
 - Zsh completion of file names (`jccs check <Tab>`) printed `(eval):1: no matches found: *:globbed-files`. Generate
   the script again with `jccs --completion zsh`.
 - The zsh completion script no longer resets the shell options when it is loaded with `source`.

@@ -239,6 +239,37 @@ def JT_check_explain() -> None:
         Assertion("    why: " in out, "[jccs] explain = true")
 
 
+def JT_check_explain_sarif_html() -> None:
+    """
+        With `--explain`, SARIF rule descriptors gain `help.markdown` (rationale, advice, command, link) and a
+        `helpUri`; the html report gains a collapsed "Why this matters" panel per diagnostic; JSON carries the advice.
+        Without the flag, SARIF has no Markdown help and the html has no panel.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(Path(directory) / "demo")
+        document = json.loads(run_main(["check", "--no-history", "--explain", "-f", "sarif"], root)[1])
+        rules = {rule["name"]: rule for rule in document["runs"][0]["tool"]["driver"]["rules"]}
+        markdown: str = rules["C-L3"]["help"]["markdown"]
+        Assertion("**How to fix:**" in markdown and "See `jccs explain C-L3`" in markdown, f"SARIF markdown: {markdown!r}")
+        Assertion(rules["C-L3"]["helpUri"].endswith("#c-l3-spaces"), "SARIF helpUri")
+        plain = json.loads(run_main(["check", "--no-history", "-f", "sarif"], root)[1])
+        Assertion(all("markdown" not in rule.get("help", {}) for rule in plain["runs"][0]["tool"]["driver"]["rules"]), "SARIF markdown without --explain")
+        run_main(["check", "--no-history", "--explain", "--report", "html:explained.html"], root)
+        run_main(["check", "--no-history", "--report", "html:plain.html"], root)
+        explained: str = (root / "explained.html").read_text(encoding="utf-8")
+        Assertion('<details class="more explain"><summary>Why this matters:' in explained, "html panel")
+        Assertion("<details class=\"more explain\" open" not in explained, "html panel not collapsed")
+        Assertion("jccs explain C-G1:c_header" in explained, "html command")
+        Assertion("Why this matters" not in (root / "plain.html").read_text(encoding="utf-8"), "html panel without --explain")
+        diagnostics = json.loads(run_main(["check", "--no-history", "--explain", "-f", "json"], root)[1])["diagnostics"]
+        Assertion(all(item["explanation"]["advice"] for item in diagnostics), "JSON advice")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

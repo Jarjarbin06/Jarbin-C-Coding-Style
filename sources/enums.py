@@ -1028,3 +1028,34 @@ class ExampleMode(StrEnum):
     ALL = "all"
     # No example (`--no-examples`).
     NONE = "none"
+
+
+class StatsSection(StrEnum):
+    """
+        Sections of `jccs stats` that `--by` selects (plan 13, section 8.1), in display order.
+        (StrEnum)
+
+        Attributes
+        ----------
+        RULE : str
+            Top rules.
+        FILE : str
+            Top files.
+        CATEGORY : str
+            Rule categories.
+        DIRECTORY : str
+            First path component.
+        SEVERITY : str
+            fatal, major, minor, info.
+    """
+
+    # Top rules.
+    RULE = "rule"
+    # Top files.
+    FILE = "file"
+    # Rule categories.
+    CATEGORY = "category"
+    # First path component.
+    DIRECTORY = "directory"
+    # fatal, major, minor, info.
+    SEVERITY = "severity"

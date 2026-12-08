@@ -4,6 +4,7 @@ from fractions import Fraction
 from math import floor
 from types import MappingProxyType
 
+from sources.constants import LINES_PER_KLOC
 from sources.diagnostics.model import Diagnostic
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
@@ -20,9 +21,6 @@ SEVERITY_WEIGHTS: MappingProxyType[SeverityLevel, int] = MappingProxyType({
 
 # Weight of one counted heuristic review item, whatever its severity (only counted with strict heuristics).
 REVIEW_WEIGHT: Fraction = Fraction(1, 2)
-
-# Lines of code per unit of the density (one thousand lines).
-LINES_PER_UNIT: int = 1000
 
 # Density that halves the score: score = 100 / (1 + density / DENSITY_SCALE).
 DENSITY_SCALE: int = 10
@@ -137,7 +135,7 @@ def compute_score(counts: ScoreCounts, lines: int) -> Score:
         + SEVERITY_WEIGHTS[SeverityLevel.MINOR] * counts.minor
         + SEVERITY_WEIGHTS[SeverityLevel.INFO] * counts.info
     ) + REVIEW_WEIGHT * counts.review
-    units: Fraction = max(Fraction(1), Fraction(max(lines, 0), LINES_PER_UNIT))
+    units: Fraction = max(Fraction(1), Fraction(max(lines, 0), LINES_PER_KLOC))
     density: Fraction = weighted / units
     raw: Fraction = Fraction(MAXIMUM_SCORE) / (1 + density / DENSITY_SCALE)
     value: int = floor(raw + Fraction(1, 2))

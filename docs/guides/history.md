@@ -20,6 +20,7 @@ Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Sco
 - [Draw a chart](#draw-a-chart)
 - [List every project](#list-every-project)
 - [Forget a project](#forget-a-project)
+- [Files of the global folder](#files-of-the-global-folder)
 - [Turn the history off](#turn-the-history-off)
 - [Use the history in scripts](#use-the-history-in-scripts)
 - [Troubleshooting](#troubleshooting)
@@ -35,6 +36,8 @@ Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Sco
   `--stdin-filelist`, `--only` or `--include`. `jccs history` shows the full runs unless you ask for every run.
 - These runs are not recorded: `--no-history`, `--ci`, `--stdin`, `--fix --diff`, and runs that end with an error.
 - Each project keeps its last 500 runs; older ones are removed.
+- A recorded full run also replaces the project's snapshot, `~/.JCCS-global/projects/<id>.json`, which
+  [`jccs stats`](statistics.md) reads. A partial run keeps the previous snapshot.
 
 > [!NOTE]
 > The history never changes the result of a check. When it cannot be written (full disk, broken file), `jccs check`
@@ -130,6 +133,33 @@ jccs history --forget
 **JCCS** asks for a confirmation; answer `y` or `yes`. Add `-y` to skip the question, for example in a script. Use
 `--forget --all` to remove every project. The history file itself stays.
 
+`--forget` also deletes the snapshot of the project, and `--forget --all` every snapshot: `jccs stats` then has
+nothing to show until the next full `jccs check`.
+
+```bash
+jccs history --forget -y
+```
+
+```text
+forgot 4 runs of /home/user/demo
+```
+
+## Files of the global folder
+
+The global folder is `~/.JCCS-global`, or `JCCS_GLOBAL_DIR` when it is set. It is shared by every project and
+readable by you only (folders `0700`, files `0600`):
+
+| Path                 | Content                                              | Written by    |
+|----------------------|------------------------------------------------------|---------------|
+| `history.sqlite`     | One row per recorded run: counts, score, git commit  | `jccs check`  |
+| `projects/<id>.json` | Snapshot of the last full run of each project        | `jccs check`  |
+| `config.ini`         | Settings of every project on your login              | You           |
+| `backups/`           | Copies of `.JCCS/` saved by `jccs --clean-all`       | `--clean-all` |
+
+`<id>` is the project identifier shown by `jccs history --json`. A snapshot holds, for each diagnostic, its rule,
+severity, path and line, whether it counted, and whether it is a review item or has a safe fix, plus the lines of code
+of each file. It never holds source code, finding messages nor columns.
+
 ## Turn the history off
 
 | For                         | Do                                                                                    |
@@ -165,8 +195,9 @@ machine whose home is read-only.
 
 | Message or problem                              | Cause and fix                                                                         |
 |-------------------------------------------------|---------------------------------------------------------------------------------------|
-| `no history yet`                                | No recorded run in this project: run `jccs check` without `--ci`                       |
+| `no history yet`                                | No recorded run in this project: run `jccs check` without `--ci`                      |
 | `warning: history not recorded: ...`            | The history file cannot be written: the reason follows. The check result is unchanged |
+| `warning: history snapshot not written: ...`    | The snapshot cannot be written: `jccs stats` keeps showing the previous full run      |
 | `warning: global config ignored: ...`           | `~/.JCCS-global/config.ini` is invalid: fix the key named in the message              |
 | `History store written by a newer jccs`         | A newer **JCCS** upgraded the file: update **JCCS**                                   |
 | `--forget asks for a confirmation and needs ...`| No terminal to ask: add `-y`                                                          |
@@ -176,5 +207,6 @@ machine whose home is read-only.
 
 - [`jccs history` reference](../reference/cli/history.md): every flag of `jccs history`
 - [Shell prompt](../integrations/shell-prompt.md): show the last result in your prompt
+- [Statistics](statistics.md): see which rules and files held the findings at the last full check
 - [Configuration](configuration.md): the project configuration file
 - [Environment variables](../reference/environment-variables.md): `JCCS_GLOBAL_DIR`

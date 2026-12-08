@@ -3,7 +3,7 @@
 Code:    sources/
 Plans:   02-cli-specification.md, 03-rule-system.md, 04-c-source-analysis.md, 05-configuration-system.md,
          13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0
 Prefix:  ARCH-
@@ -161,7 +161,7 @@ packaging (12-distribution-and-maintenance.md), and the 2.2.0 features: global s
 | `<root>/.JCCS/status`               | 14-watch-and-shell.md              | One-line prompt status (2.2.0)                                                                 | `check` on disk (13 §4.6), `watch`, `ui`          |
 | `~/.JCCS-global/config.ini`         | 05-configuration-system.md         | User defaults (display and personal keys only) (2.2.0)                                         | the user, `doctor --fix` never edits it           |
 | `~/.JCCS-global/history.sqlite`     | 13-insights.md                     | Project registry and run summaries (2.2.0)                                                     | `sources/insights/store.py:HistoryStore`          |
-| `~/.JCCS-global/projects/<id>.json` | 13-insights.md                     | Last full result of each project, for `--since-last`, `stats --last`, `ui` (deferred, 13 §4.4) | `sources/insights/recorder.py`                    |
+| `~/.JCCS-global/projects/<id>.json` | 13-insights.md                     | Last full result of each project, read by `stats`, `--since-last`, `ui` (2.2.0, 13 §4.4)       | `sources/insights/snapshot.py:write_snapshot`     |
 | `~/.JCCS-global/logs/`              | 13-insights.md                     | Logs of commands without a project (`doctor --fix`, `ui` launcher) (2.2.0)                     | `doctor --fix`, `ui`                              |
 | `$XDG_STATE_HOME/jccs/update.json`  | 12-distribution-and-maintenance.md | Update check state                                                                             | `sources/integrations/update/state.py:save_state` |
 
@@ -228,7 +228,7 @@ the standard library. 2.2.0 adds a clock seam for `watch` and history timestamps
 | 9   | Close the cache (one write transaction, pruning)                                       | `cache/store.py`                                         | -                              | cache errors never fail the run                     |
 | 10  | Evaluate the outcome: threshold, error budget, heuristics, `--exit-zero`               | `engine/outcome.py`                                      | `Outcome`, exit code           | -                                                   |
 | 11  | Optional fix pass, outcome recomputed on the fixed files                               | `subcommands/check/fixing.py`, `fixers`                  | fix records                    | 4 (write failure)                                   |
-| 12  | Record the run, write `.JCCS/status` and `projects/<id>.json` (2.2.0)                  | `insights/recorder.py`                                   | history row                    | never changes the exit code                         |
+| 12  | Record the run, write `.JCCS/status` and `projects/<id>.json` (2.2.0)                  | `insights/recorder.py`, `insights/snapshot.py`           | history row, snapshot          | never changes the exit code                         |
 | 13  | Display pipeline: `--min-severity`, `--since-last`, `--group-by`, `--top`, `--explain` | `engine/api.py:hide_below`, `outputs` (08-output-and-reporting.md) | report view          | -                                                   |
 | 14  | Render and write outputs (`-o`, `--report`, CI files), flush the log                   | `outputs`, `integrations/ci`                             | stdout, files                  | 4                                                   |
 | 15  | Exit                                                                                   | `application`                                            | process exit                   | -                                                   |
@@ -246,7 +246,7 @@ the global directory never change it.
 | `test`    | `selftest`                                                       | yes    | temporary directories                                        |
 | `watch`   | `watch`, `engine` API, `insights` (status), `integrations/notify`| yes    | `.JCCS/status`, `--report` file; never history               |
 | `explain` | `explain`, `rules`, `configs`                                    | no     | nothing                                                      |
-| `stats`   | `engine` API or `insights` (`--last`)                            | unless `--last` | nothing                                             |
+| `stats`   | `insights` (snapshot of the last full `check`)                   | no     | nothing                                                      |
 | `score`   | `engine` API or `insights` (`--last`), `insights/badge.py`       | unless `--last` | `--badge` file                                      |
 | `history` | `insights`                                                       | no     | only with `--forget`                                         |
 | `doctor`  | `setup`, `cli/completion.py`, `cache`, `insights`, `integrations`| no     | only with `--fix`                                            |
@@ -267,7 +267,7 @@ the global directory never change it.
 - Per-file failures (unreadable file, encoding problem, rule crash) are data, not control flow: they become `jccs/*`
   diagnostics (06-diagnostic-system.md), so one bad file cannot hide the results of the rest of the project.
 - Global store failures are warnings, never errors, for `check`, `watch` and `score`; they are errors (exit 4) only for
-  `history` and `stats --last` (13-insights.md).
+  `history`, `stats` and `score --last` (13-insights.md).
 
 ## 9. Exit codes
 
@@ -289,7 +289,7 @@ Use by the 2.2.0 subcommands (02-cli-specification.md holds the full matrix):
 |-----------|-----------------|----------------------------|----------------|----------------------------------------|------------------------|
 | `watch`   | stopped by user | usage                      | config (start) | root or environment (start)            | never                  |
 | `explain` | shown           | usage, unknown code        | -              | -                                      | never                  |
-| `stats`   | shown           | usage                      | config         | no recorded run with `--last`, env     | never                  |
+| `stats`   | shown           | usage                      | -              | no recorded check, store, environment  | never                  |
 | `score`   | shown           | usage                      | config         | environment                            | `--fail-under` not met |
 | `history` | shown           | usage                      | -              | store unreadable                       | never                  |
 | `doctor`  | no error        | usage                      | -              | at least one error                     | never                  |
@@ -372,7 +372,7 @@ INVARIANT: every git call goes through `sources/utils/git.py:git_run`.
 INVARIANT: the only network access is in `sources/integrations/update/`, reached only by `jccs update` (and `doctor`
 without `--offline` in 2.2.0, 16-project-setup.md).
 INVARIANT: `info --plain` loads neither `sources.engine` nor `jarbin_toolkit_console` (`JT_info_startup`).
-INVARIANT: `explain`, `prompt`, `history` (read), `stats --last`, `score --last` and `doctor` without `--fix` never
+INVARIANT: `explain`, `prompt`, `history` (read), `stats`, `score --last` and `doctor` without `--fix` never
 write (02-cli-specification.md section 19.4; tests in 11-testing-and-quality-assurance.md).
 INVARIANT: history, status file and since-last data never contain source text (13-insights.md).
 LIMIT:     `rules` imports `configs` (`sources/rules/loader.py` uses `sources/configs/ini.py:parse_ini`), which

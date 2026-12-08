@@ -7,6 +7,7 @@ from typing import Any
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import GlobalConfig, find_project_root, history_settings, load_global_config
 from sources.constants import (
+    ANY_RULE,
     GLOBAL_CONFIG_FILE_NAME,
     LATEST_JOURNAL,
     LEVEL_EXTREME_SILENT,
@@ -27,6 +28,7 @@ from sources.explain.build import short_explanations
 from sources.fixers.journal import RollbackResult, rollback
 from sources.insights.recorder import RunStatus, build_run, selection_signature, state_of, write_status
 from sources.insights.score import Score, score_files
+from sources.insights.snapshot import build_snapshot, write_snapshot
 from sources.insights.store import HistoryStore, global_directory, project_id
 from sources.integrations.ci.github import in_github_actions
 from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
@@ -37,9 +39,6 @@ from sources.services import Services
 from sources.subcommands.check.fixing import FixRun, dirty_files, run_fixes
 from sources.utils.logging import RunLog
 
-
-# Rule name meaning "every rule of the category" in `--only <category> <rule>`.
-ANY_RULE: str = "*"
 
 # Console level selected by each silent flag.
 SILENT_LEVELS: tuple[tuple[str, int], ...] = (
@@ -734,7 +733,8 @@ def _error_text(error: JccsError) -> str:
 
 def _record_history(report: CheckReport, hidden: int, options: CheckOptions, settings: CheckSettings, services: Services, log: RunLog, started: float) -> None:
     """
-        Record a run in the history of the global directory (plan 13, section 4), when the run allows it: not with
+        Record a run in the history of the global directory (plan 13, section 4), and the snapshot of a full run that
+        `jccs stats` reads (section 4.4), when the run allows it: not with
         --no-history, --ci or --stdin, only for outcome 0 or 84, only when both the project and the global config
         allow it. Without a global directory (no HOME, no JCCS_GLOBAL_DIR) history is off. Problems are warnings: the
         exit code never changes.
@@ -781,15 +781,23 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
     duration_ms: int = int((time.time() - started) * 1000)
     selection: str = selection_signature(report, options.only, report.config.include + options.include, report.config.exclude + options.exclude)
     run = build_run(report, report_score(report), scope=run_scope(options), hidden=hidden, started=started, duration_ms=duration_ms, selection=selection)
+    project: str = project_id(report.root)
     try:
         store: HistoryStore | None = HistoryStore.open_writer(directory)
         assert store is not None
         try:
-            store.record(project_id(report.root), report.root.resolve(), run, limit)
+            run_id: int = store.record(project, report.root.resolve(), run, limit)
         finally:
             store.close()
     except HistoryStoreError as error:
         _warn(f"history not recorded: {_error_text(error)}", settings, services, log)
+        return
+    if run.scope != RunScope.FULL.value:
+        return
+    try:
+        write_snapshot(directory, project, build_snapshot(report, project, run_id, run, selection))
+    except HistoryStoreError as error:
+        _warn(f"history snapshot not written: {_error_text(error)}", settings, services, log)
 
 
 def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:

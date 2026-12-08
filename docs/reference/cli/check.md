@@ -509,8 +509,8 @@ jccs check --no-cache
 |-------------|---------|-------|
 | `--explain` | off     | 2.2.0 |
 
-Print why each shown diagnostic matters and the jccs explain command to learn more (text and json formats). Cannot be
-combined with [`--summary-only`](#--summary-only), [`--super-silent`](#--super-silent),
+Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html). Cannot
+be combined with [`--summary-only`](#--summary-only), [`--super-silent`](#--super-silent),
 [`--extreme-silent`](#--extreme-silent).
 
 Example:

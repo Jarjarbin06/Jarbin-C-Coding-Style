@@ -13,6 +13,7 @@ COMMANDS: MappingProxyType[str, str] = MappingProxyType({
     "test": "sources.subcommands.test.command:TestCommand",
     "update": "sources.subcommands.update.command:UpdateCommand",
     "explain": "sources.subcommands.explain.command:ExplainCommand",
+    "stats": "sources.subcommands.stats.command:StatsCommand",
     "history": "sources.subcommands.history.command:HistoryCommand",
     "prompt": "sources.subcommands.prompt.command:PromptCommand",
 })

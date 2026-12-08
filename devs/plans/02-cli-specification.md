@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py, sources/cli/, sources/subcommands/
 Plans:   01-core-architecture.md, 05-configuration-system.md, 08-output-and-reporting.md, 13-insights.md, flags.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0
 Prefix:  CLI-
@@ -188,10 +188,10 @@ loaded as context.
 Semantics, normative for every plan:
 
 - `--explain`: the text renderer prints under each shown diagnostic one dim line `why: <lead of the rationale>` and
-  one line `see: jccs explain <code>`. JSON adds `diagnostics[].explanation` (`{rationale, doc}`). SARIF fills
-  `rule.help.markdown` from the rationale. html shows it in the expanded row. junit and github ignore it silently.
-  Built: the text and JSON parts, the project key `[jccs] explain` and K21; SARIF and html are not built yet
-  (plan 15, EXP-12).
+  one line `see: jccs explain <code>`. JSON adds `diagnostics[].explanation` (`{rationale, advice, doc}`). SARIF
+  fills `rule.help.markdown` from the rationale, the advice and the `jccs explain` hint. html adds a collapsed "Why
+  this matters" panel per diagnostic. junit and github ignore it silently. Built: every part, the project key
+  `[jccs] explain` and K21 (plan 15, EXP-12).
 - `--since-last`: display filter that keeps the diagnostics whose fingerprint is not in the last `full` run of the
   project (`~/.JCCS-global/projects/<id>.json`). The summary adds `New: N  Fixed: M`; fixed counts the fingerprints of
   the last run that no longer appear among the analysed files. JSON: `summary.since_last = {reference_run, new,
@@ -352,17 +352,18 @@ defaults, config keys and rules (K5, K10, K11, K12, K15):
 
 | Flag              | Value                     | Used by                   |
 |-------------------|---------------------------|---------------------------|
-| `[PATH ...]`      | paths                     | `watch`, `stats`, `score` |
+| `[PATH ...]`      | paths                     | `watch`, `score`          |
 | `-r`, `--root`    | dir                       | `watch`, `stats`, `score` |
-| `-c`, `--config`  | path                      | `watch`, `stats`, `score` |
-| `-e`, `--exclude` | path or glob, repeatable  | `watch`, `stats`, `score` |
-| `--include`       | glob, repeatable          | `watch`, `stats`, `score` |
-| `-R`, `--only`    | `<category> <rule>` pairs | `watch`, `stats`, `score` |
-| `--cache`         | dir                       | `watch`, `stats`, `score` |
-| `--no-cache`      | -                         | `watch`, `stats`, `score` |
+| `-c`, `--config`  | path                      | `watch`, `score`          |
+| `-e`, `--exclude` | path or glob, repeatable  | `watch`, `score`          |
+| `--include`       | glob, repeatable          | `watch`, `score`          |
+| `-R`, `--only`    | `<category> <rule>` pairs | `watch`, `score`          |
+| `--cache`         | dir                       | `watch`, `score`          |
+| `--no-cache`      | -                         | `watch`, `score`          |
 
-`explain` takes only `-r` and `-c` (to read the effective arguments), `history` and `doctor` and `init` take only
-`-r`, `ui` takes `[PATH]` and `-c`.
+`explain` takes only `-r` and `-c` (to read the effective arguments), `stats`, `history`, `doctor` and `init` take
+only `-r`, `ui` takes `[PATH]` and `-c`. `stats` does not analyse: it reads the last recorded full `check` (plan 13
+INS-22).
 
 Every 2.2.0 command accepts `-h`, `--help` and the inherited `--no-color`, writes its payload on stdout and its
 messages on stderr, and carries `schema_version` in JSON. The conflict rules of each command use their own prefix:
@@ -481,40 +482,50 @@ Exit codes: 0 shown (also with a config warning, E9), 1 internal, 2 usage or unk
 
 ## 12. Command stats
 
-Plan 13. Totals, density, fixable share, top rules, top files, per category, per directory.
+Plan 13. Totals, density, fixable share, top rules, top files, per category, per directory, of the last full `check`
+of the project.
 
 ```text
-jccs stats [FLAGS] [PATH ...]
+jccs stats [FLAGS]
 ```
 
 | Flag              | Value                                            | Default       | Repeatable | Config key |
 |-------------------|--------------------------------------------------|---------------|------------|------------|
-| project selection | section 9                                        | -             | -          | -          |
+| `-r`, `--root`    | dir                                              | discovery     | no         | -          |
 | `--by`            | enum `rule\|file\|category\|directory\|severity` | every section | yes        | -          |
 | `--top`           | int >= 1                                         | `10`          | no         | -          |
-| `--last`          | -                                                | off           | no         | -          |
+| `--graph`         | -                                                | off           | no         | -          |
 | `--json`          | -                                                | off           | no         | -          |
-| `--fail-on`       | enum `info\|minor\|major\|fatal`                 | config        | no         | `fail_on`  |
+| `--fail-on`       | enum `info\|minor\|major\|fatal`                 | recorded run  | no         | -          |
 | `--min-severity`  | enum `info\|minor\|major\|fatal`                 | `info`        | no         | -          |
 
-- Without `--last`, `stats` analyses the project with the check engine (cache on). With `--last`, it reads
-  `~/.JCCS-global/projects/<id>.json` and analyses nothing.
+- `stats` never analyses (plan 13 INS-22): it reads the snapshot `~/.JCCS-global/projects/<id>.json` that every
+  recorded full `check` writes (plan 13 §4.4), loads no configuration and writes nothing. Analysis belongs to
+  `check`.
+- It takes no operand and none of the project selection set (section 9) except `-r`; `--last` does not exist, since
+  every `stats` reads the last recorded check.
+- `--fail-on` defaults to the `fail_on` of the recorded run; another level recomputes what counts from the snapshot
+  (plan 13 §6.3).
+- `--graph` draws each section as horizontal bars, counted part then the rest of the total (plan 13 §8.5).
 - `--top` here limits the rows of each section; in `check` it limits groups (F14).
 
-| ID   | Rule                                                                                      | Result                                                   | Status   |
-|------|-------------------------------------------------------------------------------------------|----------------------------------------------------------|----------|
-| ST1  | `--last` with `-R/--only`, `--include`, `-e`, `[PATH ...]`, `--cache`, `--no-cache`, `-c` | exit 2                                                   | accepted |
-| ST2  | `--last` with no snapshot for the project                                                 | exit 4 ("no recorded run; run jccs check first")         | accepted |
-| ST3  | `--last` with an unusable store                                                           | exit 4                                                   | accepted |
-| ST4  | `--top` < 1                                                                               | exit 2                                                   | accepted |
-| ST5  | `--by` unknown value                                                                      | exit 2                                                   | accepted |
-| ST6  | `--by` repeated value                                                                     | allowed: kept once                                       | accepted |
-| ST7  | `--fail-on` with `--last`                                                                 | allowed: counted recomputed (plan 13 §6.3)               | accepted |
-| ST8  | `--min-severity` above `--fail-on`                                                        | allowed: lowered to `fail_on` (`effective_min_severity`) | accepted |
-| ST9  | `--cache` with `--no-cache`                                                               | exit 2 (K5)                                              | accepted |
-| ST10 | Zero active rules                                                                         | exit 3 (K12)                                             | accepted |
+| ID   | Rule                                                                                      | Result                                                   | Status      |
+|------|-------------------------------------------------------------------------------------------|----------------------------------------------------------|-------------|
+| ST1  | `[PATH ...]`, `-c`, `-e`, `--include`, `-R/--only`, `--cache`, `--no-cache`, `--last`     | exit 2 (unknown to `stats`)                              | implemented |
+| ST2  | No snapshot for the project                                                               | exit 4 ("No recorded check for '<root>'.", run `check`)  | implemented |
+| ST3  | Snapshot unreadable, malformed or with a newer `schema_version`                           | exit 4                                                   | implemented |
+| ST4  | `--top` < 1                                                                               | exit 2                                                   | implemented |
+| ST5  | `--by` unknown value                                                                      | exit 2                                                   | implemented |
+| ST6  | `--by` repeated value                                                                     | allowed: kept once                                       | implemented |
+| ST7  | `--fail-on` other than the recorded `fail_on`                                             | allowed: counted recomputed (plan 13 §6.3)               | implemented |
+| ST8  | `--min-severity` above `--fail-on`                                                        | allowed: lowered to `fail_on` (`effective_min_severity`) | implemented |
+| ST9  | Removed: `stats` has no cache flags (ST1)                                                 | -                                                        | superseded  |
+| ST10 | Removed: `stats` loads no configuration, so never exit 3                                  | -                                                        | superseded  |
+| ST11 | `--graph` with `--json`                                                                   | exit 2                                                   | implemented |
+| ST12 | `--graph` with `--by`, `--top`, `--min-severity`                                          | allowed: same rows, drawn as bars                        | implemented |
+| ST13 | No global directory (no `JCCS_GLOBAL_DIR`, no `HOME`), or a relative `JCCS_GLOBAL_DIR`    | exit 4                                                   | implemented |
 
-Exit codes: 0 shown (never fails on findings), 1, 2, 3, 4, 130. `stats` never records history.
+Exit codes: 0 shown (never fails on findings), 1, 2, 4, 130; never 3 nor 84. `stats` never records history.
 
 ## 13. Command score
 
@@ -794,8 +805,8 @@ A `jccs check` run that completes an analysis (exit 0 or 84, also under `--exit-
 
 `--extreme-silent` runs are recorded. A run is `full` when it has no PATH, no `--changed-only`, no `--stdin-filelist`,
 no `--only` and no `--include`; any other run is `partial`. Only `full` runs rewrite `projects/<id>.json`
-(deferred, plan 13 §4.4).
-`--since-last`, `stats --last`, `score --last`, `history` and the prompt read the last `full` run.
+(plan 13 §4.4).
+`stats`, `--since-last`, `score --last`, `history` and the prompt read the last `full` run.
 `.JCCS/status` is independent of the history: every `check` of files on disk writes it, whatever its scope,
 `--no-history` included, except under `--ci`, `--stdin`, `--diff` and `--rollback`; every `watch` iteration and every
 `ui` run write it too (plans 13, 14, 17); `init` adds it to `.gitignore`. `watch` and `ui` never record, nor do
@@ -809,7 +820,7 @@ no `--only` and no `--include`; any other run is `partial`. Only `full` runs rew
 | `check --rollback` | reads                               | -             | -              | reads, removes      | -                                   | reads                       |
 | `watch`            | reads                               | reads, writes | writes         | -                   | -                                   | reads                       |
 | `explain`          | reads (`-c`, `-r`)                  | -             | -              | -                   | -                                   | -                           |
-| `stats`            | reads                               | reads, writes | -              | -                   | reads with `--last`                 | reads                       |
+| `stats`            | -                                   | -             | -              | -                   | reads the snapshot                  | -                           |
 | `score`            | reads                               | reads, writes | -              | -                   | reads (trend, `--last`)             | reads                       |
 | `history`          | -                                   | -             | -              | -                   | reads; `--forget` removes           | -                           |
 | `doctor`           | reads; `--fix` creates `.JCCS`      | reads         | -              | reads               | reads; `--fix` moves corrupt files  | reads                       |
@@ -834,7 +845,7 @@ no `--only` and no `--include`; any other run is `partial`. Only `full` runs rew
 | `test`    | `-f -o`                                          |
 | `watch`   | `-r -c -e -R -s -f`                              |
 | `explain` | `-r -c`                                          |
-| `stats`   | `-r -c -e -R`                                    |
+| `stats`   | `-r`                                             |
 | `score`   | `-r -c -e -R`                                    |
 | `history` | `-r -y`                                          |
 | `doctor`  | `-r -y`                                          |
@@ -873,7 +884,7 @@ No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `
 | `test`    | passed              | usage, no match                | -                      | suite unavailable                            | failing test           | yes           |
 | `watch`   | stopped by user     | usage                          | config at start        | root or environment at start                 | never                  | no (0)        |
 | `explain` | shown               | usage, unknown code            | never (config warning) | -                                            | never                  | yes           |
-| `stats`   | shown               | usage                          | config                 | no recorded run with `--last`, environment   | never                  | yes           |
+| `stats`   | shown               | usage                          | never                  | no recorded check, store, no global dir      | never                  | yes           |
 | `score`   | shown               | usage                          | config                 | no recorded run with `--last`, environment   | `--fail-under` not met | yes           |
 | `history` | shown               | usage                          | -                      | store unreadable                             | never                  | yes           |
 | `doctor`  | no error            | usage                          | -                      | at least one error                           | never                  | yes           |
@@ -981,7 +992,7 @@ Every command exits 1 on an internal error.
 ## 26. Invariants and limits
 
 INVARIANT: the exit code of `check` never depends on the global directory, the history or a display flag (plan 13).
-INVARIANT: `explain`, `prompt`, `history`, `stats --last`, `score --last`, `doctor` write nothing without a write flag.
+INVARIANT: `explain`, `prompt`, `history`, `stats`, `score --last`, `doctor` write nothing without a write flag.
 INVARIANT: `watch` and `ui` never apply a fix without an explicit user action; every fix goes through the journal.
 INVARIANT: `--interactive` writes exactly the accepted edits, and `--rollback` restores them.
 INVARIANT: no letter is used twice as a short flag inside one command (sources/cli/arguments.py:CommandSpec).

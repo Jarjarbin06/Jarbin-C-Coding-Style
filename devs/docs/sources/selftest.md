@@ -2,7 +2,7 @@
 
 Code:    sources/selftest/
 Plans:   devs/plans/11-testing-and-quality-assurance.md
-Checked: 2026-12-03
+Checked: 2026-12-08
 
 The self-test shipped with the program: the tests `jccs test` runs in every installation, including releases that
 do not contain `tests/`.
@@ -57,7 +57,7 @@ jccs test
   -> subcommands.test.handler._cases
        -> selftest.cases.selftest_cases(services)            (id, function) pairs
        -> subcommands.test.runner.plain_call(function)       TestCase(id="selftest/<id>", suite="selftest")
-  -> subcommands.test.runner.run_cases                       captured output, --timeout budget
+  -> subcommands.test.runner.run_cases                       captured output, --timeout budget, on_result progress
   -> subcommands.test.render                                 text / json / junit
 ```
 

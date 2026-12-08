@@ -2,7 +2,7 @@
 
 Code:    sources/diagnostics/, sources/engine/outcome.py, sources/engine/runner.py:finish_diagnostics
 Plans:   03-rule-system.md, 04-c-source-analysis.md, 07-automatic-fixing.md, 08-output-and-reporting.md, 13-insights.md
-Checked: 2026-12-04
+Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0 (fingerprint reuse: 2.2.0)
 Prefix:  DIAG-
@@ -139,14 +139,16 @@ Every consumer in section 6.3 compares fingerprints across runs and across JCCS 
 
 ### 6.3 Consumers
 
-| Consumer                   | Stores                                                                       | Plan | State    |
-|----------------------------|------------------------------------------------------------------------------|------|----------|
-| Baseline file              | `fingerprint`, `rule`, `path`, `line` (hint) per accepted finding            | 06   | proposed |
-| `projects/<id>.json`       | `{fingerprint, rule_id, code, severity, path, line, counted}` per diagnostic | 13   | accepted |
-| `check --since-last`       | Reads `projects/<id>.json` of the last `full` run                            | 13   | accepted |
-| History store              | Counts and the selection signature per run; no per-diagnostic fingerprint    | 13   | accepted |
-| `watch` (New and Fixed)    | Fingerprints of the previous iteration, in memory                            | 14   | accepted |
-| `ui` new-since-last toggle | Reads `projects/<id>.json`                                                   | 17   | accepted |
+| Consumer                   | Stores                                                                                  | Plan | State       |
+|----------------------------|-----------------------------------------------------------------------------------------|------|-------------|
+| Baseline file              | `fingerprint`, `rule`, `path`, `line` (hint) per accepted finding                       | 06   | proposed    |
+| `projects/<id>.json`       | `{fingerprint, rule_id, code, check, severity, path, line, counted, detection, review,` | 13   | implemented |
+|                            | `fixable}` per diagnostic (plan 13 §4.4)                                                |      |             |
+| `jccs stats`               | Reads `projects/<id>.json` of the last `full` run; never uses the fingerprints          | 13   | implemented |
+| `check --since-last`       | Reads `projects/<id>.json` of the last `full` run                                       | 13   | accepted    |
+| History store              | Counts and the selection signature per run; no per-diagnostic fingerprint               | 13   | implemented |
+| `watch` (New and Fixed)    | Fingerprints of the previous iteration, in memory                                       | 14   | accepted    |
+| `ui` new-since-last toggle | Reads `projects/<id>.json`                                                              | 17   | accepted    |
 
 - `--since-last` keeps the diagnostics whose fingerprint is not in the reference run: "new"; "fixed" counts the
   reference fingerprints that no longer appear among the analysed files. With a partial run, "fixed" counts only
@@ -154,7 +156,8 @@ Every consumer in section 6.3 compares fingerprints across runs and across JCCS 
 - Order of filtering: outcome, `--min-severity`, then `--since-last` (plan 08); the exit code is decided before and
   never depends on the reference run.
 - With `--fix` (K26), the comparison uses the diagnostics left after the fixes.
-- `projects/<id>.json` is rewritten only by `full` runs, after baseline filtering.
+- `projects/<id>.json` is rewritten only by recorded `full` runs, after baseline filtering
+  (`sources/insights/snapshot.py:write_snapshot`); `code` is the rule code without check id, `check` the check id.
 
 ### 6.4 Privacy
 

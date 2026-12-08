@@ -5,10 +5,10 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
-`test`, `update`, `explain`, `history`, `prompt`).
+`test`, `update`, `explain`, `stats`, `history`, `prompt`).
 
 ## 1. Responsibility
 
@@ -19,7 +19,7 @@ streams and returns an `ExitCode`.
   `JccsError` subclass, and `sources/application.py:main` prints it and returns its `exit_code`.
 - Handlers MUST NOT read `sys` or `os.environ`: streams, environment and working directory come from
   `sources/services.py:Services`.
-- A subcommand package MUST NOT import another subcommand package (plan 01). See section 13 for the exceptions.
+- A subcommand package MUST NOT import another subcommand package (plan 01). See section 14 for the exceptions.
 - Handler modules are imported only when their command runs (`registry.py`), so `--help`, `--version` and `info`
   never load the engine.
 
@@ -47,6 +47,9 @@ streams and returns an `ExitCode`.
 | `update/handler.py`  | `run_update`, `UpdateContext`                                                                            |
 | `explain/command.py` | `ExplainCommand`                                                                                         |
 | `explain/handler.py` | `run_explain`, `ExplainContext`, `_context` (project discovery, warnings), `_columns`                    |
+| `stats/command.py`   | `StatsCommand`                                                                                           |
+| `stats/handler.py`   | `run_stats`, `NO_SNAPSHOT_HINT`                                                                          |
+| `stats/render.py`    | `render_stats` (text and `--graph`), `stats_payload`, `render_stats_json`, `SECTION_TITLES`              |
 | `history/command.py` | `HistoryCommand`                                                                                         |
 | `history/handler.py` | `run_history`, `parse_since`, `render_runs`, `render_graph`, `render_projects`, `run_payload`, `_forget` |
 | `prompt/command.py`  | `PromptCommand`                                                                                          |
@@ -132,6 +135,10 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
     `history not recorded: <message>`; an invalid global config gives `global config ignored: <message>` and the
     defaults. `_warn` writes `jccs: warning: <text>` on stderr unless `--super-silent` or `--extreme-silent`, and
     always to the run log (scope `history`); `_error_text` keeps the first line of the message, without the hint.
+    For a `full` run (`run_scope`), it then writes the snapshot `<global>/projects/<id>.json` read by `stats`
+    (`sources/insights/snapshot.py:build_snapshot`, `write_snapshot`; `devs/docs/sources/insights.md` §6.5) with the
+    run id `HistoryStore.record` returned. A `HistoryStoreError` there gives the warning
+    `history snapshot not written: <message>`; the history row stays.
 12. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written. The
     history step never changes it.
 
@@ -170,9 +177,10 @@ nothing, so it stores nothing. The fix engine itself never reads the cache.
 builds the `ReportView` given to every renderer of steps 9 and 10:
 
 - off: `ReportView.build(report)`;
-- on: `ReportView.build(report, short_explanations(report.catalog, <rule IDs of the shown diagnostics>))`, with
-  `sources/explain/build.py:short_explanations`. The report is the one after `hide_below`, so hidden diagnostics are
-  not explained.
+- on: `ReportView.build(report, short_explanations(report.catalog, <rule IDs>))`, with
+  `sources/explain/build.py:short_explanations`. The rule IDs are those of the shown diagnostics (the report after
+  `hide_below`) and those of the active plan (`report.plan.rules`), so the SARIF rule descriptors of rules without a
+  finding carry their help too.
 
 The renderers print the decoration (`devs/docs/sources/outputs.md` §4.1). The outcome, the counts, the status file,
 the history row and the GitHub job files (`_github_files` builds its own view without explanations) do not change.
@@ -225,8 +233,12 @@ custom rules cannot reuse a built-in name. Unknown rules raise `UnknownRuleError
 2. `test/runner.py:matches` applies `--filter` (glob, or group prefix); no match is exit `2`.
 3. `--list` prints IDs (`test/render.py:render_list`); otherwise `order_cases` applies `--seed` and `run_cases` runs
    each test with captured output and the `--timeout` budget (`_time_budget`, `SIGALRM`), from the installation root.
-4. The report goes to stdout or `--output` in text, JSON or JUnit (`test/render.py`). Exit `0` when every test
-   passed, `84` otherwise.
+4. Progress: `run_cases(on_result=...)` calls back after each test, and `test/render.py:result_line` prints
+   `[<i>/<N>] <STATUS> <id>  (<ms> ms)` at once: on stdout for a text report on stdout (the final report then
+   leaves these lines out, `render_text(with_lines=False)`), else on stderr only when stderr is a terminal, so a
+   JSON or JUnit stdout and CI logs stay clean.
+5. The report goes to stdout or `--output` in text, JSON or JUnit (`test/render.py`); a text report file numbers its
+   lines the same way. Exit `0` when every test passed, `84` otherwise.
 
 `test/runner.py:TestCase.execute` returns `(status, message)`: `plain_call` wraps self-test functions,
 `jartest_call` runs a JarTest test in a fresh `Benchmark`. See `devs/docs/tests.md` §6 for the ID mapping.
@@ -323,8 +335,9 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
   `<metric>  <n> full runs  max <x>  min <y>  last <z>`; `severity` draws one row per severity on one shared scale.
   Levels are `CHART_LEVELS` (eight block characters), or `ASCII_CHART_LEVELS` when the encoding of stdout is not
   UTF-8; equal values use `FLAT_LEVEL`. A last line shows the first and last dates when they fit.
-- The width is `COLUMNS` when it is a positive integer, else the terminal size, else `80` (`DEFAULT_WIDTH`)
-  (`_terminal_width`).
+- The width is `COLUMNS` when it is a positive integer, else the terminal size, else `80`
+  (`sources/outputs/terminal/layout.py:terminal_width`, `sources/constants.py:DEFAULT_TERMINAL_WIDTH`); the ASCII
+  fallback is `layout.py:ascii_only`. The run and project tables use `layout.py:text_table`.
 - `--json`: `schema_version` (`HISTORY_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `scopes`, and `runs`, each
   from `run_payload` (every `RunRecord` column, `delta`, and `git` as `branch` and `commit`). `--projects --json`
   prints `projects`; `--forget --json` prints `forgotten` (`id`, `root`, `runs`).
@@ -335,7 +348,8 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
 `nothing to forget` (or an empty `forgotten` list) and exits `0`. Without `-y` it asks
 `Forget <n> runs of <root>? [y/N]` (or `Forget <n> projects (<m> runs)? [y/N]` with `--all`) on stdout and reads one
 line of stdin; `y` or `yes` (`CONFIRMATIONS`, any case) confirms, anything else prints `nothing forgotten`. Then
-`HistoryStore.forget` removes the project (or every project) and prints `forgot <n> runs of <root>` or
+`HistoryStore.forget` removes the project (or every project), `sources/insights/snapshot.py:delete_snapshots` removes
+the snapshots of the forgotten projects (every snapshot with `--all`), and it prints `forgot <n> runs of <root>` or
 `forgot <n> projects (<m> runs)`.
 
 Exit codes: `0`, also with no history; `2` for usage errors; `4` for `HistoryStoreError` (unreadable, corrupt or newer
@@ -382,7 +396,86 @@ Spec: `sources/constants.py:EXPLAIN_FLAGS`, `EXPLAIN_COMMAND` (operand metavar `
 Exit codes: `0` (also with a configuration warning), `2` for usage errors and unknown codes, `1` for an internal
 error, `130` when interrupted.
 
-## 12. Extension points
+## 12. stats
+
+`stats/handler.py:run_stats` prints the statistics of the last full `check` of the project (plan 13 §6 and §8). It
+never analyses files: it reads the snapshot that `check` writes (section 4.1 step 11). It writes nothing (no
+`.JCCS/`, no status, no history row, no snapshot, no global directory) and never fails on findings.
+
+1. The root is `find_project_root(<cwd>/<-r>)` when the start is a directory, else the resolved start.
+2. `sources/insights/store.py:global_directory`; `None` (no `JCCS_GLOBAL_DIR`, no `HOME`) raises `HistoryStoreError`
+   (exit `4`) with the hint `Set JCCS_GLOBAL_DIR to an absolute path.`; a relative `JCCS_GLOBAL_DIR` raises it too.
+3. `sources/insights/snapshot.py:read_snapshot` with `project_id(root)`. No snapshot raises `HistoryStoreError`
+   `No recorded check for '<root>'.` with `NO_SNAPSHOT_HINT`; an unreadable or newer snapshot raises it from
+   `read_snapshot` (exit `4`).
+4. `sources/insights/stats.py:build_stats` with the `--by` sections (every `StatsSection` without `--by`), `--top`,
+   `--min-severity`, `--fail-on` (`None` when not given: the threshold of the recorded run) and `failing_only`, true
+   unless `--all-rows` or `--json` is given (`devs/docs/sources/insights.md` §7).
+5. `--json`: `render_stats_json` with `Snapshot.project_id`; else `render_stats` with a `Style` from
+   `Services.color_enabled` (`--no-color`, `NO_COLOR`), `--graph`, `layout.py:terminal_width` and
+   `layout.py:ascii_only(stdout)`. Exit `0`.
+
+### 12.1 Flags
+
+Spec: `sources/constants.py:STATS_FLAGS`, `STATS_COMMAND` (no operands); registry entry `"stats"` in
+`registry.py:COMMANDS`.
+
+| Flag                  | Effect                                                                                    |
+|-----------------------|-------------------------------------------------------------------------------------------|
+| `-r`, `--root`        | Project whose last recorded check is shown (default `.`)                                  |
+| `--by <section>`      | `StatsSection`, repeatable: sections shown; the totals are always shown                   |
+| `--top <n>`           | Rows per section, `positive_int`, default `10` (`DEFAULT_STATS_TOP`); Severities not cut  |
+| `--all-rows`          | Keep the rows without failing findings in the text (`failing_only=False`); JSON always    |
+| `--graph`             | Bars instead of tables                                                                    |
+| `--json`              | JSON output                                                                               |
+| `--fail-on <level>`   | Lowest severity of a counted (failing) finding (default: the one of the recorded check)   |
+| `--min-severity <l>`  | Lowest severity entering the section tables, default `info`, lowered to `--fail-on`       |
+
+Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `--top` below `1` and an unknown
+`--by` value are refused by their converters; a path operand and the analysis flags of `check` (`-c`, `-e`,
+`--include`, `-R`, `--cache`, `--no-cache`) are unknown to `stats`.
+
+### 12.2 Outputs
+
+- `render_stats`: the title `jccs stats  <root>  (<run label>)`, where `_run_label` gives
+  `last check <local time>, jccs <version>` (`started_at` read with `STORE_TIME_FORMAT`, shown in local time with
+  `LOCAL_TIME_FORMAT`; the raw value or `unknown time` when it does not parse). Then `_header`: the Totals block, one
+  `_labelled` line each (label, value, dim explanation): `files`, `lines of code` (`non-blank lines`), `diagnostics`
+  (the four severities in their colours), `failing` (`ProjectStats.counted`, `at or above <fail_on>: these make jccs
+  check fail`), `to review` (`heuristic or manual checks: never fail, read them by hand`) and `score`
+  (`<score>/100 (<grade>)` from `ProjectStats.run`, only when the run holds both). Then the `Density` line
+  (`failing findings per 1000 lines of code (lower is better)`) and the `Fixable` line
+  (`<n> of <diagnostics> diagnostics have a safe fix`, with `; jccs check --fix applies them` when `n > 0`).
+- Then one block per section titled by `SECTION_TITLES`. A section without rows prints `none`. `_left_out` ends a
+  section with `... <n> more (--top)` (`SectionStats.dropped`) and
+  `... <n> <noun> without failing findings (--all-rows)` (`SectionStats.clean`, singular or plural noun from
+  `SECTION_NOUNS`).
+- Tables (`_table`) use `layout.py:text_table` with the columns `failing` and `all`. `_row_name` gives the rule code
+  and `StatsRow.title` for rules (the rule ID when the title is empty), `(root)` (`ROOT_LABEL`) for the
+  `ROOT_DIRECTORY` row of the directories section, the name elsewhere. The files and directories sections
+  (`DENSITY_SECTIONS`) add a `per kLOC` column (`_density_text`: two decimals, `n/a` without lines). A Severities row
+  below the threshold ends with `below <fail_on>: never fails` (`_severity_note`).
+- `--graph` (`_bars`): one dim legend line before the sections,
+  `Bars: █ failing  ░ not failing, scaled on the largest row of each section`. One bar per row, the counted part in
+  `STATS_BAR_CHARS[0]` (`█`) then the rest of the total in `STATS_BAR_CHARS[1]` (`░`), scaled on the largest total
+  of the section. The bar width is `min(STATS_BAR_WIDTH, width - indent - label - numbers - 4)`, at least `10`. A
+  non-zero count never rounds to an empty part. Each bar ends with `<counted> of <total>`, `<density> per kLOC` for
+  the density sections, and the severity note for Severities rows. The counted part of a severity row takes the
+  colour of its severity. `ASCII_STATS_BAR_CHARS` (`#`, `.`) replace the blocks when stdout is not UTF-8.
+- `_next_steps` ends the text, with or without `--graph`: the `Next` block, one command per line with a dim
+  explanation: `jccs explain <ProjectStats.top_rule>` and `jccs check <ProjectStats.top_file>` when a finding counts,
+  `jccs check --fix` when `fixable > 0`, then `jccs history --graph`.
+- `--json` (`stats_payload`): `schema_version` (`STATS_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `source`
+  (`last`), `run` (the `run` object of the snapshot), `fail_on` (effective threshold), `totals`, `density`, `fixable`
+  (`count`, `share` rounded to 4 decimals), `sections` (selected sections only; `rule_id` and `title` for rules,
+  `density` for files and directories; the root directory stays `.`) and `truncated`. It keeps every row
+  (`failing_only=False`) and its keys keep the `counted` and `total` names.
+
+Exit codes: `0` shown, `2` for usage errors, `4` without a global directory, without a recorded full check of the
+project, or for an unreadable snapshot, `1` for an internal error, `130` when interrupted. Never `3` (no
+configuration is loaded) nor `84`.
+
+## 13. Extension points
 
 | Change                    | Where                                                                                                     |
 |---------------------------|-----------------------------------------------------------------------------------------------------------|
@@ -394,7 +487,7 @@ error, `130` when interrupted.
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 13. Invariants and limits
+## 14. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
@@ -411,13 +504,21 @@ INVARIANT: the history never changes the exit code of `check`; its problems are 
 (`check/handler.py:_record_history`, `JT_APPLICATION_JCCS_History:JT_history_settings`).
 INVARIANT: `history` never creates `.JCCS/`, the global directory or the store (`JT_history_listing`,
 `JT_history_forget`).
+INVARIANT: `stats` never analyses and writes nothing; it exits `0` whatever the findings
+(`JT_APPLICATION_JCCS_Stats:JT_stats_text`).
+INVARIANT: the text of `stats` leaves out only rows without failing findings, and says how many
+(`JT_APPLICATION_JCCS_Stats:JT_stats_wording`); `--json` keeps every row.
+INVARIANT: only a recorded `full` run of `check` writes the snapshot; `history --forget` removes it
+(`JT_APPLICATION_JCCS_Stats:JT_stats_snapshot`).
 INVARIANT: `--min-severity` never changes the exit code of `check`: `hide_below` runs after the outcome and keeps
 every counted diagnostic (`check/handler.py:run_check`, `JT_check_min_severity`).
 LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports `environment_checks` and
 `REPORT_SCHEMA_FILE` from `info/handler.py`, against the "no subcommand imports another" rule of plan 01.
 LIMIT:     `history` reads the project of `-r` without loading its config: a project whose config turns history off
 still shows the runs recorded before.
-LIMIT:     `check/handler.py` and `info/handler.py` call `Services.color_enabled` separately; there is no shared
-colour policy object.
+LIMIT:     the handlers of `check`, `info`, `rule`, `test`, `explain` and `stats` call `Services.color_enabled`
+separately; there is no shared colour policy object.
+LIMIT:     `stats` shows the project as of its last full `check`; edits since then are not counted, and a project
+checked only with paths, `--only`, `--include`, `--ci` or `--no-history` has no statistics.
 TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`, `--parallel`, `--timeout`) are refused until plans 06 and 09
 are implemented.

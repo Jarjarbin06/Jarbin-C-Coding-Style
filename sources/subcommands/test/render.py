@@ -81,9 +81,36 @@ def summary_line(results: list[TestResult], seed: int | None) -> str:
     return f"Tests: {total['passed']} passed, {total['failed']} failed, {total['errors']} errors ({total['total']} total) in {seconds:.3f} s{seeded}"
 
 
-def render_text(results: list[TestResult], seed: int | None, paint: Any) -> str:
+def result_line(result: TestResult, index: int, total: int, paint: Any) -> str:
     """
-        Text report: one line per test, then the details of every test that did not pass, then the summary.
+        Line of one test, printed as soon as it has run: its position among the selected tests, its status, its
+        ID and its duration, e.g. `[ 12/499] PASS  jartest/CLI/Parser/parse_flags  (1.2 ms)`.
+
+        Parameters
+        ----------
+        result : TestResult
+            The result.
+        index : int
+            1-based position in execution order.
+        total : int
+            Number of tests that run.
+        paint : Any
+            Callable (style name, text) -> text.
+
+        Returns
+        ----------
+        str
+            The line, without newline.
+    """
+    position: str = f"[{str(index).rjust(len(str(total)))}/{total}]"
+    label: str = paint(STATUS_STYLES[result.status], STATUS_LABELS[result.status].ljust(5))
+    return f"{paint('dim', position)} {label} {result.case.id}  ({result.duration * 1000:.1f} ms)"
+
+
+def render_text(results: list[TestResult], seed: int | None, paint: Any, *, with_lines: bool = True) -> str:
+    """
+        Text report: one line per test (unless they were already printed one by one), then the details of every
+        test that did not pass, then the summary.
 
         Parameters
         ----------
@@ -93,16 +120,15 @@ def render_text(results: list[TestResult], seed: int | None, paint: Any) -> str:
             Ordering seed.
         paint : Any
             Callable (style name, text) -> text.
+        with_lines : bool
+            Whether the per-test lines are included (False when they were streamed while the tests ran).
 
         Returns
         ----------
         str
             The report.
     """
-    lines: list[str] = [
-        f"{paint(STATUS_STYLES[result.status], STATUS_LABELS[result.status].ljust(5))} {result.case.id}  ({result.duration * 1000:.1f} ms)"
-        for result in results
-    ]
+    lines: list[str] = [result_line(result, index, len(results), paint) for index, result in enumerate(results, start=1)] if with_lines else []
     problems: list[TestResult] = [result for result in results if result.status != STATUS_PASSED]
     if problems:
         lines.append("")

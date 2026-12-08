@@ -77,7 +77,7 @@ Required. Metadata of the rule.
 | `deprecated_by`  | text                               | empty                      | Rule that replaces this one                                |
 | `aliases`        | list                               | empty                      | Extra selectors, e.g. an older code                        |
 | `tags`           | list                               | empty                      | Keywords for `jccs rule --search` and SARIF                |
-| `docs_url`       | text                               | empty                      | SARIF `helpUri`                                            |
+| `docs_url`       | text                               | empty                      | SARIF `helpUri`; `--explain` falls back to the reference   |
 | `suppressible`   | boolean                            | `true`                     | Recorded; forced to `false` for `fatal` rules              |
 | `requires_jccs`  | version constraint, e.g. `>=2.1`   | empty                      | With an older **JCCS**, the rule is skipped with a warning |
 | `supersedes`     | list of rule IDs                   | empty                      | Rules turned off while this one is active                  |
@@ -90,7 +90,8 @@ Required. Metadata of the rule.
   sentence under 100 characters: `jccs check --explain` shows it alone. **JCCS** does not enforce the length. Without
   a rationale, `jccs explain` shows the `summary` under **Why**.
 - **`advice`:** what to change in the code by hand, in one or two sentences. `jccs explain` prints it in its **Fix**
-  section, after the safe fix if there is one.
+  section, after the safe fix if there is one. With `jccs check --explain`, the `json`, `sarif` and `html` reports
+  show it too.
 - `deprecated` rules stay active by default.
 - `suppressible` has no effect yet: **JCCS** has no inline suppression nor baseline.
 

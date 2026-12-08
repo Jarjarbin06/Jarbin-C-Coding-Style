@@ -2,28 +2,31 @@
 
 Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 
-Measures of a finished run: the coding-style score, the status file read by the shell prompt, and the run history
-of the global directory.
+Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
+the last-full-run snapshot of the global directory, and the statistics `jccs stats` builds from that snapshot.
 
 ## 1. Responsibility
 
 `sources/insights/` turns the result of a check run into small, stable values: a score from 0 to 100 with a letter
-grade, the one-line status file `.JCCS/status`, and one row per recorded run in the history store
-`<global directory>/history.sqlite`.
+grade, the one-line status file `.JCCS/status`, one row per recorded run in the history store
+`<global directory>/history.sqlite`, the snapshot of the last full run of each project in
+`<global directory>/projects/<id>.json`, and the statistics tables of `jccs stats`, built from that snapshot only.
 
 - It imports `sources/constants.py`, `sources/enums.py`, `sources/errors/environment.py`,
   `sources/diagnostics/model.py:Diagnostic`, `sources/engine/outcome.py:counts_toward_failure`,
-  `sources/engine/api.py` (`CheckReport`, `analysis_settings`), `sources/engine/incremental.py:PlanSigner` and
+  `sources/engine/api.py` (`CheckReport`, `analysis_settings`, `effective_min_severity`),
+  `sources/engine/incremental.py:PlanSigner` and
   `sources/utils/git.py:git_run`; nothing else of `sources/`.
 - It MUST NOT change a run: the score, the status and the history row are computed after the outcome and never feed
   the exit code.
 - It MUST NOT create the JCCS directory; `write_status` writes into an existing `.JCCS/` only.
-- Only `HistoryStore.open_writer` creates the global directory and the store; readers never create, write or migrate
-  them.
-- Callers: `sources/subcommands/check/handler.py` (score, status, recording) and
-  `sources/subcommands/history/handler.py` (reading and forgetting).
+- Only `HistoryStore.open_writer` and `snapshot.py:write_snapshot` create the global directory; readers never
+  create, write or migrate the store or a snapshot.
+- Callers: `sources/subcommands/check/handler.py` (score, status, recording, snapshot),
+  `sources/subcommands/history/handler.py` (reading, forgetting, `delete_snapshots`) and
+  `sources/subcommands/stats/handler.py` (`read_snapshot`, statistics).
 
 ## 2. Files
 
@@ -32,6 +35,10 @@ grade, the one-line status file `.JCCS/status`, and one row per recorded run in 
 | `__init__.py` | Empty                                                                                                         |
 | `score.py`    | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`, `ScoreCounts`, `Score`, `grade_of`, `compute_score`  |
 | `score.py`    | `count_diagnostics`, `count_code_lines`, `score_files`                                                        |
+| `stats.py`    | `SEVERITIES_DESCENDING`, `ROOT_DIRECTORY`, `StatsRow`, `SectionStats`, `ProjectStats`                         |
+| `stats.py`    | `density`, `directory_of`, `build_stats`                                                                      |
+| `snapshot.py` | `SnapshotDiagnostic`, `Snapshot`, `snapshot_path`, `build_snapshot`, `write_snapshot`, `read_snapshot`        |
+| `snapshot.py` | `delete_snapshots`                                                                                            |
 | `recorder.py` | `STATUS_FILE_NAME`, `RunStatus`, `state_of`, `format_status`, `write_status`                                  |
 | `recorder.py` | `utc_timestamp`, `git_metadata`, `selection_signature`, `build_run`                                           |
 | `store.py`    | `GLOBAL_DIRECTORY_VARIABLE`, `GLOBAL_DIRECTORY_NAME`, `global_directory`, `project_id`                        |
@@ -55,11 +62,13 @@ score    = floor(100 / (1 + density / 10) + 1/2)        rounded half up, 0 to 10
 |--------------------|-------------------------------------------|-------------------------------------------------|
 | `SEVERITY_WEIGHTS` | fatal 10, major 3, minor 1, info 0        | Weight of one counted finding                   |
 | `REVIEW_WEIGHT`    | `1/2`                                     | Weight of one counted review item               |
-| `LINES_PER_UNIT`   | `1000`                                    | Density is per thousand lines of code           |
+| `LINES_PER_KLOC`   | `1000`                                    | Density is per thousand lines of code           |
 | `DENSITY_SCALE`    | `10`                                      | Density that halves the score                   |
 | `GRADE_THRESHOLDS` | A 90, B 80, C 70, D 60, E 50, else F      | Lowest score of each grade (`grade_of`)         |
 
-The weights are fixed (not configurable) so that scores compare across projects (plan 13, `INS-11`).
+`LINES_PER_KLOC` lives in `sources/constants.py`, shared with the stats densities (section 7); the other constants
+are in `score.py`. The weights are fixed (not configurable) so that scores compare across projects (plan 13,
+`INS-11`).
 
 ### 3.2 Inputs
 
@@ -67,7 +76,8 @@ The weights are fixed (not configurable) so that scores compare across projects 
   `counts_toward_failure` is true, and counts review items apart from findings. Review items are counted only with
   strict heuristics, so `REVIEW_WEIGHT` applies only then.
 - `count_code_lines(text)` counts lines with a character other than space, tab, form feed, vertical tab or carriage
-  return; comment and preprocessor lines count (plan 13 §6.2).
+  return; comment and preprocessor lines count (plan 13 §6.2). `snapshot.py:build_snapshot` uses it for the
+  `files` object of the snapshot, which `stats.py:build_stats` sums.
 - `score_files(diagnostics, texts, fail_on, strict_heuristics)` sums the lines of the given texts and calls
   `compute_score`. `sources/subcommands/check/handler.py:report_score` passes the text of every analysed file of the
   report.
@@ -128,6 +138,8 @@ The only caller is `sources/subcommands/check/handler.py:_write_run_status`, des
 <global directory>/              0700, created by HistoryStore.open_writer only
   config.ini                     global config, read by configs.project.load_global_config
   history.sqlite                 history store (HISTORY_FILE_NAME), 0600, plus -wal and -shm files
+  projects/                      snapshots (SNAPSHOT_DIRECTORY_NAME), 0700
+    <id>.json                    last full run of one project (section 6.5), 0600
 ```
 
 `store.py:project_id(root)` is the first 16 hexadecimal characters (`PROJECT_ID_LENGTH`) of the SHA-256 of the
@@ -231,9 +243,100 @@ Two runs with the same signature ran the same rules with the same settings on th
 `sources/subcommands/check/handler.py:_record_history` runs after the reports and the GitHub files, and is described
 in `devs/docs/sources/subcommands.md` §4.1 step 11. It reads the effective settings with
 `sources/configs/project.py:history_settings` (`devs/docs/sources/configs.md` §6.5), opens a writer, records the row
-with the project id of the root, and closes the store. Every problem is a warning; the exit code never changes.
+with the project id of the root, and closes the store. For a `full` run it then writes the snapshot (section 6.5)
+with the run id `HistoryStore.record` returned. Every problem is a warning; the exit code never changes.
 
-## 7. Data flow
+### 6.5 Snapshot
+
+`snapshot.py` keeps the last full run of each project in `snapshot_path(global, id)`:
+`<global directory>/projects/<id>.json` (`SNAPSHOT_DIRECTORY_NAME`). It is what `jccs stats` reads (section 7).
+
+`build_snapshot(report, project, run_id, run, selection)` builds the document from the report before
+`hide_below`, so it holds every diagnostic, whatever `--min-severity`:
+
+| Key              | Value                                                                                                  |
+|------------------|--------------------------------------------------------------------------------------------------------|
+| `schema_version` | `SNAPSHOT_SCHEMA_VERSION` (`1`)                                                                        |
+| `project`        | `id` (project id), `root` (resolved root)                                                              |
+| `run`            | `id` (history row), `started_at`, `version`, `scope`, `selection`, `fail_on`, `strict`, `exit_code`,   |
+|                  | `score`, `grade`, from the `RunRecord`                                                                 |
+| `totals`         | `files`, `lines`, `counted`, `review`, `fatal`, `major`, `minor`, `info`, from the `RunRecord`         |
+| `files`          | Path of each analysed file in `report.project.files` to its `count_code_lines`                         |
+| `diagnostics`    | One object per diagnostic: `fingerprint`, `rule_id`, `code` (rule code, no check ID), `check` (check   |
+|                  | ID or `null`), `severity`, `path`, `line`, `counted`, `detection`, `review`, `fixable`                 |
+
+`counted` is `counts_toward_failure(item, report.fail_on, report.strict_heuristics)`; `fixable` is `fix`
+`FixApplicability.SAFE`. No message, column, source text or explanation is stored.
+
+| Function                        | Behaviour                                                                                   |
+|---------------------------------|---------------------------------------------------------------------------------------------|
+| `write_snapshot(dir, id, doc)`  | Under `private_creation`: creates `projects/`, writes `.snapshot-*`, `os.replace` on target |
+| `read_snapshot(dir, id)`        | No file: `None`; else a `Snapshot` with its `SnapshotDiagnostic` items                      |
+| `delete_snapshots(dir, ids)`    | Removes the files of `ids`, or every `*.json` with `None`; ignores `OSError`                |
+| `SnapshotDiagnostic.counts`     | Whether it counts with another `fail_on`, with the rules of `counts_toward_failure`         |
+
+- `write_snapshot` raises `HistoryStoreError` on `OSError`; `_record_history` turns it into the warning
+  `history snapshot not written: <reason>`.
+- `read_snapshot` raises `HistoryStoreError` (exit `4`) for a newer `schema_version` (hint `Update JCCS.`) and for an
+  unreadable or malformed file (hint `Run jccs check again to rewrite it.`).
+- `SnapshotDiagnostic.counts(fail_on, strict_heuristics)` mirrors `sources/engine/outcome.py:counts_toward_failure`:
+  never a manual item nor a `NEVER_COUNTED_CODES` code, a review item only with strict heuristics, else at or above
+  `fail_on`.
+- `sources/subcommands/history/handler.py:_forget` calls `delete_snapshots` for the forgotten projects, after the
+  store transaction.
+
+## 7. Statistics
+
+### 7.1 Model
+
+`stats.py:build_stats(snapshot, sections, top, min_severity, fail_on)` turns a `Snapshot` (section 6.5) into a
+`ProjectStats` for `jccs stats` (plan 13 §6 and §8). It never analyses files and never reads the history store.
+`fail_on` is `--fail-on`, or `None` for the threshold of the recorded run (`run["fail_on"]`).
+
+| Symbol         | Holds                                                                                              |
+|----------------|----------------------------------------------------------------------------------------------------|
+| `ProjectStats` | Root, files, lines, diagnostics, counted, review, per severity, `fail_on`, density, fixable, rows, |
+|                | `run` (the `run` object of the snapshot)                                                           |
+| `SectionStats` | One `StatsSection`, its kept rows, `dropped` (rows cut by `--top`)                                 |
+| `StatsRow`     | Name, counted, total, density (files and directories), rule ID (rules)                             |
+
+`ProjectStats.fixable_share` is `fixable / diagnostics`, `0` without diagnostics.
+
+### 7.2 Measures
+
+| Measure     | Source                                                                                                  |
+|-------------|---------------------------------------------------------------------------------------------------------|
+| `files`     | Entries of the snapshot `files` object                                                                  |
+| `lines`     | Sum of the snapshot `files` values                                                                      |
+| `counted`   | Recorded `counted` at the recorded threshold; `SnapshotDiagnostic.counts(fail_on, strict)` otherwise    |
+| `review`    | Diagnostics with `review` that do not count, plus manual ones                                           |
+| `fixable`   | Diagnostics recorded `fixable`                                                                          |
+| `density`   | `density(counted, lines)`: `counted * LINES_PER_KLOC / lines`, two decimals, `None` when `lines` is `0` |
+| directory   | `directory_of(path)`: first component of the relative path, `ROOT_DIRECTORY` (`.`) for a root file      |
+
+The totals (`diagnostics`, `counted`, `review`, `severities`, `fixable`, `density`) count every diagnostic of the
+snapshot. The section tables count only the diagnostics at or above
+`sources/engine/api.py:effective_min_severity(min_severity, fail_on)`, with the effective threshold.
+
+### 7.3 Sections
+
+| `StatsSection` | Group key of a diagnostic                     | Density                  |
+|----------------|-----------------------------------------------|--------------------------|
+| `RULE`         | `code` (rule code), with its `rule_id`        | -                        |
+| `FILE`         | `path`                                        | lines of the file        |
+| `CATEGORY`     | first component of `rule_id`                  | -                        |
+| `DIRECTORY`    | `directory_of(path)`                          | lines of the directory   |
+| `SEVERITY`     | `severity`                                    | -                        |
+
+- Sections are built in `StatsSection` order, whatever the order and repeats of `sections`.
+- `_rows` sorts by counted (descending), total (descending), then name; `top` keeps the first rows and `dropped`
+  counts the others.
+- `SEVERITY` is never cut: one row per level of `SEVERITIES_DESCENDING`, `0`/`0` for a level without diagnostic.
+
+The text, `--graph` and JSON renderings live in `sources/subcommands/stats/render.py`
+(`devs/docs/sources/subcommands.md` §12).
+
+## 8. Data flow
 
 ```text
 subcommands.check.handler.run_check
@@ -259,14 +362,29 @@ subcommands.check.handler.run_check
        -> insights.recorder.build_run                        RunRecord
             -> insights.recorder.git_metadata -> utils.git.git_run
        -> insights.store.HistoryStore.open_writer
-       -> insights.store.HistoryStore.record                 <global directory>/history.sqlite
+       -> insights.store.HistoryStore.record                 <global directory>/history.sqlite, run id
+       -> insights.snapshot.build_snapshot                   full runs only
+            -> insights.score.count_code_lines
+            -> engine.outcome.counts_toward_failure
+       -> insights.snapshot.write_snapshot                   <global directory>/projects/<id>.json
 
 integrations.shell.status.read_segment  <- .JCCS/status  (jccs prompt --status, shell snippets)
 subcommands.history.handler.run_history <- HistoryStore.open_reader (list, graph, projects)
                                         <- HistoryStore.open_writer(create=False).forget (--forget)
+                                           -> insights.snapshot.delete_snapshots
+
+subcommands.stats.handler.run_stats
+  -> configs.project.find_project_root                       root
+  -> insights.store.global_directory                         None: HistoryStoreError
+  -> insights.snapshot.read_snapshot                         Snapshot, None: HistoryStoreError
+  -> insights.stats.build_stats                              ProjectStats
+       -> insights.snapshot.SnapshotDiagnostic.counts        --fail-on other than the recorded one
+       -> engine.api.effective_min_severity                  section tables
+  -> subcommands.stats.render.render_stats                   text or --graph bars
+  -> subcommands.stats.render.render_stats_json              --json
 ```
 
-## 8. Extension points
+## 9. Extension points
 
 | Change                   | Where                                                                                       |
 |--------------------------|---------------------------------------------------------------------------------------------|
@@ -275,8 +393,11 @@ subcommands.history.handler.run_history <- HistoryStore.open_reader (list, graph
 | Score weights or grades  | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`; a change of plan 13 §7.1           |
 | A history column         | `RunRecord`, `build_run`, a `MIGRATIONS` step and `SCHEMA_VERSION`; `SCHEMA_STATEMENTS` too |
 | Another history reader   | `HistoryStore.open_reader`; never `open_writer` for reading                                 |
+| Another stats section    | `StatsSection` value, a branch of `build_stats`, `SECTION_TITLES` of `stats/render.py`      |
+| A snapshot field         | `build_snapshot`, `read_snapshot`, `SnapshotDiagnostic`; `SNAPSHOT_SCHEMA_VERSION` if not   |
+|                          | backward compatible                                                                         |
 
-## 9. Invariants and limits
+## 10. Invariants and limits
 
 INVARIANT: the status line holds only a state, numbers, an epoch and a scope, never a path or source text
 (`recorder.py:format_status`; tested by `JT_ENGINE_JCCS_Insights:JT_status_line`).
@@ -302,6 +423,21 @@ LIMIT:     a moved or renamed project gets a new project id; its old runs stay u
 LIMIT:     `open_reader` does not migrate: an older schema is read as is, which holds while `MIGRATIONS` is empty.
 LIMIT:     the timestamps come from `time.time()`; there is no clock seam in `Services` (plan 01).
 TODO:      `jccs watch` and the terminal UI also write the status file (plan 14 §5.1, plan 17 `UI-06`).
-TODO:      the last-full-result snapshot `projects/<id>.json` is deferred until `--since-last`, `stats --last` or
-`score --last` reads it (plan 13 §4.4).
-TODO:      `--since-last`, `jccs score`, `stats` and the badge (plan 13).
+INVARIANT: only a recorded `full` run writes a snapshot; a partial run, `--no-history`, `--ci` and `--stdin` keep
+the previous one, and `history --forget` removes it (`JT_APPLICATION_JCCS_Stats:JT_stats_snapshot`).
+INVARIANT: a snapshot holds no message, column or source text (`snapshot.py:build_snapshot`;
+`JT_APPLICATION_JCCS_Stats:JT_stats_snapshot`).
+INVARIANT: a snapshot is replaced atomically, in a `0700` folder with a `0600` file (`snapshot.py:write_snapshot`).
+INVARIANT: `stats` never analyses: a file changed since the last check does not change its output
+(`JT_APPLICATION_JCCS_Stats:JT_stats_text`).
+INVARIANT: `stats` writes nothing: no `.JCCS/`, no history row, no snapshot
+(`sources/subcommands/stats/handler.py:run_stats`).
+INVARIANT: the stats totals count every diagnostic; only the section tables follow `--min-severity`
+(`stats.py:build_stats`; `JT_APPLICATION_JCCS_Stats:JT_stats_thresholds_and_refusals`).
+INVARIANT: `SnapshotDiagnostic.counts` gives the recorded `counted` at the recorded threshold, as
+`counts_toward_failure` does (`JT_APPLICATION_JCCS_Stats:JT_stats_thresholds_and_refusals`).
+LIMIT:     an analysed file whose text is not in `report.project.files` is missing from the snapshot `files`, so it
+counts no line in the stats densities.
+LIMIT:     a snapshot describes the project at its last full check; `stats` does not see later edits.
+LIMIT:     a failed snapshot write keeps the previous snapshot, older than the newest history row.
+TODO:      `--since-last`, `jccs score` (with `score --last`) and the badge (plan 13).

@@ -45,7 +45,8 @@ jccs test --filter selftest
 |------------------------------------|---------|-------|
 | `-f, --format <text\|json\|junit>` | `text`  | 2.0.0 |
 
-Choose test report format for CI dashboards. `<format>` is one of `text`, `json`, `junit`.
+Report format: text (each test printed as soon as it has run, as [i/N], then a summary), json or junit for CI
+dashboards. `<format>` is one of `text`, `json`, `junit`.
 
 Example:
 

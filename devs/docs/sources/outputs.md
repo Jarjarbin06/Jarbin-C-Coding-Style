@@ -3,7 +3,7 @@
 Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -21,6 +21,10 @@ severity itself.
 Renderers never load rule files: under `check --explain` the handler builds the short explanations and passes them
 in the view (section 4.1).
 
+`terminal/layout.py` holds terminal helpers shared by subcommands that print tables and charts (`history`, `stats`):
+`text_table`, `terminal_width`, `ascii_only`. They are not renderers of a check report; `terminal_width` reads
+`COLUMNS` from `Services.env` and the terminal size.
+
 Dependency rules (plan 01): outputs MAY import `diagnostics`, `utils`, `errors` and `sources/explain/model.py`; they
 MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 
@@ -32,6 +36,7 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 | `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target` |
 | `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`                               |
 | `terminal/style.py`       | `Style`: the only adapter over `jarbin_toolkit_console`                              |
+| `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)       |
 | `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `JSON_SCHEMA_VERSION`                   |
 | `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v1                          |
 | `junit/renderer.py`       | `render_junit`                                                                       |
@@ -85,17 +90,19 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 ### 4.1 Explanations
 
 `ReportView.build(report, explanations)` takes an optional mapping of rule ID (internal codes are their own rule
-ID) to `sources/explain/model.py:ShortExplanation` (`lead`, `rationale`, `doc`). The check handler builds it with
-`sources/explain/build.py:short_explanations` when `check --explain` or `[jccs] explain = true` is set
+ID) to `sources/explain/model.py:ShortExplanation` (`lead`, `rationale`, `advice`, `doc`). The check handler builds
+it with `sources/explain/build.py:short_explanations` when `check --explain` or `[jccs] explain = true` is set
 (`devs/docs/sources/subcommands.md` §4.4); `ReportView.explanations` stores it read-only (`MappingProxyType`). A
 rule without an entry gets no decoration.
 
-| Format          | Decoration of a diagnostic whose rule has an entry                                              |
+| Format          | Decoration when the rule has an entry                                                           |
 |-----------------|-------------------------------------------------------------------------------------------------|
 | text (terminal) | `terminal/renderer.py:_explanation_lines`: `why: <lead>` and `see: jccs explain <code>`, dim    |
 | text (registry) | Same two lines, no styling (`--report text:<path>`, `--output`)                                 |
-| `json`          | `json/renderer.py:_diagnostic` adds `explanation = {"rationale": <text>, "doc": <url or null>}` |
-| other formats   | Nothing: `junit`, `sarif`, `github` and `html` ignore the mapping                               |
+| `json`          | `json/renderer.py:_diagnostic` adds `explanation = {rationale, advice, doc}`                    |
+| `sarif`         | Rule descriptor: `help.text` and `help.markdown`, `helpUri` fallback (section 6.4)              |
+| `html`          | `html/renderer.py:_explanation`: a collapsed "Why this matters" panel per diagnostic (6.6)      |
+| other formats   | Nothing: `junit` and `github` ignore the mapping                                                |
 
 The two text lines are indented by `sources/constants.py:EXPLAIN_INDENT` (4 spaces), under each diagnostic in the
 grouped layout (after its excerpt) and in the flat layout. `<code>` is `ReportView.code`, so a diagnostic of a
@@ -135,8 +142,9 @@ stable line `<path>:<line>:<column>: <severity> [<code>] <message>`. Colours com
 
 `sources/outputs/json/renderer.py:json_document` builds the contract v1 object (`schema_version`, `tool`, `run`,
 `summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. Each diagnostic
-gains an `explanation` object (`rationale`, `doc`) only when `ReportView.explanations` has its rule (section 4.1);
-the schema declares it as an optional property, so the contract stays `schema_version` 1. `run.timing` is
+gains an `explanation` object (`rationale`, `advice`, `doc`) only when `ReportView.explanations` has its rule
+(section 4.1); `advice` is `""` when the rule has none. The schema declares `explanation` as an optional property
+whose three keys are required, so the contract stays `schema_version` 1. `run.timing` is
 omitted when `include_timing` is false. `run.min_severity` is `CheckReport.min_severity` and `summary.hidden` is
 `CheckReport.hidden`; both are required by the schema. `summary.diagnostics` and `summary.review` count the
 diagnostics that remain after hiding. `run.cache` is `{"enabled": CacheStatistics.enabled, "directory": <cache
@@ -157,6 +165,20 @@ and the self-test (`selftest/golden/report_formats`).
 `jccs/*` codes from `INTERNAL_RULES`), one result per diagnostic with `partialFingerprints["jccs/v1"]`. Review items
 are `kind: review` with `level: none`, as SARIF requires. No timestamp: the output is deterministic.
 
+Descriptors come from `_rule_descriptor(rule, short)` and `_internal_descriptor(code, short)`. Without `--explain`
+(`short` is `None`) a rule descriptor has `help.text` (the rationale, when the rule has one) and `helpUri` (the
+rule's `docs_url`, when set); an internal code has neither. Under `--explain`, for a rule or code with an entry in
+`ReportView.explanations`:
+
+- `help` becomes `{"text": <rationale>, "markdown": _help_markdown(code, short)}`: the rationale, `**How to fix:**`
+  and the advice (when not empty), then ``See `jccs explain <code>` `` and `[the reference](<doc>)` when a link
+  exists, separated by blank lines;
+- `helpUri` stays `docs_url` when the rule has one, else falls back to `short.doc` (the reference page of the rule,
+  or the troubleshooting page for an internal code).
+
+The handler gives explanations for the rules of the active plan too (`devs/docs/sources/subcommands.md` §4.4), so
+every rule descriptor carries its help, with or without a finding.
+
 ### 6.5 GitHub
 
 `render_github`: one workflow command per diagnostic, most severe first (`::error`, `::warning`, `::notice`; review
@@ -170,10 +192,13 @@ what GitHub does not show.
 sortable per-rule table (`_rules_section`), fixes of a `--fix` run (`_fixes_section`), and one `<article class="item">`
 per diagnostic (`_item`) inside one open `<details class="group">` per file (`_file_groups`). Each item has a
 "Source and rule" dropdown: `_excerpt` (`CONTEXT_LINES` around the line, caret under the column, tabs expanded to
-`TAB_SIZE`) and `_about` (rule title, summary, rationale, Epitech reference). The JSON document is embedded in
-`<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped). The thresholds line under the outcome
-gives `fail_on`, `max_errors`, `--strict`, the lowest severity shown (`min_severity`) and, when not `0`, the hidden
-count.
+`TAB_SIZE`) and `_about` (rule title, summary, rationale, Epitech reference). Under `--explain`, `_explanation` adds
+after the dropdown a `<details class="more explain">`, collapsed, whose summary is `Why this matters: <lead>` and
+whose body (`.explain-body`) gives the rationale, `How to fix:` and the advice, the `jccs explain <code>` command
+with a copy button (`.js-only`), and the reference link; `_about` then drops its `Why` entry. The JSON document is
+embedded in `<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped). The thresholds line under
+the outcome gives `fail_on`, `max_errors`, `--strict`, the lowest severity shown (`min_severity`) and, when not `0`,
+the hidden count.
 
 - Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
 - `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind), regrouping (file, rule, none) by moving
@@ -209,11 +234,14 @@ INVARIANT: `jarbin_toolkit_console` is imported only by `terminal/style.py`, whi
 `JARBIN_CONSOLE_NO_BANNER=1`.
 LIMIT:     `report.py` imports `sources/engine/api.py:CheckReport` and `sources/engine/outcome.py`, and
 `sarif/renderer.py` imports `sources/rules/definition.py:RuleDefinition`, against the plan 01 dependency rules.
-INVARIANT: `outputs` imports `sources/explain/model.py` only (`report.py:ShortExplanation`), never the rest of
-`sources/explain/`.
+INVARIANT: `outputs` imports `sources/explain/model.py` only (`ShortExplanation` in `report.py` and
+`sarif/renderer.py`), never the rest of `sources/explain/`.
+INVARIANT: without `--explain`, SARIF rule descriptors have no `help.markdown` and the html page has no "Why this
+matters" panel (`JT_APPLICATION_JCCS_Explain:JT_check_explain_sarif_html`).
+LIMIT:     `terminal/layout.py` imports `sources/services.py:Services` for `terminal_width`, outside the dependency
+list of section 1.
 INVARIANT: `--explain` changes neither the exit code, the counts nor the order of diagnostics: it only fills
 `ReportView.explanations` (`JT_APPLICATION_JCCS_Explain:JT_check_explain`).
 LIMIT:     HTML and SARIF reports of large projects are built in memory as one string.
 TODO:      `gitlab`, `checkstyle`, `jsonl` and `markdown` formats are backlog (plan 08, OUT-06).
 TODO:      SARIF `fixes[]` once fixes are exported with their edits (plan 08 §5).
-TODO:      `--explain` additions of SARIF (`rule.help.markdown`) and html (the `see:` command) (plan 15 §9.2).

@@ -3,7 +3,7 @@
 Code:    sources/, tests/, bin/, scripts/
 Plans:   01-core-architecture.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
          13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
 Prefix:  -
@@ -91,7 +91,7 @@ sources/
   outputs/
     registry.py  report.py
     terminal/
-      renderer.py  style.py
+      renderer.py  style.py  layout.py
     json/
       renderer.py  report.schema.json   explain.schema.json (2.2.0, plan 15)
     junit/  sarif/  github/  html/
@@ -127,15 +127,18 @@ sources/
       command.py  handler.py
     explain/
       command.py  handler.py
-    watch/  stats/  score/  doctor/  init/  ui/
+    stats/
+      command.py  handler.py  render.py
+    watch/  score/  doctor/  init/  ui/
                               command.py, handler.py each (2.2.0)
   utils/
     build_info.py  git.py  globs.py  logging.py  schema.py  versions.py
   insights/                   global store and derived views (plan 13)
     store.py                  ~/.JCCS-global location, history.sqlite schema, migrations
-    recorder.py               history row of a check run, .JCCS/status; projects/<id>.json deferred
+    recorder.py               history row of a check run, .JCCS/status
+    snapshot.py               projects/<id>.json: last full run of a project, read by stats
     score.py                  score formula and grades
-    stats.py                  aggregations (2.2.0)
+    stats.py                  jccs stats measures and sections, from the snapshot
     badge.py                  SVG badge, shields JSON (2.2.0)
   watch/                      change detection and the watch loop (2.2.0, plan 14)
     poller.py
@@ -168,8 +171,8 @@ tests/
                                        GlobalConfig (2.2.0)
     JT_FIXERS.py        FIXERS/        Fixers
     JT_APPLICATION.py   APPLICATION/   Entry, Check, Rule, Completion, Formats, Fix, Info, Test,
-                                       Integrations, Update, Prompt, History, Explain, Clean, Docs;
-                                       Watch, Stats, Score, Doctor, Init, Ui, Display, Interactive (2.2.0)
+                                       Integrations, Update, Prompt, History, Explain, Stats, Clean, Docs;
+                                       Watch, Score, Doctor, Init, Ui, Display, Interactive (2.2.0)
     JT_INSIGHTS.py      INSIGHTS/      Stats, Badge (2.2.0)
     JT_WATCH.py         WATCH/         Poller, Loop (2.2.0)
     JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0)

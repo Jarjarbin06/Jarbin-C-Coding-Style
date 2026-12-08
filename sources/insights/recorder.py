@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sources.constants import PROGRAM_VERSION, STATUS_FILE_NAME
+from sources.constants import PROGRAM_VERSION, STATUS_FILE_NAME, STORE_TIME_FORMAT
 from sources.engine.api import CheckReport, analysis_settings
 from sources.engine.incremental import PlanSigner
 from sources.enums import ExitCode, RunScope, RunState, SeverityLevel
@@ -174,7 +174,7 @@ def utc_timestamp(epoch: float) -> str:
         str
             The text.
     """
-    return datetime.fromtimestamp(int(epoch), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(int(epoch), timezone.utc).strftime(STORE_TIME_FORMAT)
 
 
 def git_metadata(root: Path) -> tuple[str, str]:

@@ -9,6 +9,7 @@ from sources.cli.converters import (
     non_empty_str,
     non_negative_int,
     positive_float,
+    positive_int,
     positive_int_or_auto,
 )
 from sources.enums import (
@@ -23,6 +24,7 @@ from sources.enums import (
     SelfTestFormat,
     SeverityLevel,
     Shell,
+    StatsSection,
     TokenKind,
     UpdateChannel,
 )
@@ -187,6 +189,40 @@ EXAMPLE_LINE_BUDGET: int = 12
 EXAMPLE_HEAD_LINES: int = 5
 EXAMPLE_CONTEXT_LINES: int = 2
 EXAMPLE_TAIL_LINES: int = 4
+
+# Rule name meaning "every rule of the category" in `--only <category> <rule>`.
+ANY_RULE: str = "*"
+
+# Lines of code of one kLOC, the unit of the score and stats densities (plan 13, section 7.1).
+LINES_PER_KLOC: int = 1000
+
+# Format of a UTC time in the history store and the snapshots.
+STORE_TIME_FORMAT: str = "%Y-%m-%dT%H:%M:%SZ"
+
+# Format of a local time shown to the user (history tables, stats header).
+LOCAL_TIME_FORMAT: str = "%Y-%m-%d %H:%M"
+
+# Folder of the global directory holding the snapshot of the last full run of each project (plan 13, section 4.4).
+SNAPSHOT_DIRECTORY_NAME: str = "projects"
+
+# Version of a snapshot file `projects/<id>.json`.
+SNAPSHOT_SCHEMA_VERSION: int = 1
+
+# Version of the JSON printed by `jccs stats --json` (plan 13, section 8.3).
+STATS_SCHEMA_VERSION: int = 1
+
+# Rows kept per `jccs stats` section when `--top` is not given.
+DEFAULT_STATS_TOP: int = 10
+
+# Widest bar of `jccs stats --graph`, in characters.
+STATS_BAR_WIDTH: int = 40
+
+# Characters of a `stats --graph` bar: the counted part, then the rest of the total; and their ASCII fallback.
+STATS_BAR_CHARS: tuple[str, str] = ("█", "░")
+ASCII_STATS_BAR_CHARS: tuple[str, str] = ("#", ".")
+
+# Width used when the terminal size is unknown (history charts, stats bars).
+DEFAULT_TERMINAL_WIDTH: int = 80
 
 # Rule file schema written by this JCCS (`rule --create`, built-in rules); schema 3 adds `[rule] advice` (plan 03).
 RULE_SCHEMA_VERSION: str = "3"
@@ -928,7 +964,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="explain",
         long="--explain",
-        description="Print why each shown diagnostic matters and the jccs explain command to learn more (text and json formats).",
+        description="Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html).",
         conflicts=("summary_only", "super_silent", "extreme_silent"),
         since="2.2.0",
     ),
@@ -1332,7 +1368,7 @@ TEST_FLAGS: tuple[FlagSpec, ...] = (
         name="format",
         short="-f",
         long="--format",
-        description="Choose test report format for CI dashboards.",
+        description="Report format: text (each test printed as soon as it has run, as [i/N], then a summary), json or junit for CI dashboards.",
         values=(ValueSpec("format", SelfTestFormat),),
         default=SelfTestFormat.TEXT,
     ),
@@ -1551,6 +1587,91 @@ EXPLAIN_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `stats` — statistics of the project
+# ============================================================
+
+# Flags of the `stats` subcommand (plan 13, section 8.4). `stats` never analyses: it reads the snapshot of the last
+# full `check` run of the project.
+STATS_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Project whose last recorded check is shown.",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # Sections shown.
+    FlagSpec(
+        name="by",
+        long="--by",
+        description="Show only this section (repeatable); the totals are always shown.",
+        values=(ValueSpec("section", StatsSection),),
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since="2.2.0",
+    ),
+    # Rows per section.
+    FlagSpec(
+        name="top",
+        long="--top",
+        description="Rows per section (the severities section is never cut).",
+        values=(ValueSpec("n", positive_int),),
+        default=DEFAULT_STATS_TOP,
+        since="2.2.0",
+    ),
+    # Rows without failing findings.
+    FlagSpec(
+        name="all_rows",
+        long="--all-rows",
+        description="Also list the rules, files, categories and folders that have no failing finding (always in JSON).",
+        since="2.2.0",
+    ),
+    # Chart instead of the tables.
+    FlagSpec(
+        name="graph",
+        long="--graph",
+        description="Draw each section as horizontal bars (failing findings, then the others) instead of a table.",
+        conflicts=("json",),
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the statistics as JSON.",
+        since="2.2.0",
+    ),
+    # Failure threshold.
+    FlagSpec(
+        name="fail_on",
+        long="--fail-on",
+        description="Lowest severity of a counted finding (default: the one of the recorded check).",
+        values=(ValueSpec("level", SeverityLevel),),
+        since="2.2.0",
+    ),
+    # Lowest severity in the tables.
+    FlagSpec(
+        name="min_severity",
+        long="--min-severity",
+        description="Lowest severity entering the section tables (raised no higher than --fail-on).",
+        values=(ValueSpec("level", SeverityLevel),),
+        default=SeverityLevel.INFO,
+        since="2.2.0",
+    ),
+)
+
+# The `stats` subcommand.
+STATS_COMMAND: CommandSpec = CommandSpec(
+    name="stats",
+    description="Show statistics of the last full check of the project: totals, density, and the rules, files and directories with most findings.",
+    flags=STATS_FLAGS,
+)
+
+
+# ============================================================
 # `prompt` — shell prompt segment
 # ============================================================
 
@@ -1605,6 +1726,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, HISTORY_COMMAND, PROMPT_COMMAND),
+    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, HISTORY_COMMAND, PROMPT_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

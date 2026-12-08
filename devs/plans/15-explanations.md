@@ -2,7 +2,7 @@
 
 Code:    sources/explain/, sources/subcommands/explain/, sources/outputs/ (`--explain` decoration)
 Plans:   02-cli-specification.md, 03-rule-system.md, 05-configuration-system.md, 08-output-and-reporting.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
 Prefix:  EXP-
@@ -402,23 +402,24 @@ never changes the exit code, the summary counts or the order of diagnostics.
 - The flag sets `explain = true` for the run; the `[jccs] explain` key sets the default. Built: the key is read from
   the project config only (`ProjectConfig.explain`); the global config has no `explain` key yet (plan 05, CFG-15).
 - `sources/explain/build.py:short_explanations(catalog, rule_ids)` builds, once per run, a mapping
-  `rule id -> ShortExplanation(lead, rationale, doc)` for the rules of the shown diagnostics (internal codes are their
-  own rule id). `sources/subcommands/check/handler.py:_view` passes it to `ReportView.build`; the report view
+  `rule id -> ShortExplanation(lead, rationale, advice, doc)` for the rules of the shown diagnostics and of the active
+  plan (internal codes are their own rule id); the plan rules let every SARIF rule descriptor carry its help, with or
+  without a finding. `sources/subcommands/check/handler.py:_view` passes it to `ReportView.build`; the report view
   (`sources/outputs/report.py:ReportView.explanations`) carries it; renderers read it, they never load rule files
   themselves.
 - Internal codes take their text from `INTERNAL_CODES` (section 10).
 
 ### 9.2 Per format
 
-| Format          | With `--explain`                                                                        | Without                                    |
-|-----------------|-----------------------------------------------------------------------------------------|--------------------------------------------|
-| text (stdout)   | two dim lines under each shown diagnostic: `why: <lead>`, `see: jccs explain <code>`    | unchanged                                  |
-| text `--report` | same lines, no styling                                                                  | unchanged                                  |
-| `json`          | `diagnostics[].explanation = {"rationale": <full text>, "doc": <url or null>}`          | key absent                                 |
-| `sarif`         | adds `rule.help.markdown`: rationale, blank line, `` See `jccs explain <code>` ``, link | `help.text` = rationale, `helpUri` (2.1.0) |
-| `html`          | expanded row gains the `see:` command and the link                                      | rule description shows `Why` (2.1.0)       |
-| `junit`         | ignored silently (no field for it)                                                      | -                                          |
-| `github`        | ignored silently (annotation length budget)                                             | -                                          |
+| Format          | With `--explain`                                                                                       | Without                                    |
+|-----------------|--------------------------------------------------------------------------------------------------------|--------------------------------------------|
+| text (stdout)   | two dim lines under each shown diagnostic: `why: <lead>`, `see: jccs explain <code>`                   | unchanged                                  |
+| text `--report` | same lines, no styling                                                                                 | unchanged                                  |
+| `json`          | `diagnostics[].explanation = {"rationale": <full text>, "advice": <text or "">, "doc": <url or null>}` | key absent                                 |
+| `sarif`         | rule descriptor `help` = `{text: rationale, markdown}`; `helpUri` falls back to the reference link     | `help.text` = rationale, `helpUri` (2.1.0) |
+| `html`          | collapsed `Why this matters: <lead>` panel per diagnostic: rationale, advice, command, link            | rule description shows `Why` (2.1.0)       |
+| `junit`         | ignored silently (no field for it)                                                                     | -                                          |
+| `github`        | ignored silently (annotation length budget)                                                            | -                                          |
 
 Text example (`--explain`, default `--group-by file` layout):
 
@@ -439,11 +440,18 @@ src/add.c:12:1: major [C-F4] the body of 'add' is 27 lines long (max 20)
 - `--explain` also applies to `jccs watch` (plan 14 §4.2), with the same text lines.
 - SARIF and html already show the rationale whenever a rule has one (`sources/outputs/sarif/renderer.py` writes
   `help.text` and `helpUri`; `sources/outputs/html/renderer.py` adds a `Why` entry). They gain content as soon as the
-  built-in rationales are written, with or without `--explain`. The 2.2.0 work of `--explain` is the text and JSON
-  decoration; SARIF and html only gain the small additions of the table, and their output without `--explain`
-  stays as in 2.1.0.
-- Built: text (stdout, `--output`, `--report text`) and `json`. SARIF and html ignore `--explain` for now (TODO,
-  EXP-12); junit and github ignore it as planned.
+  built-in rationales are written, with or without `--explain`. Their output without `--explain` stays as before
+  (EXP-12).
+- SARIF `help.markdown` (`sources/outputs/sarif/renderer.py:_help_markdown`): the rationale, `**How to fix:**` and the
+  advice when the rule has one, then `` See `jccs explain <code>` `` and `[the reference](<link>)`, separated by blank
+  lines. `helpUri` keeps the rule's `docs_url`; without one it takes the reference link (the troubleshooting page for
+  an internal code). Internal codes gain `help` and `helpUri` the same way.
+- html (`sources/outputs/html/renderer.py:_explanation`): a `<details class="more explain">` after the "Source and
+  rule" dropdown, collapsed by default, whose summary is `Why this matters: <lead>` and whose body gives the whole
+  rationale, `How to fix:` with the advice, `jccs explain <code>` with a copy button, and the reference link. The
+  rule description of the dropdown then drops its `Why` entry, so the rationale is shown once.
+- Built: text (stdout, `--output`, `--report text`), `json`, `sarif` and `html`; junit and github ignore it as
+  planned.
 
 ## 10. Internal codes
 
@@ -519,7 +527,7 @@ since 2026-12-07; the batch was reviewed with the `jccs explain <code>` output o
 
 Dependency rule: `sources/explain/` MAY import `rules`, `configs`, `engine.plan`, `errors`, `constants` and `enums`,
 and `render.py` MAY import `outputs/terminal/style.py:Style` (EXP-17); it MUST NOT import `engine.api` or
-`subcommands`. `outputs` imports `explain.model` only (`outputs/report.py`).
+`subcommands`. `outputs` imports `explain.model` only (`outputs/report.py`, `outputs/sarif/renderer.py`).
 
 ## 13. Flag interactions
 
@@ -568,7 +576,7 @@ errors: it has no effect where nothing is shown.
 | `EXP-09` | Example truncation     | 12-line budget with marked lines kept; `--examples` untruncated; JSON never truncated                 | implemented            |
 | `EXP-10` | Internal codes         | Table in code, covered by a JarTest                                                                   | implemented            |
 | `EXP-11` | `--explain` text       | `why:` lead and `see:` lines per diagnostic; once per block with `--group-by rule`                    | partial                |
-| `EXP-12` | `--explain` SARIF/html | Additions only with the flag; SARIF without the flag byte-identical to 2.1.0                          | accepted               |
+| `EXP-12` | `--explain` SARIF/html | Additions only with the flag; SARIF and html without the flag stay as before                          | implemented            |
 | `EXP-13` | Rationale rules        | R1 to R6 and the advice rules, enforced by `JT_RULES_JCCS_Rationales`; all built-in rules             | implemented            |
 | `EXP-14` | Language               | English only in 2.2.0                                                                                 | implemented            |
 | `EXP-15` | Rule file keys         | Reuse the existing `[rule] rationale` and `[rule] docs_url`; no new key, no `[docs]` section          | superseded by `EXP-16` |
@@ -580,6 +588,8 @@ errors: it has no effect where nothing is shown.
 
 INVARIANT: `explain` never writes a file nor creates a directory (`JT_APPLICATION_JCCS_Explain`, temp project).
 INVARIANT: `--explain` never changes the exit code, the counts or the order of diagnostics (display pipeline, plan 08).
+INVARIANT: without `--explain`, SARIF has no `help.markdown` and html no "Why this matters" panel
+           (`JT_APPLICATION_JCCS_Explain:JT_check_explain_sarif_html`).
 INVARIANT: every built-in rule has a rationale that passes R1 to R7 (`JT_RULES_JCCS_Rationales`).
 INVARIANT: explanations contain rule file text only, never project source text (`explain.build` reads no project file
            except the configuration).
@@ -590,7 +600,6 @@ LIMIT:     the versioned documentation link of a git checkout points to the tag 
            for an unreleased commit.
 LIMIT:     `[jccs] explain` is read from the project config only (EXP-18).
 TODO:      `sources/outputs/json/explain.schema.json` and its validation test (section 7).
-TODO:      `check --explain` additions of SARIF (`rule.help.markdown`) and html (`see:` command) (EXP-12).
 TODO:      one block of `why:` and `see:` lines per rule with `--group-by rule`, once `--group-by` exists (EXP-11).
 
 ## 17. Open questions

@@ -156,9 +156,13 @@ main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
 ```
 
 - **Text:** two lines under each diagnostic, on the console and in `text` report files.
-- **JSON:** each diagnostic gets an `explanation` object with the full `rationale` and the `doc` URL. Without
-  `--explain`, the key is left out.
-- **Other formats:** unchanged. SARIF and HTML already carry the rationale of each rule that has one.
+- **JSON:** each diagnostic gets an `explanation` object with the full `rationale`, the `advice` and the `doc` URL.
+  Without `--explain`, the key is left out.
+- **SARIF:** each rule gets `help.markdown`: the rationale, how to fix, and the `jccs explain` command with a link
+  to the reference page.
+- **HTML:** each item gets a closed **Why this matters** dropdown with the rationale, how to fix, the
+  `jccs explain` command and its **Copy** button, and a link to the reference page.
+- **JUnit and GitHub:** unchanged.
 
 `--explain` never changes the exit code, the counts nor the order of the results. It is refused with
 `--summary-only`, `--super-silent` and `--extreme-silent` (exit code `2`). To turn it on for every run of a project,

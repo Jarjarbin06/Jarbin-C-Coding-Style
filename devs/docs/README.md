@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-07
+Checked: 2026-12-08
 
 Index of `devs/docs/`. Pages follow `STYLE.md`. Plans (intent and decisions) are in `devs/plans/`.
 
@@ -26,25 +26,25 @@ Index of `devs/docs/`. Pages follow `STYLE.md`. Plans (intent and decisions) are
 
 ## 3. sources
 
-| Page                      | Covers                                                                                                      |
-|---------------------------|-------------------------------------------------------------------------------------------------------------|
-| `sources/README.md`       | Top-level modules (`__main__`, `application`, `services`, `constants`, `enums`), map                        |
-| `sources/analysis.md`     | Source files, lossless lexer, directives, parser, units, facts, project context, dependency digest          |
-| `sources/cache.md`        | Result cache storage: SQLite store, engine fingerprint, diagnostic codec                                    |
-| `sources/cli.md`          | Flag and command specs, converters, parser, parsed arguments, help, completion                              |
-| `sources/configs.md`      | Strict INI reader, comment-preserving editor, project configuration, global config, history keys            |
-| `sources/diagnostics.md`  | Diagnostic model, internal codes, fingerprints                                                              |
-| `sources/engine.md`       | `check_project` phases, plan, runner, scanner, incremental run with the cache, outcome, rule examples       |
-| `sources/explain.md`      | Identifier resolution, explanation model, text, JSON and list outputs, documentation links                  |
-| `sources/errors.md`       | Exception hierarchy, messages and hints, exit codes, reporting                                              |
-| `sources/fixers.md`       | Fix model, fixers, conflicts, verification, passes, diff, writer, journal                                   |
-| `sources/insights.md`     | Score of a run, `.JCCS/status` file, history store and recording of check runs, data flow                   |
-| `sources/integrations.md` | git, GitHub Actions files, self-update releases, state and installers, shell prompt snippets                |
-| `sources/outputs.md`      | Report view, renderer registry, text, JSON and schema, JUnit, SARIF, GitHub, HTML                           |
-| `sources/rules.md`        | Rule definitions, `.ini` loader, catalog, primitives catalogue, categories                                  |
-| `sources/selftest.md`     | Self-test shipped with the program                                                                          |
-| `sources/subcommands.md`  | Command registry, global actions, `check`, `rule`, `info`, `test`, `update`, `explain`, `history`, `prompt` |
-| `sources/utils.md`        | Globs, version constraints, run log, build information, JSON schema validation                              |
+| Page                      | Covers                                                                                                               |
+|---------------------------|----------------------------------------------------------------------------------------------------------------------|
+| `sources/README.md`       | Top-level modules (`__main__`, `application`, `services`, `constants`, `enums`), map                                 |
+| `sources/analysis.md`     | Source files, lossless lexer, directives, parser, units, facts, project context, dependency digest                   |
+| `sources/cache.md`        | Result cache storage: SQLite store, engine fingerprint, diagnostic codec                                             |
+| `sources/cli.md`          | Flag and command specs, converters, parser, parsed arguments, help, completion                                       |
+| `sources/configs.md`      | Strict INI reader, comment-preserving editor, project configuration, global config, history keys                     |
+| `sources/diagnostics.md`  | Diagnostic model, internal codes, fingerprints                                                                       |
+| `sources/engine.md`       | `check_project` phases, plan, runner, scanner, incremental run with the cache, outcome, rule examples                |
+| `sources/explain.md`      | Identifier resolution, explanation model, text, JSON and list outputs, documentation links                           |
+| `sources/errors.md`       | Exception hierarchy, messages and hints, exit codes, reporting                                                       |
+| `sources/fixers.md`       | Fix model, fixers, conflicts, verification, passes, diff, writer, journal                                            |
+| `sources/insights.md`     | Score of a run, `.JCCS/status` file, history store, recording, check snapshot, stats of `jccs stats`, data flow      |
+| `sources/integrations.md` | git, GitHub Actions files, self-update releases, state and installers, shell prompt snippets                         |
+| `sources/outputs.md`      | Report view, renderer registry, text, JSON and schema, JUnit, SARIF, GitHub, HTML, terminal layout                   |
+| `sources/rules.md`        | Rule definitions, `.ini` loader, catalog, primitives catalogue, categories                                           |
+| `sources/selftest.md`     | Self-test shipped with the program                                                                                   |
+| `sources/subcommands.md`  | Command registry, global actions, `check`, `rule`, `info`, `test`, `update`, `explain`, `stats`, `history`, `prompt` |
+| `sources/utils.md`        | Globs, version constraints, run log, build information, JSON schema validation                                       |
 
 ## 4. How-to
 

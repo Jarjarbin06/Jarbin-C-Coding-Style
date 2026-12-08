@@ -2,7 +2,7 @@
 
 Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -21,7 +21,8 @@ list. It also holds the documentation links shared with `scripts/generate_docs.p
 - It MUST NOT write a file or create a directory. Project discovery and configuration loading are done by the
   caller (`sources/subcommands/explain/handler.py:_context`), which passes a `ProjectView` or `None`.
 - Callers: `sources/subcommands/explain/handler.py` (`jccs explain`), `sources/subcommands/check/handler.py:_view`
-  (`short_explanations`), `sources/outputs/report.py` (`ShortExplanation` only), `sources/cli/completion.py`
+  (`short_explanations`), `sources/outputs/report.py` and `sources/outputs/sarif/renderer.py` (`ShortExplanation`
+  only), `sources/cli/completion.py`
   (`INTERNAL_CODES`, imported inside `builtin_explain_codes`) and `scripts/generate_docs.py` (`links.py`).
 
 ## 2. Files
@@ -58,6 +59,7 @@ explain.build.build_explanations            tuple[Explanation, ...]  (explain_ru
 
 check --explain:
 subcommands.check.handler._view -> explain.build.short_explanations -> outputs.report.ReportView.explanations
+  rule IDs: shown diagnostics and active plan; read by the text, json, sarif and html renderers
 ```
 
 ### 3.1 Resolution
@@ -116,10 +118,15 @@ check), resolved with `RuleCatalog.resolve`, plus `[rule:<id>] enabled = false` 
 `explain_internal(code)` takes the title, rationale and advice of `INTERNAL_CODES`; severity, detection, status and
 `turn_off` are `None`, and `doc` is `repository_link(TROUBLESHOOTING_PAGE)`.
 
-`short_explanations(catalog, rule_ids)` returns, for each distinct rule ID, `ShortExplanation(lead, rationale, doc)`:
-the rationale (else the summary) on one line, its lead (`lead_sentence`: text up to the first `. `, period
-included) and `reference_link`. Internal codes use `INTERNAL_CODES` and the troubleshooting link. Unknown IDs and
-rules without any text are left out.
+`short_explanations(catalog, rule_ids)` returns, for each distinct rule ID,
+`ShortExplanation(lead, rationale, advice, doc)`: the rationale (else the summary) on one line, its lead
+(`lead_sentence`: text up to the first `. `, period included), the `[rule] advice` on one line (`""` when the rule
+has none) and `reference_link`. Internal codes use the rationale and advice of `INTERNAL_CODES` and the
+troubleshooting link. Unknown IDs and rules without any text are left out.
+
+The renderers decide what to show (`devs/docs/sources/outputs.md` §4.1): text prints the lead and the command, JSON
+the rationale, advice and link, SARIF a Markdown help per rule descriptor, html a collapsed "Why this matters"
+panel.
 
 ### 3.3 Text
 
@@ -194,7 +201,8 @@ INVARIANT: every built-in rule has a rationale and an advice that follow plan 15
 INVARIANT: every `jccs/` code of `sources/constants.py` has an entry in `INTERNAL_CODES`
 (`JT_RULES_JCCS_Rationales:JT_internal_codes_are_explained`).
 INVARIANT: the reference links and the generated reference pages share `links.py`, so anchors match.
-LIMIT:     `render.py` imports `sources/outputs/terminal/style.py:Style`, and `outputs/report.py` imports `model.py`:
+LIMIT:     `render.py` imports `sources/outputs/terminal/style.py:Style`, and `outputs/report.py` and
+`outputs/sarif/renderer.py` import `model.py`:
 the two packages depend on each other at module level, without a cycle between modules.
 LIMIT:     effective values ignore `check --override` flags, which exist for one `check` run only.
 LIMIT:     the versioned links of an unreleased commit point to a tag that may not exist yet.

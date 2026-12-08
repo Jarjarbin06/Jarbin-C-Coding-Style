@@ -50,6 +50,7 @@ write scripts and CI jobs that react to the result of a run.
 | [`jccs history`](cli/history.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs prompt`](cli/prompt.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
 | [`jccs explain`](cli/explain.md)       | ✓   | ✗    | ✓   | ✓   | ✗   | ✗   | ✗    | ✓     |
+| [`jccs stats`](cli/stats.md)           | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 
 - `jccs info` returns `3` when `--config-path` reads an invalid configuration, and `4` when `--check-env` finds a
@@ -63,6 +64,10 @@ write scripts and CI jobs that react to the result of a run.
 - `jccs explain` returns `2` for an unknown code, a category name, an unknown check of a known rule, or a `--config`
   path without a configuration file. An invalid configuration or custom rule only prints a warning: the built-in
   values are shown and the exit code is `0`.
+- `jccs stats` returns `0` whatever the findings: it never fails on them, and it never analyses files. It returns `2`
+  for `--top 0`, an unknown `--by` section, `--graph` with `--json`, a path or a flag it does not take, and `4` when
+  there is no global directory (neither `HOME` nor `JCCS_GLOBAL_DIR`), when the project has no recorded full
+  `jccs check`, or when the snapshot `~/.JCCS-global/projects/<id>.json` is unreadable.
 
 ## When `jccs check` fails
 

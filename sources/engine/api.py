@@ -13,7 +13,7 @@ from sources.configs.project import (
     load_project_config_file,
     resolve_config_argument,
 )
-from sources.constants import CACHE_FILE_NAME, SEVERITY_RANK
+from sources.constants import CACHE_FILE_NAME, PROJECT_DIRECTORY_NAME, SEVERITY_RANK
 from sources.diagnostics.model import Diagnostic
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
@@ -536,7 +536,12 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         raise ProjectEnvironmentError(f"Project directory '{start}' does not exist.")
     root: Path = find_project_root(start)
     builtin: RuleCatalog = RuleCatalog.load()
-    directory: Path | None = ensure_project_directory(root, builtin.rules.values()) if settings.create_project_directory else None
+    directory: Path | None
+    if settings.create_project_directory:
+        directory = ensure_project_directory(root, builtin.rules.values())
+    else:
+        existing: Path = root / PROJECT_DIRECTORY_NAME
+        directory = existing if existing.is_dir() else None
     if settings.config_file is not None:
         config: ProjectConfig = load_project_config_file(resolve_config_argument(settings.config_file))
     else:

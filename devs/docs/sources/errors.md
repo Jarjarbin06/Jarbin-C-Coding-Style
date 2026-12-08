@@ -2,7 +2,7 @@
 
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md
-Checked: 2026-12-07
+Checked: 2026-12-08
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
 
@@ -60,7 +60,7 @@ JException (jarbin_toolkit_error)
     ConfigError                     exit 3 (CONFIG), optional path and line
       IniSyntaxError, RuleDefinitionError, ProjectConfigError, UnknownSelectorError
     ProjectEnvironmentError         exit 4 (ENVIRONMENT)
-    HistoryStoreError               exit 4 (ENVIRONMENT), history store or global directory unusable
+    HistoryStoreError               exit 4 (ENVIRONMENT), history store, snapshot or global directory unusable
   JErrorValue (jarbin_toolkit_error)
     ValueConversionError            raised by CLI converters, never reaches the entry point
 
@@ -70,13 +70,13 @@ BaseException
   TestTimeout                       control flow (control.py), passes through `except Exception`
 ```
 
-| Base                      | Exit | Raised for                                                     |
-|---------------------------|------|----------------------------------------------------------------|
-| `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature     |
-| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector |
-| `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure    |
-| `HistoryStoreError`       | `4`  | Unusable history store, relative `JCCS_GLOBAL_DIR`             |
-| `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic       |
+| Base                      | Exit | Raised for                                                                                              |
+|---------------------------|------|---------------------------------------------------------------------------------------------------------|
+| `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature                                              |
+| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector                                          |
+| `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                             |
+| `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats` with no snapshot or no global directory |
+| `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic                                                |
 
 ## 4. Messages
 

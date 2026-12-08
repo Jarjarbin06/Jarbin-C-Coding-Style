@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -190,8 +191,8 @@ def JT_history_settings() -> None:
         config.write_text(original, encoding="utf-8")
         code, _, err = _run(["check"], root, {"JCCS_GLOBAL_DIR": "relative"})
         Assertion(code == 84 and "history not recorded" in err, "relative JCCS_GLOBAL_DIR")
-        for name in os.listdir(store):
-            os.unlink(store / name)
+        shutil.rmtree(store)
+        store.mkdir()
         (store / HISTORY_FILE_NAME).write_bytes(b"garbage" * 200)
         code, _, err = _run(["check"], root, env)
         Assertion(code == 84 and "history not recorded" in err, "corrupt store")
