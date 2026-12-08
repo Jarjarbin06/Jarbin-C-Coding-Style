@@ -1,10 +1,10 @@
 # 10: Integrations
 
 Code:    sources/integrations/, action.yml, .pre-commit-hooks.yaml, docs/integrations/
-Plans:   02-cli-specification.md, 06-diagnostic-system.md, 08-output-and-reporting.md, 09-performance.md,
-         11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md, 14-watch-and-shell.md,
-         16-project-setup.md
-Checked: 2026-12-04
+Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
+         09-performance.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
+         14-watch-and-shell.md, 16-project-setup.md
+Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
 Prefix:  INT-
@@ -109,8 +109,9 @@ Steps:
 2. Run `jccs check --ci --format github --report json:jccs.json [--report sarif:jccs.sarif]`; keep the exit code.
 3. Annotations appear on the PR (`github` format, capped, plan 08).
 4. Under `--ci` with `GITHUB_ACTIONS=true`, `sources/integrations/ci/github.py:write_github_files` appends the markdown
-   job summary to `$GITHUB_STEP_SUMMARY` and `findings`, `counted`, `exit_code`, `exit_reason` to `$GITHUB_OUTPUT`;
-   the action exposes `findings` and `exit_code`.
+   job summary to `$GITHUB_STEP_SUMMARY` and `findings`, `counted`, `exit_code`, `exit_reason`, `limits` to
+   `$GITHUB_OUTPUT`; the action exposes `findings`, `exit_code` and `limits`. With `[limits]` (plan 05 §4.6), the summary gets a
+   `**<name> limits: <status>**` line and `limits` is `accepted` or `rejected`, else `none` (INT-13).
 5. Upload `jccs.json` and `jccs.sarif` as artifacts; upload SARIF to code scanning except for fork pull requests.
 6. Exit with the exit code of step 2.
 
@@ -311,6 +312,7 @@ digest, SBOM and provenance (plan 12).
 | `INT-10` | Hooks from init       | `init --hooks git\|pre-commit`, backup and `--force` for a different hook, text append for YAML | accepted    |
 | `INT-11` | Docker image          | No image                                                                                        | rejected    |
 | `INT-12` | LSP server            | `jccs lsp` subcommand                                                                           | deferred    |
+| `INT-13` | Limits in CI          | `jccs: limits:` stderr line under `--ci`, job summary line, step output `limits`                | implemented |
 
 ## 16. Risks
 
@@ -338,6 +340,8 @@ LIMIT:     `--changed-only :staged` analyses the working-tree content of the sta
 LIMIT:     hooks run `jccs check --ci`, which turns the cache off unless `--cache` is given (plan 09, PERF-10);
            the hooks installed by `init` pass `--cache .JCCS/cache`.
 LIMIT:     the action installs from PyPI; it works only for published versions.
+LIMIT:     the action does not expose the `limits` step output; a workflow reads it from its own `jccs check --ci`
+           step.
 LIMIT:     the prompt marks a status older than 1 hour with `~`; it does not compare with source modification times.
 LIMIT:     notifications need a D-Bus session; over SSH without one, `watch` warns once and continues.
 TODO:      notification backends, prompt snippets, status file, `init --hooks` (INT-08 to INT-10, plans 14, 16).

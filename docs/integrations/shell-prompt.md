@@ -13,6 +13,7 @@ Show the result of the last `jccs check` of the current project in your prompt, 
 
 - [Before you start](#before-you-start)
 - [How it works](#how-it-works)
+- [Get the steps from jccs init](#get-the-steps-from-jccs-init)
 - [Bash](#bash)
 - [Zsh](#zsh)
 - [Powerlevel10k](#powerlevel10k)
@@ -50,6 +51,28 @@ through `.JCCS/.gitignore`.
 > [!NOTE]
 > The prompt shows the last result, not the current state of your files: edit a file, and the segment keeps the old
 > result until the next `jccs check`.
+
+## Get the steps from jccs init
+
+Since 2.2.0, `jccs init --prompt` prints the steps of the sections below for the shell named by `$SHELL`. It writes
+nothing:
+
+```bash
+jccs init --prompt
+```
+
+With **Zsh**, the next steps read:
+
+```text
+Next steps:
+  Run jccs prompt --shell zsh > ~/.jccs-prompt.zsh (with powerlevel10k, use --shell p10k).
+  ~/.zshrc: add source ~/.jccs-prompt.zsh after any prompt theme
+  Check the project: jccs check
+```
+
+When your start-up file already loads the segment, the line reads `kept ~/.zshrc already loads the JCCS prompt
+segment`. Without a supported `$SHELL`, it prints the `jccs prompt --shell <bash|zsh|fish|p10k>` command to adapt.
+See [Set up a project](../guides/init.md#shell-prompt).
 
 ## Bash
 
@@ -211,3 +234,4 @@ The snippet does not change often, but it names the **JCCS** version that genera
 - [`jccs prompt` reference](../reference/cli/prompt.md): every flag of `jccs prompt`
 - [Shell completion](../guides/shell-completion.md): complete `jccs` commands and flags with Tab
 - [Git hooks](git-hooks.md): check staged files before each commit
+- [Set up a project](../guides/init.md): the prompt steps with the rest of the project setup

@@ -20,14 +20,14 @@ code (plan 01, ARCH-05).
 
 ## 2. Files
 
-| File             | Holds                                                                          |
-|------------------|--------------------------------------------------------------------------------|
-| `base.py`        | `JccsError`, `suggestion_hint` ("Did you mean ...?" hint)                      |
-| `internal.py`    | `InternalError`, `FlagDefinitionError`, `CacheCodecError`                      |
-| `usage.py`       | `ValueConversionError`, `UsageError` and its subclasses (§3)                   |
-| `config.py`      | `ConfigError` and its subclasses, `_located` (path and line prefix)            |
-| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`                                 |
-| `control.py`     | Control flow, never shown: `ParseError`, `UnstableValueError`, `TestTimeout`   |
+| File             | Holds                                                                        |
+|------------------|------------------------------------------------------------------------------|
+| `base.py`        | `JccsError`, `suggestion_hint` ("Did you mean ...?" hint)                    |
+| `internal.py`    | `InternalError`, `FlagDefinitionError`, `CacheCodecError`                    |
+| `usage.py`       | `ValueConversionError`, `UsageError` and its subclasses (§3)                 |
+| `config.py`      | `ConfigError` and its subclasses, `_located` (path and line prefix)          |
+| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`                               |
+| `control.py`     | Control flow, never shown: `ParseError`, `UnstableValueError`, `TestTimeout` |
 
 Imports between the files:
 
@@ -38,11 +38,11 @@ control.py -> sources/analysis/tokens.py   (independent of base.py)
 
 Control-flow exceptions, each raised and caught in one place:
 
-| Class                | Raised by                                         | Caught by                                       |
-|----------------------|---------------------------------------------------|-------------------------------------------------|
-| `ParseError`         | `sources/analysis/parser.py:Parser`               | `Parser`, which turns the region into `ERROR`   |
-| `UnstableValueError` | `sources/engine/incremental.py:_stable`           | `sources/engine/incremental.py:PlanSigner`      |
-| `TestTimeout`        | `sources/subcommands/test/runner.py:_time_budget` | `sources/subcommands/test/runner.py:run_case`   |
+| Class                | Raised by                                         | Caught by                                     |
+|----------------------|---------------------------------------------------|-----------------------------------------------|
+| `ParseError`         | `sources/analysis/parser.py:Parser`               | `Parser`, which turns the region into `ERROR` |
+| `UnstableValueError` | `sources/engine/incremental.py:_stable`           | `sources/engine/incremental.py:PlanSigner`    |
+| `TestTimeout`        | `sources/subcommands/test/runner.py:_time_budget` | `sources/subcommands/test/runner.py:run_case` |
 
 ## 3. Hierarchy
 
@@ -56,9 +56,9 @@ JException (jarbin_toolkit_error)
       UnknownFlagError, UnknownCommandError, UnexpectedArgumentError, MissingFlagValueError,
       UnexpectedFlagValueError, InvalidFlagValueError, DuplicateFlagError, ConflictingFlagsError,
       MissingRequiredFlagError, InvalidOperandError, FeatureUnavailableError, MissingCommandError,
-      UnknownRuleError
+      UnknownRuleError, UnknownPresetError
     ConfigError                     exit 3 (CONFIG), optional path and line
-      IniSyntaxError, RuleDefinitionError, ProjectConfigError, UnknownSelectorError
+      IniSyntaxError, RuleDefinitionError, ProjectConfigError, PresetError, UnknownSelectorError
     ProjectEnvironmentError         exit 4 (ENVIRONMENT)
     HistoryStoreError               exit 4 (ENVIRONMENT), history store, snapshot or global directory unusable
   JErrorValue (jarbin_toolkit_error)
@@ -70,21 +70,30 @@ BaseException
   TestTimeout                       control flow (control.py), passes through `except Exception`
 ```
 
-| Base                      | Exit | Raised for                                                                                              |
-|---------------------------|------|---------------------------------------------------------------------------------------------------------|
-| `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature                                              |
-| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector                                          |
-| `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                             |
-| `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global  |
-|                           |      | directory                                                                                               |
-| `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic                                                |
+| Base                      | Exit | Raised for                                                                                             |
+|---------------------------|------|--------------------------------------------------------------------------------------------------------|
+| `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature                                             |
+| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector, invalid preset of `jccs init`          |
+| `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                            |
+| `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global |
+|                           |      | directory                                                                                              |
+| `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic                                               |
 
 ## 4. Messages
 
 - `JccsError(message, hint=None)`: the message is one sentence; the hint is an optional next step. `str(error)` is
   the message and the hint on separate lines; `error.hint` keeps the hint alone.
 - `ConfigError` prefixes the message with `<path>:<line>: ` when known (`config.py:_located`).
+- `base.py:error_message(error)` returns the message without its hint. Code MUST use it rather than `error.args[0]`:
+  some subclasses pass other constructor arguments (`UnknownSelectorError(selector, ...)`), which `args` keeps.
+  `sources/application.py:_error_parts`, `sources/configs/preset.py` and `sources/subcommands/init/handler.py` call
+  it; `sources/configs/preset.py:bare_message` also strips the `<path>:<line>: ` prefix before re-locating a message.
 - Unknown names carry suggestions as the hint, "Did you mean 'x' or 'y'?" (`base.py:suggestion_hint`).
+- `UnknownPresetError(preset, suggestions, is_path)`: `Unknown preset '<name>'.` with close names, else the hint
+  `List the presets with: jccs init --list-presets`; for a path, `No preset file at '<path>'.` (exit `2`).
+- `PresetError` (exit `3`) is raised by `sources/configs/preset.py` and `sources/subcommands/init/handler.py`; a
+  `ConfigError` of the `.jccs.ini` loader, or a binding error of `build_plan`, is re-raised as `PresetError` with the
+  preset path (and the same line when known).
 - `ValueConversionError(reason, raw)` is turned into `InvalidFlagValueError` by the parser, which adds the flag.
 
 ## 5. Reporting

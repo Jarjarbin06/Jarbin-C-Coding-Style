@@ -167,7 +167,7 @@ def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) ->
         report,
         project=project,
         result=result,
-        outcome=describe_outcome(diagnostics, fail_on=report.fail_on, max_errors=report.max_errors, strict_heuristics=report.strict_heuristics),
+        outcome=describe_outcome(diagnostics, fail_on=report.fail_on, max_errors=report.max_errors, strict_heuristics=report.strict_heuristics, limits=report.config.limits),
         fixing=True,
         fixes=_records(written, codes),
     )

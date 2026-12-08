@@ -107,6 +107,19 @@ class ProjectConfigError(ConfigError):
     """
 
 
+class PresetError(ConfigError):
+    """
+        A preset of `jccs init --preset` is invalid: bad `[preset]` section, broken `extends` chain, or content that
+        `.jccs.ini` does not accept (plan 16, section 2).
+        (JException -> JccsError -> ConfigError)
+
+        Attributes
+        ----------
+        exit_code : ExitCode
+            Always ExitCode.CONFIG.
+    """
+
+
 class UnknownSelectorError(ConfigError):
     """
         A rule selector matches no known rule, category or check.

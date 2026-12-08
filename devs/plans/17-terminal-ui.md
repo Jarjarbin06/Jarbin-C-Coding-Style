@@ -435,7 +435,7 @@ Purpose: list the journals of `--fix` runs (UI applies included) and roll one ba
 ### 7.1 Live mode
 
 - `--watch` or `w` starts the `watch` worker with `sources/watch/poller.py:Poller` on the project (discovered files,
-  configuration, custom rule files), `interval` and `debounce` from `[watch]` (plan 14, plan 05 section 4.6).
+  configuration, custom rule files), `interval` and `debounce` from `[watch]` (plan 14, plan 05 section 4.7).
 - `FilesChanged` starts a check (exclusive worker, cache on). A change during a run does not cancel it; the next run
   starts when it ends (plan 14 §2 semantics).
 - The status line shows `live` and the time of the last run; the Findings table updates in place: the selected row

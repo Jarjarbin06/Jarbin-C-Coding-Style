@@ -50,6 +50,11 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   the commands to run next.
 - **A score and a badge.** `jccs score` turns the last full check into a score from 0 to 100 and a grade from A to
   F, writes an SVG badge for your README or a shields.io endpoint, and fails a pipeline under a minimum score.
+- **One command to set up.** `jccs init` creates `.JCCS/` from a built-in preset (`epitech`, `strict` or `relaxed`)
+  or a preset of your team, installs a git or pre-commit hook and the shell completion, and completes the
+  `.gitignore`, with a dry run and backups.
+- **Grader limits.** Set the findings a grader tolerates per severity, such as the **Epitech** automated tests, and
+  every run says whether the project would be accepted or rejected, in the terminal, every report and CI.
 - **A health check.** `jccs doctor` checks the installation, the completion scripts, the project and the global
   folder, says how to fix each problem, and repairs the safe cases with `--fix`.
 - **In your prompt.** `jccs prompt` shows the last result (`JCCS(✔)`, `JCCS(✘ 12)`) in Bash, Zsh, Powerlevel10k or
@@ -96,6 +101,7 @@ jccs check --fix --diff
 
 | Command                                                  | Does                                                    |
 |----------------------------------------------------------|---------------------------------------------------------|
+| `jccs init --hooks git`                                  | Sets up the project and installs a git pre-commit hook  |
 | `jccs check`                                             | Checks the project in the current directory             |
 | `jccs check src/ include/`                               | Reports only on these paths                             |
 | `jccs check --min-severity info`                         | Also shows `info` results, most review items included   |

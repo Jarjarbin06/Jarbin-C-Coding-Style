@@ -24,6 +24,24 @@
         "status": {"enum": ["ok", "findings", "error", "timeout", "interrupted"]},
         "exit_code": {"type": "integer"},
         "exit_reason": {"type": "string"},
+        "limits": {
+          "description": "Comparison with the [limits] of the project (null without limits).",
+          "type": ["object", "null"],
+          "required": ["name", "status", "exceeded", "severities"],
+          "properties": {
+            "name": {"type": "string"},
+            "status": {"enum": ["accepted", "rejected"]},
+            "exceeded": {"type": "array", "items": {"enum": ["fatal", "major", "minor", "info"]}},
+            "severities": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "required": ["findings", "tolerated"],
+                "properties": {"findings": {"type": "integer", "minimum": 0}, "tolerated": {"type": "integer", "minimum": 0}}
+              }
+            }
+          }
+        },
         "fail_on": {"enum": ["info", "minor", "major", "fatal"]},
         "max_errors": {"type": "integer", "minimum": 0},
         "min_severity": {"enum": ["info", "minor", "major", "fatal"]},

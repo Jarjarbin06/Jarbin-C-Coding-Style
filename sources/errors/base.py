@@ -47,6 +47,28 @@ class JccsError(JException):
         self.hint: str | None = hint
 
 
+def error_message(error: JccsError) -> str:
+    """
+        Description of an error without its hint (JccsError stores them joined by a newline; some subclasses pass
+        other arguments to the exception, so `args[0]` is not always the message).
+
+        Parameters
+        ----------
+        error : JccsError
+            The error.
+
+        Returns
+        ----------
+        str
+            The description.
+    """
+    message: str = str(getattr(error, "message", "") or (error.args[0] if error.args else ""))
+    hint: str | None = error.hint
+    if hint and message.endswith("\n" + hint):
+        message = message[:-len(hint) - 1]
+    return message
+
+
 def suggestion_hint(suggestions: Sequence[str]) -> str | None:
     """
         Build a "did you mean" hint from a list of close matches.

@@ -113,6 +113,17 @@ Shared constants of `jccs doctor`: `DOCTOR_HTTP_TIMEOUT` (3 s, update check), `D
 `DIRECTORY_PRIVATE_MODE` (`0700`, global directory, also used by `sources/insights/store.py`) and
 `UTC_STAMP_FORMAT` (UTC time of a file moved aside). See `devs/docs/sources/setup.md` §4.
 
+Shared constants of `jccs doctor` and `jccs init`: `COMPLETION_HEADER`, `COMPLETION_LOADER`, `PROMPT_LOADER`,
+`PRE_COMMIT_ENTRY` and `PRE_COMMIT_FILE` (texts looked for in completion scripts, rc files and
+`.pre-commit-config.yaml`). Constants of the presets of `jccs init`: `BUILTIN_PRESETS_DIRECTORY`,
+`GLOBAL_PRESETS_DIRECTORY_NAME` (`presets`), `PRESET_FILE_SUFFIX`, `PRESET_SECTION`, `PRESET_SCHEMA_VERSION` (`1`),
+`PRESET_NAME_PATTERN`, `NO_PRESET` (`none`), `DEFAULT_PRESET` (`epitech`), `PRESET_EXTENDS_DEPTH` (`8`) and
+`PRESET_KEYS`. See `devs/docs/sources/configs.md` §6.8 and `devs/docs/sources/setup.md` §6.
+
+Constants of the `.jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`2`), `FIXED_SECTIONS` (with `limits`),
+`CONFIG_SECTION_SCHEMAS` (`limits` needs schema `2`), `LIMITS_KEYS` and `DEFAULT_LIMITS_NAME` (`limits`). See
+`devs/docs/sources/configs.md` §6.2 and §6.9.
+
 `RUNTIME_DEPENDENCIES` and `MINIMUM_PYTHON` mirror `pyproject.toml`; `jccs info --check-env` checks the installed
 versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` checks the mirror.
 
@@ -130,6 +141,7 @@ has a comment above it and the class docstring lists every member.
 | History, stats  | `HistoryMetric` (`history --metric`), `StatsSection` (`stats --by`); `RunScope` is also a column of the history store        |
 | Explanations    | `ExplanationKind` (rule or internal), `MatchKind` (resolution step, JSON `matched_by`), `ExampleMode` (`explain` examples)   |
 | Doctor          | `DoctorGroup` (`doctor --only`, run order of the groups), `DoctorStatus` (`ok`, `warning`, `error`, `skipped`)               |
+| Init            | `PresetSource` (`built-in`, `global`, `file`), `HookKind` (`init --hooks`), `InitAction` (kind of a step of `init`)          |
 
 `ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
 
@@ -147,25 +159,25 @@ bin/jccs or python -m sources
 
 ## 7. Package map
 
-| Package        | Page              | Role                                                                                   |
-|----------------|-------------------|----------------------------------------------------------------------------------------|
-| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; facts; the project context                            |
-| `cache`        | `cache.md`        | Result cache: SQLite store, engine fingerprint, diagnostic codec                       |
-| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion                                 |
-| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` and global config loading              |
-| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                                                 |
-| `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples                   |
-| `explain`      | `explain.md`      | Rule explanations: resolution, model, text and JSON, reference links                   |
-| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                                        |
-| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff                      |
-| `insights`     | `insights.md`     | Score, `.JCCS/status` file, history store and snapshots, statistics from the snapshot  |
-| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt                         |
-| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html), terminal layout helpers     |
-| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules                          |
-| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)                       |
-| `setup`        | `setup.md`        | `jccs doctor` checks and repairs, environment checks shared with `info --check-env`    |
-| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                                       |
-| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator                     |
+| Package        | Page              | Role                                                                                  |
+|----------------|-------------------|---------------------------------------------------------------------------------------|
+| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; facts; the project context                           |
+| `cache`        | `cache.md`        | Result cache: SQLite store, engine fingerprint, diagnostic codec                      |
+| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion                                |
+| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` and global config loading             |
+| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                                                |
+| `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples                  |
+| `explain`      | `explain.md`      | Rule explanations: resolution, model, text and JSON, reference links                  |
+| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                                       |
+| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff                     |
+| `insights`     | `insights.md`     | Score, `.JCCS/status` file, history store and snapshots, statistics from the snapshot |
+| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt                        |
+| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html), terminal layout helpers    |
+| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules                         |
+| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)                      |
+| `setup`        | `setup.md`        | `jccs doctor` checks and repairs, environment checks, file operations of `jccs init`  |
+| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                                      |
+| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator                    |
 
 ## 8. Invariants and limits
 

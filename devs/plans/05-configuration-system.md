@@ -1,8 +1,9 @@
 # 05: Configuration system
 
 Code:    sources/configs/, sources/constants.py, sources/subcommands/rule/handler.py
-Plans:   02-cli-specification.md, 03-rule-system.md, 13-insights.md, 15-explanations.md, 16-project-setup.md
-Checked: 2026-12-07
+Plans:   02-cli-specification.md, 03-rule-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
+         13-insights.md, 15-explanations.md, 16-project-setup.md
+Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0 (global configuration and new keys: 2.2.0)
 Prefix:  CFG-
@@ -26,17 +27,17 @@ file formats (plans 06 and 09), the history store in `~/.JCCS-global/` (plan 13;
 
 ## 2. Files and locations
 
-| Artifact       | Location                                         | Format             | Committed | State       |
-|----------------|--------------------------------------------------|--------------------|-----------|-------------|
-| Project root   | Nearest directory holding `.JCCS/` or `.git`     | -                  | -         | implemented |
-| Project config | `<root>/.JCCS/.jccs.ini`                         | INI (configparser) | yes       | implemented |
-| Custom rules   | `<root>/.JCCS/<rules_dir>/<category>/<name>.ini` | INI (strict)       | yes       | implemented |
-| Result cache   | `cache_dir`, default `<root>/.JCCS/cache/`       | SQLite (plan 09)   | no        | implemented |
-| Run logs       | `<root>/.JCCS/logs/`                             | JAR-LOG / JSON     | no        | implemented |
-| Fix journal    | `<root>/.JCCS/fix-journal/`                      | files, JSON        | no        | implemented |
-| Global config  | `~/.JCCS-global/config.ini` (`JCCS_GLOBAL_DIR`)  | INI (configparser) | no        | partial     |
-| Presets        | `sources/configs/presets/*.ini` (plan 16)        | INI                | n/a       | accepted    |
-| Baseline       | `baseline` key, path to a JSON file (plan 06)    | JSON               | yes       | proposed    |
+| Artifact       | Location                                                                  | Format             | Committed | State       |
+|----------------|---------------------------------------------------------------------------|--------------------|-----------|-------------|
+| Project root   | Nearest directory holding `.JCCS/` or `.git`                              | -                  | -         | implemented |
+| Project config | `<root>/.JCCS/.jccs.ini`                                                  | INI (configparser) | yes       | implemented |
+| Custom rules   | `<root>/.JCCS/<rules_dir>/<category>/<name>.ini`                          | INI (strict)       | yes       | implemented |
+| Result cache   | `cache_dir`, default `<root>/.JCCS/cache/`                                | SQLite (plan 09)   | no        | implemented |
+| Run logs       | `<root>/.JCCS/logs/`                                                      | JAR-LOG / JSON     | no        | implemented |
+| Fix journal    | `<root>/.JCCS/fix-journal/`                                               | files, JSON        | no        | implemented |
+| Global config  | `~/.JCCS-global/config.ini` (`JCCS_GLOBAL_DIR`)                           | INI (configparser) | no        | partial     |
+| Presets        | `sources/configs/presets/*.ini`, `~/.JCCS-global/presets/*.ini` (plan 16) | INI                | n/a       | implemented |
+| Baseline       | `baseline` key, path to a JSON file (plan 06)                             | JSON               | yes       | proposed    |
 
 - `check` MUST create `.JCCS/` when missing (`sources/configs/project.py:ensure_project_directory`): the config file
   with every key and its default as comments, the `rules/` directory and `.JCCS/.gitignore` (covering `cache/`,
@@ -100,7 +101,7 @@ Keys implemented in `sources/constants.py:JCCS_KEYS`:
 
 | Key                 | Type                        | Default       | Since |
 |---------------------|-----------------------------|---------------|-------|
-| `version`           | int, `1` to `1`             | `1`           | 2.0.0 |
+| `version`           | int, `1` to `2`             | `2`           | 2.0.0 |
 | `min_jccs_version`  | version string              | not set       | 2.0.0 |
 | `include`           | list of globs               | empty         | 2.0.0 |
 | `exclude`           | list of globs               | empty         | 2.0.0 |
@@ -156,7 +157,39 @@ selector that matches nothing is refused.
 `enable` and `disable` selectors for the files matching `<glob>` (`OVERRIDE_KEYS`). Overrides apply in file order;
 the last matching one wins. Overrides do not hold rule arguments or severities (CFG-08).
 
-### 4.6 `[watch]` (2.2.0)
+### 4.6 `[limits]` and schema 2 (2.2.0)
+
+Findings tolerated per severity by an external grader, such as the Epitech automated tests (TA), which reject a
+project past a number of findings of each severity rather than past one total (CFG-20). Project-only, like every
+verdict key (CFG-14).
+
+| Key     | Type   | Range | Default | Effect                                              |
+|---------|--------|-------|---------|-----------------------------------------------------|
+| `name`  | string | -     | not set | Name of the grader in the verdict (`limits` if not) |
+| `fatal` | int    | >= 0  | not set | `fatal` findings tolerated; not set: no limit       |
+| `major` | int    | >= 0  | not set | `major` findings tolerated; not set: no limit       |
+| `minor` | int    | >= 0  | not set | `minor` findings tolerated; not set: no limit       |
+| `info`  | int    | >= 0  | not set | `info` findings tolerated; not set: no limit        |
+
+- The section needs `[jccs] version = 2`. `PROJECT_CONFIG_VERSION` is `2`: new files say `version = 2`, version-1
+  files without `[limits]` keep loading, and a version-1 file with `[limits]` MUST be refused (exit `3`, hint
+  `Set version = 2 in [jccs].`). `CONFIG_SECTION_SCHEMAS` maps each section to the schema that introduced it.
+- When at least one severity has a limit, every `check` run MUST compare the findings of each limited severity with
+  its limit. Every severity is counted, whatever `fail_on`, with the exclusions of `fail_on` (manual review items
+  never, heuristic review items only with `strict_heuristics`, internal codes never).
+- A severity over its limit MUST make the run exit `84`, whatever `fail_on` and `max_errors`; a crash still exits `1`
+  and `--exit-zero` still turns `84` into `0`.
+- The verdict (accepted or rejected, findings and tolerated count per limited severity) MUST appear in every output
+  except JUnit (plan 08) and, under `--ci`, as one machine-readable line on stderr (plan 02):
+  `jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3`.
+- The template written by `check` holds an empty `[limits]` (no limit); the `epitech` preset of `init` fills it with
+  `name = Epitech TA`, `fatal = 0`, `major = 0`, `minor = 3` (plan 16, SETUP-38). The coding style document states
+  only that one fatal finding rejects a project; the major and minor limits are the thresholds of the TA.
+
+Implemented: `sources/constants.py:LIMITS_KEYS`, `CONFIG_SECTION_SCHEMAS`, `sources/configs/project.py:SeverityLimits`,
+`sources/engine/outcome.py:judge_limits`, `LimitsVerdict`.
+
+### 4.7 `[watch]` (2.2.0)
 
 Settings of `jccs watch` (plan 14), also allowed in the global config (CFG-16):
 
@@ -170,7 +203,7 @@ Settings of `jccs watch` (plan 14), also allowed in the global config (CFG-16):
 
 `--on-change <command>` has no key: configuration values are never executed (section 11).
 
-### 4.7 `[history]` (2.2.0)
+### 4.8 `[history]` (2.2.0)
 
 | Key     | Type | Range        | Default | Effect                                                     |
 |---------|------|--------------|---------|------------------------------------------------------------|
@@ -184,7 +217,7 @@ Implemented (`sources/constants.py:HISTORY_KEYS`). The spec has no default (`def
 value lets the global value decide (`sources/configs/project.py:history_settings`). The commented template of a new
 project writes `limit =` (not set) with the fallback in its comment.
 
-### 4.8 Draft keys not implemented
+### 4.9 Draft keys not implemented
 
 | Key                                  | Section     | Purpose                                  | State      |
 |--------------------------------------|-------------|------------------------------------------|------------|
@@ -200,12 +233,12 @@ project writes `limit =` (not set) with the fallback in its comment.
 | `max_diagnostics_per_file`, `_total` | `[jccs]`    | Diagnostic caps (plan 06, DIAG-06)       | proposed   |
 | `allow`, module paths                | `[plugins]` | Code-loading plugins, user config only   | proposed   |
 
-- `extends` is superseded by presets copied into the project file by `init --preset` (CFG-07, plan 16).
+- `extends` is superseded by presets rendered into the project file by `init --preset` (CFG-07, plan 16).
 - `inherit` has no use without a chain of parent configs (CFG-08, section 5).
 - `languages = c, h` was the only key where commas separated items; configparser lists now accept commas everywhere.
 - `[plugins]` MUST be honoured only from the global config if it is ever built (section 11).
 
-### 4.9 Example
+### 4.10 Example
 
 ```ini
 [jccs]
@@ -232,7 +265,15 @@ notify = true
 
 [history]
 limit = 1000
+
+[limits]
+name = Epitech TA
+fatal = 0
+major = 0
+minor = 3
 ```
+
+The example sets `[limits]`, so `[jccs]` needs `version = 2`, the default of a file that does not set it.
 
 ## 5. Discovery
 
@@ -298,13 +339,13 @@ MUST NOT enter that signature, since none of them changes the analysis.
 
 Phases, in order; the first failing phase stops the command with exit code 3:
 
-| Phase       | Checks                                                                                                       | State       |
-|-------------|--------------------------------------------------------------------------------------------------------------|-------------|
-| 1 Syntax    | configparser errors (line outside a section, duplicate key or section)                                       | implemented |
-| 2 Structure | Unknown section or key, with a "Did you mean" hint (CFG-05, `_ConfigReader.check_keys`)                      | implemented |
-| 3 Types     | Booleans, ints with ranges, enums, globs; `<path>:<line>:` in the message                                    | implemented |
-| 4 Semantics | Selectors resolve, rule configured twice, unknown check or argument, `min_jccs_version`, no active rule left | implemented |
-| 5 Graph     | `extends` cycles and depth, conflicting rules (plan 03 `conflicts_with`)                                     | proposed    |
+| Phase       | Checks                                                                                                                         | State       |
+|-------------|--------------------------------------------------------------------------------------------------------------------------------|-------------|
+| 1 Syntax    | configparser errors (line outside a section, duplicate key or section)                                                         | implemented |
+| 2 Structure | Unknown section or key, with a "Did you mean" hint (CFG-05, `_ConfigReader.check_keys`); section newer than `version` (CFG-20) | implemented |
+| 3 Types     | Booleans, ints with ranges, enums, globs; `<path>:<line>:` in the message                                                      | implemented |
+| 4 Semantics | Selectors resolve, rule configured twice, unknown check or argument, `min_jccs_version`, no active rule left                   | implemented |
+| 5 Graph     | `extends` cycles and depth, conflicting rules (plan 03 `conflicts_with`)                                                       | proposed    |
 
 - A file that cannot be read, or a `--config` path without a file, exits with code 4.
 - The draft "report all problems of a phase" is not built: the first problem stops the command.
@@ -384,18 +425,23 @@ breaking change (plan 12, DIST-04):
 | `relaxed`           | Layout rules as `minor` or `info`; suppression allowed; for adoption in existing code |
 | `minimal`           | Only mechanical whitespace and end-of-line rules (pairs with `--fix`)                 |
 
-2.2.0 replaces the layering by templates: `jccs init --preset <epitech|strict|relaxed>` copies
-`sources/configs/presets/<name>.ini` into `.JCCS/.jccs.ini` (plan 16). The preset is then plain project
-configuration; upgrading JCCS never changes it. `check` keeps creating `.JCCS` with the `epitech` content when it is
-missing.
+2.2.0 replaces the layering by templates: `jccs init --preset <name>` renders a preset into `.JCCS/.jccs.ini`
+(plan 16, SETUP-31). A preset is a `[preset]` section plus any section and key of `.jccs.ini`, validated by the
+same loader; it comes from a path, from `sources/configs/presets/<name>.ini` (built-in) or from
+`<global directory>/presets/<name>.ini` (written by the user), and MAY build on another preset with `extends`
+(plan 16 §2.5; this `extends` exists only inside presets, never in `.jccs.ini`). The rendered file is then plain
+project configuration; upgrading JCCS or editing the preset never changes it. `check` keeps creating `.JCCS` with
+the built-in defaults when it is missing (SETUP-02).
 
-| Preset (2.2.0)      | Content                                                          |
-|---------------------|------------------------------------------------------------------|
-| `epitech` (default) | Stable Epitech rules, `fail_on = minor`, `max_errors = 0`        |
-| `strict`            | Adds preview rules, `fail_on = info`, `strict_heuristics = true` |
-| `relaxed`           | `fail_on = major`, `max_errors = 10`, info rules disabled        |
+| Preset    | Content                                                                                               | State       |
+|-----------|-------------------------------------------------------------------------------------------------------|-------------|
+| `epitech` | Stable rules, `fail_on = minor`, `max_errors = 0`, `strict_heuristics = true`, TA `[limits]`          | implemented |
+| `strict`  | `extends = epitech`, adds preview rules (`enable = *`) and `fail_on = info`; TA `[limits]` kept       | implemented |
+| `relaxed` | `fail_on = major`, `max_errors = 10`, `strict_heuristics = false`, info rules disabled, no `[limits]` | implemented |
 
-`minimal` is not shipped in 2.2.0.
+`epitech`, `strict` and `relaxed` are shipped; `epitech` is the default of `--preset` (plan 16, SETUP-38). `strict`
+extends `epitech` and keeps its TA limits; `relaxed` has none (SETUP-03, SETUP-04, SETUP-39). `minimal` is not
+planned.
 
 ## 10. Creating and inspecting configuration
 
@@ -404,7 +450,7 @@ The draft proposed a `config` subcommand (CFG-09): `init [--preset]`, `show` (re
 
 | Need                             | Command                                                            | State                 |
 |----------------------------------|--------------------------------------------------------------------|-----------------------|
-| Create the project file          | `check` (implicit, every key commented), `init --preset` (plan 16) | implemented, accepted |
+| Create the project file          | `check` (implicit, every key commented), `init --preset` (plan 16) | implemented           |
 | Change rule settings             | `rule --set`, `--enable`, `--disable`, `--reset`                   | implemented           |
 | Show where files are             | `jccs --paths`, `info --config-path`                               | implemented           |
 | Validate                         | any command reading the file; `doctor` (plan 16)                   | implemented, accepted |
@@ -474,8 +520,8 @@ LIMIT:     a backup is restored into the project of the cwd, not into its record
 | Section     | Keys                                                                    | Notes                                |
 |-------------|-------------------------------------------------------------------------|--------------------------------------|
 | `[jccs]`    | `group_by`, `explain`, `history`                                        | Display and personal keys only       |
-| `[watch]`   | `interval`, `debounce`, `notify`, `notify_on`, `clear`                  | Same types and ranges as section 4.6 |
-| `[history]` | `limit`                                                                 | Same type and range as section 4.7   |
+| `[watch]`   | `interval`, `debounce`, `notify`, `notify_on`, `clear`                  | Same types and ranges as section 4.7 |
+| `[history]` | `limit`                                                                 | Same type and range as section 4.8   |
 | `[ui]`      | `theme` (theme name, default `jccs-dark`), `mouse` (bool, `true`)       | Global only (plan 17)                |
 | `[prompt]`  | `symbols` (`ascii\|unicode\|nerd`, `unicode`)                           | Global only (plan 14)                |
 
@@ -507,7 +553,7 @@ depends on the global directory, history or display flags.
 | INI too weak for growing needs (nested data, typed lists) | Keep the dialect small; bump `[jccs] version` before adding another format |
 | Two INI readers (configparser, strict) diverge            | Same `ArgumentSpec` types for both; tests on each dialect rule             |
 | Unknown-key errors break users after a downgrade          | `min_jccs_version`; "Update JCCS" hint                                     |
-| Preset content changes break CI                           | Presets are copied once by `init`, never re-read                           |
+| Preset content changes break CI                           | Presets are rendered once by `init`, never re-read                         |
 | An invalid global config stops every project of the user  | Warning naming the file, global layer ignored; `doctor` reports an error   |
 | A user expects `fail_on` in the global file to apply      | Warning naming the project file as the place; the global file is ignored   |
 
@@ -534,6 +580,7 @@ depends on the global directory, history or display flags.
 | `CFG-17` | Global-only sections | `[ui]` (`theme`, `mouse`) and `[prompt]` (`symbols`)                                                             | accepted    |
 | `CFG-18` | Env vars for flags   | `JCCS_<FLAG>` between project config and CLI                                                                     | proposed    |
 | `CFG-19` | Clean and restore    | Global `--clean`, `--clean-all` (backup, confirmation), `--restore`, `--clean-backups` (section 10.1)            | implemented |
+| `CFG-20` | Grader limits        | `[limits]` per-severity tolerances, schema 2, verdict fails the run with `84` (section 4.6)                      | implemented |
 
 ## 15. Invariants and limits
 
@@ -552,6 +599,13 @@ INVARIANT: the global config is read by the reader of the project config and acc
 LIMIT:     the global config is read only by the recording step of `check`; `--paths` does not list it.
 LIMIT:     the `global config ignored` warning gives the reason without the path of the file.
 LIMIT:     `[jccs] explain` is a project key only; the global config refuses it (plan 15, EXP-18).
+INVARIANT: a section newer than the declared `version` exits 3 (`sources/configs/project.py:_build_config`,
+           `JT_ENGINE_JCCS_Project:JT_project_config_errors`).
+INVARIANT: the `[limits]` verdict ignores `fail_on` and `max_errors` (`sources/engine/outcome.py:judge_limits`,
+           `JT_ENGINE_JCCS_Project:JT_check_project_limits`).
+LIMIT:     the limits are compared with the analysed files only; a run on some paths or with `--changed-only` judges
+           part of the project.
+LIMIT:     a file at schema 2 is refused by a JCCS older than 2.2.0, even without `[limits]`.
 TODO:      global layer for `group_by`, `explain`, `[watch]`, `[ui]`, `[prompt]` (CFG-12, CFG-13, CFG-17).
 TODO:      key `group_by` and section `[watch]` in `sources/constants.py` (CFG-15, CFG-16).
 TODO:      precedence matrix tests (built-in, global, project, `--config`, CLI) in the `ENGINE` JarTest group (plan 11).

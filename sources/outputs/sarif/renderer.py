@@ -12,6 +12,7 @@ from sources.constants import (
     SYNTAX_ERROR_CODE,
 )
 from sources.diagnostics.model import Diagnostic
+from sources.engine.outcome import limits_payload
 from sources.enums import ExitCode, SeverityLevel
 from sources.explain.model import ShortExplanation
 from sources.outputs.json.renderer import json_data
@@ -225,6 +226,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             "counted": report.outcome.counted,
             "fixed": len(report.fixes),
             "severities": view.severity_totals(view.findings),
+            "limits": limits_payload(report.outcome.limits),
         },
     }
     document: dict[str, Any] = {"$schema": SARIF_SCHEMA, "version": SARIF_VERSION, "runs": [run]}

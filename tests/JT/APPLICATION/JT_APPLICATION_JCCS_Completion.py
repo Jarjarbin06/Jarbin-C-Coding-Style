@@ -301,6 +301,31 @@ def JT_completion_backups() -> None:
             Assertion.eq(_complete(shell, ["jccs", "--restore", ""], cwd, {"JCCS_GLOBAL_DIR": str(cwd / "none")}), "", f"{shell} no backups")
 
 
+def JT_completion_presets() -> None:
+    """
+        `init --preset` completes the built-in presets, the presets of the global directory (valid file names only) and `none`, in bash,
+        zsh and fish.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        presets: Path = cwd / "global" / "presets"
+        presets.mkdir(parents=True)
+        for name in ("team", "school", "Bad Name"):
+            (presets / f"{name}.ini").write_text("[preset]\n", encoding="utf-8")
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(cwd / "global")}
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", ""], cwd, env), "epitech none relaxed school strict team", f"{shell} --preset")
+            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", "t"], cwd, env), "team", f"{shell} --preset prefix")
+            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", ""], cwd, {"JCCS_GLOBAL_DIR": str(cwd / "none")}), "epitech none relaxed strict", f"{shell} no global presets")
+
+
 def JT_completion_explain_codes() -> None:
     """
         `jccs explain` completes the built-in codes and the internal codes in bash, zsh and fish.

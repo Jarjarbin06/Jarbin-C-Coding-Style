@@ -981,8 +981,8 @@ LIMIT:     `supersedes` and `conflicts_with` are parsed and stored but not enfor
 only `requires_jccs` is.
 LIMIT:     inline suppression comments and baselines do not exist yet; `suppressible` has no effect
 (06-diagnostic-system.md).
-LIMIT:     there is no preset, so the `epitech` policy of section 13 and the per-version presets of `RULE-16` do not
-exist yet (16-project-setup.md).
+LIMIT:     the `epitech` preset exists (plan 16, SETUP-38) but holds no suppression policy, since suppressions do not
+exist; the per-version presets of `RULE-16` do not exist yet (16-project-setup.md).
 LIMIT:     checks declare no triggers; each check walks its own view (09-performance.md).
 LIMIT:     regexes are length-capped but have no time budget; `jccs/rule-timeout` does not exist.
 LIMIT:     there is no `skip_on_syntax_error` key; syntax checks skip `ERROR` regions because those nodes carry no

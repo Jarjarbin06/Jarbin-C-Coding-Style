@@ -4,6 +4,7 @@ from typing import Any
 
 from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
 from sources.diagnostics.model import Diagnostic
+from sources.engine.outcome import limits_payload
 from sources.enums import ExitCode
 from sources.outputs.report import ReportView
 
@@ -129,6 +130,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
         "fail_on": report.fail_on.value,
         "max_errors": report.max_errors,
         "min_severity": report.min_severity.value,
+        "limits": limits_payload(report.outcome.limits),
     }
     run["cache"] = {"enabled": report.cache.enabled, "directory": str(report.cache.directory) if report.cache.directory is not None else None}
     if include_timing:

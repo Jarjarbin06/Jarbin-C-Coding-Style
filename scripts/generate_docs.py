@@ -75,6 +75,7 @@ GLOBAL_PAGE: str = "global"
 DEFAULT_TEXTS: dict[tuple[str, str], str] = {
     ("check", "output"): "stdout",
     ("check", "parallel"): "auto",
+    ("init", "gitignore"): "on",
     ("check", "max_annotations"): "all",
     ("check", "config"): "auto",
     ("test", "output"): "stdout",
@@ -103,6 +104,7 @@ SAMPLE_VALUES: dict[str, str] = {
     "when": "7d",
     "project": "my-project",
     "code": "C-F4",
+    "preset": "team",
 }
 
 # Preferred sample of a flag that takes one of a fixed set of values (else the first non-default choice).
@@ -114,6 +116,7 @@ COMMAND_GUIDES: dict[str, tuple[str, str, str]] = {
     "stats": ("Statistics", "../../guides/statistics.md", "how to read the statistics and the --graph bars"),
     "score": ("Score", "../../guides/score.md", "how the score is computed, the badge and the CI gate"),
     "doctor": ("Doctor", "../../guides/doctor.md", "what each check means and what --fix repairs"),
+    "init": ("Set up a project", "../../guides/init.md", "the wizard, presets, hooks and what init writes"),
     "history": ("History", "../../guides/history.md", "how to follow the findings and the score over time"),
 }
 
@@ -126,6 +129,10 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("score", "badge"): "jccs score --badge docs/coding-style.svg",
     ("doctor", "only"): "jccs doctor --only shell --only project",
     ("doctor", "yes"): "jccs doctor --fix -y",
+    ("init", "hooks"): "jccs init --hooks git",
+    ("init", "force"): "jccs init --preset team --force",
+    ("init", "yes"): "jccs init -y --hooks pre-commit",
+    ("init", "dry_run"): "jccs init --hooks git --completion --dry-run",
     ("score", "fail_under"): "jccs score --fail-under 80",
     ("stats", "fail_on"): "jccs stats --fail-on major",
     ("stats", "top"): "jccs stats --top 5",
@@ -200,6 +207,10 @@ EXIT_MEANING_OVERRIDES: dict[tuple[str, ExitCode], str] = {
     ("score", ExitCode.FINDINGS): "The score is below --fail-under",
     ("doctor", ExitCode.OK): "No check is an error (warnings allowed)",
     ("doctor", ExitCode.ENVIRONMENT): "At least one check is an error (after the repairs with --fix)",
+    ("init", ExitCode.OK): "Set up (also when nothing had to change), or the dry run printed",
+    ("init", ExitCode.USAGE): "Invalid flags, --preset on an edited configuration without --force, or three invalid wizard answers",
+    ("init", ExitCode.CONFIG): "The preset is invalid",
+    ("init", ExitCode.ENVIRONMENT): "No git work tree for --hooks git, a foreign hook or completion file without --force, an unreadable .pre-commit-config.yaml, no supported shell, or a write error",
 }
 
 # Exit codes each command can return, in table order.
@@ -220,6 +231,7 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
     "stats": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "score": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "doctor": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "init": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
 }
 
 

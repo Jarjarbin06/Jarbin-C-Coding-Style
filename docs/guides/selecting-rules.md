@@ -145,6 +145,9 @@ Preview rules (a new custom rule, for example) are off until you enable them. En
 enable = team
 ```
 
+`enable = *` turns on every rule, preview rules included. The built-in `strict` preset of `jccs init` sets it: see
+[Set up a project](init.md#use-a-preset).
+
 ## Choose which severities fail
 
 Every finding has a severity: `info`, `minor`, `major` or `fatal`. `--fail-on` sets the lowest one that fails the

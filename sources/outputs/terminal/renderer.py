@@ -4,6 +4,7 @@ from itertools import groupby
 from sources.analysis.source import SourceFile
 from sources.constants import EXPLAIN_INDENT, LEVEL_EXTREME_SILENT, LEVEL_NORMAL, LEVEL_SILENT
 from sources.diagnostics.model import Diagnostic
+from sources.engine.outcome import LimitsVerdict, limits_sentence
 from sources.enums import ExitCode
 from sources.outputs.report import ReportView
 from sources.outputs.terminal.style import Style
@@ -198,4 +199,8 @@ def render_text(view: ReportView, options: TextOptions) -> str:
     else:
         verdict = style.error("ERROR")
     lines.append(f"Result: {verdict} ({report.outcome.reason})")
+    limits: LimitsVerdict | None = report.outcome.limits
+    if limits is not None:
+        word: str = style.success("ACCEPTED") if limits.passed else style.failure("REJECTED")
+        lines.append(f"Limits ({limits.name}): {word} - {limits.summary()} (findings/tolerated). {limits_sentence(limits)}")
     return "\n".join(lines) + "\n"

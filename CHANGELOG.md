@@ -95,8 +95,53 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   history or snapshot aside as `<name>.corrupt-<time>`. It never installs packages, edits shell start-up files,
   writes hooks or deletes files. `--only <group>` runs some groups, `--offline` skips the update check (3 second
   timeout otherwise), `--json` prints a JSON object, and `-r` chooses the project. Without `--fix` it writes nothing.
+- `jccs init`: set up a project in one command. It creates `.JCCS/` (configuration, `rules/`, `.gitignore`), adds
+  `.JCCS/cache/`, `.JCCS/logs/` and `.JCCS/status` to the root `.gitignore` (`--no-gitignore` to skip), installs a
+  git pre-commit hook or a `jccs-check` entry in `.pre-commit-config.yaml` (`--hooks git|pre-commit`), the completion
+  script of your shell (`--completion`), and prints the prompt steps (`--prompt`). In a terminal, a wizard asks what
+  the flags leave open (`-y` skips it); `--dry-run` prints the steps and writes nothing; `-r` names the directory. A
+  configuration never edited is replaced, an edited one is kept, and `--force` replaces an edited configuration, a
+  foreign hook or a foreign completion file after a numbered backup (`.bak`, `.bak.1`...). Rc files are read, never
+  written.
+- Presets for `jccs init --preset <name|path|none>`: a `[preset]` section (`name`, `description`, `schema`,
+  `extends`, `min_jccs_version`) followed by any section and key of `.jccs.ini`, validated like `.jccs.ini` itself
+  and rendered with their comments. Write your own in `~/.JCCS-global/presets/<name>.ini` (or under
+  `JCCS_GLOBAL_DIR`); build one on another with `extends`.
+- `jccs init --list-presets`: list the presets, where they come from, and the invalid ones with their error.
+- Shell completion (bash, zsh, fish) offers the presets after `jccs init --preset` (`epitech` included), with `none`.
+- Built-in preset `epitech`: `fail_on = minor`, `max_errors = 0`, `strict_heuristics = true`, every stable rule, and
+  the limits of the Epitech automated tests (TA) in `[limits]`: a project is rejected from 1 `fatal`, 1 `major` or
+  4 `minor` findings. The coding style document only states the `fatal` rule; the `major` and `minor` limits are
+  the thresholds of the TA.
+- Built-in preset `strict`: built on `epitech` (same `max_errors = 0`, `strict_heuristics = true` and Epitech TA
+  limits), plus `fail_on = info` and `[rules] enable = *`: every rule runs, preview rules included, and every finding
+  fails the run.
+- Built-in preset `relaxed`, for a project that adopts the style step by step: `fail_on = major`, `max_errors = 10`,
+  `strict_heuristics = false`, the rules of severity `info` disabled, and no `[limits]`.
+- `jccs init --list-presets`, the preset question of the wizard and the completion of `--preset` offer `epitech`,
+  `relaxed` and `strict`; `epitech` stays the default.
+- Project configuration section `[limits]` (`name`, `fatal`, `major`, `minor`, `info`): findings tolerated per
+  severity by an external grader. Every run compares the findings of each limited severity, whatever `fail_on`, and
+  exits with `84` when one is over its limit, whatever `fail_on` and `max_errors`; `--exit-zero` still gives `0`.
+  An empty value means no limit.
+- Limits verdict in every report: a `Limits (<name>): ACCEPTED|REJECTED - fatal 0/0, major 5/0, ...` line after the
+  result of the text output, `run.limits` in JSON (`name`, `status`, `exceeded`, `severities`; optional in the
+  schema, `schema_version` unchanged), `runs[0].properties.limits` in SARIF, an `::error` or `::notice` annotation
+  titled `<name> limits` in the `github` format, and a paragraph in HTML. JUnit is unchanged.
+- `jccs check --ci` prints one machine-readable line on stderr when the project sets limits:
+  `jccs: limits: status=accepted|rejected name="<name>" <severity>=<findings>/<tolerated> ...`.
+- In GitHub Actions, `jccs check --ci` adds a `**<name> limits: accepted|rejected**` line to the job summary and the
+  step output `limits` (`accepted`, `rejected` or `none`).
 
 ### Changed
+
+- Configuration schema 2: `.JCCS/.jccs.ini` files written by `jccs check` and `jccs init` say `version = 2` and hold
+  an empty `[limits]` section. Files that say `version = 1` keep working; a `[limits]` section needs `version = 2`
+  (`[limits] needs the configuration schema 2`, exit code `3`). A **JCCS** older than 2.2.0 refuses a schema 2 file.
+- `jccs init` uses the built-in `epitech` preset when `--preset` is not given (the wizard default too); `--preset
+  none` gives the built-in defaults. `jccs check` still creates `.JCCS/` with the built-in defaults.
+- `jccs doctor`: the fix hint of a missing `.JCCS/` reads `jccs init (or jccs check, which creates it with the
+  defaults)`.
 
 - `jccs test` prints each test as soon as it has run, with its position (`[122/499] PASS  <id>  (1.2 ms)`), instead
   of printing nothing until the end; a text report file numbers its lines the same way. With `--format json` or

@@ -19,6 +19,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [`jccs score`](#jccs-score)
 - [`jccs history`](#jccs-history)
 - [`jccs doctor`](#jccs-doctor)
+- [`jccs init`](#jccs-init)
 - [`jccs prompt`](#jccs-prompt)
 - [See also](#see-also)
 
@@ -229,6 +230,24 @@ doctor`](cli/doctor.md).
 | [`--json`](cli/doctor.md#--json) | - | off | Print the results as JSON |
 | [`--fix`](cli/doctor.md#--fix) | - | off | Apply the safe local repairs (after a confirmation), then check again |
 | [`-y`, `--yes`](cli/doctor.md#--yes) | - | off | Do not ask for confirmation before --fix |
+
+## `jccs init`
+
+Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore. Details: [`jccs init`](cli/init.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/init.md#--root) | `<path>` | `.` | Directory to set up (default: the current directory; no upward search) |
+| [`--preset`](cli/init.md#--preset) | `<preset>` | - | Preset written into .JCCS/.jccs.ini: a name from --list-presets (default: epitech), the path of a preset file, or none for the built-in defaults |
+| [`--list-presets`](cli/init.md#--list-presets) | - | off | List the available presets and where they come from, then exit |
+| [`--force`](cli/init.md#--force) | - | off | Replace an edited .jccs.ini, a foreign git hook or a foreign completion file, after a backup |
+| [`--hooks`](cli/init.md#--hooks) | `<none\|git\|pre-commit>` | - | Install a git pre-commit hook, a pre-commit framework entry, or none |
+| [`--completion`](cli/init.md#--completion) | - | off | Install the completion script of the shell of $SHELL |
+| [`--prompt`](cli/init.md#--prompt) | - | off | Print how to add the **JCCS** segment to the prompt of the shell of $SHELL |
+| [`--gitignore`](cli/init.md#--gitignore) | - | on | Add .JCCS/cache/, .JCCS/logs/ and .JCCS/status to the root .gitignore (default) |
+| [`--no-gitignore`](cli/init.md#--no-gitignore) | - | off | Leave the root .gitignore unchanged |
+| [`-y`, `--yes`](cli/init.md#--yes) | - | off | Ask no question: use the flags and the defaults |
+| [`--dry-run`](cli/init.md#--dry-run) | - | off | Print what would be done, write nothing |
 
 ## `jccs prompt`
 

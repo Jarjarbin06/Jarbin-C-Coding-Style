@@ -488,3 +488,39 @@ class UnknownRuleError(UsageError):
         """
         super().__init__(f"Unknown rule '{rule_id}'.", suggestion_hint(suggestions))
         self.rule_id: str = rule_id
+
+
+class UnknownPresetError(UsageError):
+    """
+        `jccs init --preset` names no known preset and no existing file (plan 16, section 2.4).
+        (JException -> JccsError -> UsageError)
+
+        Attributes
+        ----------
+        preset : str
+            The value as typed by the user.
+    """
+
+    def __init__(self, preset: str, suggestions: Sequence[str] = (), is_path: bool = False) -> None:
+        """
+            Create the error.
+
+            Parameters
+            ----------
+            preset : str
+                The value as typed by the user.
+            suggestions : Sequence[str]
+                Close matches among the available presets.
+            is_path : bool
+                Whether the value names a file.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        if is_path:
+            super().__init__(f"No preset file at '{preset}'.", "Give the path of an existing .ini preset file.")
+        else:
+            super().__init__(f"Unknown preset '{preset}'.", suggestion_hint(suggestions) or "List the presets with: jccs init --list-presets")
+        self.preset: str = preset

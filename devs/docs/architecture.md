@@ -16,7 +16,7 @@ the outside world.
                  cli  ->  subcommands/runner.py, registry.py
                         |
                  subcommands/<name>/   (check, rule, info, test, update, explain, stats, score, history, doctor,
-                                        prompt)
+                                        init, prompt)
           +-------------+--------------+---------------+---------------+
           |             |              |               |               |
         engine        fixers        outputs       integrations      selftest
@@ -39,7 +39,7 @@ the outside world.
 | Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects; result cache      |
 | Measure | `insights`                                                                 | Score, status, history, snapshot, stats     |
 | Explain | `explain`                                                                  | Rule explanations, links to the reference   |
-| Setup   | `setup`                                                                    | `doctor` checks and repairs, environment    |
+| Setup   | `setup`                                                                    | `doctor` checks, repairs, `init` operations |
 | Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, git, CI, network, shells |
 | Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
 
@@ -98,7 +98,9 @@ Rules followed by the code:
   the snapshot of the last full `check` (`sources/insights/snapshot.py:read_snapshot`) and never analyse.
 - `setup` MUST NOT import `engine` (plan 16 §5): `doctor` runs no analysis. Its imports of `fixers` (`journal.py`),
   `insights` (`store.py`), `integrations`, `rules` (`catalog.py`) and `utils` sit inside the check functions, and none
-  of them loads an `engine` module. Only `subcommands` (`doctor`, `info`) imports `setup`.
+  of them loads an `engine` module. Only `subcommands` (`doctor`, `info`, `init`) imports `setup`.
+- `sources/subcommands/init/handler.py:_validated_config` imports `sources/engine/plan.py:build_plan` (function-level)
+  to bind the configuration a preset renders: selection and binding only, no analysis (plan 16, SETUP-36).
 - No package imports `application`.
 - A subcommand package MUST NOT import another subcommand package. Shared helpers live in a domain package:
   `--paths` and `info --config-path` both use `sources/configs/project.py:project_paths`.

@@ -9,7 +9,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
 Checked: 2026-12-08
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
-`test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `prompt`).
+`test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`).
 
 ## 1. Responsibility
 
@@ -20,7 +20,7 @@ streams and returns an `ExitCode`.
   `JccsError` subclass, and `sources/application.py:main` prints it and returns its `exit_code`.
 - Handlers MUST NOT read `sys` or `os.environ`: streams, environment and working directory come from
   `sources/services.py:Services`.
-- A subcommand package MUST NOT import another subcommand package (plan 01). See section 16 for the exceptions.
+- A subcommand package MUST NOT import another subcommand package (plan 01). See section 17 for the exceptions.
 - Handler modules are imported only when their command runs (`registry.py`), so `--help`, `--version` and `info`
   never load the engine.
 
@@ -57,6 +57,8 @@ streams and returns an `ExitCode`.
 | `history/handler.py` | `run_history`, `parse_since`, `render_runs`, `render_graph`, `render_projects`, `run_payload`, `_forget` |
 | `doctor/command.py`  | `DoctorCommand`                                                                                          |
 | `doctor/handler.py`  | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`, `_write_log`               |
+| `init/command.py`    | `InitCommand`                                                                                            |
+| `init/handler.py`    | `run_init`, `InitChoices`, `InitContext`, `_choose`, `plan_init`, step builders, `render_presets`        |
 | `prompt/command.py`  | `PromptCommand`                                                                                          |
 | `prompt/handler.py`  | `run_prompt`                                                                                             |
 
@@ -129,8 +131,10 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    the `--diff` path (step 6) and the status (step 7) see the full one.
 9. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
    `sources/outputs/registry.py:render_report`) to stdout or `--output`. The view comes from `_view` (section 4.4).
-10. `_write_reports` writes the `--report` artifacts (view from `_view` too); `_github_files` writes the GitHub job
-    summary and outputs under `--ci` in GitHub Actions (`sources/integrations/ci/github.py`).
+10. `_write_reports` writes the `--report` artifacts (view from `_view` too). `_github_files`, under `--ci`, writes
+    `sources/engine/outcome.py:limits_record` on stderr when `report.outcome.limits` is set
+    (`jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3`), whatever the format, then,
+    in GitHub Actions, the job summary and outputs (`sources/integrations/ci/github.py`).
 11. `_record_history` records the run in the history store (`devs/docs/sources/insights.md` §6). It receives the
     report before `hide_below` (post-fix with `--fix`) and the hidden count after it. It returns without recording
     with `--no-history` (`CheckSettings.no_history`), under `--ci`, for a `--stdin` buffer, when the outcome is
@@ -169,7 +173,7 @@ nothing, so it stores nothing. The fix engine itself never reads the cache.
 | Code | When                                                                            |
 |------|---------------------------------------------------------------------------------|
 | `0`  | No failing finding, or `--exit-zero`                                            |
-| `84` | Findings above the threshold and budget                                         |
+| `84` | Findings above the threshold and budget, or a `[limits]` severity exceeded      |
 | `1`  | A check crashed                                                                 |
 | `2`  | Usage error                                                                     |
 | `3`  | Invalid `.jccs.ini`, `--config` or rule file                                    |
@@ -604,7 +608,91 @@ Exit codes: `0`, `4` when a result is an `error` (after the repairs with `--fix`
 internal error, `130` when interrupted. Never `3`: an invalid configuration is the `project.config` or
 `global.config` result.
 
-## 15. Extension points
+## 15. init
+
+`init/handler.py:run_init` sets up a project (plan 16 §3): `.JCCS/` with a configuration rendered from a preset, the
+root `.gitignore`, a git hook or a pre-commit entry, the completion script and the prompt instructions. The file
+operations live in `sources/setup/` (`actions.py`, `hooks.py`, `precommit.py`, `gitignore.py`, `shells.py`,
+`wizard.py`; `devs/docs/sources/setup.md` §6), the preset format in `sources/configs/preset.py`
+(`devs/docs/sources/configs.md` §6.8).
+
+```text
+run_init
+  --list-presets -> available_presets -> render_presets -> stdout                       exit 0
+  root (-r, resolved, no upward search) -> _config_state (absent | untouched | edited)
+  --preset other than none -> load_preset (UnknownPresetError exit 2, PresetError exit 3)
+  edited + --preset + no --force -> UsageError                                          exit 2
+  parent with .JCCS/ -> "jccs: warning: ..." on stderr
+  _choose (flags, then wizard on stderr when stdin and stdout are TTYs and -y is absent)
+  write_config: render_config_template(rules, preset) -> _validated_config (load_config_text + build_plan)
+  else:         load_project_config (cache_dir of the kept file)
+  plan_init -> list[Action]            every refusal raised here, nothing written yet
+  --dry-run -> Action.line(False, target_width) per step                                exit 0
+  apply_actions -> Action.line(True, target_width) per non-print step, "Next steps:"   exit 0
+```
+
+1. `_config_state` compares `.JCCS/.jccs.ini` with `render_config_template(rules)` of the built-in rules: equal
+   bytes are `CONFIG_UNTOUCHED`, anything else (unreadable included) `CONFIG_EDITED` (SETUP-29).
+2. `run_init` loads `--preset` (other than `NO_PRESET`) with `load_preset` before the edited-configuration refusal,
+   so an unknown or invalid preset is reported first (`UnknownPresetError` exit `2`, `PresetError` exit `3`).
+   Without `--preset`, it loads `DEFAULT_PRESET` (`epitech`) from the built-in folder when that file exists
+   (SETUP-38); `--preset none` gives no preset. The default preset never triggers the edited-configuration refusal:
+   an edited file is kept unless `--force`.
+   `_choose(flags, context, state, preset)` builds `InitChoices`; `write_config` is
+   `state != CONFIG_EDITED or --force` (SETUP-30). The wizard
+   (`sources/setup/wizard.py:ask_choice`, `ask_yes_no`) asks only what the flags left open: the preset when
+   `write_config`, `--preset` absent and `available_presets` has a valid entry (answers `none` then every valid
+   preset, default the loaded default preset, so `epitech`); the hook (`git` offered only when
+   `InitContext.top` is set); the completion when `login_shell` and `home_of` are known and the rc file does not
+   mention `COMPLETION_LOADER`; the prompt when the shell is known. Every question comes before any write (SETUP-06).
+3. `_validated_config` loads the rendered text with `load_config_text` and binds it with
+   `sources/engine/plan.py:build_plan` over `RuleCatalog.load` (built-in plus the custom rules directory of the
+   config), so an unknown rule, selector or argument raises `PresetError` (exit `3`) before any write (SETUP-36).
+4. `plan_init` returns the steps in order: `_config_actions` (`.JCCS/`, `.jccs.ini`, `rules/`, `.JCCS/.gitignore`
+   through `ensure_project_directory`), `_gitignore_action`, `_git_hook_actions` or `_pre_commit_actions`,
+   `_completion_actions`, `_prompt_actions`; `print` steps are moved last. Refusals are `ProjectEnvironmentError`
+   (exit `4`).
+5. `target_width(actions)` gives the target column width, shared by every printed line. `apply_actions` runs each
+   `Action.apply`; an `OSError` becomes `ProjectEnvironmentError` (`Cannot write: ...`,
+   exit `4`) and the steps already done stay.
+
+| Step builder          | Kinds                                 | Refusal (exit `4`)                                              |
+|-----------------------|---------------------------------------|-----------------------------------------------------------------|
+| `_config_actions`     | create, keep, replace, backup, append | none                                                            |
+| `_gitignore_action`   | create, append, keep                  | none                                                            |
+| `_git_hook_actions`   | create, keep, replace, backup         | no work tree; `HOOK_FOREIGN` without `--force`                  |
+| `_pre_commit_actions` | create, insert, keep, print           | `PreCommitMerge.refusal` (block printed in the hint)            |
+| `_completion_actions` | create, keep, replace, backup, print  | no supported shell or no `HOME`; foreign file without `--force` |
+| `_prompt_actions`     | keep, print                           | none                                                            |
+
+`shown` prints a path relative to the root inside it, with `~/` inside `HOME`, relative with `..` inside the work
+tree, else absolute. `render_presets` writes the `--list-presets` text: one row per `PresetListing` (name, source,
+summary or `invalid: <error>`), a `built on:` row for a chain, `none: the built-in defaults.` and the global folder.
+
+### 15.1 Flags
+
+Spec: `sources/constants.py:INIT_FLAGS`, `INIT_COMMAND` (no operands); registry entry `"init"` in
+`registry.py:COMMANDS`.
+
+| Flag                | Effect                                                                                |
+|---------------------|---------------------------------------------------------------------------------------|
+| `-r`, `--root`      | Directory set up, relative to `Services.cwd`; not a directory raises `UsageError`     |
+| `--preset <preset>` | Name, path or `none`; absent: `DEFAULT_PRESET`; completion kind `preset`              |
+| `--list-presets`    | Prints `render_presets` and exits; conflicts with every other flag of `init`          |
+| `--force`           | Replace an edited `.jccs.ini`, a foreign hook or completion file, after `next_backup` |
+| `--hooks <kind>`    | `HookKind`: `none`, `git`, `pre-commit`                                               |
+| `--completion`      | `_completion_actions`                                                                 |
+| `--prompt`          | `_prompt_actions`                                                                     |
+| `--gitignore`       | Default; conflicts with `--no-gitignore`                                              |
+| `--no-gitignore`    | No `_gitignore_action`                                                                |
+| `-y`, `--yes`       | No wizard                                                                             |
+| `--dry-run`         | Print the planned steps, apply none                                                   |
+
+Exit codes: `0`; `2` usage (bad `-r`, edited config with `--preset` and no `--force`, unknown preset, three invalid
+answers); `3` invalid preset; `4` environment refusals and write errors; `1` internal error; `130` interrupted
+(end of input in the wizard raises `KeyboardInterrupt`).
+
+## 16. Extension points
 
 | Change                    | Where                                                                                                     |
 |---------------------------|-----------------------------------------------------------------------------------------------------------|
@@ -614,10 +702,11 @@ internal error, `130` when interrupted. Never `3`: an invalid configuration is t
 | New `rule` action         | `ACTIONS`, a `RuleActions` method, a case in `run_rule`                                                   |
 | New `info` query          | `QUERY_FLAGS`, `SUMMARY_KEYS` if it belongs to the summary, `_value`, `render_human`                      |
 | New `doctor` check        | A function of `sources/setup/doctor.py` in its group (`devs/docs/sources/setup.md` §4)                    |
+| New `init` step           | A step builder returning `Action`s, called from `init/handler.py:plan_init` in its place                  |
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 16. Invariants and limits
+## 17. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
@@ -647,6 +736,16 @@ INVARIANT: only a recorded `full` run of `check` writes the snapshot; `history -
 (`JT_APPLICATION_JCCS_Stats:JT_stats_snapshot`).
 INVARIANT: `--min-severity` never changes the exit code of `check`: `hide_below` runs after the outcome and keeps
 every counted diagnostic (`check/handler.py:run_check`, `JT_check_min_severity`).
+INVARIANT: `init` writes nothing before the last question and the last refusal: `plan_init` raises every refusal
+before `apply_actions` (`JT_APPLICATION_JCCS_Init:JT_init_git_hook`, `JT_init_wizard`).
+INVARIANT: `init --dry-run` writes nothing (`JT_APPLICATION_JCCS_Init:JT_init_creates_and_is_idempotent`).
+INVARIANT: `init` replaces a file it does not own (edited config, foreign hook or completion file) only with `--force`
+and after a backup that is never overwritten (`JT_init_presets_and_existing_config`, `JT_init_git_hook`).
+LIMIT:     `init` imports `sources.engine.plan.build_plan` to validate a preset (SETUP-36); it runs no analysis.
+LIMIT:     a file written from a preset differs from `render_config_template(rules)`, so a second `init` without
+`--preset` sees it as edited and keeps it (`already set up`); `--force` rewrites it from `epitech` after a backup.
+INVARIANT: the `--ci` limits line is printed only when the project sets a limit
+(`JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
 LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports `environment_checks` and
 `REPORT_SCHEMA_FILE` from `info/handler.py`, against the "no subcommand imports another" rule of plan 01.
 LIMIT:     `history` reads the project of `-r` without loading its config: a project whose config turns history off

@@ -211,6 +211,10 @@ def JT_project_config_errors() -> None:
         "[stuff]\n": "Unknown section",
         "[rule:C-F4]\ncheck.body_lines = 1\n": "check.body_lines",
         "[jccs]\n[jccs]\n": "INI",
+        "[jccs]\nversion = 1\n[limits]\nmajor = 4\n": "needs the configuration schema 2",
+        "[jccs]\nversion = 3\n": "version",
+        "[limits]\nmajor = -1\n": "major",
+        "[limits]\nmaximum = 4\n": "Unknown key 'maximum'",
     }
     for text, needle in cases.items():
         with tempfile.TemporaryDirectory() as directory:
@@ -220,6 +224,26 @@ def JT_project_config_errors() -> None:
             error = expect_error(ProjectConfigError, load_project_config, created, message=f"{text!r} accepted")
             if error is not None:
                 Assertion(needle in error.message, f"'{needle}' not in '{error.message}'")
+
+
+def JT_project_config_limits() -> None:
+    """
+        `[limits]` (schema 2) gives the tolerated findings of each limited severity and its name; an empty value is
+        no limit; without the section there is no limit at all.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        created = ensure_project_directory(Path(directory), RuleCatalog.load().rules.values())
+        Assertion(not load_project_config(created).limits.active, "no limit by default")
+        text: str = (created / CONFIG_FILE_NAME).read_text(encoding="utf-8")
+        Assertion("version = 2" in text and "\n[limits]\n" in text, "template at schema 2 with [limits]")
+        (created / CONFIG_FILE_NAME).write_text(text.replace("\nmajor =\n", "\nmajor = 4\n").replace("\nfatal =\n", "\nfatal = 0\n").replace("[limits]\n# Name", "[limits]\nname = Epitech TA\n# Name", 1).replace("\nname =\n", "\n"), encoding="utf-8")
+        limits = load_project_config(created).limits
+        Assertion.eq((limits.name, dict(limits.maxima)), ("Epitech TA", {SeverityLevel.FATAL: 0, SeverityLevel.MAJOR: 4}), "limits read")
 
 
 # ---------------------------------------------------------------------------
@@ -260,6 +284,33 @@ def JT_check_project_end_to_end() -> None:
         targeted = check_project(root, CheckOptions(targets=(root / "tests",)))
         Assertion(all(item.location.path.startswith("tests/") for item in targeted.result.diagnostics), "targets ignored")
         Assertion("src/a.c" in targeted.project.files, "context lost non-target files")
+
+
+def JT_check_project_limits() -> None:
+    """
+        A severity over its `[limits]` fails the run (exit 84) whatever `fail_on` and `max_errors`, and the outcome
+        carries the verdict; every limited severity within its limit leaves the verdict to `fail_on`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        _write(root, {"src/a.c": "int helper(void)\n{\n    goto x;\nx:\n    return 1;\n}\n", "src/b.c": "int other(void)\n{\n    goto y;\ny:\n    return 0;\n}\n"})
+        (root / ".git").mkdir()
+        (root / PROJECT_DIRECTORY_NAME).mkdir()
+        config_path: Path = root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
+        text: str = "[jccs]\nfail_on = fatal\nmax_errors = 100\n\n[limits]\nname = TA\nmajor = 1\n"
+        config_path.write_text(text, encoding="utf-8")
+        report = check_project(root)
+        limits = report.outcome.limits
+        Assertion(limits is not None and limits.name == "TA" and limits.counts[SeverityLevel.MAJOR] >= 2, f"verdict: {limits}")
+        Assertion(report.exit_code is ExitCode.FINDINGS and "TA limits exceeded" in report.outcome.reason, f"exceeded: {report.outcome.reason}")
+        config_path.write_text(text.replace("major = 1", "major = 50"), encoding="utf-8")
+        relaxed = check_project(root)
+        Assertion(relaxed.exit_code is ExitCode.OK and relaxed.outcome.limits is not None and relaxed.outcome.limits.passed, f"within: {relaxed.outcome.reason}")
 
 
 def JT_check_project_custom_rules() -> None:

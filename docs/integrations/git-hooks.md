@@ -5,11 +5,42 @@
 Run **JCCS** on the files you commit, before each commit, with the **pre-commit** framework or with a plain git
 hook.
 
+## Contents
+
+- [Before you start](#before-you-start)
+- [Install with jccs init](#install-with-jccs-init)
+- [Use pre-commit](#use-pre-commit)
+- [Use a plain git hook](#use-a-plain-git-hook)
+- [Select files in other ways](#select-files-in-other-ways)
+- [See also](#see-also)
+
 ## Before you start
 
 - `jccs` is on your `PATH`: see [Installation](../getting-started/installation.md). The hooks run the `jccs` command
   they find there; they install nothing.
 - For the first method, **pre-commit** is installed: see the [pre-commit documentation](https://pre-commit.com/).
+
+## Install with jccs init
+
+Since 2.2.0, `jccs init --hooks` writes either hook of this page for you:
+
+```bash
+jccs init --hooks git
+```
+
+```bash
+jccs init --hooks pre-commit
+```
+
+- **`git`:** writes the [plain git hook](#use-a-plain-git-hook) where git looks for it, executable, with a check that
+  `jccs` is on `PATH` and a `cd` when the project is a subdirectory of the repository. A hook that **JCCS** did not
+  write stops the command with exit code `4`, unless you add `--force` (a backup `pre-commit.bak` is kept).
+- **`pre-commit`:** adds the `jccs-check` entry, with `rev` set to the running version and `args: [--cache,
+  .JCCS/cache]`, to `.pre-commit-config.yaml`, and creates the file when needed. It prints
+  `Run pre-commit install, ...` as a next step while the git hook of **pre-commit** is not installed.
+
+The details, and the layouts of `.pre-commit-config.yaml` it refuses to edit, are in
+[Set up a project](../guides/init.md#git-hooks).
 
 ## Use pre-commit
 
@@ -133,3 +164,4 @@ find src -name '*.c' | jccs check --stdin-filelist
 - [`jccs check` reference](../reference/cli/check.md): `--changed-only`, `--stdin-filelist` and the other flags
 - [GitHub Actions](ci-github.md): run the same check on every pull request
 - [Configuration](../guides/configuration.md): tune the rules the hooks apply
+- [Set up a project](../guides/init.md): install a hook with `jccs init --hooks`

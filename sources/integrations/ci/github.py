@@ -96,6 +96,10 @@ def step_summary(report: Mapping[str, Any], codes: Mapping[str, str]) -> str:
         "|---:|---:|---:|---:|---:|---:|---:|---:|",
         f"| {summary['files']['scanned']} | {totals['total']} | {totals['fatal']} | {totals['major']} | {totals['minor']} | {totals['info']} | {summary['review']} | {summary['fixed']} |",
     ]
+    limits: Mapping[str, Any] | None = run.get("limits")
+    if limits:
+        ratios: str = ", ".join(f"{name} {value['findings']}/{value['tolerated']}" for name, value in limits["severities"].items())
+        lines += ["", f"**{_cell(limits['name'])} limits: {limits['status']}** ({ratios}, findings/tolerated)"]
     rules: list[tuple[str, int]] = sorted(summary["by_rule"].items(), key=lambda item: (-item[1], item[0]))
     if rules:
         lines += ["", "| Rule | Findings |", "|---|---:|"]
@@ -107,7 +111,7 @@ def step_summary(report: Mapping[str, Any], codes: Mapping[str, str]) -> str:
 
 def step_outputs(report: Mapping[str, Any]) -> str:
     """
-        Step outputs of a check report: findings, exit_code, exit_reason.
+        Step outputs of a check report: findings, counted, exit_code, exit_reason, limits (accepted, rejected or none).
 
         Parameters
         ----------
@@ -125,6 +129,7 @@ def step_outputs(report: Mapping[str, Any]) -> str:
         "counted": report["summary"]["counted"],
         "exit_code": run["exit_code"],
         "exit_reason": run["exit_reason"],
+        "limits": run["limits"]["status"] if run.get("limits") else "none",
     }
     return "".join(f"{key}={_one_line(value)}\n" for key, value in values.items())
 

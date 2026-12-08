@@ -3,6 +3,7 @@ from html import escape
 
 from sources.constants import PROGRAM_NAME, PROGRAM_VERSION, SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
+from sources.engine.outcome import limits_sentence
 from sources.enums import ExitCode, SeverityLevel
 from sources.outputs.json.renderer import json_document
 from sources.outputs.report import ReportView
@@ -714,6 +715,9 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
         "</ul>",
         *((f'<div class="bar" role="img" aria-label="Findings by severity">{bar}</div>',) if bar else ()),
         f'<p class="outcome {state}">Result: {state.upper()} ({escape(report.outcome.reason)})</p>',
+        *((f'<p class="outcome {"passed" if limits.passed else "failed"} limits">Limits ({escape(limits.name)}): '
+           f'{"ACCEPTED" if limits.passed else "REJECTED"} - {escape(limits.summary())} (findings/tolerated). {escape(limits_sentence(limits))}</p>',)
+          if (limits := report.outcome.limits) is not None else ()),
         f'<p class="thresholds">Fails on <code>{escape(report.fail_on.value)}</code> and above, '
         f"{report.max_errors} tolerated{strict}. Shows <code>{escape(report.min_severity.value)}</code> and above"
         f"{f', {report.hidden} hidden' if report.hidden else ''}.</p>",

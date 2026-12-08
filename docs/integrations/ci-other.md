@@ -41,6 +41,17 @@ files and configuration, the reports of two `--ci` runs are byte-identical.
 [`--exit-zero`](../reference/cli/check.md#--exit-zero) turns exit code `84` into `0` for report-only stages. It never
 hides the other exit codes.
 
+Since 2.2.0, `84` also means that the project is over its [`[limits]`](../reference/configuration-file.md#limits),
+the findings tolerated per severity by a grader such as the **Epitech** automated tests. Under `--ci`, the verdict is
+one line on standard error, whatever the format:
+
+```text
+jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3
+```
+
+`status` is `accepted` or `rejected`; the line is absent without limits. A script can search it, or read
+`run.limits` of the JSON report: see [Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).
+
 ## Install JCCS in the job
 
 The job needs **Python** 3.12, **pipx**, `git`, and access to **PyPI**.
@@ -136,10 +147,10 @@ The **Warnings Next Generation** plugin can also read `jccs.sarif` with `recordI
 [Install JCCS in the job](#install-jccs-in-the-job), run the check, then publish `jccs-junit.xml` with the JUnit
 task or setting of the service.
 
-| Service                 | Publishes the JUnit report with                          |
-|-------------------------|----------------------------------------------------------|
-| **Azure DevOps**        | The `PublishTestResults@2` task                          |
-| **CircleCI**            | The `store_test_results` step                            |
+| Service                 | Publishes the JUnit report with                           |
+|-------------------------|-----------------------------------------------------------|
+| **Azure DevOps**        | The `PublishTestResults@2` task                           |
+| **CircleCI**            | The `store_test_results` step                             |
 | **Bitbucket Pipelines** | Automatic detection of `test-results/` or `test-reports/` |
 
 On **Bitbucket Pipelines**, write the report into one of those directories:

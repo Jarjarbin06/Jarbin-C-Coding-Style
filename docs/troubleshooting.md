@@ -17,6 +17,8 @@ produced by `jccs` itself; paths in them are examples.
 - [Unknown flag or command](#unknown-flag-or-command)
 - [Flags cannot be used together](#flags-cannot-be-used-together)
 - [Error in .jccs.ini](#error-in-jccsini)
+- [Limits need schema 2](#limits-need-schema-2)
+- [Failed within max_errors](#failed-within-max_errors)
 - [No active rule](#no-active-rule)
 - [Unknown rule selector](#unknown-rule-selector)
 - [Not inside a git work tree](#not-inside-a-git-work-tree)
@@ -34,6 +36,11 @@ produced by `jccs` itself; paths in them are examples.
 - [Zsh completion error](#zsh-completion-error)
 - [Unknown code for explain](#unknown-code-for-explain)
 - [Explain shows built-in values](#explain-shows-built-in-values)
+- [Project is already set up](#project-is-already-set-up)
+- [Unknown preset](#unknown-preset)
+- [Invalid preset](#invalid-preset)
+- [Hook not written by jccs](#hook-not-written-by-jccs)
+- [Cannot edit the pre-commit file](#cannot-edit-the-pre-commit-file)
 - [See also](#see-also)
 
 ## Start with jccs doctor
@@ -52,10 +59,10 @@ means and what `--fix` repairs.
 
 | Exit code | Meaning                                   | Entries                                                    |
 |----------:|-------------------------------------------|------------------------------------------------------------|
-| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Unknown code for explain](#unknown-code-for-explain) |
-| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector) |
-| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check and rollback entries |
-| `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md) |
+| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset) |
+| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Limits need schema 2](#limits-need-schema-2), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Invalid preset](#invalid-preset) |
+| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries |
+| `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors) |
 | `127`     | The shell found no `jccs` command         | [Command not found](#command-not-found)                    |
 
 ## Command not found
@@ -192,6 +199,37 @@ jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fa
 ```bash
 jccs check --summary-only
 ```
+
+## Limits need schema 2
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: [limits] needs the configuration schema 2 (this file declares version = 1).
+hint: Set version = 2 in [jccs].
+```
+
+**Cause:** the file has a [`[limits]`](reference/configuration-file.md#limits) section, added in schema `2`, but its
+`[jccs]` section says `version = 1`. Files written before 2.2.0 say `version = 1`. The command exits with code `3`.
+
+**Fix:** set `version = 2` in `[jccs]`, then run the check again:
+
+```bash
+jccs check --summary-only
+```
+
+## Failed within max_errors
+
+```text
+Result: FAILED (0 finding(s) >= fatal within max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3))
+Limits (Epitech TA): REJECTED - fatal 0/0, major 5/0, minor 12/3 (findings/tolerated). Epitech TA would reject this project: major 5/0, minor 12/3.
+```
+
+**Cause:** the count is within `max_errors`, but a severity has more findings than its
+[`[limits]`](reference/configuration-file.md#limits). The limits count every severity, whatever `fail_on`, and fail
+the run with exit code `84`. The `epitech` and `strict` presets of `jccs init` set them; `relaxed` does not.
+
+**Fix:** correct the findings of the severities named after `would reject this project`. To keep the verdict without
+failing, add `--exit-zero`; to remove it, leave the keys of `[limits]` empty. See
+[Compare with grader limits](guides/limits.md).
 
 ## No active rule
 
@@ -480,6 +518,93 @@ built-in rules, and exits with `0`. The status line ends with `(built-in values)
 jccs check
 ```
 
+## Project is already set up
+
+```text
+jccs: error: /home/user/project is already set up (.JCCS/.jccs.ini was edited).
+hint: Use --force to replace it (a backup is kept).
+```
+
+**Cause:** `jccs init --preset <name>` would replace a `.JCCS/.jccs.ini` that was edited since **JCCS** generated it.
+A file that `jccs check` generated and nobody edited is replaced without this error.
+
+**Fix:** keep your file and drop `--preset` (`jccs init` still installs the hook, the completion and the `.gitignore`
+lines), or replace it after a backup to `.JCCS/.jccs.ini.bak`:
+
+```bash
+jccs init --preset team --force
+```
+
+## Unknown preset
+
+```text
+jccs: error: Unknown preset 'tem'.
+hint: Did you mean 'team'?
+```
+
+**Cause:** `--preset` names no built-in preset and no file of your global `presets/` folder. The preset is looked up
+first, so this error comes before `already set up` on an edited project. A value with a `/` or ending in `.ini` is
+read as a path instead, and a missing file gives `No preset file at './nope.ini'.`
+
+**Fix:** list the presets that exist, then use one of the names:
+
+```bash
+jccs init --list-presets
+```
+
+## Invalid preset
+
+```text
+jccs: error: /home/user/presets/team.ini:6: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+```
+
+**Cause:** the preset breaks the [preset format](reference/preset-format.md): a bad `[preset]` section, a broken
+`extends` chain, or content that `.JCCS/.jccs.ini` would refuse (unknown key, wrong value, unknown rule). The command
+stops with exit code `3` before it writes anything.
+
+**Fix:** correct the line or key named in the message. `jccs init --list-presets` shows each invalid preset of your
+global folder with its error.
+
+## Hook not written by jccs
+
+```text
+jccs: error: /home/user/project/.git/hooks/pre-commit is a pre-commit hook that jccs did not write.
+hint: Use --hooks pre-commit to run JCCS from the pre-commit framework, or --force to replace it (a backup is kept).
+```
+
+**Cause:** `jccs init --hooks git` found a git hook without the `# jccs-hook:` marker: yours, or one of another tool.
+It never replaces it on its own. A completion file that **JCCS** did not generate stops `--completion` the same way:
+`... exists and was not generated by jccs.`
+
+**Fix:** move your checks into **pre-commit** with `--hooks pre-commit`, or replace the file after a backup to
+`pre-commit.bak`:
+
+```bash
+jccs init --hooks git --force
+```
+
+## Cannot edit the pre-commit file
+
+```text
+jccs: error: Cannot edit .pre-commit-config.yaml: its repos list is in flow style ([...]).
+hint: Add this entry under repos: by hand:
+hint:   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
+hint:     rev: v2.1.0
+hint:     hooks:
+hint:       - id: jccs-check
+hint:         args: [--cache, .JCCS/cache]
+```
+
+**Cause:** `jccs init --hooks pre-commit` edits `.pre-commit-config.yaml` line by line and refuses the layouts it
+cannot edit safely: no top-level `repos:` key, a flow-style list, tab indentation, YAML anchors or aliases, several
+documents. `--force` does not change this.
+
+**Fix:** paste the block of the hint under `repos:` yourself, then run:
+
+```bash
+pre-commit install
+```
+
 ## See also
 
 - [FAQ](faq.md): short answers about compatibility, licence and the official checker
@@ -487,6 +612,6 @@ jccs check
 - [Installation](getting-started/installation.md): install **JCCS** from the checkout
 - [Configuration file](reference/configuration-file.md): every key of `.JCCS/.jccs.ini`
 - [Caching](guides/caching.md): what the result cache reuses and how to turn it off
-- [Shell completion](guides/shell-completion.md): install and update the completion scripts
+- [Set up a project](guides/init.md): what `jccs init` writes and when it refuses
 - [History](guides/history.md): history warnings and how to turn the history off
 - [Cleaning](guides/cleaning.md): `--clean`, `--clean-all` and `--restore` messages

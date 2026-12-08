@@ -6,7 +6,8 @@ Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
 Checked: 2026-12-08
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
-the domain side of `jccs doctor`.
+the domain side of `jccs doctor`; and the file operations of `jccs init`: steps, backups, atomic writes, wizard
+questions, git hook, pre-commit merge and root `.gitignore` lines.
 
 ## 1. Responsibility
 
@@ -24,16 +25,26 @@ results, asks for the confirmation and applies the repairs (`devs/docs/sources/s
 - The checks MUST NOT write: every file is opened read-only (SQLite with a `mode=ro` URI). Only the `Repair.apply`
   callables write, and only when the handler calls them.
 - `environment.py` is also used by `sources/subcommands/info/handler.py:environment_checks` (`info --check-env`).
+- `actions.py`, `wizard.py`, `hooks.py`, `precommit.py` and `gitignore.py` serve `sources/subcommands/init/handler.py`
+  (`devs/docs/sources/subcommands.md` §15). They build or apply steps; the handler decides which ones run. `wizard.py`
+  is the only module that reads stdin and writes stderr, through `Services`.
+- The texts shared by `doctor` and `init` (`COMPLETION_HEADER`, `COMPLETION_LOADER`, `PROMPT_LOADER`,
+  `PRE_COMMIT_ENTRY`, `PRE_COMMIT_FILE`, `HOOK_MARKER`) live in `sources/constants.py`.
 
 ## 2. Files
 
-| File             | Holds                                                                                          |
-|------------------|------------------------------------------------------------------------------------------------|
-| `__init__.py`    | Empty                                                                                          |
-| `doctor.py`      | `Repair`, `CheckResult`, `DoctorContext`, one function per group, `GROUP_CHECKS`, `run_checks` |
-| `environment.py` | `python_status`, `dependency_status`, `builtin_rules_status` (shared with `info --check-env`)  |
-| `repairs.py`     | `move_aside`, `regenerate_completion`, `make_private`                                          |
-| `shells.py`      | `home_of`, `login_shell`, `completion_candidates`, `rc_file`, `rc_mentions` (read-only)        |
+| File             | Holds                                                                                           |
+|------------------|-------------------------------------------------------------------------------------------------|
+| `__init__.py`    | Empty                                                                                           |
+| `actions.py`     | `Action`, `DONE_WORDS`, `next_backup`, `copy_file`, `write_atomic`, `apply_actions`             |
+| `wizard.py`      | `ask_choice`, `ask_yes_no`, `match_answer`, `MAXIMUM_ATTEMPTS`                                  |
+| `hooks.py`       | `render_git_hook`, `hook_state`, `git_top_level`, `git_hook_path`, `git_ignores`, `shell_quote` |
+| `precommit.py`   | `PreCommitMerge`, `entry_block`, `merge_pre_commit`                                             |
+| `gitignore.py`   | `ROOT_GITIGNORE_COMMENT`, `root_gitignore_lines`, `missing_lines`, `appended_text`              |
+| `doctor.py`      | `Repair`, `CheckResult`, `DoctorContext`, one function per group, `GROUP_CHECKS`, `run_checks`  |
+| `environment.py` | `python_status`, `dependency_status`, `builtin_rules_status` (shared with `info --check-env`)   |
+| `repairs.py`     | `move_aside`, `regenerate_completion`, `make_private`                                           |
+| `shells.py`      | `home_of`, `login_shell`, `completion_candidates`, `rc_file`, `rc_mentions` (read-only)         |
 
 Model (`doctor.py`, frozen slotted dataclasses):
 
@@ -124,29 +135,101 @@ Details of the checks:
 |-------------------------|---------------------------------------------------------------------------------------------|
 | `regenerate_completion` | Writes `generate_completion(ROOT_COMMAND, shell)` over the file                             |
 | `doctor._ensure`        | `ensure_project_directory(root, RuleCatalog.load().rules.values())`, as `check` does        |
-| `move_aside`            | Renames to `<name>.corrupt-<UTC UTC_STAMP_FORMAT>`, `-2`, `-3` when taken; returns it  |
+| `move_aside`            | Renames to `<name>.corrupt-<UTC UTC_STAMP_FORMAT>`, `-2`, `-3` when taken; returns it       |
 | `doctor._ignore_state`  | Appends the missing lines of `PROJECT_GITIGNORE` to `.JCCS/.gitignore` (writes it if empty) |
 | `make_private`          | `os.chmod(directory, DIRECTORY_PRIVATE_MODE)`                                               |
 
 No repair installs a package, edits a shell rc file, writes a hook or a pre-commit file, or deletes a file.
 
-## 6. Extension points
+## 6. init operations
 
-| Change     | Where                                                                                      |
-|------------|--------------------------------------------------------------------------------------------|
-| New check  | A `_result(...)` in the function of its group, at its catalogue place; ID `<group>.<name>` |
-| New group  | A `DoctorGroup` member (order = run order) and an entry in `GROUP_CHECKS`                  |
-| New repair | An operation in `repairs.py`, a `Repair(action, apply)` on the result; never a deletion    |
-| New shell  | `Shell` member, `completion_candidates` and `rc_file` branches                             |
+### 6.1 Steps and writes
+
+`actions.py:Action` is one step of `init`: `kind` (`InitAction`), `target` (path as shown), `detail`, `apply` (a
+callable, `None` for `keep` and `print`). `Action.line(done, width)` pads the kind (or its `DONE_WORDS` past form
+once done) to `KIND_WIDTH` and the target to `width`; `target_width(actions)` returns `TARGET_WIDTH` (32), or the
+longest target when it is longer, so long completion paths keep the detail column aligned.
+
+- `apply_actions` runs the steps in order and calls `on_done` after each; the first `OSError` stops the run and the
+  steps already applied stay.
+- `write_atomic` writes a temporary file in the same directory, sets the mode (the given one, else the mode of the
+  replaced file, else `0o666` minus the umask) and renames it over the target; parent directories are created.
+- `next_backup` returns `<name>.bak`, else `<name>.bak.1`, `.bak.2`...: the first free name (SETUP-07).
+- `EXECUTABLE_MODE` (`0o755`) is the mode of the git hook.
+
+### 6.2 Wizard
+
+`ask_choice` writes `<question> (<answers>) [<default>]: ` on stderr and reads one line of stdin; `ask_yes_no` writes
+`<question> [y/N]: `. Empty input takes the default, `match_answer` accepts an exact answer or a unique prefix, an
+invalid answer prints `Please answer one of: ...` (or `Please answer y or n.`). After `MAXIMUM_ATTEMPTS` (3) invalid
+answers: `UsageError` (exit `2`). End of input raises `KeyboardInterrupt` (exit `130`).
+
+### 6.3 Git hook
+
+- `render_git_hook(subdirectory, cache_dir)`: `#!/bin/sh`, `HOOK_MARKER` + `HOOK_VERSION` (`# jccs-hook: 1`), a
+  fail-closed `command -v jccs` test, `cd -- '<subdirectory>' || exit 1` when the root is below the top of the work
+  tree (`shell_quote`), then `exec jccs check --changed-only :staged --ci --cache <cache_dir>` (`shell_word`).
+- `hook_state(path, wanted)`: `HOOK_ABSENT`, `HOOK_SAME` (equal bytes), `HOOK_OWNED` (holds `HOOK_MARKER`),
+  `HOOK_FOREIGN` (anything else, unreadable included).
+- `git_top_level` (`git rev-parse --show-toplevel`, `None` outside a work tree or without git).
+- `git_hook_path` (`git rev-parse --git-path hooks/pre-commit`, SETUP-21).
+- `git_ignores(root, relative, env, skipped_source)` (`git check-ignore -v`): a match whose source file ends with
+  `skipped_source` does not count.
+- Each git call has the `GIT_SETUP_TIMEOUT` (5 s) timeout.
+
+### 6.4 pre-commit merge
+
+`merge_pre_commit(text, version, cache_dir)` edits `.pre-commit-config.yaml` as lines, without a YAML library
+(SETUP-10), and returns a `PreCommitMerge` (`kind`, new `text`, `note`, `refusal`):
+
+| Situation                                          | Result                                          |
+|----------------------------------------------------|-------------------------------------------------|
+| No file                                            | `create`: `CREATED_HEADER`, `repos:`, the entry |
+| A line matching `ENTRY_PATTERN` (`id: jccs-check`) | `keep`, note naming an older `rev`              |
+| Tab indentation, a `---` or `...` after content    | refusal                                         |
+| No `REPOS_PATTERN` line; `FLOW_PATTERN` line       | refusal                                         |
+| `ANCHOR_PATTERN` in the `repos` block              | refusal                                         |
+| Block `repos:`                                     | `insert` after its last item, its indentation   |
+
+`entry_block` gives the entry lines (`PROGRAM_URL`, `rev: v<version>`, `id: jccs-check`, `args: [--cache,
+<cache_dir>]`, SETUP-20); the handler prints them in the hint of a refusal.
+
+### 6.5 Root .gitignore
+
+`root_gitignore_lines(cache_dir)` gives `.JCCS/cache/`, `.JCCS/logs/`, `.JCCS/status`, plus `<cache_dir>/` when it is
+relative and outside `.JCCS/`. `missing_lines` drops the lines present in the file (stripped) and the paths the
+`ignored` callable reports (`git_ignores` with `skipped_source=".JCCS/.gitignore"` inside a work tree, so the
+lines are still added to a project whose `.JCCS/.gitignore` already ignores them). `appended_text` adds them under
+`ROOT_GITIGNORE_COMMENT` (once).
+
+## 7. Extension points
+
+| Change               | Where                                                                                      |
+|----------------------|--------------------------------------------------------------------------------------------|
+| New check            | A `_result(...)` in the function of its group, at its catalogue place; ID `<group>.<name>` |
+| New group            | A `DoctorGroup` member (order = run order) and an entry in `GROUP_CHECKS`                  |
+| New repair           | An operation in `repairs.py`, a `Repair(action, apply)` on the result; never a deletion    |
+| New shell            | `Shell` member, `completion_candidates` and `rc_file` branches                             |
+| New `init` step kind | An `InitAction` member and its `DONE_WORDS` entry                                          |
 
 Tests: `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Doctor.py`, through `run_main` with a temporary `HOME` and
-`JCCS_GLOBAL_DIR`. Document a new check in `docs/guides/doctor.md`.
+`JCCS_GLOBAL_DIR`. Document a new check in `docs/guides/doctor.md`. The `init` operations are tested in the `SETUP`
+group (`tests/JT/SETUP/JT_SETUP_JCCS_Hooks.py`, `JT_SETUP_JCCS_PreCommit.py`) and through
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Init.py`; document a change in `docs/guides/init.md`.
 
-## 7. Invariants and limits
+## 8. Invariants and limits
 
 INVARIANT: `run_checks` writes nothing and creates no directory (`JT_APPLICATION_JCCS_Doctor:JT_doctor_report`
 compares the tree of the project, `HOME` and the global directory).
-INVARIANT: `sources/setup/` imports no `sources/engine/` module.
+INVARIANT: `sources/setup/` imports no `sources/engine/` module (the preset validation of `init` imports it from
+`sources/subcommands/init/handler.py`, SETUP-36).
+INVARIANT: the target column of the `init` lines is as wide as the longest target
+(`JT_SETUP_JCCS_Hooks:JT_action_lines`).
+INVARIANT: the rules of `.JCCS/.gitignore` never stop `init` from adding the root `.gitignore` lines
+(`JT_APPLICATION_JCCS_Init:JT_init_presets_and_existing_config`, project created by `check`).
+INVARIANT: a backup made by `init` is never overwritten (`actions.py:next_backup`,
+`JT_SETUP_JCCS_Hooks:JT_backups_and_atomic_writes`).
+INVARIANT: `merge_pre_commit` never rewrites a layout it refuses (`JT_SETUP_JCCS_PreCommit:JT_pre_commit_refusals`).
 INVARIANT: a corrupt file is moved aside, never deleted (`repairs.py:move_aside`, `JT_doctor_fix`).
 INVARIANT: only a file with the JCCS completion header is rewritten (`JT_doctor_completion`).
 LIMIT:     completion files are found only at the paths of `completion_candidates`; a file in another `fpath`
@@ -156,6 +239,8 @@ other files.
 LIMIT:     `project.hooks` and `project.gitignore` call `git_run` with a literal 2 s timeout, not a named constant.
 LIMIT:     `project.hooks` only detects a hook; the old marker, old `rev` and uninstalled pre-commit warnings of plan 16
 §4.3 are not checked.
+LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
+LIMIT:     `hooks.py` holds its own `GIT_SETUP_TIMEOUT` (5 s) while `doctor.py` uses a literal 2 s.
 LIMIT:     `install.ui` does not compare the `textual` version with a pin (plan 17 has no pin yet).
 TODO:      `integrations.notify` (`notify-send`, `gdbus`) once `watch --notify` exists (plan 14, plan 16 §4.3).
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test for `doctor --json` (plan 16 §4.5).

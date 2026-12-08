@@ -2,8 +2,8 @@
 
 Code:    sources/outputs/, sources/subcommands/check/handler.py, sources/engine/api.py,
          sources/integrations/ci/github.py
-Plans:   02-cli-specification.md, 06-diagnostic-system.md, 09-performance.md, 10-integrations.md, 13-insights.md,
-         15-explanations.md, 16-project-setup.md
+Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 09-performance.md,
+         10-integrations.md, 13-insights.md, 15-explanations.md, 16-project-setup.md
 Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
@@ -287,6 +287,9 @@ the rule rationale, or the rule summary when the rationale is empty; internal `j
 - `run.status` is one of `ok`, `findings`, `error`, `timeout`, `interrupted`
   (`json/renderer.py:STATUS_BY_EXIT_CODE`; any other exit code gives `error`).
 - `run.exit_code` ignores `--exit-zero`.
+- `run.limits` (2.2.0, OUT-17) is `null` without `[limits]`, else `{name, status, exceeded, severities}` with
+  `status` `accepted` or `rejected` and, per limited severity, `findings` and `tolerated`. It is an optional
+  property of the schema: `schema_version` stays `1` (OUT-08).
 - Every non-deterministic value lives under `run.timing`; `--ci` omits it so two runs on identical input are
   byte-identical (OUT-03). `summary.files.cache_hits` varies with the cache, which `--ci` turns off by default.
 - `summary.diagnostics` and `by_rule` count shown findings; `summary.counted` is the outcome count of every
@@ -391,18 +394,36 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
   junit, totals only in text and github.
 - Project statistics (density, top files, categories) belong to `jccs stats` (plan 13), not to `check`.
 
+### 9.1 Limits verdict (2.2.0)
+
+When the project sets `[limits]` (plan 05 §4.6), every output except JUnit MUST show the verdict (OUT-17):
+
+| Output       | Form                                                                                                       |
+|--------------|------------------------------------------------------------------------------------------------------------|
+| text         | `Limits (<name>): ACCEPTED\|REJECTED - fatal 0/0, major 5/0 (findings/tolerated). <name> would reject ...` |
+| JSON         | `run.limits` (section 5.1)                                                                                 |
+| SARIF        | `runs[0].properties.limits`, same object                                                                   |
+| GitHub       | After the summary line: `::error` (rejected) or `::notice` (accepted), `title=<name> limits`               |
+| GitHub files | Job summary line `**<name> limits: <status>**`; step output `limits` (`accepted`, `rejected`, `none`)      |
+| HTML         | `<p class="outcome ... limits">` with the text line                                                        |
+| `--ci`       | One `jccs: limits:` line on stderr (section 10)                                                            |
+
+The text line is printed at every verbosity that prints the result line. The result reason carries the verdict too
+(plan 06 §9).
+
 ## 10. Machine-readable interfaces for CI
 
-| Interface                                | Output                                                                                       | Notes                                                       |
-|------------------------------------------|----------------------------------------------------------------------------------------------|-------------------------------------------------------------|
-| `check --format json/sarif/junit/github` | Report                                                                                       | Plus repeatable `--report` for several artifacts            |
-| `check` exit code                        | 0, 84, 1 to 4, 130                                                                           | Table in plan 02                                            |
-| `info --json`                            | Version, build, rule counts, report `schema_version`s supported                              | Preflight                                                   |
-| `info --schema`                          | JSON Schema of the report                                                                    | Validate and parse reports                                  |
-| `rule --list --json`                     | Rule catalog                                                                                 | Rules and arguments                                         |
-| `info --check-env`                       | Exit 0 or 4, one line per check                                                              | Pipeline preflight                                          |
-| CI environment extras                    | `$GITHUB_OUTPUT` (`findings`, `counted`, `exit_code`, `exit_reason`), `$GITHUB_STEP_SUMMARY` | Written by `integrations/ci` under `--ci` in GitHub Actions |
-| 2.2.0 commands                           | `stats`, `score`, `history`, `doctor`, `explain` with `--json`                               | Section 8                                                   |
+| Interface                                | Output                                                                                                 | Notes                                                       |
+|------------------------------------------|--------------------------------------------------------------------------------------------------------|-------------------------------------------------------------|
+| `check --format json/sarif/junit/github` | Report                                                                                                 | Plus repeatable `--report` for several artifacts            |
+| `check` exit code                        | 0, 84, 1 to 4, 130                                                                                     | Table in plan 02                                            |
+| `info --json`                            | Version, build, rule counts, report `schema_version`s supported                                        | Preflight                                                   |
+| `info --schema`                          | JSON Schema of the report                                                                              | Validate and parse reports                                  |
+| `rule --list --json`                     | Rule catalog                                                                                           | Rules and arguments                                         |
+| `info --check-env`                       | Exit 0 or 4, one line per check                                                                        | Pipeline preflight                                          |
+| CI environment extras                    | `$GITHUB_OUTPUT` (`findings`, `counted`, `exit_code`, `exit_reason`, `limits`), `$GITHUB_STEP_SUMMARY` | Written by `integrations/ci` under `--ci` in GitHub Actions |
+| `check --ci` limits line                 | `jccs: limits: status=<accepted\|rejected> name="<name>" <sev>=<n>/<max> ...` on stderr                | Only with `[limits]`, whatever the format (OUT-17)          |
+| 2.2.0 commands                           | `stats`, `score`, `history`, `doctor`, `explain` with `--json`                                         | Section 8                                                   |
 
 ## 11. Output writing rules
 
@@ -459,6 +480,7 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
 | `OUT-14` | Top groups           | Text only, ranked groups, hidden groups line                                                  | accepted    |
 | `OUT-15` | Explain decoration   | text, json, sarif, html decorated; junit and github ignore it                                 | implemented |
 | `OUT-16` | JSON of new commands | One schema file per output in `sources/outputs/json/`, `schema_version` 1 each                | accepted    |
+| `OUT-17` | Limits verdict       | text line, JSON `run.limits`, SARIF `properties.limits`, GitHub annotation, HTML; not JUnit   | implemented |
 
 ## 15. Risks
 
@@ -479,6 +501,9 @@ INVARIANT: two `--ci` runs on identical input give byte-identical reports (`json
 INVARIANT: every JSON output carries `schema_version` and has a schema file in `sources/outputs/json/` (contract tests).
 INVARIANT: renderers do no I/O and read no clock (`outputs/registry.py:RENDERERS`).
 INVARIANT: the default flat text line keeps the format `<path>:<line>:<column>: <severity> [<code>] <message>`.
+INVARIANT: the `[limits]` verdict is rendered from `Outcome.limits` only (`engine/outcome.py:limits_payload`,
+`limits_record`, `limits_sentence`; `JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
+LIMIT:     JUnit carries no limits verdict.
 LIMIT:     `--group-by` and `--top` change only the text format; other formats ignore the config key.
 LIMIT:     `--since-last` compares with the last full run; a partial run counts only analysed files as fixed.
 LIMIT:     `errors` and `diagnostics[].suppressed` are reserved and always empty or `null`.

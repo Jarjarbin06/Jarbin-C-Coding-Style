@@ -47,7 +47,9 @@ docs/
 │   ├── first-check.md
 │   └── first-fix.md
 ├── guides/                       How-to guides: one task per page
+│   ├── init.md
 │   ├── configuration.md
+│   ├── limits.md
 │   ├── selecting-rules.md
 │   ├── custom-rules.md
 │   ├── reports.md
@@ -89,12 +91,14 @@ docs/
 │   │   ├── explain.md
 │   │   ├── stats.md
 │   │   ├── score.md
-│   │   └── doctor.md
+│   │   ├── doctor.md
+│   │   └── init.md
 │   ├── rules/                    Generated: one page per category (C-O, C-G, C-F, C-L, C-V, C-C, C-H, C-A, extensions)
 │   │   ├── README.md
 │   │   └── <category>.md
 │   ├── configuration-file.md
 │   ├── rule-file-format.md
+│   ├── preset-format.md
 │   ├── report-formats.md
 │   ├── exit-codes.md
 │   └── environment-variables.md

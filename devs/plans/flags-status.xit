@@ -170,16 +170,17 @@ jccs doctor
 [x] -y, --yes - Skip the confirmation of --fix (2.2.0)
 
 jccs init
-[ ] -r, --root <path> - Directory to initialise (2.2.0)
-[ ] --preset <epitech|strict|relaxed> - Config preset, default epitech (2.2.0)
-[ ] --force - Overwrite an existing .jccs.ini or pre-commit hook, after a backup (2.2.0)
-[ ] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
-[ ] --completion - Install the completion script of the current shell (2.2.0)
-[ ] --prompt - Print the shell prompt snippet instructions (2.2.0)
-[ ] --gitignore - Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore, default (2.2.0)
-[ ] --no-gitignore - Leave .gitignore unchanged (2.2.0)
-[ ] -y, --yes - No wizard: use the flags and the defaults (2.2.0)
-[ ] --dry-run - Print what would be created, write nothing (2.2.0)
+[x] -r, --root <path> - Directory to initialise (2.2.0)
+[x] --preset <preset> - Preset of .jccs.ini: a built-in or global preset name, a preset file path, or none; default epitech (2.2.0)
+[x] --list-presets - List the available presets and where they come from, then exit (2.2.0)
+[x] --force - Overwrite an existing .jccs.ini or pre-commit hook, after a backup (2.2.0)
+[x] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
+[x] --completion - Install the completion script of the current shell (2.2.0)
+[x] --prompt - Print the shell prompt snippet instructions (2.2.0)
+[x] --gitignore - Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore, default (2.2.0)
+[x] --no-gitignore - Leave .gitignore unchanged (2.2.0)
+[x] -y, --yes - No wizard: use the flags and the defaults (2.2.0)
+[x] --dry-run - Print what would be created, write nothing (2.2.0)
 
 jccs ui
 [ ] [<path>] - Project root (2.2.0)

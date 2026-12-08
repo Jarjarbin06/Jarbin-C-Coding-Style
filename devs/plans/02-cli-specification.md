@@ -279,8 +279,11 @@ After suppression and baseline filtering:
 
 1. `counted` is the number of diagnostics at or above the threshold (`--fail-on`, `info` under `--strict`); heuristic
    review items count only under `--strict` or `strict_heuristics`.
-2. The run fails when `counted > max_errors`.
-3. A failure exits 84, or 0 under `--exit-zero`.
+2. The run fails when `counted > max_errors`, or when a severity has more findings than its `[limits]` value
+   (2.2.0, plan 05 §4.6, CFG-20): every severity counted with the exclusions of step 1, whatever `--fail-on` and
+   `--max-errors`.
+3. A failure exits 84, or 0 under `--exit-zero`. Under `--ci`, a project with limits also gets one line on stderr,
+   `jccs: limits: status=<accepted|rejected> name="<name>" <severity>=<findings>/<tolerated> ...` (plan 08 §9.1).
 4. Exit 1, 3 and 4 win over 84 and are never masked.
 
 The exit code is decided before the display pipeline and never depends on it. The pipeline order is:
@@ -664,58 +667,72 @@ Exit codes: 0 no error (warnings allowed), 1, 2, 4 at least one error, 130.
 
 ## 16. Command init
 
-Plan 16. Creates `.JCCS/` and `.JCCS/.jccs.ini` from a preset.
+Plan 16. Sets up a project: `.JCCS/` and `.JCCS/.jccs.ini` rendered from a preset, the root `.gitignore`, a git hook
+or a pre-commit entry, the completion script and the prompt instructions.
 
 ```text
 jccs init [FLAGS]
 ```
 
-| Flag             | Value                           | Default   | Repeatable | Config key |
-|------------------|---------------------------------|-----------|------------|------------|
-| `-r`, `--root`   | dir                             | `.`       | no         | -          |
-| `--preset`       | enum `epitech\|strict\|relaxed` | `epitech` | no         | -          |
-| `--force`        | -                               | off       | no         | -          |
-| `--hooks`        | enum `git\|pre-commit\|none`    | `none`    | no         | -          |
-| `--completion`   | -                               | off       | no         | -          |
-| `--prompt`       | -                               | off       | no         | -          |
-| `--gitignore`    | -                               | on        | no         | -          |
-| `--no-gitignore` | -                               | off       | no         | -          |
-| `-y`, `--yes`    | -                               | off       | no         | -          |
-| `--dry-run`      | -                               | off       | no         | -          |
+| Flag             | Value                          | Default   | Repeatable | Config key |
+|------------------|--------------------------------|-----------|------------|------------|
+| `-r`, `--root`   | path (a directory)             | `.`       | no         | -          |
+| `--preset`       | preset name, file path, `none` | `epitech` | no         | -          |
+| `--list-presets` | -                              | off       | no         | -          |
+| `--force`        | -                              | off       | no         | -          |
+| `--hooks`        | enum `none\|git\|pre-commit`   | `none`    | no         | -          |
+| `--completion`   | -                              | off       | no         | -          |
+| `--prompt`       | -                              | off       | no         | -          |
+| `--gitignore`    | -                              | on        | no         | -          |
+| `--no-gitignore` | -                              | off       | no         | -          |
+| `-y`, `--yes`    | -                              | off       | no         | -          |
+| `--dry-run`      | -                              | off       | no         | -          |
 
-- With a TTY and without `-y`, a wizard asks preset, hooks, completion, prompt (one question each, default shown).
-  Without a TTY and without `-y`, `init` behaves as `-y`.
-- `--gitignore` adds `.JCCS/cache/`, `.JCCS/logs/` and `.JCCS/status` to `.gitignore`.
-- `--force` copies an existing `.jccs.ini` to `.jccs.ini.bak` before overwriting it.
+- `-r` names the directory set up; there is no upward search.
+- `--preset` takes a name of `--list-presets` (built-in, then `<global>/presets/<name>.ini`), the path of a preset
+  file (a value with `/` or ending in `.ini`), or `none` for the built-in defaults (plan 16 §2.4). Without it,
+  `init` uses the built-in `epitech` preset (SETUP-38). The value is completed from the built-in presets, the global
+  presets and `none` (SETUP-37).
+- `--list-presets` prints the presets and exits; it conflicts with every other flag of `init` (SETUP-34).
+- With a TTY on stdin and stdout and without `-y`, a wizard asks what the flags left open: preset, hook, completion,
+  prompt (plan 16 §3.2). Without a TTY and without `-y`, `init` behaves as `-y`.
+- `--gitignore` (default) adds `.JCCS/cache/`, `.JCCS/logs/` and `.JCCS/status` to the root `.gitignore`.
+- An untouched generated `.jccs.ini` is replaced without `--force` (SETUP-29). An edited one is kept without
+  `--preset` and refused with it; `--force` copies it to `.jccs.ini.bak` (then `.bak.1`...) and replaces it (SETUP-30).
 - `--hooks git` writes the hook at `git rev-parse --git-path hooks/pre-commit`, running
-  `jccs check --changed-only :staged --ci --cache .JCCS/cache` (the cache stays on under `--ci`); `--hooks pre-commit`
+  `jccs check --changed-only :staged --ci --cache <cache_dir>` (the cache stays on under `--ci`); `--hooks pre-commit`
   adds the jccs hook to `.pre-commit-config.yaml`.
-- `--completion` installs the completion script for the current shell at the standard user path and prints the rc
-  line; it never edits rc files. It is a switch, unlike the global `--completion <shell>` (F13).
-- `check` keeps creating `.JCCS` with the `epitech` preset when it is absent.
+- `--completion` installs the completion script for the shell of `$SHELL` at the standard user path and prints the rc
+  line; it reads rc files and never edits them (SETUP-35). It is a switch, unlike the global `--completion <shell>`
+  (F13).
+- `check` keeps creating `.JCCS` with the built-in defaults when it is absent (SETUP-02).
+- Spec: `sources/constants.py:INIT_FLAGS`; handler: `sources/subcommands/init/handler.py:run_init` (2.2.0).
 
-| ID  | Rule                                                   | Result                                                              | Status   |
-|-----|--------------------------------------------------------|---------------------------------------------------------------------|----------|
-| I1  | `.JCCS/.jccs.ini` exists, no `--force`                 | exit 2, checked before the wizard                                   | accepted |
-| I2  | `--hooks git` outside a git work tree, or git missing  | exit 4                                                              | accepted |
-| I3  | `--hooks git`, foreign `pre-commit` hook, no `--force` | exit 4, nothing written                                             | accepted |
-| I4  | `--gitignore` with `--no-gitignore`                    | exit 2                                                              | accepted |
-| I5  | `--dry-run` with `--force`                             | allowed: backup actions listed                                      | accepted |
-| I6  | `--dry-run` with a TTY and without `-y`                | wizard runs, then the actions are printed                           | accepted |
-| I7  | no TTY and no `-y`                                     | same as `-y`                                                        | accepted |
-| I8  | `--preset` or `--hooks` with an unknown value          | exit 2                                                              | accepted |
-| I9  | `--completion` with an unsupported `$SHELL`            | exit 4                                                              | accepted |
-| I10 | `--prompt` with an unsupported `$SHELL`                | allowed: prints the list of shells                                  | accepted |
-| I11 | `--force` without an existing file to replace          | allowed, no effect                                                  | accepted |
-| I12 | `-y` with explicit flags                               | allowed: flags win, defaults fill the rest                          | accepted |
-| I13 | Ctrl-C or end of input in the wizard                   | exit 130, nothing written                                           | accepted |
-| I14 | `--hooks pre-commit` outside a git work tree           | allowed with a warning                                              | accepted |
-| I15 | parent directory already a JCCS project                | warning, nested project created                                     | accepted |
-| I16 | Write error                                            | exit 4                                                              | accepted |
-| I17 | `--dry-run`                                            | writes nothing, prints each planned write; combines with every flag | accepted |
+| ID  | Rule                                                     | Result                                                              | Status      |
+|-----|----------------------------------------------------------|---------------------------------------------------------------------|-------------|
+| I1  | edited `.JCCS/.jccs.ini`, `--preset`, no `--force`       | exit 2, checked before the wizard (SETUP-30)                        | implemented |
+| I2  | `--hooks git` outside a git work tree, or git missing    | exit 4                                                              | implemented |
+| I3  | `--hooks git`, foreign `pre-commit` hook, no `--force`   | exit 4, nothing written                                             | implemented |
+| I4  | `--gitignore` with `--no-gitignore`                      | exit 2                                                              | implemented |
+| I5  | `--dry-run` with `--force`                               | allowed: backup actions listed                                      | implemented |
+| I6  | `--dry-run` with a TTY and without `-y`                  | wizard runs, then the actions are printed                           | implemented |
+| I7  | no TTY and no `-y`                                       | same as `-y`                                                        | implemented |
+| I8  | unknown `--preset` name or file, unknown `--hooks` value | exit 2; an invalid preset file is exit 3                            | implemented |
+| I9  | `--completion` with an unsupported `$SHELL`              | exit 4                                                              | implemented |
+| I10 | `--prompt` with an unsupported `$SHELL`                  | allowed: prints the list of shells                                  | implemented |
+| I11 | `--force` without an existing file to replace            | allowed, no effect                                                  | implemented |
+| I12 | `-y` with explicit flags                                 | allowed: flags win, defaults fill the rest                          | implemented |
+| I13 | Ctrl-C or end of input in the wizard                     | exit 130, nothing written                                           | implemented |
+| I14 | `--hooks pre-commit` outside a git work tree             | allowed with a warning                                              | implemented |
+| I15 | parent directory already a JCCS project                  | warning, nested project created                                     | implemented |
+| I16 | Write error                                              | exit 4                                                              | implemented |
+| I17 | `--dry-run`                                              | writes nothing, prints each planned write; combines with every flag | implemented |
+| I18 | `--list-presets` with another flag of `init`             | exit 2                                                              | implemented |
 
-Exit codes: 0 created, 1, 2 usage or already initialised, 4 environment (no git tree for hooks, foreign hook or
-completion file without `--force`, unsupported shell, write error; plan 16 section 3.10), 130.
+Exit codes: 0 set up (also when every step is kept), 1, 2 usage (unknown preset, edited configuration with
+`--preset` and no `--force`, three invalid wizard answers), 3 invalid preset, 4 environment (no git tree for hooks,
+foreign hook or completion file without `--force`, unreadable `.pre-commit-config.yaml`, unsupported shell, write
+error; plan 16 section 3.10), 130.
 
 ## 17. Command ui
 
@@ -873,17 +890,17 @@ No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `
 
 ### 20.1 Codes
 
-| Code | Name             | Meaning                                                                                                 |
-|------|------------------|---------------------------------------------------------------------------------------------------------|
-| 0    | OK               | Success; no counted findings                                                                            |
-| 1    | INTERNAL         | Unexpected error (bug); never masked                                                                    |
-| 2    | USAGE            | Invalid command line: syntax, value, combination, missing terminal                                      |
-| 3    | CONFIG           | Invalid config, rule file, baseline, or unknown rule selector                                           |
-| 4    | ENVIRONMENT      | Filesystem, git, network, dependency, store problem                                                     |
-| 5    | TIMEOUT          | Reserved for `--timeout` (deferred); never returned                                                     |
-| 10   | UPDATE_AVAILABLE | `update --check` only                                                                                   |
-| 84   | FINDINGS         | Counted findings over the budget (`check`), failing test (`test`), score below `--fail-under` (`score`) |
-| 130  | INTERRUPTED      | SIGINT; partial results flushed                                                                         |
+| Code | Name             | Meaning                                                                                                                          |
+|------|------------------|----------------------------------------------------------------------------------------------------------------------------------|
+| 0    | OK               | Success; no counted findings                                                                                                     |
+| 1    | INTERNAL         | Unexpected error (bug); never masked                                                                                             |
+| 2    | USAGE            | Invalid command line: syntax, value, combination, missing terminal                                                               |
+| 3    | CONFIG           | Invalid config, rule file, baseline, or unknown rule selector                                                                    |
+| 4    | ENVIRONMENT      | Filesystem, git, network, dependency, store problem                                                                              |
+| 5    | TIMEOUT          | Reserved for `--timeout` (deferred); never returned                                                                              |
+| 10   | UPDATE_AVAILABLE | `update --check` only                                                                                                            |
+| 84   | FINDINGS         | Counted findings over the budget or a `[limits]` exceeded (`check`), failing test (`test`), score below `--fail-under` (`score`) |
+| 130  | INTERRUPTED      | SIGINT; partial results flushed                                                                                                  |
 
 ### 20.2 Codes by command
 
@@ -900,7 +917,7 @@ No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `
 | `score`   | shown               | usage                          | never                  | no recorded check, snapshot, badge write     | `--fail-under` not met | yes           |
 | `history` | shown               | usage                          | -                      | store unreadable                             | never                  | yes           |
 | `doctor`  | no error            | usage                          | -                      | at least one error                           | never                  | yes           |
-| `init`    | created             | usage, already initialised     | -                      | not a git tree for hooks, write error        | never                  | yes           |
+| `init`    | set up              | usage, edited config, preset   | invalid preset         | not a git tree for hooks, write error        | never                  | yes           |
 | `ui`      | quit                | usage, no TTY                  | config at start        | Textual missing                              | never                  | no (0)        |
 | `prompt`  | printed             | usage                          | -                      | -                                            | never                  | yes           |
 

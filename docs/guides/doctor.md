@@ -166,20 +166,24 @@ rewritten: it may be yours, or come from a package. The start-up files are `~/.b
 The project checks run when the project root found from the current folder holds `.JCCS/` or `.git`, or when you
 name it with `-r`. Elsewhere they are all `skipped` with `not inside a project`.
 
-| Check               | Looks at                                                        | Typical fix                          |
-|---------------------|-----------------------------------------------------------------|--------------------------------------|
-| `project.directory` | `.JCCS/` exists; when missing, the other project checks skip    | `jccs check` creates it, or `--fix`  |
-| `project.config`    | `.JCCS/.jccs.ini` is valid; `error` otherwise                   | Fix the key named in the message     |
-| `project.rules`     | The custom rules of the project load; `error` otherwise         | `jccs rule --validate <file>`        |
-| `project.cache`     | The result cache opens, is not corrupt, and stays under 512 MiB | `--fix` when corrupt, `jccs --clean` |
-| `project.journal`   | Every fix journal has a readable manifest                       | Delete the journal directories named |
-| `project.hooks`     | A pre-commit entry `jccs-check` or a **JCCS** git hook, if any  | None: `ok` when there is none        |
-| `project.gitignore` | Git ignores the cache, logs, fix journals and status            | `--fix` adds the lines               |
+| Check               | Looks at                                                        | Typical fix                           |
+|---------------------|-----------------------------------------------------------------|---------------------------------------|
+| `project.directory` | `.JCCS/` exists; when missing, the other project checks skip    | `jccs init`, `jccs check`, or `--fix` |
+| `project.config`    | `.JCCS/.jccs.ini` is valid; `error` otherwise                   | Fix the key named in the message      |
+| `project.rules`     | The custom rules of the project load; `error` otherwise         | `jccs rule --validate <file>`         |
+| `project.cache`     | The result cache opens, is not corrupt, and stays under 512 MiB | `--fix` when corrupt, `jccs --clean`  |
+| `project.journal`   | Every fix journal has a readable manifest                       | Delete the journal directories named  |
+| `project.hooks`     | A pre-commit entry `jccs-check` or a **JCCS** git hook, if any  | `ok` without one; `jccs init --hooks` |
+| `project.gitignore` | Git ignores the cache, logs, fix journals and status            | `--fix` adds the lines                |
 
 Outside a git work tree, `project.gitignore` is `skipped`, and so is `project.hooks` unless `.pre-commit-config.yaml`
 holds the entry. `project.gitignore` asks
 `git check-ignore` about `.JCCS/status`, `.JCCS/cache/`, `.JCCS/logs/` and `.JCCS/fix-journal/`, so an entry in the
 root `.gitignore` counts too.
+
+The fix line of a missing `.JCCS/` reads `jccs init (or jccs check, which creates it with the defaults)`:
+[`jccs init`](init.md) creates it from a preset and can add a hook and the completion, while `jccs check` and `--fix`
+create it with the built-in defaults.
 
 ### Global folder checks
 
@@ -422,5 +426,5 @@ hint: Add -y to repair without a question.
 - [`jccs doctor` reference](../reference/cli/doctor.md): every flag of `jccs doctor`
 - [Shell completion](shell-completion.md): install and regenerate the completion scripts
 - [Troubleshooting](../troubleshooting.md): symptoms, their cause and the fix
-- [Updating](updating.md): install a newer release when `install.update` finds one
+- [Set up a project](init.md): create `.JCCS/`, a hook and the completion with `jccs init`
 - [Exit codes](../reference/exit-codes.md): what each exit code means

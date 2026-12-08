@@ -13,6 +13,7 @@ report files, and make CI runs reproducible.
 - [Run deterministically in CI](#run-deterministically-in-ci)
 - [Hide low-severity results](#hide-low-severity-results)
 - [Explain each result](#explain-each-result)
+- [Read the limits verdict](#read-the-limits-verdict)
 - [Limit GitHub annotations](#limit-github-annotations)
 - [Keep or drop the run log](#keep-or-drop-the-run-log)
 - [See also](#see-also)
@@ -102,6 +103,7 @@ jccs check --ci --report json:jccs.json
 | Result cache on (since 2.1.0)                     | Cache off, unless `--cache <dir>` names one                |
 | `--format text` by default                        | `--format github` by default in **GitHub Actions**         |
 | No job summary                                    | Job summary and step outputs in **GitHub Actions**         |
+| No limits line on standard error                  | `jccs: limits: status=...` when the project sets limits    |
 
 `--ci` changes neither the rules that run nor the exit code rules. With `--fix`, it prints a notice: files are
 rewritten, and the exit code reflects the findings that remain.
@@ -167,6 +169,23 @@ main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
 `--explain` never changes the exit code, the counts nor the order of the results. It is refused with
 `--summary-only`, `--super-silent` and `--extreme-silent` (exit code `2`). To turn it on for every run of a project,
 set `explain = true` in `[jccs]` of `.JCCS/.jccs.ini`. See [Understand a rule](explaining.md).
+
+## Read the limits verdict
+
+Since 2.2.0, when `.JCCS/.jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), such as the
+`epitech` preset of `jccs init` does, every report carries the verdict:
+
+| Report   | Where                                                                |
+|----------|----------------------------------------------------------------------|
+| `text`   | `Limits (<name>): ACCEPTED` or `REJECTED` line after the result      |
+| `json`   | `run.limits`: `name`, `status`, `exceeded`, `severities`             |
+| `sarif`  | `runs[0].properties.limits`, the same object                         |
+| `github` | `::error` (rejected) or `::notice` (accepted) titled `<name> limits` |
+| `html`   | A `Limits` paragraph under the result                                |
+| `junit`  | Nothing                                                              |
+
+Under `--ci`, standard error also gets one `jccs: limits:` line for scripts. A rejected verdict makes the run exit with
+`84`. [Compare with grader limits](limits.md) explains the verdict and how to read it in CI.
 
 ## Limit GitHub annotations
 

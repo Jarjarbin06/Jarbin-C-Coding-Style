@@ -13,6 +13,7 @@ are described in the [generated reference](flags.md); this page lists only what 
 - [History](#history)
 - [Updates](#updates)
 - [Doctor](#doctor)
+- [Init](#init)
 - [Git and Python](#git-and-python)
 - [See also](#see-also)
 
@@ -58,11 +59,11 @@ the report.
 
 **GitHub Actions** sets these variables in every job. **JCCS** reads them only in `jccs check --ci`.
 
-| Variable              | Value     | Used by           | Default           | Effect                                                                      |
-|-----------------------|-----------|-------------------|-------------------|-----------------------------------------------------------------------------|
-| `GITHUB_ACTIONS`      | `true`    | `jccs check --ci` | Not set           | Default format becomes `github`; job files below are written                |
-| `GITHUB_STEP_SUMMARY` | File path | `jccs check --ci` | Set by **GitHub** | The job summary is appended to this file                                    |
-| `GITHUB_OUTPUT`       | File path | `jccs check --ci` | Set by **GitHub** | Step outputs `findings`, `counted`, `exit_code`, `exit_reason` are appended |
+| Variable              | Value     | Used by           | Default           | Effect                                                                                |
+|-----------------------|-----------|-------------------|-------------------|---------------------------------------------------------------------------------------|
+| `GITHUB_ACTIONS`      | `true`    | `jccs check --ci` | Not set           | Default format becomes `github`; job files below are written                          |
+| `GITHUB_STEP_SUMMARY` | File path | `jccs check --ci` | Set by **GitHub** | The job summary is appended to this file                                              |
+| `GITHUB_OUTPUT`       | File path | `jccs check --ci` | Set by **GitHub** | Step outputs `findings`, `counted`, `exit_code`, `exit_reason`, `limits` are appended |
 
 - An explicit [`--format`](cli/check.md#--format) wins over the `github` default; `--fix --diff` keeps the diff.
 - Without `--ci`, or when `GITHUB_ACTIONS` is not `true`, **JCCS** ignores the three variables.
@@ -74,11 +75,11 @@ The content of the summary and outputs is in [Report formats](report-formats.md#
 ## History
 
 Read by `jccs check` (recording), `jccs history`, `jccs stats`, `--clean-all`, `--restore` and `--clean-backups`
-(backups).
+(backups), and by `jccs init` (presets).
 
 | Variable          | Value              | Used for                                                                  | Default              |
 |-------------------|--------------------|---------------------------------------------------------------------------|----------------------|
-| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history.sqlite`, `projects/`, `config.ini` and `backups/` | `$HOME/.JCCS-global` |
+| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history.sqlite`, `projects/`, `config.ini`, `backups/`... | `$HOME/.JCCS-global` |
 | `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                           | Home of the user     |
 
 - A relative `JCCS_GLOBAL_DIR` is refused: `jccs check` prints `jccs: warning: history not recorded: ...` and
@@ -87,6 +88,8 @@ Read by `jccs check` (recording), `jccs history`, `jccs stats`, `--clean-all`, `
   `no history yet`. `jccs stats`, `--clean-all`, `--restore` and `--clean-backups` stop with exit code `4`.
 - `projects/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. See
   [Files of the global folder](../guides/history.md#files-of-the-global-folder).
+- `presets/` holds the presets you write for `jccs init --preset <name>`. See
+  [Preset format](preset-format.md).
 
 See [Follow your progress with the history](../guides/history.md).
 
@@ -125,6 +128,24 @@ Read by `jccs doctor` (since 2.2.0), besides `JCCS_GLOBAL_DIR`, `HOME`, the upda
 
 - `PATH` tells `install.path` which `jccs` comes first, and `integrations.git` where `git` is.
 - `jccs doctor` only reads these files: it never edits a shell start-up file. See [Doctor](../guides/doctor.md).
+
+## Init
+
+Read by `jccs init` (since 2.2.0), besides `PATH` for `git`.
+
+| Variable          | Value              | Used for                                                                     | Default              |
+|-------------------|--------------------|------------------------------------------------------------------------------|----------------------|
+| `JCCS_GLOBAL_DIR` | Absolute directory | Your presets, in its `presets/` folder                                       | `$HOME/.JCCS-global` |
+| `HOME`            | Directory          | Global folder, completion paths, start-up files, `~` in the printed paths    | Home of the user     |
+| `SHELL`           | Path of a shell    | Shell of `--completion` and `--prompt`: `bash`, `zsh` or `fish`              | Not set              |
+| `XDG_DATA_HOME`   | Directory          | **Bash** completion file `bash-completion/completions/jccs` under it         | `$HOME/.local/share` |
+| `XDG_CONFIG_HOME` | Directory          | **fish** completion file `fish/completions/jccs.fish` and `fish/config.fish` | `$HOME/.config`      |
+| `ZDOTDIR`         | Directory          | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it                 | `$HOME`              |
+
+- Without a supported `SHELL`, or without `HOME`, `jccs init --completion` stops with exit code `4`; `--prompt` prints
+  the list of shells instead.
+- `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It never writes
+  it. See [Set up a project](../guides/init.md).
 
 ## Git and Python
 

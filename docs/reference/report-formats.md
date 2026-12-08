@@ -88,6 +88,7 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 | Totals line      | Files analysed, findings per severity, review items, hidden diagnostics     |
 | Fixed line       | After `--fix`: `Fixed: <n> fix(es) in <m> file(s)`                          |
 | Result line      | `PASSED` or `FAILED`, with the number of counted findings and the threshold |
+| Limits line      | With [`[limits]`](configuration-file.md#limits): `ACCEPTED` or `REJECTED`   |
 
 When diagnostics are hidden by `--min-severity`, the totals line ends with `Hidden: <n> below <level>`, where
 `<level>` is the lowest severity shown. Without `--min-severity info`, the same project gives:
@@ -98,6 +99,18 @@ Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To rev
 
 `<code>` is the rule code, followed by `:<check>` when the rule has several checks. The verbosity flags
 ([`--silent`](cli/check.md#--silent) and the others) remove parts of this output.
+
+Since 2.2.0, when the project sets [`[limits]`](configuration-file.md#limits), the result line ends with the verdict
+and a `Limits` line follows it, also with `--summary-only`, `--silent` and `--super-silent`:
+
+```text
+Result: FAILED (17 finding(s) >= minor exceeded max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3))
+Limits (Epitech TA): REJECTED - fatal 0/0, major 5/0, minor 12/3 (findings/tolerated). Epitech TA would reject this project: major 5/0, minor 12/3.
+```
+
+Each limited severity is written `<severity> <findings>/<tolerated>`, most severe first. Within the limits, the line
+reads `ACCEPTED - ...` and ends with `<name> would accept this project.` See
+[Compare with grader limits](../guides/limits.md).
 
 Since 2.2.0, [`--explain`](cli/check.md#--explain) (or `explain = true` in `[jccs]`) adds two lines under each shown
 diagnostic, indented by 4 spaces: the first sentence of the rule rationale, and the command that explains the code as
@@ -218,11 +231,49 @@ A shortened sample:
 | `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                         |
 | `max_errors`   | integer        | Tolerated counted findings in effect                                             |
 | `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                  |
+| `limits`       | object or null | Verdict of [`[limits]`](configuration-file.md#limits); `null` without limits     |
 | `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0         |
 | `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                      |
 
 `run.exit_code` ignores [`--exit-zero`](cli/check.md#--exit-zero): with that flag, the process exits `0` while the
 report still says `84`.
+
+Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
+
+```json
+"limits": {
+  "name": "Epitech TA",
+  "status": "rejected",
+  "exceeded": [
+    "major",
+    "minor"
+  ],
+  "severities": {
+    "fatal": {
+      "findings": 0,
+      "tolerated": 0
+    },
+    "major": {
+      "findings": 5,
+      "tolerated": 0
+    },
+    "minor": {
+      "findings": 12,
+      "tolerated": 3
+    }
+  }
+}
+```
+
+| Field        | Type   | Content                                                                          |
+|--------------|--------|----------------------------------------------------------------------------------|
+| `name`       | string | `name` of `[limits]`, else `limits`                                              |
+| `status`     | string | `accepted` or `rejected`                                                         |
+| `exceeded`   | array  | Severities over their limit, most severe first; empty when accepted              |
+| `severities` | object | One entry per limited severity: `findings` (counted) and `tolerated` (the limit) |
+
+`run.limits` is `null` when no severity has a limit. It is not in the `required` list of the schema, and
+`schema_version` stays `1`.
 
 `run.cache.enabled` is `false` and `run.cache.directory` is `null` when the cache is off (`--no-cache`,
 `cache = false`, or `--ci` without `--cache`). When the cache is on but cannot be opened, `enabled` is `false` and
@@ -359,7 +410,9 @@ file.
 | `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                          |
 | `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                        |
 | `invocations[]`                 | `executionSuccessful` (`false` when a check crashed), `exitCode`, `exitCodeDescription`     |
-| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`                                      |
+| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits` (since 2.2.0)              |
+
+`properties.limits` is the same object as [`run.limits`](#run) of the JSON report, or `null`.
 
 `tool.driver.rules` lists the active rules and every rule with a result. Rule `properties` hold `tags`, `category`
 and `detection`; `help` and `helpUri` come from `rationale` and `docs_url` of the [rule file](rule-file-format.md#rule).
@@ -426,7 +479,8 @@ One result of the report:
 
 ## GitHub
 
-**GitHub Actions** workflow commands: one annotation per diagnostic, most severe first, then one summary line.
+**GitHub Actions** workflow commands: one annotation per diagnostic, most severe first, then one summary line, then
+one limits annotation when the project sets [`[limits]`](configuration-file.md#limits).
 
 | Diagnostic                 | Command     | Title                |
 |----------------------------|-------------|----------------------|
@@ -455,6 +509,14 @@ The output looks like this:
 jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 7 to review; 2 finding(s) >= minor exceeded max_errors 0
 ```
 
+Since 2.2.0, with limits, the summary line ends with the verdict and an annotation follows it: `::error` when the
+project is rejected, `::notice` when it is accepted, titled `<name> limits`:
+
+```text
+jccs: 17 finding(s) (0 fatal, 5 major, 12 minor, 0 info), 0 to review; 17 finding(s) >= minor exceeded max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3)
+::error title=Epitech TA limits::Epitech TA would reject this project: major 5/0, minor 12/3. Findings/tolerated: fatal 0/0, major 5/0, minor 12/3.
+```
+
 With [`--ci`](cli/check.md#--ci) inside **GitHub Actions** (`GITHUB_ACTIONS=true`), `github` is the default format,
 and **JCCS** also appends a job summary to `$GITHUB_STEP_SUMMARY` and step outputs to `$GITHUB_OUTPUT`:
 
@@ -464,10 +526,12 @@ and **JCCS** also appends a job summary to `$GITHUB_STEP_SUMMARY` and step outpu
 | `counted`     | Findings counted toward failure           |
 | `exit_code`   | Exit code of the analysis                 |
 | `exit_reason` | Text of the result line                   |
+| `limits`      | `accepted`, `rejected` or `none`          |
 
-The job summary is a **Markdown** heading `jccs: passed` or `jccs: failed`, the result text, a totals table, and a
-table of findings per rule. A file that cannot be written gives a warning on standard error; the exit code does not
-change. See [Environment variables](environment-variables.md).
+The job summary is a **Markdown** heading `jccs: passed` or `jccs: failed`, the result text, a totals table, a
+`**<name> limits: accepted**` or `**<name> limits: rejected**` line when the project sets limits, and a table of
+findings per rule. The `limits` output is since 2.2.0. A file that cannot be written gives a warning on standard
+error; the exit code does not change. See [Environment variables](environment-variables.md).
 
 ## HTML
 
@@ -486,6 +550,9 @@ jccs check --report html:jccs.html
 | Fixes       | With `--fix`: the fixes applied, in one dropdown per file                                        |
 | Items       | Every finding and review item, in one dropdown per file                                          |
 | Data        | The JSON report, embedded in `<script type="application/json" id="jccs-report">`                 |
+
+Since 2.2.0, with [`[limits]`](configuration-file.md#limits), a second paragraph under the result gives the same
+`Limits (<name>): ACCEPTED` or `REJECTED` text as the text format.
 
 Under the result, the thresholds line gives `fail_on`, `max_errors` and, since 2.1.0, the lowest severity shown:
 `Fails on minor and above, 0 tolerated. Shows minor and above, 7 hidden.` The hidden count is left out when nothing
@@ -532,6 +599,9 @@ With `--summary-only`, the page has no item list.
 | [`--no-color`](cli/global.md#--no-color)              | Text format without colour                                                                    |
 | [`--min-severity`](cli/check.md#--min-severity)       | Every format: diagnostics below the level are left out; `run.min_severity`, `summary.hidden`  |
 | [`--explain`](cli/check.md#--explain)                 | Text: `why:`, `see:`; JSON: `explanation`; SARIF: `help.markdown`; HTML: Why this matters     |
+
+Under `--ci`, a project with limits also gets one `jccs: limits: status=<accepted|rejected> ...` line on standard
+error, whatever the format: see [Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).
 
 `jccs test` has its own `text`, `json` and `junit` reports: see [`jccs test`](cli/test.md#--format).
 

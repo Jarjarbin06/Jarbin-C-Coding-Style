@@ -261,18 +261,19 @@ No operands (plan 16 §4).
 
 ## 14. Command init
 
-| Short | Long             | Arguments                    | Name         | Description                                                         | Since |
-|-------|------------------|------------------------------|--------------|---------------------------------------------------------------------|-------|
-| `-r`  | `--root`         | `<path>`                     | Root         | Directory to initialise (default: current directory)                | 2.2.0 |
-|       | `--preset`       | `<epitech\|strict\|relaxed>` | Preset       | Config preset (default epitech)                                     | 2.2.0 |
-|       | `--force`        |                              | Force        | Overwrite an existing .jccs.ini or pre-commit hook, after a backup  | 2.2.0 |
-|       | `--hooks`        | `<git\|pre-commit\|none>`    | Hooks        | Install a git hook or a pre-commit entry (default none)             | 2.2.0 |
-|       | `--completion`   |                              | Completion   | Install the completion script of the current shell                  | 2.2.0 |
-|       | `--prompt`       |                              | Prompt       | Print the shell prompt snippet instructions                         | 2.2.0 |
-|       | `--gitignore`    |                              | Gitignore    | Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore (default) | 2.2.0 |
-|       | `--no-gitignore` |                              | No Gitignore | Leave .gitignore unchanged                                          | 2.2.0 |
-| `-y`  | `--yes`          |                              | Assume Yes   | No wizard: use the flags and the defaults                           | 2.2.0 |
-|       | `--dry-run`      |                              | Dry Run      | Print what would be created, write nothing                          | 2.2.0 |
+| Short | Long             | Arguments                 | Name         | Description                                                                    | Since |
+|-------|------------------|---------------------------|--------------|--------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`         | `<path>`                  | Root         | Directory to set up (default: current directory; no upward search)             | 2.2.0 |
+|       | `--preset`       | `<preset>`                | Preset       | Preset name, preset file path, or none (default none)                          | 2.2.0 |
+|       | `--list-presets` |                           | List Presets | List the available presets and their source, then exit                         | 2.2.0 |
+|       | `--force`        |                           | Force        | Replace an edited .jccs.ini, a foreign hook or completion file, after a backup | 2.2.0 |
+|       | `--hooks`        | `<none\|git\|pre-commit>` | Hooks        | Install a git hook or a pre-commit entry (default none)                        | 2.2.0 |
+|       | `--completion`   |                           | Completion   | Install the completion script of the current shell                             | 2.2.0 |
+|       | `--prompt`       |                           | Prompt       | Print the shell prompt snippet instructions                                    | 2.2.0 |
+|       | `--gitignore`    |                           | Gitignore    | Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore (default)            | 2.2.0 |
+|       | `--no-gitignore` |                           | No Gitignore | Leave .gitignore unchanged                                                     | 2.2.0 |
+| `-y`  | `--yes`          |                           | Assume Yes   | No wizard: use the flags and the defaults                                      | 2.2.0 |
+|       | `--dry-run`      |                           | Dry Run      | Print what would be created, write nothing                                     | 2.2.0 |
 
 ## 15. Command ui
 

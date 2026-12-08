@@ -5,7 +5,7 @@ Code:    pyproject.toml, Makefile, bin/, scripts/write_build_info.py, sources/ut
 Plans:   01-core-architecture.md, 02-cli-specification.md, 03-rule-system.md, 05-configuration-system.md,
          08-output-and-reporting.md, 11-testing-and-quality-assurance.md, 13-insights.md, 16-project-setup.md,
          17-terminal-ui.md
-Checked: 2026-12-04
+Checked: 2026-12-08
 Status:  partial
 Version: 2.2.0
 Prefix:  DIST-
@@ -71,7 +71,7 @@ The wheel holds the `sources` package with every file needed at run time:
 - report schema `sources/outputs/json/report.schema.json`;
 - the shipped self-test `sources/selftest/`;
 - `sources/build_info.json` when `scripts/write_build_info.py` wrote it before the build;
-- 2.2.0: config presets `sources/configs/presets/epitech.ini`, `strict.ini`, `relaxed.ini` (plan 16), Textual
+- 2.2.0: config presets `sources/configs/presets/epitech.ini`, `strict.ini` and `relaxed.ini` (plan 16), Textual
   styles `sources/ui/*.tcss`, and the schema files of the new JSON outputs.
 
 hatchling includes every file under `sources/` that git does not ignore; a data file needs no packaging change, but a

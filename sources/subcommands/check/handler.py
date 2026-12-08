@@ -428,7 +428,8 @@ def _render_options(settings: CheckSettings) -> RenderOptions:
 
 def _github_files(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
     """
-        Under `--ci` in GitHub Actions, append the job summary and the step outputs (plan 10, section 5).
+        Under `--ci`, print the machine-readable `[limits]` line on stderr (plan 05, section 4.6); in GitHub Actions,
+        also append the job summary and the step outputs (plan 10, section 5).
 
         Parameters
         ----------
@@ -446,9 +447,12 @@ def _github_files(report: CheckReport, settings: CheckSettings, services: Servic
         None
             Nothing.
     """
+    from sources.engine.outcome import limits_record
     from sources.integrations.ci.github import write_github_files
     from sources.outputs.json.renderer import json_document
 
+    if settings.ci and report.outcome.limits is not None:
+        services.stderr.write(limits_record(report.outcome.limits) + "\n")
     if not settings.ci or not in_github_actions(services.env):
         return
     document = json_document(ReportView.build(report), include_timing=False, summary_only=False)

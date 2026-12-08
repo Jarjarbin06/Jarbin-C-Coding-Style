@@ -81,9 +81,11 @@ only these files are analysed.
 `ci/github.py:write_github_files(environment, report, codes)` does nothing outside GitHub Actions
 (`GITHUB_ACTIONS=true`). Inside, it appends:
 
-- `step_summary` to `$GITHUB_STEP_SUMMARY`: result, totals table, findings by rule (at most `SUMMARY_RULE_LIMIT`
-  rows). Cells are escaped by `_cell`.
-- `step_outputs` to `$GITHUB_OUTPUT`: `findings`, `counted`, `exit_code`, `exit_reason`, one line each (`_one_line`).
+- `step_summary` to `$GITHUB_STEP_SUMMARY`: result, totals table, a `**<name> limits: <status>** (<sev> <n>/<max>,
+  ..., findings/tolerated)` line when `run.limits` is set, findings by rule (at most `SUMMARY_RULE_LIMIT` rows).
+  Cells and the limits name are escaped by `_cell`.
+- `step_outputs` to `$GITHUB_OUTPUT`: `findings`, `counted`, `exit_code`, `exit_reason`, and `limits`
+  (`run.limits.status`, or `none` when `run.limits` is null), one line each (`_one_line`).
 
 Input is the JSON report object (`sources/outputs/json/renderer.py:json_document`), not a `CheckReport`, so the
 package does not depend on the engine. Write problems are returned as strings; the caller prints them as warnings.

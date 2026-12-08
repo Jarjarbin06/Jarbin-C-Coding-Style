@@ -20,28 +20,28 @@ not exist.
 The `Status` and `Version` columns copy the header of each plan; when they differ, the header of the plan is right
 and this table is a bug.
 
-| File                                  | Prefix   | Status      | Version | Content                                                                    |
-|---------------------------------------|----------|-------------|---------|----------------------------------------------------------------------------|
-| `01-core-architecture.md`             | `ARCH-`  | partial     | 2.0.0   | Layers, run pipeline, packages, exit codes                                 |
-| `02-cli-specification.md`             | `CLI-`   | partial     | 2.0.0   | Every command, flag, type, default, conflict and exit code, 2.2.0 included |
-| `03-rule-system.md`                   | `RULE-`  | partial     | 2.0.0   | Rule files, primitives, rationale and documentation keys used by `explain` |
-| `04-c-source-analysis.md`             | `SRC-`   | implemented | 2.0.0   | Lexing and parsing of C sources, project context                           |
-| `05-configuration-system.md`          | `CFG-`   | partial     | 2.0.0   | Project config, global config `~/.JCCS-global/config.ini`, new keys        |
-| `06-diagnostic-system.md`             | `DIAG-`  | partial     | 2.0.0   | Diagnostics, severities, fingerprints reused by `--since-last` and history |
-| `07-automatic-fixing.md`              | `FIX-`   | partial     | 2.0.0   | Safe fixes, journal, rollback, `--interactive`                             |
-| `08-output-and-reporting.md`          | `OUT-`   | partial     | 2.2.0   | Report formats, `--group-by`, `--top`, `--explain`, `--since-last`         |
-| `09-performance.md`                   | `PERF-`  | partial     | 2.1.0   | Result cache; parallel and timeout deferred; cache reuse by `watch`        |
-| `10-integrations.md`                  | `INT-`   | partial     | 2.2.0   | CI, hooks, editors, notifications, shell prompt                            |
-| `11-testing-and-quality-assurance.md` | `QA-`    | partial     | 2.2.0   | JarTest groups, tests of the 2.2.0 features                                |
-| `12-distribution-and-maintenance.md`  | `DIST-`  | partial     | 2.2.0   | Packaging, update, optional extra `[ui]`, global directory lifecycle       |
-| `13-insights.md`                      | `INS-`   | partial     | 2.2.0   | Global store, run recording, `history`, `stats`, `score`, `--since-last`   |
-| `14-watch-and-shell.md`               | `WATCH-` | accepted    | 2.2.0   | `watch`, `--notify`, `prompt` (shell prompt segment)                       |
-| `15-explanations.md`                  | `EXP-`   | partial     | 2.2.0   | `explain`, `check --explain`, rationale and advice of the built-in rules   |
-| `16-project-setup.md`                 | `SETUP-` | partial     | 2.2.0   | `init --preset` (planned), `doctor` (implemented)                          |
-| `17-terminal-ui.md`                   | `UI-`    | accepted    | 2.2.0   | `jccs ui` (Textual, mouse, live mode)                                      |
-| `flags.md`                            | -        | partial     | 2.0.0   | Inventory of every command and flag, one table per command                 |
-| `flags-status.xit`                    | -        | -           | -       | Implementation checklist of every flag (xit format, owned by the user)     |
-| `tree.md`                             | -        | partial     | 2.2.0   | Target source tree, the 2.2.0 packages included                            |
+| File                                  | Prefix   | Status      | Version | Content                                                                         |
+|---------------------------------------|----------|-------------|---------|---------------------------------------------------------------------------------|
+| `01-core-architecture.md`             | `ARCH-`  | partial     | 2.0.0   | Layers, run pipeline, packages, exit codes                                      |
+| `02-cli-specification.md`             | `CLI-`   | partial     | 2.0.0   | Every command, flag, type, default, conflict and exit code, 2.2.0 included      |
+| `03-rule-system.md`                   | `RULE-`  | partial     | 2.0.0   | Rule files, primitives, rationale and documentation keys used by `explain`      |
+| `04-c-source-analysis.md`             | `SRC-`   | implemented | 2.0.0   | Lexing and parsing of C sources, project context                                |
+| `05-configuration-system.md`          | `CFG-`   | partial     | 2.0.0   | Project config, global config `~/.JCCS-global/config.ini`, new keys, `[limits]` |
+| `06-diagnostic-system.md`             | `DIAG-`  | partial     | 2.0.0   | Diagnostics, severities, fingerprints reused by `--since-last` and history      |
+| `07-automatic-fixing.md`              | `FIX-`   | partial     | 2.0.0   | Safe fixes, journal, rollback, `--interactive`                                  |
+| `08-output-and-reporting.md`          | `OUT-`   | partial     | 2.2.0   | Report formats, `--group-by`, `--top`, `--explain`, `--since-last`              |
+| `09-performance.md`                   | `PERF-`  | partial     | 2.1.0   | Result cache; parallel and timeout deferred; cache reuse by `watch`             |
+| `10-integrations.md`                  | `INT-`   | partial     | 2.2.0   | CI, hooks, editors, notifications, shell prompt                                 |
+| `11-testing-and-quality-assurance.md` | `QA-`    | partial     | 2.2.0   | JarTest groups, tests of the 2.2.0 features                                     |
+| `12-distribution-and-maintenance.md`  | `DIST-`  | partial     | 2.2.0   | Packaging, update, optional extra `[ui]`, global directory lifecycle            |
+| `13-insights.md`                      | `INS-`   | partial     | 2.2.0   | Global store, run recording, `history`, `stats`, `score`, `--since-last`        |
+| `14-watch-and-shell.md`               | `WATCH-` | accepted    | 2.2.0   | `watch`, `--notify`, `prompt` (shell prompt segment)                            |
+| `15-explanations.md`                  | `EXP-`   | partial     | 2.2.0   | `explain`, `check --explain`, rationale and advice of the built-in rules        |
+| `16-project-setup.md`                 | `SETUP-` | partial     | 2.2.0   | `init`, presets `epitech` (default), `strict`, `relaxed`; `doctor`             |
+| `17-terminal-ui.md`                   | `UI-`    | accepted    | 2.2.0   | `jccs ui` (Textual, mouse, live mode)                                           |
+| `flags.md`                            | -        | partial     | 2.0.0   | Inventory of every command and flag, one table per command                      |
+| `flags-status.xit`                    | -        | -           | -       | Implementation checklist of every flag (xit format, owned by the user)          |
+| `tree.md`                             | -        | partial     | 2.2.0   | Target source tree, the 2.2.0 packages included                                 |
 
 `04-c-source-analysis.md` keeps its existing prefix `SRC-`. `flags-status.xit` keeps its own format and is edited
 only on request of its owner.

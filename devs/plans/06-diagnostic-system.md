@@ -1,7 +1,8 @@
 # 06: Diagnostic system
 
 Code:    sources/diagnostics/, sources/engine/outcome.py, sources/engine/runner.py:finish_diagnostics
-Plans:   03-rule-system.md, 04-c-source-analysis.md, 07-automatic-fixing.md, 08-output-and-reporting.md, 13-insights.md
+Plans:   03-rule-system.md, 04-c-source-analysis.md, 05-configuration-system.md, 07-automatic-fixing.md,
+         08-output-and-reporting.md, 13-insights.md
 Checked: 2026-12-08
 Status:  partial
 Version: 2.0.0 (fingerprint reuse: 2.2.0)
@@ -212,7 +213,7 @@ foo(a,b); // jccs-disable-line C-L3 -- legacy macro style
 | Unused              | `report_unused_suppressions` yields `jccs/unused-suppression`                                              |
 
 Order of filtering: inline suppression (before caching, it depends only on the file content), baseline, severity
-threshold (plan 02, section 4.3). None of it is built; the keys are listed in plan 05, section 4.8.
+threshold (plan 02, section 4.3). None of it is built; the keys are listed in plan 05, section 4.9.
 
 ## 8. Collection, ordering and limits
 
@@ -232,7 +233,7 @@ The draft `RunResult` carried everything renderers need. The code splits it:
 | Group                 | Contents                                                                                        | Code                                 | State       |
 |-----------------------|-------------------------------------------------------------------------------------------------|--------------------------------------|-------------|
 | Findings              | Diagnostics, files analysed, checks run, internal errors                                        | `sources/engine/runner.py:RunResult` | implemented |
-| Outcome               | Exit code, counted findings, review items, reason (`3 findings >= minor ...`)                   | `sources/engine/outcome.py:Outcome`  | implemented |
+| Outcome               | Exit code, counted findings, review items, reason (`3 findings >= minor ...`), limits verdict   | `sources/engine/outcome.py:Outcome`  | implemented |
 | Report                | Root, config, plan, result, outcome, thresholds, fixes, hidden count, timings, cache statistics | `sources/engine/api.py:CheckReport`  | implemented |
 | Fixed                 | Applied fixes per file (plan 07)                                                                | `sources/engine/api.py:FixRecord`    | implemented |
 | Identity              | Tool version, root, config and rule-set hashes, sanitised arguments                             | plan 08                              | partial     |
@@ -241,6 +242,12 @@ The draft `RunResult` carried everything renderers need. The code splits it:
 | Since last            | `{reference_run, new, fixed}` (2.2.0)                                                           | plan 08, plan 13                     | accepted    |
 
 Timings are omitted under `--ci` (plan 08).
+
+Limits verdict (2.2.0, DIAG-12): when the project sets `[limits]` (plan 05 §4.6, CFG-20), the outcome carries a
+`LimitsVerdict`: grader name, counted findings and tolerated count per limited severity, the severities over their
+limit. Counting reuses `counts_toward_failure` with threshold `info`, so the exclusions of `fail_on` apply and every
+severity counts. A rejected verdict makes the outcome `84` whatever `fail_on` and `max_errors`; the reason gains
+`; <name> limits exceeded (fatal 0/0, major 5/0, minor 12/3)` or `... respected (...)`.
 
 ## 10. Risks
 
@@ -267,6 +274,7 @@ Timings are omitted under `--ci` (plan 08).
 | `DIAG-09` | Structured data     | `data` payload                                                                | implemented |
 | `DIAG-10` | Fingerprint reuse   | `--since-last`, `projects/<id>.json`, `watch` and `ui` compare fingerprints   | accepted    |
 | `DIAG-11` | Stored data         | Fingerprints, ids, codes, severities, paths, lines only; never source text    | accepted    |
+| `DIAG-12` | Limits verdict      | Per-severity counts against `[limits]` in the outcome; rejected exits `84`    | implemented |
 
 ## 12. Invariants and limits
 
@@ -275,6 +283,8 @@ INVARIANT: a fingerprint ignores line, column and message (`sources/diagnostics/
 INVARIANT: one `jccs/internal-error` makes the run exit 1 (`sources/engine/outcome.py`).
 INVARIANT: `jccs/file-skipped` and `jccs/fix-rejected` never count (`sources/constants.py:NEVER_COUNTED_CODES`).
 INVARIANT: stored run data never contains source text or messages (DIAG-11, plan 13).
+INVARIANT: the limits verdict counts with `counts_toward_failure` at threshold `info` and ignores `max_errors`
+(`sources/engine/outcome.py:judge_limits`, `JT_ENGINE_JCCS_Project:JT_check_project_limits`).
 LIMIT:     a renamed file or an edited offending line gives new fingerprints: the finding shows as fixed and new.
 LIMIT:     two identical offending lines swap identity when one above them is removed (occurrence index).
 LIMIT:     no `related` spans, no suppression state, no caps.

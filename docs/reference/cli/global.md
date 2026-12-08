@@ -27,7 +27,7 @@ before any subcommand.
 ## Synopsis
 
 ```text
-jccs [FLAGS] <check|rule|info|update|test|explain|stats|score|history|doctor|prompt> [...]
+jccs [FLAGS] <check|rule|info|update|test|explain|stats|score|history|doctor|init|prompt> [...]
 ```
 
 ## Commands
@@ -44,6 +44,7 @@ jccs [FLAGS] <check|rule|info|update|test|explain|stats|score|history|doctor|pro
 | [`jccs score`](score.md) | Show the score (0 to 100, A to F) of the last full check of the project, with a badge for READMEs |
 | [`jccs history`](history.md) | Show the recorded check runs of the project |
 | [`jccs doctor`](doctor.md) | Check the installation, the shell files, the project and the global folder, and repair what is safe |
+| [`jccs init`](init.md) | Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore |
 | [`jccs prompt`](prompt.md) | Show the last check result in the shell prompt |
 
 ## `-h`

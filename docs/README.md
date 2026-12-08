@@ -33,7 +33,9 @@ How-to guides, one task per page.
 
 | Page                                              | Task                                                        |
 |---------------------------------------------------|-------------------------------------------------------------|
+| [Set up a project](guides/init.md)                | Create `.JCCS/` from a preset, with hooks and completion    |
 | [Configuration](guides/configuration.md)          | Configure a project with `.JCCS/.jccs.ini`                  |
+| [Grader limits](guides/limits.md)                 | Tell whether the Epitech TA would accept the project        |
 | [Selecting rules](guides/selecting-rules.md)      | Run only some rules, or change their arguments              |
 | [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
 | [Reports](guides/reports.md)                      | Choose report formats and files, and run the same way in CI |
@@ -53,15 +55,15 @@ How-to guides, one task per page.
 
 How-to guides for the tools around your code.
 
-| Page                                              | Tool                                                      |
-|---------------------------------------------------|-----------------------------------------------------------|
-| [GitHub Actions](integrations/ci-github.md)       | Check every push and pull request on GitHub               |
-| [GitLab CI](integrations/ci-gitlab.md)            | Check every pipeline on GitLab                            |
-| [Other CI](integrations/ci-other.md)              | Any other CI service                                      |
-| [CI trust model](integrations/ci-trust.md)        | What a CI run can and cannot be trusted with              |
-| [Git hooks](integrations/git-hooks.md)            | Check staged files before each commit                     |
-| [Editors](integrations/editors/README.md)         | See findings in VS Code, Vim, Neovim, Emacs and CLion     |
-| [Shell prompt](integrations/shell-prompt.md)     | Show the last result in your Bash, Zsh or fish prompt     |
+| Page                                         | Tool                                                  |
+|----------------------------------------------|-------------------------------------------------------|
+| [GitHub Actions](integrations/ci-github.md)  | Check every push and pull request on GitHub           |
+| [GitLab CI](integrations/ci-gitlab.md)       | Check every pipeline on GitLab                        |
+| [Other CI](integrations/ci-other.md)         | Any other CI service                                  |
+| [CI trust model](integrations/ci-trust.md)   | What a CI run can and cannot be trusted with          |
+| [Git hooks](integrations/git-hooks.md)       | Check staged files before each commit                 |
+| [Editors](integrations/editors/README.md)    | See findings in VS Code, Vim, Neovim, Emacs and CLion |
+| [Shell prompt](integrations/shell-prompt.md) | Show the last result in your Bash, Zsh or fish prompt |
 
 ## Reference
 
@@ -82,9 +84,11 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs stats`](reference/cli/stats.md)                        | The stats command (generated)                       |
 | [`jccs score`](reference/cli/score.md)                        | The score command (generated)                       |
 | [`jccs doctor`](reference/cli/doctor.md)                      | The doctor command (generated)                      |
+| [`jccs init`](reference/cli/init.md)                          | The init command (generated)                        |
 | [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |
+| [Preset format](reference/preset-format.md)                   | The format of the presets of `jccs init`            |
 | [Report formats](reference/report-formats.md)                 | What each report format contains                    |
 | [Exit codes](reference/exit-codes.md)                         | What each exit code means                           |
 | [Environment variables](reference/environment-variables.md)   | The variables `jccs` reads                          |

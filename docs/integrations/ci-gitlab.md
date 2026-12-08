@@ -14,6 +14,7 @@ format. It works through its generic CI contract: `jccs check --ci`, a JUnit rep
 - [Add the job](#add-the-job)
 - [Read the test report](#read-the-test-report)
 - [Gate or report only](#gate-or-report-only)
+- [Detect a rejected project](#detect-a-rejected-project)
 - [Cache results between pipelines](#cache-results-between-pipelines)
 - [Check the result](#check-the-result)
 - [See also](#see-also)
@@ -104,6 +105,26 @@ The job fails when `jccs check` exits with a non-zero code. Choose how strict it
 
 `<n>` is the number of counted findings the job tolerates. `--exit-zero` turns exit code `84` into `0` only: a crash
 (`1`), a bad command line (`2`), a bad configuration (`3`) or an environment problem (`4`) still fails the job.
+
+## Detect a rejected project
+
+Since 2.2.0, when `.JCCS/.jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), as the `epitech`
+preset of `jccs init` does, a severity over its limit fails the job with exit code `84`. The log then holds the
+`Limits (Epitech TA): REJECTED` line after the result, and `--ci` adds a line for scripts on standard error:
+
+```text
+jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3
+```
+
+To report the verdict without failing the job, add `--exit-zero` and read `run.limits.status` of the JSON report in
+a later line of the `script`, with `jq` installed in the image:
+
+```bash
+jq -r '.run.limits.status // "none"' jccs.json
+```
+
+The output is `accepted`, `rejected`, or `none` without limits. See
+[Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).
 
 ## Cache results between pipelines
 

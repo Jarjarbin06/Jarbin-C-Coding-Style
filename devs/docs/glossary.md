@@ -1,9 +1,9 @@
 # Glossary
 
 Code:    sources/
-Plans:   devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md, devs/plans/07-automatic-fixing.md,
-         devs/plans/09-performance.md, devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md,
-         devs/plans/15-explanations.md, devs/plans/16-project-setup.md
+Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, devs/plans/06-diagnostic-system.md,
+         devs/plans/07-automatic-fixing.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
+         devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md
 Checked: 2026-12-08
 
 One line per term used in the code, with the symbol that defines it.
@@ -72,6 +72,11 @@ One line per term used in the code, with the symbol that defines it.
 | report view   | Read-only view of a report shared by the renderers                                       | `sources/outputs/report.py:ReportView`                   |
 | renderer      | Pure function from a report view to text, one per format                                 | `sources/outputs/registry.py:RENDERERS`                  |
 | report target | One `--report [FORMAT:]PATH` artifact                                                    | `sources/outputs/registry.py:ReportTarget`               |
+| limits        | `[limits]`: findings tolerated per severity by an external grader; schema 2              | `sources/configs/project.py:SeverityLimits`              |
+| grader        | The external judge the limits model, such as the Epitech automated tests (TA)            | `[limits] name`, `DEFAULT_LIMITS_NAME`                   |
+| TA            | Epitech automated tests; the `epitech` preset names its limits `Epitech TA`              | `sources/configs/presets/epitech.ini`                    |
+| verdict       | `accepted` or `rejected`: a run compared with the limits, every severity counted         | `sources/engine/outcome.py:LimitsVerdict`                |
+| schema        | `[jccs] version` of `.jccs.ini`: `1` or `2`; a section may need a later one              | `sources/constants.py:CONFIG_SECTION_SCHEMAS`            |
 
 ## 4. Fixes
 
@@ -155,12 +160,26 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 9. Doctor
 
-| Term             | Meaning                                                                                  | Defined by                                       |
-|------------------|------------------------------------------------------------------------------------------|--------------------------------------------------|
-| doctor check     | One health check of `jccs doctor`, ID `<group>.<name>` (`shell.completion.zsh`)          | `sources/setup/doctor.py:CheckResult`            |
-| check group      | `install`, `shell`, `project`, `global` or `integrations`; the run order of the checks   | `sources/enums.py:DoctorGroup`                   |
-| doctor status    | `ok`, `warning`, `error` or `skipped`; only `error` gives exit `4`                       | `sources/enums.py:DoctorStatus`                  |
-| repair           | Local change `doctor --fix` applies to a fixable result, after a confirmation or `-y`    | `sources/setup/doctor.py:Repair`                 |
-| fixable          | A result with a repair and a `warning` or `error` status                                 | `sources/setup/doctor.py:CheckResult.fixable`    |
-| moved aside      | Corrupt file renamed `<name>.corrupt-<UTC time>` in its folder instead of being deleted  | `sources/setup/repairs.py:move_aside`            |
-| stale completion | Completion file with the JCCS header whose bytes differ from the running version script  | `sources/setup/doctor.py:_completion_check`      |
+| Term             | Meaning                                                                                 | Defined by                                    |
+|------------------|-----------------------------------------------------------------------------------------|-----------------------------------------------|
+| doctor check     | One health check of `jccs doctor`, ID `<group>.<name>` (`shell.completion.zsh`)         | `sources/setup/doctor.py:CheckResult`         |
+| check group      | `install`, `shell`, `project`, `global` or `integrations`; the run order of the checks  | `sources/enums.py:DoctorGroup`                |
+| doctor status    | `ok`, `warning`, `error` or `skipped`; only `error` gives exit `4`                      | `sources/enums.py:DoctorStatus`               |
+| repair           | Local change `doctor --fix` applies to a fixable result, after a confirmation or `-y`   | `sources/setup/doctor.py:Repair`              |
+| fixable          | A result with a repair and a `warning` or `error` status                                | `sources/setup/doctor.py:CheckResult.fixable` |
+| moved aside      | Corrupt file renamed `<name>.corrupt-<UTC time>` in its folder instead of being deleted | `sources/setup/repairs.py:move_aside`         |
+| stale completion | Completion file with the JCCS header whose bytes differ from the running version script | `sources/setup/doctor.py:_completion_check`   |
+
+## 10. Init
+
+| Term               | Meaning                                                                                 | Defined by                                          |
+|--------------------|-----------------------------------------------------------------------------------------|-----------------------------------------------------|
+| preset             | `.jccs.ini` overlay with a `[preset]` section, rendered by `jccs init --preset`         | `sources/configs/preset.py:Preset`                  |
+| default preset     | Preset of `init` without `--preset`: `epitech`; `none` means no preset                  | `sources/constants.py:DEFAULT_PRESET`               |
+| preset source      | Where a preset was found: `built-in`, `global` (`<global>/presets/`) or `file` (a path) | `sources/enums.py:PresetSource`                     |
+| preset chain       | Names of the presets applied through `extends`, deepest base first                      | `sources/configs/preset.py:Preset.chain`            |
+| untouched config   | `.JCCS/.jccs.ini` whose bytes equal the built-in rendering of the running version       | `sources/subcommands/init/handler.py:_config_state` |
+| edited config      | Any other existing `.JCCS/.jccs.ini`; only `--force` replaces it, after a backup        | `sources/subcommands/init/handler.py:_config_state` |
+| step (init action) | One planned operation of `init`: kind, target, detail, apply callable                   | `sources/setup/actions.py:Action`                   |
+| JCCS-owned file    | Git hook with the `# jccs-hook:` marker, or completion file with the JCCS header        | `sources/setup/hooks.py:hook_state`                 |
+| next steps         | The `print` steps of `init`, listed after the applied ones                              | `sources/subcommands/init/handler.py:_next_step`    |

@@ -4,7 +4,7 @@ from configparser import ConfigParser, Error as ConfigParserError
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from jarbin_toolkit_config import Config, ConfigFileNotFoundJError, ConfigRuntimeJError
 from jarbin_toolkit_error import JException
@@ -15,6 +15,7 @@ from sources.constants import (
     CHECK_KEY_PREFIX,
     CHECK_SETTING_KEYS,
     CONFIG_FILE_NAME,
+    CONFIG_SECTION_SCHEMAS,
     DEFAULT_CACHE_DIRECTORY,
     DEFAULT_HISTORY_LIMIT,
     FIXED_SECTIONS,
@@ -22,6 +23,7 @@ from sources.constants import (
     HISTORY_KEYS,
     JCCS_KEYS,
     JOURNAL_DIRECTORY,
+    LIMITS_KEYS,
     LOG_DIRECTORY_NAME,
     OVERRIDE_KEYS,
     OVERRIDE_SECTION_PREFIX,
@@ -40,6 +42,9 @@ from sources.errors.usage import ValueConversionError
 from sources.rules.arguments import ArgumentSpec
 from sources.utils.versions import check_constraint
 
+if TYPE_CHECKING:
+    from sources.configs.preset import Preset, PresetSection
+
 
 # First line of the generated .JCCS/.gitignore (a file starting with it is upgraded when entries are added).
 PROJECT_GITIGNORE_HEADER: str = PROJECT_GITIGNORE.splitlines()[0]
@@ -47,6 +52,9 @@ PROJECT_GITIGNORE_HEADER: str = PROJECT_GITIGNORE.splitlines()[0]
 
 # Directory or file marking the root of a git repository.
 GIT_MARKER: str = ".git"
+
+# Indent of the continuation lines of a list value written in a generated `.jccs.ini`.
+VALUE_INDENT: str = "    "
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +115,37 @@ class PathOverride:
 
 
 @dataclass(frozen=True, slots=True)
+class SeverityLimits:
+    """
+        Content of the `[limits]` section: findings tolerated per severity before an external grader (the Epitech
+        automated tests) rejects the project (plan 05, section 4.6).
+        (dataclass)
+
+        Attributes
+        ----------
+        name : str
+            Name of the grader, shown in the verdict ("" when not set).
+        maxima : Mapping[SeverityLevel, int]
+            Tolerated findings of each limited severity; a severity without a limit is absent.
+    """
+
+    name: str = ""
+    maxima: Mapping[SeverityLevel, int] = field(default_factory=lambda: MappingProxyType({}))
+
+    @property
+    def active(self) -> bool:
+        """
+            Whether at least one severity has a limit.
+
+            Returns
+            ----------
+            bool
+                True when the verdict includes the limits.
+        """
+        return bool(self.maxima)
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectConfig:
     """
         The resolved project configuration (`.JCCS/.jccs.ini`, or the defaults).
@@ -157,6 +196,8 @@ class ProjectConfig:
             Per-rule settings, by rule ID or alias as written.
         overrides : tuple[PathOverride, ...]
             Path-scoped overrides, in file order.
+        limits : SeverityLimits
+            `[limits]`: findings tolerated per severity before an external grader rejects the project.
     """
 
     source: str | None = None
@@ -180,6 +221,7 @@ class ProjectConfig:
     disable: tuple[str, ...] = ()
     rules: Mapping[str, RuleSettings] = field(default_factory=lambda: MappingProxyType({}))
     overrides: tuple[PathOverride, ...] = ()
+    limits: SeverityLimits = SeverityLimits()
 
     @property
     def custom_rules_directory(self) -> Path | None:
@@ -278,15 +320,63 @@ def default_text(spec: ArgumentSpec) -> str:
     return str(value)
 
 
-def render_config_template(rules: Iterable[Any] = ()) -> str:
+def _value_lines(key: str, values: tuple[str, ...]) -> list[str]:
+    """
+        Lines of one `key = value` entry as a preset wrote it: the text after `=`, then one indented line per
+        continuation line.
+
+        Parameters
+        ----------
+        key : str
+            The key.
+        values : tuple[str, ...]
+            Text after `=` (may be empty), then the continuation lines.
+
+        Returns
+        ----------
+        list[str]
+            The lines.
+    """
+    first: str = values[0] if values else ""
+    return [f"{key} = {first}" if first else f"{key} =", *(f"{VALUE_INDENT}{line}" for line in values[1:])]
+
+
+def _preset_section_lines(section: "PresetSection") -> list[str]:
+    """
+        Lines of a preset section copied as is (`[rule:<id>]`, `[override:<glob>]`): its comments, its header, then
+        each key with its comments.
+
+        Parameters
+        ----------
+        section : PresetSection
+            The section.
+
+        Returns
+        ----------
+        list[str]
+            The lines, ending with a blank line.
+    """
+    lines: list[str] = [*section.comments, f"[{section.name}]"]
+    for entry in section.entries.values():
+        lines.extend(entry.comments)
+        lines.extend(_value_lines(entry.key, entry.values))
+    lines.append("")
+    return lines
+
+
+def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = None) -> str:
     """
         Text of a new `.jccs.ini`: every key with its documented default, and one commented `[rule:<id>]`
-        block per known rule listing its arguments and default values.
+        block per known rule listing its arguments and default values. With a preset (plan 16, section 2.3), its
+        name and description go in the header, its values and comments replace the defaults of the keys it sets,
+        and its `[rule:<id>]` and `[override:<glob>]` sections are written as active sections.
 
         Parameters
         ----------
         rules : Iterable[Any]
             Known rules (RuleDefinition), listed as commented examples.
+        preset : Preset | None
+            Preset to apply, or None for the built-in defaults.
 
         Returns
         ----------
@@ -299,15 +389,28 @@ def render_config_template(rules: Iterable[Any] = ()) -> str:
         "# An empty value means \"not set\": the documented default applies.",
         "# Lists: one item per indented line, or comma-separated on one line.",
         "# Write a literal % as %% (configparser syntax).",
-        "",
     ]
+    sections: Mapping[str, PresetSection] = preset.sections if preset is not None else {}
+    if preset is not None:
+        lines.append(f"# Preset: {preset.name} (jccs init --preset {preset.name}).")
+        if len(preset.chain) > 1:
+            lines.append(f"# Built on: {', '.join(preset.chain[:-1])}.")
+        lines.extend(_comment_block(preset.description) if preset.description else [])
+    lines.append("")
     for section, specs in FIXED_SECTIONS.items():
+        given: PresetSection | None = sections.get(section)
+        lines.extend(given.comments if given is not None else ())
         lines.append(f"[{section}]")
         for spec in specs:
             lines.extend(_comment_block(spec.description))
             if spec.choices:
                 lines.append("# One of: " + ", ".join(spec.choices) + ".")
-            lines.append(f"{spec.name} = {default_text(spec)}".rstrip() if default_text(spec) else f"{spec.name} =")
+            entry = given.entries.get(spec.name) if given is not None else None
+            if entry is not None:
+                lines.extend(entry.comments)
+                lines.extend(_value_lines(spec.name, entry.values))
+            else:
+                lines.append(f"{spec.name} = {default_text(spec)}".rstrip() if default_text(spec) else f"{spec.name} =")
         lines.append("")
     lines.extend([
         "# Per-rule settings. Uncomment a block to change a rule. Universal keys:",
@@ -316,7 +419,14 @@ def render_config_template(rules: Iterable[Any] = ()) -> str:
         "# plus the rule arguments listed with their default values.",
         "",
     ])
+    set_rules: set[str] = set()
+    for name, section_value in sections.items():
+        if name.startswith(RULE_SECTION_PREFIX):
+            set_rules.add(name[len(RULE_SECTION_PREFIX):])
+            lines.extend(_preset_section_lines(section_value))
     for rule in rules:
+        if set_rules & set(getattr(rule, "selectors", (rule.id,))):
+            continue
         lines.append(f"# [rule:{rule.id}]")
         lines.append(f"# ({rule.code}, {rule.severity}, {rule.status}) {rule.title}")
         for name, spec in rule.arguments.items():
@@ -328,6 +438,9 @@ def render_config_template(rules: Iterable[Any] = ()) -> str:
         "# disable = functions",
         "",
     ])
+    for name, section_value in sections.items():
+        if name.startswith(OVERRIDE_SECTION_PREFIX):
+            lines.extend(_preset_section_lines(section_value))
     return "\n".join(lines)
 
 
@@ -719,12 +832,73 @@ def load_project_config_file(config_file: Path) -> ProjectConfig:
         ProjectEnvironmentError
             The file cannot be read.
     """
-    directory: Path = config_file.parent
-    path: str = str(config_file)
-    reader: _ConfigReader = _ConfigReader(path, _open_config(config_file))
+    return _build_config(_ConfigReader(str(config_file), _open_config(config_file)), config_file.parent)
+
+
+def load_config_text(text: str, path: str, directory: Path, ignored_sections: Iterable[str] = ()) -> ProjectConfig:
+    """
+        Load a project configuration from a text with the same rules as `.jccs.ini` (validation of a preset, or of
+        a file before it is written). Messages name `path`, and give line numbers when `path` is a file holding
+        the same text.
+
+        Parameters
+        ----------
+        text : str
+            The configuration text.
+        path : str
+            File the text comes from, for messages.
+        directory : Path
+            JCCS directory the relative paths are resolved against.
+        ignored_sections : Iterable[str]
+            Sections skipped without error (`[preset]` of a preset file).
+
+        Returns
+        ----------
+        ProjectConfig
+            The configuration.
+
+        Raises
+        ----------
+        ProjectConfigError
+            The text is not valid INI, or has an unknown section or key, or an invalid value.
+    """
+    parser: ConfigParser = ConfigParser()
+    try:
+        parser.read_string(text, source=path)
+    except ConfigParserError as error:
+        raise ProjectConfigError(f"Invalid INI syntax: {error}", path=path) from None
+    return _build_config(_ConfigReader(path, parser), directory, frozenset(ignored_sections))
+
+
+def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: frozenset[str] = frozenset()) -> ProjectConfig:
+    """
+        Validate a parsed project configuration and build its typed form.
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        directory : Path
+            JCCS directory the relative paths are resolved against.
+        ignored_sections : frozenset[str]
+            Sections skipped without error.
+
+        Returns
+        ----------
+        ProjectConfig
+            The configuration.
+
+        Raises
+        ----------
+        ProjectConfigError
+            The configuration has an unknown section or key, or an invalid value.
+    """
+    path: str = reader.path
     rules: dict[str, RuleSettings] = {}
     overrides: list[PathOverride] = []
     for section in reader.parser.sections():
+        if section in ignored_sections:
+            continue
         if section in FIXED_SECTIONS:
             reader.check_keys(section, (spec.name for spec in FIXED_SECTIONS[section]))
         elif section.startswith(RULE_SECTION_PREFIX) and len(section) > len(RULE_SECTION_PREFIX):
@@ -740,6 +914,18 @@ def load_project_config_file(config_file: Path) -> ProjectConfig:
             known: list[str] = [*FIXED_SECTIONS, "rule:<id>", "override:<glob>"]
             raise ProjectConfigError(f"Unknown section [{section}].", "Expected one of: " + ", ".join(f"[{name}]" for name in known) + ".", path=path)
     values: dict[str, Any] = {spec.name: reader.typed("jccs", spec) for spec in JCCS_KEYS}
+    for section, schema in CONFIG_SECTION_SCHEMAS.items():
+        if reader.parser.has_section(section) and section not in ignored_sections and values["version"] < schema:
+            raise ProjectConfigError(
+                f"[{section}] needs the configuration schema {schema} (this file declares version = {values['version']}).",
+                f"Set version = {schema} in [jccs].", path=path,
+            )
+    maxima: dict[SeverityLevel, int] = {}
+    for spec in LIMITS_KEYS[1:]:
+        value: Any = reader.typed("limits", spec)
+        if value is not None:
+            maxima[SeverityLevel(spec.name)] = value
+    limits: SeverityLimits = SeverityLimits(reader.typed("limits", LIMITS_KEYS[0]), MappingProxyType(maxima))
     min_version: str = values["min_jccs_version"]
     if min_version:
         try:
@@ -770,6 +956,7 @@ def load_project_config_file(config_file: Path) -> ProjectConfig:
         disable=reader.typed("rules", RULES_KEYS[1]),
         rules=MappingProxyType(rules),
         overrides=tuple(overrides),
+        limits=limits,
     )
 
 

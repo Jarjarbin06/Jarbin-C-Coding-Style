@@ -1117,3 +1117,88 @@ class DoctorStatus(StrEnum):
     ERROR = "error"
     # Does not apply here.
     SKIPPED = "skipped"
+
+
+class PresetSource(StrEnum):
+    """
+        Where a preset of `jccs init --preset` was found (plan 16, section 2.4).
+        (StrEnum)
+
+        Attributes
+        ----------
+        BUILTIN : str
+            Shipped with JCCS (`sources/configs/presets/`).
+        GLOBAL : str
+            Written by the user in `~/.JCCS-global/presets/`.
+        FILE : str
+            Named by its path on the command line.
+    """
+
+    # Shipped with JCCS.
+    BUILTIN = "built-in"
+    # Written by the user in the global directory.
+    GLOBAL = "global"
+    # Named by its path.
+    FILE = "file"
+
+
+class HookKind(StrEnum):
+    """
+        Git hook installed by `jccs init --hooks` (plan 16, sections 3.5 and 3.6).
+        (StrEnum)
+
+        Attributes
+        ----------
+        NONE : str
+            No hook.
+        GIT : str
+            A `pre-commit` script in the git hooks directory.
+        PRE_COMMIT : str
+            A `jccs-check` entry in `.pre-commit-config.yaml`.
+    """
+
+    # No hook.
+    NONE = "none"
+    # A git pre-commit script.
+    GIT = "git"
+    # A pre-commit framework entry.
+    PRE_COMMIT = "pre-commit"
+
+
+class InitAction(StrEnum):
+    """
+        Kind of one action of `jccs init` (plan 16, section 3.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        CREATE : str
+            New file or directory.
+        BACKUP : str
+            Copy of an existing file before it is replaced.
+        REPLACE : str
+            Write over an existing file.
+        APPEND : str
+            Lines added at the end of an existing file.
+        INSERT : str
+            Block added inside an existing file.
+        KEEP : str
+            Already as wanted, nothing to do.
+        PRINT : str
+            Instructions only, for the user to follow.
+    """
+
+    # New file or directory.
+    CREATE = "create"
+    # Copy of an existing file before it is replaced.
+    BACKUP = "backup"
+    # Write over an existing file.
+    REPLACE = "replace"
+    # Lines added at the end of an existing file.
+    APPEND = "append"
+    # Block added inside an existing file.
+    INSERT = "insert"
+    # Already as wanted.
+    KEEP = "keep"
+    # Instructions only.
+    PRINT = "print"

@@ -141,7 +141,7 @@ def JT_doctor_report() -> None:
         for group in ("install", "shell", "project", "global", "integrations"):
             Assertion(f"\n{group}\n" in out, f"group {group} missing")
         Assertion("  skipped  update" in out and "  ok       python" in out, f"install rows: {out!r}")
-        Assertion("  warning  directory" in out and "jccs check creates it" in out, "missing .JCCS")
+        Assertion("  warning  directory" in out and "fix: jccs init" in out, "missing .JCCS")
         Assertion("not created yet" in out and out.rstrip().splitlines()[-1].startswith("Summary: "), "global and summary")
         Assertion.eq(_tree(Path(directory)), before, "doctor wrote files")
 

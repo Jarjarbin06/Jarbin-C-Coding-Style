@@ -29,7 +29,8 @@ write scripts and CI jobs that react to the result of a run.
 | `130`     | Interrupted (<kbd>Ctrl</kbd>+<kbd>C</kbd>)    |
 
 - `0` also means success for the commands that do not check code.
-- `84` is the failure code of the **Epitech** convention. `jccs test` returns it when a test fails.
+- `84` is the failure code of the **Epitech** convention. `jccs check` also returns it, since 2.2.0, when a severity
+  has more findings than its [`[limits]`](configuration-file.md#limits). `jccs test` returns it when a test fails.
 - `1` is also returned for an internal error of **JCCS**. The message suggests setting `JCCS_DEBUG=1` to print the
   traceback: see [Environment variables](environment-variables.md).
 - `3` covers both the configuration file and rule files.
@@ -53,6 +54,7 @@ write scripts and CI jobs that react to the result of a run.
 | [`jccs stats`](cli/stats.md)           | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs score`](cli/score.md)           | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs doctor`](cli/doctor.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
+| [`jccs init`](cli/init.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 | [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 
 - `jccs info` returns `3` when `--config-path` reads an invalid configuration, and `4` when `--check-env` finds a
@@ -78,6 +80,11 @@ write scripts and CI jobs that react to the result of a run.
   change the code. An invalid configuration is reported as a check, so it never returns `3`. It returns `2` for `-y`
   without `--fix`, an unknown `--only` group, a `-r` path that is not a directory, and `--fix` without a terminal and
   without `-y`.
+- `jccs init` returns `2` for an unknown preset name or a missing preset file, a `-r` path that is not a directory,
+  `--preset` on an edited `.JCCS/.jccs.ini` without `--force`, and three invalid answers to a wizard question. It
+  returns `3` when the preset is invalid, and `4` for `--hooks git` outside a git work tree, a hook or completion file
+  it did not write (without `--force`), a `.pre-commit-config.yaml` it cannot edit, `--completion` without a
+  supported shell, and a write error. See [Set up a project](../guides/init.md#exit-codes).
 
 ## When `jccs check` fails
 
@@ -94,6 +101,10 @@ write scripts and CI jobs that react to the result of a run.
 The run returns `84` when the count is greater than `max_errors`, else `0`. A crash of one check returns `1`, whatever
 the count; the other checks still run and the report is written. Severities rank `info`, `minor`, `major`, `fatal`.
 
+Since 2.2.0, a project with a [`[limits]`](configuration-file.md#limits) section is also compared with them: the
+findings of every severity are counted with the rules above, whatever `fail_on`, and one severity over its limit
+returns `84`, even when the count is within `max_errors`. See [Compare with grader limits](../guides/limits.md).
+
 `fail_on` and `max_errors` come from the [configuration file](configuration-file.md#jccs), or from the flags below.
 The result line gives the numbers used:
 
@@ -101,14 +112,20 @@ The result line gives the numbers used:
 Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 ```
 
+With limits, the result line adds the verdict. Here `fail_on` alone would pass, and the limits fail the run:
+
+```text
+Result: FAILED (0 finding(s) >= fatal within max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3))
+```
+
 ## Flags that change the code
 
 | Flag                                            | Effect on the exit code                                                                      |
 |-------------------------------------------------|----------------------------------------------------------------------------------------------|
-| [`--fail-on <level>`](cli/check.md#--fail-on)   | Replaces `fail_on`: lowest severity that counts                                              |
+| [`--fail-on <level>`](cli/check.md#--fail-on)   | Replaces `fail_on`: lowest severity that counts; the limits still count every severity       |
 | [`--strict`](cli/check.md#--strict)             | Threshold `info`, heuristic review items count; refused with another `--fail-on` (exit `2`)  |
 | [`--max-errors <n>`](cli/check.md#--max-errors) | Replaces `max_errors`: `84` only when more than `<n>` findings count                         |
-| [`--exit-zero`](cli/check.md#--exit-zero)       | Turns `84` into `0`; `1`, `2`, `3` and `4` are kept                                          |
+| [`--exit-zero`](cli/check.md#--exit-zero)       | Turns `84` into `0`, from findings or limits; `1`, `2`, `3` and `4` are kept                 |
 | [`--fix`](cli/check.md#--fix)                   | The code reflects the findings left after the fix; a file that cannot be rewritten gives `4` |
 | [`--diff`](cli/check.md#--diff)                 | With `--fix`: the code of the analysis before the fix                                        |
 | [`--rollback`](cli/check.md#--rollback)         | `0` when every file is restored, `4` when a file edited since the fix is kept                |
@@ -121,13 +138,13 @@ say `84`. See [Report formats](report-formats.md#run).
 
 ## Causes of each error code
 
-| Exit code | Typical causes                                                                                                                                                                                  |
-|----------:|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `1`       | A rule check raised an error during the analysis; an unexpected error in **JCCS**                                                                                                               |
-| `2`       | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--parallel`, `--timeout`), unknown `--report` extension                       |
-| `3`       | Invalid `.jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`), invalid rule file, unknown selector, no active rule                             |
-| `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure, a `jccs doctor` check in `error` |
-| `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command                                                                                                                                                 |
+| Exit code | Typical causes                                                                                                                                                                                                     |
+|----------:|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `1`       | A rule check raised an error during the analysis; an unexpected error in **JCCS**                                                                                                                                  |
+| `2`       | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--parallel`, `--timeout`), unknown `--report` extension                                          |
+| `3`       | Invalid `.jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`, `[limits]` with `version = 1`), invalid rule file, unknown selector, no active rule, invalid preset |
+| `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure, a `jccs doctor` check in `error`                    |
+| `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command                                                                                                                                                                    |
 
 Every error writes `jccs: error: <message>` on standard error, often followed by a `hint:` line.
 

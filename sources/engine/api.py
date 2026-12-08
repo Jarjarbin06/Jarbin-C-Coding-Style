@@ -588,5 +588,5 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     fail_on: SeverityLevel = settings.fail_on or config.fail_on
     max_errors: int = config.max_errors if settings.max_errors is None else settings.max_errors
     strict: bool = config.strict_heuristics if settings.strict_heuristics is None else settings.strict_heuristics
-    outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict)
+    outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict, limits=config.limits)
     return CheckReport(root, config, catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases), cache=statistics)

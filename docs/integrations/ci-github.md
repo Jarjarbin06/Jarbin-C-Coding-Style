@@ -10,6 +10,7 @@ a job summary and downloadable reports.
 - [Before you start](#before-you-start)
 - [Run jccs in a workflow](#run-jccs-in-a-workflow)
 - [What the job produces](#what-the-job-produces)
+- [Flag a rejected project](#flag-a-rejected-project)
 - [Upload SARIF to code scanning](#upload-sarif-to-code-scanning)
 - [Cache results between runs](#cache-results-between-runs)
 - [Use the JCCS action](#use-the-jccs-action)
@@ -85,12 +86,12 @@ How the steps work:
 
 `jccs check --ci` in a **GitHub Actions** job gives four results:
 
-| Result           | Where                                    | Content                                               |
-|------------------|------------------------------------------|-------------------------------------------------------|
-| Annotations      | Pull request files, job log              | One annotation per finding and review item shown      |
-| Job summary      | Run page, `$GITHUB_STEP_SUMMARY`         | Result, totals, findings by rule                      |
-| Step outputs     | `$GITHUB_OUTPUT` of the step             | `findings`, `counted`, `exit_code`, `exit_reason`     |
-| Report artifacts | Files given to `--report`                | Any report format, uploaded by your workflow          |
+| Result           | Where                            | Content                                                     |
+|------------------|----------------------------------|-------------------------------------------------------------|
+| Annotations      | Pull request files, job log      | One annotation per finding and review item shown            |
+| Job summary      | Run page, `$GITHUB_STEP_SUMMARY` | Result, totals, findings by rule                            |
+| Step outputs     | `$GITHUB_OUTPUT` of the step     | `findings`, `counted`, `exit_code`, `exit_reason`, `limits` |
+| Report artifacts | Files given to `--report`        | Any report format, uploaded by your workflow                |
 
 The annotations map severities to **GitHub** levels: `fatal` and `major` give `error`, `minor` gives `warning`,
 `info` and review items give `notice`. The log looks like this:
@@ -133,9 +134,41 @@ findings=2
 counted=2
 exit_code=84
 exit_reason=2 finding(s) >= minor exceeded max_errors 0
+limits=none
 ```
 
 Read them in a later step as `${{ steps.jccs.outputs.findings }}`, where `jccs` is the `id` of the check step.
+
+## Flag a rejected project
+
+Since 2.2.0, a project whose `.JCCS/.jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), such as
+one created by `jccs init` with the `epitech` preset, gets a verdict in every channel of the job:
+
+- **Annotation:** after the summary line, `::error` when a severity is over its limit, `::notice` otherwise:
+
+  ```text
+  ::error title=Epitech TA limits::Epitech TA would reject this project: major 5/0, minor 12/3. Findings/tolerated: fatal 0/0, major 5/0, minor 12/3.
+  ```
+
+- **Job summary:** a line under the totals table:
+  `**Epitech TA limits: rejected** (fatal 0/0, major 5/0, minor 12/3, findings/tolerated)`.
+- **Step output:** `limits` is `accepted`, `rejected`, or `none` without limits.
+- **Log:** the line `jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3` on standard
+  error.
+
+A rejected verdict makes `jccs check` exit with `84`. To report it without failing the job, add `--exit-zero` and
+react to the step output:
+
+```yaml
+      - name: Check the coding style
+        id: jccs
+        run: jccs check --ci --exit-zero
+      - name: Warn when the TA would reject the project
+        if: steps.jccs.outputs.limits == 'rejected'
+        run: echo "::warning::The Epitech TA would reject this project."
+```
+
+See [Compare with grader limits](../guides/limits.md) for what the limits count.
 
 ## Upload SARIF to code scanning
 
@@ -244,7 +277,10 @@ jobs:
 | `sarif`           | `false` | `true` writes `jccs.sarif` and uploads it to code scanning, except from forks  |
 | `exit-zero`       | `false` | `true` adds `--exit-zero`: findings never fail the job                         |
 
-The action has two outputs: `findings` (the number of findings) and `exit_code` (the exit code of `jccs check`).
+The action has three outputs: `findings` (the number of findings), `exit_code` (the exit code of `jccs check`) and
+`limits` (`accepted`, `rejected`, or `none` without `[limits]`).
+It does not expose `limits`: to read the verdict, run `jccs check --ci` in a step of your own, as in
+[Flag a rejected project](#flag-a-rejected-project).
 With `changed-only: auto`, a `push` event checks the whole project. The action has no cache input: it runs every
 check without the cache.
 

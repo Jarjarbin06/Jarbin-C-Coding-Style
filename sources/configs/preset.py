@@ -1,0 +1,577 @@
+import difflib
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import MappingProxyType
+
+from sources.configs.project import load_config_text
+from sources.constants import (
+    BUILTIN_PRESETS_DIRECTORY,
+    GLOBAL_PRESETS_DIRECTORY_NAME,
+    NO_PRESET,
+    PRESET_EXTENDS_DEPTH,
+    PRESET_FILE_SUFFIX,
+    PRESET_KEYS,
+    PRESET_NAME_PATTERN,
+    PRESET_SCHEMA_VERSION,
+    PRESET_SECTION,
+    PROGRAM_VERSION,
+)
+from sources.enums import PresetSource
+from sources.errors.base import JccsError, error_message
+from sources.errors.config import ConfigError, PresetError
+from sources.errors.usage import UnknownPresetError, ValueConversionError
+from sources.rules.arguments import ArgumentSpec
+from sources.utils.versions import check_constraint
+
+
+# Characters starting a comment line.
+COMMENT_PREFIXES: tuple[str, ...] = ("#", ";")
+
+
+@dataclass(frozen=True, slots=True)
+class PresetEntry:
+    """
+        One `key = value` entry of a preset, kept as written so that it is rendered with its layout.
+        (dataclass)
+
+        Attributes
+        ----------
+        key : str
+            The key (lower case, as `.jccs.ini` reads it).
+        values : tuple[str, ...]
+            Text after `=` (may be empty), then the continuation lines, stripped.
+        comments : tuple[str, ...]
+            Comment lines written directly above the key.
+        line : int
+            1-based line of the key in its file.
+    """
+
+    key: str
+    values: tuple[str, ...]
+    comments: tuple[str, ...] = ()
+    line: int = 0
+
+    @property
+    def text(self) -> str:
+        """
+            Value as `.jccs.ini` reads it: the lines joined with newlines, without empty lines.
+
+            Returns
+            ----------
+            str
+                The value ("" when empty).
+        """
+        return "\n".join(value for value in self.values if value)
+
+
+@dataclass(frozen=True, slots=True)
+class PresetSection:
+    """
+        One section of a preset.
+        (dataclass)
+
+        Attributes
+        ----------
+        name : str
+            Section name (`jccs`, `rule:C-O4`, `override:tests/**`...).
+        comments : tuple[str, ...]
+            Comment lines written directly above the header.
+        entries : Mapping[str, PresetEntry]
+            Entries by key, in file order.
+        line : int
+            1-based line of the header in its file.
+    """
+
+    name: str
+    comments: tuple[str, ...] = ()
+    entries: Mapping[str, PresetEntry] = field(default_factory=lambda: MappingProxyType({}))
+    line: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class Preset:
+    """
+        A loaded preset (plan 16, section 2): its description and the `.jccs.ini` sections it sets, with the
+        sections of the presets it extends merged under it.
+        (dataclass)
+
+        Attributes
+        ----------
+        name : str
+            Name of the preset.
+        description : str
+            What it is for (may hold several lines).
+        source : PresetSource
+            Where it was found.
+        path : Path
+            Its file.
+        chain : tuple[str, ...]
+            Names of the presets applied, the deepest base first and this preset last.
+        min_jccs_version : str
+            Oldest JCCS version able to use it ("" for any).
+        sections : Mapping[str, PresetSection]
+            Sections copied into `.jccs.ini` (every section but `[preset]`), merged with its bases.
+    """
+
+    name: str
+    description: str
+    source: PresetSource
+    path: Path
+    chain: tuple[str, ...]
+    min_jccs_version: str = ""
+    sections: Mapping[str, PresetSection] = field(default_factory=lambda: MappingProxyType({}))
+
+    @property
+    def summary(self) -> str:
+        """
+            First line of the description.
+
+            Returns
+            ----------
+            str
+                The line ("" without description).
+        """
+        return self.description.split("\n", 1)[0]
+
+
+@dataclass(frozen=True, slots=True)
+class PresetListing:
+    """
+        One preset found by `available_presets`, loaded or not.
+        (dataclass)
+
+        Attributes
+        ----------
+        name : str
+            Name (the file name without `.ini`).
+        source : PresetSource
+            Where it was found.
+        path : Path
+            Its file.
+        preset : Preset | None
+            The loaded preset, or None when it is invalid.
+        error : str
+            Why it is invalid ("" when valid).
+    """
+
+    name: str
+    source: PresetSource
+    path: Path
+    preset: Preset | None = None
+    error: str = ""
+
+
+def parse_preset_text(text: str, path: str) -> dict[str, PresetSection]:
+    """
+        Read the sections, entries and comments of a preset. The dialect is the one of `.jccs.ini` (keys followed by
+        `=` or `:`, values continued on indented lines, full-line comments); values are only split here, they are
+        validated by `load_config_text`.
+
+        Parameters
+        ----------
+        text : str
+            Content of the preset file.
+        path : str
+            File name used in messages.
+
+        Returns
+        ----------
+        dict[str, PresetSection]
+            Sections by name, in file order.
+
+        Raises
+        ----------
+        PresetError
+            A line is outside any section, a section or a key is repeated, or a line is neither a section, a key,
+            a value line nor a comment.
+    """
+    sections: dict[str, PresetSection] = {}
+    current: str | None = None
+    entries: dict[str, PresetEntry] = {}
+    comments: list[str] = []
+    key: str | None = None
+    values: list[str] = []
+    key_line: int = 0
+    key_comments: tuple[str, ...] = ()
+    header_comments: tuple[str, ...] = ()
+    header_line: int = 0
+
+    def close_entry() -> None:
+        """
+            Store the entry being read, if any.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        nonlocal key, values
+        if key is not None:
+            entries[key] = PresetEntry(key, tuple(values), key_comments, key_line)
+        key = None
+        values = []
+
+    def close_section() -> None:
+        """
+            Store the section being read, if any.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        nonlocal entries
+        close_entry()
+        if current is not None:
+            sections[current] = PresetSection(current, header_comments, MappingProxyType(dict(entries)), header_line)
+        entries = {}
+
+    for number, raw in enumerate(text.lstrip("﻿").splitlines(), start=1):
+        stripped: str = raw.strip()
+        indented: bool = raw[:1] in (" ", "\t")
+        if not stripped:
+            comments = []
+            continue
+        if stripped.startswith(COMMENT_PREFIXES):
+            if not indented:
+                comments.append(stripped)
+            continue
+        if indented:
+            if key is None:
+                raise PresetError("Indented line outside of a value.", "Remove the indentation or put it under a key.", path=path, line=number)
+            values.append(stripped)
+            continue
+        if stripped.startswith("[") and stripped.endswith("]"):
+            close_section()
+            name: str = stripped[1:-1].strip()
+            if not name:
+                raise PresetError("Empty section name.", path=path, line=number)
+            if name in sections:
+                raise PresetError(f"Duplicate section [{name}].", path=path, line=number)
+            current, header_comments, header_line = name, tuple(comments), number
+            comments = []
+            continue
+        positions: list[int] = [index for index in (stripped.find("="), stripped.find(":")) if index > 0]
+        if not positions:
+            raise PresetError(f"Invalid line '{stripped}'.", "Expected '[section]', 'key = value' or a comment.", path=path, line=number)
+        if current is None:
+            raise PresetError(f"Key line '{stripped}' outside of any section.", "Start the file with [preset].", path=path, line=number)
+        close_entry()
+        split: int = min(positions)
+        name = stripped[:split].strip().lower()
+        if name in entries:
+            raise PresetError(f"Duplicate key '{name}' in [{current}].", path=path, line=number)
+        key, key_line, key_comments = name, number, tuple(comments)
+        values = [stripped[split + 1:].strip()]
+        comments = []
+    close_section()
+    return sections
+
+
+def _meta_value(section: PresetSection, spec: ArgumentSpec, path: str) -> object:
+    """
+        Typed value of a `[preset]` key, or its default.
+
+        Parameters
+        ----------
+        section : PresetSection
+            The `[preset]` section.
+        spec : ArgumentSpec
+            The key.
+        path : str
+            Preset file, for messages.
+
+        Returns
+        ----------
+        object
+            The value.
+
+        Raises
+        ----------
+        PresetError
+            The value does not match the type of the key.
+    """
+    entry: PresetEntry | None = section.entries.get(spec.name)
+    if entry is None or not entry.text:
+        return spec.default
+    try:
+        return spec.coerce(entry.text)
+    except ValueConversionError as error:
+        raise PresetError(f"Invalid value '{error.raw}' for '{spec.name}' in [{PRESET_SECTION}]: {error.reason}.", path=path, line=entry.line) from None
+
+
+def is_preset_path(value: str) -> bool:
+    """
+        Whether a `--preset` or `extends` value names a file rather than a preset.
+
+        Parameters
+        ----------
+        value : str
+            The value.
+
+        Returns
+        ----------
+        bool
+            True when it holds a `/` or ends with `.ini`.
+    """
+    return "/" in value or value.endswith(PRESET_FILE_SUFFIX)
+
+
+def global_presets_directory(global_directory: Path | None) -> Path | None:
+    """
+        Folder of the presets written by the user.
+
+        Parameters
+        ----------
+        global_directory : Path | None
+            Global directory, or None without one.
+
+        Returns
+        ----------
+        Path | None
+            `<global>/presets`, or None.
+    """
+    return global_directory / GLOBAL_PRESETS_DIRECTORY_NAME if global_directory is not None else None
+
+
+def find_preset(value: str, global_directory: Path | None, relative_to: Path) -> tuple[Path, PresetSource] | None:
+    """
+        File of a preset (plan 16, section 2.4): a path (relative to `relative_to`), else a built-in preset, else a
+        preset of the global directory. A global preset never shadows a built-in one.
+
+        Parameters
+        ----------
+        value : str
+            Name or path.
+        global_directory : Path | None
+            Global directory, or None.
+        relative_to : Path
+            Directory a relative path starts from.
+
+        Returns
+        ----------
+        tuple[Path, PresetSource] | None
+            The file and where it was found, or None when nothing matches.
+    """
+    if is_preset_path(value):
+        path: Path = (relative_to / Path(value).expanduser()).resolve()
+        return (path, PresetSource.FILE) if path.is_file() else None
+    if not PRESET_NAME_PATTERN.fullmatch(value):
+        return None
+    builtin: Path = BUILTIN_PRESETS_DIRECTORY / f"{value}{PRESET_FILE_SUFFIX}"
+    if builtin.is_file():
+        return builtin, PresetSource.BUILTIN
+    folder: Path | None = global_presets_directory(global_directory)
+    if folder is not None and (folder / f"{value}{PRESET_FILE_SUFFIX}").is_file():
+        return folder / f"{value}{PRESET_FILE_SUFFIX}", PresetSource.GLOBAL
+    return None
+
+
+def _merge(base: Mapping[str, PresetSection], child: Mapping[str, PresetSection]) -> dict[str, PresetSection]:
+    """
+        Sections of a preset over the sections of its base: per key, the child wins; comments of the child replace
+        the ones of the base when it has some.
+
+        Parameters
+        ----------
+        base : Mapping[str, PresetSection]
+            Sections of the base.
+        child : Mapping[str, PresetSection]
+            Sections of the preset.
+
+        Returns
+        ----------
+        dict[str, PresetSection]
+            The merged sections, base order first.
+    """
+    merged: dict[str, PresetSection] = dict(base)
+    for name, section in child.items():
+        below: PresetSection | None = merged.get(name)
+        if below is None:
+            merged[name] = section
+            continue
+        entries: dict[str, PresetEntry] = dict(below.entries)
+        for key, entry in section.entries.items():
+            entries[key] = entry if entry.comments or key not in entries else PresetEntry(key, entry.values, entries[key].comments, entry.line)
+        merged[name] = PresetSection(name, section.comments or below.comments, MappingProxyType(entries), section.line)
+    return merged
+
+
+def load_preset_file(path: Path, source: PresetSource, global_directory: Path | None, seen: tuple[Path, ...] = ()) -> Preset:
+    """
+        Load and validate a preset file and the presets it extends (plan 16, section 2.1).
+
+        Parameters
+        ----------
+        path : Path
+            The preset file.
+        source : PresetSource
+            Where it was found.
+        global_directory : Path | None
+            Global directory, for `extends` by name.
+        seen : tuple[Path, ...]
+            Files of the presets that extend this one (cycle detection).
+
+        Returns
+        ----------
+        Preset
+            The preset.
+
+        Raises
+        ----------
+        PresetError
+            The file cannot be read, its `[preset]` section is invalid, its `extends` chain is broken, or its
+            content is not valid `.jccs.ini` content.
+    """
+    text_path: str = str(path)
+    if path in seen:
+        raise PresetError("The extends chain loops back to this preset.", "Remove one of the extends keys.", path=text_path)
+    if len(seen) >= PRESET_EXTENDS_DEPTH:
+        raise PresetError(f"The extends chain is longer than {PRESET_EXTENDS_DEPTH} presets.", path=text_path)
+    try:
+        text: str = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise PresetError(f"Cannot read the preset: {getattr(error, 'strerror', None) or error}.", path=text_path) from None
+    sections: dict[str, PresetSection] = parse_preset_text(text, text_path)
+    meta: PresetSection | None = sections.pop(PRESET_SECTION, None)
+    if meta is None:
+        raise PresetError(f"No [{PRESET_SECTION}] section.", "A preset starts with [preset] and its name and description keys.", path=text_path)
+    known: list[str] = [spec.name for spec in PRESET_KEYS]
+    for key, entry in meta.entries.items():
+        if key not in known:
+            close: list[str] = difflib.get_close_matches(key, known, n=1)
+            raise PresetError(f"Unknown key '{key}' in [{PRESET_SECTION}].", f"Did you mean '{close[0]}'?" if close else "Keys: " + ", ".join(known) + ".", path=text_path, line=entry.line)
+    values: dict[str, object] = {spec.name: _meta_value(meta, spec, text_path) for spec in PRESET_KEYS}
+    name: str = str(values["name"])
+    if not name:
+        raise PresetError(f"[{PRESET_SECTION}] has no name.", f"Add: name = {path.stem}", path=text_path, line=meta.line)
+    if not PRESET_NAME_PATTERN.fullmatch(name) or name == NO_PRESET:
+        raise PresetError(f"Invalid preset name '{name}'.", f"Use lower-case letters, digits, '-' and '_' ('{NO_PRESET}' is reserved).", path=text_path, line=meta.entries["name"].line)
+    if source is not PresetSource.FILE and name != path.stem:
+        raise PresetError(f"The preset is named '{name}' but its file is '{path.name}'.", f"Rename the file to {name}{PRESET_FILE_SUFFIX} or set name = {path.stem}.", path=text_path, line=meta.entries["name"].line)
+    if not values["description"]:
+        raise PresetError(f"[{PRESET_SECTION}] has no description.", "Add a description line: it is shown by jccs init --list-presets and the wizard.", path=text_path, line=meta.line)
+    schema: int = int(values["schema"])  # type: ignore[call-overload]
+    if schema > PRESET_SCHEMA_VERSION:
+        raise PresetError(f"This preset uses the preset format {schema}; JCCS {PROGRAM_VERSION} reads up to {PRESET_SCHEMA_VERSION}.", "Update JCCS.", path=text_path)
+    minimum: str = str(values["min_jccs_version"])
+    if minimum:
+        try:
+            compatible: bool = check_constraint(f">={minimum}", PROGRAM_VERSION)
+        except ValueError as error:
+            raise PresetError(f"Invalid min_jccs_version: {error}.", path=text_path, line=meta.entries["min_jccs_version"].line) from None
+        if not compatible:
+            raise PresetError(f"This preset needs JCCS {minimum} or newer (running {PROGRAM_VERSION}).", "Update JCCS.", path=text_path)
+    try:
+        load_config_text(text, text_path, path.parent, ignored_sections=(PRESET_SECTION,))
+    except ConfigError as error:
+        raise PresetError(bare_message(error, text_path), error.hint, path=text_path, line=error.line) from None
+    chain: tuple[str, ...] = (name,)
+    base_name: str = str(values["extends"])
+    if base_name:
+        found: tuple[Path, PresetSource] | None = find_preset(base_name, global_directory, path.parent)
+        if found is None:
+            raise PresetError(f"Unknown preset '{base_name}' in extends.", "Give a preset name (jccs init --list-presets) or a path to a preset file.", path=text_path, line=meta.entries["extends"].line)
+        base: Preset = load_preset_file(found[0], found[1], global_directory, (*seen, path))
+        sections = _merge(base.sections, sections)
+        chain = (*base.chain, name)
+        minimum = minimum or base.min_jccs_version
+    return Preset(name, str(values["description"]), source, path, chain, minimum, MappingProxyType(sections))
+
+
+def bare_message(error: JccsError, path: str) -> str:
+    """
+        Message of a configuration error without the location prefix that `ConfigError` adds (it is added again
+        by the PresetError that wraps it).
+
+        Parameters
+        ----------
+        error : JccsError
+            The error.
+        path : str
+            File named in the prefix.
+
+        Returns
+        ----------
+        str
+            The message.
+    """
+    message: str = error_message(error)
+    line: int | None = getattr(error, "line", None)
+    for prefix in (f"{path}:{line}: ", f"{path}: "):
+        if message.startswith(prefix):
+            return message[len(prefix):]
+    return message
+
+
+def load_preset(value: str, global_directory: Path | None, cwd: Path) -> Preset:
+    """
+        Load the preset named by `--preset` or a wizard answer: a name or a path.
+
+        Parameters
+        ----------
+        value : str
+            Name or path.
+        global_directory : Path | None
+            Global directory, or None.
+        cwd : Path
+            Directory a relative path starts from.
+
+        Returns
+        ----------
+        Preset
+            The preset.
+
+        Raises
+        ----------
+        UnknownPresetError
+            No preset has this name and no file has this path.
+        PresetError
+            The preset is invalid.
+    """
+    found: tuple[Path, PresetSource] | None = find_preset(value, global_directory, cwd)
+    if found is None:
+        names: list[str] = [listing.name for listing in available_presets(global_directory)]
+        raise UnknownPresetError(value, difflib.get_close_matches(value, names, n=3), is_preset_path(value))
+    return load_preset_file(found[0], found[1], global_directory)
+
+
+def available_presets(global_directory: Path | None) -> list[PresetListing]:
+    """
+        Every preset that `--preset <name>` can name: the built-in ones, then the ones of the global directory, each
+        loaded (an invalid one is listed with its error). A global preset that has the name of a built-in one is
+        listed as invalid: the built-in one wins.
+
+        Parameters
+        ----------
+        global_directory : Path | None
+            Global directory, or None.
+
+        Returns
+        ----------
+        list[PresetListing]
+            The presets, sorted by name within each source.
+    """
+    listings: list[PresetListing] = []
+    builtin_names: set[str] = set()
+    folders: list[tuple[Path | None, PresetSource]] = [(BUILTIN_PRESETS_DIRECTORY, PresetSource.BUILTIN), (global_presets_directory(global_directory), PresetSource.GLOBAL)]
+    for folder, source in folders:
+        if folder is None or not folder.is_dir():
+            continue
+        for path in sorted(folder.glob(f"*{PRESET_FILE_SUFFIX}")):
+            if not path.is_file():
+                continue
+            if source is PresetSource.GLOBAL and path.stem in builtin_names:
+                listings.append(PresetListing(path.stem, source, path, error=f"has the name of a built-in preset, which wins; rename {path.name}"))
+                continue
+            if source is PresetSource.BUILTIN:
+                builtin_names.add(path.stem)
+            if not PRESET_NAME_PATTERN.fullmatch(path.stem) or path.stem == NO_PRESET:
+                listings.append(PresetListing(path.stem, source, path, error="invalid file name (lower-case letters, digits, '-' and '_')"))
+                continue
+            try:
+                listings.append(PresetListing(path.stem, source, path, load_preset_file(path, source, global_directory)))
+            except JccsError as error:
+                listings.append(PresetListing(path.stem, source, path, error=error_message(error).splitlines()[0]))
+    return listings

@@ -67,7 +67,9 @@ sources/
   configs/
     ini.py  project.py  editor.py  cleanup.py   project.py also reads ~/.JCCS-global/config.ini;
                                                 cleanup.py: --clean, --clean-all backups, --restore
-    presets/                  epitech.ini, strict.ini, relaxed.ini (2.2.0)
+    preset.py                 preset format of jccs init: parse, validate, extends, lookup, listing
+    presets/                  built-in presets, <name>.ini each: epitech.ini (default of init), strict.ini,
+                              relaxed.ini
   diagnostics/
     model.py  fingerprint.py
   engine/
@@ -133,7 +135,9 @@ sources/
       command.py  handler.py
     doctor/
       command.py  handler.py
-    watch/  init/  ui/
+    init/
+      command.py  handler.py
+    watch/  ui/
                               command.py, handler.py each (2.2.0)
   utils/
     build_info.py  git.py  globs.py  logging.py  schema.py  versions.py
@@ -154,13 +158,13 @@ sources/
     internal.py               INTERNAL_CODES
     links.py                  reference page links, shared with scripts/generate_docs.py
     render.py                 text, JSON and list outputs
-  setup/                      doctor checks and repairs (plan 16)
+  setup/                      doctor checks and repairs, init file operations (plan 16)
     doctor.py                 CheckResult, Repair, DoctorContext, checks by group, run_checks
     environment.py            Python, dependency and built-in rule status (doctor and info --check-env)
     repairs.py                move aside, regenerate completion, chmod 700
     shells.py                 login shell, completion candidate paths, rc files (read-only)
     actions.py  wizard.py  hooks.py  precommit.py  gitignore.py
-                              init actions, wizard, hooks, pre-commit merge, root .gitignore (2.2.0)
+                              init steps and atomic writes, wizard, git hook, pre-commit merge, root .gitignore
   ui/                         Textual app, screens, widgets, .tcss styles (2.2.0, plan 17)
 ```
 
@@ -182,11 +186,11 @@ tests/
     JT_FIXERS.py        FIXERS/        Fixers
     JT_APPLICATION.py   APPLICATION/   Entry, Check, Rule, Completion, Formats, Fix, Info, Test,
                                        Integrations, Update, Prompt, History, Explain, Stats, Score, Doctor,
-                                       Clean, Docs; Watch, Init, Ui, Display, Interactive (2.2.0)
+                                       Init, Clean, Docs; Watch, Ui, Display, Interactive (2.2.0)
     JT_INSIGHTS.py      INSIGHTS/      Stats, Badge (2.2.0)
     JT_WATCH.py         WATCH/         Poller, Loop (2.2.0)
     JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0)
-    JT_SETUP.py         SETUP/         Presets, Hooks, PreCommit (2.2.0; the doctor tests are in APPLICATION)
+    JT_SETUP.py         SETUP/         Presets, Hooks, PreCommit (the doctor tests are in APPLICATION)
     JT_UI.py            UI/            Screens (2.2.0)
 ```
 

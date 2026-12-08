@@ -11,6 +11,7 @@ every team member uses the same settings.
 - [Create the configuration file](#create-the-configuration-file)
 - [Choose the files to check](#choose-the-files-to-check)
 - [Set the failure threshold](#set-the-failure-threshold)
+- [Set grader limits](#set-grader-limits)
 - [Change rule arguments](#change-rule-arguments)
 - [Turn rules on and off](#turn-rules-on-and-off)
 - [Set up the result cache](#set-up-the-result-cache)
@@ -41,9 +42,18 @@ The directory then holds:
 └── rules/          Custom rules, <category>/<name>.ini
 ```
 
-The generated `.jccs.ini` lists every key of `[jccs]`, `[paths]` and `[rules]` with its default value, then one
+The generated `.jccs.ini` lists every key of `[jccs]`, `[paths]`, `[rules]`, `[history]` and `[limits]` with its
+default value, then one
 commented `[rule:<id>]` block per built-in rule with its arguments and defaults. Uncomment and edit what you need.
 Commit `.JCCS/.jccs.ini` and `.JCCS/rules/` with your code.
+
+Since 2.2.0, `jccs init` creates the same directory on purpose, from the built-in `epitech` preset unless you name
+another one with `--preset <name>`: the built-in `strict` (every rule, every severity fails) or `relaxed` (only
+`major` and `fatal` fail, no limit), or one of your own. A preset is a set of values and comments, built-in or
+written by your team, for any key of the file. The file is then edited like any other. See [Set up a project](init.md#use-a-preset).
+
+Files written since 2.2.0 say `version = 2` in `[jccs]`. An older file that says `version = 1` keeps working; raise it
+to `2` before you add a `[limits]` section.
 
 **JCCS** looks for the project root from the working directory upwards: the first directory that holds `.JCCS/` or
 `.git` is the root. The search stops at the root of the git repository, so a `.JCCS/` above it is never used.
@@ -89,6 +99,25 @@ max_errors = 10
 - **`max_errors`:** the number of counted findings tolerated before the run fails. Raise it while you adopt
   **JCCS** on an existing project, then lower it.
 - **`strict_heuristics`:** `true` lets heuristic findings count. Manual review items never count.
+
+## Set grader limits
+
+Since 2.2.0, the `[limits]` section tells whether a grader that tolerates some findings per severity would accept the
+project. The built-in `epitech` and `strict` presets set the limits of the **Epitech** automated tests:
+
+```ini
+[limits]
+name = Epitech TA
+fatal = 0
+major = 0
+minor = 3
+info =
+```
+
+Each value is the number of findings of that severity tolerated; an empty value means no limit. A severity over its
+limit makes `jccs check` exit with `84`, whatever `fail_on` and `max_errors`, and the output ends with a
+`Limits (Epitech TA): ACCEPTED` or `REJECTED` line. [Compare with grader limits](limits.md) covers the verdict, the
+reports and CI.
 
 ## Change rule arguments
 
@@ -236,5 +265,5 @@ file is resolved from the directory of the file. See [`--config`](../reference/c
 - [Select rules](selecting-rules.md): run a subset of the rules, per run or per path
 - [Custom rules](custom-rules.md): add your own rules in `.JCCS/rules/`
 - [Caching](caching.md): what the result cache keeps and when it is used
-- [Cleaning](cleaning.md): back up, reset and restore `.JCCS/`
+- [Set up a project](init.md): create the file from a preset with `jccs init`
 - [`jccs check`](../reference/cli/check.md): every flag that overrides a key for one run

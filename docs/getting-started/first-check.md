@@ -228,6 +228,11 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 
 `.JCCS/.gitignore` already ignores `logs/` and the other local directories, so you can commit `.JCCS/` as it is.
 
+On your own projects, since 2.2.0, you can create `.JCCS/` before the first check with `jccs init`. It starts the
+configuration from the built-in `epitech` preset, which also says whether the **Epitech** automated tests would reject
+the project, and installs a git hook and the shell completion when you ask for them. See
+[Set up a project](../guides/init.md).
+
 The project has three findings. Continue with [First fix](first-fix.md) to correct them.
 
 ## See also
@@ -236,3 +241,4 @@ The project has three findings. Continue with [First fix](first-fix.md) to corre
 - [Findings and review items](../concepts/findings-and-review-items.md): what is counted and why
 - [`jccs check`](../reference/cli/check.md): every flag of the command
 - [Configuration file](../reference/configuration-file.md): every key of `.JCCS/.jccs.ini`
+- [Set up a project](../guides/init.md): create `.JCCS/` with `jccs init`, from a preset

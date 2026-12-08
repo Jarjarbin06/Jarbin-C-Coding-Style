@@ -1,8 +1,9 @@
 # cli
 
 Code:    sources/cli/
-Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md
-Checked: 2026-12-07
+Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
+         devs/plans/16-project-setup.md
+Checked: 2026-12-08
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -152,10 +153,16 @@ Descriptions:
   zsh) and fish `__jccs_backups` read `${JCCS_GLOBAL_DIR:-$HOME/.JCCS-global}/backups/` at completion time: one row per
   project with at least one backup, its folder name (the full key when two projects share it), described by the
   `origin` of its latest backup and its number of backups; `all` is added for `backup-or-all`. Zsh tag: `backups`.
+- Preset names: `PRESET_FLAG_KINDS` gives `init --preset` the kind `preset` (`KIND_PRESET`). `PRESET_ROWS_FUNCTION`
+  (`_jccs_preset_rows`, bash and zsh) and fish `__jccs_presets` print the built-in presets, written into the script
+  at generation time by `builtin_preset_rows` (name and first description line, read with `configparser` so that
+  `--completion` does not load `sources/configs/`), then the `*.ini` files of
+  `${JCCS_GLOBAL_DIR:-$HOME/.JCCS-global}/presets/` read at completion time (names outside `[a-z0-9_-]` and names
+  of built-in presets skipped), then `none`. Zsh tag: `presets`.
 
 Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+/-]+`, `/` for the rule IDs
 and `jccs/` codes) or a shell quoting function; anything else is dropped. Value kinds: path, dir (`ValueSpec` metavar
-`dir`, directories only), category, rule, code, enum choices, free text.
+`dir`, directories only), category, rule, code, backup, preset, enum choices, free text.
 
 The zsh script never calls `emulate`: compsys runs `_jccs` with its own options (`_comp_options`, `nullglob`
 among them), and `_files` breaks without them (`no matches found: *:globbed-files`). When the script is autoloaded

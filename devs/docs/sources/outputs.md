@@ -2,7 +2,7 @@
 
 Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
-         devs/plans/15-explanations.md
+         devs/plans/15-explanations.md, devs/plans/05-configuration-system.md
 Checked: 2026-12-08
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
@@ -124,15 +124,19 @@ format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.ht
 
 `sources/outputs/terminal/renderer.py:render_text`, driven by `TextOptions`:
 
-| Level                  | Prints                                                    |
-|------------------------|-----------------------------------------------------------|
-| `LEVEL_NORMAL`         | Findings, review items, rule summary, totals line, result |
-| `LEVEL_SILENT`         | Rule summary, totals line, result                         |
-| `LEVEL_SUPER_SILENT`   | Result line                                               |
-| `LEVEL_EXTREME_SILENT` | Nothing                                                   |
+| Level                  | Prints                                                            |
+|------------------------|-------------------------------------------------------------------|
+| `LEVEL_NORMAL`         | Findings, review items, rule summary, totals line, result, limits |
+| `LEVEL_SILENT`         | Rule summary, totals line, result, limits                         |
+| `LEVEL_SUPER_SILENT`   | Result line, limits line                                          |
+| `LEVEL_EXTREME_SILENT` | Nothing                                                           |
 
 The totals line is `Files analysed: N  |  Findings: N (<per severity>)  |  To review: N`, followed by
 `  |  Hidden: N below <level>` when `CheckReport.hidden` is not `0`.
+
+When `CheckReport.outcome.limits` is not None, a line follows the result:
+`Limits (<name>): ACCEPTED|REJECTED - <LimitsVerdict.summary()> (findings/tolerated). <limits_sentence>`, the word
+coloured by `Style.success` or `Style.failure` (engine.md §3.6).
 
 `grouped` (terminal, no `--ci`) groups by file with source excerpts and carets; otherwise every finding is one
 stable line `<path>:<line>:<column>: <severity> [<code>] <message>`. Colours come only from
@@ -149,7 +153,9 @@ omitted when `include_timing` is false. `run.min_severity` is `CheckReport.min_s
 `CheckReport.hidden`; both are required by the schema. `summary.diagnostics` and `summary.review` count the
 diagnostics that remain after hiding. `run.cache` is `{"enabled": CacheStatistics.enabled, "directory": <cache
 directory or null>}` and `summary.files.cache_hits` is `CacheStatistics.hits` (`CheckReport.cache`); both are
-required by the schema. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
+required by the schema. `run.limits` is `sources/engine/outcome.py:limits_payload(outcome.limits)`: `null` without
+limits, else `{name, status, exceeded, severities}`; the schema declares it as an optional `object|null` property, so
+the contract stays `schema_version` 1. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
 The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
 and the self-test (`selftest/golden/report_formats`).
 
@@ -163,7 +169,9 @@ and the self-test (`selftest/golden/report_formats`).
 
 `render_sarif`: one run, `tool.driver.rules` sorted by rule ID (active rules plus rules with results; internal
 `jccs/*` codes from `INTERNAL_RULES`), one result per diagnostic with `partialFingerprints["jccs/v1"]`. Review items
-are `kind: review` with `level: none`, as SARIF requires. No timestamp: the output is deterministic.
+are `kind: review` with `level: none`, as SARIF requires. No timestamp: the output is deterministic. The run
+`properties` hold `findings`, `review`, `counted`, `fixed`, `severities` and `limits` (`limits_payload`, the object of
+`run.limits`).
 
 Descriptors come from `_rule_descriptor(rule, short)` and `_internal_descriptor(code, short)`. Without `--explain`
 (`short` is `None`) a rule descriptor has `help.text` (the rationale, when the rule has one) and `helpUri` (the
@@ -182,7 +190,9 @@ every rule descriptor carries its help, with or without a finding.
 ### 6.5 GitHub
 
 `render_github`: one workflow command per diagnostic, most severe first (`::error`, `::warning`, `::notice`; review
-items are notices), then one plain summary line. Messages and properties are escaped (`DATA_ESCAPES`,
+items are notices), then one plain summary line, ending with `outcome.reason` (so with the limits verdict). With
+limits, one more command follows: `::error` (rejected) or `::notice` (accepted), `title=<name> limits`, message
+`limits_sentence` plus ` Findings/tolerated: <summary>.` Messages and properties are escaped (`DATA_ESCAPES`,
 `PROPERTY_ESCAPES`). Past `max_annotations`, or past `GITHUB_ANNOTATIONS_PER_JOB` (50) emitted, a `::notice` says
 what GitHub does not show.
 
@@ -198,7 +208,8 @@ whose body (`.explain-body`) gives the rationale, `How to fix:` and the advice, 
 with a copy button (`.js-only`), and the reference link; `_about` then drops its `Why` entry. The JSON document is
 embedded in `<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped). The thresholds line under
 the outcome gives `fail_on`, `max_errors`, `--strict`, the lowest severity shown (`min_severity`) and, when not `0`,
-the hidden count.
+the hidden count. With limits, a `<p class="outcome passed|failed limits">` paragraph after the result line holds the
+text of the terminal `Limits` line (escaped).
 
 - Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
 - `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind), regrouping (file, rule, none) by moving
@@ -243,5 +254,8 @@ list of section 1.
 INVARIANT: `--explain` changes neither the exit code, the counts nor the order of diagnostics: it only fills
 `ReportView.explanations` (`JT_APPLICATION_JCCS_Explain:JT_check_explain`).
 LIMIT:     HTML and SARIF reports of large projects are built in memory as one string.
+INVARIANT: text, JSON, SARIF and GitHub outputs carry the `[limits]` verdict, read from `Outcome.limits` only
+(`JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
+LIMIT:     JUnit carries no `[limits]` verdict; the HTML paragraph is not covered by a JarTest.
 TODO:      `gitlab`, `checkstyle`, `jsonl` and `markdown` formats are backlog (plan 08, OUT-06).
 TODO:      SARIF `fixes[]` once fixes are exported with their edits (plan 08 §5).

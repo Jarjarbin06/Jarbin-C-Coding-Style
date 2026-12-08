@@ -1,12 +1,12 @@
 # configs
 
-Code:    sources/configs/, sources/constants.py
+Code:    sources/configs/, sources/configs/presets/, sources/constants.py
 Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
-         devs/plans/13-insights.md, devs/plans/15-explanations.md
-Checked: 2026-12-07
+         devs/plans/13-insights.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md
+Checked: 2026-12-08
 
-INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema) and
-the global configuration of the global directory.
+INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema), the
+global configuration of the global directory, and the presets of `jccs init`.
 
 ## 1. Responsibility
 
@@ -15,7 +15,9 @@ the global configuration of the global directory.
 - the strict INI dialect of rule files (`ini.py`) and the line-preserving INI editor (`editor.py`);
 - the project configuration (`project.py`): finding the project root, creating `.JCCS/`, reading `.jccs.ini` into
   an immutable `ProjectConfig`, and reading the personal keys of `<global directory>/config.ini` into a
-  `GlobalConfig`.
+  `GlobalConfig`;
+- the presets of `jccs init --preset` (`preset.py`, `presets/`): finding, parsing, validating and merging them, and
+  rendering one into a new `.jccs.ini` (`project.py:render_config_template`).
 
 The schema of both files (keys as `ArgumentSpec` tuples, sections, prefixes, defaults) is data in
 `sources/constants.py`, section PROJECT AND GLOBAL CONFIGURATION, next to the other shared constants.
@@ -32,16 +34,20 @@ into an active plan (rule selection, effective arguments, severities, path overr
 | -                               | `sources/enums.py`                                                            |
 
 - MUST NOT import `engine`, `outputs`, `cli`, `subcommands`, or rule implementations (`rules/primitives/`).
+  `project.py` names `Preset` and `PresetSection` for type hints only (`TYPE_CHECKING`): `preset.py` imports
+  `project.py`, not the reverse.
 - Third-party: `jarbin_toolkit_config` (opens `.jccs.ini`), `jarbin_toolkit_error`.
 
 ## 2. Files
 
-| File         | Holds                                                                                                                                                                                                                                                                                               |
-|--------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `ini.py`     | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                            |
-| `editor.py`  | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                                                                           |
-| `project.py` | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings` |
-| `cleanup.py` | `clean_generated`, `backup_key`, `backup_project`, `remove_project_directory`, `match_backup_key`, `find_backup`, `restore_project`, `remove_backups`, `ProjectBackup`                                                                                                                              |
+| File         | Holds                                                                                                                                                                                                                                                                                                                                    |
+|--------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ini.py`     | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                                                                 |
+| `editor.py`  | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                                                                                                                |
+| `project.py` | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `load_config_text`, `_build_config`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings` |
+| `preset.py`  | `PresetEntry`, `PresetSection`, `Preset`, `PresetListing`, `parse_preset_text`, `load_preset_file`, `find_preset`, `load_preset`, `available_presets`, `global_presets_directory`, `is_preset_path`, `bare_message`                                                                                                                      |
+| `presets/`   | Built-in presets, one `<name>.ini` each: `epitech.ini`, `strict.ini`, `relaxed.ini`                                                                                                                                                                                                                                                      |
+| `cleanup.py` | `clean_generated`, `backup_key`, `backup_project`, `remove_project_directory`, `match_backup_key`, `find_backup`, `restore_project`, `remove_backups`, `ProjectBackup`                                                                                                                                                                   |
 
 ## 3. Data flow
 
@@ -51,7 +57,7 @@ start directory
   -> configs/project.py:ensure_project_directory   creates .JCCS/, .jccs.ini (template), rules/, .gitignore
   -> configs/project.py:load_project_config         no .jccs.ini: ProjectConfig() defaults
        configs/project.py:_open_config               jarbin_toolkit_config Config.open -> ConfigParser
-       configs/project.py:_ConfigReader              unknown keys refused, values coerced by ArgumentSpec
+       configs/project.py:_build_config              _ConfigReader: unknown keys refused, values coerced by ArgumentSpec
   -> configs/project.py:ProjectConfig
   -> engine/plan.py:build_plan
 
@@ -59,6 +65,11 @@ start directory
   -> configs/project.py:load_global_config          no file: GlobalConfig() defaults
        configs/project.py:_ConfigReader              GLOBAL_SECTIONS keys only
   -> configs/project.py:history_settings            (enabled, limit)
+
+--preset <value> (jccs init)
+  -> configs/preset.py:load_preset -> find_preset   path | presets/<name>.ini | <global>/presets/<name>.ini
+  -> configs/preset.py:load_preset_file             parse_preset_text, [preset] keys, load_config_text, extends
+  -> configs/project.py:render_config_template(rules, preset) -> text written by init
 
 rule file text
   -> configs/ini.py:parse_ini -> IniDocument      (used by rules/loader.py and jccs rule)
@@ -125,6 +136,7 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 | `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                    |
 | `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors)                                                                                                                                                |
 | `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                      |
+| `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                             |
 | `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                       |
 | `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                      |
 
@@ -137,6 +149,12 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 - A value that its `ArgumentSpec` refuses raises `ProjectConfigError` with `path:line:` before the message:
   `_ConfigReader.line_of(section, key)` scans the file again for the last definition of the key in the section
   (`configparser` keeps no positions). Other errors (unknown section or key) carry the path only.
+- `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`2`) and defaults to it, so every file written by
+  `render_config_template` says `version = 2`. `CONFIG_SECTION_SCHEMAS` maps a section to the first schema that
+  accepts it (`limits` -> `2`); `_build_config` refuses such a section in an older file:
+  `[limits] needs the configuration schema 2 (this file declares version = 1).`, hint `Set version = 2 in [jccs].`
+  Sections of `ignored_sections` are not checked (the `[preset]` section of a preset). A version-1 file without
+  `[limits]` loads unchanged, with inactive limits.
 - Errors: invalid content exits `3` (`ProjectConfigError`); an unreadable file exits `4` (`ProjectEnvironmentError`).
 
 ### 6.3 Explicit config
@@ -163,10 +181,10 @@ The global config is `<global directory>/config.ini` (`sources/constants.py:GLOB
 directory is resolved by `sources/insights/store.py:global_directory`, `devs/docs/sources/insights.md` §5.1). It
 holds personal settings shared by every project:
 
-| Section     | Keys                                                                    |
-|-------------|-------------------------------------------------------------------------|
-| `[jccs]`    | `GLOBAL_JCCS_KEYS`: `history` (the spec of `JCCS_KEYS`, filtered)       |
-| `[history]` | `HISTORY_KEYS`: `limit`                                                 |
+| Section     | Keys                                                              |
+|-------------|-------------------------------------------------------------------|
+| `[jccs]`    | `GLOBAL_JCCS_KEYS`: `history` (the spec of `JCCS_KEYS`, filtered) |
+| `[history]` | `HISTORY_KEYS`: `limit`                                           |
 
 `sources/configs/project.py:load_global_config(config_file)` returns `GlobalConfig()` (no `source`, `history` true,
 no limit) when the path is `None` or the file does not exist. Otherwise it opens the file with `_open_config` and
@@ -222,6 +240,78 @@ the global config refuses it.
 file (`""` for no value, `true`/`false`, comma-separated lists, regex patterns). It is used by the config template,
 by `sources/explain/build.py:explain_rule` (argument defaults) and by `JT_RULES_JCCS_Rationales`.
 
+### 6.8 Presets
+
+A preset (plan 16 §2, SETUP-31) is a `.jccs.ini` overlay with a `[preset]` section (`PRESET_SECTION`). Its keys are
+`sources/constants.py:PRESET_KEYS`: `name`, `description`, `schema` (`PRESET_SCHEMA_VERSION`, `1`), `extends`,
+`min_jccs_version`. Every other section is any section of `.jccs.ini`; keys are not listed by the preset code.
+
+- `parse_preset_text(text, path)` splits the file into `PresetSection`s of `PresetEntry`s, keeping each value as
+  written (first line, then the continuation lines) and the full-line comments directly above a header or a key. It
+  refuses a key outside a section, an indented line outside a value, a duplicate section or key (`PresetError` with
+  `path:line:`). It does not type values.
+- `load_preset_file(path, source, global_directory, seen)` checks `[preset]` (unknown key with a close match, typed
+  values through `ArgumentSpec.coerce`, `PRESET_NAME_PATTERN`, `NO_PRESET` reserved, name equal to the file stem for
+  `PresetSource.BUILTIN` and `GLOBAL`, description present, schema not above `PRESET_SCHEMA_VERSION`,
+  `min_jccs_version` against `PROGRAM_VERSION`), then loads the whole text with
+  `load_config_text(text, path, path.parent, ignored_sections=("preset",))`; a `ConfigError` becomes a `PresetError`
+  with the same line (`bare_message` drops the old `<path>:<line>: ` prefix, `sources/errors/base.py:error_message`
+  gives the text). `extends` is resolved by `find_preset` from the preset directory, loaded recursively with
+  `seen` (a loop or more than `PRESET_EXTENDS_DEPTH` presets raises `PresetError`) and merged by `_merge`.
+- `_merge(base, child)`: base sections first; per key the child entry wins, keeping the base comments when the child
+  entry has none; the child header comments win when present. `Preset.chain` lists the names, deepest base first.
+- `find_preset(value, global_directory, relative_to)`: `is_preset_path` (a `/` or the `.ini` suffix) means a path
+  (`PresetSource.FILE`); else `BUILTIN_PRESETS_DIRECTORY/<name>.ini`, else `<global>/presets/<name>.ini`
+  (`GLOBAL_PRESETS_DIRECTORY_NAME`). `load_preset` raises `UnknownPresetError` (exit `2`) when nothing matches.
+- `available_presets` loads every `*.ini` of both folders into `PresetListing`s, sorted by name per source; an
+  invalid file, a bad file name, or a global file named like a built-in one is listed with its error.
+
+`render_config_template(rules, preset)`:
+
+| Part                 | Without preset           | With preset                                                                                                                       |
+|----------------------|--------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| Header               | 5 generic comment lines  | Plus `# Preset: <name> (jccs init --preset <name>).`, `# Built on: ...` for a chain, the description as comments                  |
+| Fixed section header | `[<section>]`            | Preceded by the preset section comments                                                                                           |
+| Fixed key            | Default (`default_text`) | Preset comments, then the preset value (`_value_lines`, `VALUE_INDENT`)                                                           |
+| `[rule:<id>]`        | Commented block per rule | Preset sections written active (`_preset_section_lines`); the commented block of a rule whose selectors include `<id>` is dropped |
+| `[override:<glob>]`  | Commented example        | Preset sections appended after the example                                                                                        |
+
+Built-in presets, in `sources/configs/presets/` (`BUILTIN_PRESETS_DIRECTORY`):
+
+| Preset    | `extends` | Sets                                                                                                     | Test                 |
+|-----------|-----------|----------------------------------------------------------------------------------------------------------|----------------------|
+| `epitech` | -         | `fail_on = minor`, `max_errors = 0`, `strict_heuristics = true`, empty `enable` and `disable`, `[limits]` | `JT_epitech_preset`  |
+| `strict`  | `epitech` | `fail_on = info`, `[rules] enable = *`; the rest, `[limits]` included, comes from `epitech`               | `JT_strict_preset`   |
+| `relaxed` | -         | `fail_on = major`, `max_errors = 10`, `strict_heuristics = false`, `disable` = the `info` rules           | `JT_relaxed_preset`  |
+
+- `epitech` is the default of `init` (`sources/constants.py:DEFAULT_PRESET`, plan 16 SETUP-38). Its `[limits]` are
+  `name = Epitech TA`, `fatal = 0`, `major = 0`, `minor = 3`, `info =`.
+- `strict` renders `# Built on: epitech.` and keeps the `[limits]` of `epitech` (plan 16 SETUP-39).
+- `relaxed` has no `[limits]`: its keys stay empty, so no limit applies (plan 16 SETUP-39). Its `disable` list is
+  `C-A1`, `C-A2`, `C-A3`, `C-A4`, `extensions/language_extensions`.
+- The tests are in `JT_SETUP_JCCS_Presets`.
+
+`load_config_text(text, path, directory, ignored_sections)` reads a text with `configparser.ConfigParser` and goes
+through `_build_config`, the same validation as `load_project_config_file`; `path` names the source in messages and
+gives line numbers when it is a file holding the text.
+
+### 6.9 Limits
+
+`[limits]` (plan 05 §4.6, CFG-20) holds the findings an external grader tolerates per severity. `_build_config` reads
+it into `ProjectConfig.limits`, a `SeverityLimits`:
+
+| Field    | Source                                 | Value                                                       |
+|----------|----------------------------------------|-------------------------------------------------------------|
+| `name`   | `[limits] name` (`LIMITS_KEYS[0]`)     | Text, `""` when not set                                     |
+| `maxima` | `fatal`, `major`, `minor`, `info` keys | `SeverityLevel` -> tolerated count; a key not set is absent |
+
+- `SeverityLimits.active` is true when `maxima` is not empty; the engine compares a run only then
+  (`sources/engine/outcome.py:judge_limits`, engine.md §3.6).
+- Values are `ArgumentType.INT` with `minimum=0`; a negative value raises `ProjectConfigError` with `path:line:`.
+- `DEFAULT_LIMITS_NAME` (`limits`) replaces an empty name in the verdict.
+- The section is project-only: `GLOBAL_SECTIONS` does not list it, so the global config refuses it as an unknown
+  section (the check warns and goes on, section 6.5).
+
 ## 7. Extension points
 
 | To add                   | Where                                                                                                                             |
@@ -230,7 +320,9 @@ by `sources/explain/build.py:explain_rule` (argument defaults) and by `JT_RULES_
 | A global config key      | The spec in `sources/constants.py:GLOBAL_SECTIONS`, a field in `GlobalConfig`, read in `load_global_config`                       |
 | A fixed section          | `FIXED_SECTIONS` in `sources/constants.py`                                                                                        |
 | A per-check setting      | `CHECK_SETTING_KEYS` and `RuleSettings`                                                                                           |
-| A new schema version     | `PROJECT_CONFIG_VERSION` and the `version` key bounds                                                                             |
+| A new schema version     | `PROJECT_CONFIG_VERSION` (the `version` bounds follow), and `CONFIG_SECTION_SCHEMAS` for each section it adds                     |
+| A built-in preset        | `sources/configs/presets/<name>.ini`; `JT_SETUP_JCCS_Presets:JT_builtin_presets_load` loads it                                    |
+| A `[preset]` key         | `PRESET_KEYS` in `sources/constants.py`, read in `load_preset_file`; bump `PRESET_SCHEMA_VERSION` when older JCCS must refuse it  |
 
 The template of new projects follows the schema automatically (`render_config_template` iterates the specs).
 
@@ -252,5 +344,21 @@ do not list it.
 LIMIT:     `[jccs] explain` is read from the project config only; the global config has no `explain` key (plan 05,
 CFG-15).
 LIMIT:     outside a git repository, a stray `.JCCS/` in a parent directory captures nested projects that have none.
+INVARIANT: `render_config_template(rules)` without a preset gives the bytes `check` has always written
+(`JT_SETUP_JCCS_Presets:JT_preset_default_rendering_unchanged`); `init` relies on it to tell an untouched file.
+INVARIANT: a preset is validated by the `.jccs.ini` loader, so any key `.jccs.ini` accepts is accepted in a preset
+(`JT_SETUP_JCCS_Presets:JT_preset_sets_any_key`).
+INVARIANT: a global preset never shadows a built-in preset (`JT_SETUP_JCCS_Presets:JT_preset_listing_and_lookup`).
+LIMIT:     `load_config_text` reads with a plain `configparser.ConfigParser`, not through `jarbin_toolkit_config`.
+LIMIT:     after `extends`, an error found in the rendered file (`build_plan`) points to no line; line numbers point to
+the base file only when the error is found while that base file is loaded.
+INVARIANT: the `disable` list of `relaxed` equals the built-in rules of severity `info`
+(`JT_SETUP_JCCS_Presets:JT_relaxed_preset`).
+LIMIT:     the `disable` list of `relaxed` is written by hand; a new built-in `info` rule MUST be added to it, or
+`JT_relaxed_preset` fails.
+INVARIANT: a section of `CONFIG_SECTION_SCHEMAS` is refused in a file whose `version` is lower than its schema
+(`JT_ENGINE_JCCS_Project:JT_project_config_errors`).
+LIMIT:     a file written by this version says `version = 2`; a JCCS older than 2.2.0 refuses it (`version` above its
+maximum `1`), even without `[limits]`.
 INVARIANT: `clean_generated` never removes a directory outside `.JCCS`; an outside `cache_dir` loses only its database
            files.
