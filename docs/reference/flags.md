@@ -22,6 +22,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [`jccs doctor`](#jccs-doctor)
 - [`jccs init`](#jccs-init)
 - [`jccs prompt`](#jccs-prompt)
+- [`jccs ui`](#jccs-ui)
 - [See also](#see-also)
 
 ## Global flags
@@ -296,6 +297,18 @@ Show the last check result in the shell prompt. Details: [`jccs prompt`](cli/pro
 | [`--shell`](cli/prompt.md#--shell) | `<bash\|zsh\|fish\|p10k>` | - | Print the prompt snippet of a shell, to source from its startup file |
 | [`--status`](cli/prompt.md#--status) | - | off | Print the prompt segment of the project of the current directory |
 | [`--symbols`](cli/prompt.md#--symbols) | `<ascii\|unicode\|nerd>` | `unicode` | Symbols of the segment: ascii, unicode or nerd (Nerd Font icons) |
+
+## `jccs ui`
+
+Open the terminal user interface: every jccs command with mouse and keyboard. Details: [`jccs ui`](cli/ui.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`--screen`](cli/ui.md#--screen) | `<projects\|overview\|findings\|rules\|insights\|history\|fixes\|live\|project\|system>` | - | Tab shown at start (history is an alias of insights) |
+| [`--watch`](cli/ui.md#--watch) | - | off | Start in live mode: check again after every file change |
+| [`--theme`](cli/ui.md#--theme) | `<name>` | - | Colour theme (default: [ui] theme, else jccs-dark); any Textual theme name is accepted |
+| [`--no-mouse`](cli/ui.md#--no-mouse) | - | off | Disable mouse support (the terminal keeps its own text selection) |
+| [`-c`, `--config`](cli/ui.md#--config) | `<path>` | - | Use a specific .ini config file/dir instead of the project one |
 
 ## See also
 

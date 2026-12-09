@@ -1248,3 +1248,54 @@ class GroupBy(StrEnum):
     RULE = "rule"
     # One block per severity.
     SEVERITY = "severity"
+
+
+class UiScreen(StrEnum):
+    """
+        Tabs `jccs ui --screen` can open first (plan 17 section 2, ui/01 UIN-13).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PROJECTS : str
+            Registry of projects (tab 0).
+        OVERVIEW : str
+            Verdict, score and top lists (tab 1).
+        FINDINGS : str
+            Table of diagnostics (tab 2).
+        RULES : str
+            Rule catalogue and explanations (tab 3).
+        INSIGHTS : str
+            History, stats and score (tab 4).
+        HISTORY : str
+            Alias of INSIGHTS, kept from plan 17.
+        FIXES : str
+            Fix session and journals (tab 5).
+        LIVE : str
+            Live mode (tab 6).
+        PROJECT : str
+            Configuration, init, presets, maintenance, paths (tab 7).
+        SYSTEM : str
+            Doctor, update, self-test, info, shell, logs (tab 8).
+    """
+
+    # Registry of projects.
+    PROJECTS = "projects"
+    # Verdict, score and top lists.
+    OVERVIEW = "overview"
+    # Table of diagnostics.
+    FINDINGS = "findings"
+    # Rule catalogue and explanations.
+    RULES = "rules"
+    # History, stats and score.
+    INSIGHTS = "insights"
+    # Alias of INSIGHTS.
+    HISTORY = "history"
+    # Fix session and journals.
+    FIXES = "fixes"
+    # Live mode.
+    LIVE = "live"
+    # Configuration and setup of the project.
+    PROJECT = "project"
+    # Installation and environment.
+    SYSTEM = "system"

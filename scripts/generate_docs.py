@@ -241,6 +241,7 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
     "test": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT,
              ExitCode.INTERRUPTED),
     "prompt": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE),
+    "ui": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT),
     "history": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "explain": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.INTERRUPTED),
     "stats": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),

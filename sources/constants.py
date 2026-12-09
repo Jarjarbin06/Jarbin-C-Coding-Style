@@ -34,6 +34,7 @@ from sources.enums import (
     Shell,
     StatsSection,
     TokenKind,
+    UiScreen,
     UpdateChannel,
 )
 from sources.integrations.shell.symbols import SymbolSet
@@ -78,6 +79,11 @@ RUNTIME_DEPENDENCIES: dict[str, str] = {
     "jarbin-toolkit-time": "1.0.0.2",
     "jarbin-toolkit-log": "1.0.1.2",
     "jarbin-toolkit-console": "1.0.0.2",
+}
+
+# Optional packages of the `[ui]` extra and their exact pins (plan 12 section 3.4, plan 17 section 10).
+UI_DEPENDENCIES: dict[str, str] = {
+    "textual": "8.2.8",
 }
 
 
@@ -486,11 +492,29 @@ CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits":
 # Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
 GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
 
+# Theme of `jccs ui` when neither `--theme` nor `[ui] theme` names one (plan 17 section 8.1).
+UI_DEFAULT_THEME: str = "jccs-dark"
+
+# Symbol sets of `jccs ui` (`[ui] symbols`, ui/03 section 3.10): auto picks ascii on non-UTF-8 terminals.
+UI_SYMBOL_SETS: tuple[str, ...] = ("auto", "unicode", "ascii")
+
+# Keys of the `[ui]` section of the global config (plan 05 section 12.2, ui/01 and ui/03). No default in the file:
+# an unset key keeps the built-in behaviour.
+UI_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("theme", ArgumentType.STR, default=None, description=f"Colour theme of jccs ui (not set: {UI_DEFAULT_THEME})."),
+    ArgumentSpec("mouse", ArgumentType.BOOL, default=None, description="Whether jccs ui uses the mouse (not set: true)."),
+    ArgumentSpec("keys", ArgumentType.STR, default=None, description="Custom key bindings of jccs ui, as action:key pairs separated by commas."),
+    ArgumentSpec("bell", ArgumentType.BOOL, default=None, description="Whether jccs ui rings the bell on job failures and PASSED to FAILED (not set: false)."),
+    ArgumentSpec("symbols", ArgumentType.ENUM, default=None, choices=UI_SYMBOL_SETS, description="Symbol set of jccs ui (not set: auto)."),
+    ArgumentSpec("animations", ArgumentType.BOOL, default=None, description="Whether jccs ui animates drawers and scrolling (not set: true)."),
+)
+
 # Sections and keys of the global config `~/.JCCS-global/config.ini` (plan 05, section 2).
 GLOBAL_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyType({
     "jccs": GLOBAL_JCCS_KEYS,
     "history": HISTORY_KEYS,
     "watch": WATCH_KEYS,
+    "ui": UI_KEYS,
 })
 
 # Prefix of per-rule sections.
@@ -2211,6 +2235,64 @@ PROMPT_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `ui` — terminal user interface
+# ============================================================
+
+# Flags of the `ui` subcommand (plan 17 section 2, ui/01 UIN-13).
+UI_FLAGS: tuple[FlagSpec, ...] = (
+    # First tab.
+    FlagSpec(
+        name="screen",
+        long="--screen",
+        description="Tab shown at start (history is an alias of insights).",
+        values=(ValueSpec("screen", UiScreen),),
+        since="2.2.0",
+    ),
+    # Live mode from the start.
+    FlagSpec(
+        name="watch",
+        long="--watch",
+        description="Start in live mode: check again after every file change.",
+        since="2.2.0",
+    ),
+    # Colour theme.
+    FlagSpec(
+        name="theme",
+        long="--theme",
+        description="Colour theme (default: [ui] theme, else jccs-dark); any Textual theme name is accepted.",
+        values=(ValueSpec("name", non_empty_str),),
+        since="2.2.0",
+    ),
+    # Mouse support off.
+    FlagSpec(
+        name="no_mouse",
+        long="--no-mouse",
+        description="Disable mouse support (the terminal keeps its own text selection).",
+        since="2.2.0",
+    ),
+    # Configuration file.
+    FlagSpec(
+        name="config",
+        short="-c",
+        long="--config",
+        description="Use a specific .ini config file/dir instead of the project one.",
+        values=(VALUE_PATH,),
+        since="2.2.0",
+    ),
+)
+
+# The `ui` subcommand.
+UI_COMMAND: CommandSpec = CommandSpec(
+    name="ui",
+    description="Open the terminal user interface: every jccs command with mouse and keyboard.",
+    flags=UI_FLAGS,
+    operands=VALUE_PATH,
+    operand_help="Project directory (default: the project of the current directory, else the Projects tab).",
+    single_operand=True,
+)
+
+
+# ============================================================
 # COMMAND TREE
 # ============================================================
 
@@ -2219,6 +2301,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, WATCH_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND),
+    subcommands=(CHECK_COMMAND, WATCH_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND, UI_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

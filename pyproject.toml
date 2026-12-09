@@ -29,6 +29,11 @@ dependencies = [
     "jarbin-toolkit-console==1.0.0.2",
 ]
 
+[project.optional-dependencies]
+ui = [
+    "textual==8.2.8"
+]
+
 [project.scripts]
 jccs = "sources.application:run"
 
@@ -54,4 +59,5 @@ package = false
 [dependency-groups]
 dev = [
     "jarbin-toolkit-jartest==0.3.0.3",
+    "textual==8.2.8",
 ]

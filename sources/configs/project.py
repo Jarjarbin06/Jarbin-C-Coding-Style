@@ -24,6 +24,7 @@ from sources.constants import (
     JCCS_KEYS,
     JOURNAL_DIRECTORY,
     LIMITS_KEYS,
+    UI_KEYS,
     WATCH_KEYS,
     LOG_DIRECTORY_NAME,
     OVERRIDE_KEYS,
@@ -195,6 +196,37 @@ def read_watch_section(reader: "_ConfigReader") -> WatchConfig:
     """
     values: dict[str, Any] = {spec.name: reader.typed("watch", spec) for spec in WATCH_KEYS}
     return WatchConfig(**values)
+
+
+@dataclass(frozen=True, slots=True)
+class UiConfig:
+    """
+        The `[ui]` section of the global config (plan 05 section 12.2): settings of `jccs ui`. Every value is None
+        when the file does not set it.
+        (dataclass)
+
+        Attributes
+        ----------
+        theme : str | None
+            Colour theme name.
+        mouse : bool | None
+            Whether the mouse is used.
+        keys : str | None
+            Custom key bindings, `action:key` pairs separated by commas (ui/01 UIN-03).
+        bell : bool | None
+            Whether the bell rings on job failures and PASSED to FAILED.
+        symbols : str | None
+            Symbol set (`auto`, `unicode`, `ascii`).
+        animations : bool | None
+            Whether drawers and scrolling are animated.
+    """
+
+    theme: str | None = None
+    mouse: bool | None = None
+    keys: str | None = None
+    bell: bool | None = None
+    symbols: str | None = None
+    animations: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1037,12 +1069,15 @@ class GlobalConfig:
             `[history] limit`, or None when the file does not set it.
         watch : WatchConfig
             `[watch]`: personal defaults of `jccs watch`.
+        ui : UiConfig
+            `[ui]`: settings of `jccs ui`.
     """
 
     source: str | None = None
     history: bool = True
     history_limit: int | None = None
     watch: WatchConfig = WatchConfig()
+    ui: UiConfig = UiConfig()
 
 
 def load_global_config(config_file: Path | None) -> GlobalConfig:
@@ -1080,6 +1115,7 @@ def load_global_config(config_file: Path | None) -> GlobalConfig:
         history=reader.typed("jccs", GLOBAL_SECTIONS["jccs"][0]),
         history_limit=reader.typed("history", HISTORY_KEYS[0]),
         watch=read_watch_section(reader),
+        ui=UiConfig(**{spec.name: reader.typed("ui", spec) for spec in UI_KEYS}),
     )
 
 

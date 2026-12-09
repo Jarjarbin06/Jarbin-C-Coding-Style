@@ -1,5 +1,6 @@
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -923,7 +924,8 @@ def since_last_report(report: CheckReport, analysed: CheckReport, options: Check
     return result
 
 
-def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
+def run_check(arguments: ParsedArguments, services: Services,
+              observe: Callable[[CheckReport, CheckReport], None] | None = None) -> ExitCode:
     """
         `jccs check`: load the project, run the active rules, write the report and compute the exit code
         (plan 01, section 7.2; plan 02, section 4).
@@ -934,6 +936,9 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
             Parsed command line.
         services : Services
             Process seams.
+        observe : Callable[[CheckReport, CheckReport], None] | None
+            Called with the analysed report and the shown one (after `--min-severity` and `--since-last`) before
+            the output is written; `jccs ui` uses it to get the structured reports of the same run (ui/02 UIC-06).
 
         Returns
         ----------
@@ -989,6 +994,8 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
     report = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))
     if settings.since_last:
         report = since_last_report(report, analysed, options, reference, settings, services)
+    if observe is not None:
+        observe(analysed, report)
     rendered: str = render_check_report(report, settings, services)
     if settings.output is not None:
         write_atomically(services.cwd / settings.output, rendered)

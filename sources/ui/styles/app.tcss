@@ -1,0 +1,257 @@
+/* Shell of jccs ui (ui/01 section 2, ui/03 sections 3 to 5). Colours are theme variables only (UIV-02). */
+
+Screen {
+    background: $background;
+    color: $foreground;
+}
+
+#header {
+    height: 1;
+    background: $panel;
+    padding: 0 1;
+}
+
+#tabbar {
+    height: 1;
+    background: $panel;
+}
+
+.tab-button {
+    width: auto;
+    padding: 0 1;
+    color: $jccs-text-secondary;
+}
+
+.tab-button:hover {
+    background: $boost;
+}
+
+.tab-button.-active {
+    color: $jccs-accent;
+    text-style: bold underline;
+}
+
+.tab-button.-disabled {
+    color: $jccs-text-disabled;
+}
+
+#subtabbar {
+    height: 1;
+    background: $surface;
+}
+
+.subtab-button {
+    width: auto;
+    padding: 0 1;
+    color: $jccs-text-secondary;
+}
+
+.subtab-button:hover {
+    background: $boost;
+}
+
+.subtab-button.-active {
+    color: $jccs-accent;
+    text-style: bold underline;
+}
+
+#tabs {
+    height: 1fr;
+}
+
+.tab-pane {
+    height: 1fr;
+    background: $background;
+}
+
+#notification-line {
+    height: 1;
+    background: $panel;
+    color: $jccs-text-muted;
+    padding: 0 1;
+}
+
+.empty-state {
+    width: 1fr;
+    height: 1fr;
+    content-align: center middle;
+    color: $jccs-text-muted;
+}
+
+.banner {
+    height: auto;
+    padding: 0 1;
+    background: $panel;
+}
+
+.banner.-information {
+    color: $jccs-info;
+}
+
+.banner.-warning {
+    color: $jccs-warning;
+    text-style: bold;
+}
+
+.banner.-error {
+    color: $jccs-error;
+    text-style: bold;
+}
+
+/* Modals (ui/01 section 11, ui/03 section 4.5). */
+
+ModalScreen {
+    align: center middle;
+    background: $background 60%;
+}
+
+.dialog {
+    width: 72;
+    max-width: 95%;
+    height: auto;
+    max-height: 90%;
+    padding: 1 2;
+    background: $panel;
+    border: double $jccs-accent;
+}
+
+.dialog.-wide {
+    width: 110;
+    height: 85%;
+}
+
+.dialog.-full {
+    width: 95%;
+    height: 90%;
+}
+
+.-destructive .dialog,
+.-error .dialog {
+    border: double $jccs-fail;
+}
+
+.dialog-title {
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+.dialog-body {
+    height: auto;
+    max-height: 20;
+}
+
+.dialog-buttons {
+    height: auto;
+    margin-top: 1;
+    align-horizontal: right;
+}
+
+.dialog-buttons Button {
+    margin-left: 2;
+}
+
+.field-error {
+    color: $jccs-fail;
+    height: auto;
+}
+
+Input.-invalid {
+    border: tall $jccs-fail;
+}
+
+.hint {
+    color: $jccs-text-muted;
+}
+
+#hunks {
+    height: 1fr;
+}
+
+.hunk {
+    margin-bottom: 1;
+}
+
+.hunk.-current {
+    background: $boost;
+}
+
+#too-small {
+    width: 1fr;
+    height: 1fr;
+    content-align: center middle;
+    text-style: bold;
+}
+
+.context-menu-screen {
+    align: left top;
+    background: $background 0%;
+}
+
+.context-menu {
+    width: 40;
+    height: auto;
+    max-height: 20;
+    background: $panel;
+    border: heavy $jccs-focus;
+}
+
+/* Drawers (ui/03 section 4.4). */
+
+.drawer {
+    background: $panel;
+}
+
+.drawer.-bottom {
+    dock: bottom;
+    width: 100%;
+    height: 16;
+    border-top: heavy $jccs-border;
+}
+
+.drawer.-bottom.-half {
+    height: 50%;
+}
+
+.drawer.-right {
+    dock: right;
+    width: 60;
+    height: 100%;
+    border-left: heavy $jccs-border;
+}
+
+.drawer-title {
+    text-style: bold;
+    padding: 0 1;
+}
+
+#jobs-table {
+    height: 7;
+}
+
+#jobs-log {
+    height: 1fr;
+}
+
+#console-output {
+    height: 1fr;
+}
+
+#console-status {
+    height: 1;
+    color: $jccs-text-muted;
+}
+
+#help-table {
+    height: 1fr;
+}
+
+#notifications-list {
+    height: 1fr;
+}
+
+/* Monochrome (ui/03 section 3.6): the attributes carry every signal. */
+
+.-mono .tab-button.-active,
+.-mono .subtab-button.-active {
+    text-style: bold underline reverse;
+}
