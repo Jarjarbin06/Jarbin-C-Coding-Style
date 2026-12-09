@@ -2,7 +2,7 @@
 
 Code:    sources/, tests/, bin/, scripts/
 Plans:   01-core-architecture.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
-         13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md,
+         13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md, ui/,
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md
 Checked: 2026-12-09
 Status:  partial
@@ -196,7 +196,21 @@ sources/
     shells.py                 login shell, completion candidate paths, rc files (read-only)
     actions.py  wizard.py  hooks.py  precommit.py  gitignore.py
                               init steps and atomic writes, wizard, git hook, pre-commit merge, root .gitignore
-  ui/                         Textual app, screens, widgets, .tcss styles (2.2.0, plan 17)
+  ui/                         Textual app (2.2.0, plan 17 and folder ui/)
+    app.py                    App, tab bar, header, overlays (ui/01)
+    keymap.py  palette.py     key bindings and [ui] keys; command palette (ui/01)
+    jobs.py  backend.py       job model, lock groups, in-process services (ui/02)
+    childjob.py               child interpreter for test and update (ui/02 UIJ-02)
+    console/runner.py         command console: any jccs line in process (ui/01, ui/02)
+    run_settings.py           Run panel state and its argv (ui/04)
+    config_draft.py           configuration editor drafts and diff (ui/08)
+    live.py                   live mode on sources/watch (ui/05)
+    themes.py  symbols.py  text.py  texts.py  controls.py
+                              design tokens, symbol sets, text helpers, labels, form controls (ui/03)
+    screens/                  projects, overview, findings, rules, insights, fixes, live, project, system,
+                              run_panel (one module per tab or overlay, ui/04 to ui/09)
+    widgets/                  log_view and the shared widgets (ui/03)
+    styles/                   .tcss files
 ```
 
 ## 4. tests

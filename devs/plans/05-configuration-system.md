@@ -558,7 +558,9 @@ LIMIT:     a backup is restored into the project of the cwd, not into its record
   variable is set (tests, CI, read-only home). Plan 13 owns the directory and its other files.
 - Reading the global config MUST NOT create the directory or the file. The directory is created with mode `0700` by
   the first command that writes to it (plan 13).
-- JCCS MUST NOT write `config.ini`; the user writes it. `doctor` validates it (plan 16).
+- The command line MUST NOT write `config.ini`; the user writes it. `doctor` validates it (plan 16). Exception:
+  `jccs ui` writes it on an explicit save of the user in its global configuration editor, with a diff preview and
+  a reload check (plan `ui/08-project-and-setup.md`, UIP-11); nothing else writes it.
 - Reader: `sources/configs/project.py:load_global_config`, implemented with the `_open_config` and `_ConfigReader`
   of the project config (same dialect as section 3.1, same typing and unknown-key errors), into a `GlobalConfig`.
   Its only caller today is the recording step of `check` (`sources/subcommands/check/handler.py:_record_history`).
@@ -570,7 +572,7 @@ LIMIT:     a backup is restored into the project of the cwd, not into its record
 | `[jccs]`    | `group_by`, `explain`, `history`                                  | Display and personal keys only               |
 | `[watch]`   | `interval`, `debounce`, `notify`, `notify_on`, `clear`            | Same types and ranges as section 4.7         |
 | `[history]` | `limit`                                                           | Same type and range as section 4.8           |
-| `[ui]`      | `theme` (theme name, default `jccs-dark`), `mouse` (bool, `true`) | Global only (plan 17)                        |
+| `[ui]`      | `theme`, `mouse`, `keys`, `bell`, `symbols`, `animations`         | Global only (plan 17, `ui/01`, `ui/03`)      |
 | `[prompt]`  | `symbols` (`ascii\|unicode\|nerd`, `unicode`)                     | Global only (plan 14)                        |
 | `[addons]`  | `disable` (list of addon names) (2.3.0)                           | Only `disable`; `enable` is refused (CFG-23) |
 

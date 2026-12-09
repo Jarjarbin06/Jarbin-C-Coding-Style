@@ -39,6 +39,7 @@ and this table is a bug.
 | `15-explanations.md`                  | `EXP-`   | partial     | 2.2.0   | `explain`, `check --explain`, rationale and advice of the built-in rules        |
 | `16-project-setup.md`                 | `SETUP-` | partial     | 2.2.0   | `init`, presets `epitech` (default), `strict`, `relaxed`; `doctor`              |
 | `17-terminal-ui.md`                   | `UI-`    | accepted    | 2.2.0   | `jccs ui` (Textual, mouse, live mode)                                           |
+| `ui/` (folder, `ui/README.md`)        | `UI?-`   | accepted    | 2.2.0   | Every command in `jccs ui`: shell, jobs, design, screens, common cases, tests   |
 | `18-addon-system.md`                  | `ADD-`   | accepted    | 2.3.0   | Addons `jccs-<name>`: packaging, activation, `jccs addons`, errors, tests       |
 | `19-public-api.md`                    | `API-`   | accepted    | 2.3.0   | `jccs_api`, the only package addons import: surface, stability, test kit        |
 | `20-language-frontends.md`            | `LANG-`  | accepted    | 2.3.0   | Language frontends, file kinds, generic analysis model, C and Make frontends    |
@@ -59,7 +60,7 @@ only on request of its owner.
 5. `09-performance.md`, `10-integrations.md`, `11-testing-and-quality-assurance.md`,
    `12-distribution-and-maintenance.md`: how it runs, connects, is tested and shipped.
 6. 2.2.0: `13-insights.md`, then `14-watch-and-shell.md`, `15-explanations.md`, `16-project-setup.md`,
-   `17-terminal-ui.md`.
+   `17-terminal-ui.md`, then the folder `ui/` in the order of `ui/README.md`.
 7. 2.3.0: `18-addon-system.md` first (the model and every command), then `19-public-api.md`,
    `20-language-frontends.md`, `21-extension-registries.md`.
 8. `tree.md` last, to map the decisions onto packages.

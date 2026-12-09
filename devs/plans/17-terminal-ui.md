@@ -1,14 +1,20 @@
 # 17: Terminal UI
 
 Code:    sources/ui/, sources/subcommands/ui/, sources/configs/editor.py, sources/configs/rule_settings.py
-Plans:   07-automatic-fixing.md, 13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 18-addon-system.md
-Checked: 2026-12-08
+Plans:   07-automatic-fixing.md, 13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 18-addon-system.md,
+         ui/README.md
+Checked: 2026-12-09
 Status:  accepted
 Version: 2.2.0
 Prefix:  UI-
 
 The `jccs ui` command: a full-screen Textual application to browse findings, explanations, history and fixes of a
 project, with mouse and keyboard, live re-checks and the same write paths as the command line.
+
+This plan is the foundation of the UI (toolkit, threading, first screens, writes, packaging). The folder
+`devs/plans/ui/` extends it to every command and flag of JCCS (`ui/00-coverage.md` has the audit of this plan and the
+coverage matrix), with the shell, the job model, the visual design, every screen, the common cases and the tests.
+Where a plan of that folder changes a decision of this one, it names the decision it supersedes.
 
 ## 1. Purpose and scope
 
