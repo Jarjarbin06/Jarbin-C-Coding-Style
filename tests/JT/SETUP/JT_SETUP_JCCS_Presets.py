@@ -39,6 +39,7 @@ exclude = vendor/**
 use_gitignore = false
 max_file_size = 2048
 min_jccs_version = 2.0.0
+group_by = rule
 
 [paths]
 rules_dir = custom
@@ -66,6 +67,13 @@ fatal = 0
 major = 5
 minor = 10
 info = 100
+
+[watch]
+interval = 1
+debounce = 0.5
+clear = false
+notify = true
+notify_on = new
 """
 
 
@@ -158,11 +166,13 @@ def JT_preset_sets_any_key() -> None:
         Assertion.eq(config.fail_on, SeverityLevel.MAJOR, "fail_on")
         Assertion.eq((config.max_errors, config.strict_heuristics, config.cache, config.history, config.explain), (4, True, False, False, True), "booleans and ints")
         Assertion.eq((str(config.cache_dir), config.include, config.exclude, config.use_gitignore, config.max_file_size), ("build/jccs-cache", ("src/**",), ("vendor/**",), False, 2048), "paths")
+        Assertion.eq(config.group_by, "rule", "group_by")
         Assertion.eq((config.rules_dir, config.enable, config.disable, config.history_limit), ("custom", ("*",), ("C-A1", "C-A2"), 50), "other sections")
         Assertion.eq(config.rules["C-F4"].severity, SeverityLevel.MINOR, "rule section")
         Assertion.eq(dict(config.rules["C-F4"].check_enabled), {"function_too_long": True}, "check key")
         Assertion.eq(config.overrides[0].glob, "tests/**", "override section")
         Assertion.eq((config.limits.name, dict(config.limits.maxima)), ("TA", {SeverityLevel.FATAL: 0, SeverityLevel.MAJOR: 5, SeverityLevel.MINOR: 10, SeverityLevel.INFO: 100}), "limits section")
+        Assertion.eq((config.watch.interval, config.watch.debounce, config.watch.clear, config.watch.notify, config.watch.notify_on), (1.0, 0.5, False, True, "new"), "watch section")
         Assertion("# Majors fail.\nfail_on = major" in text, "key comment kept above the key")
         Assertion("# Preset: full (jccs init --preset full).\n# Sets every kind of key." in text, "header")
         Assertion("[rule:C-F4]\nseverity = minor" in text and "# [rule:C-F4]" not in text, "active rule block replaces the commented one")

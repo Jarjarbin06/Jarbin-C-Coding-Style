@@ -2,8 +2,9 @@
 
 Code:    sources/configs/, sources/configs/presets/, sources/constants.py
 Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
-         devs/plans/13-insights.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md
-Checked: 2026-12-08
+         devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
+         devs/plans/16-project-setup.md
+Checked: 2026-12-09
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
@@ -132,11 +133,12 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 
 | Section             | Keys                                                                                                                                                                                         |
 |---------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain` |
+| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain`, `group_by` |
 | `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                    |
 | `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors)                                                                                                                                                |
 | `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                      |
 | `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                             |
+| `[watch]`           | `WATCH_KEYS`: `interval`, `debounce`, `clear`, `notify`, `notify_on` (schema 2, section 6.10)                                                                                                |
 | `[rule:<id>]`       | `RULE_SETTING_KEYS` (`enabled`, `severity`, `include`, `exclude`), rule arguments by name, `check.<id>.enabled`, `check.<id>.severity`                                                       |
 | `[override:<glob>]` | `OVERRIDE_KEYS`: `enable`, `disable` for matching files                                                                                                                                      |
 
@@ -151,10 +153,10 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
   (`configparser` keeps no positions). Other errors (unknown section or key) carry the path only.
 - `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`2`) and defaults to it, so every file written by
   `render_config_template` says `version = 2`. `CONFIG_SECTION_SCHEMAS` maps a section to the first schema that
-  accepts it (`limits` -> `2`); `_build_config` refuses such a section in an older file:
+  accepts it (`limits` -> `2`, `watch` -> `2`); `_build_config` refuses such a section in an older file:
   `[limits] needs the configuration schema 2 (this file declares version = 1).`, hint `Set version = 2 in [jccs].`
   Sections of `ignored_sections` are not checked (the `[preset]` section of a preset). A version-1 file without
-  `[limits]` loads unchanged, with inactive limits.
+  `[limits]` and `[watch]` loads unchanged, with inactive limits and an empty `WatchConfig`.
 - Errors: invalid content exits `3` (`ProjectConfigError`); an unreadable file exits `4` (`ProjectEnvironmentError`).
 
 ### 6.3 Explicit config
@@ -185,6 +187,7 @@ holds personal settings shared by every project:
 |-------------|-------------------------------------------------------------------|
 | `[jccs]`    | `GLOBAL_JCCS_KEYS`: `history` (the spec of `JCCS_KEYS`, filtered) |
 | `[history]` | `HISTORY_KEYS`: `limit`                                           |
+| `[watch]`   | `WATCH_KEYS` (section 6.10)                                       |
 
 `sources/configs/project.py:load_global_config(config_file)` returns `GlobalConfig()` (no `source`, `history` true,
 no limit) when the path is `None` or the file does not exist. Otherwise it opens the file with `_open_config` and
@@ -232,9 +235,9 @@ section 10.1); the flags, the confirmation and the messages are in `sources/subc
 | `[jccs] explain` | `BOOL` | `ProjectConfig.explain` | `false` |
 
 `true` turns on the `check --explain` decoration for every `check` run of the project
-(`sources/subcommands/check/handler.py:_view`, `devs/docs/sources/subcommands.md` §4.4). It never raises a usage
-error: with `--summary-only` or a silent level it has nothing to decorate. The key is not in `GLOBAL_JCCS_KEYS`, so
-the global config refuses it.
+(`sources/subcommands/check/handler.py:check_report_view`, `devs/docs/sources/subcommands.md` §4.4). It never raises a
+usage error: with `--summary-only` or a silent level it has nothing to decorate. The key is not in `GLOBAL_JCCS_KEYS`,
+so the global config refuses it.
 
 `sources/configs/project.py:default_text(spec)` writes the default of an `ArgumentSpec` as it would appear in an INI
 file (`""` for no value, `true`/`false`, comma-separated lists, regex patterns). It is used by the config template,
@@ -312,6 +315,38 @@ it into `ProjectConfig.limits`, a `SeverityLimits`:
 - The section is project-only: `GLOBAL_SECTIONS` does not list it, so the global config refuses it as an unknown
   section (the check warns and goes on, section 6.5).
 
+### 6.10 Watch
+
+`[watch]` (plan 05 §4.7, plan 14 §4.1) holds the defaults of `jccs watch`. `read_watch_section(reader)` reads it, for
+the project (`ProjectConfig.watch`) and the global config (`GlobalConfig.watch`), into a `WatchConfig`:
+
+| Key         | Spec                        | Field                          | Used when not set      |
+|-------------|-----------------------------|--------------------------------|------------------------|
+| `interval`  | `FLOAT`, `0.1` to `10`      | `WatchConfig.interval`         | global, then `0.5`     |
+| `debounce`  | `FLOAT`, `0` to `5`         | `WatchConfig.debounce`         | global, then `0.2`     |
+| `clear`     | `BOOL`                      | `WatchConfig.clear`            | global, then `true`    |
+| `notify`    | `BOOL`                      | `WatchConfig.notify`           | global, then `false`   |
+| `notify_on` | `ENUM` of `NotifyOn` values | `WatchConfig.notify_on` (text) | global, then `change`  |
+
+- Every spec has `default=None`, so an unset project value lets the global config decide;
+  `sources/subcommands/watch/handler.py:watch_settings` merges flag, project, global and default.
+- `--on-change` has no key: a config file never names a command to run.
+- `render_config_template` writes the section with every key empty and its comment, like `[limits]`.
+- An invalid `[watch]` in the project config stops `watch` and every other command with exit `3`; in the global
+  config it is a warning and the defaults apply.
+
+### 6.11 Group-by key
+
+| Key               | Spec                                  | Field                    | Default |
+|-------------------|---------------------------------------|--------------------------|---------|
+| `[jccs] group_by` | `ENUM`, choices of `enums.py:GroupBy` | `ProjectConfig.group_by` | `file`  |
+
+The value is the default layout of the text report of `check` and `watch`, console and `--report text:`
+(`sources/subcommands/check/handler.py:render_check_report`, `sources/outputs/registry.py:RENDERERS`;
+`devs/docs/sources/subcommands.md` §4.5). `--group-by` wins over it. It never raises a usage error (K20 is for the
+flag only): other formats ignore it. An invalid value is a `ProjectConfigError` (exit `3`). The key is not in
+`GLOBAL_JCCS_KEYS`, so the global config refuses it. Presets can set it like any `[jccs]` key.
+
 ## 7. Extension points
 
 | To add                   | Where                                                                                                                             |
@@ -339,10 +374,11 @@ HACK:      `_open_config` reads the private `_config` attribute of the toolkit `
 sections and keys for unknown-key detection.
 INVARIANT: the global config accepts only `GLOBAL_SECTIONS` keys, read by the same `_ConfigReader` as `.jccs.ini`
 (`JT_APPLICATION_JCCS_History:JT_history_settings`).
-LIMIT:     the global config is read only by the recording step of `check`; `jccs --paths` and `info --config-path`
-do not list it.
+LIMIT:     the global config is read only by the recording step of `check` and by `watch` at start; `jccs --paths`
+and `info --config-path` do not list it.
 LIMIT:     `[jccs] explain` is read from the project config only; the global config has no `explain` key (plan 05,
 CFG-15).
+LIMIT:     `[jccs] group_by` is read from the project config only; the global config refuses it.
 LIMIT:     outside a git repository, a stray `.JCCS/` in a parent directory captures nested projects that have none.
 INVARIANT: `render_config_template(rules)` without a preset gives the bytes `check` has always written
 (`JT_SETUP_JCCS_Presets:JT_preset_default_rendering_unchanged`); `init` relies on it to tell an untouched file.

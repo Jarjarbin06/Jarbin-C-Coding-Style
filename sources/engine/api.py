@@ -3,6 +3,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.configs.project import (
@@ -118,6 +119,28 @@ class FixRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class SinceLast:
+    """
+        What `check --since-last` compared (plan 13, section 5): the reference run and the counts of shown findings new
+        since it and gone since it.
+        (dataclass)
+
+        Attributes
+        ----------
+        reference : Mapping[str, Any] | None
+            `{id, started_at, version, selection_changed}` of the reference run, or None without one.
+        new : int
+            Shown diagnostics whose fingerprint is not in the reference.
+        fixed : int
+            Reference diagnostics (at or above the shown severity) that no longer appear.
+    """
+
+    reference: Mapping[str, Any] | None
+    new: int
+    fixed: int
+
+
+@dataclass(frozen=True, slots=True)
 class CheckReport:
     """
         Everything a `check` run produced, for the output layer.
@@ -157,6 +180,8 @@ class CheckReport:
             Diagnostics removed from `result` by `hide_below`.
         cache : CacheStatistics
             How the run used the result cache (plan 09, section 6).
+        since_last : SinceLast | None
+            Comparison with the last recorded full run (`--since-last`), or None.
     """
 
     root: Path
@@ -175,6 +200,7 @@ class CheckReport:
     min_severity: SeverityLevel = SeverityLevel.INFO
     hidden: int = 0
     cache: CacheStatistics = CacheStatistics()
+    since_last: SinceLast | None = None
 
     @property
     def exit_code(self) -> ExitCode:

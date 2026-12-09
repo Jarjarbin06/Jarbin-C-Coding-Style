@@ -301,6 +301,60 @@ def JT_completion_backups() -> None:
             Assertion.eq(_complete(shell, ["jccs", "--restore", ""], cwd, {"JCCS_GLOBAL_DIR": str(cwd / "none")}), "", f"{shell} no backups")
 
 
+def JT_completion_watch_groups() -> None:
+    """
+        In zsh, the flags `watch` reuses from `check` are offered in their own group (`-- check option --`), after the
+        group of its own flags; bash and fish offer them all, unchanged.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if shutil.which("zsh") is None:
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        script: Path = cwd / "completion.zsh"
+        script.write_text(generate_completion(ROOT_COMMAND, Shell.ZSH), encoding="utf-8")
+        harness: Path = cwd / "harness.zsh"
+        harness.write_text(ZSH_HARNESS.replace('_description() { [[ $1 == -V ]] && shift; set -A $2; }',
+                                               '_description() { [[ $1 == -V ]] && shift; set -A $2; print -r -- "group:$3"; }'), encoding="utf-8")
+        output: list[str] = subprocess.run(["zsh", "-f", str(harness), str(script), "jccs", "watch", "--"], cwd=cwd, capture_output=True,
+                                           text=True, check=False).stdout.split()
+        Assertion("group:option" in output and "group:check" in output and output[output.index("group:check") + 1] == "option", f"groups: {output}")
+        own: list[str] = output[output.index("group:option") + 1:output.index("group:check")]
+        shared: list[str] = output[output.index("option", output.index("group:check")) + 1:]
+        Assertion("--interval" in own and "--fail-on" not in own, f"own group: {own}")
+        Assertion("--fail-on" in shared and "--group-by" in shared and "--interval" not in shared, f"check group: {shared}")
+        check_output: list[str] = subprocess.run(["zsh", "-f", str(harness), str(script), "jccs", "check", "--"], cwd=cwd, capture_output=True,
+                                                 text=True, check=False).stdout.split()
+        Assertion("group:check" not in check_output, "check keeps one group")
+    Assertion.eq(_complete("bash", ["jccs", "watch", "--fail"], Path(tempfile.gettempdir())), "--fail-on", "bash offers check flags")
+
+
+def JT_completion_commands() -> None:
+    """
+        `watch --on-change` completes command names (bash `compgen -c`, zsh `_cmdstring`, fish
+        `__fish_complete_command`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        env: dict[str, str] = {"PATH": os.environ.get("PATH", "")}
+        for shell in ("bash", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            offered: list[str] = _complete(shell, ["jccs", "watch", "--on-change", "ech"], cwd, env).split()
+            Assertion("echo" in offered, f"{shell} --on-change: {offered}")
+        script: str = generate_completion(ROOT_COMMAND, Shell.ZSH)
+        Assertion("(command) _cmdstring ;;" in script, "zsh completes a command string")
+
+
 def JT_completion_presets() -> None:
     """
         `init --preset` completes the built-in presets, the presets of the global directory (valid file names only) and `none`, in bash,

@@ -1,0 +1,196 @@
+# watch
+
+Code:    sources/watch/
+Plans:   devs/plans/14-watch-and-shell.md, devs/plans/02-cli-specification.md, devs/plans/17-terminal-ui.md
+Checked: 2026-12-09
+
+The session of `jccs watch`: what is polled, the loop and its debounce, one run, the frames, the JSON lines, the
+report files, the `--on-change` hook and the alternate screen.
+
+## 1. Responsibility
+
+`sources/watch/` runs the check again after each change and shows the result. The handler
+(`sources/subcommands/watch/handler.py`, `devs/docs/sources/subcommands.md` §16) validates the flags, merges the
+settings and builds the objects of this package; `run_watch` drives them.
+
+- It calls the engine through `sources/engine/api.py:check_project` and `hide_below` only.
+- It reuses the public helpers of `sources/subcommands/check/handler.py` (`CheckSettings`, `render_check_report`,
+  `check_report_view`, `check_render_options`, `write_run_status`) so that a run renders exactly like `check`.
+- It MUST NOT record history or write the snapshot, and MUST NOT apply a fix (plan 14 §2.12).
+- It MUST NOT stop the session on an error of a run: a `JccsError` becomes an error run (WATCH-05).
+- `poller.py` and `loop.py` do not import the engine, so `ui --watch` (plan 17) can reuse them.
+
+## 2. Files
+
+| File         | Holds                                                                                            |
+|--------------|--------------------------------------------------------------------------------------------------|
+| `poller.py`  | `Stamp`, `Snapshot`, `Poller` (`snapshot`, `_walk`, `_stat`, `_excluded`), `changed_paths`       |
+| `loop.py`    | `Polling`, `Running` (protocols), `Keyboard` (`wait`), `watch_loop`                              |
+| `session.py` | `WatchSettings`, `RunOutcome`, `WatchSession` (`run`, `frame`, `json_line`, `stop`), `FOOTER`    |
+| `screen.py`  | `Screen` (`start`, `draw`, `stop`): alternate screen through `jarbin_toolkit_console`           |
+
+## 3. Data flow
+
+```text
+subcommands/watch/handler.py:run_watch
+  |  build_session -> WatchSession, Poller, WatchSettings
+  v
+watch/screen.py:Screen.start                      alternate screen (redraw mode only)
+watch/session.py:WatchSession.run                 first run
+watch/loop.py:watch_loop --- snapshot ---> watch/poller.py:Poller.snapshot (os.scandir, stat)
+  |   Keyboard.wait(interval | debounce)  <- stdin (terminal only)
+  |   changed_paths(before, after)
+  v
+watch/session.py:WatchSession.run(changed)
+  -> engine/api.py:check_project -> hide_below
+  -> subcommands/check/handler.py:write_run_status -> <root>/.JCCS/status
+  -> _render -> Screen.draw (frame) | stdout (JSON line)
+  -> _write_reports -> outputs/report.py:write_atomically
+  -> _notify -> integrations/notify/notifier.py:should_notify, Notifier.send
+  -> _hook -> /bin/sh -c <command>
+WatchSession.stop -> stop JSON line | Screen.stop (normal screen, last frame)
+```
+
+## 4. Poller
+
+`Poller.snapshot` maps each polled path (absolute, as text) to `(st_mtime_ns, st_size)`:
+
+| Input                    | How                                                                                  |
+|--------------------------|--------------------------------------------------------------------------------------|
+| `targets` (or the root)  | A file is stat-ed; a directory is walked with `os.scandir`                           |
+| Walked entries           | Kept when `detect_file_kind` is not `FileKind.OTHER` (C, header, Makefile)           |
+| `inputs`                 | Stat-ed on every poll; an absent file is `(-1, -1)`, so its creation is a change     |
+| `input_directories`      | Every `*.ini` under them (`rglob`), stat-ed                                          |
+
+- The walk skips names starting with `.` (so `.git` and `.JCCS` are never entered) and does not follow symlinks
+  (`is_dir` and `is_file` with `follow_symlinks=False`).
+- `_excluded` prunes a directory or skips a file whose root-relative path matches an `exclude` glob
+  (`sources/utils/globs.py:match_any_glob`) or starts with `<pattern>/`. The handler passes `-e` plus
+  `[jccs] exclude`.
+- An `OSError` on one entry or directory skips it; a poll never raises.
+- `changed_paths(before, after, root)` returns the sorted paths added, removed or with another stamp, relative to the
+  root when inside it.
+
+The footer count (`WatchSession.watched`) is the number of stamps with `st_mtime_ns >= 0` in the first snapshot:
+sources plus the config inputs that exist.
+
+## 5. Loop
+
+`watch_loop(poller, session, keyboard, root, interval, debounce, clock)`:
+
+1. Take the reference snapshot.
+2. IDLE: `keyboard.wait(interval)`, then poll; no change goes back to IDLE.
+3. DEBOUNCE: from `started = clock()`, `keyboard.wait(debounce)` and poll again; accumulate the changed paths. Leave
+   when a poll sees no new change or when `clock() - started >= debounce + WATCH_DEBOUNCE_CAP` (2 s).
+4. RUNNING: take a new reference snapshot, then `session.run(sorted changed paths)`; back to IDLE.
+
+Every wait returns `True` when the user asks to quit, and the loop returns.
+
+`Keyboard.wait(timeout)`:
+
+- stdin not a terminal: sleeps, never reads (EOF does not stop watch).
+- terminal with a file descriptor: `select.select([fd], [], [], timeout)`; a ready line equal to a member of
+  `WATCH_QUIT_WORDS` (`q`, `quit`, stripped, lower case) quits; any other line is ignored and the wait ends early.
+- terminal without a file descriptor (test doubles): reads a line, then sleeps.
+
+## 6. Run
+
+`WatchSession.run(changed)` increments `runs`, then:
+
+| Step   | Success                                                              | `JccsError`                                       |
+|--------|----------------------------------------------------------------------|---------------------------------------------------|
+| Check  | `options()` then `check_project(start, options)`, `hide_below`       | Error `RunOutcome`, logged at `ERROR`             |
+| Status | `write_run_status(root, options, check_settings, analysed)`          | Error status when the options were built          |
+| Render | Frame or JSON line                                                   | Error frame or `error` JSON line                  |
+| Report | `_write_reports(report)`                                             | Skipped: the previous files stay                  |
+| Notify | `_notify(counted, outcome)`                                          | `_notify(None, outcome)`                          |
+| Hook   | `_hook(outcome, counted)` when the exit code is `0` or `84`          | Skipped                                           |
+
+- New and fixed: the shown fingerprints (after `hide_below`) are compared with `shown_before`, the shown set of the
+  previous successful run; the first run gives `0` and `0`. `counted_before` keeps the counted set for the
+  notifications (`sources/engine/outcome.py:counts_toward_failure`).
+- An error run keeps both reference sets and sets `last_error`, so the next successful run compares with the last
+  successful one.
+- The session log is one `RunLog` in `.JCCS/logs/` (scope `watch`): one line per run, one at stop.
+
+## 7. Output
+
+### 7.1 Frames
+
+`WatchSession.frame(outcome, footer)`:
+
+```text
+jccs watch  <root>  run #<n>  <HH:MM:SS>  <duration> s
+
+<render_check_report output, or "error: <first line>" and "waiting for a change...">
+New: <n>  Fixed: <m>[  (first run)]
+<FOOTER, on a terminal only>
+```
+
+`Screen` shows frames:
+
+| Mode    | When                                                             | `draw`                                                     |
+|---------|------------------------------------------------------------------|------------------------------------------------------------|
+| Redraw  | stdout is a terminal, `clear` is true, format text               | Cursor home, erase display, frame                          |
+| Append  | `--no-clear`, `[watch] clear = false`, not a terminal, `-f json` | Frame below the previous one, after a blank line           |
+
+- The report part is `render_check_report(report, check_settings, services)`, so `CheckSettings.group_by` and `top`
+  (`--group-by`, `--top`) or `[jccs] group_by` give every frame the same layout; `--report text:` files follow it
+  through `check_render_options` (`devs/docs/sources/subcommands.md` §4.5, §16).
+- Redraw mode starts with `ScreenBuffer.xterm_alternate_with_cursor` and a hidden cursor (`Screen.start`). The user's
+  scrollback is never erased.
+- `Screen.stop(final)` shows the cursor, restores the normal screen and prints `final`: `WatchSession.stop` passes
+  the last frame without its footer, so the last result stays visible after watch exits.
+- The footer is added when `terminal` is true (stdout is a terminal and the format is text), in redraw and append
+  modes.
+
+### 7.2 JSON lines
+
+With `-f json` (`WatchSession.json_lines`), `_render` writes one object per run and flushes:
+
+| `kind`  | Keys                                                                                                       |
+|---------|------------------------------------------------------------------------------------------------------------|
+| `run`   | `schema_version`, `run`, `started_at` (UTC), `duration_ms`, `changed`, `exit_code`, `new`, `fixed`, `report` |
+| `error` | `schema_version`, `run`, `started_at`, `exit_code`, `message`                                              |
+| `stop`  | `schema_version`, `runs`                                                                                   |
+
+`report` is the `check -f json` document of the shown report (`check_report_view`, `render_report`). The schema
+version is `WATCH_JSON_SCHEMA_VERSION` (`1`).
+
+### 7.3 Report files and hook
+
+- `_write_reports` renders each `--report` target from the shown report and writes it with
+  `sources/outputs/report.py:write_atomically`; a `ProjectEnvironmentError` becomes the warning
+  `--report <path> not written: <message>`.
+- `_hook` runs `["/bin/sh", "-c", command]` with `cwd=root`, stdin `DEVNULL`, the environment of the process and of
+  `Services.env` plus `JCCS_EXIT`, `JCCS_COUNTED`, `JCCS_NEW`, `JCCS_FIXED`. Output is captured, then written: stdout
+  to stdout (stderr with `-f json`), stderr to stderr. A non-zero exit gives `--on-change exited with <code>`; an
+  `OSError` gives `--on-change could not start: <reason>`.
+
+## 8. Extension points
+
+| Change                       | Where                                                                             |
+|------------------------------|-----------------------------------------------------------------------------------|
+| Another polled input         | `sources/subcommands/watch/handler.py:_poller` (`inputs` or `input_directories`)  |
+| Another key in the loop      | `WATCH_QUIT_WORDS`, or a return value of `Keyboard.wait` read by `watch_loop`     |
+| Another JSON line field      | `WatchSession.json_line`; bump `WATCH_JSON_SCHEMA_VERSION` for a breaking change  |
+| Another hook variable        | `WatchSession._hook`                                                              |
+
+## 9. Invariants and limits
+
+INVARIANT: an error of a run never stops the session (`WatchSession.run`;
+`JT_APPLICATION_JCCS_Watch:JT_watch_session_runs`).
+INVARIANT: the poller never enters a hidden directory, so writes of watch to `.JCCS/` never start a run
+(`Poller._walk`).
+INVARIANT: a burst of changes gives one run (`watch_loop`; `JT_watch_poller_and_loop`), and a continuous writer
+delays a run by at most `debounce + WATCH_DEBOUNCE_CAP` (`watch_loop`).
+INVARIANT: with `-f json`, stdout holds JSON lines only; the hook's stdout goes to stderr (`WatchSession._hook`).
+INVARIANT: watch never records history nor writes the snapshot: the session never calls the recording step of
+`check` (`JT_watch_first_run_and_quit` checks that no history file is created).
+LIMIT:     a change that keeps the same size within the same `st_mtime_ns` tick is not seen.
+LIMIT:     a poll stats every source file; its cost grows with the number of files.
+LIMIT:     the hook and the notification command block polling while they run.
+LIMIT:     the hook output is shown only when the hook exits, not while it runs.
+LIMIT:     only C sources, headers and Makefiles start a run; another analysed file (a `README.md`) does not.
+LIMIT:     a run started by a change of the global `config.ini` or of `[watch]` keys does not reload the watch settings.
+TODO:      `r` + Enter to force a run (WATCH-16, proposed).

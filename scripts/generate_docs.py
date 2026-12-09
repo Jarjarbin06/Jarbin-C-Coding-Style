@@ -117,6 +117,7 @@ COMMAND_GUIDES: dict[str, tuple[str, str, str]] = {
     "score": ("Score", "../../guides/score.md", "how the score is computed, the badge and the CI gate"),
     "doctor": ("Doctor", "../../guides/doctor.md", "what each check means and what --fix repairs"),
     "init": ("Set up a project", "../../guides/init.md", "the wizard, presets, hooks and what init writes"),
+    "watch": ("Watch a project", "../../guides/watch.md", "the screen, the hook, notifications and JSON lines"),
     "history": ("History", "../../guides/history.md", "how to follow the findings and the score over time"),
 }
 
@@ -129,6 +130,16 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("score", "badge"): "jccs score --badge docs/coding-style.svg",
     ("doctor", "only"): "jccs doctor --only shell --only project",
     ("doctor", "yes"): "jccs doctor --fix -y",
+    ("watch", "cache"): "jccs watch --cache .JCCS/cache",
+    ("watch", "only"): "jccs watch -R functions function_length",
+    ("watch", "format"): "jccs watch -f json",
+    ("watch", "report"): "jccs watch --report html:report.html",
+    ("watch", "group_by"): "jccs watch --group-by file",
+    ("watch", "top"): "jccs watch --top 5",
+    ("watch", "interval"): "jccs watch --interval 1",
+    ("watch", "debounce"): "jccs watch --debounce 0.5",
+    ("watch", "notify_on"): "jccs watch --notify --notify-on new",
+    ("watch", "on_change"): "jccs watch --on-change 'make -s'",
     ("init", "hooks"): "jccs init --hooks git",
     ("init", "force"): "jccs init --preset team --force",
     ("init", "yes"): "jccs init -y --hooks pre-commit",
@@ -207,6 +218,10 @@ EXIT_MEANING_OVERRIDES: dict[tuple[str, ExitCode], str] = {
     ("score", ExitCode.FINDINGS): "The score is below --fail-under",
     ("doctor", ExitCode.OK): "No check is an error (warnings allowed)",
     ("doctor", ExitCode.ENVIRONMENT): "At least one check is an error (after the repairs with --fix)",
+    ("watch", ExitCode.OK): "Stopped by the user: q + Enter, Ctrl-C or SIGTERM (the result of each run is in the screen, the JSON lines and JCCS_EXIT)",
+    ("watch", ExitCode.INTERNAL): "Internal error outside a run (an error during a run is shown, watch keeps polling)",
+    ("watch", ExitCode.CONFIG): "The project configuration is invalid at start",
+    ("watch", ExitCode.ENVIRONMENT): "The root is missing at start",
     ("init", ExitCode.OK): "Set up (also when nothing had to change), or the dry run printed",
     ("init", ExitCode.USAGE): "Invalid flags, --preset on an edited configuration without --force, or three invalid wizard answers",
     ("init", ExitCode.CONFIG): "The preset is invalid",
@@ -232,6 +247,7 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
     "score": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "doctor": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "init": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "watch": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT),
 }
 
 

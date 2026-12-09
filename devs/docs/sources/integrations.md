@@ -3,10 +3,10 @@
 Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md, devs/plans/16-project-setup.md
-Checked: 2026-12-08
+Checked: 2026-12-09
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
-`jccs update`, and the interactive shells that show the prompt segment.
+`jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
 
 ## 1. Responsibility
 
@@ -15,7 +15,8 @@ Adapters to the world outside the project: the git executable, the CI environmen
 
 - It MUST NOT depend on `engine` (plan 01). Today it imports only `sources/errors/environment.py`,
   `sources/utils/git.py` (git runner), `sources/constants.py` (shared constants: program name and version, git
-  timeout, symbol sets, release names), `sources/enums.py` (`shell/`) and its own modules.
+  timeout, symbol sets, release names, notification limits), `sources/enums.py` (`shell/`, `notify/`) and its own
+  modules.
 - `sources/constants.py` imports `shell/symbols.py`: `symbols.py` MUST NOT import `sources/constants.py`.
 - It never reads `os.environ` implicitly when an environment mapping is passed: callers pass
   `sources/services.py:Services.env`.
@@ -29,6 +30,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `ci/`       | `check --ci` under GitHub Actions (`subcommands/check/handler.py:_github_files`, `read_settings`) |
 | `update/`   | `jccs update` (`subcommands/update/handler.py`)                                                   |
 | `shell/`    | `jccs prompt` (`subcommands/prompt/handler.py:run_prompt`)                                        |
+| `notify/`   | `jccs watch --notify` (`subcommands/watch/handler.py:build_session`, `watch/session.py:_notify`)   |
 | `editors/`  | Nothing: empty package reserved for editor integrations (plan 10 §9)                              |
 
 ## 2. Files
@@ -44,6 +46,8 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `shell/status.py`      | `find_status`, `parse_status`, `render_segment`, `read_segment`                 |
 | `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`       |
 | `shell/snippets.py`    | `render_snippet`, `_checked`                                                    |
+| `notify/notifier.py`   | `select_backend`, `notification_command`, `gvariant_string`, `should_notify`    |
+| `notify/notifier.py`   | `Notifier` (rate limit, failure count), `BACKEND_NOTIFY_SEND`, `BACKEND_GDBUS`  |
 | `editors/__init__.py`  | Empty                                                                           |
 
 ## 3. git
@@ -211,7 +215,60 @@ Design common to every snippet (plan 14 §5.3 to §5.9):
 The bash and zsh hooks compare the epoch field of the line with the clock; the fish hook uses the age of the file,
 which is the same value because the file is replaced at the end of each run.
 
-## 7. Extension points
+## 7. notify
+
+Desktop notifications of `jccs watch --notify` (plan 14 §3). `build_session` selects the backend once;
+`sources/watch/session.py:WatchSession._notify` decides and sends after each run.
+
+### 7.1 Backend
+
+`select_backend(env, which)` returns `(backend, reason)`:
+
+1. No session bus: `DBUS_SESSION_BUS_ADDRESS` empty and `$XDG_RUNTIME_DIR/bus` absent gives
+   `(None, "no D-Bus session bus")`.
+2. `notify-send` on `PATH`, else `gdbus`, through `shutil.which`.
+3. Neither: `(None, "neither notify-send nor gdbus found")`.
+
+Without a backend the handler prints `jccs: warning: --notify: <reason>; notifications disabled` and the session has
+no `Notifier`.
+
+### 7.2 Command lines
+
+`notification_command(backend, title, body, critical)` builds an argument list:
+
+| Backend       | Arguments                                                                                                 |
+|---------------|-----------------------------------------------------------------------------------------------------------|
+| `notify-send` | `--app-name=jccs`, `--urgency=normal or critical`, `--expire-time=5000`, `--`, title, body                |
+| `gdbus`       | `call --session`, `org.freedesktop.Notifications.Notify`, GVariant strings, `{'urgency': <byte 1 or 2>}` |
+
+`gvariant_string` quotes a text for `gdbus` (`\` and `'` escaped). The expiry is `NOTIFY_EXPIRE_MS`.
+
+### 7.3 Trigger
+
+`should_notify(mode, first, before, after, was_error, is_error)` compares the counted fingerprint sets of the
+previous successful run (`before`) and of this run (`after`, `None` for an error run):
+
+| `mode`   | Notifies                                                                                   |
+|----------|--------------------------------------------------------------------------------------------|
+| `always` | Every run                                                                                  |
+| `new`    | Not the first run; `after` has fingerprints not in `before`                                |
+| `change` | Not the first run; entering the error state, leaving it, or fingerprints added or removed |
+
+The texts are built by `WatchSession._notify`: title `JCCS: <root name>`, body `<n> new, <m> fixed - <c> findings
+(PASSED|FAILED)`, `Clean - PASSED` or `Error - <first line>`; critical when the previous successful run passed and
+this one fails.
+
+### 7.4 Notifier
+
+`Notifier.send(title, body, critical)` returns the warnings to print and never raises:
+
+- Rate limit: a call within `NOTIFY_MIN_GAP` (2 s, monotonic clock) of the last sent one is dropped.
+- The command runs with stdin and stdout `DEVNULL`, stderr captured, timeout `NOTIFY_TIMEOUT` (2 s).
+- A non-zero exit, a timeout or an `OSError` gives `notification failed: <first stderr line>`; after
+  `NOTIFY_MAX_FAILURES` (3) failures in a row, `enabled` turns false and a second warning says so. A success resets
+  the count.
+
+## 8. Extension points
 
 | Change                   | Where                                                                                |
 |--------------------------|--------------------------------------------------------------------------------------|
@@ -221,8 +278,9 @@ which is the same value because the file is replaced at the end of each run.
 | Editor integration (LSP) | `editors/` (plan 10 §9, v2)                                                          |
 | Another shell or theme   | A `PromptShell` member, a body in `shell/snippets.py:SNIPPETS`, a case in the tests  |
 | Another symbol set       | A `PromptSymbols` member and a `SymbolSet` in `sources/constants.py:SYMBOL_SETS`     |
+| Another notify backend   | A `BACKEND_*` name, a case in `select_backend` and `notification_command`            |
 
-## 8. Invariants and limits
+## 9. Invariants and limits
 
 INVARIANT: no `GIT_*` variable of the caller reaches git (`sources/utils/git.py:git_environment`; tested by
 `JT_APPLICATION_JCCS_Integrations`).
@@ -247,4 +305,7 @@ LIMIT:     `ci/` only knows GitHub Actions; GitLab and Jenkins rely on report fo
 LIMIT:     the update of a git checkout uses the `origin` remote and `v*` tags; a checkout without them has no release.
 LIMIT:     there is no starship snippet: a starship `custom` module spawns a shell for each prompt (plan 14 §5.8).
 LIMIT:     a symbol text with a quote, backslash, dollar, backquote or line feed cannot be used (`_checked`).
+INVARIANT: a notification never stops `jccs watch`: `Notifier.send` catches the timeout and `OSError`
+(`JT_APPLICATION_JCCS_Watch:JT_watch_notifications`).
+LIMIT:     a notification dropped by the rate limit is not logged, and the backend is not checked again after start.
 TODO:      `editors/` is empty: `--stdin` and the stable text format are the only editor support (plan 10 §9).

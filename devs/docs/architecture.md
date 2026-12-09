@@ -2,8 +2,8 @@
 
 Code:    sources/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
-         devs/plans/15-explanations.md, devs/plans/16-project-setup.md
-Checked: 2026-12-08
+         devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md
+Checked: 2026-12-09
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
 the outside world.
@@ -15,8 +15,8 @@ the outside world.
                         |
                  cli  ->  subcommands/runner.py, registry.py
                         |
-                 subcommands/<name>/   (check, rule, info, test, update, explain, stats, score, history, doctor,
-                                        init, prompt)
+                 subcommands/<name>/   (check, watch, rule, info, test, update, explain, stats, score, history,
+                                        doctor, init, prompt)
           +-------------+--------------+---------------+---------------+
           |             |              |               |               |
         engine        fixers        outputs       integrations      selftest
@@ -40,6 +40,7 @@ the outside world.
 | Measure | `insights`                                                                 | Score, status, history, snapshot, stats     |
 | Explain | `explain`                                                                  | Rule explanations, links to the reference   |
 | Setup   | `setup`                                                                    | `doctor` checks, repairs, `init` operations |
+| Watch   | `watch`                                                                    | Poller, loop, runs and screen of `watch`    |
 | Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, git, CI, network, shells |
 | Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
 
@@ -65,13 +66,14 @@ Imports between packages of `sources/` (module-level and function-level), as fou
 | `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `explain`, `rules`, `services`                     |
 | `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils` |
 | `setup`        | `cli`, `configs`, `constants`, `enums`, `errors`, `fixers`, `insights`, `integrations`, `rules`, `services`, `utils`    |
+| `watch`        | `analysis`, `constants`, `engine`, `enums`, `errors`, `integrations`, `outputs`, `services`, `subcommands`, `utils`     |
 | `subcommands`  | every package except `analysis` and `cache` directly                                                                    |
 | `constants.py` | `cli`, `enums`, `integrations`, `rules` (leaf modules only, see §6)                                                     |
 
 Command to regenerate the table:
 
 ```bash
-for p in analysis cache cli configs diagnostics engine errors explain fixers insights integrations outputs rules selftest setup subcommands utils; do
+for p in analysis cache cli configs diagnostics engine errors explain fixers insights integrations outputs rules selftest setup subcommands utils watch; do
     echo "$p: $(grep -rhoE '^\s*(from|import) sources\.[a-z_]+' sources/$p | sed -E 's/.*sources\.//' | sort -u | grep -v "^$p$" | tr '\n' ' ')"
 done
 ```
@@ -149,10 +151,10 @@ argv
     <- CheckReport
  -> (subcommands.check.fixing.run_fixes)                  --fix, --diff
       (engine.api.remember_run)                           after --fix wrote files: store final pass
- -> subcommands.check.handler._write_run_status           insights.recorder.write_status: .JCCS/status
+ -> subcommands.check.handler.write_run_status            insights.recorder.write_status: .JCCS/status
  -> engine.api.hide_below                                 --min-severity (outcome unchanged)
- -> subcommands.check.handler._render                     outputs.registry.render_report or terminal renderer
- -> stdout or --output, then _write_reports (--report), _github_files (--ci in GitHub Actions)
+ -> subcommands.check.handler.render_check_report         outputs.registry.render_report or terminal renderer
+ -> stdout or --output, then write_report_files (--report), _github_files (--ci in GitHub Actions)
  -> subcommands.check.handler._record_history             insights.store.HistoryStore.record
       (insights.snapshot.write_snapshot)                  full runs: <global directory>/projects/<id>.json
  -> ExitCode returned to application.main
@@ -168,12 +170,13 @@ Every place where JCCS leaves the process:
 |--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Network            | `sources/integrations/update/releases.py:http_fetcher` (`jccs update`, and `jccs doctor` for `install.update` with a 3 s timeout)                                                          |
 | git subprocess     | `sources/utils/git.py:git_run`, the only call site of git (sanitised environment, timeout)                                                                                                 |
-| Other subprocesses | `sources/integrations/update/installers.py:run_command` (pipx, uv, pip)                                                                                                                    |
+| Other subprocesses | `sources/integrations/update/installers.py:run_command` (pipx, uv, pip), `sources/integrations/notify/notifier.py:Notifier.send` (`notify-send`, `gdbus`)                                  |
+| Watch hook         | `sources/watch/session.py:WatchSession._hook` (`/bin/sh -c <--on-change command>`, the only shell JCCS starts, no timeout)                                                                 |
 | Source rewrites    | `sources/fixers/writer.py:replace_file` (`--fix`, `--rollback`)                                                                                                                            |
 | Report files       | `sources/outputs/report.py:write_atomically` (`--output`, `--report`)                                                                                                                      |
 | Result cache       | `sources/cache/store.py:CacheStore` (`<cache directory>/cache.sqlite`, default `.JCCS/cache/`), opened by `sources/engine/incremental.py:open_cache`                                       |
 | Project state      | `sources/configs/project.py:ensure_project_directory`, `sources/utils/logging.py:RunLog`, `sources/fixers/journal.py:create_journal`, `sources/subcommands/rule/handler.py` (custom rules) |
-| Prompt status      | `sources/insights/recorder.py:write_status` (`.JCCS/status`), called by `sources/subcommands/check/handler.py:_write_run_status`                                                           |
+| Prompt status      | `sources/insights/recorder.py:write_status` (`.JCCS/status`), called by `sources/subcommands/check/handler.py:write_run_status` (`check`, each `watch` run)                                |
 | History store      | `sources/insights/store.py:HistoryStore` (`<global directory>/history.sqlite`, 0600), written by `sources/subcommands/check/handler.py:_record_history` and `history --forget`             |
 | Run snapshot       | `sources/insights/snapshot.py:write_snapshot` (`<global directory>/projects/<id>.json`, 0600), called by `_record_history` for full runs; `delete_snapshots` by `history --forget`         |
 | User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                            |
@@ -185,7 +188,8 @@ Every place where JCCS leaves the process:
 
 INVARIANT: the only network access is in `sources/integrations/update/` and is reached only by `jccs update` and the
 `install.update` check of `jccs doctor` (`sources/setup/doctor.py:_update_check`, skipped with `--offline`).
-INVARIANT: every subprocess runs with an argument list and a timeout, never through a shell.
+INVARIANT: every subprocess runs with an argument list and a timeout, never through a shell, except the `--on-change`
+hook of `watch`: the user's command through `/bin/sh -c`, without a timeout (`sources/watch/session.py:_hook`).
 INVARIANT: every git call goes through `sources/utils/git.py:git_run`, so no `GIT_*` variable of the caller reaches
 git.
 INVARIANT: the global directory, the history store and the snapshots are created only by
@@ -221,4 +225,6 @@ LIMIT:     `utils` and `integrations` import `sources/constants.py` (version, pr
 standard library only.
 LIMIT:     `selftest` imports `sources/subcommands/info/handler.py` (environment checks, schema path).
 LIMIT:     plan 01 names the dispatcher `cli`; the code has it in `sources/subcommands/runner.py`.
+LIMIT:     `watch` imports `subcommands` (`sources/watch/session.py` uses the public helpers of
+`sources/subcommands/check/handler.py`), a domain package depending on the command layer.
 LIMIT:     there is no import-linter contract; the table of section 2 is the only check.

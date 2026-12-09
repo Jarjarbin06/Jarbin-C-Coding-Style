@@ -15,6 +15,8 @@ every team member uses the same settings.
 - [Change rule arguments](#change-rule-arguments)
 - [Turn rules on and off](#turn-rules-on-and-off)
 - [Set up the result cache](#set-up-the-result-cache)
+- [Choose the report layout](#choose-the-report-layout)
+- [Set watch defaults](#set-watch-defaults)
 - [Check the resolved configuration](#check-the-resolved-configuration)
 - [Combine with command-line flags](#combine-with-command-line-flags)
 - [See also](#see-also)
@@ -186,6 +188,37 @@ cache_dir = .JCCS/cache
 
 [Speed up checks with the cache](caching.md) explains what invalidates the cache and how to use it in CI.
 
+## Choose the report layout
+
+Since 2.2.0, `group_by` in `[jccs]` sets the blocks of the text report of `jccs check` and `jccs watch`: one per
+`file` (the default), `rule` or `severity`:
+
+```ini
+[jccs]
+group_by = rule
+```
+
+`--group-by` replaces it for one run. The `json`, `junit`, `sarif`, `github` and `html` formats ignore it.
+[Group the text report](reports.md#group-the-text-report) shows each layout.
+
+## Set watch defaults
+
+Since 2.2.0, the `[watch]` section sets the defaults of [`jccs watch`](watch.md) for the project. It needs
+`version = 2` in `[jccs]`:
+
+```ini
+[watch]
+interval = 1
+notify = true
+```
+
+- **Keys:** `interval`, `debounce`, `clear`, `notify` and `notify_on`. An empty key keeps the default.
+- **Personal defaults:** put the same section in `~/.JCCS-global/config.ini` to use it in every project. A key set in
+  the project file wins over the global file, and a flag wins over both.
+- **Restart:** `jccs watch` reads the section when it starts.
+
+The keys are described in [Configuration file](../reference/configuration-file.md#watch).
+
 ## Check the resolved configuration
 
 `jccs --paths` prints the locations **JCCS** uses for the project of the working directory. `jccs info --config-path`
@@ -248,6 +281,7 @@ Command-line flags apply to one run and never change the file. The configuration
 | `--only <category> <rule> ...`               | Replaces the rule set of `[rules]` and `enabled`               |
 | `--cache <dir>`                              | Turns the cache on in `<dir>`, even under `--ci`               |
 | `--no-cache`                                 | Turns the cache off: no read, no write                         |
+| `--group-by <key>`                           | Replaces `group_by`                                            |
 
 For example, this run keeps the project settings but ignores the `tests` directory and fails only on `major`
 findings:

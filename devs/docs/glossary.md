@@ -3,8 +3,9 @@
 Code:    sources/
 Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, devs/plans/06-diagnostic-system.md,
          devs/plans/07-automatic-fixing.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
-         devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md
-Checked: 2026-12-08
+         devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
+         devs/plans/08-output-and-reporting.md
+Checked: 2026-12-09
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -69,6 +70,10 @@ One line per term used in the code, with the symbol that defines it.
 | fingerprint   | Hash of rule, path, normalised line text and occurrence; ignores line numbers            | `sources/diagnostics/fingerprint.py:compute_fingerprint` |
 | check report  | Everything a check run produced, for the outputs                                         | `sources/engine/api.py:CheckReport`                      |
 | hidden        | Diagnostic removed from the outputs by `--min-severity`; never counted, never `jccs/*`   | `sources/engine/api.py:hide_below`                       |
+| group         | Block of the text report: one file, rule or severity, chosen by `--group-by`             | `sources/enums.py:GroupBy`                               |
+| top groups    | The N groups with the most counted findings, then review items, kept by `--top`          | `sources/outputs/terminal/renderer.py:_ranked`           |
+| since last    | Comparison with the snapshot of the last full run: new and fixed counts (`--since-last`) | `sources/engine/api.py:SinceLast`                        |
+| reference run | Last recorded full run that `--since-last` compares with; None without a snapshot        | `sources/insights/since_last.py:compare_since_last`      |
 | report view   | Read-only view of a report shared by the renderers                                       | `sources/outputs/report.py:ReportView`                   |
 | renderer      | Pure function from a report view to text, one per format                                 | `sources/outputs/registry.py:RENDERERS`                  |
 | report target | One `--report [FORMAT:]PATH` artifact                                                    | `sources/outputs/registry.py:ReportTarget`               |
@@ -80,17 +85,20 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 4. Fixes
 
-| Term          | Meaning                                                                        | Defined by                                 |
-|---------------|--------------------------------------------------------------------------------|--------------------------------------------|
-| edit          | One text replacement at character offsets                                      | `sources/fixers/model.py:Edit`             |
-| fix           | Edits resolving one diagnostic, applied all together or not at all             | `sources/fixers/model.py:Fix`              |
-| fix kind      | Name of the fixer a check declares in `fix.kind`                               | `sources/constants.py:FIX_KINDS`           |
-| applicability | `safe` (whitespace only) or `unsafe`                                           | `sources/enums.py:FixApplicability`        |
-| fixer         | Turns a diagnostic into edits                                                  | `sources/fixers/base.py:Fixer`             |
-| conflict      | Two edits that overlap or touch ambiguously; the lower-priority fix is dropped | `sources/fixers/conflicts.py:conflicts`    |
-| rejected fix  | A fix the verification refused; reported as `jccs/fix-rejected`                | `sources/fixers/engine.py:RejectedFix`     |
-| pass          | One analyse-and-fix round; at most 5                                           | `sources/fixers/engine.py:MAX_PASSES`      |
-| journal       | Copy of the originals and a manifest saved before `--fix` writes               | `sources/fixers/journal.py:create_journal` |
+| Term                | Meaning                                                                              | Defined by                                              |
+|---------------------|--------------------------------------------------------------------------------------|---------------------------------------------------------|
+| edit                | One text replacement at character offsets                                            | `sources/fixers/model.py:Edit`                          |
+| fix                 | Edits resolving one diagnostic, applied all together or not at all                   | `sources/fixers/model.py:Fix`                           |
+| fix kind            | Name of the fixer a check declares in `fix.kind`                                     | `sources/constants.py:FIX_KINDS`                        |
+| applicability       | `safe` (whitespace only) or `unsafe`                                                 | `sources/enums.py:FixApplicability`                     |
+| fixer               | Turns a diagnostic into edits                                                        | `sources/fixers/base.py:Fixer`                          |
+| conflict            | Two edits that overlap or touch ambiguously; the lower-priority fix is dropped       | `sources/fixers/conflicts.py:conflicts`                 |
+| rejected fix        | A fix the verification refused; reported as `jccs/fix-rejected`                      | `sources/fixers/engine.py:RejectedFix`                  |
+| pass                | One analyse-and-fix round; at most 5                                                 | `sources/fixers/engine.py:MAX_PASSES`                   |
+| journal             | Copy of the originals and a manifest saved before `--fix` writes                     | `sources/fixers/journal.py:create_journal`              |
+| interactive session | `--fix -i`: one question per verified fix, file by file; only accepted fixes written | `sources/fixers/interactive.py:fix_project_interactive` |
+| declined fix        | Fix answered `n` (or refused alone); never asked again in the session                | `sources/fixers/interactive.py:fix_key`                 |
+| hunk                | Unified diff of one fix alone, 3 lines of context, shown before the question         | `sources/subcommands/check/interactive.py:fix_hunk`     |
 
 ## 5. Commands and environment
 
@@ -122,29 +130,43 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 7. Insights, statistics, history and prompt
 
-| Term                | Meaning                                                                                                                                   | Defined by                                             |
-|---------------------|-------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|
-| score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                       | `sources/insights/score.py:compute_score`              |
-| grade               | Letter of a score: A from 90, B 80, C 70, D 60, E 50, else F                                                                              | `sources/insights/score.py:grade_of`                   |
-| score density       | Weighted counted findings per kLOC, at least 1 kLOC; 10 halves the score; one decimal in `jccs score`                                     | `sources/insights/score.py:Score`                      |
-| badge               | Flat SVG of a score: `coding style`, then `<score> <grade>` in the grade colour; byte-identical for the same score (`jccs score --badge`) | `sources/insights/badge.py:render_badge`               |
-| shields endpoint    | shields.io endpoint JSON of a score (`schemaVersion`, `label`, `message`, `color`), printed by `jccs score --shields`                     | `sources/insights/badge.py:shields_payload`            |
-| trend reference     | Run a score is compared with: newest same-selection full run before today, else oldest of today, never the scored run                     | `sources/subcommands/score/handler.py:trend_reference` |
-| lines of code       | Non-blank lines of the analysed files; comment and preprocessor lines count                                                               | `sources/insights/score.py:count_code_lines`           |
-| density             | `jccs stats`: failing (counted) findings per 1000 lines of code (kLOC), two decimals; raw, not the weighted density of the score          | `sources/insights/stats.py:density`                    |
-| stats section       | One table of `jccs stats` (rules, files, categories, directories, severities), chosen by `--by`, cut by `--top`                           | `sources/enums.py:StatsSection`                        |
-| status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check                                                     | `sources/insights/recorder.py:RunStatus`               |
-| run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes`    | `sources/enums.py:RunScope`                            |
-| global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                      | `sources/insights/store.py:global_directory`           |
-| global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`)                                                      | `sources/configs/project.py:GlobalConfig`              |
-| history store       | `<global directory>/history.sqlite`: project registry and one row per recorded check run                                                  | `sources/insights/store.py:HistoryStore`               |
-| snapshot            | `<global directory>/projects/<id>.json`: last recorded full run of a project with its diagnostics, no message, read by `stats`, `score`   | `sources/insights/snapshot.py:Snapshot`                |
-| project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                               | `sources/insights/store.py:project_id`                 |
-| run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                    | `sources/insights/store.py:RunRecord`                  |
-| selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                      | `sources/insights/recorder.py:selection_signature`     |
-| prompt segment      | Short text a shell prompt shows for the status file of the current project                                                                | `sources/integrations/shell/status.py:render_segment`  |
+| Term                | Meaning                                                                                                                                                       | Defined by                                             |
+|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------|
+| score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                                           | `sources/insights/score.py:compute_score`              |
+| grade               | Letter of a score: A from 90, B 80, C 70, D 60, E 50, else F                                                                                                  | `sources/insights/score.py:grade_of`                   |
+| score density       | Weighted counted findings per kLOC, at least 1 kLOC; 10 halves the score; one decimal in `jccs score`                                                         | `sources/insights/score.py:Score`                      |
+| badge               | Flat SVG of a score: `coding style`, then `<score> <grade>` in the grade colour; byte-identical for the same score (`jccs score --badge`)                     | `sources/insights/badge.py:render_badge`               |
+| shields endpoint    | shields.io endpoint JSON of a score (`schemaVersion`, `label`, `message`, `color`), printed by `jccs score --shields`                                         | `sources/insights/badge.py:shields_payload`            |
+| trend reference     | Run a score is compared with: newest same-selection full run before today, else oldest of today, never the scored run                                         | `sources/subcommands/score/handler.py:trend_reference` |
+| lines of code       | Non-blank lines of the analysed files; comment and preprocessor lines count                                                                                   | `sources/insights/score.py:count_code_lines`           |
+| density             | `jccs stats`: failing (counted) findings per 1000 lines of code (kLOC), two decimals; raw, not the weighted density of the score                              | `sources/insights/stats.py:density`                    |
+| stats section       | One table of `jccs stats` (rules, files, categories, directories, severities), chosen by `--by`, cut by `--top`                                               | `sources/enums.py:StatsSection`                        |
+| status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check or watch run                                                            | `sources/insights/recorder.py:RunStatus`               |
+| run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes`                        | `sources/enums.py:RunScope`                            |
+| global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                                          | `sources/insights/store.py:global_directory`           |
+| global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`, `[watch]`)                                                               | `sources/configs/project.py:GlobalConfig`              |
+| history store       | `<global directory>/history.sqlite`: project registry and one row per recorded check run                                                                      | `sources/insights/store.py:HistoryStore`               |
+| snapshot            | `<global directory>/projects/<id>.json`: last recorded full run of a project with its diagnostics, no message, read by `stats`, `score`, `check --since-last` | `sources/insights/snapshot.py:Snapshot`                |
+| project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                                                   | `sources/insights/store.py:project_id`                 |
+| run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                                        | `sources/insights/store.py:RunRecord`                  |
+| selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                                          | `sources/insights/recorder.py:selection_signature`     |
+| prompt segment      | Short text a shell prompt shows for the status file of the current project                                                                                    | `sources/integrations/shell/status.py:render_segment`  |
 
-## 8. Explanations
+## 8. Watch
+
+| Term            | Meaning                                                                                        | Defined by                                               |
+|-----------------|------------------------------------------------------------------------------------------------|----------------------------------------------------------|
+| watch session   | One `jccs watch` process: run counter, reference fingerprint sets, screen, notifier, log       | `sources/watch/session.py:WatchSession`                  |
+| run (watch)     | One check of a session, numbered from 1; an error run has no report                            | `sources/watch/session.py:RunOutcome`                    |
+| poll snapshot   | Stamp `(st_mtime_ns, st_size)` of every polled path; not the history snapshot of section 7     | `sources/watch/poller.py:Snapshot`                       |
+| debounce        | Quiet time after a change before a run, capped at `debounce + WATCH_DEBOUNCE_CAP`              | `sources/watch/loop.py:watch_loop`                       |
+| frame           | Header, report or error, `New/Fixed` line and footer of one run                                | `sources/watch/session.py:WatchSession.frame`            |
+| redraw mode     | Frames drawn over each other on the alternate screen, the last one reprinted at stop           | `sources/watch/screen.py:Screen`                         |
+| JSON lines      | `-f json` of `watch`: one `run`, `error` or `stop` object per line                             | `sources/watch/session.py:WatchSession.json_line`        |
+| on-change hook  | `--on-change` command run with `/bin/sh -c` after each successful run, with `JCCS_*` variables | `sources/watch/session.py:WatchSession._hook`            |
+| notify backend  | `notify-send`, else `gdbus`, chosen once when notifications are on                             | `sources/integrations/notify/notifier.py:select_backend` |
+
+## 9. Explanations
 
 | Term              | Meaning                                                                                    | Defined by                                             |
 |-------------------|--------------------------------------------------------------------------------------------|--------------------------------------------------------|
@@ -158,7 +180,7 @@ One line per term used in the code, with the symbol that defines it.
 | effective value   | Argument or severity of a rule after the project config, shown by `explain`                | `sources/explain/build.py:explain_rule`                |
 | reference link    | `docs_url`, else the generated reference page of a built-in rule at the version tag        | `sources/explain/links.py:reference_link`              |
 
-## 9. Doctor
+## 10. Doctor
 
 | Term             | Meaning                                                                                 | Defined by                                    |
 |------------------|-----------------------------------------------------------------------------------------|-----------------------------------------------|
@@ -170,7 +192,7 @@ One line per term used in the code, with the symbol that defines it.
 | moved aside      | Corrupt file renamed `<name>.corrupt-<UTC time>` in its folder instead of being deleted | `sources/setup/repairs.py:move_aside`         |
 | stale completion | Completion file with the JCCS header whose bytes differ from the running version script | `sources/setup/doctor.py:_completion_check`   |
 
-## 10. Init
+## 11. Init
 
 | Term               | Meaning                                                                                 | Defined by                                          |
 |--------------------|-----------------------------------------------------------------------------------------|-----------------------------------------------------|

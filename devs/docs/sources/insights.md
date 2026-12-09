@@ -2,7 +2,7 @@
 
 Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md
-Checked: 2026-12-08
+Checked: 2026-12-09
 
 Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
 the last-full-run snapshot of the global directory, the statistics `jccs stats` builds from that snapshot, and the
@@ -14,11 +14,12 @@ badge of `jccs score`.
 grade, the one-line status file `.JCCS/status`, one row per recorded run in the history store
 `<global directory>/history.sqlite`, the snapshot of the last full run of each project in
 `<global directory>/projects/<id>.json`, the statistics tables of `jccs stats` and the score of `jccs score`, both
-built from that snapshot only, and the SVG badge and shields.io object of a score.
+built from that snapshot only, the SVG badge and shields.io object of a score, and the comparison of
+`check --since-last` with that snapshot.
 
 - It imports `sources/constants.py`, `sources/enums.py`, `sources/errors/environment.py`,
   `sources/diagnostics/model.py:Diagnostic`, `sources/engine/outcome.py:counts_toward_failure`,
-  `sources/engine/api.py` (`CheckReport`, `analysis_settings`, `effective_min_severity`),
+  `sources/engine/api.py` (`CheckReport`, `SinceLast`, `analysis_settings`, `effective_min_severity`),
   `sources/engine/incremental.py:PlanSigner` and
   `sources/utils/git.py:git_run`; nothing else of `sources/`.
 - It MUST NOT change a run: the score, the status and the history row are computed after the outcome and never feed
@@ -26,7 +27,8 @@ built from that snapshot only, and the SVG badge and shields.io object of a scor
 - It MUST NOT create the JCCS directory; `write_status` writes into an existing `.JCCS/` only.
 - Only `HistoryStore.open_writer` and `snapshot.py:write_snapshot` create the global directory; readers never
   create, write or migrate the store or a snapshot.
-- Callers: `sources/subcommands/check/handler.py` (score, status, recording, snapshot),
+- Callers: `sources/subcommands/check/handler.py` (score, status, recording, snapshot, `read_snapshot` and
+  `compare_since_last` for `--since-last`),
   `sources/subcommands/history/handler.py` (reading, forgetting, `delete_snapshots`) and
   `sources/subcommands/stats/handler.py` (`read_snapshot`, statistics, `describe_run`) and
   `sources/subcommands/score/handler.py` (`read_snapshot`, `snapshot_counts`, `compute_score`,
@@ -34,20 +36,21 @@ built from that snapshot only, and the SVG badge and shields.io object of a scor
 
 ## 2. Files
 
-| File          | Holds                                                                                                         |
-|---------------|---------------------------------------------------------------------------------------------------------------|
-| `__init__.py` | Empty                                                                                                         |
-| `score.py`    | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`, `ScoreCounts`, `Score`, `grade_of`, `compute_score`  |
-| `score.py`    | `count_diagnostics`, `count_code_lines`, `score_files`                                                        |
-| `stats.py`    | `SEVERITIES_DESCENDING`, `ROOT_DIRECTORY`, `StatsRow`, `SectionStats`, `ProjectStats`                         |
-| `stats.py`    | `density`, `directory_of`, `build_stats`                                                                      |
-| `snapshot.py` | `SnapshotDiagnostic`, `Snapshot`, `snapshot_path`, `build_snapshot`, `write_snapshot`, `read_snapshot`        |
-| `snapshot.py` | `delete_snapshots`, `snapshot_counts`, `describe_run`                                                         |
-| `badge.py`    | `GRADE_COLOURS`, `ADVANCES`, `text_width`, `badge_message`, `render_badge`, `shields_payload`                 |
-| `recorder.py` | `STATUS_FILE_NAME`, `RunStatus`, `state_of`, `format_status`, `write_status`                                  |
-| `recorder.py` | `utc_timestamp`, `git_metadata`, `selection_signature`, `build_run`                                           |
-| `store.py`    | `GLOBAL_DIRECTORY_VARIABLE`, `GLOBAL_DIRECTORY_NAME`, `global_directory`, `project_id`                        |
-| `store.py`    | `SCHEMA_VERSION`, `SCHEMA_STATEMENTS`, `MIGRATIONS`, `RunRecord`, `StoredRun`, `ProjectEntry`, `HistoryStore` |
+| File            | Holds                                                                                                         |
+|-----------------|---------------------------------------------------------------------------------------------------------------|
+| `__init__.py`   | Empty                                                                                                         |
+| `score.py`      | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`, `ScoreCounts`, `Score`, `grade_of`, `compute_score`  |
+| `score.py`      | `count_diagnostics`, `count_code_lines`, `score_files`                                                        |
+| `stats.py`      | `SEVERITIES_DESCENDING`, `ROOT_DIRECTORY`, `StatsRow`, `SectionStats`, `ProjectStats`                         |
+| `stats.py`      | `density`, `directory_of`, `build_stats`                                                                      |
+| `snapshot.py`   | `SnapshotDiagnostic`, `Snapshot`, `snapshot_path`, `build_snapshot`, `write_snapshot`, `read_snapshot`        |
+| `snapshot.py`   | `delete_snapshots`, `snapshot_counts`, `describe_run`                                                         |
+| `badge.py`      | `GRADE_COLOURS`, `ADVANCES`, `text_width`, `badge_message`, `render_badge`, `shields_payload`                 |
+| `recorder.py`   | `STATUS_FILE_NAME`, `RunStatus`, `state_of`, `format_status`, `write_status`                                  |
+| `recorder.py`   | `utc_timestamp`, `git_metadata`, `selection_signature`, `build_run`                                           |
+| `store.py`      | `GLOBAL_DIRECTORY_VARIABLE`, `GLOBAL_DIRECTORY_NAME`, `global_directory`, `project_id`                        |
+| `store.py`      | `SCHEMA_VERSION`, `SCHEMA_STATEMENTS`, `MIGRATIONS`, `RunRecord`, `StoredRun`, `ProjectEntry`, `HistoryStore` |
+| `since_last.py` | `compare_since_last`: new and fixed diagnostics against a snapshot (`check --since-last`)                     |
 
 ## 3. Score
 
@@ -142,8 +145,9 @@ after the sixth, so later versions MAY append fields (`sources/integrations/shel
 3. Replaces `status` with `os.replace`, so a reader sees the old or the new line, never a partial one.
 4. On `OSError`, removes the temporary file and returns `False`; the caller ignores the result.
 
-The only caller is `sources/subcommands/check/handler.py:_write_run_status`, described in
-`devs/docs/sources/subcommands.md` §4.1. The status file is listed in `.JCCS/.gitignore`
+The only caller is `sources/subcommands/check/handler.py:write_run_status`, described in
+`devs/docs/sources/subcommands.md` §4.1; `check` and each run of `watch` (`sources/watch/session.py:WatchSession.run`)
+call it. The status file is listed in `.JCCS/.gitignore`
 (`sources/constants.py:PROJECT_GITIGNORE`).
 
 ## 5. History store
@@ -311,6 +315,25 @@ stays `1`.
   `fail_on`.
 - `sources/subcommands/history/handler.py:_forget` calls `delete_snapshots` for the forgotten projects, after the
   store transaction.
+- `read_snapshot` fills `SnapshotDiagnostic.fingerprint` from `fingerprint` (`""` when the key is missing).
+
+### 6.6 Since last
+
+`since_last.py:compare_since_last(shown, analysed, reference, partial, selection)` implements `check --since-last`
+(plan 13 §5). `shown` is the report after `hide_below`, `analysed` the report before it; `reference` is the snapshot
+read by `sources/subcommands/check/handler.py:read_reference` before the analysis (subcommands.md §4.6).
+
+| Value                 | Computation                                                                                         |
+|-----------------------|-----------------------------------------------------------------------------------------------------|
+| New diagnostics       | Shown diagnostics whose fingerprint is not among the non-empty fingerprints of the snapshot         |
+| `SinceLast.new`       | Number of new diagnostics; the returned report holds only them                                      |
+| `SinceLast.fixed`     | Snapshot items with a fingerprint, at or above `shown.min_severity`, absent from `analysed`         |
+| Partial run           | `fixed` counts only snapshot items whose path is in `analysed.result.files_analyzed`                |
+| `SinceLast.reference` | `{id, started_at, version, selection_changed}` from `Snapshot.run`; `selection_changed` compares    |
+|                       | `run.selection` with the `selection_signature` of the current run (section 6.3)                     |
+
+Without a snapshot, `reference` is None, every shown diagnostic is new and `fixed` is `0`. The function returns a new
+`CheckReport` (`dataclasses.replace`); the outcome and the exit code are unchanged.
 
 ## 7. Statistics
 
@@ -376,7 +399,7 @@ The text, `--graph` and JSON renderings live in `sources/subcommands/stats/rende
 subcommands.check.handler.run_check
   -> engine.api.check_project                                CheckReport
   -> (subcommands.check.fixing.run_fixes)                    post-fix CheckReport
-  -> subcommands.check.handler._write_run_status             skipped with --ci, --diff, --stdin
+  -> subcommands.check.handler.write_run_status              skipped with --ci, --diff, --stdin
        -> subcommands.check.handler.run_scope                RunScope
        -> subcommands.check.handler.report_score
             -> insights.score.score_files
@@ -433,7 +456,7 @@ subcommands.stats.handler.run_stats
 | Change                   | Where                                                                                       |
 |--------------------------|---------------------------------------------------------------------------------------------|
 | Another status field     | Append it in `RunStatus` and `format_status`, after the six fields; readers ignore it       |
-| Another writer of status | Build a `RunStatus` and call `write_status`, as `_write_run_status` does                    |
+| Another writer of status | Build a `RunStatus` and call `write_status`, as `write_run_status` does                    |
 | Score weights or grades  | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`; a change of plan 13 §7.1           |
 | Badge colours or label   | `badge.py:GRADE_COLOURS`, `sources/constants.py:BADGE_LABEL`; widths from `ADVANCES`        |
 | A history column         | `RunRecord`, `build_run`, a `MIGRATIONS` step and `SCHEMA_VERSION`; `SCHEMA_STATEMENTS` too |
@@ -467,7 +490,11 @@ or `--rollback` (`sources/subcommands/check/handler.py:run_check`).
 LIMIT:     a moved or renamed project gets a new project id; its old runs stay under the old root until forgotten.
 LIMIT:     `open_reader` does not migrate: an older schema is read as is, which holds while `MIGRATIONS` is empty.
 LIMIT:     the timestamps come from `time.time()`; there is no clock seam in `Services` (plan 01).
-TODO:      `jccs watch` and the terminal UI also write the status file (plan 14 §5.1, plan 17 `UI-06`).
+TODO:      the terminal UI also writes the status file (plan 17 `UI-06`); `jccs watch` already does.
+INVARIANT: `--since-last` never changes the exit code, the status or the history row: `compare_since_last` runs on
+the shown report after they are decided (`JT_APPLICATION_JCCS_Display:JT_since_last`).
+LIMIT:     `--since-last` reads the snapshot before the analysis; with the history off it compares with the last
+snapshot written while it was on.
 INVARIANT: only a recorded `full` run writes a snapshot; a partial run, `--no-history`, `--ci` and `--stdin` keep
 the previous one, and `history --forget` removes it (`JT_APPLICATION_JCCS_Stats:JT_stats_snapshot`).
 INVARIANT: a snapshot holds no message, column or source text (`snapshot.py:build_snapshot`;

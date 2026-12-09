@@ -75,9 +75,11 @@ jccs info --license
 | GitHub job summary and outputs              | `--ci` inside **GitHub Actions**                     |
 
 `jccs rule` changes `.JCCS/.jccs.ini` or the rule files of `.JCCS/rules/` when you ask it to (`--set`, `--enable`,
-`--create`...). `jccs init` writes `.JCCS/`, the root `.gitignore`, a hook and a completion script, only when you
-run it; `--dry-run` lists them first. `jccs check --fix --diff` prints the changes and writes nothing. `jccs explain`
-only reads: it never creates `.JCCS/`.
+`--create`...). `jccs init` writes `.JCCS/`, the root `.gitignore`, a hook and a completion script, only when you run
+it; `--dry-run` lists them first. `jccs check --fix --diff` prints the changes and writes nothing, and
+`jccs check --fix -i` writes only the fixes you accept. `jccs explain` only reads: it never creates `.JCCS/`.
+`jccs watch` writes what `jccs check` writes at each run, except the history, and never changes your sources: it has
+no `--fix`.
 
 ## What to commit from .JCCS
 
@@ -87,8 +89,9 @@ cache.
 
 ## Offline use
 
-`jccs check`, `jccs rule`, `jccs explain`, `jccs info` and `jccs test` never use the network. Only `jccs update`
-contacts the release server, so **JCCS** works on a machine without network access once it is installed.
+`jccs check`, `jccs watch`, `jccs rule`, `jccs explain`, `jccs info` and `jccs test` never use the network. Only
+`jccs update` contacts the release server, so **JCCS** works on a machine without network access once it is
+installed.
 
 ## Reporting a bug
 

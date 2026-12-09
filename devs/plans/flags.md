@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py
 Plans:   02-cli-specification.md, 18-addon-system.md, flags-status.xit
-Checked: 2026-12-08
+Checked: 2026-12-09
 Status:  partial
 Version: 2.0.0
 Prefix:  -
@@ -158,7 +158,13 @@ The `FlagSpec` description of `--category` says "Scope --list/--show"; the handl
 
 ## 8. Command watch
 
-Operands: `[PATH ...]` (2.2.0). Every row is 2.2.0.
+Operands: `[PATH ...]` (2.2.0). Every row is 2.2.0. Implemented in `sources/constants.py:WATCH_FLAGS`, with these
+differences:
+
+- `-f` takes the value set of `check` (`text|json|junit|sarif|github`); the handler refuses the last three (exit 2).
+- `--group-by <key>` and `--top <n>` behave as in `check`, at every run (plan 14, WATCH-21; plan 02, CLI-39).
+- `--on-change` also sets `JCCS_COUNTED`.
+- `--help` lists the shared `check` flags first, in their `check` order, then `--group-by`, `--top` and the own flags.
 
 | Short | Long             | Arguments                     | Name               | Description                                                                | Since |
 |-------|------------------|-------------------------------|--------------------|----------------------------------------------------------------------------|-------|

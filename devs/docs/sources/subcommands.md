@@ -6,10 +6,10 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md
-Checked: 2026-12-08
+Checked: 2026-12-09
 
-The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `rule`, `info`,
-`test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`).
+The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
+`info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`).
 
 ## 1. Responsibility
 
@@ -20,47 +20,50 @@ streams and returns an `ExitCode`.
   `JccsError` subclass, and `sources/application.py:main` prints it and returns its `exit_code`.
 - Handlers MUST NOT read `sys` or `os.environ`: streams, environment and working directory come from
   `sources/services.py:Services`.
-- A subcommand package MUST NOT import another subcommand package (plan 01). See section 17 for the exceptions.
+- A subcommand package MUST NOT import another subcommand package (plan 01). See section 18 for the exceptions.
 - Handler modules are imported only when their command runs (`registry.py`), so `--help`, `--version` and `info`
   never load the engine.
 
 ## 2. Files
 
-| File                 | Holds                                                                                                    |
-|----------------------|----------------------------------------------------------------------------------------------------------|
-| `base.py`            | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`                                             |
-| `registry.py`        | `COMMANDS` (name to `"module:Class"`), `load_command`                                                    |
-| `runner.py`          | `dispatch`, global actions                                                                               |
-| `clean.py`           | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                 |
-| `check/command.py`   | `CheckCommand`                                                                                           |
-| `check/handler.py`   | `run_check`, settings, options, rendering, rollback, run status, history recording                       |
-| `check/fixing.py`    | `run_fixes`: `--fix`, `--diff`, journal, rewrite, post-fix report                                        |
-| `rule/command.py`    | `RuleCommand`                                                                                            |
-| `rule/handler.py`    | `run_rule`, `RuleActions`, `Workspace`                                                                   |
-| `rule/render.py`     | Text and JSON views of rules (`RuleState`)                                                               |
-| `info/command.py`    | `InfoCommand`                                                                                            |
-| `info/handler.py`    | `run_info`, `environment_checks`, renderers                                                              |
-| `test/command.py`    | `TestCommand`                                                                                            |
-| `test/handler.py`    | `run_test`                                                                                               |
-| `test/runner.py`     | `TestCase`, JarTest adapter, selection, timeout, execution                                               |
-| `test/render.py`     | Text, JSON, JUnit reports and `--list`                                                                   |
-| `update/command.py`  | `UpdateCommand`                                                                                          |
-| `update/handler.py`  | `run_update`, `UpdateContext`                                                                            |
-| `explain/command.py` | `ExplainCommand`                                                                                         |
-| `explain/handler.py` | `run_explain`, `ExplainContext`, `_context` (project discovery, warnings), `_columns`                    |
-| `stats/command.py`   | `StatsCommand`                                                                                           |
-| `stats/handler.py`   | `run_stats`, `NO_SNAPSHOT_HINT`                                                                          |
-| `stats/render.py`    | `render_stats` (text and `--graph`), `stats_payload`, `render_stats_json`, `SECTION_TITLES`              |
-| `score/command.py`   | `ScoreCommand`                                                                                           |
-| `score/handler.py`   | `run_score`, `trend_reference`, `score_payload`, `render_score`, `NO_SNAPSHOT_HINT`                      |
-| `history/command.py` | `HistoryCommand`                                                                                         |
-| `history/handler.py` | `run_history`, `parse_since`, `render_runs`, `render_graph`, `render_projects`, `run_payload`, `_forget` |
-| `doctor/command.py`  | `DoctorCommand`                                                                                          |
-| `doctor/handler.py`  | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`, `_write_log`               |
-| `init/command.py`    | `InitCommand`                                                                                            |
-| `init/handler.py`    | `run_init`, `InitChoices`, `InitContext`, `_choose`, `plan_init`, step builders, `render_presets`        |
-| `prompt/command.py`  | `PromptCommand`                                                                                          |
-| `prompt/handler.py`  | `run_prompt`                                                                                             |
+| File                   | Holds                                                                                                    |
+|------------------------|----------------------------------------------------------------------------------------------------------|
+| `base.py`              | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`                                             |
+| `registry.py`          | `COMMANDS` (name to `"module:Class"`), `load_command`                                                    |
+| `runner.py`            | `dispatch`, global actions                                                                               |
+| `clean.py`             | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                 |
+| `check/command.py`     | `CheckCommand`                                                                                           |
+| `check/handler.py`     | `run_check`, settings, options, rendering, rollback, run status, history recording                       |
+| `check/fixing.py`      | `run_fixes`: `--fix`, `--diff`, `--interactive`, journal, rewrite, post-fix report                       |
+| `check/interactive.py` | `make_asker`, `fix_hunk`, `PROMPT`, `HELP`: the question of `--fix --interactive`                        |
+| `watch/command.py`     | `WatchCommand`                                                                                           |
+| `watch/handler.py`     | `run_watch`, `build_session`, `watch_settings`, `options_builder`, `_reject`, `_poller`, SIGTERM handler |
+| `rule/command.py`      | `RuleCommand`                                                                                            |
+| `rule/handler.py`      | `run_rule`, `RuleActions`, `Workspace`                                                                   |
+| `rule/render.py`       | Text and JSON views of rules (`RuleState`)                                                               |
+| `info/command.py`      | `InfoCommand`                                                                                            |
+| `info/handler.py`      | `run_info`, `environment_checks`, renderers                                                              |
+| `test/command.py`      | `TestCommand`                                                                                            |
+| `test/handler.py`      | `run_test`                                                                                               |
+| `test/runner.py`       | `TestCase`, JarTest adapter, selection, timeout, execution                                               |
+| `test/render.py`       | Text, JSON, JUnit reports and `--list`                                                                   |
+| `update/command.py`    | `UpdateCommand`                                                                                          |
+| `update/handler.py`    | `run_update`, `UpdateContext`                                                                            |
+| `explain/command.py`   | `ExplainCommand`                                                                                         |
+| `explain/handler.py`   | `run_explain`, `ExplainContext`, `_context` (project discovery, warnings), `_columns`                    |
+| `stats/command.py`     | `StatsCommand`                                                                                           |
+| `stats/handler.py`     | `run_stats`, `NO_SNAPSHOT_HINT`                                                                          |
+| `stats/render.py`      | `render_stats` (text and `--graph`), `stats_payload`, `render_stats_json`, `SECTION_TITLES`              |
+| `score/command.py`     | `ScoreCommand`                                                                                           |
+| `score/handler.py`     | `run_score`, `trend_reference`, `score_payload`, `render_score`, `NO_SNAPSHOT_HINT`                      |
+| `history/command.py`   | `HistoryCommand`                                                                                         |
+| `history/handler.py`   | `run_history`, `parse_since`, `render_runs`, `render_graph`, `render_projects`, `run_payload`, `_forget` |
+| `doctor/command.py`    | `DoctorCommand`                                                                                          |
+| `doctor/handler.py`    | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`, `_write_log`               |
+| `init/command.py`      | `InitCommand`                                                                                            |
+| `init/handler.py`      | `run_init`, `InitChoices`, `InitContext`, `_choose`, `plan_init`, step builders, `render_presets`        |
+| `prompt/command.py`    | `PromptCommand`                                                                                          |
+| `prompt/handler.py`    | `run_prompt`                                                                                             |
 
 Every `<name>/command.py` has the same shape: a `Command` subclass whose `spec` is the matching
 `sources/constants.py` command and whose `run` imports `<name>/handler.py` and calls `run_<name>`.
@@ -102,7 +105,9 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    flags. Refuses unavailable flags (`UNAVAILABLE_FLAGS`: `--baseline`, `--parallel`, `--timeout`;
    `FeatureUnavailableError`) and invalid combinations
    (K3: `--extreme-silent` with a machine format on stdout; K8: `--strict` with another `--fail-on`; K9: two writers
-   on one destination; `--diff` with a non-text format).
+   on one destination; `--diff` with a non-text format; K20: `check_text_layout`, `--group-by` or `--top` without a
+   text output, section 4.5). `--group-by` (`GroupBy`), `--top`, `--since-last` and `--interactive` fill
+   `CheckSettings.group_by`, `top`, `since_last` and `interactive`.
 2. Checks `--root`, then `read_options` builds `sources/engine/api.py:CheckOptions`: operands and
    `--stdin-filelist` paths as targets, `--changed-only` files from `sources/integrations/git/repository.py`, the
    `--stdin` buffer, rule selection and overrides, the thresholds. `--strict` sets both `fail_on = info` and
@@ -110,15 +115,21 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    `use_cache = True` and `cache_directory` (relative to the current directory); otherwise `--ci` sets
    `use_cache = False`, and without any of them the config decides (`use_cache = None`). `--cache` and `--no-cache`
    conflict in their `FlagSpec` (`sources/constants.py:CHECK_FLAGS`), so the parser refuses both together (exit `2`).
+   K19: with `--interactive`, stdin and stdout MUST both be terminals (`Services.is_tty`), else `UsageError`
+   `--interactive needs a terminal.` (exit `2`). With `--since-last`, `read_reference` reads the reference snapshot
+   now, before the analysis (section 4.6).
 3. Opens the run log (`sources/utils/logging.py:RunLog`) in `.JCCS/logs/` unless `--no-log`.
 4. `--rollback`: `_run_rollback` restores a fix journal and returns (no analysis).
 5. `sources/engine/api.py:check_project` analyses the project; `_trace_report` writes warnings and verbose traces,
    including the `describe_cache` line: `cache: off`, `cache: unusable (<reason>), every file analysed`, or
    `cache: <hits>/<total> file(s) from cache (<directory>[; read only][; <problem>])`. Cache problems are never
    warnings or errors.
-6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes`. With `--diff`, `_finish_diff` prints the diff and returns
-   the exit code of the analysis before fixing; otherwise the report becomes the post-fix report.
-7. `_write_run_status` writes `<root>/.JCCS/status` for the shell prompt (`devs/docs/sources/insights.md` §4):
+6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes` (with `make_asker` under `--interactive`, section 4.7).
+   With `--diff`, `_finish_diff` prints the diff and returns the exit code of the analysis before fixing. When
+   `FixRun.interrupted`, it writes `jccs: interrupted: N file(s) fixed before Ctrl-C were kept`, closes the log with
+   `INTERRUPTED` and returns `ExitCode.INTERRUPTED` (130): no status, no report, no history. Otherwise the report
+   becomes the post-fix report.
+7. `write_run_status` writes `<root>/.JCCS/status` for the shell prompt (`devs/docs/sources/insights.md` §4):
    state from the exit code of the report (before `--exit-zero`), counted findings, review items, `report_score`,
    end time and `run_scope`. It runs after `--fix` and before `--min-severity`, so the status describes the post-fix
    report and every counted diagnostic. It writes nothing under `--ci`, for a `--stdin` buffer or with `--diff`
@@ -128,11 +139,13 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 8. `sources/engine/api.py:hide_below` removes the diagnostics below `--min-severity` (lowered to `--fail-on`),
    except counted and `jccs/` ones, and records the minimum and the hidden count in the report. The outcome is
    already computed and does not change. Every output below sees the filtered report; `_trace_report` (step 5) and
-   the `--diff` path (step 6) and the status (step 7) see the full one.
-9. `_render` renders the report (text through `sources/outputs/terminal/`, other formats through
-   `sources/outputs/registry.py:render_report`) to stdout or `--output`. The view comes from `_view` (section 4.4).
-10. `_write_reports` writes the `--report` artifacts (view from `_view` too). `_github_files`, under `--ci`, writes
-    `sources/engine/outcome.py:limits_record` on stderr when `report.outcome.limits` is set
+   the `--diff` path (step 6) and the status (step 7) see the full one. With `--since-last`, `since_last_report`
+   then keeps the new diagnostics only (section 4.6).
+9. `render_check_report` renders the report (text through `sources/outputs/terminal/`, other formats through
+   `sources/outputs/registry.py:render_report`) to stdout or `--output`. The view comes from `check_report_view`
+   (section 4.4), the renderer options from `check_render_options`.
+10. `write_report_files` writes the `--report` artifacts (view from `check_report_view` too). `_github_files`,
+    under `--ci`, writes `sources/engine/outcome.py:limits_record` on stderr when `report.outcome.limits` is set
     (`jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3`), whatever the format, then,
     in GitHub Actions, the job summary and outputs (`sources/integrations/ci/github.py`).
 11. `_record_history` records the run in the history store (`devs/docs/sources/insights.md` §6). It receives the
@@ -151,9 +164,14 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 12. Exit code: the report's, `0` instead of `84` with `--exit-zero`, `4` when a fixed file could not be written. The
     history step never changes it.
 
+Public helpers reused by `watch` (section 16): `CheckSettings`, `read_report_targets` (the `--report` targets and the
+K9 refusal), `render_check_report`, `check_report_view`, `check_render_options`, `write_report_files` and
+`write_run_status`.
+
 ### 4.2 Fixing
 
-`check/fixing.py:run_fixes` runs `sources/fixers/engine.py:fix_project` on the analysed files, then:
+`check/fixing.py:run_fixes` runs `sources/fixers/engine.py:fix_project` on the analysed files (or
+`sources/fixers/interactive.py:fix_project_interactive` when an `ask` callback is given), then:
 
 | Mode     | Effect                                                                                                                                    |
 |----------|-------------------------------------------------------------------------------------------------------------------------------------------|
@@ -170,20 +188,21 @@ nothing, so it stores nothing. The fix engine itself never reads the cache.
 
 ### 4.3 Exit codes
 
-| Code | When                                                                            |
-|------|---------------------------------------------------------------------------------|
-| `0`  | No failing finding, or `--exit-zero`                                            |
-| `84` | Findings above the threshold and budget, or a `[limits]` severity exceeded      |
-| `1`  | A check crashed                                                                 |
-| `2`  | Usage error                                                                     |
-| `3`  | Invalid `.jccs.ini`, `--config` or rule file                                    |
-| `4`  | Missing root or path, git or stdin problem, write failure, rollback kept a file |
+| Code  | When                                                                            |
+|-------|---------------------------------------------------------------------------------|
+| `0`   | No failing finding, or `--exit-zero`                                            |
+| `84`  | Findings above the threshold and budget, or a `[limits]` severity exceeded      |
+| `1`   | A check crashed                                                                 |
+| `2`   | Usage error                                                                     |
+| `3`   | Invalid `.jccs.ini`, `--config` or rule file                                    |
+| `4`   | Missing root or path, git or stdin problem, write failure, rollback kept a file |
+| `130` | Ctrl-C during `--fix --interactive` (files finished before are written)         |
 
 ### 4.4 Explanations
 
 `check --explain` (`CheckSettings.explain`) or `[jccs] explain = true` in the project config
-(`sources/configs/project.py:ProjectConfig.explain`) turns on the decoration of plan 15 §9. `check/handler.py:_view`
-builds the `ReportView` given to every renderer of steps 9 and 10:
+(`sources/configs/project.py:ProjectConfig.explain`) turns on the decoration of plan 15 §9.
+`check/handler.py:check_report_view` builds the `ReportView` given to every renderer of steps 9 and 10:
 
 - off: `ReportView.build(report)`;
 - on: `ReportView.build(report, short_explanations(report.catalog, <rule IDs>))`, with
@@ -196,6 +215,53 @@ the history row and the GitHub job files (`_github_files` builds its own view wi
 `--explain` conflicts with `--summary-only`, `--super-silent` and `--extreme-silent` in its `FlagSpec`
 (`sources/constants.py:CHECK_FLAGS`, K21 of plan 02): the parser refuses them together (exit `2`). The config key
 never raises an error; with those flags it has nothing to decorate.
+
+### 4.5 Text layout
+
+`--group-by <file|rule|severity>` and `--top <n>` (plan 08 §4.4, §4.5) reach the text renderer through
+`render_check_report` (`TextOptions`) and `check_render_options` (`RenderOptions`, for `--report text:`). Without
+`--group-by`, both use `GroupBy(report.config.group_by)` (`[jccs] group_by`). The layout itself is in
+`devs/docs/sources/outputs.md` §6.1.
+
+- K20, `check_text_layout`: the flags need the text format on stdout or a text `--report`; otherwise `UsageError`
+  `<flag> only changes the text format.` (exit `2`). The config key is never refused.
+- K21: both flags conflict with `--summary-only`, `--super-silent` and `--extreme-silent` in their `FlagSpec`.
+- K30: `--top` uses the `positive_int` converter, so `--top 0` is a parser error (exit `2`).
+
+### 4.6 Since last
+
+`--since-last` (plan 13 §5) shows only the diagnostics new since the last recorded full run.
+
+1. `read_reference` (before the analysis): `sources/insights/snapshot.py:read_snapshot` of
+   `<global>/projects/<project_id>.json`. No global directory, no snapshot or a `HistoryStoreError` give None and the
+   notice `jccs: note: no previous run: every finding is new` (unless `--super-silent` or `--extreme-silent`).
+2. `since_last_report` (after `hide_below`): `selection_signature` of the run, then
+   `sources/insights/since_last.py:compare_since_last(shown, analysed, reference, partial, selection)`; `partial` is
+   `run_scope(options) is not RunScope.FULL`. A reference with `selection_changed` gives the notice
+   `jccs: note: the previous run used a different rule selection; new and fixed may include rule changes`.
+3. The renderers read `CheckReport.since_last` (`devs/docs/sources/outputs.md` §6.1, §6.2, §6.6).
+
+The exit code, the status file and the history row use the report before `since_last_report`. K22: the flag
+conflicts with `--stdin`, `--diff` and `--rollback` in its `FlagSpec`.
+
+### 4.7 Interactive fixing
+
+`-i`, `--interactive` (plan 07 §12) needs `--fix` (`FlagSpec.requires`, K16) and conflicts with `--diff`, `--ci`,
+`--stdin`, `--stdin-filelist`, `--rollback` (K17), `--super-silent` and `--extreme-silent` (K18); K19 is checked in
+`run_check` (section 4.1, step 2).
+
+`check/interactive.py:make_asker` returns the `ask` callback of `fix_project_interactive`
+(`devs/docs/sources/fixers.md` §6.8). It writes on stderr, coloured by a `Style` of stderr (`--no-color` honoured):
+
+```text
+<path>:<line>:<col> [<code>] <message>
+<fix_hunk: unified diff of this fix alone, a/<path> b/<path>, CONTEXT_LINES (3), tabs shown as `→` and 3 spaces (TAB_MARK)>
+Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help
+```
+
+`y`, `n`, `a`, `A` and `q` (`ANSWERS`) are returned; `?` prints `HELP` and asks again; any other line asks again; end
+of input returns `q`. Ctrl-C raises `KeyboardInterrupt` inside the session. The journal and the report hold only the
+accepted fixes.
 
 ## 5. rule
 
@@ -692,7 +758,47 @@ Exit codes: `0`; `2` usage (bad `-r`, edited config with `--preset` and no `--fo
 answers); `3` invalid preset; `4` environment refusals and write errors; `1` internal error; `130` interrupted
 (end of input in the wizard raises `KeyboardInterrupt`).
 
-## 16. Extension points
+## 16. watch
+
+`watch/handler.py:run_watch` checks the project, then checks it again after each change, until `q` + Enter, Ctrl-C
+or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sources/watch/`
+(`devs/docs/sources/watch.md`); the handler builds them.
+
+1. `_reject` refuses a `-f` outside `WATCH_FORMATS` (`UsageError`, `-f <format> is not available with watch.`),
+   `--strict` with another `--fail-on` (K8) and an empty `--on-change` (W5). Flags of `check` that watch refuses
+   (`--fix`, `--ci`, `-o`, `--stdin`, `--exit-zero`...) are not in `WATCH_FLAGS`, so the parser reports them as unknown
+   (exit `2`).
+2. `build_session` checks `-r` (`ProjectEnvironmentError`, exit `4`), then `_configs` loads the project config
+   (invalid: `ProjectConfigError`, exit `3`) and the global config (invalid: warning, defaults).
+3. `watch_settings` merges each setting with `_setting`: flag, project `[watch]`, global `[watch]`, default
+   (`WATCH_DEFAULT_INTERVAL`, `WATCH_DEFAULT_DEBOUNCE`, clear `True`, notify `False`, `NotifyOn.CHANGE`). `--notify-on`
+   while notify is off raises `UsageError` (W4).
+4. `check_text_layout` refuses `--group-by` and `--top` without a text output (W6, same as K20). A `CheckSettings` is
+   built from the shared flags (`read_report_targets` for `--report`, `group_by`, `top`; no `--output`, no `--ci`, no
+   history, log on), so every run has the same layout. `options_builder` returns a closure that builds `CheckOptions` at
+   each run, so `--changed-only` is computed again each time.
+5. Redraw mode is on when stdout is a terminal, `clear` is true and the format is text. With notifications on,
+   `select_backend` picks the backend; none gives a warning and no `Notifier`.
+6. `_poller` builds the `Poller`: root or operands, `-e` plus `[jccs] exclude`, the config file (or `-c`), the root
+   `.gitignore`, the global `config.ini`, `.git/HEAD` and `.git/index` with `--changed-only`, and the custom rules
+   directory.
+7. `run_watch` installs `_stop_on_sigterm` (raises `WatchStopped`), starts the screen, counts the watched files,
+   runs the session once, then calls `sources/watch/loop.py:watch_loop`. `KeyboardInterrupt` and `WatchStopped` end
+   the loop; `session.stop()` always runs, and the previous SIGTERM handler is restored. The exit code is `0`.
+
+| Code | When                                                                                     |
+|------|------------------------------------------------------------------------------------------|
+| `0`  | Stopped by the user: `q` or `quit` + Enter, Ctrl-C, SIGTERM                              |
+| `2`  | Unknown or refused flag, W4, W5, W6, K8, `--interval` or `--debounce` out of range       |
+| `3`  | Invalid project config at start                                                          |
+| `4`  | Root missing at start                                                                    |
+
+- Spec: `sources/constants.py:WATCH_FLAGS` (the `CHECK_FLAGS` named by `WATCH_SHARED_FLAGS`, copied with
+  `dataclasses.replace` to drop conflicts with flags watch does not have, plus its own flags), `WATCH_COMMAND`;
+  registry entry `"watch"` in `registry.py:COMMANDS`.
+- Converters: `sources/cli/converters.py:watch_interval` (0.1 to 10) and `watch_debounce` (0 to 5).
+
+## 17. Extension points
 
 | Change                    | Where                                                                                                     |
 |---------------------------|-----------------------------------------------------------------------------------------------------------|
@@ -706,7 +812,7 @@ answers); `3` invalid preset; `4` environment refusals and write errors; `1` int
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 17. Invariants and limits
+## 18. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
@@ -746,6 +852,12 @@ LIMIT:     a file written from a preset differs from `render_config_template(rul
 `--preset` sees it as edited and keeps it (`already set up`); `--force` rewrites it from `epitech` after a backup.
 INVARIANT: the `--ci` limits line is printed only when the project sets a limit
 (`JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
+INVARIANT: `watch` exits `0` when the user stops it, never `84` or `130`
+(`JT_APPLICATION_JCCS_Watch:JT_watch_first_run_and_quit`).
+LIMIT:     `watch` imports `check/handler.py` (settings, report targets, rendering, status), against the "no
+subcommand imports another" rule of plan 01; the helpers are public for that reason.
+LIMIT:     the `[watch]` settings are read once at start; a change of the config file reloads the check config at the
+next run, not the watch settings.
 LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports `environment_checks` and
 `REPORT_SCHEMA_FILE` from `info/handler.py`, against the "no subcommand imports another" rule of plan 01.
 LIMIT:     `history` reads the project of `-r` without loading its config: a project whose config turns history off

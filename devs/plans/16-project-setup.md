@@ -3,7 +3,7 @@
 Code:    sources/setup/, sources/configs/preset.py, sources/configs/presets/, sources/subcommands/{init,doctor}/
 Plans:   02-cli-specification.md, 05-configuration-system.md, 10-integrations.md, 12-distribution-and-maintenance.md,
          18-addon-system.md, 21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-09
 Status:  partial
 Version: 2.2.0
 Prefix:  SETUP-
@@ -942,7 +942,7 @@ backups and `--list-presets`; I11 and I16 have no assertion of their own. `JT_co
 | `SETUP-25` | `project.hooks`        | Detection only, always `ok`; the hook version warnings wait for `init --hooks`                                                                                                              | partial                  |
 | `SETUP-26` | Shared environment     | `sources/setup/environment.py`, used by `info --check-env` and three `install.*` checks                                                                                                     | implemented              |
 | `SETUP-27` | `install.ui`           | `ok` with or without `textual`; the version check waits for the pin of plan 17                                                                                                              | partial                  |
-| `SETUP-28` | `integrations.notify`  | Not built until `watch --notify` exists (plan 14)                                                                                                                                           | deferred                 |
+| `SETUP-28` | `integrations.notify`  | Not built yet; `watch --notify` exists since 2.2.0 (plan 14), the doctor check stays deferred                                                                                               | deferred                 |
 | `SETUP-29` | Untouched config       | A `.jccs.ini` equal to the built-in rendering of the running version is replaced without `--force` and without backup (open question 1)                                                     | implemented              |
 | `SETUP-30` | Edited config          | Kept without `--preset`, while hooks, completion and `.gitignore` still run; `--preset` without `--force` is exit 2; `--force` alone resets it after a backup (open question 2; changes I1) | implemented              |
 | `SETUP-31` | Preset format 1        | `[preset]` metadata plus any `.jccs.ini` section and key, validated by the `.jccs.ini` loader and `build_plan`; supersedes the allowed keys of SETUP-01                                     | implemented              |
@@ -987,7 +987,7 @@ LIMIT:     `shell.prompt`, the rc part of `shell.completion.*` and the rc readin
 LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
 LIMIT:     `doctor` prints no line for an applied repair; the second run and the log under `<global dir>/logs/` show it.
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test of `doctor --json` (section 4.5).
-TODO:      `integrations.notify` with `watch --notify` (SETUP-28, plan 14).
+TODO:      the `integrations.notify` check of `doctor`; `watch --notify` exists (SETUP-28, plan 14).
 TODO:      a fake fetcher test of `install.update`, and a test of the `project.gitignore` repair (section 7).
 TODO:      addon presets in `init` and the doctor group `addons` (SETUP-40, SETUP-41, 2.3.0).
 

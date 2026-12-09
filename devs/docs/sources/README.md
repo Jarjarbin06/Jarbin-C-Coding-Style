@@ -3,8 +3,8 @@
 Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sources/services.py, sources/constants.py,
          sources/enums.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
-         devs/plans/15-explanations.md, devs/plans/16-project-setup.md
-Checked: 2026-12-08
+         devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md
+Checked: 2026-12-09
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -120,9 +120,15 @@ Shared constants of `jccs doctor` and `jccs init`: `COMPLETION_HEADER`, `COMPLET
 `PRESET_NAME_PATTERN`, `NO_PRESET` (`none`), `DEFAULT_PRESET` (`epitech`), `PRESET_EXTENDS_DEPTH` (`8`) and
 `PRESET_KEYS`. See `devs/docs/sources/configs.md` §6.8 and `devs/docs/sources/setup.md` §6.
 
-Constants of the `.jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`2`), `FIXED_SECTIONS` (with `limits`),
-`CONFIG_SECTION_SCHEMAS` (`limits` needs schema `2`), `LIMITS_KEYS` and `DEFAULT_LIMITS_NAME` (`limits`). See
-`devs/docs/sources/configs.md` §6.2 and §6.9.
+Constants of the `.jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`2`), `FIXED_SECTIONS` (with `limits` and `watch`),
+`CONFIG_SECTION_SCHEMAS` (`limits` and `watch` need schema `2`), `LIMITS_KEYS`, `DEFAULT_LIMITS_NAME` (`limits`),
+`WATCH_KEYS` (`[watch]`, also in `GLOBAL_SECTIONS`). See `devs/docs/sources/configs.md` §6.2 and §6.9.
+
+Constants of `jccs watch`, in its CLI block: `WATCH_SHARED_FLAGS` (check flags copied into `WATCH_FLAGS`),
+`WATCH_UNAVAILABLE_FLAGS` (`group_by`, `top`), `WATCH_FORMATS` (`text`, `json`), `WATCH_DEFAULT_INTERVAL` (0.5 s),
+`WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`1`),
+and the notification constants `NOTIFY_MIN_GAP` (2 s), `NOTIFY_TIMEOUT` (2 s), `NOTIFY_EXPIRE_MS` (5000) and
+`NOTIFY_MAX_FAILURES` (3). See `devs/docs/sources/watch.md` and `devs/docs/sources/integrations.md`.
 
 `RUNTIME_DEPENDENCIES` and `MINIMUM_PYTHON` mirror `pyproject.toml`; `jccs info --check-env` checks the installed
 versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` checks the mirror.
@@ -132,16 +138,17 @@ versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` ch
 Every enum of the program, so that `constants.py`, the CLI and the domain packages share one definition. Each member
 has a comment above it and the class docstring lists every member.
 
-| Group           | Enums                                                                                                                        |
-|-----------------|------------------------------------------------------------------------------------------------------------------------------|
-| Process and CLI | `ExitCode`, `RepeatPolicy`, `OutputFormat`, `ReportFormat`, `SelfTestFormat`, `Shell`, `UpdateChannel`                       |
-| Analysis        | `FileKind`, `Layer`, `TokenKind`, `NodeKind`, `CodeContext`, `StorageFilter`                                                 |
-| Rules           | `SeverityLevel`, `Detection`, `RuleStatus`, `ReportMode`, `FixApplicability`, `BananaSupport`, `ArgumentType`, `ExampleKind` |
-| Shell prompt    | `PromptShell` (`prompt --shell`), `PromptSymbols` (`prompt --symbols`), `RunState`, `RunScope` (fields of `.JCCS/status`)    |
-| History, stats  | `HistoryMetric` (`history --metric`), `StatsSection` (`stats --by`); `RunScope` is also a column of the history store        |
-| Explanations    | `ExplanationKind` (rule or internal), `MatchKind` (resolution step, JSON `matched_by`), `ExampleMode` (`explain` examples)   |
-| Doctor          | `DoctorGroup` (`doctor --only`, run order of the groups), `DoctorStatus` (`ok`, `warning`, `error`, `skipped`)               |
-| Init            | `PresetSource` (`built-in`, `global`, `file`), `HookKind` (`init --hooks`), `InitAction` (kind of a step of `init`)          |
+| Group           | Enums                                                                                                                                               |
+|-----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| Process and CLI | `ExitCode`, `RepeatPolicy`, `OutputFormat`, `ReportFormat`, `SelfTestFormat`, `Shell`, `UpdateChannel`, `GroupBy` (`--group-by`, `[jccs] group_by`) |
+| Analysis        | `FileKind`, `Layer`, `TokenKind`, `NodeKind`, `CodeContext`, `StorageFilter`                                                                        |
+| Rules           | `SeverityLevel`, `Detection`, `RuleStatus`, `ReportMode`, `FixApplicability`, `BananaSupport`, `ArgumentType`, `ExampleKind`                        |
+| Shell prompt    | `PromptShell` (`prompt --shell`), `PromptSymbols` (`prompt --symbols`), `RunState`, `RunScope` (fields of `.JCCS/status`)                           |
+| History, stats  | `HistoryMetric` (`history --metric`), `StatsSection` (`stats --by`); `RunScope` is also a column of the history store                               |
+| Explanations    | `ExplanationKind` (rule or internal), `MatchKind` (resolution step, JSON `matched_by`), `ExampleMode` (`explain` examples)                          |
+| Doctor          | `DoctorGroup` (`doctor --only`, run order of the groups), `DoctorStatus` (`ok`, `warning`, `error`, `skipped`)                                      |
+| Init            | `PresetSource` (`built-in`, `global`, `file`), `HookKind` (`init --hooks`), `InitAction` (kind of a step of `init`)                                 |
+| Watch           | `NotifyOn` (`watch --notify-on`, `[watch] notify_on`: `change`, `new`, `always`)                                                                    |
 
 `ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
 
@@ -171,13 +178,14 @@ bin/jccs or python -m sources
 | `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                                       |
 | `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff                     |
 | `insights`     | `insights.md`     | Score, `.JCCS/status` file, history store and snapshots, statistics from the snapshot |
-| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt                        |
+| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt, notifications         |
 | `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html), terminal layout helpers    |
 | `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules                         |
 | `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)                      |
 | `setup`        | `setup.md`        | `jccs doctor` checks and repairs, environment checks, file operations of `jccs init`  |
 | `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                                      |
 | `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator                    |
+| `watch`        | `watch.md`        | `jccs watch` session: poller, loop, runs, frames, JSON lines, alternate screen        |
 
 ## 8. Invariants and limits
 

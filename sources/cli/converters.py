@@ -202,3 +202,77 @@ def positive_float(raw: str) -> float:
     if not value > 0:
         raise ValueConversionError("must be > 0", raw)
     return value
+
+
+def watch_interval(raw: str) -> float:
+    """
+        Convert a `watch --interval` value: seconds from 0.1 to 10 (plan 14, section 4.1).
+
+        Parameters
+        ----------
+        raw : str
+            The value as typed by the user.
+
+        Returns
+        ----------
+        float
+            The seconds.
+
+        Raises
+        ----------
+        ValueConversionError
+            The value is not a number or is out of range.
+    """
+    value: float = _parse_float(raw)
+    if not 0.1 <= value <= 10:
+        raise ValueConversionError("must be between 0.1 and 10 seconds", raw)
+    return value
+
+
+def watch_debounce(raw: str) -> float:
+    """
+        Convert a `watch --debounce` value: seconds from 0 to 5 (plan 14, section 4.1).
+
+        Parameters
+        ----------
+        raw : str
+            The value as typed by the user.
+
+        Returns
+        ----------
+        float
+            The seconds.
+
+        Raises
+        ----------
+        ValueConversionError
+            The value is not a number or is out of range.
+    """
+    value: float = _parse_float(raw)
+    if not 0 <= value <= 5:
+        raise ValueConversionError("must be between 0 and 5 seconds", raw)
+    return value
+
+
+def watch_format(raw: str) -> str:
+    """
+        Convert a `watch -f` value: `text` or `json` (plan 14, section 4.3).
+
+        Parameters
+        ----------
+        raw : str
+            The value as typed by the user.
+
+        Returns
+        ----------
+        str
+            The format.
+
+        Raises
+        ----------
+        ValueConversionError
+            Another format (junit, sarif and github are not available with watch).
+    """
+    if raw not in ("text", "json"):
+        raise ValueConversionError("must be text or json with watch (write other formats with --report FORMAT:PATH)", raw)
+    return raw

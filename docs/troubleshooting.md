@@ -16,6 +16,7 @@ produced by `jccs` itself; paths in them are examples.
 - [Flag is not available yet](#flag-is-not-available-yet)
 - [Unknown flag or command](#unknown-flag-or-command)
 - [Flags cannot be used together](#flags-cannot-be-used-together)
+- [Group-by needs the text format](#group-by-needs-the-text-format)
 - [Error in .jccs.ini](#error-in-jccsini)
 - [Limits need schema 2](#limits-need-schema-2)
 - [Failed within max_errors](#failed-within-max_errors)
@@ -32,6 +33,8 @@ produced by `jccs` itself; paths in them are examples.
 - [File not analysed or partly parsed](#file-not-analysed-or-partly-parsed)
 - [No fix journal](#no-fix-journal)
 - [Rollback keeps a file](#rollback-keeps-a-file)
+- [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal)
+- [Since-last shows every finding](#since-last-shows-every-finding)
 - [Escape codes in CI logs](#escape-codes-in-ci-logs)
 - [Zsh completion error](#zsh-completion-error)
 - [Unknown code for explain](#unknown-code-for-explain)
@@ -41,6 +44,9 @@ produced by `jccs` itself; paths in them are examples.
 - [Invalid preset](#invalid-preset)
 - [Hook not written by jccs](#hook-not-written-by-jccs)
 - [Cannot edit the pre-commit file](#cannot-edit-the-pre-commit-file)
+- [Format not available with watch](#format-not-available-with-watch)
+- [Notify-on needs notify](#notify-on-needs-notify)
+- [Watch notifications are disabled](#watch-notifications-are-disabled)
 - [See also](#see-also)
 
 ## Start with jccs doctor
@@ -59,7 +65,7 @@ means and what `--fix` repairs.
 
 | Exit code | Meaning                                   | Entries                                                    |
 |----------:|-------------------------------------------|------------------------------------------------------------|
-| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset) |
+| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify) |
 | `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Limits need schema 2](#limits-need-schema-2), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Invalid preset](#invalid-preset) |
 | `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries |
 | `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors) |
@@ -179,6 +185,25 @@ way, `Flags '--cache', '--no-cache' cannot be used together.` comes from turning
 ```bash
 jccs check --fail-on major
 ```
+
+## Group-by needs the text format
+
+```text
+jccs: error: --group-by only changes the text format.
+hint: Use -f text, or add --report text:PATH.
+```
+
+**Cause:** `--group-by` and `--top` change the layout of the text report only. With `-f json` (or another format) and
+no `text` report file, they would change nothing, so `jccs check` and `jccs watch` stop with exit code `2`. The
+message names `--top` when that flag is the one given.
+
+**Fix:** drop the flag, or add a text report:
+
+```bash
+jccs check -f json --group-by rule --report text:jccs.txt
+```
+
+The `group_by` key of `.JCCS/.jccs.ini` is never refused: other formats ignore it.
 
 ## Error in .jccs.ini
 
@@ -446,6 +471,40 @@ jccs: rollback of 20261203T143203Z-039414: 0 restored, 0 already original, 1 kep
 diff .JCCS/fix-journal/20261203T143203Z-039414/originals/src/main.c src/main.c
 ```
 
+## Interactive fix needs a terminal
+
+```text
+jccs: error: --interactive needs a terminal.
+hint: Run it in a terminal, or use --fix without -i.
+```
+
+**Cause:** `jccs check --fix -i` asks a question before each fix, so standard input and standard output must both be
+a terminal. A pipe, a redirection, an editor task or a CI job has none, and the run stops with exit code `2` before
+the analysis.
+
+**Fix:** run the command in a terminal, or apply every safe fix without questions and review them with **git**:
+
+```bash
+jccs check --fix
+git diff
+```
+
+## Since-last shows every finding
+
+```text
+jccs: note: no previous run: every finding is new
+```
+
+**Cause:** `jccs check --since-last` found no snapshot of a full run of the project: first run, `--forget`, the
+history turned off, only partial or `--ci` runs so far, or no global directory.
+
+**Fix:** run one full check, then use `--since-last`:
+
+```bash
+jccs check
+jccs check --since-last
+```
+
 ## Escape codes in CI logs
 
 ```text
@@ -603,6 +662,56 @@ documents. `--force` does not change this.
 
 ```bash
 pre-commit install
+```
+
+## Format not available with watch
+
+```text
+jccs: error: -f sarif is not available with watch.
+hint: Use -f text or -f json, and --report FORMAT:PATH for other formats.
+```
+
+**Cause:** `jccs watch` prints its runs as text or as JSON lines only. `-f junit`, `-f sarif` and `-f github` stop
+with exit code `2`.
+
+**Fix:** keep the screen in text, and write the other format to a file that is rewritten after each run:
+
+```bash
+jccs watch --report sarif:jccs.sarif
+```
+
+## Notify-on needs notify
+
+```text
+jccs: error: --notify-on needs --notify.
+hint: Add --notify, or set notify = true in [watch].
+```
+
+**Cause:** `--notify-on` chooses when notifications are sent, but notifications are off: no `--notify` flag and no
+`notify = true` in the `[watch]` section of the project or global configuration.
+
+**Fix:**
+
+```bash
+jccs watch --notify --notify-on new
+```
+
+## Watch notifications are disabled
+
+```text
+jccs: warning: --notify: no D-Bus session bus; notifications disabled
+```
+
+**Cause:** `jccs watch --notify` found no desktop session: `DBUS_SESSION_BUS_ADDRESS` is not set and
+`$XDG_RUNTIME_DIR/bus` does not exist (SSH, container, CI). With `neither notify-send nor gdbus found` as the reason,
+neither program is on your `PATH`. `jccs watch` goes on without notifications.
+
+**Fix:** run `jccs watch --notify` from a terminal of your desktop session, and install `notify-send` (package
+`libnotify-bin` on **Debian** and **Ubuntu**, `libnotify` on **Fedora** and **Arch**). Check that this shows a
+notification:
+
+```bash
+notify-send test
 ```
 
 ## See also

@@ -161,4 +161,9 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
         ],
         "errors": [],
     }
+    if report.since_last is not None:
+        document["summary"]["since_last"] = {
+            "reference_run": dict(report.since_last.reference) if report.since_last.reference is not None else None,
+            "new": report.since_last.new, "fixed": report.since_last.fixed,
+        }
     return document

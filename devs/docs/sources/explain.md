@@ -20,9 +20,9 @@ list. It also holds the documentation links shared with `scripts/generate_docs.p
   project source file.
 - It MUST NOT write a file or create a directory. Project discovery and configuration loading are done by the
   caller (`sources/subcommands/explain/handler.py:_context`), which passes a `ProjectView` or `None`.
-- Callers: `sources/subcommands/explain/handler.py` (`jccs explain`), `sources/subcommands/check/handler.py:_view`
-  (`short_explanations`), `sources/outputs/report.py` and `sources/outputs/sarif/renderer.py` (`ShortExplanation`
-  only), `sources/cli/completion.py`
+- Callers: `sources/subcommands/explain/handler.py` (`jccs explain`),
+  `sources/subcommands/check/handler.py:check_report_view` (`short_explanations`), `sources/outputs/report.py` and
+  `sources/outputs/sarif/renderer.py` (`ShortExplanation` only), `sources/cli/completion.py`
   (`INTERNAL_CODES`, imported inside `builtin_explain_codes`) and `scripts/generate_docs.py` (`links.py`).
 
 ## 2. Files
@@ -58,7 +58,7 @@ explain.build.build_explanations            tuple[Explanation, ...]  (explain_ru
 --list:  explain.render.list_entries -> explain.render.render_list
 
 check --explain:
-subcommands.check.handler._view -> explain.build.short_explanations -> outputs.report.ReportView.explanations
+subcommands.check.handler.check_report_view -> explain.build.short_explanations -> outputs.report.ReportView.explanations
   rule IDs: shown diagnostics and active plan; read by the text, json, sarif and html renderers
 ```
 

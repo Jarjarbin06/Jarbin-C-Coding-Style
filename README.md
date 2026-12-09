@@ -38,11 +38,15 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Every rule explained.** `jccs explain C-F4` tells why a rule exists, how the project sets it, how to fix a
   finding and how to turn the rule off; `jccs check --explain` adds the reason under each finding.
 - **Safe fixes.** `--fix` rewrites whitespace and layout only, verifies every change before writing, keeps a journal,
-  and `--rollback` undoes a run.
+  and `--rollback` undoes a run. Add `-i` to review and accept each fix one by one.
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
   `jccs rule`.
-- **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page.
+- **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page. Group the
+  text report by file, rule or severity, keep the largest groups with `--top`, or show only what changed since the
+  last run with `--since-last`.
 - **Fast reruns.** A result cache reuses the analysis of unchanged files, with the same findings as a full run.
+- **Live results.** `jccs watch` checks the project again after every save, shows the new and fixed findings, and can
+  run a command, rewrite report files or send a desktop notification after each run.
 - **Progress over time.** Each check is recorded in a local history: `jccs history` lists or charts the findings
   and the score of every run.
 - **Where the findings are.** `jccs stats` counts the findings of the last full check by rule, file, category,
@@ -106,10 +110,14 @@ jccs check --fix --diff
 | `jccs check src/ include/`                               | Reports only on these paths                             |
 | `jccs check --min-severity info`                         | Also shows `info` results, most review items included   |
 | `jccs check --fix`                                       | Applies the safe fixes                                  |
+| `jccs check --fix -i`                                    | Shows each safe fix and asks before applying it         |
+| `jccs check --group-by rule --top 5`                     | Shows the five rules with the most findings             |
+| `jccs check --since-last`                                | Shows only the findings new since the last full check   |
 | `jccs check --report html:../jccs.html`                  | Also writes an interactive HTML report                  |
 | `jccs check --ci --report sarif:jccs.sarif`              | Runs for a pipeline and writes a SARIF report           |
 | `jccs check --changed-only main`                         | Reports only on files changed since `main`              |
 | `jccs check --no-cache`                                  | Analyses every file again, without the result cache     |
+| `jccs watch`                                             | Checks again after every save, until `q` + Enter        |
 | `jccs explain C-F4`                                      | Explains a rule: why, settings, fix, examples, opt-out  |
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |

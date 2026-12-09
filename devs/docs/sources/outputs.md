@@ -2,8 +2,8 @@
 
 Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
-         devs/plans/15-explanations.md, devs/plans/05-configuration-system.md
-Checked: 2026-12-08
+         devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md
+Checked: 2026-12-09
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -111,8 +111,10 @@ multi-check rule points to its check selector.
 ## 5. Registry
 
 `sources/outputs/registry.py:RENDERERS` maps each `sources/enums.py:ReportFormat` to a function
-`(ReportView, RenderOptions) -> str`. `RenderOptions` carries `include_timing` (false under `--ci`), `summary_only`
-and `max_annotations`. Text through the registry is always flat and uncoloured (`--report text:<path>`).
+`(ReportView, RenderOptions) -> str`. `RenderOptions` carries `include_timing` (false under `--ci`), `summary_only`,
+`max_annotations`, `group_by` and `top`. Text through the registry is always flat and uncoloured
+(`--report text:<path>`); it follows `RenderOptions.group_by`, else `CheckReport.config.group_by` (`[jccs] group_by`),
+and `RenderOptions.top`, so a text report file has the console layout.
 
 `parse_report_target` reads `--report [FORMAT:]PATH`: a prefix is a format only when it names one; otherwise the
 format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.html`, `.htm`). Errors are
@@ -142,6 +144,25 @@ coloured by `Style.success` or `Style.failure` (engine.md §3.6).
 stable line `<path>:<line>:<column>: <severity> [<code>] <message>`. Colours come only from
 `terminal/style.py:Style`; a disabled `Style` returns text unchanged.
 
+`TextOptions.group_by` (`sources/enums.py:GroupBy`, plan 08 §4.4) and `TextOptions.top` (§4.5) shape the diagnostics
+part of `LEVEL_NORMAL`, built by `_findings_part`:
+
+| `group_by` | Blocks (`_blocks`, `_block_line`)                             | Order without `top` (`_natural_order`)  |
+|------------|---------------------------------------------------------------|-----------------------------------------|
+| `FILE`     | 2.1.0 layout: by file on a terminal, flat lines otherwise     | Path                                    |
+| `RULE`     | `<code> <rule id> (<count>)`, lines `<path>:<l>:<c> <msg>`    | Count (findings and review items), code |
+| `SEVERITY` | `<severity> (<count>)`, lines `<path>:<l>:<c> [<code>] <msg>` | `SEVERITY_BLOCKS`: fatal to info        |
+
+- Review items keep their own `To review (n):` part, laid out like the findings, with the same group order.
+- `_selected_groups` returns the groups shown and the number hidden. With `top`, `_ranked` orders the groups by
+  counted findings, then review items, then name, and keeps the first `top`; the part ends with
+  `... K more <GROUP_WORDS> hidden (--top N)`.
+- The rule summary, the totals line and the result line always count every diagnostic of the report.
+
+With `CheckReport.since_last` set (`--since-last`, engine.md, plan 13 §5), a line `New: N  Fixed: M` follows the
+fixed line, before the result; it ends with `  (no previous run)` when `SinceLast.reference` is None. The report
+already holds the new diagnostics only.
+
 ### 6.2 JSON
 
 `sources/outputs/json/renderer.py:json_document` builds the contract v1 object (`schema_version`, `tool`, `run`,
@@ -155,7 +176,10 @@ diagnostics that remain after hiding. `run.cache` is `{"enabled": CacheStatistic
 directory or null>}` and `summary.files.cache_hits` is `CacheStatistics.hits` (`CheckReport.cache`); both are
 required by the schema. `run.limits` is `sources/engine/outcome.py:limits_payload(outcome.limits)`: `null` without
 limits, else `{name, status, exceeded, severities}`; the schema declares it as an optional `object|null` property, so
-the contract stays `schema_version` 1. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
+the contract stays `schema_version` 1. With `CheckReport.since_last` set, `summary.since_last` is
+`{reference_run: SinceLast.reference | null, new, fixed}`; the schema declares it as an optional property (its three
+keys required), so the contract stays `schema_version` 1. `json_data` makes diagnostic payloads JSON-safe
+(non-scalars become text).
 The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
 and the self-test (`selftest/golden/report_formats`).
 
@@ -209,7 +233,8 @@ with a copy button (`.js-only`), and the reference link; `_about` then drops its
 embedded in `<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped). The thresholds line under
 the outcome gives `fail_on`, `max_errors`, `--strict`, the lowest severity shown (`min_severity`) and, when not `0`,
 the hidden count. With limits, a `<p class="outcome passed|failed limits">` paragraph after the result line holds the
-text of the terminal `Limits` line (escaped).
+text of the terminal `Limits` line (escaped). With `CheckReport.since_last` set, a `<p class="since-last">` paragraph
+follows it: `New: N  Fixed: M`, plus ` (no previous run)` without a reference run.
 
 - Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
 - `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind), regrouping (file, rule, none) by moving
@@ -257,5 +282,9 @@ LIMIT:     HTML and SARIF reports of large projects are built in memory as one s
 INVARIANT: text, JSON, SARIF and GitHub outputs carry the `[limits]` verdict, read from `Outcome.limits` only
 (`JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
 LIMIT:     JUnit carries no `[limits]` verdict; the HTML paragraph is not covered by a JarTest.
+INVARIANT: `--group-by` and `--top` change the diagnostics part of the text format only; the rule summary, the totals
+and the other formats are unchanged (`JT_APPLICATION_JCCS_Display`).
+LIMIT:     `group_by` and `top` reach only the text renderer; JSON, JUnit, SARIF, GitHub and HTML ignore them.
+LIMIT:     the HTML since-last paragraph appends " (no previous run)" with one space; the text line uses two.
 TODO:      `gitlab`, `checkstyle`, `jsonl` and `markdown` formats are backlog (plan 08, OUT-06).
 TODO:      SARIF `fixes[]` once fixes are exported with their edits (plan 08 §5).

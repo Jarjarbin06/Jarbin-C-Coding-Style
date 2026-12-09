@@ -100,13 +100,31 @@ Before writing, `jccs check --fix` saves the original files in a fix journal und
    The journal ID differs on your machine. The files are back to their state before the fix. A file you edited
    after the fix is kept as it is and counted in `kept`.
 
-2. Apply the fixes again:
+2. Apply the fixes again, this time one by one. `--interactive` (`-i`) shows each fix and asks before applying it:
 
    ```bash
-   jccs check --fix
+   jccs check --fix -i
    ```
 
-   The output is the same as in [Apply the fixes](#apply-the-fixes).
+   The first question looks like this:
+
+   ```text
+   src/add.c:12:13 [C-L3] operator '+' must have one space on both sides
+   --- a/src/add.c
+   +++ b/src/add.c
+   @@ -9,5 +9,5 @@
+
+    int add(int a, int b)
+    {
+   -    return a+b;
+   +    return a + b;
+    }
+   Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help
+   ```
+
+3. Type `y` and press <kbd>Enter</kbd>, then do the same for the `C-L4` fix of `src/main.c`. The report that follows
+   describes the fixed files, as in [Apply the fixes](#apply-the-fixes): `Fixed: 2 fix(es) in 2 file(s)`, and the
+   `C-V1` finding left.
 
 ## Fix the rest by hand
 
@@ -154,7 +172,9 @@ safe fix. **JCCS** checks each fix before writing it and drops any fix that woul
 
 ## See also
 
-- [Fixing guide](../guides/fixing.md): fix selected paths, skip the journal, roll back an older journal
+- [Fixing guide](../guides/fixing.md): fix selected paths, confirm each fix, skip the journal, roll back an older
+  journal
 - [Safe fixes](../concepts/safe-fixes.md): how **JCCS** makes sure a fix never changes the program
 - [Configuration guide](../guides/configuration.md): adapt the checks to your project
 - [`--rollback`](../reference/cli/check.md#--rollback): the exact syntax of the rollback flag
+- [Watch a project](../guides/watch.md): check again after every save while you fix by hand

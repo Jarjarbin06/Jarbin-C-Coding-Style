@@ -5,7 +5,7 @@ Code:    sources/outputs/, sources/subcommands/check/handler.py, sources/engine/
 Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 09-performance.md,
          10-integrations.md, 13-insights.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md,
          20-language-frontends.md
-Checked: 2026-12-08
+Checked: 2026-12-09
 Status:  partial
 Version: 2.2.0
 Prefix:  OUT-
@@ -151,6 +151,12 @@ engine.outcome.describe_outcome -> --min-severity -> --since-last -> --group-by 
   `reference_run` is `null`, `fixed` is 0.
 - Refused with `--stdin`, `--diff`, `--rollback` (K22); allowed with `--no-history`, `--baseline`, `--fix` (K23, K24,
   K26).
+- A reference whose selection signature differs gives a second notice on stderr: `the previous run used a different
+  rule selection; new and fixed may include rule changes`.
+
+Built in 2.2.0 (OUT-12): `sources/insights/since_last.py:compare_since_last`, `CheckReport.since_last`
+(`sources/engine/api.py:SinceLast`), the text line, `summary.since_last` (optional in `report.schema.json`) and the
+html paragraph `<p class="since-last">`.
 
 ### 4.4 Group by (2.2.0)
 
@@ -190,6 +196,10 @@ minor (1)
   `-f` and no text `--report` is a usage error (exit 2, `--group-by only changes the text format`, K20).
 - At silent level 1 no block is printed, so `--group-by` has no visible effect there.
 
+Built in 2.2.0 (OUT-13): `sources/outputs/terminal/renderer.py:_findings_part`, `_blocks`, `_natural_order`;
+`RenderOptions.group_by` carries the layout to `--report text:`. The `rule` order counts findings and review items
+together, so it can differ from the per-rule summary, which counts findings only.
+
 ### 4.5 Top (2.2.0)
 
 `--top <n>` (integer, at least 1, K30) keeps the `n` largest groups of the current `--group-by`.
@@ -198,6 +208,7 @@ minor (1)
 - After the kept blocks, one line names what is left out: `... <k> more <files|rules|severities> hidden (--top <n>)`.
 - The summary lines still count every shown diagnostic, hidden groups included.
 - Same refusal as `--group-by` for non-text formats (K20). Independent of `--max-annotations` (K27).
+- Built in 2.2.0 (OUT-14): `_selected_groups`, `_ranked`, `GROUP_WORDS`.
 
 ```text
 C-F4 functions/number_of_lines (12)
@@ -230,7 +241,7 @@ the rule rationale, or the rule summary when the rationale is empty; internal `j
   `--explain` both outputs stay as before. Details of the SARIF Markdown and the html panel: plan 15 §9.2.
 - `<lead>` is the first sentence of the rationale (plan 15 §4.1); JSON carries the full rationale.
 - Built: text (stdout, `--output`, `--report text`), json, sarif and html, through `ReportView.explanations`
-  (`sources/outputs/report.py`), filled by `sources/subcommands/check/handler.py:_view` with
+  (`sources/outputs/report.py`), filled by `sources/subcommands/check/handler.py:check_report_view` with
   `sources/explain/build.py:short_explanations` for the rules of the shown diagnostics and of the active plan;
   `report.schema.json` declares `diagnostics[].explanation` as optional, with `rationale` (string), `advice`
   (string, empty when the rule has none) and `doc` (string or `null`) required inside it.
@@ -494,10 +505,10 @@ The text line is printed at every verbosity that prints the result line. The res
 | `OUT-08` | Contract versioning  | Explicit `schema_version`, additive changes keep it                                           | implemented |
 | `OUT-09` | Minimum severity     | Display filter after the outcome; counted and `jccs/*` never hidden; hidden count shown       | implemented |
 | `OUT-10` | HTML report          | Self-contained page of section 7.1 with embedded JSON                                         | implemented |
-| `OUT-11` | Display pipeline     | Outcome, `--min-severity`, `--since-last`, `--group-by`, `--top`, `--explain`, render         | accepted    |
-| `OUT-12` | Since-last rendering | Only new diagnostics shown; `New: N  Fixed: M`; JSON `summary.since_last`                     | accepted    |
-| `OUT-13` | Group by             | Text only, `file`, `rule`, `severity`; explicit flag with non-text output is exit 2           | accepted    |
-| `OUT-14` | Top groups           | Text only, ranked groups, hidden groups line                                                  | accepted    |
+| `OUT-11` | Display pipeline     | Outcome, `--min-severity`, `--since-last`, `--group-by`, `--top`, `--explain`, render         | implemented |
+| `OUT-12` | Since-last rendering | Only new diagnostics shown; `New: N  Fixed: M`; JSON `summary.since_last`                     | implemented |
+| `OUT-13` | Group by             | Text only, `file`, `rule`, `severity`; explicit flag with non-text output is exit 2           | implemented |
+| `OUT-14` | Top groups           | Text only, ranked groups, hidden groups line                                                  | implemented |
 | `OUT-15` | Explain decoration   | text, json, sarif, html decorated; junit and github ignore it                                 | implemented |
 | `OUT-16` | JSON of new commands | One schema file per output in `sources/outputs/json/`, `schema_version` 1 each                | accepted    |
 | `OUT-17` | Limits verdict       | text line, JSON `run.limits`, SARIF `properties.limits`, GitHub annotation, HTML; not JUnit   | implemented |
@@ -530,12 +541,13 @@ INVARIANT: the `[limits]` verdict is rendered from `Outcome.limits` only (`engin
 LIMIT:     JUnit carries no limits verdict.
 LIMIT:     `--group-by` and `--top` change only the text format; other formats ignore the config key.
 LIMIT:     `--since-last` compares with the last full run; a partial run counts only analysed files as fixed.
+LIMIT:     the html since-last paragraph appends " (no previous run)" with one space; the text line uses two.
 LIMIT:     `errors` and `diagnostics[].suppressed` are reserved and always empty or `null`.
 LIMIT:     `--super-verbose` shows per-phase time and per-rule counts, not per-rule time.
 TODO:      ASCII glyph fallback and a `--color auto|always|never` flag (OUT-04, plan 02 gap list).
 TODO:      progress counter on stderr for terminals.
 TODO:      SARIF `suppressions[]` and `fixes[]` once suppressions, baselines and fix edit ranges exist (plans 06, 07).
-TODO:      display pipeline, `since_last` and the five new schema files (OUT-11 to OUT-16, 2.2.0).
+TODO:      the five new schema files of the other commands (OUT-16, 2.2.0).
 TODO:      decide which deferred formats (OUT-06) earn a slot, after a concrete CI request.
 
 ## 17. Open questions

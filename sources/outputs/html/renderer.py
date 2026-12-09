@@ -718,6 +718,8 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
         *((f'<p class="outcome {"passed" if limits.passed else "failed"} limits">Limits ({escape(limits.name)}): '
            f'{"ACCEPTED" if limits.passed else "REJECTED"} - {escape(limits.summary())} (findings/tolerated). {escape(limits_sentence(limits))}</p>',)
           if (limits := report.outcome.limits) is not None else ()),
+        *((f'<p class="since-last">New: {since.new}  Fixed: {since.fixed}{"  (no previous run)" if since.reference is None else ""}</p>',)
+          if (since := report.since_last) is not None else ()),
         f'<p class="thresholds">Fails on <code>{escape(report.fail_on.value)}</code> and above, '
         f"{report.max_errors} tolerated{strict}. Shows <code>{escape(report.min_severity.value)}</code> and above"
         f"{f', {report.hidden} hidden' if report.hidden else ''}.</p>",

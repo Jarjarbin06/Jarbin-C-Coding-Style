@@ -24,6 +24,7 @@ from sources.constants import (
     JCCS_KEYS,
     JOURNAL_DIRECTORY,
     LIMITS_KEYS,
+    WATCH_KEYS,
     LOG_DIRECTORY_NAME,
     OVERRIDE_KEYS,
     OVERRIDE_SECTION_PREFIX,
@@ -146,6 +147,57 @@ class SeverityLimits:
 
 
 @dataclass(frozen=True, slots=True)
+class WatchConfig:
+    """
+        Content of a `[watch]` section (plan 05, section 4.7): every value is None when the file does not set it, so
+        that the flag, then the project, then the global config, then the default decide (plan 14, section 4.1).
+        (dataclass)
+
+        Attributes
+        ----------
+        interval : float | None
+            Seconds between two polls.
+        debounce : float | None
+            Quiet seconds before a run.
+        clear : bool | None
+            Whether the screen is cleared before each run.
+        notify : bool | None
+            Whether desktop notifications are sent.
+        notify_on : str | None
+            When to notify (`change`, `new`, `always`).
+    """
+
+    interval: float | None = None
+    debounce: float | None = None
+    clear: bool | None = None
+    notify: bool | None = None
+    notify_on: str | None = None
+
+
+def read_watch_section(reader: "_ConfigReader") -> WatchConfig:
+    """
+        Read the `[watch]` section of a project or global config.
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The config.
+
+        Returns
+        ----------
+        WatchConfig
+            The values (None when not set).
+
+        Raises
+        ----------
+        ProjectConfigError
+            A value is invalid.
+    """
+    values: dict[str, Any] = {spec.name: reader.typed("watch", spec) for spec in WATCH_KEYS}
+    return WatchConfig(**values)
+
+
+@dataclass(frozen=True, slots=True)
 class ProjectConfig:
     """
         The resolved project configuration (`.JCCS/.jccs.ini`, or the defaults).
@@ -184,6 +236,8 @@ class ProjectConfig:
             Whether check runs are recorded in the history (plan 13, section 4.1).
         explain : bool
             Whether `check` explains the shown diagnostics by default (plan 15, section 9.1).
+        group_by : str
+            Blocks of the text report by default (`file`, `rule`, `severity`; plan 08, section 4.4).
         history_limit : int | None
             `[history] limit`, or None when the file does not set it.
         rules_dir : str
@@ -198,6 +252,8 @@ class ProjectConfig:
             Path-scoped overrides, in file order.
         limits : SeverityLimits
             `[limits]`: findings tolerated per severity before an external grader rejects the project.
+        watch : WatchConfig
+            `[watch]`: settings of `jccs watch`.
     """
 
     source: str | None = None
@@ -216,12 +272,14 @@ class ProjectConfig:
     history: bool = True
     history_limit: int | None = None
     explain: bool = False
+    group_by: str = "file"
     rules_dir: str = "rules"
     enable: tuple[str, ...] = ()
     disable: tuple[str, ...] = ()
     rules: Mapping[str, RuleSettings] = field(default_factory=lambda: MappingProxyType({}))
     overrides: tuple[PathOverride, ...] = ()
     limits: SeverityLimits = SeverityLimits()
+    watch: WatchConfig = WatchConfig()
 
     @property
     def custom_rules_directory(self) -> Path | None:
@@ -951,12 +1009,14 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         history=values["history"],
         history_limit=reader.typed("history", HISTORY_KEYS[0]),
         explain=values["explain"],
+        group_by=values["group_by"],
         rules_dir=reader.typed("paths", PATHS_KEYS[0]),
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),
         rules=MappingProxyType(rules),
         overrides=tuple(overrides),
         limits=limits,
+        watch=read_watch_section(reader),
     )
 
 
@@ -975,11 +1035,14 @@ class GlobalConfig:
             Whether check runs are recorded in the history; false wins over every project.
         history_limit : int | None
             `[history] limit`, or None when the file does not set it.
+        watch : WatchConfig
+            `[watch]`: personal defaults of `jccs watch`.
     """
 
     source: str | None = None
     history: bool = True
     history_limit: int | None = None
+    watch: WatchConfig = WatchConfig()
 
 
 def load_global_config(config_file: Path | None) -> GlobalConfig:
@@ -1016,6 +1079,7 @@ def load_global_config(config_file: Path | None) -> GlobalConfig:
         source=path,
         history=reader.typed("jccs", GLOBAL_SECTIONS["jccs"][0]),
         history_limit=reader.typed("history", HISTORY_KEYS[0]),
+        watch=read_watch_section(reader),
     )
 
 

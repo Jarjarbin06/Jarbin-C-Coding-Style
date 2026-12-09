@@ -35,6 +35,8 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - Since 2.1.0, every format leaves out the diagnostics below [`--min-severity`](cli/check.md#--min-severity) (default
   `minor`), except those that count toward failure and internal `jccs/*` items. Most review items are `info`: the
   samples below that show them use `--min-severity info`.
+- Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), every format holds the new findings only; the `text`,
+  `json` and `html` formats also give the new and fixed counts.
 - Paths in reports are relative to the project root, with `/` separators. Lines and columns start at `1`.
 
 ## Text
@@ -82,11 +84,13 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 
 | Part             | Content                                                                     |
 |------------------|-----------------------------------------------------------------------------|
-| Findings         | One entry per finding, by file                                              |
+| Findings         | One entry per finding, by file, rule or severity (`--group-by`)             |
 | Review items     | Same layout; flat lines end with `(to review)`                              |
+| Hidden groups    | With `--top <n>`: `... <k> more <groups> hidden (--top <n>)`                |
 | Findings by rule | Code, count and title of each rule with findings, most findings first       |
 | Totals line      | Files analysed, findings per severity, review items, hidden diagnostics     |
 | Fixed line       | After `--fix`: `Fixed: <n> fix(es) in <m> file(s)`                          |
+| New line         | With `--since-last`: `New: <n>  Fixed: <m>`                                 |
 | Result line      | `PASSED` or `FAILED`, with the number of counted findings and the threshold |
 | Limits line      | With [`[limits]`](configuration-file.md#limits): `ACCEPTED` or `REJECTED`   |
 
@@ -99,6 +103,35 @@ Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To rev
 
 `<code>` is the rule code, followed by `:<check>` when the rule has several checks. The verbosity flags
 ([`--silent`](cli/check.md#--silent) and the others) remove parts of this output.
+
+Since 2.2.0, [`--group-by`](cli/check.md#--group-by) (or `group_by` in `[jccs]`) chooses the blocks, on a terminal
+and in flat output alike:
+
+| Layout     | Block header                                | Line in the block                            |
+|------------|---------------------------------------------|----------------------------------------------|
+| `file`     | The path, on a terminal; none in flat lines | As shown above                               |
+| `rule`     | `<code> <rule ID> (<count>)`                | `<path>:<line>:<column> <message>`, indented |
+| `severity` | `<severity> (<count>)`, `fatal` to `info`   | `<path>:<line>:<column> [<code>] <message>`  |
+
+Rule blocks come with the most results first; review items follow in their own `To review (<n>):` part, grouped the
+same way. [`--top <n>`](cli/check.md#--top) keeps the `<n>` groups with the most counted findings, then the most review
+items, then by name. The other parts always count every result:
+
+```text
+C-F3 functions/number_of_columns (1)
+  src/utils.c:15:81 line is 81 columns long (max 80)
+
+... 2 more rules hidden (--top 2)
+```
+
+Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), the findings and the totals describe the new findings
+only, and a line before the result counts them and the fixed ones. It ends with `  (no previous run)` when no
+reference run exists:
+
+```text
+New: 1  Fixed: 1
+Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
+```
 
 Since 2.2.0, when the project sets [`[limits]`](configuration-file.md#limits), the result line ends with the verdict
 and a `Limits` line follows it, also with `--summary-only`, `--silent` and `--super-silent`:
@@ -294,6 +327,33 @@ Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
 | `counted`                                        | integer | Findings that count toward failure with the threshold in effect |
 | `fixed`                                          | integer | Fixes applied by `--fix`                                        |
 | `by_rule`                                        | object  | Findings per rule ID; rules without findings are left out       |
+| `since_last`                                     | object  | With `--since-last` only; since 2.2.0, see below                |
+
+`summary.since_last` is present with [`--since-last`](cli/check.md#--since-last) only, and optional in the schema
+(`schema_version` stays `1`). The `diagnostics` array and the totals then hold the new findings only:
+
+```json
+"since_last": {
+  "reference_run": {
+    "id": 2,
+    "started_at": "2026-12-09T13:22:19Z",
+    "version": "2.1.0",
+    "selection_changed": false
+  },
+  "new": 0,
+  "fixed": 0
+}
+```
+
+| Field                             | Type           | Content                                                                 |
+|-----------------------------------|----------------|-------------------------------------------------------------------------|
+| `reference_run`                   | object or null | Last recorded full run compared with; `null` when there is none         |
+| `reference_run.id`                | integer        | Run ID in the history, as `jccs history` shows it                       |
+| `reference_run.started_at`        | string         | Start time of that run, UTC, ISO 8601                                   |
+| `reference_run.version`           | string         | **JCCS** version of that run                                            |
+| `reference_run.selection_changed` | boolean        | `true` when that run selected other rules or files                      |
+| `new`                             | integer        | Findings shown that the reference run did not have                      |
+| `fixed`                           | integer        | Findings of the reference run, at or above `run.min_severity`, now gone |
 
 ### `diagnostics[]`
 
@@ -553,6 +613,10 @@ jccs check --report html:jccs.html
 
 Since 2.2.0, with [`[limits]`](configuration-file.md#limits), a second paragraph under the result gives the same
 `Limits (<name>): ACCEPTED` or `REJECTED` text as the text format.
+
+Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), a paragraph under the result gives
+`New: <n>  Fixed: <m>`, followed by `(no previous run)` when no reference run exists, and the items are the new
+findings only.
 
 Under the result, the thresholds line gives `fail_on`, `max_errors` and, since 2.1.0, the lowest severity shown:
 `Fails on minor and above, 0 tolerated. Shows minor and above, 7 hidden.` The hidden count is left out when nothing

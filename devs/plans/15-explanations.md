@@ -430,9 +430,9 @@ never changes the exit code, the summary counts or the order of diagnostics.
 - `sources/explain/build.py:short_explanations(catalog, rule_ids)` builds, once per run, a mapping
   `rule id -> ShortExplanation(lead, rationale, advice, doc)` for the rules of the shown diagnostics and of the active
   plan (internal codes are their own rule id); the plan rules let every SARIF rule descriptor carry its help, with or
-  without a finding. `sources/subcommands/check/handler.py:_view` passes it to `ReportView.build`; the report view
-  (`sources/outputs/report.py:ReportView.explanations`) carries it; renderers read it, they never load rule files
-  themselves.
+  without a finding. `sources/subcommands/check/handler.py:check_report_view` passes it to `ReportView.build`; the
+  report view (`sources/outputs/report.py:ReportView.explanations`) carries it; renderers read it, they never load rule
+  files themselves.
 - Internal codes take their text from `INTERNAL_CODES` (section 10).
 
 ### 9.2 Per format

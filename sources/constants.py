@@ -1,4 +1,5 @@
 import re
+from dataclasses import replace
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -11,13 +12,18 @@ from sources.cli.converters import (
     positive_float,
     positive_int,
     positive_int_or_auto,
+    watch_debounce,
+    watch_format,
+    watch_interval,
 )
 from sources.enums import (
     ArgumentType,
     CodeContext,
     DoctorGroup,
+    GroupBy,
     HistoryMetric,
     HookKind,
+    NotifyOn,
     NodeKind,
     OutputFormat,
     PromptShell,
@@ -392,6 +398,7 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("cache_dir", ArgumentType.STR, default=DEFAULT_CACHE_DIRECTORY, description="Directory of the result cache, relative to the project root."),
     ArgumentSpec("history", ArgumentType.BOOL, default=True, description="Record each check run in the history of ~/.JCCS-global (false in either the project or the global config turns it off)."),
     ArgumentSpec("explain", ArgumentType.BOOL, default=False, description="Print why each shown diagnostic matters, as with check --explain."),
+    ArgumentSpec("group_by", ArgumentType.ENUM, default=GroupBy.FILE.value, choices=tuple(item.value for item in GroupBy), description="Blocks of the text report: one per file, rule or severity (check --group-by)."),
 )
 
 # Runs kept per project in the history when no config sets `[history] limit` (plan 13, section 3.4).
@@ -444,6 +451,22 @@ LIMITS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("info", ArgumentType.INT, default=None, minimum=0, description="Info findings tolerated (not set: no limit)."),
 )
 
+# Default seconds between two polls of `jccs watch` (plan 14, section 4.1).
+WATCH_DEFAULT_INTERVAL: float = 0.5
+
+# Default quiet seconds before `jccs watch` re-runs after a change (plan 14, section 2.4).
+WATCH_DEFAULT_DEBOUNCE: float = 0.2
+
+# Keys of the `[watch]` section (plan 05, section 4.7), in the project and the global config. No default in the file,
+# so that an unset project value lets the global config decide; `--on-change` has no key (values are never executed).
+WATCH_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("interval", ArgumentType.FLOAT, default=None, minimum=0.1, maximum=10, description=f"Seconds between two polls of jccs watch (not set: {WATCH_DEFAULT_INTERVAL})."),
+    ArgumentSpec("debounce", ArgumentType.FLOAT, default=None, minimum=0, maximum=5, description=f"Quiet seconds before jccs watch re-runs after a change (not set: {WATCH_DEFAULT_DEBOUNCE})."),
+    ArgumentSpec("clear", ArgumentType.BOOL, default=None, description="Whether jccs watch clears the screen before each run (not set: true)."),
+    ArgumentSpec("notify", ArgumentType.BOOL, default=None, description="Whether jccs watch sends desktop notifications (not set: false)."),
+    ArgumentSpec("notify_on", ArgumentType.ENUM, default=None, choices=tuple(item.value for item in NotifyOn), description="When jccs watch notifies (not set: change)."),
+)
+
 # Name of the limits in the verdict when `[limits] name` is not set.
 DEFAULT_LIMITS_NAME: str = "limits"
 
@@ -454,10 +477,11 @@ FIXED_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyTy
     "rules": RULES_KEYS,
     "history": HISTORY_KEYS,
     "limits": LIMITS_KEYS,
+    "watch": WATCH_KEYS,
 })
 
 # Sections of `.jccs.ini` added by a schema version, with the first `[jccs] version` that accepts them.
-CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2})
+CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2})
 
 # Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
 GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
@@ -466,6 +490,7 @@ GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if
 GLOBAL_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyType({
     "jccs": GLOBAL_JCCS_KEYS,
     "history": HISTORY_KEYS,
+    "watch": WATCH_KEYS,
 })
 
 # Prefix of per-rule sections.
@@ -1068,6 +1093,42 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         conflicts=("summary_only", "super_silent", "extreme_silent"),
         since="2.2.0",
     ),
+    # Only what changed since the last full run (plan 13, section 5).
+    FlagSpec(
+        name="since_last",
+        long="--since-last",
+        description="Show only the findings new since the last recorded full check, with New and Fixed counts.",
+        conflicts=("stdin", "diff", "rollback"),
+        since="2.2.0",
+    ),
+    # Blocks of the text report (plan 08, section 4.4).
+    FlagSpec(
+        name="group_by",
+        long="--group-by",
+        description="Group the text report by file, rule or severity (default: [jccs] group_by, file).",
+        values=(ValueSpec("key", GroupBy),),
+        conflicts=("summary_only", "super_silent", "extreme_silent"),
+        since="2.2.0",
+    ),
+    # Largest groups only (plan 08, section 4.5).
+    FlagSpec(
+        name="top",
+        long="--top",
+        description="Show only the N largest groups of the text report (counted findings first).",
+        values=(ValueSpec("n", positive_int),),
+        conflicts=("summary_only", "super_silent", "extreme_silent"),
+        since="2.2.0",
+    ),
+    # Ask before each fix (plan 07, section 12).
+    FlagSpec(
+        name="interactive",
+        short="-i",
+        long="--interactive",
+        description="With --fix, show each safe fix and ask before applying it.",
+        requires=("fix",),
+        conflicts=("diff", "ci", "stdin", "stdin_filelist", "rollback", "super_silent", "extreme_silent"),
+        since="2.2.0",
+    ),
     # Run not recorded in the history (plan 13, section 4.1).
     FlagSpec(
         name="no_history",
@@ -1159,6 +1220,104 @@ CHECK_COMMAND: CommandSpec = CommandSpec(
     description="Scan the project against rules.",
     flags=CHECK_FLAGS,
     exclusive_groups=CHECK_EXCLUSIVE_GROUPS,
+    operands=VALUE_PATH,
+)
+
+
+# ============================================================
+# `watch` — re-check on file changes
+# ============================================================
+
+# `check` flags that `watch` accepts with the same meaning, applied to every run (plan 14, section 4.2).
+WATCH_SHARED_FLAGS: tuple[str, ...] = (
+    "root", "config", "exclude", "include", "only", "cache", "no_cache", "fail_on", "strict", "min_severity",
+    "max_errors", "explain", "silent", "summary_only", "format", "report", "changed_only", "group_by", "top",
+)
+
+# Report formats `watch -f` accepts (text screen, or JSON lines).
+WATCH_FORMATS: tuple[str, ...] = ("text", "json")
+
+# Seconds after the debounce start past which a run starts even if files keep changing (plan 14, section 2.4).
+WATCH_DEBOUNCE_CAP: float = 2.0
+
+# Lines read on stdin that stop `watch` (stripped, lower case).
+WATCH_QUIT_WORDS: frozenset[str] = frozenset({"q", "quit"})
+
+# Version of the JSON lines of `watch -f json` (plan 14, section 2.10).
+WATCH_JSON_SCHEMA_VERSION: int = 1
+
+# Shortest time between two desktop notifications, in seconds; one inside the window is dropped (WATCH-10).
+NOTIFY_MIN_GAP: float = 2.0
+
+# Seconds before a notification command is stopped.
+NOTIFY_TIMEOUT: float = 2.0
+
+# Milliseconds a notification stays on screen.
+NOTIFY_EXPIRE_MS: int = 5000
+
+# Consecutive notification failures after which notifications are turned off for the session.
+NOTIFY_MAX_FAILURES: int = 3
+
+# Flags of the `watch` subcommand (plan 14, section 4; plan 02, section 10).
+WATCH_FLAGS: tuple[FlagSpec, ...] = (
+    *(replace(flag, conflicts=tuple(name for name in flag.conflicts if name in WATCH_SHARED_FLAGS), since=flag.since or "2.2.0")
+      if flag.name != "format" else
+      replace(flag, description="Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH.",
+              values=(ValueSpec("format", watch_format),), since="2.2.0")
+      for flag in CHECK_FLAGS if flag.name in WATCH_SHARED_FLAGS),
+    # Poll interval.
+    FlagSpec(
+        name="interval",
+        long="--interval",
+        description=f"Seconds between two scans for changes, 0.1 to 10 (default: [watch] interval, else {WATCH_DEFAULT_INTERVAL}).",
+        values=(ValueSpec("seconds", watch_interval),),
+        since="2.2.0",
+    ),
+    # Debounce.
+    FlagSpec(
+        name="debounce",
+        long="--debounce",
+        description=f"Quiet seconds after a change before the check runs, 0 to 5 (default: [watch] debounce, else {WATCH_DEFAULT_DEBOUNCE}).",
+        values=(ValueSpec("seconds", watch_debounce),),
+        since="2.2.0",
+    ),
+    # No screen clearing.
+    FlagSpec(
+        name="no_clear",
+        long="--no-clear",
+        description="Print each run below the previous one instead of redrawing the screen.",
+        since="2.2.0",
+    ),
+    # Desktop notifications.
+    FlagSpec(
+        name="notify",
+        long="--notify",
+        description="Send a desktop notification after a run (notify-send or gdbus).",
+        since="2.2.0",
+    ),
+    # When to notify.
+    FlagSpec(
+        name="notify_on",
+        long="--notify-on",
+        description="When to notify: change (counted findings changed, or an error appeared or went away), new (new counted findings) or always.",
+        values=(ValueSpec("when", NotifyOn),),
+        since="2.2.0",
+    ),
+    # Hook.
+    FlagSpec(
+        name="on_change",
+        long="--on-change",
+        description="Shell command run after each check, with JCCS_EXIT, JCCS_COUNTED, JCCS_NEW and JCCS_FIXED set.",
+        values=(ValueSpec("command", str),),
+        since="2.2.0",
+    ),
+)
+
+# The `watch` subcommand.
+WATCH_COMMAND: CommandSpec = CommandSpec(
+    name="watch",
+    description="Check the project, then check it again after every file change, until q + Enter or Ctrl-C.",
+    flags=WATCH_FLAGS,
     operands=VALUE_PATH,
 )
 
@@ -2060,6 +2219,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND),
+    subcommands=(CHECK_COMMAND, WATCH_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

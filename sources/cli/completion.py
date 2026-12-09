@@ -1,6 +1,6 @@
 import configparser
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
@@ -15,6 +15,7 @@ from sources.constants import (
     PRESET_NAME_PATTERN,
     PRESET_SECTION,
     PROJECT_BACKUPS_DIRECTORY_NAME,
+    WATCH_SHARED_FLAGS,
 )
 from sources.enums import Shell
 
@@ -38,6 +39,9 @@ KIND_RULE: str = "rule"
 # Value kind of a `jccs explain` code (completed with the built-in codes and the internal codes).
 KIND_CODE: str = "code"
 
+# Value kind of a shell command (`watch --on-change`): completed with the command names of the shell.
+KIND_COMMAND: str = "command"
+
 # Value kind of a free value (no completion).
 KIND_TEXT: str = "text"
 
@@ -55,6 +59,10 @@ KIND_PRESET: str = "preset"
 
 # Value kinds of the flags whose values are preset names, by flag name.
 PRESET_FLAG_KINDS: dict[str, tuple[str, ...]] = {"preset": (KIND_PRESET,)}
+
+# Flags a command reuses from another command, listed in their own group by zsh (`-- check option --`): command
+# name -> (group, names of the reused flags).
+SHARED_FLAG_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {"watch": ("check", WATCH_SHARED_FLAGS)}
 
 # Prefix of an enumerated value kind, followed by the choices separated by "|".
 KIND_ENUM_PREFIX: str = "enum:"
@@ -81,6 +89,9 @@ class FlagCompletion:
             Whether the values repeat until the next flag.
         hint : str
             Values as shown next to the flag ("<path>", "<info|minor|major|fatal>", "<glob>..."), or "".
+        group : str
+            Group the flag is listed under ("" for the flags of the command itself, "check" for the `check` flags
+            `watch` reuses).
     """
 
     tokens: tuple[str, ...]
@@ -88,6 +99,7 @@ class FlagCompletion:
     kinds: tuple[str, ...]
     variadic: bool
     hint: str = ""
+    group: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +173,7 @@ def _value_kind(value: ValueSpec) -> str:
     choices: tuple[str, ...] | None = value.choices
     if choices:
         return KIND_ENUM_PREFIX + "|".join(_safe(choice) for choice in choices)
-    if value.metavar in (KIND_PATH, KIND_DIRECTORY, KIND_CATEGORY, KIND_RULE, KIND_CODE):
+    if value.metavar in (KIND_PATH, KIND_DIRECTORY, KIND_CATEGORY, KIND_RULE, KIND_CODE, KIND_COMMAND):
         return value.metavar
     return KIND_TEXT
 
@@ -223,7 +235,8 @@ def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
     commands: list[CommandCompletion] = []
     for chain in root.walk():
         command: CommandSpec = chain[-1]
-        flags: list[FlagCompletion] = [_flag(flag) for flag in command.flags]
+        group, shared = SHARED_FLAG_GROUPS.get(command.name, ("", ()))
+        flags: list[FlagCompletion] = [replace(_flag(flag), group=group if flag.name in shared else "") for flag in command.flags]
         for ancestor in chain[:-1]:
             flags.extend(_flag(flag) for flag in ancestor.flags if flag.inherited and not command.find_flag(flag.tokens[0]))
         commands.append(CommandCompletion(
@@ -404,10 +417,19 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], details
         list[str]
             Script lines.
     """
-    lines: list[str] = [f"{prefix}_flag_rows() {{", '    case "$1" in']
+    lines: list[str] = [f"{prefix}_flag_rows() {{", '    case "$1${2+:$2}" in']
     for command in commands:
         rows: str = " ".join(_row(" ".join(flag.tokens), flag.hint, flag.description) for flag in command.flags)
         lines.append(f"        {command.name}) printf '%s\\n' {rows} ;;")
+        groups: list[str] = sorted({flag.group for flag in command.flags if flag.group})
+        for group in ["", *groups] if groups else []:
+            rows = " ".join(_row(" ".join(flag.tokens), flag.hint, flag.description) for flag in command.flags if flag.group == group)
+            lines.append(f"        {command.name}:{group}) printf '%s\\n' {rows} ;;")
+    lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_flag_groups() {{", '    case "$1" in'])
+    for command in commands:
+        groups = sorted({flag.group for flag in command.flags if flag.group})
+        if groups:
+            lines.append(f"        {command.name}) printf '%s\\n' {_sh_quote(' '.join(groups))} ;;")
     lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_subcommand_rows() {{", '    case "$1" in'])
     for command in commands:
         if command.subcommands:
@@ -745,6 +767,10 @@ _jccs() {
             COMPREPLY=()
             while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -d -- "$current")
             ;;
+        command)
+            COMPREPLY=()
+            while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -c -- "$current" | sort -u)
+            ;;
         enum:*) _jccs_reply "$(printf '%s' "${kind#enum:}" | tr '|' ' ')" "$current" ;;
         category) _jccs_offer "$current" _jccs_category_rows ;;
         backup) _jccs_offer "$current" _jccs_backup_rows ;;
@@ -806,7 +832,10 @@ _jccs_default_styles() {
     local value
     zstyle -s "$context:descriptions" format value ||
         zstyle "$context:descriptions" format '%F{yellow}%B-- %d --%b%f'
+    zstyle -s "$context" group-name value || zstyle "$context" group-name ''
     [[ -z $(zstyle -L "$context" list-colors) ]] || return 0
+    [[ -n $(zstyle -L "$context:check-options" list-colors) ]] ||
+        zstyle "$context:check-options" list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)( <[^ ]#|)( <[^ ]#|)*=0=1;36=1;36=33=33'
     [[ -n $(zstyle -L "$context:options" list-colors) ]] ||
         zstyle "$context:options" list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)( <[^ ]#|)( <[^ ]#|)*=0=1;36=1;36=33=33'
     [[ -n $(zstyle -L "$context:commands" list-colors) ]] ||
@@ -840,6 +869,7 @@ _jccs() {
     case "$kind" in
         (path) _files ;;
         (dir) _files -/ ;;
+        (command) _cmdstring ;;
         (enum:*) candidates=(${(s:|:)${kind#enum:}}); _wanted -V values expl value compadd -a candidates ;;
         (category) _jccs_offer categories category _jccs_category_rows ;;
         (backup) _jccs_offer backups project _jccs_backup_rows ;;
@@ -848,7 +878,18 @@ _jccs() {
         (backup-or-all) _jccs_offer backups project _jccs_backup_rows all ;;
         (rule) _jccs_offer rules rule _jccs_rule_rows "$_jccs_before" ;;
         (text) _message -e values value ;;
-        (*) _jccs_offer options option _jccs_flag_rows "$_jccs_cmd" ;;
+        (*)
+            local group groups=$(_jccs_flag_groups "$_jccs_cmd") ret=1
+            if [[ -z $groups ]]; then
+                _jccs_offer options option _jccs_flag_rows "$_jccs_cmd"
+                return
+            fi
+            _jccs_offer options option _jccs_flag_rows "$_jccs_cmd" "" && ret=0
+            for group in ${=groups}; do
+                _jccs_offer "$group-options" "$group option" _jccs_flag_rows "$_jccs_cmd" "$group" && ret=0
+            done
+            return ret
+            ;;
     esac
 }
 
@@ -1077,6 +1118,8 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
                 parts.append("-r -F")
             elif first == KIND_DIRECTORY:
                 parts.append("-x -a '(__fish_complete_directories)'")
+            elif first == KIND_COMMAND:
+                parts.append("-x -a '(__fish_complete_command)'")
             elif first.startswith(KIND_ENUM_PREFIX):
                 parts.append(f"-x -a {_fish_quote(' '.join(first[len(KIND_ENUM_PREFIX):].split('|')))}")
             elif first == KIND_CATEGORY:

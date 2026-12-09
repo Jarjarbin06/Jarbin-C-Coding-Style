@@ -92,7 +92,25 @@
         "hidden": {"type": "integer", "minimum": 0},
         "counted": {"type": "integer", "minimum": 0},
         "fixed": {"type": "integer", "minimum": 0},
-        "by_rule": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}
+        "by_rule": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+        "since_last": {
+          "description": "With check --since-last: the reference run and the new and fixed counts.",
+          "type": "object",
+          "required": ["reference_run", "new", "fixed"],
+          "properties": {
+            "reference_run": {
+              "type": ["object", "null"],
+              "properties": {
+                "id": {"type": ["integer", "null"]},
+                "started_at": {"type": ["string", "null"]},
+                "version": {"type": ["string", "null"]},
+                "selection_changed": {"type": "boolean"}
+              }
+            },
+            "new": {"type": "integer", "minimum": 0},
+            "fixed": {"type": "integer", "minimum": 0}
+          }
+        }
       }
     },
     "diagnostics": {

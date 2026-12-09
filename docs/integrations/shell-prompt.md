@@ -33,8 +33,9 @@ Show the result of the last `jccs check` of the current project in your prompt, 
 
 ## How it works
 
-Each `jccs check` writes one line to `.JCCS/status` in the project. Before each prompt, a small shell function
-reads that file from the current directory or one of its parents, and shows a segment:
+Each `jccs check`, and each run of [`jccs watch`](../guides/watch.md), writes one line to `.JCCS/status` in the
+project. Before each prompt, a small shell function reads that file from the current directory or one of its parents,
+and shows a segment:
 
 | Last check                    | Segment                                         |
 |-------------------------------|-------------------------------------------------|
@@ -50,7 +51,7 @@ through `.JCCS/.gitignore`.
 
 > [!NOTE]
 > The prompt shows the last result, not the current state of your files: edit a file, and the segment keeps the old
-> result until the next `jccs check`.
+> result until the next `jccs check`. Keep `jccs watch` running in another terminal to update it after each save.
 
 ## Get the steps from jccs init
 
@@ -233,7 +234,7 @@ The snippet does not change often, but it names the **JCCS** version that genera
 | `jccs prompt --status` works, prompt empty | The snippet is not loaded: open a new terminal, or `source` the file again             |
 | Segment twice in the prompt                | Two different snippet files are loaded: keep one `source` line                         |
 | Zsh segment missing with Powerlevel10k     | Use `jccs prompt --shell p10k` and add `jccs` to the prompt elements                    |
-| The result does not change                 | The prompt shows the last `jccs check`; `--ci` and `--stdin` runs do not update it     |
+| The result does not change                 | The prompt shows the last `jccs check`; `--ci` and `--stdin` runs do not update it. Run `jccs watch` to update it after each save |
 | Squares instead of symbols                 | The terminal font lacks them: use `--symbols ascii`, or a Nerd Font for `nerd`         |
 
 ## See also
@@ -242,3 +243,4 @@ The snippet does not change often, but it names the **JCCS** version that genera
 - [Shell completion](../guides/shell-completion.md): complete `jccs` commands and flags with Tab
 - [Git hooks](git-hooks.md): check staged files before each commit
 - [Set up a project](../guides/init.md): the prompt steps with the rest of the project setup
+- [Watch a project](../guides/watch.md): update the status after every save

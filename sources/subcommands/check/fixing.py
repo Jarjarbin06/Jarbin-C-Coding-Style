@@ -1,5 +1,6 @@
 import dataclasses
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,7 +12,10 @@ from sources.engine.outcome import describe_outcome
 from sources.engine.runner import RunResult
 from sources.enums import SeverityLevel
 from sources.fixers.diff import project_diff
+from sources.analysis.source import SourceFile
 from sources.fixers.engine import FileFixResult, FixOutcome, fix_project
+from sources.fixers.interactive import InteractiveOutcome, fix_project_interactive
+from sources.fixers.model import Fix
 from sources.fixers.journal import JournalFile, create_journal
 from sources.fixers.writer import inside, replace_file
 from sources.utils.git import git_run
@@ -41,6 +45,8 @@ class FixRun:
             Files rewritten.
         failed : tuple[tuple[str, str], ...]
             Files that could not be rewritten, with the reason.
+        interrupted : bool
+            Whether Ctrl-C stopped an interactive session (the files finished before are written).
     """
 
     report: CheckReport
@@ -49,6 +55,7 @@ class FixRun:
     journal_id: str | None
     written: tuple[str, ...]
     failed: tuple[tuple[str, str], ...]
+    interrupted: bool = False
 
 
 def dirty_files(root: Path, paths: list[str]) -> list[str]:
@@ -173,7 +180,8 @@ def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) ->
     )
 
 
-def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_directory: Path) -> FixRun:
+def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_directory: Path,
+              ask: Callable[[Fix, SourceFile], str] | None = None) -> FixRun:
     """
         `check --fix`: fix the analysed files in memory, then either return the diff (`--diff`, nothing is
         written, no journal) or save a journal and rewrite the changed files atomically (plan 07, sections 4, 8
@@ -191,6 +199,8 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
             Whether a journal is written before rewriting files (`--no-backup` turns it off).
         project_directory : Path
             The .JCCS directory of the project.
+        ask : Callable[[Fix, SourceFile], str] | None
+            `--interactive`: asks before each fix (plan 07, section 12), or None to apply every safe fix.
 
         Returns
         ----------
@@ -205,7 +215,13 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
     files = report.project.files
     contents: dict[str, bytes] = {path: source.raw for path, source in files.items() if source.skipped is None}
     skipped: dict[str, str] = {path: source.skipped for path, source in files.items() if source.skipped is not None}
-    outcome: FixOutcome = fix_project(report.plan, contents, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root)
+    interrupted: bool = False
+    if ask is not None:
+        session: InteractiveOutcome = fix_project_interactive(report.plan, contents, ask, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root)
+        outcome: FixOutcome = session.outcome
+        interrupted = session.interrupted
+    else:
+        outcome = fix_project(report.plan, contents, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root)
     changed: list[FileFixResult] = [file for file in outcome.files if file.changed]
     if diff_only:
         diff: str = project_diff((file.path, file.original, file.fixed) for file in changed)
@@ -226,4 +242,4 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
             failed.append((file.path, problem))
     if written:
         remember_run(report, outcome.project, outcome.result)
-    return FixRun(_fixed_report(report, outcome, {path for path, _ in failed}), outcome, None, journal_id, tuple(written), tuple(failed))
+    return FixRun(_fixed_report(report, outcome, {path for path, _ in failed}), outcome, None, journal_id, tuple(written), tuple(failed), interrupted)

@@ -12,6 +12,7 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 - [`[jccs]`](#jccs)
 - [`[history]`](#history)
 - [`[limits]`](#limits)
+- [`[watch]`](#watch)
 - [Schema versions](#schema-versions)
 - [Global configuration file](#global-configuration-file)
 - [`[paths]`](#paths)
@@ -101,6 +102,7 @@ Run settings.
 | `cache_dir`         | path                              | `.JCCS/cache` | Directory of the result cache; since 2.1.0                                |
 | `history`           | boolean                           | `true`        | Record each `jccs check` run in the history; since 2.2.0                  |
 | `explain`           | boolean                           | `false`       | Explain each shown diagnostic, as `jccs check --explain`; since 2.2.0     |
+| `group_by`          | `file`, `rule`, `severity`        | `file`        | Blocks of the text report, as `jccs check --group-by`; since 2.2.0        |
 
 - **`version`:** the sections that need a later schema are refused in an older one. See
   [Schema versions](#schema-versions).
@@ -124,6 +126,10 @@ Run settings.
   shown diagnostic, as [`--explain`](cli/check.md#--explain) does. Where `--explain` is refused (`--summary-only`,
   `--super-silent`, `--extreme-silent`), the key is ignored. It is a project key only: in the global configuration
   file it is an unknown key. See [Understand a rule](../guides/explaining.md).
+- **`group_by`:** groups the text report, on the console and in `text` report files, of `jccs check` and
+  `jccs watch`, by file, rule or severity. [`--group-by`](cli/check.md#--group-by) wins over it. Other formats ignore
+  it, and it is never refused. It is a project key only: in the global configuration file it is an unknown key. See
+  [Group the text report](../guides/reports.md#group-the-text-report).
 
 ## `[history]`
 
@@ -168,6 +174,35 @@ minor = 3
 info =
 ```
 
+## `[watch]`
+
+Your defaults for [`jccs watch`](../guides/watch.md). Since 2.2.0; it needs `version = 2`. The section is accepted in
+the project file and in the [global configuration file](#global-configuration-file).
+
+| Key         | Type                           | Default | Effect                                                     |
+|-------------|--------------------------------|---------|------------------------------------------------------------|
+| `interval`  | number, `0.1` to `10`          | not set | Seconds between two scans for changes; not set, `0.5`      |
+| `debounce`  | number, `0` to `5`             | not set | Quiet seconds before a run after a change; not set, `0.2`  |
+| `clear`     | `true` or `false`              | not set | `false` prints each run below the previous one; not set, `true` |
+| `notify`    | `true` or `false`              | not set | Send a desktop notification after a run; not set, `false`  |
+| `notify_on` | `change`, `new` or `always`    | not set | When to notify; not set, `change`                          |
+
+- **Precedence:** for each key, the flag wins, then the project file, then the global file, then the default. An empty
+  project value lets the global file decide.
+- **Read once:** `jccs watch` reads the keys when it starts. A change of the file starts a run with the new rules,
+  but the `[watch]` values stay the same until you restart it.
+- **No hook:** the `--on-change` command has no key, so a configuration file never makes **JCCS** run a command.
+- **Generated file:** `jccs check` and `jccs init` write the section with every key empty.
+
+```ini
+[watch]
+interval = 1
+debounce = 0.5
+clear = false
+notify = true
+notify_on = new
+```
+
 ## Schema versions
 
 `version` in `[jccs]` names the schema of the file. **JCCS** reads every schema up to its own and refuses a newer one.
@@ -175,13 +210,13 @@ info =
 | `version` | Since | Adds                    |
 |----------:|-------|-------------------------|
 | `1`       | 2.0.0 | Every other section     |
-| `2`       | 2.2.0 | [`[limits]`](#limits)   |
+| `2`       | 2.2.0 | [`[limits]`](#limits), [`[watch]`](#watch) |
 
 - Files written by `jccs check` and `jccs init` since 2.2.0 say `version = 2`.
-- A `version = 1` file without `[limits]` keeps working unchanged.
-- A `version = 1` file with a `[limits]` section stops the command with exit code `3`.
+- A `version = 1` file without `[limits]` and `[watch]` keeps working unchanged.
+- A `version = 1` file with a `[limits]` or `[watch]` section stops the command with exit code `3`.
 
-To upgrade a version 1 file, change one line of `[jccs]`, then add `[limits]` if you want it:
+To upgrade a version 1 file, change one line of `[jccs]`, then add `[limits]` or `[watch]` if you want them:
 
 ```diff
  [jccs]
@@ -202,6 +237,7 @@ users a clearer message.
 |-------------|-----------|----------------------------------------------------------------------------|
 | `[jccs]`    | `history` | `false` turns the history off for every project, whatever the project says |
 | `[history]` | `limit`   | Runs kept per project when the project file does not set `limit`           |
+| `[watch]`   | every key | Defaults of `jccs watch` for the keys the project file does not set        |
 
 - The folder is `~/.JCCS-global/`, or the absolute path in the environment variable `JCCS_GLOBAL_DIR`. **JCCS**
   creates it with the first recorded run; create `config.ini` yourself.
@@ -216,6 +252,9 @@ history = true
 
 [history]
 limit = 200
+
+[watch]
+notify = true
 ```
 
 ## `[paths]`
@@ -318,7 +357,9 @@ A flag given on the command line wins over the configuration file for that run. 
 | History            | `history`                        | [`--no-history`](cli/check.md#--no-history)     | Run not recorded            |
 | History            | `history`                        | [`--ci`](cli/check.md#--ci)                     | Run not recorded            |
 | Explanations       | `explain`                        | [`--explain`](cli/check.md#--explain)           | On for that run             |
+| Text layout        | `group_by`                       | [`--group-by`](cli/check.md#--group-by)         | Flag replaces               |
 | Grader limits      | `[limits]`                       | -                                               | No flag changes them        |
+| Watch settings     | `[watch]` keys                   | [`jccs watch`](cli/watch.md) flags              | Flag replaces               |
 
 - `--fail-on` and `--max-errors` never change the `[limits]` verdict; `--strict` makes heuristic review items count
   toward it, and `--exit-zero` turns its `84` into `0` too.
@@ -354,15 +395,15 @@ jccs: error: /home/user/project/.JCCS/.jccs.ini: [limits] needs the configuratio
 hint: Set version = 2 in [jccs].
 ```
 
-| Problem                                                  | Exit code |
-|----------------------------------------------------------|----------:|
-| Unknown section or key, value of the wrong type or range | `3`       |
-| `version` above `2`, `[limits]` in a `version = 1` file  | `3`       |
-| Malformed INI (line outside a section, duplicate key)    | `3`       |
-| Unknown selector, rule configured twice, unknown check   | `3`       |
-| `min_jccs_version` newer than the running **JCCS**       | `3`       |
-| No active rule left                                      | `3`       |
-| File that cannot be read, `--config` path without a file | `4`       |
+| Problem                                                   | Exit code |
+|-----------------------------------------------------------|----------:|
+| Unknown section or key, value of the wrong type or range  | `3`       |
+| `version` above `2`, `[limits]` or `[watch]` in version 1 | `3`       |
+| Malformed INI (line outside a section, duplicate key)     | `3`       |
+| Unknown selector, rule configured twice, unknown check    | `3`       |
+| `min_jccs_version` newer than the running **JCCS**        | `3`       |
+| No active rule left                                       | `3`       |
+| File that cannot be read, `--config` path without a file  | `4`       |
 
 `jccs --paths`, `jccs info --config-path` and `jccs rule` read the file too and stop the same way.
 
@@ -402,6 +443,8 @@ cache = true
 cache_dir = build/jccs-cache
 # Print why each shown finding matters, as check --explain does.
 explain = true
+# Group the text report by rule, as check --group-by rule does.
+group_by = rule
 
 [paths]
 # Custom rules live in .JCCS/rules/<category>/<name>.ini.
@@ -433,6 +476,12 @@ name = Epitech TA
 fatal = 0
 major = 0
 minor = 3
+
+[watch]
+# Scan for changes every second, and notify when new findings appear.
+interval = 1
+notify = true
+notify_on = new
 ```
 
 ## See also

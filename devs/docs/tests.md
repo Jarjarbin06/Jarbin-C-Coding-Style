@@ -1,8 +1,9 @@
 # tests
 
 Code:    tests/, sources/subcommands/test/, Makefile
-Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md
-Checked: 2026-12-08
+Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
+         devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md, devs/plans/08-output-and-reporting.md
+Checked: 2026-12-09
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -186,27 +187,29 @@ to the built-in rules of severity `info`).
 
 ### 5.7 JT_APPLICATION
 
-| Group          | Tests                                                                                                                                                                                                        |
-|----------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                                      |
-| `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, limits outputs, logs, result cache (config keys, flags, directory resolution, `--paths`, runs, after `--fix`) |
-| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                                              |
-| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; preset names; `explain` codes; zsh also inside compinit (`zsh/zpty`)                           |
-| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                                      |
-| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                                                                                                                                       |
-| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env                                                                                                                      |
-| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                                                                                                                                               |
-| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files                                                                                                                       |
-| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                                  |
-| `Prompt`       | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget                      |
-| `History`      | `check` recording and skips, project and global `history` and `limit` keys, warnings, `jccs history` table, `--since`, `--json`, `--graph`, `--metric`, `--projects`, `--forget`, refusals                   |
-| `Explain`      | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, SARIF, html, config key, refusal                                   |
-| `Stats`        | `jccs stats`: density, wording, Next block, check snapshot (kept, forgotten), no analysis, `--by`, `--top`, `--all-rows`, `--json`, `--graph`, `--fail-on`, `--min-severity`, `-r`, refusals                 |
-| `Score`        | `jccs score`: badge (deterministic SVG, grade colour, text widths), shields object, text equals the recorded score, trend, no analysis, `--json`, `--badge`, `--strict`, `--fail-under`, refusals            |
-| `Doctor`       | `jccs doctor`: read-only report, completion decision table, `--fix` (terminal, `-y`, repairs, log), project checks, refusals                                                                                 |
-| `Init`         | `jccs init`: creation and idempotence, dry run, presets and existing configuration, git hook, pre-commit entry, completion and prompt, wizard                                                                |
-| `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals), `--restore` (by name, by key, ambiguous), backup retention                          |
-| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                                             |
+| Group          | Tests                                                                                                                                                                                                           |
+|----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                                         |
+| `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, limits outputs, logs, result cache (config keys, flags, directory resolution, `--paths`, runs, after `--fix`)    |
+| `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                                                 |
+| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; preset names; `explain` codes; `--on-change` command names; zsh also inside compinit (`zsh/zpty`) |
+| `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                                         |
+| `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                                                                                                                                          |
+| `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env                                                                                                                         |
+| `Test`         | `jccs test`: list, filter, formats, seed, failures and timeout                                                                                                                                                  |
+| `Integrations` | `--changed-only` in real git repositories, `--stdin-filelist`, `--stdin`, GitHub files                                                                                                                          |
+| `Update`       | `jccs update` with a fake network and runner, real git remote for checkouts                                                                                                                                     |
+| `Prompt`       | `jccs prompt` usage; `check` writes `.JCCS/status` and skips `--ci`, `--diff`, `--stdin`; segment rules; snippets builtins only, run in bash, zsh, fish; p10k segment; 1000-hook budget                         |
+| `History`      | `check` recording and skips, project and global `history` and `limit` keys, warnings, `jccs history` table, `--since`, `--json`, `--graph`, `--metric`, `--projects`, `--forget`, refusals                      |
+| `Explain`      | `jccs explain`: text, resolution steps, project values and warnings, examples and JSON, `--list`, refusals; `check --explain` text, JSON, SARIF, html, config key, refusal                                      |
+| `Stats`        | `jccs stats`: density, wording, Next block, check snapshot (kept, forgotten), no analysis, `--by`, `--top`, `--all-rows`, `--json`, `--graph`, `--fail-on`, `--min-severity`, `-r`, refusals                    |
+| `Score`        | `jccs score`: badge (deterministic SVG, grade colour, text widths), shields object, text equals the recorded score, trend, no analysis, `--json`, `--badge`, `--strict`, `--fail-under`, refusals               |
+| `Doctor`       | `jccs doctor`: read-only report, completion decision table, `--fix` (terminal, `-y`, repairs, log), project checks, refusals                                                                                    |
+| `Init`         | `jccs init`: creation and idempotence, dry run, presets and existing configuration, git hook, pre-commit entry, completion and prompt, wizard                                                                   |
+| `Watch`        | `jccs watch`: first run and quit, refusals and start errors, `[watch]` precedence, session runs (new/fixed, error run, reports, hook), poller and loop with fakes, notifications                                |
+| `Display`      | `check --group-by` layouts and `[jccs] group_by`, `--top` and its refusals (K20, K21, K30), `--since-last` (text, JSON, K22), `--fix --interactive` with a fake terminal (answers, journal, K16, K17, K19)      |
+| `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals), `--restore` (by name, by key, ambiguous), backup retention                             |
+| `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                                                |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
 
@@ -276,7 +279,31 @@ outside a project with `root` `null`, exit `2` for `-y` without `--fix`, an unkn
 directory). Its `_sandbox` builds a temporary `HOME` with `SHELL=/bin/zsh`, a `JCCS_GLOBAL_DIR` path and a project in
 a real git work tree; `_run` gives a `TerminalStream` stdin when an answer is typed. The doctor tests live in
 `APPLICATION` and go through `run_main` (SETUP-24); the `SETUP` group holds the internals of `init` (§5.6).
-`JT_JCCS_Constants` expects twelve subcommands.
+`JT_JCCS_Constants` expects thirteen subcommands, `watch` among them.
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Watch.py` (`JTT_JCCS_APPLICATION_Watch`) has `JT_watch_first_run_and_quit`
+(`q` on stdin after the first run: header, `New: 0  Fixed: 0  (first run)`, no ANSI and no footer off a terminal,
+`.JCCS/status` written, no history file; `-f json` gives a `run` and a `stop` line; check display flags apply),
+`JT_watch_refusals` (exit `2` for refused and unknown flags, W4, W5, out-of-range values; exit `4` for a missing root,
+`3` for an invalid config at start), `JT_watch_settings_precedence` (flag, project, global, default),
+`JT_watch_session_runs` (new and fixed against the last successful run, the error run and its frame, the `--report`
+file rewritten, the hook variables and no hook after an error run), `JT_watch_poller_and_loop` (what is polled,
+excluded and absent inputs, `changed_paths`; a burst debounced into one run with a fake poller, keyboard and clock)
+and `JT_watch_notifications` (backend selection, command lines, the `--notify-on` table, rate limit, off after three
+failures). `JT_watch_first_run_and_quit` also checks that `--group-by severity` applies to every run;
+`JT_watch_refusals` covers W6 (`--group-by` with `-f json`), `--top 0` and `--top` with `--summary-only`.
+`JT_SETUP_JCCS_Presets:JT_preset_sets_any_key` also sets a `[watch]` key and `[jccs] group_by`.
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Display.py` (`JTT_JCCS_APPLICATION_Display`) has `JT_group_by_layouts`
+(`rule`, `severity` and `file` blocks, the config key as default and in `--report text:`), `JT_top_and_refusals`
+(largest groups, hidden line, summary unchanged; K20, K21, K30), `JT_since_last` (no previous run notice, new
+findings and `New: N  Fixed: M`, JSON `summary.since_last`, exit code unchanged, K22) and `JT_interactive_fix`
+(`?`, `n`, `a`, `q` and end of input through a `TerminalStream` whose `isatty` is true, accepted fixes journaled;
+K16, K17, K19).
+`JT_completion_commands` (`JT_APPLICATION_JCCS_Completion.py`) checks that `watch --on-change` completes command
+names in bash (`compgen -c`), zsh (`_cmdstring`) and fish (`__fish_complete_command`). `JT_completion_watch_groups` checks that zsh offers
+the flags `watch` shares with `check` in their own `check option` group, after the flags of `watch`, and that `check`
+keeps one group.
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Init.py` (`JTT_JCCS_APPLICATION_Init`) has `JT_init_creates_and_is_idempotent`
 (steps, next steps, a second run keeps everything, `--dry-run` writes nothing), `JT_init_presets_and_existing_config`

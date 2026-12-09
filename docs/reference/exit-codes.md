@@ -44,6 +44,7 @@ write scripts and CI jobs that react to the result of a run.
 | Command                                | `0` | `84` | `1` | `2` | `3` | `4` | `10` | `130` |
 |----------------------------------------|-----|------|-----|-----|-----|-----|------|-------|
 | [`jccs check`](cli/check.md)           | ✓   | ✓    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
+| [`jccs watch`](cli/watch.md)           | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✗     |
 | [`jccs rule`](cli/rule.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 | [`jccs info`](cli/info.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 | [`jccs update`](cli/update.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✓    | ✓     |
@@ -80,6 +81,12 @@ write scripts and CI jobs that react to the result of a run.
   change the code. An invalid configuration is reported as a check, so it never returns `3`. It returns `2` for `-y`
   without `--fix`, an unknown `--only` group, a `-r` path that is not a directory, and `--fix` without a terminal and
   without `-y`.
+- `jccs watch` returns `0` when you stop it with `q` + <kbd>Enter</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd> or `SIGTERM`,
+  never `84` or `130`: the result of each run is in its output, `.JCCS/status` and `JCCS_EXIT`. It returns `2` for a
+  flag it does not take (`--fix`, `--ci`, `-o`...), `-f junit|sarif|github`, `--group-by` or `--top` with `-f json`
+  and no text `--report`, `--notify-on` without notifications and an empty `--on-change`, `3` for an invalid
+  configuration at start and `4` for a missing root at start. A problem after the start is shown as a run and never
+  stops it. See [Watch a project](../guides/watch.md#exit-codes).
 - `jccs init` returns `2` for an unknown preset name or a missing preset file, a `-r` path that is not a directory,
   `--preset` on an edited `.JCCS/.jccs.ini` without `--force`, and three invalid answers to a wizard question. It
   returns `3` when the preset is invalid, and `4` for `--hooks git` outside a git work tree, a hook or completion file
@@ -129,9 +136,15 @@ Result: FAILED (0 finding(s) >= fatal within max_errors 0; Epitech TA limits exc
 | [`--fix`](cli/check.md#--fix)                   | The code reflects the findings left after the fix; a file that cannot be rewritten gives `4` |
 | [`--diff`](cli/check.md#--diff)                 | With `--fix`: the code of the analysis before the fix                                        |
 | [`--rollback`](cli/check.md#--rollback)         | `0` when every file is restored, `4` when a file edited since the fix is kept                |
+| [`--interactive`](cli/check.md#--interactive)   | With `--fix`: `130` after <kbd>Ctrl</kbd>+<kbd>C</kbd>; `2` without a terminal               |
 
 Since 2.1.0, [`--min-severity`](cli/check.md#--min-severity) hides diagnostics below a severity from the output and
 the reports, but never changes the exit code: it does not hide a diagnostic that counts toward failure.
+
+Since 2.2.0, [`--since-last`](cli/check.md#--since-last), [`--group-by`](cli/check.md#--group-by) and
+[`--top`](cli/check.md#--top) change what is shown, never the exit code. With `--fix --interactive`,
+<kbd>Ctrl</kbd>+<kbd>C</kbd> keeps the files fixed before it and returns `130`; the history and `.JCCS/status` are
+not written.
 
 `--exit-zero` changes only the process exit code: `run.exit_code` in the JSON report and `exitCode` in SARIF still
 say `84`. See [Report formats](report-formats.md#run).
@@ -144,7 +157,7 @@ say `84`. See [Report formats](report-formats.md#run).
 | `2`       | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--parallel`, `--timeout`), unknown `--report` extension                                          |
 | `3`       | Invalid `.jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`, `[limits]` with `version = 1`), invalid rule file, unknown selector, no active rule, invalid preset |
 | `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure, a `jccs doctor` check in `error`                    |
-| `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command                                                                                                                                                                    |
+| `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command, except `jccs watch` (`0`)                                                                                                                                         |
 
 Every error writes `jccs: error: <message>` on standard error, often followed by a `hint:` line.
 

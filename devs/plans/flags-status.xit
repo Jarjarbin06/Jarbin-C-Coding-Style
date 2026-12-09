@@ -55,11 +55,11 @@ jccs check
 [x] --no-backup - With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)
 [x] --rollback <id|latest> - Restore the files of a fix journal; files edited since the fix are kept
 [x] --explain - Print why each shown diagnostic matters and the jccs explain command (2.2.0)
-[ ] --since-last - Show only the diagnostics new since the last full run, with New and Fixed counts (2.2.0)
-[ ] --group-by <file|rule|severity> - Group the text report by file, rule or severity (2.2.0)
-[ ] --top <n> - Show only the N largest groups of the text report (2.2.0)
-[ ] -i, --interactive - With --fix, ask before applying each safe fix (2.2.0)
-[ ] --no-history - Do not record this run in the history (2.2.0)
+[x] --since-last - Show only the diagnostics new since the last full run, with New and Fixed counts (2.2.0)
+[x] --group-by <file|rule|severity> - Group the text report by file, rule or severity (2.2.0)
+[x] --top <n> - Show only the N largest groups of the text report (2.2.0)
+[x] -i, --interactive - With --fix, ask before applying each safe fix (2.2.0)
+[x] --no-history - Do not record this run in the history (2.2.0)
 
 jccs rule
 [x] -l, --list - Show all categories, rules and configurable arguments
@@ -111,19 +111,19 @@ jccs test
 [x] --timeout <seconds> - Fail a test if it exceeds this duration
 
 jccs watch
-[ ] [<path> ...] - Files or directories to check on every change (2.2.0)
-[ ] --interval <seconds> - Seconds between two scans for changes, 0.1 to 10 (2.2.0)
-[ ] --debounce <seconds> - Seconds of quiet before a re-run, 0 to 5 (2.2.0)
-[ ] --no-clear - Do not clear the screen before each run (2.2.0)
-[ ] --notify - Send a desktop notification after a run (2.2.0)
-[ ] --notify-on <change|new|always> - When to notify (2.2.0)
-[ ] --on-change <command> - Run a shell command after each check (2.2.0)
-[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
-[ ] --fail-on, --strict, --min-severity, --max-errors - Outcome flags of check, applied to each run (2.2.0)
-[ ] --group-by, --top, --explain, -s, --summary-only - Display flags of check, applied to each run (2.2.0)
-[ ] -f, --format <text|json> - Text screen, or one JSON object per run (2.2.0)
-[ ] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
-[ ] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
+[x] [<path> ...] - Files or directories to check on every change (2.2.0)
+[x] --interval <seconds> - Seconds between two scans for changes, 0.1 to 10 (2.2.0)
+[x] --debounce <seconds> - Seconds of quiet before a re-run, 0 to 5 (2.2.0)
+[x] --no-clear - Do not clear the screen before each run (2.2.0)
+[x] --notify - Send a desktop notification after a run (2.2.0)
+[x] --notify-on <change|new|always> - When to notify (2.2.0)
+[x] --on-change <command> - Run a shell command after each check (2.2.0)
+[x] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
+[x] --fail-on, --strict, --min-severity, --max-errors - Outcome flags of check, applied to each run (2.2.0)
+[x] --group-by, --top, --explain, -s, --summary-only - Display flags of check, applied to each run (2.2.0)
+[x] -f, --format <text|json> - Text screen, or one JSON object per run (2.2.0)
+[x] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
+[x] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
 
 jccs explain
 [x] <code> - Epitech code, rule id, alias, check selector or internal code (2.2.0)

@@ -14,6 +14,7 @@ are described in the [generated reference](flags.md); this page lists only what 
 - [Updates](#updates)
 - [Doctor](#doctor)
 - [Init](#init)
+- [Watch](#watch)
 - [Git and Python](#git-and-python)
 - [See also](#see-also)
 
@@ -146,6 +147,30 @@ Read by `jccs init` (since 2.2.0), besides `PATH` for `git`.
   the list of shells instead.
 - `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It never writes
   it. See [Set up a project](../guides/init.md).
+
+## Watch
+
+Read by `jccs watch --notify` (since 2.2.0), besides `PATH` to find `notify-send` or `gdbus`, and `JCCS_GLOBAL_DIR`
+and `HOME` for the global `config.ini`.
+
+| Variable                   | Value       | Used for                                                        | Default            |
+|----------------------------|-------------|-----------------------------------------------------------------|--------------------|
+| `DBUS_SESSION_BUS_ADDRESS` | Bus address | The D-Bus session bus of your desktop                           | Set by the desktop |
+| `XDG_RUNTIME_DIR`          | Directory   | Session bus `$XDG_RUNTIME_DIR/bus`, when the address is not set | Set by the system  |
+
+Without both, `jccs watch --notify` prints `jccs: warning: --notify: no D-Bus session bus; notifications disabled`
+and runs without notifications.
+
+Set by `jccs watch` for the command of `--on-change`, which also gets the environment of `jccs watch`:
+
+| Variable       | Value                                                      |
+|----------------|------------------------------------------------------------|
+| `JCCS_EXIT`    | Exit code `jccs check` would give for the run: `0` or `84` |
+| `JCCS_COUNTED` | Findings that count toward failure                         |
+| `JCCS_NEW`     | Shown findings new since the previous run                  |
+| `JCCS_FIXED`   | Shown findings gone since the previous run                 |
+
+See [Run a command after each check](../guides/watch.md#run-a-command-after-each-check).
 
 ## Git and Python
 

@@ -2,8 +2,9 @@
 
 Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md,
-         devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md
-Checked: 2026-12-08
+         devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
+         devs/plans/13-insights.md
+Checked: 2026-12-09
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -25,7 +26,7 @@ Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, 
 
 | File             | Holds                                                                                                                                                                              |
 |------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run`                 |
+| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run`    |
 | `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`, `FILE_SET_CHECKS`                           |
 | `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files                                                                                                   |
 | `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                                         |
@@ -96,6 +97,9 @@ CheckReport
 `cache` (`sources/engine/incremental.py:CacheStatistics`, section 3.8).
 `fixing` and `fixes` are set only by `sources/subcommands/check/fixing.py:_fixed_report` after `--fix`.
 `min_severity` (default `info`) and `hidden` (default `0`) are set only by `hide_below` (section 3.7).
+`since_last` (default None) is a `SinceLast` (`reference`, `new`, `fixed`) set only by
+`sources/insights/since_last.py:compare_since_last` for `check --since-last`, after `hide_below`; the renderers read it
+(`devs/docs/sources/insights.md` §6.6, `outputs.md` §6.1).
 
 ### 3.2 Context versus analysed files
 

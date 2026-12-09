@@ -10,6 +10,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 
 - [Global flags](#global-flags)
 - [`jccs check`](#jccs-check)
+- [`jccs watch`](#jccs-watch)
 - [`jccs rule`](#jccs-rule)
 - [`jccs info`](#jccs-info)
 - [`jccs update`](#jccs-update)
@@ -76,6 +77,10 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
 | [`--explain`](cli/check.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html) |
+| [`--since-last`](cli/check.md#--since-last) | - | off | Show only the findings new since the last recorded full check, with New and Fixed counts |
+| [`--group-by`](cli/check.md#--group-by) | `<file\|rule\|severity>` | - | Group the text report by file, rule or severity (default: [jccs] group_by, file) |
+| [`--top`](cli/check.md#--top) | `<n>` | - | Show only the N largest groups of the text report (counted findings first) |
+| [`-i`, `--interactive`](cli/check.md#--interactive) | - | off | With --fix, show each safe fix and ask before applying it |
 | [`--no-history`](cli/check.md#--no-history) | - | off | Do not record this run in the history of ~/.JCCS-global |
 | [`--stdin-filelist`](cli/check.md#--stdin-filelist) | - | off | Read the list of files to scan from stdin (one per line) |
 | [`--null`](cli/check.md#--null) | - | off | With --stdin-filelist, paths are separated by NUL characters (git -z, find -print0) |
@@ -87,6 +92,39 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--diff`](cli/check.md#--diff) | - | off | With --fix, print a unified diff instead of writing changes |
 | [`--no-backup`](cli/check.md#--no-backup) | - | off | With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/) |
 | [`--rollback`](cli/check.md#--rollback) | `<id>` | - | Restore the files of a fix journal (an ID, or 'latest'); files edited since the fix are kept |
+
+## `jccs watch`
+
+Check the project, then check it again after every file change, until q + Enter or Ctrl-C. Details: [`jccs
+watch`](cli/watch.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/watch.md#--root) | `<path>` | `.` | Root directory to analyze |
+| [`-e`, `--exclude`](cli/watch.md#--exclude) | `<path>` | none | Exclude one or more paths from scanning |
+| [`-R`, `--only`](cli/watch.md#--only) | `<category>` `<rule>` | none | Restrict this run to specific rule(s) |
+| [`-s`, `--silent`](cli/watch.md#--silent) | - | off | Minimal output (summaries only) |
+| [`-c`, `--config`](cli/watch.md#--config) | `<path>` | - | Use a specific .ini rule config file/dir instead of defaults |
+| [`-f`, `--format`](cli/watch.md#--format) | `<format>` | `text` | Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH |
+| [`--report`](cli/watch.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html) |
+| [`--fail-on`](cli/watch.md#--fail-on) | `<info\|minor\|major\|fatal>` | `minor` | Fail only on findings at or above this severity |
+| [`--min-severity`](cli/watch.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (counted findings stay shown) |
+| [`--max-errors`](cli/watch.md#--max-errors) | `<n>` | `0` | Allow up to N counted findings before failing (progressive adoption) |
+| [`--changed-only`](cli/watch.md#--changed-only) | `<git-ref>` | - | Report only on files changed since a git ref, or ':staged' for the index (fast PR checks) |
+| [`--summary-only`](cli/watch.md#--summary-only) | - | off | Print just the pass/fail summary line |
+| [`--strict`](cli/watch.md#--strict) | - | off | Count heuristic review items toward failure |
+| [`--include`](cli/watch.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
+| [`--cache`](cli/watch.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
+| [`--no-cache`](cli/watch.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
+| [`--explain`](cli/watch.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html) |
+| [`--group-by`](cli/watch.md#--group-by) | `<file\|rule\|severity>` | - | Group the text report by file, rule or severity (default: [jccs] group_by, file) |
+| [`--top`](cli/watch.md#--top) | `<n>` | - | Show only the N largest groups of the text report (counted findings first) |
+| [`--interval`](cli/watch.md#--interval) | `<seconds>` | - | Seconds between two scans for changes, 0.1 to 10 (default: [watch] interval, else 0.5) |
+| [`--debounce`](cli/watch.md#--debounce) | `<seconds>` | - | Quiet seconds after a change before the check runs, 0 to 5 (default: [watch] debounce, else 0.2) |
+| [`--no-clear`](cli/watch.md#--no-clear) | - | off | Print each run below the previous one instead of redrawing the screen |
+| [`--notify`](cli/watch.md#--notify) | - | off | Send a desktop notification after a run (notify-send or gdbus) |
+| [`--notify-on`](cli/watch.md#--notify-on) | `<change\|new\|always>` | - | When to notify: change (counted findings changed, or an error appeared or went away), new (new counted findings) or always |
+| [`--on-change`](cli/watch.md#--on-change) | `<command>` | - | Shell command run after each check, with JCCS_EXIT, JCCS_COUNTED, JCCS_NEW and JCCS_FIXED set |
 
 ## `jccs rule`
 

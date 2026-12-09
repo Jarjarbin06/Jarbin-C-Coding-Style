@@ -242,5 +242,6 @@ LIMIT:     `project.hooks` only detects a hook; the old marker, old `rev` and un
 LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
 LIMIT:     `hooks.py` holds its own `GIT_SETUP_TIMEOUT` (5 s) while `doctor.py` uses a literal 2 s.
 LIMIT:     `install.ui` does not compare the `textual` version with a pin (plan 17 has no pin yet).
-TODO:      `integrations.notify` (`notify-send`, `gdbus`) once `watch --notify` exists (plan 14, plan 16 §4.3).
+TODO:      `integrations.notify` (`notify-send`, `gdbus`): `watch --notify` exists, the check is still deferred
+           (SETUP-28, plan 16 §4.3).
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test for `doctor --json` (plan 16 §4.5).

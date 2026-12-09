@@ -40,6 +40,10 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--cache`](#--cache)
 - [`--no-cache`](#--no-cache)
 - [`--explain`](#--explain)
+- [`--since-last`](#--since-last)
+- [`--group-by`](#--group-by)
+- [`--top`](#--top)
+- [`--interactive`](#--interactive)
 - [`--no-history`](#--no-history)
 - [`--stdin-filelist`](#--stdin-filelist)
 - [`--null`](#--null)
@@ -150,9 +154,10 @@ jccs check --silent
 |------------------|---------|-------|
 | `--super-silent` | off     | 2.0.0 |
 
-Only the final result. Cannot be combined with [`--explain`](#--explain). Cannot be combined with
-[`--silent`](#--silent), [`--extreme-silent`](#--extreme-silent), [`--verbose`](#--verbose),
-[`--super-verbose`](#--super-verbose) (one of them per run).
+Only the final result. Cannot be combined with [`--explain`](#--explain), [`--group-by`](#--group-by),
+[`--top`](#--top), [`--interactive`](#--interactive). Cannot be combined with [`--silent`](#--silent),
+[`--extreme-silent`](#--extreme-silent), [`--verbose`](#--verbose), [`--super-verbose`](#--super-verbose) (one of them
+per run).
 
 Example:
 
@@ -166,9 +171,10 @@ jccs check --super-silent
 |--------------------|---------|-------|
 | `--extreme-silent` | off     | 2.0.0 |
 
-No output at all. Cannot be combined with [`--explain`](#--explain). Cannot be combined with [`--silent`](#--silent),
-[`--super-silent`](#--super-silent), [`--verbose`](#--verbose), [`--super-verbose`](#--super-verbose) (one of them per
-run). With a format other than `text`, the report needs `--output`.
+No output at all. Cannot be combined with [`--explain`](#--explain), [`--group-by`](#--group-by), [`--top`](#--top),
+[`--interactive`](#--interactive). Cannot be combined with [`--silent`](#--silent), [`--super-silent`](#--super-silent),
+[`--verbose`](#--verbose), [`--super-verbose`](#--super-verbose) (one of them per run). With a format other than `text`,
+the report needs `--output`.
 
 Example:
 
@@ -311,8 +317,9 @@ jccs check --report json:jccs.json --report sarif:jccs.sarif
 |--------|---------|-------|
 | `--ci` | off     | 2.0.0 |
 
-Bundle: no-color, non-interactive, deterministic exit codes. In **GitHub Actions**, it also selects `--format github`
-when `--format` is not given, and writes the job summary and the step outputs.
+Bundle: no-color, non-interactive, deterministic exit codes. Cannot be combined with [`--interactive`](#--interactive).
+In **GitHub Actions**, it also selects `--format github` when `--format` is not given, and writes the job summary and
+the step outputs.
 
 Example:
 
@@ -403,7 +410,8 @@ jccs check --baseline jccs-baseline.json
 |------------------|---------|-------|
 | `--summary-only` | off     | 2.0.0 |
 
-Print just the pass/fail summary line. Cannot be combined with [`--explain`](#--explain).
+Print just the pass/fail summary line. Cannot be combined with [`--explain`](#--explain), [`--group-by`](#--group-by),
+[`--top`](#--top).
 
 Example:
 
@@ -519,6 +527,68 @@ Example:
 jccs check --explain
 ```
 
+## `--since-last`
+
+| Syntax         | Default | Since |
+|----------------|---------|-------|
+| `--since-last` | off     | 2.2.0 |
+
+Show only the findings new since the last recorded full check, with New and Fixed counts. Cannot be combined with
+[`--stdin`](#--stdin), [`--diff`](#--diff), [`--rollback`](#--rollback).
+
+Example:
+
+```bash
+jccs check --since-last
+```
+
+## `--group-by`
+
+| Syntax                              | Default | Since |
+|-------------------------------------|---------|-------|
+| `--group-by <file\|rule\|severity>` | -       | 2.2.0 |
+
+Group the text report by file, rule or severity (default: [jccs] group_by, file). `<key>` is one of `file`, `rule`,
+`severity`. Cannot be combined with [`--summary-only`](#--summary-only), [`--super-silent`](#--super-silent),
+[`--extreme-silent`](#--extreme-silent).
+
+Example:
+
+```bash
+jccs check --group-by file
+```
+
+## `--top`
+
+| Syntax      | Default | Since |
+|-------------|---------|-------|
+| `--top <n>` | -       | 2.2.0 |
+
+Show only the N largest groups of the text report (counted findings first). Cannot be combined with
+[`--summary-only`](#--summary-only), [`--super-silent`](#--super-silent), [`--extreme-silent`](#--extreme-silent).
+
+Example:
+
+```bash
+jccs check --top 10
+```
+
+## `--interactive`
+
+| Syntax              | Default | Since |
+|---------------------|---------|-------|
+| `-i, --interactive` | off     | 2.2.0 |
+
+With --fix, show each safe fix and ask before applying it. Requires [`--fix`](#--fix). Cannot be combined with
+[`--diff`](#--diff), [`--ci`](#--ci), [`--stdin`](#--stdin), [`--stdin-filelist`](#--stdin-filelist),
+[`--rollback`](#--rollback), [`--super-silent`](#--super-silent), [`--extreme-silent`](#--extreme-silent).
+
+Example:
+
+```bash
+jccs check --fix --interactive
+```
+
 ## `--no-history`
 
 | Syntax         | Default | Since |
@@ -540,7 +610,7 @@ jccs check --no-history
 | `--stdin-filelist` | off     | 2.0.0 |
 
 Read the list of files to scan from stdin (one per line). Cannot be combined with [`--changed-only`](#--changed-only),
-[`--stdin`](#--stdin).
+[`--interactive`](#--interactive), [`--stdin`](#--stdin).
 
 Example:
 
@@ -571,7 +641,7 @@ git ls-files -z '*.c' '*.h' | jccs check --stdin-filelist --null
 
 Analyse the content read from stdin as the file named by --stdin-filename (unsaved editor buffer). Requires
 [`--stdin-filename`](#--stdin-filename). Cannot be combined with [`--stdin-filelist`](#--stdin-filelist),
-[`--changed-only`](#--changed-only).
+[`--changed-only`](#--changed-only), [`--since-last`](#--since-last), [`--interactive`](#--interactive).
 
 Example:
 
@@ -644,8 +714,8 @@ jccs check --fix
 | `--diff` | off     | 2.0.0 |
 
 With --fix, print a unified diff instead of writing changes. Requires [`--fix`](#--fix). Cannot be combined with
-[`--no-backup`](#--no-backup), [`--rollback`](#--rollback). Only with the `text` format; use `--report` for a
-machine-readable report next to the diff.
+[`--since-last`](#--since-last), [`--interactive`](#--interactive), [`--no-backup`](#--no-backup),
+[`--rollback`](#--rollback). Only with the `text` format; use `--report` for a machine-readable report next to the diff.
 
 Example:
 
@@ -675,7 +745,7 @@ jccs check --fix --no-backup
 | `--rollback <id>` | -       | 2.0.0 |
 
 Restore the files of a fix journal (an ID, or 'latest'); files edited since the fix are kept. Cannot be combined with
-[`--fix`](#--fix), [`--diff`](#--diff).
+[`--fix`](#--fix), [`--diff`](#--diff), [`--since-last`](#--since-last), [`--interactive`](#--interactive).
 
 Example:
 

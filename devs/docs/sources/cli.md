@@ -2,8 +2,8 @@
 
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
-         devs/plans/16-project-setup.md
-Checked: 2026-12-08
+         devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md
+Checked: 2026-12-09
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -28,7 +28,7 @@ nothing about what a command does.
 | File            | Holds                                                                                                                             |
 |-----------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | `arguments.py`  | `ValueSpec`, `FlagSpec`, `CommandSpec`, `resolve_flag_name`, `validate_command_tree`                                              |
-| `converters.py` | Value converters: `non_empty_path`, `non_empty_str`, `non_negative_int`, `positive_int`, `positive_int_or_auto`, `positive_float` |
+| `converters.py` | Value converters: `non_empty_path`, `non_empty_str`, `non_negative_int`, `positive_int`, `positive_int_or_auto`, `positive_float`, `watch_interval` (0.1 to 10), `watch_debounce` (0 to 5) |
 | `parser.py`     | `ArgumentParser` (public), `_ParseSession` (one parse), `is_flag_token`                                                           |
 | `context.py`    | Parse result: `FlagValue`, `CommandArguments`, `ParsedArguments`                                                                  |
 | `help.py`       | `render_usage`, `render_help`, `command_chain`                                                                                    |
@@ -142,8 +142,8 @@ Descriptions:
   never shortens the typed word.
 - `ZSH_FRONTEND:_jccs_offer` adds only the first matching token, with `compadd -l -d` (one display line per flag);
   `compadd -O` applies the user's matchers. The other aliases are not added: menu selection would list hidden
-  (`-n`) matches on an extra uncoloured line. Tags: `options`, `commands`, `categories`, `rules`, `codes`,
-  `backups`, `values`. `_jccs_default_styles` sets `format` and `list-colors` for the
+  (`-n`) matches on an extra uncoloured line. Tags: `options`, `check-options`, `commands`, `categories`, `rules`,
+  `codes`, `backups`, `values`. `_jccs_default_styles` sets `format`, `group-name` (empty) and `list-colors` for the
   `:completion:*:*:jccs:*` context only when the user has none (`zstyle -s` for `format`, `zstyle -L` on the exact
   pattern for `list-colors`).
 - fish uses `__jccs_rules`, `__jccs_categories` and `__jccs_codes`, which print `name<TAB>description`; the operand
@@ -159,10 +159,19 @@ Descriptions:
   `--completion` does not load `sources/configs/`), then the `*.ini` files of
   `${JCCS_GLOBAL_DIR:-$HOME/.JCCS-global}/presets/` read at completion time (names outside `[a-z0-9_-]` and names
   of built-in presets skipped), then `none`. Zsh tag: `presets`.
+- Flag groups: `SHARED_FLAG_GROUPS` maps a command to the flags it reuses from another one (`watch` ->
+  `("check", WATCH_SHARED_FLAGS)`); `collect_commands` sets `FlagCompletion.group` for them. The scripts get
+  `_jccs_flag_groups <command>` (the groups of a command) and `_jccs_flag_rows <command> [<group>]` (`<command>:` for the
+  ungrouped flags, `<command>:<group>` for a group, every flag without a second argument). The zsh front-end offers the
+  ungrouped flags under the tag `options`, then each group under `<group>-options` (`-- check option --`); bash and
+  fish keep one list.
+- Shell commands: a `ValueSpec` whose metavar is `command` (`watch --on-change`) gets the kind `command`
+  (`KIND_COMMAND`, `_value_kind`). The shell completes its own command names: bash `compgen -c` (sorted, unique),
+  zsh `_cmdstring`, fish `__fish_complete_command`. Nothing is written into the script at generation time.
 
 Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+/-]+`, `/` for the rule IDs
 and `jccs/` codes) or a shell quoting function; anything else is dropped. Value kinds: path, dir (`ValueSpec` metavar
-`dir`, directories only), category, rule, code, backup, preset, enum choices, free text.
+`dir`, directories only), category, rule, code, command, backup, preset, enum choices, free text.
 
 The zsh script never calls `emulate`: compsys runs `_jccs` with its own options (`_comp_options`, `nullglob`
 among them), and `_files` breaks without them (`no matches found: *:globbed-files`). When the script is autoloaded

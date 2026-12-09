@@ -1,13 +1,13 @@
 # 13: Insights
 
 Code:    sources/insights/store.py, sources/insights/recorder.py, sources/insights/score.py, sources/insights/stats.py,
-         sources/insights/snapshot.py, sources/insights/badge.py, sources/subcommands/stats/,
-         sources/subcommands/score/handler.py, sources/subcommands/history/handler.py,
+         sources/insights/snapshot.py, sources/insights/badge.py, sources/insights/since_last.py,
+         sources/subcommands/stats/, sources/subcommands/score/handler.py, sources/subcommands/history/handler.py,
          sources/subcommands/check/handler.py, sources/outputs/terminal/layout.py
 Plans:   01-core-architecture.md, 02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md,
          08-output-and-reporting.md, 09-performance.md, 14-watch-and-shell.md, 17-terminal-ui.md,
          18-addon-system.md, 21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-09
 Status:  partial
 Version: 2.2.0
 Prefix:  INS-
@@ -272,8 +272,8 @@ signature.
 
 ### 4.4 Snapshot `projects/<id>.json`
 
-Implemented in 2.2.0 (INS-19) by `sources/insights/snapshot.py`. Its readers are `stats` (§8, INS-22) and `score`
-(§7, INS-24); `--since-last` reads it once it is built.
+Implemented in 2.2.0 (INS-19) by `sources/insights/snapshot.py`. Its readers are `stats` (§8, INS-22), `score`
+(§7, INS-24) and `check --since-last` (§5, INS-10), which reads `SnapshotDiagnostic.fingerprint`.
 
 Written only by recording `full` runs, after the row is committed (`build_snapshot`, `write_snapshot`). It holds every
 diagnostic after baseline filtering, before `--min-severity`:
@@ -330,7 +330,7 @@ diagnostic after baseline filtering, before `--min-severity`:
 
 ### 4.5 Recorder sequence
 
-`sources/subcommands/check/handler.py:run_check` writes `.JCCS/status` (§4.6) through `_write_run_status` before
+`sources/subcommands/check/handler.py:run_check` writes `.JCCS/status` (§4.6) through `write_run_status` before
 `--min-severity` is applied; this step does not depend on the history conditions. After the reports are written and
 before the exit code is returned, it calls `_record_history` once:
 
@@ -371,6 +371,11 @@ it (plan 16).
   `-`. Recording never fails because of git (`sources/insights/recorder.py:git_metadata`).
 
 ## 5. Since-last
+
+Implemented in 2.2.0 (INS-10): `sources/insights/since_last.py:compare_since_last`, called by
+`sources/subcommands/check/handler.py:since_last_report` after `--min-severity`; the reference is read by
+`read_reference` before the analysis; the result is `CheckReport.since_last` (`sources/engine/api.py:SinceLast`).
+Both notices are prefixed `jccs: note: ` and are not printed under `--super-silent` or `--extreme-silent`.
 
 ### 5.1 Flags
 
@@ -956,7 +961,7 @@ jccs check
   outputs (stdout, --report)            --since-last filter (section 5.3)
      |
      v
-  sources/subcommands/check/handler.py:_write_run_status, then _record_history
+  sources/subcommands/check/handler.py:write_run_status, then _record_history
      |-> write_status ----------> <root>/.JCCS/status ----> prompt snippets (plan 14)
      |                                  ^                    ui, prompt --status
      |                                  |
@@ -988,7 +993,7 @@ jccs check
 | `INS-07` | Scope                | `full` without PATH, `--changed-only`, `--stdin-filelist`, `--only`, `--include`                                                                                                                      | implemented |
 | `INS-08` | Selection signature  | sha256 of only, include, exclude, overrides, plan digest; 16 hex                                                                                                                                      | implemented |
 | `INS-09` | Snapshot fields      | Spec fields plus `detection`, `review`, `fixable`, `check`, `files` (lines per file), `rules` (titles); never message nor column                                                                      | implemented |
-| `INS-10` | Since-last           | Display filter on fingerprints vs the last full snapshot; fixed limited to analysed paths when partial                                                                                                | accepted    |
+| `INS-10` | Since-last           | Display filter on fingerprints vs the last full snapshot; fixed limited to analysed paths when partial                                                                                                | implemented |
 | `INS-11` | Score                | Fixed weights 10/3/1/0, review 0.5 with `--strict`, exact fractions, round half up                                                                                                                    | implemented |
 | `INS-12` | Shields JSON         | shields endpoint format as is, no `schema_version` key                                                                                                                                                | implemented |
 | `INS-13` | Retention            | `[history] limit` per project, default 500, pruned on insert                                                                                                                                          | implemented |
@@ -1039,7 +1044,6 @@ LIMIT:     a run with another addon set compares with the last full run all the 
 LIMIT:     `score --strict` shows no trend (`trend` is null): the history keeps only the normal score of each check.
 LIMIT:     `score` shows the project as of its last full check; later edits appear after the next recorded full run.
 TODO:      `info --schema` for the JSON outputs of this plan (proposed).
-TODO:      `check --since-last` (§5); it reads the snapshot of §4.4.
 TODO:      store schema 2, snapshot additions and `stats --by language` (INS-25 to INS-27, 2.3.0).
 
 ## 13. Open questions

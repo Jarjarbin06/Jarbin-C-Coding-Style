@@ -20,6 +20,7 @@ Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Sco
 - [Draw a chart](#draw-a-chart)
 - [List every project](#list-every-project)
 - [Forget a project](#forget-a-project)
+- [See what changed since the last run](#see-what-changed-since-the-last-run)
 - [Files of the global folder](#files-of-the-global-folder)
 - [Turn the history off](#turn-the-history-off)
 - [Use the history in scripts](#use-the-history-in-scripts)
@@ -35,9 +36,10 @@ Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Sco
 - A run is **full** when it checks the whole project, and **partial** when it is limited by paths, `--changed-only`,
   `--stdin-filelist`, `--only` or `--include`. `jccs history` shows the full runs unless you ask for every run.
 - These runs are not recorded: `--no-history`, `--ci`, `--stdin`, `--fix --diff`, and runs that end with an error.
+- The runs of [`jccs watch`](watch.md) are never recorded, and never replace the snapshot below.
 - Each project keeps its last 500 runs; older ones are removed.
 - A recorded full run also replaces the project's snapshot, `~/.JCCS-global/projects/<id>.json`, which
-  [`jccs stats`](statistics.md) reads. A partial run keeps the previous snapshot.
+  [`jccs stats`](statistics.md) and `jccs check --since-last` read. A partial run keeps the previous snapshot.
 
 > [!NOTE]
 > The history never changes the result of a check. When it cannot be written (full disk, broken file), `jccs check`
@@ -144,6 +146,26 @@ jccs history --forget -y
 forgot 4 runs of /home/user/demo
 ```
 
+## See what changed since the last run
+
+Since 2.2.0, `jccs check --since-last` compares the run with the snapshot of the last recorded full run, and shows
+only the findings that are new:
+
+```bash
+jccs check --since-last
+```
+
+The summary gets one more line before the result:
+
+```text
+New: 1  Fixed: 1
+```
+
+The snapshot is read before the analysis: the run compares with the previous one, then, when it is a recorded full
+run, becomes the reference of the next one. Without a snapshot (first run, `--forget`, history off), every finding is
+new and the line ends with `(no previous run)`. [Show only what changed](reports.md#show-only-what-changed) describes
+the counts and the reports.
+
 ## Files of the global folder
 
 The global folder is `~/.JCCS-global`, or `JCCS_GLOBAL_DIR` when it is set. It is shared by every project and
@@ -156,9 +178,9 @@ readable by you only (folders `0700`, files `0600`):
 | `config.ini`         | Settings of every project on your login              | You           |
 | `backups/`           | Copies of `.JCCS/` saved by `jccs --clean-all`       | `--clean-all` |
 
-`<id>` is the project identifier shown by `jccs history --json`. A snapshot holds, for each diagnostic, its rule,
-severity, path and line, whether it counted, and whether it is a review item or has a safe fix, plus the lines of code
-of each file. It never holds source code, finding messages nor columns.
+`<id>` is the project identifier shown by `jccs history --json`. A snapshot holds, for each diagnostic, its
+fingerprint, rule, severity, path and line, whether it counted, and whether it is a review item or has a safe fix,
+plus the lines of code of each file. It never holds source code, finding messages nor columns.
 
 ## Turn the history off
 

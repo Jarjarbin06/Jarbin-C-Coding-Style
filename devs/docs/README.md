@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-08
+Checked: 2026-12-09
 
 Index of `devs/docs/`. Pages follow `STYLE.md`. Plans (intent and decisions) are in `devs/plans/`.
 
@@ -39,13 +39,14 @@ Index of `devs/docs/`. Pages follow `STYLE.md`. Plans (intent and decisions) are
 | `sources/errors.md`       | Exception hierarchy, messages and hints, exit codes, reporting                                                   |
 | `sources/fixers.md`       | Fix model, fixers, conflicts, verification, passes, diff, writer, journal                                        |
 | `sources/insights.md`     | Score of a run, `.JCCS/status` file, history store, recording, check snapshot, stats, score badge, data flow     |
-| `sources/integrations.md` | git, GitHub Actions files, self-update releases, state and installers, shell prompt snippets                     |
+| `sources/integrations.md` | git, GitHub Actions files, self-update releases, state and installers, shell prompt snippets, notifications      |
 | `sources/outputs.md`      | Report view, renderer registry, text, JSON and schema, JUnit, SARIF, GitHub, HTML, terminal layout               |
 | `sources/rules.md`        | Rule definitions, `.ini` loader, catalog, primitives catalogue, categories                                       |
 | `sources/selftest.md`     | Self-test shipped with the program                                                                               |
 | `sources/setup.md`        | `jccs doctor` checks and repairs, shared environment checks, shell file lookup, `jccs init` file operations      |
-| `sources/subcommands.md`  | Command registry, global actions, every subcommand from `check` to `prompt` (`doctor` and `init` included)       |
+| `sources/subcommands.md`  | Command registry, global actions, every subcommand from `check` to `prompt` (`watch`, `doctor`, `init` included) |
 | `sources/utils.md`        | Globs, version constraints, run log, build information, JSON schema validation                                   |
+| `sources/watch.md`        | `jccs watch` session: poller, loop and debounce, runs, frames, JSON lines, hook, alternate screen                |
 
 ## 4. How-to
 

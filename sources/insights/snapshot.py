@@ -43,6 +43,8 @@ class SnapshotDiagnostic:
             Whether it was a review item.
         fixable : bool
             Whether a safe fix exists.
+        fingerprint : str
+            Fingerprint of the diagnostic, for `check --since-last` ("" when the snapshot has none).
     """
 
     rule_id: str
@@ -55,6 +57,7 @@ class SnapshotDiagnostic:
     detection: Detection
     review: bool
     fixable: bool
+    fingerprint: str = ""
 
     def counts(self, fail_on: SeverityLevel, strict_heuristics: bool) -> bool:
         """
@@ -252,7 +255,7 @@ def read_snapshot(global_directory: Path, project: str) -> Snapshot | None:
             SnapshotDiagnostic(
                 rule_id=item["rule_id"], code=item["code"], check=item["check"], severity=SeverityLevel(item["severity"]),
                 path=item["path"], line=int(item["line"]), counted=bool(item["counted"]), detection=Detection(item["detection"]),
-                review=bool(item["review"]), fixable=bool(item["fixable"]),
+                review=bool(item["review"]), fixable=bool(item["fixable"]), fingerprint=str(item.get("fingerprint", "")),
             )
             for item in document["diagnostics"]
         )

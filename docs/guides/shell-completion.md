@@ -117,8 +117,9 @@ Type `jccs check --fail-on ` and press <kbd>Tab</kbd> twice. The shell offers th
 
 Completion offers commands, flags, fixed values (formats, severities, shells, channels), file paths, rule
 categories, built-in rule names, the codes of `jccs explain` (since 2.2.0: every built-in code with its title, then
-the internal `jccs/*` codes), and the projects saved by `--clean-all` after `--restore` and `--clean-backups` (plus
-`all`), each with its root and its number of backups.
+the internal `jccs/*` codes), the projects saved by `--clean-all` after `--restore` and `--clean-backups` (plus
+`all`), each with its root and its number of backups, and, since 2.2.0, the command names of your shell after
+`jccs watch --on-change`.
 
 > [!NOTE]
 > Completion offers built-in rule names and codes only: custom rules of a project, fix journal IDs and release
@@ -158,6 +159,10 @@ press <kbd>Tab</kbd>, so a new preset is offered without a new script.
 --paths                       Print the resolved config, rule and log directories in use
 ```
 
+`jccs watch -` then <kbd>Tab</kbd> in **Zsh** lists two groups: `-- option --` holds the flags of `jccs watch`
+itself (`--interval`, `--debounce`, `--notify`...), and `-- check option --` holds the flags it shares with
+`jccs check` (`--root`, `--fail-on`, `--group-by`...). **Bash** and **fish** list both kinds together.
+
 `jccs rule --show functions ` then <kbd>Tab</kbd> in **Zsh**:
 
 ```text
@@ -179,7 +184,9 @@ The **Zsh** script sets default styles for `jccs` only, and only those you have 
 | Style                                          | Default                                       |
 |------------------------------------------------|-----------------------------------------------|
 | `:completion:*:*:jccs:*:descriptions` `format` | Bold yellow header `-- option --`             |
+| `:completion:*:*:jccs:*` `group-name`          | Empty: each kind of candidate in its own group |
 | `:completion:*:*:jccs:*:options` `list-colors` | Flags in bold cyan, values in yellow          |
+| `:completion:*:*:jccs:*:check-options`         | Same as `options`, for the `check` flags of `jccs watch` |
 | `:completion:*:*:jccs:*:commands`              | Commands in bold green                        |
 | `:completion:*:*:jccs:*:categories`            | Categories in bold blue                       |
 | `:completion:*:*:jccs:*:backups`               | Saved projects in bold blue                   |

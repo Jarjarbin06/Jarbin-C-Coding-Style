@@ -4,7 +4,7 @@ Code:    sources/, tests/, bin/, scripts/
 Plans:   01-core-architecture.md, 11-testing-and-quality-assurance.md, 12-distribution-and-maintenance.md,
          13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md,
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-09
 Status:  partial
 Version: 2.2.0 (addon system: 2.3.0)
 Prefix:  -
@@ -101,6 +101,7 @@ sources/
   fixers/
     base.py  registry.py  engine.py  conflicts.py  text.py  layout.py  model.py
     diff.py  verify.py  writer.py  journal.py
+    interactive.py            check --fix --interactive session (2.2.0, plan 07 §12)
   integrations/
     ci/
       github.py
@@ -110,6 +111,7 @@ sources/
     update/
       releases.py  installers.py  state.py
     notify/                   notify-send and gdbus backends (2.2.0)
+      notifier.py             select_backend, notification_command, should_notify, Notifier
     shell/
       snippets.py  status.py  symbols.py
   outputs/
@@ -136,7 +138,7 @@ sources/
   subcommands/
     base.py  registry.py  runner.py  clean.py
     check/
-      command.py  handler.py  fixing.py
+      command.py  handler.py  fixing.py  interactive.py
     rule/
       command.py  handler.py  render.py
     info/
@@ -159,8 +161,10 @@ sources/
       command.py  handler.py
     init/
       command.py  handler.py
-    watch/  ui/
-                              command.py, handler.py each (2.2.0)
+    watch/                    jccs watch (2.2.0, plan 14)
+      command.py  handler.py
+    ui/
+                              command.py, handler.py (2.2.0)
     addons/                   jccs addons (2.3.0, plan 18 §6.2)
       command.py  handler.py  render.py
   utils/
@@ -168,13 +172,16 @@ sources/
   insights/                   global store and derived views (plan 13)
     store.py                  ~/.JCCS-global location, history.sqlite schema, migrations
     recorder.py               history row of a check run, .JCCS/status
-    snapshot.py               projects/<id>.json: last full run of a project, read by stats and score
+    snapshot.py               projects/<id>.json: last full run of a project, read by stats, score, --since-last
+    since_last.py             check --since-last: new and fixed against the snapshot
     score.py                  score formula and grades
     stats.py                  jccs stats measures and sections, from the snapshot
     badge.py                  SVG badge and shields endpoint JSON of a score
-  watch/                      change detection and the watch loop (2.2.0, plan 14)
-    poller.py
-    loop.py
+  watch/                      jccs watch session (2.2.0, plan 14)
+    poller.py                 Poller, changed_paths: what is polled and what changed
+    loop.py                   Keyboard, watch_loop: idle, debounce, run
+    session.py                WatchSession, RunOutcome: one run, frames, JSON lines, reports, notification, hook
+    screen.py                 Screen: alternate screen through jarbin-toolkit-console
   explain/                    rule explanations (plan 15)
     model.py                  Explanation and its parts, ShortExplanation, InternalCode
     resolve.py                identifier resolution, suggestions
@@ -210,10 +217,10 @@ tests/
     JT_FIXERS.py        FIXERS/        Fixers
     JT_APPLICATION.py   APPLICATION/   Entry, Check, Rule, Completion, Formats, Fix, Info, Test,
                                        Integrations, Update, Prompt, History, Explain, Stats, Score, Doctor,
-                                       Init, Clean, Docs; Watch, Ui, Display, Interactive (2.2.0)
+                                       Init, Clean, Docs, Watch; Ui, Display, Interactive (2.2.0)
     JT_INSIGHTS.py      INSIGHTS/      Stats, Badge (2.2.0)
-    JT_WATCH.py         WATCH/         Poller, Loop (2.2.0)
-    JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0)
+    JT_WATCH.py         WATCH/         Poller, Loop (2.2.0; today in APPLICATION/Watch)
+    JT_INTEGRATIONS.py  INTEGRATIONS/  Notify, Shell (2.2.0; Notify today in APPLICATION/Watch)
     JT_SETUP.py         SETUP/         Presets, Hooks, PreCommit (the doctor tests are in APPLICATION)
     JT_UI.py            UI/            Screens (2.2.0)
     JT_API.py           API/           Surface, Isolation, Errors, Testing, Docs; surface.json (2.3.0)
@@ -282,7 +289,7 @@ INVARIANT: `tests/` is never imported by `sources/`; `jccs test` loads it dynami
 INVARIANT: `sources/` imports `jccs_api` only from `sources/addons/` (API-03).
 LIMIT:     `sources/integrations/editors/` is an empty package; editor support lives in `docs/integrations/editors/`.
 LIMIT:     the import package is `sources`, not `jccs` (plan 12 §3.1).
-TODO:      the `(2.2.0)` entries, with their `devs/docs/sources/` pages (watch, ui; `setup.md` exists for doctor).
+TODO:      the `(2.2.0)` entries, with their `devs/docs/sources/` pages (ui; `setup.md` and `watch.md` exist).
 TODO:      the `(2.3.0)` entries, with `devs/docs/sources/addons.md`, `languages.md`, `registries.md` and
            `devs/docs/jccs_api.md`.
 

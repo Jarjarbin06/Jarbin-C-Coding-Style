@@ -63,7 +63,8 @@ docs/
 │   ├── explaining.md
 │   ├── statistics.md
 │   ├── score.md
-│   └── doctor.md
+│   ├── doctor.md
+│   └── watch.md
 ├── integrations/                 How-to guides for external tools
 │   ├── ci-github.md
 │   ├── ci-gitlab.md
@@ -82,6 +83,7 @@ docs/
 │   ├── cli/                      Generated: one page per command
 │   │   ├── global.md
 │   │   ├── check.md
+│   │   ├── watch.md
 │   │   ├── rule.md
 │   │   ├── info.md
 │   │   ├── update.md

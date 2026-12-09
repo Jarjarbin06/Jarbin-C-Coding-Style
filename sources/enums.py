@@ -1202,3 +1202,49 @@ class InitAction(StrEnum):
     KEEP = "keep"
     # Instructions only.
     PRINT = "print"
+
+
+class NotifyOn(StrEnum):
+    """
+        When `jccs watch --notify` sends a desktop notification (plan 14, section 3.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        CHANGE : str
+            When the counted findings or the verdict change.
+        NEW : str
+            When new counted findings appear.
+        ALWAYS : str
+            After every run.
+    """
+
+    # When the counted findings or the verdict change.
+    CHANGE = "change"
+    # When new counted findings appear.
+    NEW = "new"
+    # After every run.
+    ALWAYS = "always"
+
+
+class GroupBy(StrEnum):
+    """
+        Blocks of the text report (`--group-by`, `[jccs] group_by`; plan 08, section 4.4).
+        (StrEnum)
+
+        Attributes
+        ----------
+        FILE : str
+            One block per file (the 2.1.0 layout).
+        RULE : str
+            One block per rule.
+        SEVERITY : str
+            One block per severity, fatal first.
+    """
+
+    # One block per file.
+    FILE = "file"
+    # One block per rule.
+    RULE = "rule"
+    # One block per severity.
+    SEVERITY = "severity"

@@ -129,6 +129,10 @@ Hiding is a display choice, never a verdict:
 - internal `jccs/*` items are never hidden;
 - the exit code is the same as without hiding.
 
+Since 2.2.0, `--since-last` also leaves out the results that the last full run already had, counted ones included:
+the `Result` line can say `FAILED` while no finding is listed. The exit code still judges every result. See
+[Show only what changed](../guides/reports.md#show-only-what-changed).
+
 ## Thresholds
 
 Each threshold has a project default in `.JCCS/.jccs.ini` and a flag that overrides it for one run:

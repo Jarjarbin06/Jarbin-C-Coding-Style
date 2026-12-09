@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-08
+Checked: 2026-12-09
 Status:  -
 Version: -
 Prefix:  -
@@ -35,7 +35,7 @@ and this table is a bug.
 | `11-testing-and-quality-assurance.md` | `QA-`    | partial     | 2.2.0   | JarTest groups, tests of the 2.2.0 features                                     |
 | `12-distribution-and-maintenance.md`  | `DIST-`  | partial     | 2.2.0   | Packaging, update, optional extra `[ui]`, global directory lifecycle            |
 | `13-insights.md`                      | `INS-`   | partial     | 2.2.0   | Global store, run recording, `history`, `stats`, `score`, `--since-last`        |
-| `14-watch-and-shell.md`               | `WATCH-` | accepted    | 2.2.0   | `watch`, `--notify`, `prompt` (shell prompt segment)                            |
+| `14-watch-and-shell.md`               | `WATCH-` | partial     | 2.2.0   | `watch` with `--group-by` and `--top`, `--notify`, `prompt`                     |
 | `15-explanations.md`                  | `EXP-`   | partial     | 2.2.0   | `explain`, `check --explain`, rationale and advice of the built-in rules        |
 | `16-project-setup.md`                 | `SETUP-` | partial     | 2.2.0   | `init`, presets `epitech` (default), `strict`, `relaxed`; `doctor`              |
 | `17-terminal-ui.md`                   | `UI-`    | accepted    | 2.2.0   | `jccs ui` (Textual, mouse, live mode)                                           |

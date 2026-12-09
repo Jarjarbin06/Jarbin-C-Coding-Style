@@ -1,9 +1,9 @@
 # 07: Automatic fixing
 
-Code:    sources/fixers/, sources/subcommands/check/fixing.py
+Code:    sources/fixers/, sources/subcommands/check/fixing.py, sources/subcommands/check/interactive.py
 Plans:   03-rule-system.md, 04-c-source-analysis.md, 06-diagnostic-system.md, 13-insights.md, 17-terminal-ui.md,
          18-addon-system.md, 20-language-frontends.md, 21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-09
 Status:  partial
 Version: 2.0.0 (interactive fixing: 2.2.0)
 Prefix:  FIX-
@@ -227,6 +227,11 @@ guards (`unsafe`). Everything else is not fixable.
 `jccs check --fix --interactive` (short `-i`) asks before each safe fix. It MUST give the same final files as
 `--fix` when every answer is `y`.
 
+Built in 2.2.0: `sources/fixers/interactive.py:fix_project_interactive` (the session),
+`sources/subcommands/check/interactive.py:make_asker` and `fix_hunk` (the question), `run_fixes(..., ask=)` and
+`FixRun.interrupted` in `sources/subcommands/check/fixing.py`. The deviations from this section are FIX-16 (writing at
+the end of the session) and FIX-17 (questions on stderr); the shared session API of section 12.6 is not built.
+
 ### 12.2 Granularity and order
 
 - The unit of a question is one `Fix` (one diagnostic, its atomic group of edits), shown as a unified diff hunk of
@@ -259,10 +264,13 @@ Any other input, an empty line included, asks again. End of input on stdin behav
   `fix_file`, and the accepted fixes left out are reported as `jccs/fix-rejected`.
 - Each file is written when its questions end, before the next file is asked; the journal MUST hold only the
   accepted edits: the journal is created with the first written file and its manifest is extended, atomically,
-  before each later file is written.
+  before each later file is written. Built differently (FIX-16): the session keeps every accepted file in memory,
+  then `run_fixes` creates one journal and writes the changed files when the session ends, as `--fix` does.
 - `q`: files accepted so far, the current one included, are written and journaled; the run then reports and exits
   as `--fix` does (0 or 84 on the remaining findings).
-- Ctrl-C: nothing is written for the current file; files written before stay written and journaled; exit 130.
+- Ctrl-C: nothing is written for the current file; files written before stay written and journaled; exit 130. Built
+  (FIX-16): the files finished before Ctrl-C are written and journaled after the interruption, the handler prints
+  `jccs: interrupted: N file(s) fixed before Ctrl-C were kept` and exits 130 without report, status or history.
 - `--no-backup`: no journal, as with `--fix`.
 - `check --rollback latest` after an interactive run restores exactly the accepted edits.
 
@@ -280,7 +288,8 @@ Any other input, an empty line included, asks again. End of input on stdin behav
   holds the answers.
 - K19 is checked at run time, after the flag checks of plan 02.
 - Questions and hunks go to stdout (the terminal); the report follows the last question. Colours follow
-  `--no-color`.
+  `--no-color`. Built (FIX-17): questions and hunks go to stderr, so the report alone is on stdout; tabs of the hunk
+  are shown as 4 spaces.
 - `--interactive` has no config key and no environment variable (plan 05, section 8.1).
 
 ### 12.6 Shared fix session for `check -i` and `ui`
@@ -306,7 +315,7 @@ without a user action.
 | Mixed line endings and encodings                        | Wrong rewrites    | Non-UTF-8 files never fixed; BOM kept; end-of-line rule owns conversions |
 | Journal grows or leaks sources                          | Disk use, privacy | Retention of 5, `.JCCS/.gitignore`, `--no-backup`                        |
 | Rule authors mark risky fixes `safe`                    | Bad edits         | Whitespace-only invariant checked on every fix, every fixture            |
-| Interactive run interrupted between files               | Half-fixed tree   | Per-file writes, journal extended before each write, `--rollback latest` |
+| Interactive run interrupted between files               | Half-fixed tree   | Finished files written with one journal (FIX-16), `--rollback latest`    |
 | Skipped fix reappears in a later pass                   | Repeated question | Skipped fixes remembered for the run (section 12.2)                      |
 
 ## 14. Decisions
@@ -321,13 +330,15 @@ without a user action.
 | `FIX-06` | Writing                   | Atomic replace, keep mode, BOM and end of line; hash guard                                 | implemented |
 | `FIX-07` | Fix scope                 | Whitespace, layout and end-of-line class only (plan 03, section 4.1)                       | implemented |
 | `FIX-08` | `--unsafe-fixes`          | Flag to apply `unsafe` fixes once a rule emits one                                         | proposed    |
-| `FIX-09` | Interactive fixing        | `check --fix -i`: one question per fix, answers `y n a A q ?`, TTY required                | accepted    |
-| `FIX-10` | Interactive journal       | Journal holds the accepted edits only; files written per file; Ctrl-C exits 130            | accepted    |
+| `FIX-09` | Interactive fixing        | `check --fix -i`: one question per fix, answers `y n a A q ?`, TTY required                | implemented |
+| `FIX-10` | Interactive journal       | Journal holds the accepted edits only; files written per file; Ctrl-C exits 130            | partial     |
 | `FIX-11` | Fix session API           | One API in `sources/fixers/` for `check -i` and `ui`                                       | accepted    |
-| `FIX-12` | Interactive details       | Empty line asks again; end of input is `q`; skipped fixes not asked again                  | proposed    |
+| `FIX-12` | Interactive details       | Empty line asks again; end of input is `q`; skipped fixes not asked again                  | implemented |
 | `FIX-13` | Verification per language | `Verifier` per frontend; C verifier unchanged; generic token verifier for addons (LANG-09) | accepted    |
 | `FIX-14` | Fixer languages           | Fixers declare languages; a fix kind on an unsupported language is a load error (REG-11)   | accepted    |
 | `FIX-15` | Safe needs a verifier     | No verifier for a language: `fix = safe` refused at load; only `unsafe` fixers (REG-11)    | accepted    |
+| `FIX-16` | Interactive writing       | Files written and journaled once, when the session ends; Ctrl-C keeps the finished files   | implemented |
+| `FIX-17` | Interactive streams       | Questions, hunks and help on stderr; the report alone on stdout                            | implemented |
 
 ## 15. Invariants and limits
 
@@ -345,7 +356,11 @@ LIMIT:     generated files are not detected and may be fixed.
 LIMIT:     file ownership is not restored after a rewrite.
 LIMIT:     journal retention is fixed at 5.
 LIMIT:     an interactive question shows one fix alone; its final text may differ when later fixes touch nearby lines.
-TODO:      `--interactive` and the fix session API (FIX-09 to FIX-11), tests in the `APPLICATION` and `FIXERS` groups.
+LIMIT:     an interactive session writes nothing before it ends: a crash during the questions loses every answer.
+LIMIT:     a fix answered `n` is identified by its location in the current pass, not in the original file; a later
+           pass of the same file can ask it again when accepted fixes moved it.
+TODO:      the shared fix session API (FIX-11) for `ui`; `FIXERS` tests of `fix_project_interactive` (the
+           `APPLICATION` group covers it through `run_main`).
 TODO:      worked examples of the conflict policy and the list of whitespace tokens in `devs/docs/sources/fixers.md`.
 
 ## 16. Open questions

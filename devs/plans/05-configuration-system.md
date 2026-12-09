@@ -2,9 +2,9 @@
 
 Code:    sources/configs/, sources/constants.py, sources/subcommands/rule/handler.py
 Plans:   02-cli-specification.md, 03-rule-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
-         13-insights.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md, 20-language-frontends.md,
-         21-extension-registries.md
-Checked: 2026-12-08
+         13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md,
+         20-language-frontends.md, 21-extension-registries.md
+Checked: 2026-12-09
 Status:  partial
 Version: 2.0.0 (global configuration and new keys: 2.2.0; schema 3 and addons: 2.3.0)
 Prefix:  CFG-
@@ -129,8 +129,10 @@ Keys added in 2.2.0 (CFG-15), all display or personal keys, also allowed in the 
   (personal privacy, not a precedence override); `--no-history` disables one run (plan 13).
 - Implemented: `history`, in both files (`sources/constants.py:JCCS_KEYS`, `GLOBAL_JCCS_KEYS`) and
   combined by `sources/configs/project.py:history_settings`. `explain`, in the project config only
-  (`JCCS_KEYS`, `ProjectConfig.explain`, read by `sources/subcommands/check/handler.py:_view`); the global config
-  refuses it until its global layer is built. `group_by` is not built.
+  (`JCCS_KEYS`, `ProjectConfig.explain`, read by `sources/subcommands/check/handler.py:check_report_view`); the global
+  config refuses it until its global layer is built. `group_by`, in the project config only (`JCCS_KEYS`,
+  `ProjectConfig.group_by`, enum `sources/enums.py:GroupBy`, read by `check` and `watch` for the text renderer and
+  `--report text:`); the global config refuses it until its global layer is built.
 
 ### 4.2 `[paths]`
 
@@ -203,6 +205,16 @@ Settings of `jccs watch` (plan 14), also allowed in the global config (CFG-16):
 | `clear`     | bool                  | -         | `true`   | `--no-clear` (inverted) |
 
 `--on-change <command>` has no key: configuration values are never executed (section 11).
+
+- The section needs schema 2, like `[limits]`: `CONFIG_SECTION_SCHEMAS` maps `watch` to `2`.
+- Every key has no default in the file (`default=None`), so an unset project value lets the global config decide;
+  `sources/subcommands/watch/handler.py:watch_settings` applies flag > project > global > default.
+- `jccs watch` reads the section once at start.
+- An invalid project `[watch]` exits 3 for every command; an invalid global `[watch]` makes the global file ignored
+  for the run (section 7).
+
+Implemented: `sources/constants.py:WATCH_KEYS`, `sources/configs/project.py:WatchConfig`, `read_watch_section`,
+`ProjectConfig.watch`, `GlobalConfig.watch`; the generated `.jccs.ini` has the section with every key empty.
 
 ### 4.8 `[history]` (2.2.0)
 
@@ -412,9 +424,9 @@ Phases, in order; the first failing phase stops the command with exit code 3:
 | `--no-color`                                    | -                              | CLI, env        | `NO_COLOR`, `JCCS_NO_COLOR`, `FORCE_COLOR` | implemented  |
 | `--ci`                                          | -                              | CLI only        | `JCCS_CI`                                  | proposed env |
 | `--explain`                                     | `explain`                      | project         | -                                          | partial      |
-| `--group-by`                                    | `group_by`                     | project, global | -                                          | accepted     |
+| `--group-by`                                    | `group_by`                     | project         | -                                          | implemented  |
 | `--no-history`                                  | `history` (inverted)           | project, global | -                                          | implemented  |
-| `--top`, `--since-last`                         | -                              | CLI only        | -                                          | accepted     |
+| `--top`, `--since-last`                         | -                              | CLI only        | -                                          | implemented  |
 | `--fix`, `--diff`, `-i`, `--interactive`        | -                              | never           | never                                      | -            |
 | `--rollback`, `--no-backup`                     | -                              | never           | never                                      | -            |
 | `--changed-only`, `--stdin`, `--stdin-filelist` | -                              | never           | never                                      | -            |
@@ -562,7 +574,7 @@ LIMIT:     a backup is restored into the project of the cwd, not into its record
 | `[prompt]`  | `symbols` (`ascii\|unicode\|nerd`, `unicode`)                     | Global only (plan 14)                        |
 | `[addons]`  | `disable` (list of addon names) (2.3.0)                           | Only `disable`; `enable` is refused (CFG-23) |
 
-Implemented today: `[jccs] history` and `[history] limit` (`sources/constants.py:GLOBAL_SECTIONS`). The
+Implemented today: `[jccs] history`, `[history] limit` and `[watch]` (`sources/constants.py:GLOBAL_SECTIONS`). The
 other rows are added with their features; until then they make the global file invalid like any unknown key.
 
 Every other section or key makes the global file invalid (section 7: warning, file ignored for the run): `[paths]`,
@@ -615,8 +627,8 @@ reported with the addon `disabled` (ADD-04).
 | `CFG-12` | Global config        | `~/.JCCS-global/config.ini`, location overridden by `JCCS_GLOBAL_DIR`                                                                                              | partial     |
 | `CFG-13` | Precedence           | CLI > project > global > built-in; `--override` above CLI for rule arguments                                                                                       | partial     |
 | `CFG-14` | Verdict keys         | Project-only; refused in the global config                                                                                                                         | implemented |
-| `CFG-15` | New `[jccs]` keys    | `group_by`, `explain`, `history`                                                                                                                                   | partial     |
-| `CFG-16` | New sections         | `[watch]` and `[history]` in project and global configs                                                                                                            | partial     |
+| `CFG-15` | New `[jccs]` keys    | `group_by`, `explain`, `history`; the global layer of `group_by` and `explain` is CFG-12                                                                           | implemented |
+| `CFG-16` | New sections         | `[watch]` and `[history]` in project and global configs                                                                                                            | implemented |
 | `CFG-17` | Global-only sections | `[ui]` (`theme`, `mouse`) and `[prompt]` (`symbols`)                                                                                                               | accepted    |
 | `CFG-18` | Env vars for flags   | `JCCS_<FLAG>` between project config and CLI                                                                                                                       | proposed    |
 | `CFG-19` | Clean and restore    | Global `--clean`, `--clean-all` (backup, confirmation), `--restore`, `--clean-backups` (section 10.1)                                                              | implemented |
@@ -640,19 +652,20 @@ LIMIT:     a literal `%` in a generated `.jccs.ini` is written `%%` (configparse
 LIMIT:     an invalid global config is ignored as a whole for the run (warning), not key by key.
 INVARIANT: the global config is read by the reader of the project config and accepts only `GLOBAL_SECTIONS`
            (`sources/configs/project.py:load_global_config`, `JT_APPLICATION_JCCS_History:JT_history_settings`).
-LIMIT:     the global config is read only by the recording step of `check`; `--paths` does not list it.
+LIMIT:     the global config is read only by the recording step of `check` and by `watch` at start; `--paths` does
+           not list it.
 LIMIT:     the `global config ignored` warning gives the reason without the path of the file.
 LIMIT:     `[jccs] explain` is a project key only; the global config refuses it (plan 15, EXP-18).
+LIMIT:     `[jccs] group_by` is a project key only; the global config refuses it (`Unknown key 'group_by' in [jccs].`).
 INVARIANT: a section newer than the declared `version` exits 3 (`sources/configs/project.py:_build_config`,
            `JT_ENGINE_JCCS_Project:JT_project_config_errors`).
 INVARIANT: the `[limits]` verdict ignores `fail_on` and `max_errors` (`sources/engine/outcome.py:judge_limits`,
            `JT_ENGINE_JCCS_Project:JT_check_project_limits`).
 LIMIT:     the limits are compared with the analysed files only; a run on some paths or with `--changed-only` judges
            part of the project.
-LIMIT:     a file at schema 2 is refused by a JCCS older than 2.2.0, even without `[limits]`.
+LIMIT:     a file at schema 2 is refused by a JCCS older than 2.2.0, even without `[limits]` and `[watch]`.
 LIMIT:     a file at schema 3 is refused by a JCCS older than 2.3.0, even without addons.
-TODO:      global layer for `group_by`, `explain`, `[watch]`, `[ui]`, `[prompt]` (CFG-12, CFG-13, CFG-17).
-TODO:      key `group_by` and section `[watch]` in `sources/constants.py` (CFG-15, CFG-16).
+TODO:      global layer for `group_by`, `explain`, `[ui]`, `[prompt]` (CFG-12, CFG-13, CFG-17).
 TODO:      precedence matrix tests (built-in, global, project, `--config`, CLI) in the `ENGINE` JarTest group (plan 11).
 TODO:      `JCCS_<FLAG>` environment variables (CFG-18).
 TODO:      schema 3, two-phase loading and global `[addons] disable` (CFG-21 to CFG-24, 18-addon-system.md).

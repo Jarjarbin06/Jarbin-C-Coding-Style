@@ -38,8 +38,8 @@ How-to guides, one task per page.
 | [Grader limits](guides/limits.md)                 | Tell whether the Epitech TA would accept the project        |
 | [Selecting rules](guides/selecting-rules.md)      | Run only some rules, or change their arguments              |
 | [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
-| [Reports](guides/reports.md)                      | Choose report formats and files, and run the same way in CI |
-| [Fixing](guides/fixing.md)                        | Fix files safely and undo a fix run                         |
+| [Reports](guides/reports.md)                      | Choose formats and layouts, see what changed, run in CI     |
+| [Fixing](guides/fixing.md)                        | Fix files safely, confirm each fix, and undo a fix run      |
 | [Caching](guides/caching.md)                      | Speed up checks by reusing the results of unchanged files   |
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
 | [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
@@ -50,6 +50,7 @@ How-to guides, one task per page.
 | [Statistics](guides/statistics.md)                | See which rules, files and folders have the most findings   |
 | [Score](guides/score.md)                          | Score a project, show a badge and gate a pipeline on it     |
 | [Doctor](guides/doctor.md)                        | Check the installation, shell files and project, and repair |
+| [Watch](guides/watch.md)                          | Check the project again after every change, until you stop  |
 
 ## Integrations
 
@@ -74,6 +75,7 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [Flags](reference/flags.md)                                   | Every flag of every command (generated)             |
 | [Global flags](reference/cli/global.md)                       | Flags accepted before any subcommand (generated)    |
 | [`jccs check`](reference/cli/check.md)                        | The check command (generated)                       |
+| [`jccs watch`](reference/cli/watch.md)                        | The watch command (generated)                       |
 | [`jccs rule`](reference/cli/rule.md)                          | The rule command (generated)                        |
 | [`jccs info`](reference/cli/info.md)                          | The info command (generated)                        |
 | [`jccs update`](reference/cli/update.md)                      | The update command (generated)                      |
