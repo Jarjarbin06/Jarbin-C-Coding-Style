@@ -1,40 +1,26 @@
 from bisect import bisect_right
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
 
 from sources.constants import EOL_PATTERN, UTF8_BOM
-from sources.enums import FileKind
+from sources.languages.kinds import VANILLA_KIND_REGISTRY, assign_kind
 
 
-# File names recognised as Makefiles (besides the `.mk` extension).
-MAKEFILE_NAMES: frozenset[str] = frozenset({"Makefile", "makefile", "GNUmakefile"})
-
-# Extensions mapped to a file kind (lower-case, with the dot).
-EXTENSION_KINDS: dict[str, FileKind] = {
-    ".c": FileKind.C,
-    ".h": FileKind.H,
-    ".mk": FileKind.MAKE,
-}
-
-
-def detect_file_kind(path: str) -> FileKind:
+def detect_file_kind(path: str) -> str:
     """
-        Find the kind of a file from its name.
+        Find the kind of a file from its name, among the vanilla kinds (`sources/languages/kinds.py:assign_kind`
+        without `[files]`).
 
         Parameters
         ----------
         path : str
-            Path of the file (only the last component is used).
+            Path of the file.
 
         Returns
         ----------
-        FileKind
-            The kind of the file.
+        str
+            The kind (`c`, `h`, `make` or `other` for vanilla files).
     """
-    name: PurePosixPath = PurePosixPath(path)
-    if name.name in MAKEFILE_NAMES:
-        return FileKind.MAKE
-    return EXTENSION_KINDS.get(name.suffix.lower(), FileKind.OTHER)
+    return assign_kind(path)
 
 
 def visual_width(text: str, tab_width: int) -> int:
@@ -173,8 +159,8 @@ class SourceFile:
             Path relative to the project root, with POSIX separators.
         raw : bytes
             Exact content of the file (empty when the file was skipped).
-        kind : FileKind
-            Kind of the file, from its name.
+        kind : str
+            Kind of the file (`c`, `h`, `make`, `other`, or a kind of an addon language, plan 20).
         text : str
             Content decoded as UTF-8 (invalid bytes kept with `surrogateescape`, BOM removed).
         has_bom : bool
@@ -187,11 +173,13 @@ class SourceFile:
             Reason why the content was not loaded (e.g. size cap), or None.
         lines : tuple[Line, ...]
             Physical lines of the text.
+        language : str
+            Language of the file ("" for `other`).
     """
 
     path: str
     raw: bytes
-    kind: FileKind
+    kind: str
     text: str
     has_bom: bool
     decode_error: bool
@@ -199,6 +187,7 @@ class SourceFile:
     skipped: str | None
     lines: tuple[Line, ...]
     _line_starts: tuple[int, ...] = field(repr=False, compare=False)
+    language: str = ""
 
     @property
     def is_c_like(self) -> bool:
@@ -210,7 +199,7 @@ class SourceFile:
             bool
                 True for `.c` and `.h` files that have text.
         """
-        return self.kind in (FileKind.C, FileKind.H) and not self.binary and self.skipped is None
+        return self.language == "c" and not self.binary and self.skipped is None
 
     def position(self, offset: int) -> tuple[int, int]:
         """
@@ -274,7 +263,7 @@ class SourceFile:
         return self.lines[number - 1]
 
 
-def build_source_file(path: str, raw: bytes, *, skipped: str | None = None) -> SourceFile:
+def build_source_file(path: str, raw: bytes, *, skipped: str | None = None, kind: str | None = None, language: str | None = None) -> SourceFile:
     """
         Decode a file and split it into lines. Never fails: invalid UTF-8 is kept with `surrogateescape`
         and flagged, binary files get no text.
@@ -287,13 +276,18 @@ def build_source_file(path: str, raw: bytes, *, skipped: str | None = None) -> S
             Exact content of the file.
         skipped : str | None
             Reason why the content was not loaded, or None.
+        kind : str | None
+            Kind assigned by the caller (`[files]`, addon languages), or None to detect a vanilla kind.
+        language : str | None
+            Language of that kind, or None to take it from the vanilla kinds.
 
         Returns
         ----------
         SourceFile
             The loaded file.
     """
-    kind: FileKind = detect_file_kind(path)
+    kind = detect_file_kind(path) if kind is None else kind
+    language = VANILLA_KIND_REGISTRY.language_of(kind) if language is None else language
     binary: bool = b"\0" in raw
     has_bom: bool = raw.startswith(UTF8_BOM)
     text: str = ""
@@ -317,4 +311,5 @@ def build_source_file(path: str, raw: bytes, *, skipped: str | None = None) -> S
         skipped=skipped,
         lines=lines,
         _line_starts=tuple(line.start for line in lines),
+        language=language,
     )

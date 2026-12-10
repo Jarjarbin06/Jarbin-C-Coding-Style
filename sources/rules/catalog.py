@@ -1,20 +1,26 @@
 import difflib
 import fnmatch
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
-from sources.constants import BUILTIN_RULES_DIRECTORY, DEFAULT_CUSTOM_PREFIX, IDENTIFIER_PATTERN, MIGRATION_GUIDE, PROJECT_PACKAGE
+from sources.constants import BUILTIN_RULES_DIRECTORY, DEFAULT_CUSTOM_PREFIX, IDENTIFIER_PATTERN, MIGRATION_GUIDE, PROJECT_PACKAGE, RULESET_FILE_NAME
+from sources.errors.base import error_message
 from sources.errors.config import BareRuleIdError, RuleDefinitionError, UnknownSelectorError
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file
-from sources.rules.rulesets import PACKAGE_SEPARATOR, Ruleset, RulesetRegistry, RulesetSelection, builtin_rulesets
+from sources.rules.rulesets import PACKAGE_SEPARATOR, Ruleset, RulesetRegistry, RulesetSelection, builtin_rulesets, load_ruleset
 
 
 # Selector matching every rule of the selected sets, and the custom rules (plan 22, section 4.3).
 ALL_RULES_SELECTOR: str = "*"
+
+# Prefix of the selector of every selected rule of one language (`language:make`, plan 21 REG-10).
+LANGUAGE_SELECTOR: str = "language"
 
 # Characters that make a code selector a pattern (`C-F*`).
 CODE_PATTERN_CHARACTERS: frozenset[str] = frozenset("*?[")
@@ -104,6 +110,29 @@ def rule_in_scope(rule: RuleDefinition, selection: RulesetSelection) -> bool:
     return rule.qualified_set in selection.qualified
 
 
+def _needs_missing_addon(error: RuleDefinitionError) -> bool:
+    """
+        Whether a custom rule was refused only because it uses a language or a qualified primitive or fixer that no
+        loaded package provides: with addons disabled (`--no-addons`, global `[addons] disable`), such a rule belongs
+        to a disabled addon and is left out of the run instead of stopping it (plan 18, section 6.1).
+
+        Parameters
+        ----------
+        error : RuleDefinitionError
+            The refusal.
+
+        Returns
+        ----------
+        bool
+            True for an unknown language, file kind, or qualified primitive or fixer.
+    """
+    text: str = error_message(error)
+    if "Unknown language '" in text or "Unknown file kind '" in text:
+        return True
+    quoted: re.Match[str] | None = re.search(r"(?:Unknown primitive|unknown fix\.kind) '([^']*)'", text)
+    return quoted is not None and ":" in quoted.group(1)
+
+
 class RuleCatalog:
     """
         Every known rule (rulesets and custom rules), with selector resolution (plan 03, section 12; plan 22,
@@ -115,9 +144,13 @@ class RuleCatalog:
             Rules by qualified ID, sorted by ID.
         rulesets : RulesetRegistry
             Known sets.
+        addons : Any
+            `AddonSet` the rules were loaded with (None: vanilla).
+        left_out : frozenset[str]
+            Qualified IDs of the custom rules left out because they need a disabled addon (plan 18, section 6.1).
     """
 
-    def __init__(self, rules: Iterable[RuleDefinition], rulesets: RulesetRegistry | None = None, *, custom_prefix: str = DEFAULT_CUSTOM_PREFIX) -> None:
+    def __init__(self, rules: Iterable[RuleDefinition], rulesets: RulesetRegistry | None = None, *, custom_prefix: str = DEFAULT_CUSTOM_PREFIX, addons: Any = None) -> None:
         """
             Index the rules.
 
@@ -129,6 +162,8 @@ class RuleCatalog:
                 Known sets (None: the built-in sets).
             custom_prefix : str
                 Prefix an explicit code of a custom rule must start with ("" accepts any code).
+            addons : Any
+                `AddonSet` the rules were loaded with (None: vanilla), kept for the primitives of the plan.
 
             Returns
             ----------
@@ -138,10 +173,13 @@ class RuleCatalog:
             Raises
             ----------
             RuleDefinitionError
-                Two rules share an ID or a code, a code does not start with the prefix of its set, or a selector is
-                used by two rules.
+                Two rules share an ID, or a code or another selector within one language, or a code does not start
+                with the prefix of its set. Two languages may use the same code (`C-G1` for C files and for
+                Makefiles): the code then selects both rules.
         """
         self.rulesets: RulesetRegistry = rulesets if rulesets is not None else RulesetRegistry(_builtin_rules()[0])
+        self.addons: Any = addons
+        self.left_out: frozenset[str] = frozenset()
         indexed: dict[str, RuleDefinition] = {}
         for rule in rules:
             if rule.id in indexed:
@@ -160,7 +198,8 @@ class RuleCatalog:
         for rule in self.rules.values():
             for selector in rule.selectors[1:]:
                 taken: list[str] = owners.get(selector, [])
-                if selector in self.rules or any(not self._shared_alias(self.rules[owner], rule, selector) for owner in taken):
+                same_language: list[str] = [owner for owner in taken if self.rules[owner].language == rule.language]
+                if selector in self.rules or any(not self._shared_alias(self.rules[owner], rule, selector) for owner in same_language):
                     raise RuleDefinitionError(f"Selector '{selector}' of '{rule.id}' is already used.", path=rule.source)
                 owners.setdefault(selector, []).append(rule.id)
         self._selectors: Mapping[str, tuple[str, ...]] = MappingProxyType({
@@ -223,7 +262,8 @@ class RuleCatalog:
         return set_rule.custom is False and copy.custom and selector == set_rule.code and selector in copy.aliases
 
     @classmethod
-    def load(cls, custom_directories: Iterable[Path] = (), *, include_builtin: bool = True, custom_prefix: str = DEFAULT_CUSTOM_PREFIX) -> "RuleCatalog":
+    def load(cls, custom_directories: Iterable[Path] = (), *, include_builtin: bool = True, custom_prefix: str = DEFAULT_CUSTOM_PREFIX,
+             addons: Any = None) -> "RuleCatalog":
         """
             Load the rules of the built-in sets and the custom rules of some directories.
 
@@ -235,6 +275,9 @@ class RuleCatalog:
                 Whether the rules of the built-in sets are loaded.
             custom_prefix : str
                 Prefix of custom rule codes.
+            addons : Any
+                `AddonSet` of the run: the rulesets of its addons are loaded too, and every rule may use its
+                languages, file kinds, primitives and fixers (None: vanilla only).
 
             Returns
             ----------
@@ -250,9 +293,29 @@ class RuleCatalog:
         """
         sets, builtin = _builtin_rules()
         rules: list[RuleDefinition] = list(builtin) if include_builtin else []
+        all_sets: list[Ruleset] = list(sets)
+        if addons is not None and len(addons):
+            languages: tuple[str, ...] = addons.languages.languages
+            for addon, folder in addons.ruleset_folders():
+                ruleset: Ruleset = load_ruleset(folder, addon.name, languages)
+                all_sets.append(ruleset)
+                rules.extend(
+                    load_rule_file(path, folder, builtin=False, package=addon.name, ruleset=ruleset.name, language=ruleset.language, addons=addons)
+                    for path in _rule_files(folder) if path.name != RULESET_FILE_NAME
+                )
+        lenient: bool = addons is not None and bool(addons.disabled or addons.skipped)
+        left_out: list[str] = []
         for directory in custom_directories:
-            rules.extend(load_rule_file(path, directory, builtin=False) for path in _rule_files(directory))
-        return cls(rules, RulesetRegistry(sets), custom_prefix=custom_prefix)
+            for path in _rule_files(directory):
+                try:
+                    rules.append(load_rule_file(path, directory, builtin=False, addons=addons))
+                except RuleDefinitionError as error:
+                    if not (lenient and _needs_missing_addon(error)):
+                        raise
+                    left_out.append(f"{PROJECT_PACKAGE}{PACKAGE_SEPARATOR}{path.parent.name}/{path.stem}")
+        catalog: RuleCatalog = cls(rules, RulesetRegistry(all_sets), custom_prefix=custom_prefix, addons=addons)
+        catalog.left_out = frozenset(left_out)
+        return catalog
 
     @property
     def categories(self) -> tuple[str, ...]:
@@ -431,10 +494,11 @@ class RuleCatalog:
         if suggestion is not None or slash:
             raise BareRuleIdError(text, suggestion, MIGRATION_GUIDE, path=source)
 
-    def _package_rules(self, package: str, rest: str) -> list[RuleDefinition] | None:
+    def _package_rules(self, package: str, rest: str, selection: RulesetSelection | None = None) -> list[RuleDefinition] | None:
         """
-            Rules of a qualified group selector: `<package>:*`, `<package>:<set>/*`, `<package>:<set>/<category>`,
-            `<package>:<set>/<category>/*` (`project:<category>` and `project:<category>/*` for custom rules).
+            Rules of a qualified group selector: `<package>:*` (the rules of the package in the selected sets, plan 21
+            section 5.3), `<package>:<set>/*`, `<package>:<set>/<category>`, `<package>:<set>/<category>/*`
+            (`project:<category>` and `project:<category>/*` for custom rules).
 
             Parameters
             ----------
@@ -442,6 +506,8 @@ class RuleCatalog:
                 Package part.
             rest : str
                 Text after `<package>:`.
+            selection : RulesetSelection | None
+                Selected sets, for `<package>:*` (None: the default sets).
 
             Returns
             ----------
@@ -450,7 +516,8 @@ class RuleCatalog:
         """
         rules: list[RuleDefinition] = [rule for rule in self.rules.values() if rule.package == package]
         if rest == ALL_RULES_SELECTOR:
-            return rules
+            chosen: RulesetSelection = selection or self.selection()
+            return [rule for rule in rules if rule_in_scope(rule, chosen)]
         parts: list[str] = rest.split("/")
         wildcard: bool = parts[-1] == ALL_RULES_SELECTOR
         if wildcard:
@@ -497,8 +564,15 @@ class RuleCatalog:
         if text == ALL_RULES_SELECTOR:
             return tuple(SelectedRule(rule.id) for rule in self.in_scope(selection))
         head, separator, rest = text.partition(PACKAGE_SEPARATOR)
+        if separator and head == LANGUAGE_SELECTOR:
+            chosen: RulesetSelection = selection or self.selection()
+            in_language: list[RuleDefinition] = [rule for rule in self.rules.values() if rule.language == rest and rule_in_scope(rule, chosen)]
+            if not in_language:
+                languages: list[str] = sorted({rule.language for rule in self.rules.values()})
+                raise UnknownSelectorError(selector, [f"{LANGUAGE_SELECTOR}:{item}" for item in difflib.get_close_matches(rest, languages, n=2)], path=source)
+            return tuple(SelectedRule(rule.id) for rule in in_language)
         if separator and "/" not in head and (head in {rule.package for rule in self.rules.values()} or head == PROJECT_PACKAGE or head in {ruleset.package for ruleset in self.rulesets.rulesets.values()}):
-            group: list[RuleDefinition] | None = self._package_rules(head, rest)
+            group: list[RuleDefinition] | None = self._package_rules(head, rest, selection)
             if group is not None:
                 if not group:
                     raise UnknownSelectorError(selector, self._suggestions(text), path=source)
@@ -513,7 +587,11 @@ class RuleCatalog:
         if name in self._selectors:
             if not check:
                 return tuple(SelectedRule(rule_id) for rule_id in self._selectors[name])
-            return self._one(self._selectors[name][0], check, selector, source)
+            owners: tuple[str, ...] = self._selectors[name]
+            having: list[str] = [rule_id for rule_id in owners if check in {item.id for item in self.rules[rule_id].checks}]
+            if len(having) > 1:
+                return tuple(SelectedRule(rule_id, check) for rule_id in having)
+            return self._one(having[0] if having else owners[0], check, selector, source)
         self._refuse_bare(text, source, selection)
         raise UnknownSelectorError(selector, self._suggestions(name), path=source)
 

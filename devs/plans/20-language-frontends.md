@@ -275,6 +275,8 @@ end to end before any addon exists.
 | `LANG-11` | Common vocabulary      | `CommonNodeKind`/`CommonTokenKind`, with per-language aliases, for cross-language primitives; versioned with `API_REVISION` | accepted |
 | `LANG-12` | `[files] none`         | `none` makes matching files `other` without excluding them from the project                                       | accepted |
 | `LANG-13` | Make                   | Make stays text-only in 3.0.0, with its implicit ruleset `jccs:make` (plan 22)                                    | accepted |
+| `LANG-14` | Vanilla kind IDs       | Vanilla kinds keep `c`, `h`, `make`, `other` as their identifiers; `c:source` and the other qualified forms are synonyms | accepted |
+| `LANG-15` | Unit access            | `ProjectContext.unit(path)` keeps returning C units; `language_unit(path)` dispatches to any frontend; the engine moves to it with the first addon language | accepted |
 
 ## 12. Invariants and limits
 

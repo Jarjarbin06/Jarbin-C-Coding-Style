@@ -16,6 +16,7 @@ are described in the [generated reference](flags.md); this page lists only what 
 - [Init](#init)
 - [Watch](#watch)
 - [Terminal UI](#terminal-ui)
+- [Addons](#addons)
 - [Git and Python](#git-and-python)
 - [See also](#see-also)
 
@@ -188,6 +189,24 @@ Read by [`jccs ui`](../guides/ui.md) (since 2.2.0), besides the variables of the
 The live hook of the **Live** tab gets the same `JCCS_EXIT`, `JCCS_COUNTED`, `JCCS_NEW` and `JCCS_FIXED` variables as
 the `--on-change` command of [Watch](#watch).
 
+## Addons
+
+Read by every command that loads or lists addons: `jccs check`, `jccs watch`, `jccs rule`, `jccs explain` and
+`jccs addons`. Since 3.0.0. See [Use addons](../guides/addons.md).
+
+| Variable              | Value                      | Effect                                              | Default |
+|-----------------------|----------------------------|-----------------------------------------------------|---------|
+| `JCCS_DISABLE_ADDONS` | `1`, `true`, `yes`         | No addon is loaded, as with `--no-addons`           | Not set |
+| `JCCS_ADDON_PATH`     | Directories, `:`-separated | Addons in development, found as if installed        | Not set |
+
+- **`JCCS_DISABLE_ADDONS`:** only the vanilla languages `c` and `make` are checked. Any value turns addons off,
+  except an empty one and `0`, `false`, `no` or `off`, in any case. `jccs ui --no-addons` sets it to `1` for every
+  command the UI runs.
+- **`JCCS_ADDON_PATH`:** each directory holds the `pyproject.toml` of an addon, with its
+  `[project.entry-points."jccs.addons"]` table. A relative directory starts from the working directory. An addon
+  found there wins over an installed addon of the same name and is listed with the source `path`. It is meant for
+  addon authors: unset it to check a project with the installed addons only.
+
 ## Git and Python
 
 | Variable                                    | Effect                                                                                                                |
@@ -207,3 +226,4 @@ repository and git never waits for a password.
 - [GitHub Actions](../integrations/ci-github.md): a workflow that uses the job summary and outputs
 - [Update JCCS](../guides/updating.md): channels, pins and rollback
 - [Exit codes](exit-codes.md): what an internal error returns
+- [Use addons](../guides/addons.md): enable, inspect and turn off addons

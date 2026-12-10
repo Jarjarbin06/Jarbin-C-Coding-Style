@@ -146,6 +146,8 @@ class FindingRow:
             Fingerprint (since-last).
         diagnostic : Any
             The diagnostic.
+        language : str
+            Language of its rule, else of its file (`c`, `make`, an addon language; "" when unknown).
     """
 
     index: int
@@ -166,6 +168,7 @@ class FindingRow:
     safe_fix: bool
     fingerprint: str
     diagnostic: Any = field(compare=False, repr=False)
+    language: str = ""
 
     @property
     def location(self) -> str:
@@ -299,6 +302,8 @@ class ReportModel:
             Project root.
         titles : Mapping[str, str]
             Rule titles by rule id.
+        languages : tuple[str, ...]
+            Languages of the rows when the run loaded addons (the Language filter, ui/04 section 5.2), else empty.
     """
 
     rows: tuple[FindingRow, ...]
@@ -323,6 +328,7 @@ class ReportModel:
     cache: str
     root: Path
     titles: Mapping[str, str]
+    languages: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -711,11 +717,12 @@ class CheckBackend:
         from sources.engine.api import effective_min_severity
         from sources.engine.outcome import counts_toward_failure
         from sources.enums import FixApplicability, SeverityLevel
+        from sources.outputs.report import multi_check_rules
 
         report: CheckReport | None = run.analysed
         if report is None:
             return None
-        multi: frozenset[str] = frozenset(rule.id for rule in report.catalog.rules.values() if len(rule.checks) > 1)
+        multi: frozenset[str] = multi_check_rules(report.catalog.rules.values())
         titles: dict[str, str] = {rule.id: rule.title for rule in report.catalog.rules.values()}
         rows: list[FindingRow] = []
         for index, item in enumerate(report.result.diagnostics):
@@ -731,6 +738,7 @@ class CheckBackend:
                 title=titles.get(item.rule_id, item.rule_id), message=message,
                 counted=counts_toward_failure(item, report.fail_on, report.strict_heuristics),
                 safe_fix=item.fix is FixApplicability.SAFE, fingerprint=item.fingerprint, diagnostic=item,
+                language=rule.language if rule is not None else (source.language if (source := report.project.files.get(item.location.path)) is not None else ""),
             ))
         minimum: SeverityLevel = effective_min_severity(SeverityLevel(min_severity), report.fail_on)
         rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITIES)}
@@ -746,9 +754,10 @@ class CheckBackend:
             counted=outcome.counted, reason=outcome.reason, limits=outcome.limits, since=since,
             files_analysed=tuple(report.result.files_analyzed),
             files_skipped=MappingProxyType({path: source.skipped for path, source in report.project.files.items() if source.skipped}),
-            file_kinds=MappingProxyType({path: report.project.files[path].kind.value for path in report.result.files_analyzed if path in report.project.files}),
+            file_kinds=MappingProxyType({path: str(report.project.files[path].kind) for path in report.result.files_analyzed if path in report.project.files}),
             active_rules=len(report.plan.rules), config_source=report.config.source or "defaults", cache=describe_cache(report),
             root=report.root, titles=MappingProxyType(titles),
+            languages=tuple(sorted({row.language for row in rows if row.language})) if report.addons is not None and len(report.addons) else (),
         )
 
     @staticmethod

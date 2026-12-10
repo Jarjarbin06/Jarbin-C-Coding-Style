@@ -11,6 +11,7 @@ one with `jccs update`.
 - [Check for an update](#check-for-an-update)
 - [Read the release notes](#read-the-release-notes)
 - [Install the update](#install-the-update)
+- [Keep your addons](#keep-your-addons)
 - [Choose a channel](#choose-a-channel)
 - [Pin a version](#pin-a-version)
 - [Roll back](#roll-back)
@@ -29,7 +30,7 @@ one with `jccs update`.
 
   ```text
   source: git
-  version: 2.2.0
+  version: 3.0.0
   ...
   ```
 
@@ -98,6 +99,34 @@ Since 2.2.0, the update keeps the optional `[ui]` extra of [`jccs ui`](ui.md) wh
 **System** > **Update** in `jccs ui`, the UI asks `Restart jccs ui?` after the update, and runs nothing else until it
 restarts.
 
+## Keep your addons
+
+Since 3.0.0, `jccs update` keeps the [addons](addons.md) installed next to **JCCS**. It reads their package metadata
+only and never runs their code.
+
+| Install method       | What happens to the addons                                                   |
+|----------------------|------------------------------------------------------------------------------|
+| **pipx**             | Each addon is injected again with `pipx inject` after `pipx install --force` |
+| **uv** tool          | The reinstall adds one `--with jccs-<name>` per addon                        |
+| **pip** (virtualenv) | They stay in the environment                                                 |
+| git checkout         | They stay in the `.venv`: `uv sync` runs with `--inexact`                    |
+
+An addon is installed again at the same version when it accepts the new **JCCS**, else without a version, so that
+the installer picks the newest compatible one. Before installing, `jccs update` warns about every addon whose
+package declares that it does not support the new version; the update still runs, and the addon is `invalid` until
+you install a version that supports it. After the update, a line lists the addons kept:
+
+```text
+jccs: warning: the addon jccs-python 1.0.0 requires jarbin-c-coding-style>=3.0,<3.1; JCCS 3.1.0 does not satisfy it, the addon will be invalid until a compatible version is installed
+jccs: warning: the addon jccs-python was not injected again; run: pipx inject jarbin-c-coding-style jccs-python
+Updated jccs from 3.0.0 to 3.1.0.
+Addons injected again: jccs-cpp 1.2.0.
+```
+
+A failed `pipx inject` does not undo the update: run the command of the warning yourself. With `--json`, the result
+gains an `addons` list (`name`, `distribution`, `version`, `compatible`, `result`, `command`) when an addon is
+installed. `jccs update --rollback` keeps the addons the same way.
+
 ## Choose a channel
 
 | Channel  | Installs                                                |
@@ -151,3 +180,4 @@ Channel, pin and previous version are stored per user in `$XDG_STATE_HOME/jccs/u
 - [Installation](../getting-started/installation.md): install methods and how to install by hand
 - [Environment variables](../reference/environment-variables.md): proxies, mirrors and the state directory
 - [Troubleshooting](../troubleshooting.md): network and permission errors
+- [Addons](addons.md): install, enable and check addons

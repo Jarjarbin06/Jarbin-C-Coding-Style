@@ -42,12 +42,12 @@ jccs doctor --root src
 
 ## `--only`
 
-| Syntax                                                   | Default | Since |
-|----------------------------------------------------------|---------|-------|
-| `--only <install\|shell\|project\|global\|integrations>` | none    | 2.2.0 |
+| Syntax                                                           | Default | Since |
+|------------------------------------------------------------------|---------|-------|
+| `--only <install\|shell\|project\|global\|integrations\|addons>` | none    | 2.2.0 |
 
-Run only this group of checks (repeatable). `<group>` is one of `install`, `shell`, `project`, `global`, `integrations`.
-Can be given several times; the values add up.
+Run only this group of checks (repeatable). `<group>` is one of `install`, `shell`, `project`, `global`, `integrations`,
+`addons`. Can be given several times; the values add up.
 
 Example:
 
@@ -114,7 +114,7 @@ jccs doctor --fix -y
 ## Global flags
 
 These flags of `jccs` are also accepted after `doctor`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
+[`--no-color`](global.md#--no-color), [`--no-addons`](global.md#--no-addons), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

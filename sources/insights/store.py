@@ -32,7 +32,8 @@ CREATION_UMASK: int = 0o077
 # Pages freed after a prune that removed rows.
 VACUUM_PAGES: int = 64
 
-# Statements creating the current schema (plan 13, section 3.1; schema 3 adds `runs.rulesets`, plan 13, INS-25).
+# Statements creating the current schema (plan 13, section 3.1; schema 3 adds `runs.rulesets`, plan 13, INS-25, and
+# `runs.addons`, plan 18, section 10.5).
 SCHEMA_STATEMENTS: tuple[str, ...] = (
     "CREATE TABLE meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
     "CREATE TABLE projects (id TEXT PRIMARY KEY, root TEXT NOT NULL, name TEXT NOT NULL, first_seen TEXT NOT NULL, "
@@ -45,7 +46,7 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
     "score INTEGER NOT NULL, grade TEXT NOT NULL CHECK (grade IN ('A', 'B', 'C', 'D', 'E', 'F')), "
     "exit_code INTEGER NOT NULL CHECK (exit_code IN (0, 84)), fail_on TEXT NOT NULL, strict INTEGER NOT NULL, "
     "duration_ms INTEGER NOT NULL, git_branch TEXT NOT NULL DEFAULT '-', git_commit TEXT NOT NULL DEFAULT '-', "
-    "selection TEXT NOT NULL, rulesets TEXT NOT NULL DEFAULT '{}')",
+    "selection TEXT NOT NULL, rulesets TEXT NOT NULL DEFAULT '{}', addons TEXT NOT NULL DEFAULT '{}')",
     "CREATE INDEX runs_project_id ON runs (project_id, id DESC)",
     "CREATE INDEX runs_project_scope ON runs (project_id, scope, id DESC)",
 )
@@ -53,6 +54,10 @@ SCHEMA_STATEMENTS: tuple[str, ...] = (
 # Statements that bring the schema from version n to n + 1 (forward only; plan 13, section 3.3). The 3.0.0 store is a new
 # file created at schema 3 (plan 22, SET-12), so no step exists yet.
 MIGRATIONS: MappingProxyType[int, tuple[str, ...]] = MappingProxyType({})
+
+# Columns of `runs` added to schema 3 while 3.0.0 was developed, with their definition: a writer adds the missing ones
+# to a store created before them (no schema step: 3.0.0 is the first release of schema 3); readers use the default.
+LATE_COLUMNS: MappingProxyType[str, str] = MappingProxyType({"addons": "TEXT NOT NULL DEFAULT '{}'"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,6 +113,8 @@ class RunRecord:
             Selection signature (16 hexadecimal characters).
         rulesets : str
             JSON object of the qualified set of each language (`{"c": "jccs:linux"}`, plan 22, section 9).
+        addons : str
+            JSON object of the version of each enabled addon (`{"python": "1.0.0"}`, plan 18, section 10.5).
     """
 
     started_at: str
@@ -132,6 +139,7 @@ class RunRecord:
     git_commit: str
     selection: str
     rulesets: str = "{}"
+    addons: str = "{}"
 
     def ruleset_map(self) -> dict[str, str]:
         """
@@ -144,6 +152,21 @@ class RunRecord:
         """
         try:
             value: object = json.loads(self.rulesets)
+        except ValueError:
+            return {}
+        return {str(key): str(item) for key, item in value.items()} if isinstance(value, dict) else {}
+
+    def addon_map(self) -> dict[str, str]:
+        """
+            The addons of the run.
+
+            Returns
+            ----------
+            dict[str, str]
+                Version by addon name (empty for a vanilla run, or when the column cannot be read).
+        """
+        try:
+            value: object = json.loads(self.addons)
         except ValueError:
             return {}
         return {str(key): str(item) for key, item in value.items()} if isinstance(value, dict) else {}
@@ -323,7 +346,8 @@ def _run_from_row(row: sqlite3.Row) -> StoredRun:
         StoredRun
             The run.
     """
-    return StoredRun(row["id"], RunRecord(**{name: row[name] for name in RUN_COLUMNS}))
+    present: set[str] = set(row.keys())
+    return StoredRun(row["id"], RunRecord(**{name: row[name] for name in RUN_COLUMNS if name in present}))
 
 
 class HistoryStore:
@@ -397,6 +421,7 @@ class HistoryStore:
                 store._create_schema()
             else:
                 store._migrate()
+                store._add_late_columns()
             return store
         except (OSError, sqlite3.Error) as error:
             raise HistoryStoreError(f"Cannot use the history store '{path}': {error}.") from None
@@ -481,6 +506,20 @@ class HistoryStore:
         except sqlite3.Error:
             self.connection.execute("ROLLBACK")
             raise
+
+    def _add_late_columns(self) -> None:
+        """
+            Add to the `runs` table the LATE_COLUMNS it lacks (a schema 3 store created by an earlier 3.0.0 build).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        present: set[str] = {str(row["name"]) for row in self.connection.execute("PRAGMA table_info(runs)").fetchall()}
+        for name, definition in LATE_COLUMNS.items():
+            if name not in present:
+                self.connection.execute(f"ALTER TABLE runs ADD COLUMN {name} {definition}")
 
     def _schema_version(self) -> int:
         """

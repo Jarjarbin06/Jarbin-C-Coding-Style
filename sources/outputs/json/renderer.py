@@ -36,7 +36,8 @@ def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
         Returns
         ----------
         dict[str, Any]
-            The object (fixed key order; `explanation` only with `--explain`).
+            The object (fixed key order; `language` only when the report shows languages, `explanation` only with
+            `--explain`).
     """
     location = item.location
     document: dict[str, Any] = {
@@ -57,10 +58,40 @@ def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
         "suppressed": None,
         "fix": None if item.fix.value == "none" else {"applicability": item.fix.value, "kind": item.fix_kind},
     }
+    if view.languages_shown():
+        document = _with_key_after(document, "path", "language", view.language_of(item))
     short = view.explanations.get(item.rule_id)
     if short is not None:
         document["explanation"] = {"rationale": short.rationale, "advice": short.advice, "doc": short.doc}
     return document
+
+
+def _with_key_after(document: dict[str, Any], after: str, key: str, value: Any) -> dict[str, Any]:
+    """
+        Copy of an object with one more key placed right after another one (fixed key order of the contract).
+
+        Parameters
+        ----------
+        document : dict[str, Any]
+            The object.
+        after : str
+            Key after which the new key goes.
+        key : str
+            New key.
+        value : Any
+            Its value.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The new object.
+    """
+    result: dict[str, Any] = {}
+    for name, item in document.items():
+        result[name] = item
+        if name == after:
+            result[key] = value
+    return result
 
 
 def render_json(view: ReportView, *, include_timing: bool, summary_only: bool) -> str:
@@ -117,7 +148,10 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
         Returns
         ----------
         dict[str, Any]
-            The document (fixed key order).
+            The document (fixed key order). `tool.addons` (with an addon), `run.addons` ("disabled" when the
+            project enables addons and they are disabled), `run.languages` and `diagnostics[].language` (with an
+            addon, disabled addons or a skipped language) are additive optional keys: a vanilla report has none of
+            them (plan 18, sections 6.1 and 10.6; ADD-13). `run.rulesets` lists the checked languages only.
     """
     report = view.report
     files = report.project.files
@@ -134,13 +168,20 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
         "limits": limits_payload(report.outcome.limits),
         "rulesets": view.rulesets(),
     }
+    if view.addons_disabled:
+        run["addons"] = "disabled"
+    if view.languages_shown():
+        run["languages"] = view.languages_payload()
     run["cache"] = {"enabled": report.cache.enabled, "directory": str(report.cache.directory) if report.cache.directory is not None else None}
     if include_timing:
         run["timing"] = {"total_ms": round(sum(report.timing.values()), 3), "phases_ms": dict(report.timing)}
     by_rule: Counter[str] = Counter(item.rule_id for item in view.findings)
+    tool: dict[str, Any] = {"name": PROGRAM_NAME, "version": PROGRAM_VERSION}
+    if view.has_addons:
+        tool["addons"] = [{"name": entry.name, "version": entry.version, "api": entry.api} for entry in view.addon_entries()]
     document: dict[str, Any] = {
         "schema_version": JSON_SCHEMA_VERSION,
-        "tool": {"name": PROGRAM_NAME, "version": PROGRAM_VERSION},
+        "tool": tool,
         "run": run,
         "summary": {
             "files": {

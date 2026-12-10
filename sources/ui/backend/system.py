@@ -1102,14 +1102,17 @@ class SystemBackend:
             return JobResult(ExitCode.OK, run_checks(doctor, [DoctorGroup.SHELL]))
         return body
 
-    def completion_script(self, shell: Shell) -> str:
+    def completion_script(self, shell: Shell, services: Services | None = None) -> str:
         """
-            Bytes of `jccs --completion <shell>`.
+            Bytes of `jccs --completion <shell>`, with the installed addons embedded as the command embeds them (plan
+            18 section 11.9; none with `--no-addons`).
 
             Parameters
             ----------
             shell : Shell
                 The shell.
+            services : Services | None
+                Seams of the job (environment, addon candidates), default: the UI ones.
 
             Returns
             ----------
@@ -1117,8 +1120,9 @@ class SystemBackend:
                 The script.
         """
         from sources.cli.completion import generate_completion
+        from sources.setup.addons import completion_addons
 
-        return generate_completion(ROOT_COMMAND, shell)
+        return generate_completion(ROOT_COMMAND, shell, completion_addons(services or self.services))
 
     def completion_target(self, shell: Shell, env: Mapping[str, str]) -> Path | None:
         """

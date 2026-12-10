@@ -94,7 +94,8 @@ def _sets(report: CheckReport) -> set[str]:
 def JT_selection_ruleset_flag() -> None:
     """
         `--ruleset` selects the set of C for one run in every form (`linux`, `c=linux`, `c=jccs:linux`,
-        `jccs:linux`): only its rules run; an unknown set or language is a usage error (exit 2) with the known sets.
+        `jccs:linux`): only its rules run, and the `make` set, which follows `c=epitech`, is dropped; an unknown set or
+        language is a usage error (exit 2) with the known sets.
 
         Returns
         ----------
@@ -104,19 +105,21 @@ def JT_selection_ruleset_flag() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(Path(directory))
         default: CheckReport = check_project(root)
-        Assertion(_sets(default) == {"epitech"} and "C-G7" in _codes(default) and not any(code.startswith(("LNX-", "GNU-")) for code in _codes(default)), f"default set: {_codes(default)}")
-        Assertion.eq(dict(default.plan.rulesets.sets), {"c": "jccs:epitech"}, "default selection")  # type: ignore[union-attr]
+        Assertion(_sets(default) == {"epitech", "make"} and "C-G7" in _codes(default) and not any(code.startswith(("LNX-", "GNU-")) for code in _codes(default)), f"default set: {_codes(default)}")
+        Assertion.eq(dict(default.plan.rulesets.sets), {"c": "jccs:epitech", "make": "jccs:make"}, "default selection")  # type: ignore[union-attr]
         for value in ("linux", "c=linux", "c=jccs:linux", "jccs:linux"):
             report: CheckReport = check_project(root, CheckOptions(rulesets=(value,)))
             Assertion.eq((_sets(report), _codes(report)), ({"linux"}, {"LNX-F1", "LNX-G1"}), f"--ruleset {value}")
             Assertion.eq(dict(report.plan.rulesets.non_default), {"c": "jccs:linux"}, f"--ruleset {value} reported")  # type: ignore[union-attr]
+            Assertion.eq(dict(report.plan.rulesets.sets), {"c": "jccs:linux"}, f"--ruleset {value} selection")  # type: ignore[union-attr]
         gnu: CheckReport = check_project(root, CheckOptions(rulesets=("c=gnu",)))
         Assertion("GNU-F1" in _codes(gnu) and all(code.startswith("GNU-") for code in _codes(gnu)), f"--ruleset c=gnu: {sorted(_codes(gnu))}")
         Assertion.eq(_codes(check_project(root, CheckOptions(rulesets=("linux", "gnu")))), _codes(gnu), "the last value of a language wins")
         refusals: tuple[tuple[str, str, str], ...] = (
-            ("nope", "--ruleset: Unknown ruleset 'nope'.", "Known rulesets: epitech, gnu, linux."),
+            ("nope", "--ruleset: Unknown ruleset 'nope'.", "Known rulesets: epitech, gnu, linux, make."),
             ("c=nope", "--ruleset: Unknown ruleset 'c=nope'.", "Known rulesets of c: epitech, gnu, linux."),
-            ("perl=linux", "--ruleset: Unknown language 'perl' in ruleset 'perl=linux'.", "Expected one of: c."),
+            ("perl=linux", "--ruleset: Unknown language 'perl' in ruleset 'perl=linux'.", "Expected one of: c, make."),
+            ("make=linux", "--ruleset: Unknown ruleset 'make=linux'.", "Known rulesets of make: make."),
         )
         for value, expected, hint in refusals:
             error = expect_error(UsageError, check_project, root, CheckOptions(rulesets=(value,)))
@@ -126,8 +129,8 @@ def JT_selection_ruleset_flag() -> None:
 
 def JT_selection_config_rulesets() -> None:
     """
-        `[rulesets] c = <set>` selects the set of C; `--ruleset` wins over it (SET-13); an unknown set or an unknown
-        language key is a configuration error (exit 3).
+        `[rulesets] c = <set>` selects the set of C and `make = make` keeps the Makefile set with it; `--ruleset` wins
+        over it (SET-13); an unknown set or an unknown language key is a configuration error (exit 3).
 
         Returns
         ----------
@@ -139,7 +142,10 @@ def JT_selection_config_rulesets() -> None:
         configured: set[str] = _codes(check_project(root))
         Assertion("GNU-F1" in configured and all(code.startswith("GNU-") for code in configured), f"[rulesets] c = gnu: {sorted(configured)}")
         Assertion.eq(_codes(check_project(root, CheckOptions(rulesets=("linux",)))), {"LNX-F1", "LNX-G1"}, "--ruleset wins")
-        Assertion.eq(_sets(check_project(root, CheckOptions(rulesets=("epitech",)))), {"epitech"}, "--ruleset back to the default set")
+        Assertion.eq(_sets(check_project(root)), {"gnu"}, "[rulesets] c = gnu drops the make set")
+        Assertion.eq(_sets(check_project(root, CheckOptions(rulesets=("epitech",)))), {"epitech", "make"}, "--ruleset back to the default sets")
+        both: Path = _project(Path(directory) / "both", "\n[rulesets]\nc = gnu\nmake = make\n")
+        Assertion.eq(_sets(check_project(both)), {"gnu", "make"}, "[rulesets] make = make")
         qualified: Path = _project(Path(directory) / "qualified", "\n[rulesets]\nc = jccs:linux\n")
         Assertion.eq(_codes(check_project(qualified)), {"LNX-F1", "LNX-G1"}, "qualified set in [rulesets]")
         unknown: Path = _project(Path(directory) / "unknown", "\n[rulesets]\nc = nope\n")
@@ -214,7 +220,8 @@ def JT_selection_custom_rules() -> None:
 def JT_selection_wildcards_groups_patterns() -> None:
     """
         `*` is every rule of the selected sets plus the custom rules; qualified groups (`jccs:linux/*`,
-        `jccs:epitech/functions/*`, `project:*`) and code patterns (`C-F*`, `LNX-*`) select rules of any set.
+        `jccs:epitech/functions/*`, `project:*`) and code patterns (`C-F*`, `LNX-*`) select rules of any set and any
+        language (`C-F*` also selects the Makefile C-F3 of `jccs:make`).
 
         Returns
         ----------
@@ -234,8 +241,8 @@ def JT_selection_wildcards_groups_patterns() -> None:
     Assertion({"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"} <= linux_ids, "linux rules missing")
     Assertion.eq({item.rule_id for item in catalog.resolve("jccs:linux/*")}, linux_ids, "set group")
     Assertion.eq({item.rule_id for item in catalog.resolve("LNX-*")}, linux_ids, "code pattern of another set")
-    functions: set[str] = {item.rule_id for item in catalog.resolve("jccs:epitech/functions/*", selection=linux)}
-    Assertion.eq(functions, {item.rule_id for item in catalog.resolve("C-F*", selection=linux)}, "group and code pattern agree")
+    functions: set[str] = {item.rule_id for item in catalog.resolve("jccs:epitech/functions/*", selection=linux)} | {"jccs:make/functions/number_of_columns"}
+    Assertion.eq(functions, {item.rule_id for item in catalog.resolve("C-F*", selection=linux)}, "groups and code pattern agree")
     Assertion.eq(catalog.resolve("project:*"), (SelectedRule("project:team/no_todo"),), "project group")
     Assertion.eq(catalog.resolve("project:team"), (SelectedRule("project:team/no_todo"),), "project category group")
     Assertion.eq(catalog.resolve("LNX-G1:trailing"), (SelectedRule("jccs:linux/global_scope/trailing_whitespace", "trailing"),), "check of another set")

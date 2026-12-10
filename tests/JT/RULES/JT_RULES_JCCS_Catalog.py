@@ -33,7 +33,8 @@ def JT_catalog_builtin_rules() -> None:
 
 def JT_catalog_selectors() -> None:
     """
-        Selectors resolve qualified groups, wildcards, qualified IDs, codes, code patterns and single checks.
+        Selectors resolve qualified groups, wildcards, qualified IDs, codes, code patterns and single checks. A code
+        two languages share (`C-G1` of C files and of Makefiles) selects both rules; with a check, the rule that has it.
 
         Returns
         ----------
@@ -43,15 +44,25 @@ def JT_catalog_selectors() -> None:
     functions = BUILTIN.resolve("jccs:epitech/functions/*")
     Assertion(SelectedRule("jccs:epitech/functions/number_of_lines") in functions, "group selector incomplete")
     Assertion.eq(set(BUILTIN.resolve("jccs:epitech/functions")), set(functions), "group without wildcard differs")
-    Assertion.eq(set(BUILTIN.resolve("C-F*")), set(functions), "code pattern differs from the group")
+    make_functions = BUILTIN.resolve("jccs:make/functions/*")
+    Assertion.eq(make_functions, (SelectedRule("jccs:make/functions/number_of_columns"),), "make group selector")
+    Assertion.eq(set(BUILTIN.resolve("C-F*")), set(functions) | set(make_functions), "code pattern differs from the groups of both languages")
     Assertion.eq(BUILTIN.resolve("C-C3"), (SelectedRule("jccs:epitech/control_structures/goto"),), "code selector")
+    Assertion.eq(
+        BUILTIN.resolve("C-G1"),
+        (SelectedRule("jccs:epitech/global_scope/file_header"), SelectedRule("jccs:make/global_scope/file_header")), "code shared by two languages",
+    )
+    Assertion.eq(BUILTIN.resolve("C-G1:makefile_header"), (SelectedRule("jccs:make/global_scope/file_header", "makefile_header"),), "check of the make rule")
+    Assertion.eq(BUILTIN.resolve("C-G1:c_header"), (SelectedRule("jccs:epitech/global_scope/file_header", "c_header"),), "check of the C rule")
     Assertion.eq(BUILTIN.resolve("C-G8:leading"), (SelectedRule("jccs:epitech/global_scope/leading_trailing_lines", "leading"),), "check selector")
     Assertion.eq(
         BUILTIN.resolve("jccs:epitech/global_scope/leading_trailing_lines:leading"),
         (SelectedRule("jccs:epitech/global_scope/leading_trailing_lines", "leading"),), "qualified check selector",
     )
     epitech: int = sum(1 for rule in BUILTIN.rules.values() if rule.ruleset == "epitech")
-    Assertion.eq(len(BUILTIN.resolve("*")), epitech, "wildcard selects the default set only")
+    make: int = sum(1 for rule in BUILTIN.rules.values() if rule.ruleset == "make")
+    Assertion.eq(make, 2, "make set rules")
+    Assertion.eq(len(BUILTIN.resolve("*")), epitech + make, "wildcard selects the default sets only")
     Assertion.eq(len(BUILTIN.resolve("jccs:epitech/*")), epitech, "set selector")
     linux: tuple[SelectedRule, ...] = tuple(SelectedRule(rule_id) for rule_id in sorted(rule.id for rule in BUILTIN.rules.values() if rule.ruleset == "linux"))
     Assertion(SelectedRule("jccs:linux/functions/line_length") in linux and SelectedRule("jccs:linux/global_scope/trailing_whitespace") in linux, "linux rules missing")

@@ -1,12 +1,12 @@
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from sources.cli.completion import generate_completion
-from sources.configs.preset import Preset, PresetListing, bare_message, find_preset, global_presets_directory, load_preset
+from sources.configs.preset import AddonPresets, Preset, PresetListing, bare_message, find_preset, global_presets_directory, load_preset
 from sources.configs.project import (
     PROJECT_GITIGNORE_HEADER,
     ProjectConfig,
@@ -49,8 +49,12 @@ CONFIG_ABSENT: str = "absent"
 CONFIG_UNTOUCHED: str = "untouched"
 CONFIG_EDITED: str = "edited"
 
-# Header line that `render_config_template` writes for a preset, with the preset name.
-PRESET_HEADER: re.Pattern[str] = re.compile(r"^# Preset: ([a-z0-9][a-z0-9_-]*) \(jccs init --preset ", re.M)
+# Header line that `render_config_template` writes for a preset, with the preset name (`<addon>:<preset>` for a
+# preset of an addon).
+PRESET_HEADER: re.Pattern[str] = re.compile(r"^# Preset: ([a-z0-9][a-z0-9_-]*(?::[a-z0-9][a-z0-9_-]*)?) \(jccs init --preset ", re.M)
+
+# Width of the source column of `jccs init --list-presets` (longer `addon:<name>` sources widen it).
+SOURCE_WIDTH: int = 8
 
 # Text an rc file holds when it already adds `~/.zfunc` to the zsh function path.
 ZFUNC_MARKER: str = ".zfunc"
@@ -150,7 +154,7 @@ def shown(path: Path, context: InitContext) -> str:
     return str(path)
 
 
-def config_state(path: Path, rules: list[Any], env: Mapping[str, str] | None = None) -> str:
+def config_state(path: Path, rules: list[Any], env: Mapping[str, str] | None = None, addons: Sequence[AddonPresets] = ()) -> str:
     """
         State of the project configuration: absent, untouched (the bytes `check` or `init --preset <name>` generate
         with this version, the preset named by the `# Preset:` header line) or edited (SETUP-29).
@@ -163,6 +167,8 @@ def config_state(path: Path, rules: list[Any], env: Mapping[str, str] | None = N
             Built-in rules.
         env : Mapping[str, str] | None
             Environment (global directory of the presets), or None for the built-in presets only.
+        addons : Sequence[AddonPresets]
+            Presets of the installed addons (a file written from `<addon>:<preset>`).
 
         Returns
         ----------
@@ -180,7 +186,7 @@ def config_state(path: Path, rules: list[Any], env: Mapping[str, str] | None = N
     header: re.Match[str] | None = PRESET_HEADER.search(text)
     if header is not None:
         try:
-            preset: Preset = load_preset(header.group(1), global_directory(env) if env is not None else None, path.parent)
+            preset: Preset = load_preset(header.group(1), global_directory(env) if env is not None else None, path.parent, addons)
         except JccsError:
             return CONFIG_EDITED
         if text == render_config_template(rules, preset):
@@ -209,14 +215,15 @@ def render_presets(listings: list[PresetListing], context_global: Path | None) -
     if not listings:
         return f"No preset is available yet.\nWrite one in {where}, or give the path of a preset file to --preset.\n{NO_PRESET}: the built-in defaults.\n"
     width: int = max(len(listing.name) for listing in listings)
+    source_width: int = max(SOURCE_WIDTH, *(len(listing.source_label) for listing in listings))
     lines: list[str] = ["Presets (jccs init --preset <name>):"]
     for header, group in group_presets(listings):
         lines.append(header)
         for listing in group:
             text: str = listing.preset.summary if listing.preset is not None else f"invalid: {listing.error}"
-            lines.append(f"  {listing.name:<{width}}  {listing.source.value:<8}  {text}")
+            lines.append(f"  {listing.name:<{width}}  {listing.source_label:<{source_width}}  {text}")
             if listing.preset is not None and len(listing.preset.chain) > 1:
-                lines.append(f"  {'':<{width}}  {'':<8}  built on: {', '.join(listing.preset.chain[:-1])}")
+                lines.append(f"  {'':<{width}}  {'':<{source_width}}  built on: {', '.join(listing.preset.chain[:-1])}")
     lines.extend([f"{NO_PRESET}: the built-in defaults.", f"Write your own presets in {where}."])
     return "\n".join(lines) + "\n"
 
@@ -224,7 +231,8 @@ def render_presets(listings: list[PresetListing], context_global: Path | None) -
 def group_presets(listings: list[PresetListing]) -> list[tuple[str, list[PresetListing]]]:
     """
         Presets grouped by the rulesets they select (plan 22, section 6): one group per `<language>=<set>`
-        selection, sorted, then the presets that select no set (the default sets), then the invalid ones.
+        selection, sorted, then the presets that select no set (the default sets), then one group per addon
+        (plan 18, section 11.7), then the invalid ones.
 
         Parameters
         ----------
@@ -234,7 +242,8 @@ def group_presets(listings: list[PresetListing]) -> list[tuple[str, list[PresetL
         Returns
         ----------
         list[tuple[str, list[PresetListing]]]
-            (header, presets) pairs; a header is `c=epitech: Epitech C Coding Style`, `Default rulesets` or `Invalid`.
+            (header, presets) pairs; a header is `c=epitech: Epitech C Coding Style`, `Default rulesets`,
+            `Addon <name>` or `Invalid`.
     """
     from sources.rules.rulesets import RulesetRegistry
 
@@ -243,17 +252,22 @@ def group_presets(listings: list[PresetListing]) -> list[tuple[str, list[PresetL
     for listing in listings:
         if listing.preset is None:
             key: str = "~invalid"
+        elif listing.addon:
+            key = f"~addon {listing.addon}"
         elif listing.preset.rulesets:
             key = ", ".join(f"{language}={name}" for language, name in sorted(listing.preset.rulesets.items()))
         else:
             key = "~default"
         groups.setdefault(key, []).append(listing)
     result: list[tuple[str, list[PresetListing]]] = []
-    for key in sorted(groups):
+    ranks: dict[str, int] = {"~default": 1, "~invalid": 3}
+    for key in sorted(groups, key=lambda item: (ranks.get(item, 2 if item.startswith("~addon ") else 0), item)):
         if key == "~invalid":
             header: str = "Invalid"
         elif key == "~default":
             header = "Default rulesets"
+        elif key.startswith("~addon "):
+            header = f"Addon {key[len('~addon '):]}"
         else:
             titles: list[str] = []
             for item in key.split(", "):
@@ -285,7 +299,8 @@ def parent_project(root: Path) -> Path | None:
 def validated_config(text: str, preset: Preset | None, context: InitContext) -> ProjectConfig:
     """
         Load the configuration `init` is about to write and bind its rule settings, so that a preset naming an
-        unknown rule, selector or argument is refused before anything is written.
+        unknown rule, selector or argument is refused before anything is written. A configuration that enables
+        addons (a preset of an addon) is bound to them: they are fully loaded (plan 18, section 5.2).
 
         Parameters
         ----------
@@ -313,8 +328,14 @@ def validated_config(text: str, preset: Preset | None, context: InitContext) -> 
     directory: Path = context.root / PROJECT_DIRECTORY_NAME
     try:
         config: ProjectConfig = load_config_text(text, path, directory)
+        addons: Any = None
+        if config.addons:
+            from sources.addons.project import project_addons
+
+            addons = project_addons(config, context.services)
+            config = load_config_text(text, path, directory, addons=addons)
         custom: Path | None = config.custom_rules_directory
-        build_plan(RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix), config)
+        build_plan(RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix, addons=addons), config)
     except PresetError:
         raise
     except JccsError as error:
@@ -580,7 +601,9 @@ def completion_actions(context: InitContext, shell: Shell | None = None) -> list
         return [Action(InitAction.KEEP, rc_text, f"loads jccs --completion {shell.value} at start-up")]
     path: Path = completion_candidates(shell, env)[0]
     target: str = shown(path, context)
-    script: str = generate_completion(ROOT_COMMAND, shell)
+    from sources.setup.addons import completion_addons
+
+    script: str = generate_completion(ROOT_COMMAND, shell, completion_addons(context.services))
     detail: str = f"jccs --completion {shell.value}"
     actions: list[Action] = []
     current: str | None = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
@@ -754,7 +777,7 @@ def load_rules() -> list[Any]:
     return list(RuleCatalog.load().rules.values())
 
 
-def initial_preset(value: str | None, state: str, config_path: Path, services: Services) -> Preset | None:
+def initial_preset(value: str | None, state: str, config_path: Path, services: Services, addons: Sequence[AddonPresets] = ()) -> Preset | None:
     """
         Preset `init` starts from (plan 16, SETUP-30 and SETUP-38): the one of `--preset` (None for `none`), else the
         preset of an untouched file, else DEFAULT_PRESET.
@@ -769,6 +792,8 @@ def initial_preset(value: str | None, state: str, config_path: Path, services: S
             `.JCCS/.jccs.ini`.
         services : Services
             Process seams.
+        addons : Sequence[AddonPresets]
+            Presets of the installed addons.
 
         Returns
         ----------
@@ -781,11 +806,11 @@ def initial_preset(value: str | None, state: str, config_path: Path, services: S
             The preset is unknown or invalid.
     """
     if value is not None and value != NO_PRESET:
-        return load_preset(value, global_dir(services), services.cwd)
+        return load_preset(value, global_dir(services), services.cwd, addons)
     if value is not None:
         return None
     if state == CONFIG_UNTOUCHED and (header := PRESET_HEADER.search(config_path.read_text(encoding="utf-8"))) is not None:
-        return load_preset(header.group(1), global_dir(services), services.cwd)
+        return load_preset(header.group(1), global_dir(services), services.cwd, addons)
     if find_preset(DEFAULT_PRESET, None, services.cwd) is not None:
         return load_preset(DEFAULT_PRESET, None, services.cwd)
     return None
@@ -1024,13 +1049,16 @@ def plan_answers(answers: InitAnswers, services: Services, rules: list[Any] | No
         ProjectEnvironmentError
             A step cannot be set up.
     """
+    from sources.setup.addons import addon_presets
+
     root: Path = (services.cwd / answers.root).resolve()
     if not root.is_dir():
         raise UsageError(f"'{root}' is not a directory.", "Give -r an existing directory.")
     rules = rules if rules is not None else load_rules()
     config_path: Path = root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
-    state: str = config_state(config_path, rules, services.env)
-    preset: Preset | None = initial_preset(answers.preset, state, config_path, services)
+    presets: tuple[AddonPresets, ...] = addon_presets(services)
+    state: str = config_state(config_path, rules, services.env, presets)
+    preset: Preset | None = initial_preset(answers.preset, state, config_path, services, presets)
     refuse_edited(root, state, answers.preset is not None, answers.force)
     context: InitContext = InitContext(services, root, git_top_level(root, services.env), answers.force, rules)
     choices: InitChoices = InitChoices(state != CONFIG_EDITED or answers.force, preset, answers.hooks, answers.completion, answers.prompt, answers.gitignore)

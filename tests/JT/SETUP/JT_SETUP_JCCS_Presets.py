@@ -4,15 +4,17 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 import sources.configs.preset as preset_module
-from sources.configs.preset import available_presets, find_preset, load_preset, parse_preset_text
+from sources.configs.preset import AddonPresets, available_presets, find_preset, load_preset, parse_preset_text
 from sources.configs.project import load_config_text, render_config_template
 from sources.constants import FIXED_SECTIONS
-from sources.enums import PresetSource, SeverityLevel
+from sources.enums import ArgumentType, PresetSource, SeverityLevel
 from sources.errors.base import JccsError
 from sources.errors.config import PresetError
 from sources.errors.usage import UnknownPresetError
 from sources.engine.plan import build_plan
+from sources.rules.arguments import ArgumentSpec
 from sources.rules.catalog import RuleCatalog
+from sources.setup.project_init import PRESET_HEADER
 from tests.JT.helpers import suite_exit_code
 
 
@@ -41,6 +43,7 @@ use_gitignore = false
 max_file_size = 2048
 min_jccs_version = 2.0.0
 group_by = rule
+languages = c, make
 
 [paths]
 rules_dir = custom
@@ -54,6 +57,10 @@ custom_prefix = TEAM-
 
 [rulesets]
 c = linux
+make = make
+
+[addons]
+enable =
 
 [history]
 limit = 50
@@ -172,9 +179,10 @@ def JT_preset_sets_any_key() -> None:
         Assertion.eq((config.max_errors, config.strict_heuristics, config.cache, config.history, config.explain), (4, True, False, False, True), "booleans and ints")
         Assertion.eq((str(config.cache_dir), config.include, config.exclude, config.use_gitignore, config.max_file_size), ("build/jccs-cache", ("src/**",), ("vendor/**",), False, 2048), "paths")
         Assertion.eq(config.group_by, "rule", "group_by")
+        Assertion.eq((config.languages, config.addons), (("c", "make"), ()), "languages and addons")
         Assertion.eq((config.rules_dir, config.enable, config.disable, config.history_limit), ("custom", ("*",), ("C-A1", "C-A2"), 50), "other sections")
-        Assertion.eq((config.custom_prefix, dict(config.rulesets)), ("TEAM-", {"c": "linux"}), "custom_prefix and rulesets")
-        Assertion.eq(preset.rulesets, {"c": "linux"}, "rulesets of the preset")
+        Assertion.eq((config.custom_prefix, dict(config.rulesets)), ("TEAM-", {"c": "linux", "make": "make"}), "custom_prefix and rulesets")
+        Assertion.eq(preset.rulesets, {"c": "linux", "make": "make"}, "rulesets of the preset")
         Assertion.eq(config.rules["C-F4"].severity, SeverityLevel.MINOR, "rule section")
         Assertion.eq(dict(config.rules["C-F4"].check_enabled), {"function_too_long": True}, "check key")
         Assertion.eq(config.overrides[0].glob, "tests/**", "override section")
@@ -260,7 +268,7 @@ def JT_preset_refusals() -> None:
             "future": ("[preset]\nname = future\ndescription = F.\nschema = 99\n", "preset format 99"),
             "old": ("[preset]\nname = old\ndescription = O.\nschema = 1\n", "old.ini:4: preset schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need preset schema 2."),
             "oldconfig": ("[preset]\nname = oldconfig\ndescription = O.\n\n[jccs]\nversion = 2\n", "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3."),
-            "badruleset": ("[preset]\nname = badruleset\ndescription = B.\n\n[rulesets]\nperl = linux\n", "Unknown key 'perl'"),
+            "badruleset": ("[preset]\nname = badruleset\ndescription = B.\n\n[rulesets]\nperl-5 = linux\n", "Unknown language 'perl-5' in [rulesets]"),
             "newer": ("[preset]\nname = newer\ndescription = N.\nmin_jccs_version = 99.0.0\n", "needs JCCS 99.0.0"),
             "badvalue": ("[preset]\nname = badvalue\ndescription = B.\n\n[jccs]\nfail_on = sometimes\n", "Invalid value 'sometimes'"),
             "badkey": ("[preset]\nname = badkey\ndescription = B.\n\n[jccs]\nfail_onn = major\n", "Unknown key 'fail_onn'"),
@@ -319,7 +327,8 @@ def JT_preset_listing_and_lookup() -> None:
 def JT_builtin_presets_load() -> None:
     """
         The presets shipped in `sources/configs/presets/` are `epitech`, `gnu` and `linux`; each one loads, selects
-        the ruleset of its name for C, and renders into a configuration whose plan builds with that set.
+        the ruleset of its name for C, and renders into a configuration whose plan builds with that set (plus the
+        `make` set of Makefiles for `epitech`, which it follows).
 
         Returns
         ----------
@@ -336,8 +345,9 @@ def JT_builtin_presets_load() -> None:
                 Assertion.eq(listing.preset.rulesets, {"c": listing.name}, f"{listing.name} selects its set")
                 config = load_config_text(render_config_template(RULES, listing.preset), listing.name, Path(directory))
                 plan = build_plan(catalog, config)
-                Assertion(plan.rulesets is not None and dict(plan.rulesets.sets) == {"c": f"jccs:{listing.name}"}, f"{listing.name} plan set")
-                Assertion(all(bound.rule.ruleset == listing.name for bound in plan.rules), f"{listing.name} runs only its set")
+                expected: dict[str, str] = {"c": f"jccs:{listing.name}", "make": "jccs:make"} if listing.name == "epitech" else {"c": f"jccs:{listing.name}"}
+                Assertion(plan.rulesets is not None and dict(plan.rulesets.sets) == expected, f"{listing.name} plan set")
+                Assertion.eq({bound.rule.ruleset for bound in plan.rules}, {listing.name, "make"} if listing.name == "epitech" else {listing.name}, f"{listing.name} runs only its sets")
 
 
 def JT_epitech_preset() -> None:
@@ -381,6 +391,91 @@ def JT_linux_and_gnu_presets() -> None:
         for removed in ("strict", "relaxed"):
             Assertion(isinstance(_error(lambda removed=removed: load_preset(removed, None, Path(directory))), UnknownPresetError), f"{removed} still shipped")
 
+
+
+def _addon_presets(folder: Path) -> tuple[AddonPresets, ...]:
+    """
+        Presets of an addon `demo` that requires `dep` (no file of its own): `strict` (its own settings), `base`
+        (built on epitech), and a file with an invalid name.
+
+        Parameters
+        ----------
+        folder : Path
+            Presets directory of the addon (created).
+
+        Returns
+        ----------
+        tuple[AddonPresets, ...]
+            The addon presets, as `sources/setup/addons.py` builds them from the manifests.
+    """
+    _write(folder, "strict", "[preset]\nname = strict\ndescription = Strict demo.\nschema = 2\n\n[jccs]\nfail_on = minor\n\n"
+                             "[addons]\nenable = extra>=1.0\n\n[addon:demo]\n# Short lines.\nwidth = 60\n")
+    _write(folder, "base", "[preset]\nname = base\ndescription = Demo on top of epitech.\nschema = 2\nextends = epitech\n")
+    _write(folder, "Bad", "[preset]\nname = Bad\ndescription = Invalid name.\nschema = 2\n")
+    width: ArgumentSpec = ArgumentSpec("width", ArgumentType.INT, 80, description="Longest line.")
+    return (AddonPresets("demo", folder, ("demo", "dep"), (("demo", (width,)), ("dep", ()))),)
+
+
+def JT_preset_addon_lookup() -> None:
+    """
+        Presets of an addon are named `<addon>:<preset>` (plan 18, section 7.5): found only through their addon,
+        listed after the vanilla ones with the source `addon:<name>`, named and chained with the qualified name;
+        `jccs:<preset>` names a vanilla preset; a global preset may extend an addon preset.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        base: Path = Path(directory)
+        folder: Path = base / "demo" / "presets"
+        addons: tuple[AddonPresets, ...] = _addon_presets(folder)
+        Assertion.eq(find_preset("demo:strict", None, base, addons), (folder / "strict.ini", PresetSource.ADDON), "addon preset")
+        Assertion(find_preset("demo:strict", None, base) is None and find_preset("demo:none", None, base, addons) is None
+                  and find_preset("other:strict", None, base, addons) is None, "unknown addon preset found")
+        Assertion.eq(find_preset("jccs:epitech", None, base), find_preset("epitech", None, base), "jccs: prefix")
+        strict = load_preset("demo:strict", None, base, addons)
+        Assertion.eq((strict.name, strict.source, strict.chain, strict.addons), ("demo:strict", PresetSource.ADDON, ("demo:strict",), ("demo", "dep")), "strict")
+        chained = load_preset("demo:base", None, base, addons)
+        Assertion.eq((chained.chain, chained.addons, chained.rulesets), (("epitech", "demo:base"), ("demo", "dep"), {"c": "epitech"}), "built on epitech")
+        _write(base / "global" / "presets", "team", "[preset]\nname = team\ndescription = Team.\nschema = 2\nextends = demo:strict\n")
+        team = load_preset("team", base / "global", base, addons)
+        Assertion.eq((team.chain, team.addons, team.source), (("demo:strict", "team"), ("demo", "dep"), PresetSource.GLOBAL), "global preset on an addon preset")
+        listings = available_presets(None, addons)
+        added = [item for item in listings if item.addon]
+        Assertion.eq([item.source for item in listings[:len(listings) - len(added)]], [PresetSource.BUILTIN] * (len(listings) - len(added)), "vanilla first")
+        Assertion.eq([(item.name, item.source_label, item.preset is not None) for item in added],
+                     [("demo:Bad", "addon:demo", False), ("demo:base", "addon:demo", True), ("demo:strict", "addon:demo", True)], "addon listings")
+        Assertion.eq(listings[0].source_label, "built-in", "vanilla label")
+        error = _error(lambda: load_preset("demo:strict", None, base))
+        Assertion(isinstance(error, UnknownPresetError), f"unknown without its addon: {error}")
+        Assertion.eq(PRESET_HEADER.search("# Preset: demo:strict (jccs init --preset demo:strict).").group(1), "demo:strict", "header pattern")  # type: ignore[union-attr]
+
+
+def JT_preset_addon_rendering() -> None:
+    """
+        Writing a preset of an addon adds its addons to `[addons] enable` after the entries of the preset, writes
+        its `[addon:<name>]` section as is, and a commented block with each key, its description and its default
+        for the other addons (plan 18, sections 7.3 and 7.5); the result loads.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        base: Path = Path(directory)
+        addons: tuple[AddonPresets, ...] = _addon_presets(base / "demo" / "presets")
+        text: str = render_config_template(RULES, load_preset("demo:strict", None, base, addons))
+        Assertion("\nenable = extra>=1.0, demo, dep\n" in text, "enable merged")
+        Assertion(text.endswith("# Settings of an enabled addon: [addon:<name>] with the keys its manifest declares (jccs addons --show <name>).\n\n"
+                                "[addon:demo]\n# Short lines.\nwidth = 60\n\n# [addon:dep]\n# (no settings)\n"), f"addon blocks: {text[-300:]!r}")
+        config = load_config_text(text, "strict.ini", base)
+        Assertion.eq((config.addons, dict(config.addon_settings["demo"])), (("extra>=1.0", "demo", "dep"), {"width": "60"}), "loads")
+        chained: str = render_config_template(RULES, load_preset("demo:base", None, base, addons))
+        Assertion("\nenable = demo, dep\n" in chained and "\n# [addon:demo]\n# Longest line.\n# width = 80\n" in chained, "commented block")
+        Assertion("[addon:" not in render_config_template(RULES, load_preset("epitech", None, base)).replace("[addon:<name>]", ""), "vanilla preset unchanged")
 
 # ---------------------------------------------------------------------------
 # Run

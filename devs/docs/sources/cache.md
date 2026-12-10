@@ -1,8 +1,8 @@
 # cache
 
 Code:    sources/cache/
-Plans:   devs/plans/09-performance.md
-Checked: 2026-12-07
+Plans:   devs/plans/09-performance.md, devs/plans/18-addon-system.md
+Checked: 2026-12-10
 
 Storage of the result cache of `jccs check`: one SQLite file, the engine fingerprint, and the diagnostic codec.
 
@@ -24,7 +24,7 @@ files are analysed: that is `sources/engine/incremental.py` (`devs/docs/sources/
 | File             | Holds                                                                                         |
 |------------------|-----------------------------------------------------------------------------------------------|
 | `store.py`       | `CacheStore`, `CACHE_SCHEMA`, `CACHE_PRUNE_STATEMENT`, busy timeout                           |
-| `fingerprint.py` | `engine_fingerprint`: hash of the installed `sources/` package                                |
+| `fingerprint.py` | `engine_fingerprint`: hash of the installed `sources/` package; `run_fingerprint`: with addons |
 | `codec.py`       | `encode_diagnostic`, `decode_diagnostic`                                                      |
 
 `CACHE_SCHEMA_VERSION`, `CACHE_FILE_NAME`, the size limits (`CACHE_MAX_*`) and `CACHE_ROW_SIZES` are in
@@ -87,6 +87,15 @@ then the relative path, size and bytes of every file of the installed `sources/`
 code, built-in rule files, data. `__pycache__` directories and `.pyc`/`.pyo` files are skipped
 (`IGNORED_DIRECTORIES`, `IGNORED_SUFFIXES`). Without `root`, the result is computed once per process
 (`_INSTALLED_FINGERPRINT`). A different fingerprint in `meta` drops every entry.
+
+`run_fingerprint(addons)` is what `sources/engine/incremental.py:open_cache` stores (plan 18 §10.4, ADD-11). Without
+an addon it is `engine_fingerprint()` itself, so vanilla caches stay valid. With addons it is the sha256 of
+`engine_fingerprint()`, the hash of `jccs_api/` (`API_DIRECTORY`), then for each loaded addon, in load order, its
+name, its version and the hash of its files. `addon_directory` gives those files: the source directory of a path
+addon (`JCCS_ADDON_PATH`), else the package directory of its manifest module. These directories are hashed with
+hidden files and folders left out (`skip_hidden`: `.git`, `.venv` of a source directory), once per process and
+directory (`_DIRECTORY_HASHES`). Enabling, disabling or updating an addon, or editing one of its files, therefore
+empties the whole cache once.
 
 ### 3.4 Codec
 
@@ -151,6 +160,12 @@ INVARIANT: a database whose `meta` differs from (`CACHE_SCHEMA_VERSION`, engine 
 INVARIANT: an encoded diagnostic decodes to an equal diagnostic with the same value types
 (`JT_codec_real_diagnostics`, `JT_codec_values`).
 INVARIANT: the engine fingerprint ignores byte code and changes with any other file of `sources/` (`JT_fingerprint`).
+INVARIANT: the run fingerprint equals the engine fingerprint without addons, and changes with the addon set, an addon
+           version and the files of an addon (`JT_fingerprint_addons`,
+           `JT_APPLICATION_JCCS_AddonReports:JT_reports_cache_addon_version`).
+LIMIT:     the files of an addon are hashed once per process: an addon edited while `jccs watch` or `jccs ui` runs
+           keeps its old cache entries until the process restarts (`fingerprint.py:_DIRECTORY_HASHES`).
+LIMIT:     an installed addon whose package shares its directory with other modules hashes that whole directory.
 LIMIT:     a run writes nothing until `close`; a crash of the process loses the entries of that run
 (`CacheStore.close`).
 LIMIT:     two concurrent runs on one cache: the second writer waits at most `CACHE_BUSY_TIMEOUT` (1 s), then its new

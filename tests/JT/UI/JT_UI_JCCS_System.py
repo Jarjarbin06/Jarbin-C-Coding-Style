@@ -383,7 +383,7 @@ def JT_system_doctor_groups_offline_and_refusals() -> None:
             app.show_tab("system", "doctor")
             await pilot.pause()
             view: Any = _system(app).view("doctor")
-            for group in ("install", "global", "integrations"):
+            for group in ("install", "global", "integrations", "addons"):
                 view.query_one(f"#doctor-group-{group}").value = False
             view.query_one("#doctor-tree").focus()
             await pilot.press("o")

@@ -3,9 +3,9 @@
  Catalogue  Detail  Editor  Custom  Explain
  writes .JCCS/.jccs.ini
   Search (rule --search)        all categories      ▼  status: all         ▼  origin: all         ▼  state: all          ▼
-  severity: all       ▼  detection: all      ▼  fixable: any        ▼                                                                                 123 rules
+  severity: all       ▼  detection: all      ▼  fixable: any        ▼                                                                                 125 rules
             Code▲   Title                           Sev    Det  Status     Origin  Fix  Hit
-▾ [-] jccs  package (123)  15 hits                                                                 │
+▾ [-] jccs  package (125)  15 hits                                                                 │
 ├ ▾ [x] epitech  Epitech C Coding Style  C- (42)  selected  15 hits                                │
 │ ├ ▾ [x] files_organization  C-O (4)  4 hits                                                      │
 │ │ ├ ▸ [x] C-O1    Contents of the repository      major  auto stable     builtin         0       │
@@ -13,7 +13,7 @@
 │ │ ├ ▸ [x] C-O3    File coherence                  major  auto stable     builtin         2       │
 │ │ └ ▸ [x] C-O4    Naming files and folders        minor  auto stable     builtin         2       │
 │ ├ ▾ [x] global_scope  C-G (10)  2 hits                                                           │
-│ │ ├ ▸ [x] C-G1    File header                     minor  auto stable     builtin         0       │
+│ │ ├   [x] C-G1    File header                     minor  auto stable     builtin         0       │
 │ │ ├   [x] C-G2    Separation of functions         minor  auto stable     builtin safe    0       │
 │ │ ├   [x] C-G3    Indentation of preprocessor di… minor  auto stable     builtin safe    0       │
 │ │ ├   [x] C-G4    Global variables                major  auto stable     builtin         0       │
@@ -31,10 +31,10 @@
 │ │ ├ ▸ [x] C-F5    Number of parameters            major  auto stable     builtin         0       │
 │ │ ├   [x] C-F6    Functions without parameters    major  auto stable     builtin         0       │
 │ │ ├   [x] C-F7    Structures as parameters        major  auto stable     builtin         0       │
-│ │ └   [x] C-F8    Comments inside a function      minor  auto stable     builtin         0       │
+│ │ └   [x] C-F8    Comments inside a function      minor  auto stable     builtin         0     ▂▂│
 │ ├ ▾ [x] layout_inside_a_function_scope  C-L (6)  3 hits                                          │
 │ │ ├ ▸ [x] C-L1    Code line content               major  auto stable     builtin         0       │
-│ │ ├ ▸ [x] C-L2    Indentation                     minor  auto stable     builtin safe    1     ▇▇│
+│ │ ├ ▸ [x] C-L2    Indentation                     minor  auto stable     builtin safe    1       │
 │ │ ├ ▸ [x] C-L3    Spaces                          minor  auto stable     builtin safe    2       │
 │ │ ├ ▸ [x] C-L4    Curly brackets                  minor  auto stable     builtin safe    0       │
 │ │ ├ ▸ [x] C-L5    Variable declarations           major  auto stable     builtin         0       │

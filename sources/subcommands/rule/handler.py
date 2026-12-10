@@ -6,8 +6,8 @@ from typing import Any
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs import custom_rules, rule_settings
 from sources.configs.editor import edit_config_file
-from sources.configs.project import ProjectConfig, ensure_project_directory, find_project_root, load_project_config
-from sources.constants import CONFIG_FILE_NAME
+from sources.configs.project import ProjectConfig, ensure_project_directory, find_project_root
+from sources.constants import CONFIG_FILE_NAME, RULESETS_JSON_SCHEMA_VERSION
 from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
 from sources.enums import ExitCode
 from sources.errors.usage import UsageError
@@ -16,6 +16,7 @@ from sources.rules.catalog import RuleCatalog, matches_keyword
 from sources.rules.definition import RuleDefinition
 from sources.rules.rulesets import Ruleset, RulesetSelection
 from sources.rules.validation import RuleValidation, validate_rule_file
+from sources.addons.project import load_project
 from sources.services import Services
 from sources.subcommands.rule.render import RuleState, render_rule_json, render_rule_text, render_rules_json, render_rules_text
 
@@ -28,6 +29,9 @@ ACTIONS: tuple[str, ...] = (
 
 # Actions that accept `--category`.
 CATEGORY_ACTIONS: frozenset[str] = frozenset({"list", "search"})
+
+# Actions that accept `--language`.
+LANGUAGE_ACTIONS: frozenset[str] = frozenset({"create"})
 
 # Actions that accept `--json`.
 JSON_ACTIONS: frozenset[str] = frozenset({"list", "show", "search", "validate", "list_rulesets"})
@@ -48,12 +52,15 @@ class Workspace:
             Loaded project config.
         rules_directory : Path
             Directory of the custom rules.
+        addons : Any
+            `AddonSet` of the project (plan 18, section 11.2): its rules are listed and its primitives usable.
     """
 
     root: Path
     config_file: Path
     config: ProjectConfig
     rules_directory: Path
+    addons: Any = None
 
     def custom_file(self, category: str, name: str) -> Path:
         """
@@ -74,14 +81,16 @@ class Workspace:
         return self.rules_directory / category / f"{name}.ini"
 
 
-def _open_workspace(services: Services) -> Workspace:
+def _open_workspace(services: Services, no_addons: bool = False) -> Workspace:
     """
-        Find the project of the working directory, create `.JCCS` when missing and load its config.
+        Find the project of the working directory, create `.JCCS` when missing and load its config with its addons.
 
         Parameters
         ----------
         services : Services
             Process seams.
+        no_addons : bool
+            Whether `--no-addons` was given.
 
         Returns
         ----------
@@ -98,9 +107,9 @@ def _open_workspace(services: Services) -> Workspace:
     root: Path = find_project_root(services.cwd)
     builtin: RuleCatalog = RuleCatalog.load()
     directory: Path = ensure_project_directory(root, builtin.rules.values())
-    config: ProjectConfig = load_project_config(directory)
+    config, addons = load_project(directory, services, no_addons=no_addons)
     rules_directory: Path = config.custom_rules_directory or directory / "rules"
-    return Workspace(root, directory / CONFIG_FILE_NAME, config, rules_directory)
+    return Workspace(root, directory / CONFIG_FILE_NAME, config, rules_directory, addons)
 
 
 def _catalog(workspace: Workspace) -> RuleCatalog:
@@ -124,7 +133,7 @@ def _catalog(workspace: Workspace) -> RuleCatalog:
         IniSyntaxError
             A rule file breaks the INI dialect.
     """
-    return RuleCatalog.load([workspace.rules_directory], custom_prefix=workspace.config.custom_prefix)
+    return RuleCatalog.load([workspace.rules_directory], custom_prefix=workspace.config.custom_prefix, addons=workspace.addons)
 
 
 def _states(workspace: Workspace, catalog: RuleCatalog) -> list[RuleState]:
@@ -293,7 +302,7 @@ class RuleActions:
         self._out(render_rule_json(state) if self.flags["json"].is_called else render_rule_text(state, self.style))
         return ExitCode.OK
 
-    def create(self, workspace: Workspace, category: str, name: str) -> ExitCode:
+    def create(self, workspace: Workspace, category: str, name: str, language: str | None = None) -> ExitCode:
         """
             `--create`: write a new custom rule skeleton (valid, in preview) and print its path.
 
@@ -305,13 +314,15 @@ class RuleActions:
                 Category.
             name : str
                 Rule name.
+            language : str | None
+                `--language`: language of the rule (None: unset, a C rule).
 
             Returns
             ----------
             ExitCode
                 Always OK.
         """
-        self._out(str(custom_rules.create_rule(workspace.rules_directory, category, name)))
+        self._out(str(custom_rules.create_rule(workspace.rules_directory, category, name, language)))
         return ExitCode.OK
 
     def set(self, workspace: Workspace, reference: str, key: str, value: str) -> ExitCode:
@@ -513,7 +524,7 @@ class RuleActions:
                 counts[rule.qualified_set] = counts.get(rule.qualified_set, 0) + 1
         sets: list[Ruleset] = list(catalog.rulesets.rulesets.values())
         if self.flags["json"].is_called:
-            self._out(json.dumps({"schema_version": 1, "rulesets": [
+            self._out(json.dumps({"schema_version": RULESETS_JSON_SCHEMA_VERSION, "rulesets": [
                 {
                     "id": ruleset.qualified, "package": ruleset.package, "name": ruleset.name, "language": ruleset.language,
                     "title": ruleset.title, "summary": ruleset.summary, "code_prefix": ruleset.code_prefix,
@@ -601,11 +612,16 @@ def _selected_action(flags: CommandArguments) -> str:
         Raises
         ----------
         UsageError
-            `--category` or `--json` used with an action that does not accept it.
+            `--category`, `--language` or `--json` used with an action that does not accept it, or an unknown
+            `--language`.
     """
     action: str = next((name for name in ACTIONS if flags[name].is_called), "list")
     if flags["category"].is_called and action not in CATEGORY_ACTIONS:
         raise UsageError("--category only applies to --list and --search.")
+    if flags["language"].is_called:
+        if action not in LANGUAGE_ACTIONS:
+            raise UsageError("--language only applies to --create.")
+        custom_rules.check_language(_one(flags["language"].value))
     if flags["json"].is_called and action not in JSON_ACTIONS:
         raise UsageError("--json only applies to --list, --show, --search and --validate.")
     return action
@@ -638,7 +654,7 @@ def run_rule(arguments: ParsedArguments, services: Services) -> ExitCode:
     actions: RuleActions = RuleActions(services, flags, style)
     if action == "validate":
         return actions.validate(flags["validate"].value[0] if isinstance(flags["validate"].value, tuple) else flags["validate"].value)
-    workspace: Workspace = _open_workspace(services)
+    workspace: Workspace = _open_workspace(services, bool(arguments.value("no_addons")))
     if flags["ruleset"].value:
         workspace = replace(workspace, config=with_ruleset_flags(workspace.config, _catalog(workspace), flags["ruleset"].value))
     value: Any = flags[action].value
@@ -652,7 +668,7 @@ def run_rule(arguments: ParsedArguments, services: Services) -> ExitCode:
         case "show":
             return actions.show(workspace, _one(value))
         case "create":
-            return actions.create(workspace, *value)
+            return actions.create(workspace, *value, language=_one(flags["language"].value) if flags["language"].is_called else None)
         case "set":
             return actions.set(workspace, *value)
         case "enable" | "disable":

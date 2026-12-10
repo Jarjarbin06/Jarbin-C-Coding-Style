@@ -165,7 +165,7 @@ def _to_diagnostic(bound: BoundCheck, arguments: Mapping[str, Any], finding: Fin
     )
 
 
-def _internal_error(bound: BoundCheck, files: Iterable[SourceFile], error: BaseException) -> Diagnostic:
+def _internal_error(bound: BoundCheck, files: Iterable[SourceFile], error: BaseException, rule: BoundRule | None = None) -> Diagnostic:
     """
         Diagnostic reporting a crashed check (plan 03, section 7.2: failures are isolated per check).
 
@@ -177,12 +177,18 @@ def _internal_error(bound: BoundCheck, files: Iterable[SourceFile], error: BaseE
             Files it was analysing.
         error : BaseException
             The exception.
+        rule : BoundRule | None
+            The bound rule of the check, which names the addon involved (plan 18, section 9.3).
 
         Returns
         ----------
         Diagnostic
             The `jccs/internal-error` diagnostic.
     """
+    addon: str | None = rule.addon if rule is not None else None
+    origin: str = f" (addon {addon})" if addon else ""
+    report: str = f"; report it at {rule.addon_issues}" if addon and rule is not None and rule.addon_issues else ""
+    data: dict[str, Any] = {"rule": bound.rule.id, "check": bound.check.id}
     paths: list[str] = [source.path for source in files]
     frame: str = traceback.format_exception_only(type(error), error)[-1].strip()
     return Diagnostic(
@@ -190,9 +196,9 @@ def _internal_error(bound: BoundCheck, files: Iterable[SourceFile], error: BaseE
         check_id=None,
         code=INTERNAL_ERROR_CODE,
         severity=SeverityLevel.FATAL,
-        message=f"check '{bound.rule.id}:{bound.check.id}' crashed: {frame}",
+        message=f"check '{bound.rule.id}:{bound.check.id}'{origin} crashed: {frame}{report}",
         location=Location(paths[0] if paths else ".", 1, 1),
-        data=MappingProxyType({"rule": bound.rule.id, "check": bound.check.id, "files": tuple(paths)}),
+        data=MappingProxyType({**data, "files": tuple(paths), **({"addon": addon} if addon else {})}),
     )
 
 
@@ -256,7 +262,7 @@ def _run_check(bound: BoundCheck, rule: BoundRule, project: ProjectContext, file
     try:
         findings: list[Finding] = [finding for finding in bound.primitive.run(run) if finding.path in allowed]
     except Exception as error:
-        return [_internal_error(bound, files, error)], True
+        return [_internal_error(bound, files, error, rule)], True
     seen: set[Any] = set()
     diagnostics: list[Diagnostic] = []
     for finding in findings:

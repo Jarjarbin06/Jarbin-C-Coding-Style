@@ -21,6 +21,9 @@ INTERNAL_RULESET: str = "internal"
 # Separator between the package and the rest of a qualified rule ID (`jccs:epitech/functions/number_of_lines`).
 PACKAGE_SEPARATOR: str = ":"
 
+# Name of the Languages row of a diagnostic recorded without its language (snapshot of an earlier build).
+UNKNOWN_LANGUAGE: str = "unknown"
+
 # Sections whose rows have a density column.
 DENSITY_SECTIONS: frozenset[StatsSection] = frozenset({StatsSection.FILE, StatsSection.DIRECTORY})
 
@@ -34,7 +37,7 @@ class StatsRow:
         Attributes
         ----------
         name : str
-            Rule code, path, category, qualified ruleset, directory or severity.
+            Rule code, path, category, qualified ruleset, language, directory or severity.
         counted : int
             Diagnostics that count toward failure.
         total : int
@@ -232,7 +235,8 @@ def rule_category(rule_id: str) -> str:
 def default_sections(snapshot: Snapshot) -> tuple[StatsSection, ...]:
     """
         Sections shown without `--by`: every section, the Rulesets one only when the diagnostics of the snapshot come
-        from more than one set (plan 22, section 7).
+        from more than one set (plan 22, section 7), the Languages one only for a run with addons whose diagnostics
+        belong to more than one language (plan 18, section 11.6; vanilla output unchanged).
 
         Parameters
         ----------
@@ -245,7 +249,30 @@ def default_sections(snapshot: Snapshot) -> tuple[StatsSection, ...]:
             The sections.
     """
     several: bool = len({rule_ruleset(item.rule_id) for item in snapshot.diagnostics}) > 1
-    return tuple(section for section in StatsSection if section is not StatsSection.RULESET or several)
+    languages: bool = bool(snapshot.run.get("addons")) and len({diagnostic_language(item) for item in snapshot.diagnostics}) > 1
+    hidden: set[StatsSection] = set()
+    if not several:
+        hidden.add(StatsSection.RULESET)
+    if not languages:
+        hidden.add(StatsSection.LANGUAGE)
+    return tuple(section for section in StatsSection if section not in hidden)
+
+
+def diagnostic_language(item: SnapshotDiagnostic) -> str:
+    """
+        Name of the Languages row of a recorded diagnostic.
+
+        Parameters
+        ----------
+        item : SnapshotDiagnostic
+            The diagnostic.
+
+        Returns
+        ----------
+        str
+            Its language, or UNKNOWN_LANGUAGE when the snapshot does not have it.
+    """
+    return item.language or UNKNOWN_LANGUAGE
 
 
 def _rows(
@@ -361,6 +388,8 @@ def build_stats(
             rows = _rows(shown, lambda item: rule_category(item.rule_id))
         elif section is StatsSection.RULESET:
             rows = _rows(shown, lambda item: rule_ruleset(item.rule_id))
+        elif section is StatsSection.LANGUAGE:
+            rows = _rows(shown, diagnostic_language)
         else:
             rows = _rows(shown, lambda item: directory_of(item.path), directory_lines)
         clean: int = 0

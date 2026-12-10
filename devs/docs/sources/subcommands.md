@@ -5,11 +5,12 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
-         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md
+         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
+         devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
-`info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`).
+`info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
 
 ## 1. Responsibility
 
@@ -31,48 +32,51 @@ streams and returns an `ExitCode`.
 
 ## 2. Files
 
-| File                   | Holds                                                                                                    |
-|------------------------|----------------------------------------------------------------------------------------------------------|
-| `base.py`              | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`                                             |
-| `registry.py`          | `COMMANDS` (name to `"module:Class"`), `load_command`                                                    |
-| `runner.py`            | `dispatch`, global actions                                                                               |
-| `clean.py`             | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                 |
-| `check/command.py`     | `CheckCommand`                                                                                           |
-| `check/handler.py`     | `run_check`, settings, options, rendering, rollback, run status, history recording                       |
-| `check/fixing.py`      | `run_fixes`: `--fix`, `--diff`, `--interactive`, journal, rewrite, post-fix report                       |
-| `check/interactive.py` | `make_asker`, `fix_hunk`, `PROMPT`, `HELP`: the question of `--fix --interactive`                        |
-| `watch/command.py`     | `WatchCommand`                                                                                           |
-| `watch/handler.py`     | `run_watch`, `build_session`, `watch_settings`, `options_builder`, `_reject`, `_poller`, SIGTERM handler |
-| `watch/handler.py`     | Shared with the UI: `load_watch_configs`, `merge_watch_settings`, `build_poller`, `git_state_files`      |
-| `rule/command.py`      | `RuleCommand`                                                                                            |
-| `rule/handler.py`      | `run_rule`, `RuleActions`, `Workspace`, `_edit_config`                                                   |
-| `rule/render.py`       | Text views of rules; re-exports the JSON views of `sources/rules/payload.py`                             |
-| `info/command.py`      | `InfoCommand`                                                                                            |
-| `info/handler.py`      | `run_info`, `render_human`, `_Painter`; re-exports `sources/setup/info.py` names                         |
-| `test/command.py`      | `TestCommand`                                                                                            |
-| `test/handler.py`      | `run_test`                                                                                               |
-| `test/runner.py`       | `TestCase`, JarTest adapter, selection, timeout, execution                                               |
-| `test/render.py`       | Text, JSON, JUnit reports and `--list`                                                                   |
-| `update/command.py`    | `UpdateCommand`                                                                                          |
-| `update/handler.py`    | `run_update`, `UpdateContext`                                                                            |
-| `explain/command.py`   | `ExplainCommand`                                                                                         |
-| `explain/handler.py`   | `run_explain`, `_context` (project discovery, warnings), `_columns`                                      |
-| `stats/command.py`     | `StatsCommand`                                                                                           |
-| `stats/handler.py`     | `run_stats`                                                                                              |
-| `stats/render.py`      | `render_stats` (text and `--graph`), `render_stats_json`, `SECTION_TITLES`                               |
-| `score/command.py`     | `ScoreCommand`                                                                                           |
-| `score/handler.py`     | `run_score`, `render_score`                                                                              |
-| `history/command.py`   | `HistoryCommand`                                                                                         |
-| `history/handler.py`   | `run_history`, `render_runs`, `render_graph`, `render_projects`, `_forget`                               |
-| `doctor/command.py`    | `DoctorCommand`                                                                                          |
-| `doctor/handler.py`    | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`                             |
-| `doctor/handler.py`    | Shared with the UI: `doctor_context`, `apply_repairs`, `write_repair_log`                                |
-| `init/command.py`      | `InitCommand`                                                                                            |
-| `init/handler.py`      | `run_init`, `_choose` (wizard questions); planning in `sources/setup/project_init.py`                    |
-| `prompt/command.py`    | `PromptCommand`                                                                                          |
-| `prompt/handler.py`    | `run_prompt`                                                                                             |
-| `ui/command.py`        | `UiCommand`                                                                                              |
-| `ui/handler.py`        | `run_ui`, start-up checks, `install_command`, `has_project`, `UiUnavailableError`, crash log             |
+| File                   | Holds                                                                                                        |
+|------------------------|--------------------------------------------------------------------------------------------------------------|
+| `base.py`              | `Command`: abstract base, `spec` (a `CommandSpec`) and `run`                                                 |
+| `registry.py`          | `COMMANDS` (name to `"module:Class"`), `load_command`                                                        |
+| `runner.py`            | `dispatch`, global actions                                                                                   |
+| `clean.py`             | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                     |
+| `check/command.py`     | `CheckCommand`                                                                                               |
+| `check/handler.py`     | `run_check`, settings, options, rendering, rollback, run status, history recording                           |
+| `check/fixing.py`      | `run_fixes`: `--fix`, `--diff`, `--interactive`, journal, rewrite, post-fix report                           |
+| `check/interactive.py` | `make_asker`, `fix_hunk`, `PROMPT`, `HELP`: the question of `--fix --interactive`                            |
+| `watch/command.py`     | `WatchCommand`                                                                                               |
+| `watch/handler.py`     | `run_watch`, `build_session`, `watch_settings`, `options_builder`, `_reject`, `_poller`, SIGTERM handler     |
+| `watch/handler.py`     | Shared with the UI: `load_watch_configs`, `merge_watch_settings`, `build_poller`, `git_state_files`          |
+| `rule/command.py`      | `RuleCommand`                                                                                                |
+| `rule/handler.py`      | `run_rule`, `RuleActions`, `Workspace`, `_edit_config`                                                       |
+| `rule/render.py`       | Text views of rules; re-exports the JSON views of `sources/rules/payload.py`                                 |
+| `info/command.py`      | `InfoCommand`                                                                                                |
+| `info/handler.py`      | `run_info`, `render_human`, `_Painter`; re-exports `sources/setup/info.py` names                             |
+| `test/command.py`      | `TestCommand`                                                                                                |
+| `test/handler.py`      | `run_test`, `run_test_cases`, `TestOptions`, `test_options` (shared with `addons --test`)                    |
+| `test/runner.py`       | `TestCase`, JarTest adapter, selection, timeout, execution                                                   |
+| `test/render.py`       | Text, JSON, JUnit reports and `--list`                                                                       |
+| `update/command.py`    | `UpdateCommand`                                                                                              |
+| `update/handler.py`    | `run_update`, `UpdateContext`                                                                                |
+| `explain/command.py`   | `ExplainCommand`                                                                                             |
+| `explain/handler.py`   | `run_explain`, `_context` (project discovery, warnings), `_columns`                                          |
+| `stats/command.py`     | `StatsCommand`                                                                                               |
+| `stats/handler.py`     | `run_stats`                                                                                                  |
+| `stats/render.py`      | `render_stats` (text and `--graph`), `render_stats_json`, `SECTION_TITLES`                                   |
+| `score/command.py`     | `ScoreCommand`                                                                                               |
+| `score/handler.py`     | `run_score`, `render_score`                                                                                  |
+| `history/command.py`   | `HistoryCommand`                                                                                             |
+| `history/handler.py`   | `run_history`, `render_runs`, `render_graph`, `render_projects`, `_forget`                                   |
+| `doctor/command.py`    | `DoctorCommand`                                                                                              |
+| `doctor/handler.py`    | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`                                 |
+| `doctor/handler.py`    | Shared with the UI: `doctor_context`, `apply_repairs`, `write_repair_log`                                    |
+| `init/command.py`      | `InitCommand`                                                                                                |
+| `init/handler.py`      | `run_init`, `_choose` (wizard questions); planning in `sources/setup/project_init.py`                        |
+| `prompt/command.py`    | `PromptCommand`                                                                                              |
+| `prompt/handler.py`    | `run_prompt`                                                                                                 |
+| `ui/command.py`        | `UiCommand`                                                                                                  |
+| `ui/handler.py`        | `run_ui`, start-up checks, `install_command`, `has_project`, `UiUnavailableError`, crash log                 |
+| `addons/command.py`    | `AddonsCommand`                                                                                              |
+| `addons/handler.py`    | `run_addons`, `AddonsContext`, `_action`, `_installed`, `_refuse_disabled`, `_check_rows`, `_run_tests`      |
+| `addons/render.py`     | `render_list_text`, `render_list_json`, `render_show_text`, `render_show_json`, `render_check_*`, `CheckRow` |
 
 Every `<name>/command.py` has the same shape: a `Command` subclass whose `spec` is the matching
 `sources/constants.py` command and whose `run` imports `<name>/handler.py` and calls `run_<name>`.
@@ -280,20 +284,29 @@ accepted fixes.
 ## 5. rule
 
 `rule/handler.py:run_rule` selects one action (`_selected_action`, `list` by default), checks the modifiers
-(`--category` only with `list`/`search`, `--json` only with `list`, `show`, `search`, `validate`), then:
+(`--category` only with `list`/`search`, `--language` only with `create` (`LANGUAGE_ACTIONS`), `--json` only with
+`list`, `show`, `search`, `validate`), then:
 
 - `--validate <path>` runs without a project: `RuleActions.validate` calls
   `sources/rules/validation.py:validate_rule_file` (load, then `run_rule_examples`); exit `3` when there are problems.
 - Every other action opens a `Workspace` (`_open_workspace`): project root, `.JCCS/` (created if missing), the
-  project config and the custom rules directory; `--ruleset` values are merged into the config with
+  project config loaded with its addons (`sources/addons/project.py:load_project`, honouring `--no-addons`), the
+  `AddonSet` and the custom rules directory; `--ruleset` values are merged into the config with
   `sources/engine/plan.py:with_ruleset_flags` (exit `2` on an unknown set). `_catalog` loads the rules of every
   built-in set plus the custom rules, with the `[rules] custom_prefix` of the project.
 - Every flag that names a rule (`--show`, `--set`, `--enable`, `--disable`, `--delete`, `--reset`, `--duplicate`,
   `--export`) takes one reference, a code or a qualified ID, resolved by `custom_rules.find_rule`: a 2.x ID
   (`functions/number_of_lines`) is a `UsageError` (exit `2`) with the qualified suggestion (plan 22, SET-04).
-- `list` and `search` print the rules of every set, grouped by `<set> / <category>`, with the state `on`, `off` or
-  `not selected` (`rule_settings.rule_states` with the `RulesetSelection` of the plan); `--list --json` and
-  `--show --json` carry `schema_version` 2 (`package`, `ruleset`, `language`, `selected`, `sources/rules/payload.py`).
+- `list` and `search` print the rules of every set, grouped by `<set> / <category> (<language>)`, with the state
+  `on`, `off` or `not selected` (`rule_settings.rule_states` with the `RulesetSelection` of the plan); `--list --json`
+  and `--show --json` carry `schema_version` 2 (`package`, `ruleset`, `language`, `selected`, `origin`,
+  `sources/rules/payload.py`).
+- `show` prints `package:` before `ruleset:` and `language:`, and the origin after the source path
+  (`rule/render.py:_origin_text`: `built-in`, `addon <name>` or `custom`).
+- `--create <category> <name> --language <language>` passes the language to `custom_rules.create_rule`.
+  `_selected_action` checks it first with `custom_rules.check_language`: an unknown language is a `UsageError`
+  (exit `2`, `Unknown language 'mak'. Did you mean 'make'?`, hint `Languages: c, make.`), and so is `--language`
+  with another action (`--language only applies to --create.`).
 - `list_rulesets` (`--list-rulesets`) prints one row per set of `catalog.rulesets` (qualified name, language,
   `code_prefix`, number of rules, `selected` and `default`) with its title and summary; `--json` gives
   `schema_version` 1 and `rulesets` (`id`, `package`, `name`, `language`, `title`, `summary`, `code_prefix`,
@@ -302,18 +315,21 @@ accepted fixes.
   `sources/configs/custom_rules.py` (rule files), `sources/rules/catalog.py:matches_keyword` (`--search`) and
   `sources/rules/payload.py` (JSON), shared with `jccs ui` (`devs/docs/sources/configs.md` §5.1, §5.2).
 
-| Action                     | Writes                                                                                                |
-|----------------------------|-------------------------------------------------------------------------------------------------------|
-| `list`, `search`, `show`   | Nothing; text from `rule/render.py`, JSON from `sources/rules/payload.py`                             |
-| `list_rulesets`            | Nothing; text or JSON of the rulesets                                                                 |
-| `create`                   | A custom rule skeleton (`custom_rules.create_rule`)                                                   |
-| `set`, `enable`, `disable` | `.JCCS/.jccs.ini` through `_edit_config` (`sources/configs/editor.py:edit_config_file`)               |
-| `delete`                   | Removes a custom rule file (`custom_rules.delete_rule`) and its settings (`rule_settings.reset_rule`) |
-| `reset`                    | Re-renders a custom rule skeleton (`custom_rules.reset_rule_file`); removes the rule's sections       |
-| `duplicate`, `import_rule` | A new custom rule file `project:<category>/<name>` (fixtures copied by `custom_rules.install_rule`)   |
-| `export`                   | A rule file at the given path, with its current values (`custom_rules.export_rule`)                   |
+| Action                     | Writes                                                                                                                 |
+|----------------------------|------------------------------------------------------------------------------------------------------------------------|
+| `list`, `search`, `show`   | Nothing; text from `rule/render.py`, JSON from `sources/rules/payload.py`                                              |
+| `list_rulesets`            | Nothing; text or JSON of the rulesets                                                                                  |
+| `create`                   | A custom rule skeleton (`custom_rules.create_rule`), of the `--language` given                                         |
+| `set`, `enable`, `disable` | `.JCCS/.jccs.ini` through `_edit_config` (`sources/configs/editor.py:edit_config_file`)                                |
+| `delete`                   | Removes a custom rule file (`custom_rules.delete_rule`) and its settings (`rule_settings.reset_rule`)                  |
+| `reset`                    | Re-renders a custom rule skeleton in the rule's language (`custom_rules.reset_rule_file`); removes the rule's sections |
+| `duplicate`, `import_rule` | A new custom rule file `project:<category>/<name>` (fixtures copied by `custom_rules.install_rule`)                    |
+| `export`                   | A rule file at the given path, with its current values (`custom_rules.export_rule`)                                    |
 
 Built-in rule files are never modified: `delete` on one raises `UsageError` with the hint to use `--disable`.
+`_catalog` passes `Workspace.addons` to `RuleCatalog.load`, so `list`, `show`, `search` and `list_rulesets` include
+the rulesets of the enabled addons. `--validate <path>` loads no addon.
+
 `duplicate` copies a rule of any set under the same `<category>/<name>`, code `<custom_prefix><code>` (`PRJ-C-F4`),
 the original code as alias (SET-14); it refuses a custom rule. Unknown rules raise `UnknownRuleError` with
 suggestions.
@@ -332,9 +348,15 @@ tab of `jccs ui`; the handler keeps the human rendering (`render_human`, `_Paint
   and project configuration lines itself.
 - `--plain` writes `sources/setup/info.py:render_plain`.
 - `--rules-count`: `sources/setup/info.py:rules_count` adds `by_ruleset` (rules per qualified set, custom rules under
-  `project`); `_rules_line` prints one `ruleset <set>: <n>` line per entry, and `--plain` flattens it to
-  `rules_count.by_ruleset.<set>=<n>`.
+  `project`), `by_package` and `by_language`; `render_human` prints one `ruleset <set>: <n>`, `package <name>: <n>`
+  and `language <name>: <n>` line per entry, and `--plain` flattens them to `rules_count.by_ruleset.<set>=<n>`,
+  `rules_count.by_package.<name>=<n>` and `rules_count.by_language.<name>=<n>`.
 - `report_schema_versions` is `REPORT_SCHEMA_VERSIONS` (`[2]` since 3.0.0, plan 22 §7.1).
+- `--addons` (plan 18 §11.5): `info_value("addons")` is `sources/setup/info.py:addon_rows`; `_addons_text` aligns
+  `name version state api` per row, or prints `No addon installed.`; `--plain` gives `addons.<name>.<field>=`.
+  The summary gains an `Addons:` row (`_addons_line`) and `--json` an `addons` key only when a row exists.
+  `--check-env` adds the `addon.<name>` lines; `FAILING_STATUSES` (`fail`, `invalid`, `missing`) give exit `4`.
+  The global `--no-addons` is passed down as `no_addons` (every row `disabled`, no manifest imported).
 - Build information comes from `sources/utils/build_info.py:collect_build_info`; paths from
   `sources/configs/project.py:project_paths`.
 - The styling library is imported only for coloured human output (`_Painter`); the engine is never imported.
@@ -359,6 +381,11 @@ tab of `jccs ui`; the handler keeps the human rendering (`render_human`, `_Paint
 `test/runner.py:TestCase.execute` returns `(status, message)`: `plain_call` wraps self-test functions,
 `jartest_call` runs a JarTest test in a fresh `Benchmark`. See `devs/docs/tests.md` §6 for the ID mapping.
 
+Steps 2 to 5 are `run_test_cases(cases, options, services, no_color=, unavailable=, list_command=, allow_empty=)`, and
+`test_options(flags, report_format=)` reads `--filter`, `--format`, `--output`, `--seed`, `--timeout`, `--list` into a
+`TestOptions` (refusing `--list` as JUnit and an unsupported `--timeout`): `jccs addons --test` reuses both (§18).
+`jccs test` never loads an addon.
+
 ## 8. update
 
 `update/handler.py:run_update` builds an `UpdateContext` (`_context`): services, HTTP fetcher, command runner,
@@ -377,6 +404,12 @@ tests inject fakes.
 - Without `--yes`, `_confirm` prompts on stderr; without a terminal it raises `UsageError` (exit `2`).
 - Network, git, installer and permission problems raise `ProjectEnvironmentError` (exit `4`).
 - `_emit` writes the text result, or the JSON object of `_payload` with `--json`.
+- Addons (plan 18 §11.8): `UpdateContext.addons` comes from `sources/integrations/update/addons.py:installed_addons`
+  (a parameter, so tests inject them). Before the confirmation, `_warn_conflicts` warns on stderr about each addon
+  whose `Requires-Dist` refuses the target (also for `--rollback`); `install` and `restore` get the addons and return
+  the failed `pipx inject` commands; `_addons_kept` warns with each command, adds the line `Addons injected again: ...`
+  (`reinstalled`, `kept in the environment`) to the text result and `addons` to the JSON result. Without addon, the
+  output is unchanged.
 
 ## 9. prompt
 
@@ -465,7 +498,7 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
 - The width is `COLUMNS` when it is a positive integer, else the terminal size, else `80`
   (`sources/outputs/terminal/layout.py:terminal_width`, `sources/constants.py:DEFAULT_TERMINAL_WIDTH`); the ASCII
   fallback is `layout.py:ascii_only`. The run and project tables use `layout.py:text_table`.
-- `--json`: `history_view.py:history_payload`: `schema_version` (`HISTORY_SCHEMA_VERSION`, `1`), `project` (`id`,
+- `--json`: `history_view.py:history_payload`: `schema_version` (`HISTORY_SCHEMA_VERSION`, `2`), `project` (`id`,
   `root`), `scopes`, and `runs`, each from `run_payload` (every `RunRecord` column, `rulesets` decoded as an object by
   `RunRecord.ruleset_map`, `delta` (`null` across other rulesets), and `git` as `branch` and `commit`).
   `--projects --json` prints `projects`; `--forget --json` prints `forgotten` (`id`, `root`, `runs`,
@@ -544,7 +577,7 @@ never analyses files: it reads the snapshot that `check` writes (section 4.1 ste
    `read_snapshot` (exit `4`).
 4. `sources/insights/stats.py:build_stats` with the `--by` sections (without `--by`,
    `sources/insights/stats.py:default_sections`: every `StatsSection`, `RULESET` only when the snapshot holds more
-   than one set), `--top`,
+   than one set, `LANGUAGE` only for a run with addons and more than one language), `--top`,
    `--min-severity`, `--fail-on` (`None` when not given: the threshold of the recorded run) and `failing_only`, true
    unless `--all-rows` or `--json` is given (`devs/docs/sources/insights.md` §7).
 5. `--json`: `render_stats_json` (`sources/insights/stats.py:stats_payload`) with `Snapshot.project_id`; else
@@ -559,7 +592,7 @@ Spec: `sources/constants.py:STATS_FLAGS`, `STATS_COMMAND` (no operands); registr
 | Flag                 | Effect                                                                                   |
 |----------------------|------------------------------------------------------------------------------------------|
 | `-r`, `--root`       | Project whose last recorded check is shown (default `.`)                                 |
-| `--by <section>`     | `StatsSection`, repeatable, `ruleset` since 3.0.0; the totals are always shown           |
+| `--by <section>`     | `StatsSection`, repeatable, `ruleset` and `language` since 3.0.0; totals always shown    |
 | `--top <n>`          | Rows per section, `positive_int`, default `10` (`DEFAULT_STATS_TOP`); Severities not cut |
 | `--all-rows`         | Keep the rows without failing findings in the text (`failing_only=False`); JSON always   |
 | `--graph`            | Bars instead of tables                                                                   |
@@ -603,7 +636,7 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
   explanation: `jccs explain <ProjectStats.top_rule>` and `jccs check <ProjectStats.top_file>` when a finding counts,
   `jccs check --fix` when `fixable > 0`, then `jccs history --graph`.
 - `--json` (`sources/insights/stats.py:stats_payload`, `devs/docs/sources/insights.md` §7.3): `schema_version`
-  (`STATS_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `source` (`last`), `run` (the `run` object of the snapshot),
+  (`STATS_SCHEMA_VERSION`, `2`), `project` (`id`, `root`), `source` (`last`), `run` (the `run` object of the snapshot),
   `fail_on` (effective threshold), `totals`, `density`, `fixable` (`count`, `share` rounded to 4 decimals), `sections`
   (selected sections only; qualified `rule_id` and `title` for rules, `density` for files and directories, only
   `name`, `counted` and `total` for rulesets; the root directory stays `.`) and `truncated`. `run` holds `rulesets`.
@@ -667,7 +700,7 @@ selection flags of `check` (`-c`, `-e`, `--include`, `-R`, `--cache`, `--no-cach
   `--strict`; note `failing findings (fail on <fail_on>)` or the strict note), `Lines`, and `Trend`
   (`+N since <local date>`, note `score then: <reference score>`) when `trend_reference` found a run, or `-` with
   `OTHER_RULESETS_NOTE` (`not compared: the earlier runs used other rulesets`) when `other_rulesets` is true.
-- `score_payload` (`--json`): `schema_version` (`SCORE_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `source`
+- `score_payload` (`--json`): `schema_version` (`SCORE_SCHEMA_VERSION`, `2`), `project` (`id`, `root`), `source`
   (`last`), `run` (the snapshot run), `score`, `grade`, `weighted` (float), `lines`, `density` (rounded to 3
   decimals), `strict`, `counts` (`fatal`, `major`, `minor`, `review`), `trend` (`delta`, `reference_run`, `since`)
   or `null` (also when the earlier runs used other rulesets), `fail_under`, `passed`.
@@ -714,7 +747,7 @@ Spec: `sources/constants.py:DOCTOR_FLAGS`, `DOCTOR_COMMAND` (no operands); regis
 | Flag             | Effect                                                                                   |
 |------------------|------------------------------------------------------------------------------------------|
 | `-r`, `--root`   | Start of the project discovery; when called, the project checks run even without `.JCCS` |
-| `--only <group>` | `DoctorGroup` value, `RepeatPolicy.ACCUMULATE`: the groups add up                        |
+| `--only <group>` | `DoctorGroup` value, `RepeatPolicy.ACCUMULATE`: the groups add up (`addons` since 3.0.0) |
 | `--offline`      | `DoctorContext.offline`: `install.update` is `skipped`                                   |
 | `--json`         | JSON output (`render_json`)                                                              |
 | `--fix`          | Apply the repairs of the fixable results, then check again                               |
@@ -732,7 +765,7 @@ Relations checked by the parser (exit `2`): `-y` requires `--fix`; an unknown `-
   `   (jccs doctor --fix)` when the result is fixable. Last, a blank line and
   `Summary: N ok, N warning, N error, N skipped.`, followed by `N problem(s) can be repaired with jccs doctor --fix.`
   when some are.
-- `render_json`: `schema_version` (`DOCTOR_SCHEMA_VERSION`, `1`), `jccs_version`, `root` (or `null`), `offline`,
+- `render_json`: `schema_version` (`DOCTOR_SCHEMA_VERSION`, `2`), `jccs_version`, `root` (or `null`), `offline`,
   `groups`, `checks` (`id`, `group`, `status`, `message`, `hint` or `null`, `fixable`, `details`), `summary`
   (`ok`, `warning`, `error`, `skipped`, `fixable`), `repairs` (`id`, `action`, `result` `done` or `failed`,
   `message`). With `--fix`, `checks` and `summary` are those of the second run.
@@ -753,6 +786,7 @@ Unless named otherwise, the functions below are in `project_init.py`.
 
 ```text
 run_init
+  addon_presets(services) (sources/setup/addons.py; none with --no-addons)
   --list-presets -> available_presets -> render_presets -> stdout                       exit 0
   root (-r, resolved, no upward search) -> config_state (absent | untouched | edited)
   initial_preset: --preset other than none -> load_preset (UnknownPresetError exit 2, PresetError exit 3)
@@ -803,7 +837,8 @@ run_init
 
 `shown` prints a path relative to the root inside it, with `~/` inside `HOME`, relative with `..` inside the work
 tree, else absolute. `render_presets` writes the `--list-presets` text: the presets grouped by the ruleset they
-select (`<language>=<set>: <title>`, then `Default rulesets`, then `Invalid`; plan 22, SET-10), one row per
+select (`<language>=<set>: <title>`, then `Default rulesets`, then `Addon <name>`, then `Invalid`; plan 22, SET-10;
+plan 18 §11.7), one row per
 `PresetListing` (name, source, summary or `invalid: <error>`), a `built on:` row for a chain,
 `none: the built-in defaults.` and the global folder. `sources/setup/project_init.py:group_presets` makes the groups;
 the preset question of the wizard uses them too.
@@ -816,7 +851,7 @@ Spec: `sources/constants.py:INIT_FLAGS`, `INIT_COMMAND` (no operands); registry 
 | Flag                   | Effect                                                                                |
 |------------------------|---------------------------------------------------------------------------------------|
 | `-r`, `--root`         | Directory set up, relative to `Services.cwd`; not a directory raises `UsageError`     |
-| `--preset <preset>`    | Name, path or `none`; absent: `DEFAULT_PRESET`; completion kind `preset`              |
+| `--preset <preset>`    | Name, `<addon>:<preset>`, path or `none`; absent: `DEFAULT_PRESET`; kind `preset`     |
 | `--list-presets`       | Prints `render_presets` and exits; conflicts with every other flag of `init`          |
 | `--force`              | Replace an edited `.jccs.ini`, a foreign hook or completion file, after `next_backup` |
 | `--hooks <kind>`       | `HookKind`: `none`, `git`, `pre-commit`                                               |
@@ -915,10 +950,44 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
 - Spec: `sources/constants.py:UI_FLAGS`, `UI_COMMAND` (`--screen` takes `sources/enums.py:UiScreen`); registry entry
   `"ui"` in `registry.py:COMMANDS`.
 - `UiUnavailableError` is defined in the handler, not in `sources/errors/`.
+- `--no-addons` (inherited) adds `JCCS_DISABLE_ADDONS=1` to `Services.env` before `run_app`, so every job of the UI
+  runs without addons.
 - After an update from the UI, `run_app` re-executes the process (`os.execv(sys.executable, sys.orig_argv)`) when the
   user accepts the restart.
 
-## 18. Extension points
+## 18. addons
+
+`addons/handler.py:run_addons` (plan 18 §6.2) is read-only. `_action` picks `show`, `check`, `test` or `list` (the
+default; `ADDONS_EXCLUSIVE_GROUPS` makes `--list`, `--show`, `--check` exclusive, and `--show`, `--check`, `--test`;
+`--list` with `--test` lists the tests) and refuses more than one operand or an operand without `--check` or `--test`.
+`_context` builds an `AddonsContext`:
+
+- `candidates`: `Services.candidates()`;
+- `statuses`: `sources/addons/loader.py:addon_statuses` with the `[addons] enable` of the project of the cwd, read in
+  the first phase (`_project_requirements`), `run_disabled` and `machine_disabled`;
+- `run_reason` (`--no-addons` or `JCCS_DISABLE_ADDONS`) and `machine` (global `[addons] disable`).
+
+| Action  | Does                                                                                                     | Exit                         |
+|---------|----------------------------------------------------------------------------------------------------------|------------------------------|
+| `list`  | One row per status: name, version, source, API, state, summary or problem; the vanilla languages; a hint | `0`                          |
+| `show`  | Manifest fields, languages and kinds, config keys, rulesets, presets, rule count, references `unchecked` | `3` for an `invalid` addon   |
+| `check` | `sources/addons/inspection.py:check_candidate` per addon (or the one operand); `disabled` rows skipped   | `3` when one row is an error |
+| `test`  | `_run_tests`: `sources/addons/selftest.py:addon_test_cases` per addon, then `test/handler.py:run_test_cases` | `84` when one test fails     |
+
+- `--show`, `--check` and `--test` import addon code: with the run disabled, `_refuse_disabled` raises `UsageError`
+  (exit `2`).
+- `--test` (plan 18 §12.3): `--filter`, `-f/--format`, `-o/--output`, `--seed` and `--timeout` require it; `--json`
+  is `--format json` (the two conflict); `--seed` and `--timeout` conflict with `--list`. Addons of the global
+  `[addons] disable` are skipped with `jccs: notice: addon <name> skipped: disabled by ...`. Without any test and
+  with a text report on stdout, `render_test_empty` says that nothing is installed or that every addon is disabled
+  (exit `0`); a JSON or JUnit report is then empty. A failing test never stops the others.
+- A name that is not a candidate raises `UsageError` (exit `2`) listing the installed names, with `install_command`
+  in the hint.
+- `--json` gives `schema_version` 1 and `addons` (one object per addon, with `check` for `--check`) and
+  `vanilla_languages`.
+- Spec: `sources/constants.py:ADDONS_FLAGS`, `ADDONS_EXCLUSIVE_GROUPS`, `ADDONS_COMMAND`; registry entry `"addons"`.
+
+## 19. Extension points
 
 | Change                    | Where                                                                                                                        |
 |---------------------------|------------------------------------------------------------------------------------------------------------------------------|
@@ -933,7 +1002,7 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 19. Invariants and limits
+## 20. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
@@ -977,6 +1046,8 @@ INVARIANT: the `--ci` limits line is printed only when the project sets a limit
 INVARIANT: only `ui/handler.py:run_ui` imports `sources.ui`, after the terminal checks; other commands never import
 Textual (`JT_APPLICATION_JCCS_Ui:JT_ui_lazy_import`).
 LIMIT:     `ui` checks that stdin and stdout are TTYs, not stderr; the start-up messages go to stderr.
+INVARIANT: `addons` writes nothing and never loads a frontend, primitive or fixer outside `--check`
+(`sources/addons/loader.py:addon_statuses` imports manifests only).
 INVARIANT: `watch` exits `0` when the user stops it, never `84` or `130`
 (`JT_APPLICATION_JCCS_Watch:JT_watch_first_run_and_quit`).
 LIMIT:     `watch` imports `check/handler.py` (settings, report targets, rendering, status), against the "no

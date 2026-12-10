@@ -799,9 +799,10 @@ class RulesActions:
         def created(answer: Any) -> None:
             if not answer:
                 return
-            category, name = answer
-            self._submit_write(f"Create {category}/{name}", ("rule", "--create", category, name),
-                               self.jccs.backend.rules.create_body(model, category, name), lambda job: self._created(job, f"{PROJECT_PACKAGE}:{category}/{name}"))
+            category, name, language = answer
+            command: tuple[str, ...] = ("rule", "--create", category, name) + (("--language", language) if language else ())
+            self._submit_write(f"Create {category}/{name}", command, self.jccs.backend.rules.create_body(model, category, name, language),
+                               lambda job: self._created(job, f"{PROJECT_PACKAGE}:{category}/{name}"))
         self.jccs.push_screen(NewRuleModal(model, self.jccs.backend.rules), created)
 
     def _created(self, job: Job, rule_id: str) -> None:

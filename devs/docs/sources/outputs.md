@@ -3,7 +3,7 @@
 Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
-         devs/plans/22-rulesets.md
+         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
@@ -87,11 +87,22 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 | `severity_totals` | Counts per severity, most severe first (`SEVERITY_ORDER`)                 |
 | `rule_totals`     | Per rule: code, title, worst severity, count, most findings first         |
 | `explanations`    | `ShortExplanation` by rule ID under `--explain`, else an empty mapping    |
-| `rulesets`        | `{language: qualified set}` of `CheckReport.plan.rulesets`, by language   |
+| `rulesets`        | `{language: qualified set}` of `CheckReport.plan.rulesets` for the checked languages (`CheckReport.languages.checked`), by language |
 | `rulesets_header` | `Rulesets: c=linux` when a language uses a non-default set, else None     |
 | `ruleset_of`      | Qualified set of a diagnostic's rule, `project` for a custom rule, `""`   |
+| `has_addons`      | Whether `CheckReport.addons` holds at least one loaded addon              |
+| `addons_disabled` | Whether the project enables addons that the run does not load (`AddonSet.disabled` and `AddonSet.skipped`) |
+| `addon_entries`   | `AddonEntry` (name, version, `<major>.<revision>` API, homepage) per loaded addon, load order |
+| `addons_header`   | `Addons: fake 1.2.0`, `Addons: disabled (--no-addons)`, or None          |
+| `skipped_header`  | `Not checked: <languages> (addons are disabled: <reason>)`, or None       |
+| `languages_shown` | Whether JSON carries `run.languages` and `diagnostics[].language`        |
+| `languages_payload` | `{checked, skipped, reason}` of `CheckReport.languages`                |
+| `language_of`     | Language of a diagnostic's rule, else of its file (internal codes)        |
+| `addon_of`        | Addon name of a rule whose origin is `addon:<name>`, else None            |
 
-`ruleset_of` returns `""` for an internal `jccs/*` code (no catalog entry). Rule IDs in every format are the
+`ruleset_of` returns `""` for an internal `jccs/*` code (no catalog entry). Every addon addition of section 6 is
+guarded by `has_addons`, `addons_disabled` or `languages_shown`, so a vanilla run gives the same bytes as before
+plan 18 (ADD-13). Rule IDs in every format are the
 qualified IDs of `Diagnostic.rule_id` (`jccs:epitech/<category>/<name>`, `project:<category>/<name>`); the renderers
 never build or shorten them.
 
@@ -144,8 +155,9 @@ format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.ht
 The totals line is `Files analysed: N  |  Findings: N (<per severity>)  |  To review: N`, followed by
 `  |  Hidden: N below <level>` when `CheckReport.hidden` is not `0`.
 
-At `LEVEL_NORMAL` and `LEVEL_SILENT`, `ReportView.rulesets_header` comes first, followed by a blank line, when it is
-not None (plan 22 §7.1): `Rulesets: <language>=<set>, ...`, the set without its package.
+At `LEVEL_NORMAL` and `LEVEL_SILENT`, the header lines come first, followed by one blank line, each only when it is
+not None, in this order: `ReportView.addons_header` (plan 18 §10.6), `ReportView.skipped_header` and
+`ReportView.rulesets_header` (plan 22 §7.1: `Rulesets: <language>=<set>, ...`, the set without its package).
 
 When `CheckReport.outcome.limits` is not None, a line follows the result:
 `Limits (<name>): ACCEPTED|REJECTED - <LimitsVerdict.summary()> (findings/tolerated). <limits_sentence>`, the word
@@ -171,8 +183,9 @@ part of `LEVEL_NORMAL`, built by `_findings_part`:
 - The rule summary, the totals line and the result line always count every diagnostic of the report.
 
 With `CheckReport.since_last` set (`--since-last`, engine.md, plan 13 §5), a line `New: N  Fixed: M` follows the
-fixed line, before the result; it ends with `  (no previous run)` when `SinceLast.reference` is None. The report
-already holds the new diagnostics only.
+fixed line, before the result; it ends with `  (no previous run)` when `SinceLast.reference` is None, or with
+`  (the previous run had other addons)` when the reference holds `addons_changed` (insights.md). The report already
+holds the new diagnostics only.
 
 ### 6.2 JSON
 
@@ -193,6 +206,10 @@ With `CheckReport.since_last` set, `summary.since_last` is `{reference_run: Sinc
 the schema declares it as an optional property (its three keys required). `json_data` makes diagnostic payloads
 JSON-safe (non-scalars become text). `jccs info` lists the written contract versions in `report_schema_versions`
 (`[2]`).
+Addon keys are additive optional keys, absent from a vanilla report (plan 18 §10.6): `tool.addons` (`[{name,
+version, api}]`, with `has_addons`), `run.addons` (`"disabled"`, with `addons_disabled`), `run.languages`
+(`languages_payload`, after `run.rulesets`) and `diagnostics[].language` (right after `path`), both with
+`languages_shown`. `_with_key_after` keeps the fixed key order. `schema_version` stays `2`.
 The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
 and the self-test (`selftest/golden/report_formats`).
 
@@ -202,7 +219,9 @@ and the self-test (`selftest/golden/report_formats`).
 (`error` for `fatal`), others are recorded in `system-out` and pass; a file without diagnostics gets one passing
 `clean` case. Text is cleaned of characters XML 1.0 forbids (`INVALID_XML_CHARACTERS`). Each `testsuite` starts with
 a `<properties>` element holding one `<property name="ruleset.<language>" value="<qualified set>"/>` per entry of
-`ReportView.rulesets` (`RULESET_PROPERTY_PREFIX`); the element is left out when the mapping is empty.
+`ReportView.rulesets` (`RULESET_PROPERTY_PREFIX`), then one `addon.<name>` property per loaded addon valued with its
+version (`ADDON_PROPERTY_PREFIX`), or `addons` = `disabled` (`ADDONS_PROPERTY`) with `addons_disabled`; the element
+is left out when there is nothing to list.
 
 ### 6.4 SARIF
 
@@ -213,6 +232,11 @@ are `kind: review` with `level: none`, as SARIF requires. No timestamp: the outp
 `run.limits`) and `rulesets` (`ReportView.rulesets`). A rule descriptor's `id` is the qualified rule ID, and its
 `properties` hold `tags`, `category`, `detection` and `ruleset`: `RuleDefinition.qualified_set`, or
 `PROJECT_PACKAGE` (`project`) for a custom rule.
+
+With addons, `tool.extensions` holds one component per loaded addon (`name`, `version`, `informationUri` = the
+manifest `homepage` when set, `rules`): the descriptors of the rules whose origin is `addon:<name>` move there, the
+driver keeps built-in, custom and internal rules. A result of an addon rule has `rule: {id, index, toolComponent:
+{index}}` instead of `ruleIndex`. `run.properties.addons` is `"disabled"` with `addons_disabled`.
 
 Descriptors come from `_rule_descriptor(rule, short)` and `_internal_descriptor(code, short)`. Without `--explain`
 (`short` is `None`) a rule descriptor has `help.text` (the rationale, when the rule has one) and `helpUri` (the
@@ -235,7 +259,9 @@ items are notices), then one plain summary line, ending with `outcome.reason` (s
 limits, one more command follows: `::error` (rejected) or `::notice` (accepted), `title=<name> limits`, message
 `limits_sentence` plus ` Findings/tolerated: <summary>.` Messages and properties are escaped (`DATA_ESCAPES`,
 `PROPERTY_ESCAPES`). Past `max_annotations`, or past `GITHUB_ANNOTATIONS_PER_JOB` (50) emitted, a `::notice` says
-what GitHub does not show.
+what GitHub does not show. The annotations never change with addons; the job summary
+(`sources/integrations/ci/github.py:step_summary`, integrations.md) adds an `Addons:` line read from the JSON
+report.
 
 ### 6.6 HTML
 
@@ -254,7 +280,12 @@ text of the terminal `Limits` line (escaped). With `CheckReport.since_last` set,
 follows it: `New: N  Fixed: M`, plus ` (no previous run)` without a reference run. The header meta line ends with
 `<span class="rulesets">rulesets <language>: <qualified set>, ...</span>` when `ReportView.rulesets` is not empty.
 Each item carries `data-ruleset` (`ReportView.ruleset_of`); a `Ruleset` select is added ("Every ruleset", then
-one option per set, sorted) to the toolbar (`_toolbar`) only when the items come from more than one set.
+one option per set, sorted) to the toolbar (`_toolbar`) only when the items come from more than one set. With
+addons, the meta line also ends with `<span class="addons">addons <name> <version>, ...</span>` (`addons disabled`
+with `addons_disabled`), each item carries `data-language` (`ReportView.language_of`), a `Language` select follows
+the severity chips when the items belong to more than one language, and `page_script` applies
+`LANGUAGE_SCRIPT_PATCHES` to `SCRIPT` (the filter reads `select[name=language]`); a vanilla page keeps `SCRIPT`
+unchanged.
 
 - Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
 - `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind, ruleset), regrouping (file, rule, none)
@@ -274,7 +305,7 @@ by `jccs rule` and `jccs test` for their `--output` files.
 | Change         | Where                                                                                                                                                                           |
 |----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | New format     | `sources/enums.py:ReportFormat` (and `OutputFormat` for `--format`), `<format>/renderer.py`, `RENDERERS`, extension in `FORMAT_BY_EXTENSION` (see `howto/add-output-format.md`) |
-| New JSON field | `json_document` and `report.schema.json` in the same change; additive changes keep `JSON_SCHEMA_VERSION`, breaking ones raise it (`2` since 3.0.0)                              |
+| New JSON field | `json_document` and `report.schema.json` in the same change; every change raises `JSON_SCHEMA_VERSION` once per release (`devs/docs/schemas.md`; `2` since 3.0.0)                              |
 | New colour     | A method of `terminal/style.py:Style`                                                                                                                                           |
 
 ## 9. Invariants and limits
@@ -295,6 +326,11 @@ INVARIANT: every format except `github` names the set of each language of the ru
 only, through `ReportView.rulesets` (plan 22 §7.1; `JT_APPLICATION_JCCS_Formats:JT_formats_rulesets`).
 LIMIT:     the text `Rulesets` line shows only non-default sets, while JSON, SARIF, JUnit and HTML always list every
 language; `github` and the GitHub job summary carry no set.
+INVARIANT: without an enabled addon and without disabled addons of the project, every format gives the bytes of a
+           run before plan 18 (`JT_APPLICATION_JCCS_AddonReports:JT_reports_vanilla_identical`).
+LIMIT:     the HTML language filter is a text patch of `SCRIPT` (`LANGUAGE_SCRIPT_PATCHES`); a change of the patched
+           lines of `SCRIPT` must update the anchors (`page_script` replaces nothing when an anchor is missing).
+LIMIT:     `report.py` imports `sources/addons/addon_set.py:ADDON_ORIGIN_PREFIX`.
 LIMIT:     `ReportView.rulesets` is empty for a plan built without a ruleset selection (tests, self-test fixtures):
 JUnit then has no `<properties>` and the HTML header no `rulesets` span.
 INVARIANT: `outputs` imports `sources/explain/model.py` only (`ShortExplanation` in `report.py` and

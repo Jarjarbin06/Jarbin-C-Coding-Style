@@ -2,12 +2,13 @@ from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.configs.preset import Preset, PresetListing, available_presets
+from sources.configs.preset import AddonPresets, Preset, PresetListing, available_presets
 from sources.constants import COMPLETION_LOADER, CONFIG_FILE_NAME, NO_PRESET, PROJECT_DIRECTORY_NAME
 from sources.enums import ExitCode, HookKind, InitAction, Shell
 from sources.errors.usage import UsageError
 from sources.services import Services
 from sources.setup.actions import Action, target_width
+from sources.setup.addons import addon_presets
 from sources.setup.hooks import git_top_level
 from sources.setup.project_init import (
     CONFIG_EDITED,
@@ -36,7 +37,7 @@ from sources.setup.wizard import ask_choice, ask_yes_no
 _completion_actions = completion_actions
 
 
-def _choose(flags: CommandArguments, context: InitContext, state: str, preset: Preset | None) -> InitChoices:
+def _choose(flags: CommandArguments, context: InitContext, state: str, preset: Preset | None, presets: tuple[AddonPresets, ...] = ()) -> InitChoices:
     """
         Every answer of `init` (SETUP-05, SETUP-06): flags first, then the wizard for what is left when stdin and
         stdout are terminals and `-y` is absent, then the defaults.
@@ -51,6 +52,8 @@ def _choose(flags: CommandArguments, context: InitContext, state: str, preset: P
             State of the existing configuration.
         preset : Preset | None
             Preset named by `--preset`, else the default preset (DEFAULT_PRESET); None for `none`.
+        presets : tuple[AddonPresets, ...]
+            Presets of the installed addons, offered after the vanilla ones (plan 18, section 11.7).
 
         Returns
         ----------
@@ -76,7 +79,7 @@ def _choose(flags: CommandArguments, context: InitContext, state: str, preset: P
     if interactive:
         services.stderr.write(f"jccs init: set up {context.root}\n")
         if write_config and not preset_chosen:
-            valid: list[PresetListing] = [listing for listing in available_presets(gdir) if listing.preset is not None]
+            valid: list[PresetListing] = [listing for listing in available_presets(gdir, presets) if listing.preset is not None]
             if valid:
                 services.stderr.write("Presets:\n" + "".join(
                     f"{header}\n" + "".join(f"  {listing.name}: {listing.preset.summary}\n" for listing in group if listing.preset is not None)
@@ -125,23 +128,24 @@ def run_init(arguments: ParsedArguments, services: Services) -> ExitCode:
             A step cannot be set up or written.
     """
     flags: CommandArguments = arguments.command
+    presets: tuple[AddonPresets, ...] = addon_presets(services, no_addons=bool(arguments.value("no_addons")))
     if flags["list_presets"].is_called:
         gdir: Path | None = global_dir(services)
-        services.stdout.write(render_presets(available_presets(gdir), gdir))
+        services.stdout.write(render_presets(available_presets(gdir, presets), gdir))
         return ExitCode.OK
     root: Path = (services.cwd / Path(flags["root"].value)).resolve()
     if not root.is_dir():
         raise UsageError(f"'{root}' is not a directory.", "Give -r an existing directory.")
     rules: list[Any] = load_rules()
     config_path: Path = root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
-    state: str = config_state(config_path, rules, services.env)
-    preset: Preset | None = initial_preset(flags["preset"].value if flags["preset"].is_called else None, state, config_path, services)
+    state: str = config_state(config_path, rules, services.env, presets)
+    preset: Preset | None = initial_preset(flags["preset"].value if flags["preset"].is_called else None, state, config_path, services, presets)
     refuse_edited(root, state, flags["preset"].is_called, flags["force"].is_called)
     parent: Path | None = parent_project(root)
     if parent is not None and not (root / PROJECT_DIRECTORY_NAME).is_dir():
         services.stderr.write(f"jccs: warning: a parent directory is already a JCCS project: {parent}; this creates a nested project\n")
     context: InitContext = InitContext(services, root, git_top_level(root, services.env), flags["force"].is_called, rules)
-    choices: InitChoices = _choose(flags, context, state, preset)
+    choices: InitChoices = _choose(flags, context, state, preset, presets)
     actions, _ = build_actions(choices, state, context)
     dry_run: bool = flags["dry_run"].is_called
     width: int = target_width(actions)

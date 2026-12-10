@@ -316,6 +316,13 @@ def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
         pin_warning=pin_warning,
         rulesets=rulesets,
     )
+    if arguments.value("no_addons"):
+        from dataclasses import replace
+        from types import MappingProxyType
+
+        from sources.addons.discovery import DISABLE_ADDONS_VARIABLE
+
+        services = replace(services, env=MappingProxyType({**services.env, DISABLE_ADDONS_VARIABLE: "1"}))
     try:
         return run_app(options, services)
     except Exception:

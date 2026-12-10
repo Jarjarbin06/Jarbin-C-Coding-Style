@@ -2,7 +2,7 @@
 
 Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
-         devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md
+         devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
@@ -40,6 +40,7 @@ list. It also holds the documentation links shared with `scripts/generate_docs.p
 | `build.py`    | `explain_rule`, `explain_internal`, `build_explanations`                                                 |
 | `build.py`    | `short_explanations`, `one_line`, `lead_sentence`, `TROUBLESHOOTING_PAGE`                                |
 | `internal.py` | `INTERNAL_CODES`: title, rationale and advice of each `jccs/` code                                       |
+| `addon_errors.py` | `explain_addon_error`: error codes of addons (`sample:E0001`), used when no rule matches         |
 | `links.py`    | `heading_anchor`, `category_page`, `rule_heading`, `rule_order`, `repository_link`, `reference_link`     |
 | `render.py`   | `render_text`, `render_json`, `explanation_payload`, `list_entries`, `render_list`, `truncate`           |
 
@@ -121,7 +122,7 @@ warning.
 | `enabled`   | Whether the rule is in `view.plan.rules`; `None` without a view                                  |
 | `rationale` | `one_line(rule.rationale)`, else the summary, else `NO_RATIONALE`; `rationale_origin` says which |
 | `advice`    | `one_line(rule.advice)` (rule schema 3, `devs/docs/sources/rules.md` §4.1)                       |
-| `doc`       | `links.py:reference_link`                                                                        |
+| `doc`       | `links.py:reference_link` (rule `docs_url`, else the `docs_url` template of its addon manifest)  |
 | `arguments` | One `ArgumentValue` per `[argument:<name>]` (below)                                              |
 | `checks`    | One `CheckExplanation` per check (below)                                                         |
 | `examples`  | `_examples`: `ExampleMode.FIRST` = first bad then first good, `ALL`, or `NONE`; never truncated  |
@@ -180,7 +181,7 @@ cut ranges in the header. The section is titled `Examples` with `--examples`.
 
 ### 3.4 JSON and list
 
-- `render_json(query, matched_by, project, explanations)`: `schema_version` (`EXPLAIN_SCHEMA_VERSION`, 1),
+- `render_json(query, matched_by, project, explanations)`: `schema_version` (`EXPLAIN_SCHEMA_VERSION`, 2),
   `jccs_version`, `query`, `matched_by`, `project` (`root`, `config`, `valid`, or `null`) and `explanations`, each
   from `explanation_payload` (every `Explanation` field, `advice` included; `detection` is `"internal"` for an
   internal code; examples untruncated with `elided` always `false`).
@@ -193,7 +194,7 @@ cut ranges in the header. The section is titled `Examples` with `--examples`.
 - `render_list(entries, as_json)`: one group per language and set, under a `_group_header` line
   (`c: jccs:epitech, Epitech C Coding Style (selected)`, `Internal codes`) and separated by a blank line;
   `<code><TAB><title>` per entry, with `<TAB><rule id>` when several entries share a code; or
-  `{"schema_version": 1, "codes": [...]}`.
+  `{"schema_version": 2, "codes": [...]}`.
 
 ### 3.5 Links
 

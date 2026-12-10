@@ -1,11 +1,13 @@
 import os
 import tempfile
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
+from sources.addons.addon_set import ADDON_ORIGIN_PREFIX
 from sources.constants import PROJECT_PACKAGE, SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckReport
@@ -13,7 +15,55 @@ from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
 from sources.errors.environment import ProjectEnvironmentError
 from sources.explain.model import ShortExplanation
+from sources.rules.definition import RuleDefinition
 from sources.rules.rulesets import PACKAGE_SEPARATOR
+
+
+def multi_check_rules(rules: Iterable[RuleDefinition]) -> frozenset[str]:
+    """
+        Rules whose display code includes the check ID: those whose code names several checks, counting the checks of
+        every rule that shares the code (`C-G1` of C files and of Makefiles has `c_header` and `makefile_header`, so
+        both show `C-G1:<check>`, as in 2.2.0 when they were one rule).
+
+        Parameters
+        ----------
+        rules : Iterable[RuleDefinition]
+            Every rule of the catalog.
+
+        Returns
+        ----------
+        frozenset[str]
+            Their IDs.
+    """
+    listed: tuple[RuleDefinition, ...] = tuple(rules)
+    checks: dict[str, set[str]] = {}
+    for rule in listed:
+        checks.setdefault(rule.code, set()).update(check.id for check in rule.checks)
+    return frozenset(rule.id for rule in listed if len(checks[rule.code]) > 1)
+
+
+@dataclass(frozen=True, slots=True)
+class AddonEntry:
+    """
+        An addon of a run as the reports name it (plan 18, section 10.6).
+        (dataclass)
+
+        Attributes
+        ----------
+        name : str
+            Addon name.
+        version : str
+            Distribution version.
+        api : str
+            API version the addon targets, `<major>.<revision>`.
+        homepage : str | None
+            Homepage of the addon, or None.
+    """
+
+    name: str
+    version: str
+    api: str
+    homepage: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,7 +82,7 @@ class ReportView:
         review_items : tuple[Diagnostic, ...]
             Heuristic findings and manual review items, sorted.
         multi_check_rules : frozenset[str]
-            Rules that have several checks (their display code includes the check ID).
+            Rules whose code names several checks (their display code includes the check ID).
         explanations : Mapping[str, ShortExplanation]
             What `--explain` prints under the diagnostics, by rule ID (empty without `--explain`, plan 15, 9.1).
     """
@@ -65,7 +115,7 @@ class ReportView:
             report=report,
             findings=tuple(item for item in diagnostics if not item.review),
             review_items=tuple(item for item in diagnostics if item.review),
-            multi_check_rules=frozenset(rule.id for rule in report.catalog.rules.values() if len(rule.checks) > 1),
+            multi_check_rules=multi_check_rules(report.catalog.rules.values()),
             explanations=MappingProxyType(dict(explanations or {})),
         )
 
@@ -176,7 +226,8 @@ class ReportView:
 
     def rulesets(self) -> dict[str, str]:
         """
-            Qualified set of each language of the run (plan 22, section 7.1).
+            Qualified set of each checked language of the run (plan 22, section 7.1): a language left out of
+            `[jccs] languages`, or skipped because addons are disabled, is not listed.
 
             Returns
             ----------
@@ -184,7 +235,10 @@ class ReportView:
                 `{language: qualified set}`, sorted by language (empty for a plan built by hand).
         """
         selection = self.report.plan.rulesets
-        return dict(sorted(selection.sets.items())) if selection is not None else {}
+        if selection is None:
+            return {}
+        languages = self.report.languages
+        return {language: qualified for language, qualified in sorted(selection.sets.items()) if languages is None or language in languages.checked}
 
     def rulesets_header(self) -> str | None:
         """
@@ -201,6 +255,144 @@ class ReportView:
         return "Rulesets: " + ", ".join(
             f"{language}={qualified.partition(PACKAGE_SEPARATOR)[2]}" for language, qualified in sorted(selection.non_default.items())
         )
+
+    @property
+    def has_addons(self) -> bool:
+        """
+            Whether at least one addon is enabled for the run: the reports name the addons and the language of each
+            finding only then, so that a vanilla report stays byte-identical (plan 18, section 10.6; ADD-13).
+
+            Returns
+            ----------
+            bool
+                True when an addon is loaded.
+        """
+        return len(self.report.addons) > 0
+
+    def addon_entries(self) -> tuple[AddonEntry, ...]:
+        """
+            The addons of the run, in load order (required addons first).
+
+            Returns
+            ----------
+            tuple[AddonEntry, ...]
+                Name, version, API and homepage of every loaded addon (empty without addons).
+        """
+        entries: list[AddonEntry] = []
+        for addon in self.report.addons:
+            major, revision = addon.manifest.api_version
+            entries.append(AddonEntry(addon.name, addon.version, f"{major}.{revision}", addon.manifest.homepage))
+        return tuple(entries)
+
+    @property
+    def addons_disabled(self) -> bool:
+        """
+            Whether the project enables addons that this run does not load because addons are disabled
+            (`--no-addons`, JCCS_DISABLE_ADDONS; plan 18, section 6.1).
+
+            Returns
+            ----------
+            bool
+                True when the reports record `addons: disabled`.
+        """
+        return bool(self.report.addons.disabled and self.report.addons.skipped)
+
+    def addons_header(self) -> str | None:
+        """
+            Header line of the text report that names the enabled addons, or says that they are disabled (plan 18,
+            sections 6.1 and 10.6).
+
+            Returns
+            ----------
+            str | None
+                e.g. "Addons: python 1.0.0, cpp 1.2.0" or "Addons: disabled (--no-addons)", or None without addons.
+        """
+        if self.addons_disabled:
+            reason: str = self.report.languages.reason if self.report.languages is not None else ""
+            return "Addons: disabled" + (f" ({reason})" if reason else "")
+        entries: tuple[AddonEntry, ...] = self.addon_entries()
+        if not entries:
+            return None
+        return "Addons: " + ", ".join(f"{entry.name} {entry.version}" for entry in entries)
+
+    def skipped_header(self) -> str | None:
+        """
+            Header line of the text report that names the languages a run with disabled addons does not check.
+
+            Returns
+            ----------
+            str | None
+                e.g. "Not checked: python (addons are disabled: --no-addons)", or None when every language is checked.
+        """
+        languages = self.report.languages
+        if languages is None or not languages.skipped:
+            return None
+        because: str = f" (addons are disabled: {languages.reason})" if languages.reason else ""
+        return f"Not checked: {', '.join(languages.skipped)}{because}"
+
+    def languages_shown(self) -> bool:
+        """
+            Whether the machine-readable reports carry the languages of the run (`run.languages`,
+            `diagnostics[].language`): with an addon, when the addons of the project are disabled, or when a
+            language is skipped.
+
+            Returns
+            ----------
+            bool
+                True when they do.
+        """
+        languages = self.report.languages
+        return self.has_addons or self.addons_disabled or (languages is not None and bool(languages.skipped))
+
+    def languages_payload(self) -> dict[str, Any]:
+        """
+            Checked and skipped languages of the run, for `run.languages` of the JSON report.
+
+            Returns
+            ----------
+            dict[str, Any]
+                `{"checked": [...], "skipped": [...], "reason": str | None}`.
+        """
+        languages = self.report.languages
+        if languages is None:
+            return {"checked": [], "skipped": [], "reason": None}
+        return {"checked": list(languages.checked), "skipped": list(languages.skipped), "reason": languages.reason or None}
+
+    def language_of(self, diagnostic: Diagnostic) -> str:
+        """
+            Language a diagnostic belongs to: the language of its rule, else the language of its file (internal codes).
+
+            Parameters
+            ----------
+            diagnostic : Diagnostic
+                The diagnostic.
+
+            Returns
+            ----------
+            str
+                e.g. "c", "make", "python"; "" when neither is known.
+        """
+        rule = self.report.catalog.rules.get(diagnostic.rule_id)
+        if rule is not None:
+            return rule.language
+        source = self.report.project.files.get(diagnostic.location.path)
+        return source.language if source is not None else ""
+
+    def addon_of(self, rule: RuleDefinition) -> str | None:
+        """
+            Addon a rule comes from (its origin `addon:<name>`).
+
+            Parameters
+            ----------
+            rule : RuleDefinition
+                The rule.
+
+            Returns
+            ----------
+            str | None
+                The addon name, or None for a built-in or custom rule.
+        """
+        return rule.origin[len(ADDON_ORIGIN_PREFIX):] if rule.origin.startswith(ADDON_ORIGIN_PREFIX) else None
 
     def ruleset_of(self, diagnostic: Diagnostic) -> str:
         """
@@ -223,21 +415,23 @@ class ReportView:
 
     def rule_totals(self) -> list[tuple[str, str, SeverityLevel, int]]:
         """
-            Number of findings per rule, rules with the most findings first.
+            Number of findings per rule code and title, rules with the most findings first. The rules of two languages
+            that share a code and a title (`C-G1` of C files and of Makefiles) make one row.
 
             Returns
             ----------
             list[tuple[str, str, SeverityLevel, int]]
                 (code, title, highest severity, count) for every rule with at least one finding.
         """
-        counts: Counter[str] = Counter(item.rule_id for item in self.findings)
+        groups: dict[tuple[str, str], list[Diagnostic]] = {}
+        for item in self.findings:
+            rule = self.report.catalog.rules.get(item.rule_id)
+            groups.setdefault((item.code, rule.title if rule is not None else item.rule_id), []).append(item)
         rows: list[tuple[str, str, SeverityLevel, int]] = []
         order: dict[SeverityLevel, int] = {level: rank for rank, level in enumerate(SEVERITY_ORDER)}
-        for rule_id, count in counts.items():
-            items: list[Diagnostic] = [item for item in self.findings if item.rule_id == rule_id]
+        for (code, title), items in groups.items():
             worst: SeverityLevel = min((item.severity for item in items), key=lambda level: order[level])
-            rule = self.report.catalog.rules.get(rule_id)
-            rows.append((items[0].code, rule.title if rule is not None else rule_id, worst, count))
+            rows.append((code, title, worst, len(items)))
         rows.sort(key=lambda row: (-row[3], row[0]))
         return rows
 

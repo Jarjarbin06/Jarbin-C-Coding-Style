@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 # Title of each section (plan 13 section 8.1).
-SECTION_TITLES: dict[str, str] = {"rule": "Top rules", "file": "Top files", "category": "Categories", "ruleset": "Rulesets", "directory": "Directories", "severity": "Severities"}
+SECTION_TITLES: dict[str, str] = {"rule": "Top rules", "file": "Top files", "category": "Categories", "ruleset": "Rulesets", "language": "Languages", "directory": "Directories", "severity": "Severities"}
 
 # Singular and plural noun of the rows of each section.
 SECTION_NOUNS: dict[str, tuple[str, str]] = {"rule": ("rule", "rules"), "file": ("file", "files"), "category": ("category", "categories"), "ruleset": ("ruleset", "rulesets"),

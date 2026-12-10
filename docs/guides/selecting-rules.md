@@ -30,16 +30,29 @@ for the project or for some paths, and choose which severities fail the run.
   The output looks like this:
 
   ```text
-  jccs:epitech / global_scope
-    C-G3  indentation_of_preprocessor  minor  stable     on   Indentation of preprocessor directives
-    C-G7  trailing_spaces              minor  stable     on   Trailing spaces
+  jccs:epitech / global_scope (c)
+    C-G3    indentation_of_preprocessor  minor  stable     on   Indentation of preprocessor directives
+    C-G7    trailing_spaces              minor  stable     on   Trailing spaces
 
-  jccs:epitech / layout_inside_a_function_scope
-    C-L2  indentation                  minor  stable     on   Indentation
-    C-L3  spaces                       minor  stable     on   Spaces
+  jccs:epitech / layout_inside_a_function_scope (c)
+    C-L2    indentation                  minor  stable     on   Indentation
+    C-L3    spaces                       minor  stable     on   Spaces
 
-  4 rule(s), 4 active, 0 not selected.
+  jccs:gnu / global_scope (c)
+    GNU-G5  comment_sentences            minor  stable     not selected  Comment sentences
+
+  jccs:gnu / layout_inside_a_function_scope (c)
+    GNU-L2  indentation                  minor  stable     not selected  Indentation
+    GNU-L4  spaces                       minor  stable     not selected  Spaces
+
+  jccs:linux / layout_inside_a_function_scope (c)
+    LNX-L1  indentation                  major  stable     not selected  Indentation
+    LNX-L4  spaces                       major  stable     not selected  Spaces
+
+  9 rule(s), 4 active, 5 not selected.
   ```
+
+  Each heading names the ruleset, the category and, in brackets, the language of its rules.
 
 The commands below take one rule per word: its code (`C-G7`) or its qualified ID
 (`jccs:epitech/global_scope/trailing_spaces`). Since 3.0.0, the 2.x form (`global_scope trailing_spaces`) is refused:
@@ -73,6 +86,8 @@ jccs:gnu      c         GNU-       49  -
               GNU Coding Standards: The C style of the GNU Coding Standards: function and structure layout in column one, 2-space indentation with braces on their own lines, space before parentheses, 79 columns, comments, naming and robust code.
 jccs:linux    c         LNX-       32  -
               Linux kernel coding style: The coding style of the Linux kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
+jccs:make     make      C-          2  selected, default
+              Makefile rules of the Epitech C Coding Style: The rules of the Epitech C Coding Style that apply to Makefiles: the standard header and the 80-column limit.
 ```
 
 Choose the ruleset of the project in the `[rulesets]` section of `.JCCS/.jccs.ini`:
@@ -122,6 +137,64 @@ the command line and `3` in `.jccs.ini`.
 
 The rules of the other rulesets stay off. To add one of them, name it in `[rules] enable` or `--only`: only that rule
 joins the run. **JCCS** does not detect two rules that contradict each other.
+
+### Makefiles
+
+Since 3.0.0, Makefiles (`Makefile`, `makefile`, `GNUmakefile`, `*.mk`) are a language of their own, `make`, with one
+ruleset, `make`. It holds the two rules of the **Epitech C Coding Style** that apply to Makefiles: the file header
+(`C-G1`) and the 80-column limit (`C-F3`). It follows the ruleset of C:
+
+| Ruleset of C         | Makefiles checked                   |
+|----------------------|-------------------------------------|
+| `epitech` (default)  | Yes, by `jccs:make`                 |
+| `linux` or `gnu`     | No: neither guide covers Makefiles  |
+
+With the default `epitech` ruleset, a project with a C file and a Makefile gives findings for both:
+
+```bash
+jccs check
+```
+
+The output looks like this:
+
+```text
+Makefile:1:1: minor [C-G1] missing or invalid standard header
+Makefile:2:78: major [C-F3] line is 108 columns long (max 80)
+src/main.c:1:1: minor [C-G1] missing or invalid standard header
+
+Findings by rule:
+  C-G1     2  File header
+  C-F3     1  Number of columns
+
+Files analysed: 2  |  Findings: 3 (0 fatal, 1 major, 2 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
+Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+```
+
+With `--ruleset linux`, the Makefile gets no finding. To keep checking Makefiles with another ruleset of C, select
+the `make` ruleset too, with `make = make` in `[rulesets]` or for one run:
+
+```bash
+jccs check --ruleset linux --ruleset make=make
+```
+
+The output looks like this:
+
+```text
+Rulesets: c=linux
+
+Makefile:1:1: minor [C-G1] missing or invalid standard header
+Makefile:2:78: major [C-F3] line is 108 columns long (max 80)
+
+Findings by rule:
+  C-F3     1  Number of columns
+  C-G1     1  File header
+
+Files analysed: 2  |  Findings: 2 (0 fatal, 1 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 6 below minor
+Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
+```
+
+The Makefile rules keep the codes `C-G1` and `C-F3`, so a code selects the rule of C and the rule of Make: see
+[Selectors](#selectors).
 
 ## Run a subset for one run
 
@@ -270,20 +343,47 @@ count it with `--fail-on info`.
 
 `[rules]`, `[override:<glob>]` and `--only` accept the same selectors:
 
-| Selector                            | Selects                                       | Example                                  |
-|-------------------------------------|-----------------------------------------------|------------------------------------------|
-| `*`                                 | Rules of the selected rulesets, custom rules  | `*`                                      |
-| `<package>:<set>/<category>/<name>` | One rule, by qualified ID                     | `jccs:epitech/functions/number_of_lines` |
-| `<package>:<set>/<category>/*`      | Every rule of a category of a ruleset         | `jccs:epitech/functions/*`               |
-| `<package>:<set>/*`                 | Every rule of a ruleset                       | `jccs:linux/*`                           |
-| `project:<category>/<name>`         | One custom rule                               | `project:team/no_todo`                   |
-| `<code>`, `<alias>`                 | One rule, by code or alias                    | `C-F4`                                   |
-| `<code pattern>`                    | Every rule whose code or alias matches        | `C-F*`                                   |
-| `<rule>:<check_id>`                 | One check of one rule                         | `C-L6:after_declarations`                |
+| Selector                            | Selects                                      | Example                                  |
+|-------------------------------------|----------------------------------------------|------------------------------------------|
+| `*`                                 | Rules of the selected rulesets, custom rules | `*`                                      |
+| `<package>:*`                       | Rules of a package in the selected rulesets  | `jccs:*`, `project:*`                    |
+| `language:<language>`               | Rules of a language in the selected rulesets | `language:make`                          |
+| `<package>:<set>/<category>/<name>` | One rule, by qualified ID                    | `jccs:epitech/functions/number_of_lines` |
+| `<package>:<set>/<category>/*`      | Every rule of a category of a ruleset        | `jccs:epitech/functions/*`               |
+| `<package>:<set>/*`                 | Every rule of a ruleset                      | `jccs:linux/*`                           |
+| `project:<category>/<name>`         | One custom rule                              | `project:team/no_todo`                   |
+| `<code>`, `<alias>`                 | One rule, by code or alias                   | `C-F4`                                   |
+| `<code pattern>`                    | Every rule whose code or alias matches       | `C-F*`                                   |
+| `<rule>:<check_id>`                 | One check of one rule                        | `C-L6:after_declarations`                |
+
+A code is unique within a language, not across languages: `C-G1` and `C-F3` each name one rule of C and one rule of
+Make, and select both. To name only one of them, use its qualified ID (`jccs:make/global_scope/file_header`) or one of
+its checks (`C-G1:makefile_header`). A check ID that both rules have selects both: `C-F3:columns` is the check of C
+and the check of Make; `jccs:make/functions/number_of_columns:columns` names the Make one alone.
 
 The package is `jccs` for the rulesets shipped with **JCCS** and `project` for custom rules. On the command line and
 in the `.ini` files, each selector is one word. A 2.x selector (`functions`, `functions/*`,
 `functions/number_of_lines`) is refused with the qualified form to use.
+
+Since 3.0.0, `<package>:*` and `language:<language>` select only rules that run by default in their language: rules
+of the selected rulesets, and custom rules. `jccs:*` with `--ruleset linux` gives the rules of `jccs:linux`, not those
+of `jccs:epitech`. `language:make` gives the Makefile rules: `jccs:make` while C uses `epitech`, plus the custom
+rules written for Makefiles. With `--ruleset linux`, `jccs:make` is not selected, so `language:make` keeps only the
+custom ones. To name the rules of a ruleset that is not selected, use `<package>:<set>/*`.
+
+A `language:` selector that selects no rule, such as `language:make` with `--ruleset linux` and no custom rule for
+Makefiles, or a language that does not exist, stops the run with exit code `3` and a suggestion:
+
+```bash
+jccs check --only language:mak
+```
+
+The output looks like this:
+
+```text
+jccs: error: Unknown rule selector 'language:mak'.
+hint: Did you mean 'language:make'?
+```
 
 ## See also
 

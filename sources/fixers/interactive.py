@@ -1,6 +1,7 @@
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import Any
 
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile
@@ -94,6 +95,7 @@ def fix_project_interactive(
         skipped: Mapping[str, str] | None = None,
         root: str = ".",
         options: FixOptions = FixOptions(),
+        analysis: Mapping[str, Any] | None = None,
 ) -> InteractiveOutcome:
     """
         `check --fix --interactive` (plan 07, section 12): files in path order; in each file, the fixes that pass the
@@ -119,6 +121,9 @@ def fix_project_interactive(
             Display name of the project root.
         options : FixOptions
             What to apply.
+        analysis : Mapping[str, Any] | None
+            Keyword arguments of `build_project_context` reproducing the analysis of the check run
+            (`sources.fixers.engine.analysis_of`); None: vanilla.
 
         Returns
         ----------
@@ -133,7 +138,7 @@ def fix_project_interactive(
     stopped: bool = False
     interrupted: bool = False
     passes: int = 0
-    project: ProjectContext = build_project_context(current, root=root, skipped=skipped)
+    project: ProjectContext = build_project_context(current, root=root, skipped=skipped, **(analysis or {}))
     result: RunResult = run_plan(plan, project, paths)
     files: list[str] = sorted({fix.path for fix in collect_fixes(plan, project, result.diagnostics, options)})
     for path in files:
@@ -144,7 +149,7 @@ def fix_project_interactive(
         accept_file: bool = False
         try:
             for _ in range(options.max_passes):
-                project = build_project_context(current, root=root, skipped=skipped)
+                project = build_project_context(current, root=root, skipped=skipped, **(analysis or {}))
                 result = run_plan(plan, project, [path])
                 candidates: list[Fix] = sorted(
                     (fix for fix in collect_fixes(plan, project, result.diagnostics, options) if fix.path == path and fix_key(fix, project.files[path]) not in declined),
@@ -188,7 +193,7 @@ def fix_project_interactive(
             state.applied.clear()
             interrupted = True
             break
-    project = build_project_context(current, root=root, skipped=skipped)
+    project = build_project_context(current, root=root, skipped=skipped, **(analysis or {}))
     result = run_plan(plan, project, paths)
     results: tuple[FileFixResult, ...] = tuple(
         FileFixResult(path, state.original, current[path], tuple(state.applied), tuple(state.rejected))

@@ -25,6 +25,7 @@ from sources.constants import (
     WATCH_SHARED_FLAGS,
 )
 from sources.enums import Shell
+from sources.languages.kinds import VANILLA_KIND_REGISTRY
 
 
 # Words allowed in generated scripts: tokens, command names, choices, categories, rule IDs, codes and ruleset names.
@@ -90,8 +91,71 @@ KIND_ENUM_PREFIX: str = "enum:"
 # Value kinds of the flags whose values are theme names (`jccs ui --theme`), by flag name: the fixed list of themes.
 THEME_FLAG_KINDS: dict[str, tuple[str, ...]] = {"theme": (KIND_ENUM_PREFIX + "|".join(UI_THEME_NAMES),)}
 
+# Value kinds of the flags whose values are language names (`rule --create --language`), by flag name: the vanilla
+# languages (addon languages join them when completion embeds addons, plan 18 section 11.9).
+LANGUAGE_FLAG_KINDS: dict[str, tuple[str, ...]] = {"language": (KIND_ENUM_PREFIX + "|".join(VANILLA_KIND_REGISTRY.languages),)}
+
 # Separator of the fields of a description row ("words<TAB>hint<TAB>description") in the bash and zsh scripts.
 ROW_SEPARATOR: str = "\t"
+
+# Command whose `--show` value and operand are addon names (plan 18, section 11.9).
+ADDONS_COMMAND_NAME: str = "addons"
+
+# Flags of the `addons` command whose values are addon names.
+ADDON_NAME_FLAGS: frozenset[str] = frozenset({"show"})
+
+# Start of the script line that lists the addons a completion script was generated with (plan 18, section 11.9).
+ADDONS_HEADER: str = "# Addons: "
+
+
+@dataclass(frozen=True, slots=True)
+class CompletionAddons:
+    """
+        Installed addons embedded in a completion script when it is generated (plan 18, section 11.9): the scripts
+        stay static, so a script made before an addon is installed or removed is stale (`jccs doctor`).
+        (dataclass)
+
+        Attributes
+        ----------
+        addons : tuple[tuple[str, str, str], ...]
+            Name, version and summary of each addon, sorted by name.
+        languages : tuple[str, ...]
+            Languages the addons add.
+        presets : tuple[tuple[str, str], ...]
+            Qualified name (`python:strict`) and first description line of each addon preset.
+    """
+
+    addons: tuple[tuple[str, str, str], ...] = ()
+    languages: tuple[str, ...] = ()
+    presets: tuple[tuple[str, str], ...] = ()
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """
+            Addon names.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The names.
+        """
+        return tuple(name for name, _, _ in self.addons)
+
+    @property
+    def header(self) -> list[str]:
+        """
+            Script line listing the addons (none without addon, so that vanilla scripts do not change).
+
+            Returns
+            ----------
+            list[str]
+                `# Addons: python 1.0.0, cpp 1.2.0`, or nothing.
+        """
+        return [ADDONS_HEADER + ", ".join(f"{name} {version}" for name, version, _ in self.addons)] if self.addons else []
+
+
+# Completion data of a script generated without addon.
+NO_ADDONS: CompletionAddons = CompletionAddons()
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,14 +301,43 @@ def _flag(flag: FlagSpec) -> FlagCompletion:
         description=flag.description.rstrip("."),
         kinds=(
             BACKUP_FLAG_KINDS.get(flag.name) or PRESET_FLAG_KINDS.get(flag.name) or THEME_FLAG_KINDS.get(flag.name)
-            or RULESET_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values)
+            or RULESET_FLAG_KINDS.get(flag.name) or LANGUAGE_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values)
         ),
         variadic=flag.variadic,
         hint=" ".join(_value_hint(value) for value in flag.values) + ("..." if flag.variadic and flag.values else ""),
     )
 
 
-def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
+def _addon_kinds(flag: FlagCompletion, command: str, name: str, addons: CompletionAddons) -> FlagCompletion:
+    """
+        Value kinds of a flag once the installed addons are known: addon names for `addons --show`, the addon
+        languages next to the vanilla ones for `--language`.
+
+        Parameters
+        ----------
+        flag : FlagCompletion
+            The flag.
+        command : str
+            Its command.
+        name : str
+            Its name.
+        addons : CompletionAddons
+            The installed addons.
+
+        Returns
+        ----------
+        FlagCompletion
+            The flag, its kinds replaced when addons change them.
+    """
+    if command == ADDONS_COMMAND_NAME and name in ADDON_NAME_FLAGS and addons.names:
+        return replace(flag, kinds=(KIND_ENUM_PREFIX + "|".join(_safe(item) for item in addons.names),))
+    if name in LANGUAGE_FLAG_KINDS and addons.languages:
+        languages: tuple[str, ...] = tuple(dict.fromkeys((*VANILLA_KIND_REGISTRY.languages, *addons.languages)))
+        return replace(flag, kinds=(KIND_ENUM_PREFIX + "|".join(_safe(item) for item in languages),))
+    return flag
+
+
+def collect_commands(root: CommandSpec, addons: CompletionAddons = NO_ADDONS) -> tuple[CommandCompletion, ...]:
     """
         Completion data of every command of the tree.
 
@@ -252,6 +345,8 @@ def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
         ----------
         root : CommandSpec
             Root of the command tree.
+        addons : CompletionAddons
+            Installed addons (addon names and languages as values).
 
         Returns
         ----------
@@ -262,7 +357,7 @@ def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
     for chain in root.walk():
         command: CommandSpec = chain[-1]
         group, shared = SHARED_FLAG_GROUPS.get(command.name, ("", ()))
-        flags: list[FlagCompletion] = [replace(_flag(flag), group=group if flag.name in shared else "") for flag in command.flags]
+        flags: list[FlagCompletion] = [_addon_kinds(replace(_flag(flag), group=group if flag.name in shared else ""), command.name, flag.name, addons) for flag in command.flags]
         for ancestor in chain[:-1]:
             flags.extend(replace(_flag(flag), group=GLOBAL_FLAG_GROUP) for flag in ancestor.flags if flag.inherited and not command.find_flag(flag.tokens[0]))
         commands.append(CommandCompletion(
@@ -270,7 +365,8 @@ def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
             description=command.description.rstrip("."),
             flags=tuple(flags),
             subcommands=tuple(_safe(name) for name in command.subcommand_names),
-            operands=_value_kind(command.operands) if command.operands is not None else None,
+            operands=(KIND_ENUM_PREFIX + "|".join(_safe(item) for item in addons.names) if command.name == ADDONS_COMMAND_NAME and addons.names
+                      else _value_kind(command.operands) if command.operands is not None else None),
             subcommand_descriptions=tuple(
                 child.description.rstrip(".") for name in command.subcommand_names if (child := command.find_subcommand(name)) is not None
             ),
@@ -289,7 +385,8 @@ class RuleCompletion:
         rule_id : str
             Qualified ID (`jccs:epitech/functions/number_of_lines`).
         code : str
-            Code (`C-F4`), or the qualified ID when the rule has no code.
+            Code (`C-F4`), or the qualified ID when the rule has no code or when a rule listed before it already offers
+            that code (`C-G1` of `jccs:make` after `C-G1` of `jccs:epitech`: the code selects both).
         title : str
             One-line title.
     """
@@ -376,7 +473,8 @@ def builtin_code_prefixes() -> list[str]:
         Returns
         ----------
         list[str]
-            The prefixes, sorted; unreadable or unsafe ones are skipped.
+            The prefixes, sorted and unique (two sets of different languages may share one); unreadable or unsafe
+            ones are skipped.
     """
     prefixes: list[str] = []
     for folder in _set_folders():
@@ -386,13 +484,14 @@ def builtin_code_prefixes() -> list[str]:
         prefix: str = parser.get("ruleset", "code_prefix", fallback="").strip()
         if prefix and SAFE_WORD_PATTERN.fullmatch(prefix):
             prefixes.append(prefix)
-    return sorted(prefixes)
+    return sorted(set(prefixes))
 
 
 def builtin_rule_details() -> tuple[RuleCompletion, ...]:
     """
         Rules of every built-in set, from the rule files: qualified ID, code and title, by set then by code in
-        natural order (rules without a code last).
+        natural order (rules without a code last). A code is offered once: a later rule that shares it (another
+        language) gets its qualified ID as code.
 
         Returns
         ----------
@@ -415,7 +514,12 @@ def builtin_rule_details() -> tuple[RuleCompletion, ...]:
             match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", code)
             order: tuple[object, ...] = (folder.name, 1, code, 0) if match is None else (folder.name, 0, match.group(1), int(match.group(2)))
             rules.append((order, RuleCompletion(rule_id, code, title)))
-    return tuple(rule for _, rule in sorted(rules, key=lambda item: item[0]))
+    offered: set[str] = set()
+    details: list[RuleCompletion] = []
+    for _, rule in sorted(rules, key=lambda item: item[0]):
+        details.append(rule if rule.code not in offered else RuleCompletion(rule.rule_id, rule.rule_id, rule.title))
+        offered.add(rule.code)
+    return tuple(details)
 
 
 def builtin_rule_groups() -> list[tuple[str, int]]:
@@ -616,7 +720,7 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: 
     return lines
 
 
-def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...]) -> list[str]:
+def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...], addons: CompletionAddons = NO_ADDONS) -> list[str]:
     """
         Data functions shared by the bash and zsh scripts.
 
@@ -626,6 +730,8 @@ def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...]) -> l
             Function name prefix.
         commands : tuple[CommandCompletion, ...]
             The commands.
+        addons : CompletionAddons
+            Installed addons (their presets follow the built-in ones).
 
         Returns
         ----------
@@ -667,7 +773,7 @@ def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...]) -> l
     preset_rows: str = (
         PRESET_ROWS_FUNCTION.replace("_jccs_", f"{prefix}_")
         .replace("__PRESETS__", _safe(GLOBAL_PRESETS_DIRECTORY_NAME))
-        .replace("__BUILTIN__", ("printf '%s\\n' " + " ".join(_row(name, "", summary) for name, summary in builtin)) if builtin else ":")
+        .replace("__BUILTIN__", ("printf '%s\\n' " + " ".join(_row(_safe(name), "", summary) for name, summary in (*builtin, *addons.presets))) if builtin or addons.presets else ":")
         .replace("__NAMES__", "|".join(name for name, _ in builtin) or "''")
         .replace("__NONE__", _safe(NO_PRESET))
     )
@@ -1253,7 +1359,7 @@ _jccs_default_styles
 """
 
 
-def generate_bash(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...]) -> str:
+def generate_bash(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...], addons: CompletionAddons = NO_ADDONS) -> str:
     """
         Bash completion script (bash 4+), installed with `source <(jccs --completion bash)`.
 
@@ -1263,6 +1369,8 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
             The commands.
         rules : tuple[RuleCompletion, ...]
             Rules of every built-in set.
+        addons : CompletionAddons
+            Installed addons embedded in the script.
 
         Returns
         ----------
@@ -1272,8 +1380,9 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
     lines: list[str] = [
         "# bash completion for jccs (generated by `jccs --completion bash`; do not edit).",
         "# Install: add `source <(jccs --completion bash)` to ~/.bashrc.",
+        *addons.header,
         "",
-        *_shared_functions("_jccs", commands),
+        *_shared_functions("_jccs", commands, addons),
         *_row_functions("_jccs", commands, rules),
         SHARED_PARSER.strip("\n"),
         BASH_FRONTEND.rstrip("\n"),
@@ -1282,7 +1391,7 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
     return "\n".join(lines)
 
 
-def generate_zsh(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...]) -> str:
+def generate_zsh(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...], addons: CompletionAddons = NO_ADDONS) -> str:
     """
         Zsh completion script, saved as `_jccs` in a directory of $fpath or loaded with
         `source <(jccs --completion zsh)` after `compinit`. Styles set by the user win over the default colors.
@@ -1293,6 +1402,8 @@ def generate_zsh(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompl
             The commands.
         rules : tuple[RuleCompletion, ...]
             Rules of every built-in set.
+        addons : CompletionAddons
+            Installed addons embedded in the script.
 
         Returns
         ----------
@@ -1304,8 +1415,9 @@ def generate_zsh(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompl
         "# zsh completion for jccs (generated by `jccs --completion zsh`; do not edit).",
         "# Install: save as _jccs in a directory of $fpath, or add `source <(jccs --completion zsh)` to ~/.zshrc after",
         "# `compinit`.",
+        *addons.header,
         "",
-        *_shared_functions("_jccs", commands),
+        *_shared_functions("_jccs", commands, addons),
         *_row_functions("_jccs", commands, rules),
         SHARED_PARSER.strip("\n").replace("    local - 2>/dev/null\n", "    setopt localoptions\n").replace("                    set -f\n", "").replace("                    set +f\n", "").replace("spec=($kinds)", "spec=(${=kinds})").replace(
             "_jccs_kind=$(_jccs_spec_item \"$index\" $(printf '%s ' \"${spec[@]}\"))",
@@ -1340,7 +1452,7 @@ def _fish_quote(text: str) -> str:
     return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...]) -> str:
+def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...], addons: CompletionAddons = NO_ADDONS) -> str:
     """
         Fish completion script, installed with `jccs --completion fish > ~/.config/fish/completions/jccs.fish`.
 
@@ -1350,6 +1462,8 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
             The commands.
         rules : tuple[RuleCompletion, ...]
             Rules of every built-in set.
+        addons : CompletionAddons
+            Installed addons embedded in the script.
 
         Returns
         ----------
@@ -1363,6 +1477,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
     lines: list[str] = [
         "# fish completion for jccs (generated by `jccs --completion fish`; do not edit).",
         "# Install: jccs --completion fish > ~/.config/fish/completions/jccs.fish",
+        *addons.header,
         "",
         "complete -c jccs -e",
         "",
@@ -1425,7 +1540,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         "",
         "# Presets of init --preset: built-in ones, the ones of the global directory, and none.",
         "function __jccs_presets",
-        *(f"    printf '%s\\n' {_fish_quote(f'{name}\t{summary}')}" for name, summary in builtin_preset_rows()),
+        *(f"    printf '%s\\n' {_fish_quote(f'{name}\t{summary}')}" for name, summary in (*builtin_preset_rows(), *addons.presets)),
         "    set -l base $HOME/.JCCS-global",
         "    test -n \"$JCCS_GLOBAL_DIR\"; and set base $JCCS_GLOBAL_DIR",
         f"    for entry in $base/{GLOBAL_PRESETS_DIRECTORY_NAME}/*.ini",
@@ -1479,14 +1594,17 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
             lines.append(f"complete -c jccs -f -n {_fish_quote(condition)} -a '(__jccs_codes)'")
         if command.name != root.name and command.operands == KIND_PATH:
             lines.append(f"complete -c jccs -n {_fish_quote(condition)} -F")
+        if command.name != root.name and command.operands is not None and command.operands.startswith(KIND_ENUM_PREFIX):
+            lines.append(f"complete -c jccs -f -n {_fish_quote(condition)} -a {_fish_quote(' '.join(command.operands[len(KIND_ENUM_PREFIX):].split('|')))}")
         lines.append("")
     lines.append(f"# Subcommands: {subcommand_list}")
     return "\n".join(lines) + "\n"
 
 
-def generate_completion(root: CommandSpec, shell: Shell) -> str:
+def generate_completion(root: CommandSpec, shell: Shell, addons: CompletionAddons = NO_ADDONS) -> str:
     """
-        Completion script of a shell, generated from the command specifications and the rules of the built-in sets.
+        Completion script of a shell, generated from the command specifications, the rules of the built-in sets and
+        the installed addons (names, languages, presets; plan 18 section 11.9).
 
         Parameters
         ----------
@@ -1494,16 +1612,18 @@ def generate_completion(root: CommandSpec, shell: Shell) -> str:
             Root of the command tree.
         shell : Shell
             Target shell.
+        addons : CompletionAddons
+            Installed addons embedded in the script (`completion_addons`); none by default.
 
         Returns
         ----------
         str
             The script.
     """
-    commands: tuple[CommandCompletion, ...] = collect_commands(root)
+    commands: tuple[CommandCompletion, ...] = collect_commands(root, addons)
     rules: tuple[RuleCompletion, ...] = builtin_rule_details()
     if shell is Shell.BASH:
-        return generate_bash(commands, rules)
+        return generate_bash(commands, rules, addons)
     if shell is Shell.ZSH:
-        return generate_zsh(commands, rules)
-    return generate_fish(commands, rules)
+        return generate_zsh(commands, rules, addons)
+    return generate_fish(commands, rules, addons)

@@ -23,6 +23,7 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 - [`jccs init`](#jccs-init)
 - [`jccs prompt`](#jccs-prompt)
 - [`jccs ui`](#jccs-ui)
+- [`jccs addons`](#jccs-addons)
 - [See also](#see-also)
 
 ## Global flags
@@ -35,6 +36,7 @@ Accepted before any subcommand. Details: [`jccs`](cli/global.md).
 | [`--help`](cli/global.md#--help) | - | off | Print full help documentation and exit |
 | [`-v`, `--version`](cli/global.md#--version) | - | off | Print program name, version, author and exit |
 | [`--no-color`](cli/global.md#--no-color) | - | off | Disable ANSI colors globally, inherited by every subcommand |
+| [`--no-addons`](cli/global.md#--no-addons) | - | off | Load no addon, like JCCS_DISABLE_ADDONS=1: only the vanilla languages (c, make) are checked, inherited by every subcommand |
 | [`--completion`](cli/global.md#--completion) | `<bash\|zsh\|fish>` | - | Print a shell completion script to stdout |
 | [`--paths`](cli/global.md#--paths) | - | off | Print the resolved config, rule and log directories in use |
 | [`--clean`](cli/global.md#--clean) | - | off | Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand |
@@ -143,6 +145,7 @@ Manage and inspect rules. Details: [`jccs rule`](cli/rule.md).
 | [`--disable`](cli/rule.md#--disable) | `<rule>` | - | Turn a rule off by default |
 | [`--delete`](cli/rule.md#--delete) | `<rule>` | - | Remove a custom rule definition |
 | [`--validate`](cli/rule.md#--validate) | `<path>` | - | Check everything about a rule file: syntax, schema, file name and folder, code prefix, clashes with the other rules, references, rulesets, the project settings of the rule, and its examples; notes say what is legal but probably wrong |
+| [`--language`](cli/rule.md#--language) | `<language>` | - | Language of the rule --create writes (c, make, or a language of an enabled addon): sets [rule] language and file kinds |
 | [`--category`](cli/rule.md#--category) | `<name>` | - | Scope --list/--show to one category |
 | [`--json`](cli/rule.md#--json) | - | off | Emit rule listing/details as JSON |
 | [`--reset`](cli/rule.md#--reset) | `<rule>` | - | Restore a rule's .ini to its default template values |
@@ -170,6 +173,7 @@ Program and environment info (CI-friendly). Details: [`jccs info`](cli/info.md).
 | [`--config-path`](cli/info.md#--config-path) | - | off | Print the resolved config/rule path(s) in effect |
 | [`--check-env`](cli/info.md#--check-env) | - | off | Verify runtime dependencies and environment setup |
 | [`--license`](cli/info.md#--license) | - | off | Print license information |
+| [`--addons`](cli/info.md#--addons) | - | off | Print one line per installed addon: name, version, state for this project, API |
 
 ## `jccs update`
 
@@ -221,7 +225,7 @@ findings. Details: [`jccs stats`](cli/stats.md).
 | Flag | Value | Default | Effect |
 |---|---|---|---|
 | [`-r`, `--root`](cli/stats.md#--root) | `<path>` | `.` | Project whose last recorded check is shown |
-| [`--by`](cli/stats.md#--by) | `<rule\|file\|category\|ruleset\|directory\|severity>` | none | Show only this section (repeatable); the totals are always shown |
+| [`--by`](cli/stats.md#--by) | `<rule\|file\|category\|ruleset\|language\|directory\|severity>` | none | Show only this section (repeatable); the totals are always shown |
 | [`--top`](cli/stats.md#--top) | `<n>` | `10` | Rows per section (the severities section is never cut) |
 | [`--all-rows`](cli/stats.md#--all-rows) | - | off | Also list the rules, files, categories and folders that have no failing finding (always in JSON) |
 | [`--graph`](cli/stats.md#--graph) | - | off | Draw each section as horizontal bars (failing findings, then the others) instead of a table |
@@ -269,7 +273,7 @@ doctor`](cli/doctor.md).
 | Flag | Value | Default | Effect |
 |---|---|---|---|
 | [`-r`, `--root`](cli/doctor.md#--root) | `<path>` | `.` | Directory where the project discovery starts (default: the current directory) |
-| [`--only`](cli/doctor.md#--only) | `<install\|shell\|project\|global\|integrations>` | none | Run only this group of checks (repeatable) |
+| [`--only`](cli/doctor.md#--only) | `<install\|shell\|project\|global\|integrations\|addons>` | none | Run only this group of checks (repeatable) |
 | [`--offline`](cli/doctor.md#--offline) | - | off | Skip the update check, the only check that uses the network |
 | [`--json`](cli/doctor.md#--json) | - | off | Print the results as JSON |
 | [`--fix`](cli/doctor.md#--fix) | - | off | Apply the safe local repairs (after a confirmation), then check again |
@@ -315,6 +319,23 @@ Open the terminal user interface: every jccs command with mouse and keyboard. De
 | [`--no-mouse`](cli/ui.md#--no-mouse) | - | off | Disable mouse support (the terminal keeps its own text selection) |
 | [`-c`, `--config`](cli/ui.md#--config) | `<path>` | - | Use a specific .ini config file/dir instead of the project one |
 | [`--ruleset`](cli/ui.md#--ruleset) | `<[language=]set>` | none | Ruleset of a language for the runs of this session (repeatable): linux, or c=linux; wins over [rulesets] |
+
+## `jccs addons`
+
+List, show, check and test the installed addons (read-only). Details: [`jccs addons`](cli/addons.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`--list`](cli/addons.md#--list) | - | off | List every installed addon with its version, source, API and state for this project (default); with --test, list the test cases without running them |
+| [`--show`](cli/addons.md#--show) | `<name>` | - | Show the manifest of one installed addon: languages, config keys, rulesets, presets, rules count, install command |
+| [`--check`](cli/addons.md#--check) | - | off | Load every installed addon (or the one named as operand) fully: references, rulesets, presets; exit 3 on a broken addon |
+| [`--test`](cli/addons.md#--test) | - | off | Run the checks every installed addon (or the one named as operand) ships: manifest, rule examples, self-test cases; exit 84 when one fails |
+| [`--json`](cli/addons.md#--json) | - | off | Print the result as JSON (with --test: the JSON test report, like --format json) |
+| [`--filter`](cli/addons.md#--filter) | `<pattern>` | - | With --test: run only the tests whose ID matches a glob, or a group (addons/sample/rules) |
+| [`-f`, `--format`](cli/addons.md#--format) | `<text\|json\|junit>` | `text` | With --test: report format, text (each test printed as soon as it has run, then a summary), json or junit |
+| [`-o`, `--output`](cli/addons.md#--output) | `<path>` | - | With --test: write the test report to a file |
+| [`--seed`](cli/addons.md#--seed) | `<n>` | - | With --test: seed for a reproducible random order of the tests |
+| [`--timeout`](cli/addons.md#--timeout) | `<seconds>` | - | With --test: fail a test that runs longer than this duration |
 
 ## See also
 

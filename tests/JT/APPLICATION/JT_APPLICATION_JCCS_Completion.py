@@ -1,3 +1,4 @@
+import io
 import os
 import re
 import shutil
@@ -7,8 +8,9 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.cli.completion import RuleCompletion, _safe, builtin_rule_details, builtin_ruleset_rows, collect_commands, generate_completion
+from sources.cli.completion import NO_ADDONS, CompletionAddons, RuleCompletion, _safe, builtin_code_prefixes, builtin_rule_details, builtin_ruleset_rows, collect_commands, generate_completion
 from sources.constants import BACKUP_ORIGIN_FILE_NAME, PROJECT_BACKUPS_DIRECTORY_NAME, ROOT_COMMAND, UI_THEME_NAMES
+from sources.services import Services
 from sources.enums import Shell
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import expect_error, suite_exit_code
@@ -54,7 +56,7 @@ _jccs
 """
 
 
-def _complete(shell: str, words: list[str], cwd: Path, env: dict[str, str] | None = None) -> str:
+def _complete(shell: str, words: list[str], cwd: Path, env: dict[str, str] | None = None, addons: CompletionAddons = NO_ADDONS) -> str:
     """
         Run a completion in a real shell.
 
@@ -68,6 +70,8 @@ def _complete(shell: str, words: list[str], cwd: Path, env: dict[str, str] | Non
             Directory of the shell (file completion).
         env : dict[str, str] | None
             Extra environment variables of the shell (default: none).
+        addons : CompletionAddons
+            Installed addons embedded in the script (default: none).
 
         Returns
         ----------
@@ -75,7 +79,7 @@ def _complete(shell: str, words: list[str], cwd: Path, env: dict[str, str] | Non
             Candidates separated by spaces.
     """
     script: Path = cwd / f"completion.{shell}"
-    script.write_text(generate_completion(ROOT_COMMAND, Shell(shell)), encoding="utf-8")
+    script.write_text(generate_completion(ROOT_COMMAND, Shell(shell), addons), encoding="utf-8")
     if shell == "fish":
         line: str = " ".join(words)
         command: list[str] = ["fish", "--no-config", "-c", f"source {script}; complete -C '{line}'"]
@@ -90,7 +94,8 @@ def _complete(shell: str, words: list[str], cwd: Path, env: dict[str, str] | Non
 
 def JT_completion_generation() -> None:
     """
-        `--completion` prints a script for each shell, generated from the specifications.
+        `--completion` prints a script for each shell, generated from the specifications; the built-in sets, code
+        prefixes and rules it offers are listed once each (a code two languages share, `C-G1`, is offered once).
 
         Returns
         ----------
@@ -112,7 +117,10 @@ def JT_completion_generation() -> None:
     Assertion.eq(RuleCompletion("jccs:epitech/functions/number_of_lines", "C-F4", "x").words, ("C-F4", "jccs:epitech/functions/number_of_lines"), "rule words")
     no_code = next(rule for rule in rules if rule.rule_id == "jccs:epitech/extensions/language_extensions")
     Assertion.eq(no_code.words, ("jccs:epitech/extensions/language_extensions",), "rule without a code")
-    Assertion.eq([name for name, _, _ in builtin_ruleset_rows()], ["epitech", "gnu", "linux"], "ruleset names")
+    Assertion.eq([(name, language) for name, language, _ in builtin_ruleset_rows()], [("epitech", "c"), ("gnu", "c"), ("linux", "c"), ("make", "make")], "ruleset names")
+    Assertion.eq(builtin_code_prefixes(), ["C-", "GNU-", "LNX-"], "code prefixes listed once")
+    Assertion.eq([rule.code for rule in rules].count("C-G1"), 1, "code shared by two languages offered once")
+    Assertion(RuleCompletion("jccs:make/global_scope/file_header", "jccs:make/global_scope/file_header", "File header") in rules, "rule of the make set missing")
     fail_on = next(flag for flag in check.flags if "--fail-on" in flag.tokens)
     Assertion.eq(fail_on.hint, "<info|minor|major|fatal>", "choices hint")
     exclude = next(flag for flag in check.flags if "--exclude" in flag.tokens)
@@ -138,7 +146,7 @@ def JT_completion_safe_words() -> None:
 def JT_completion_shells() -> None:
     """
         Each installed shell completes subcommands, flags, choices, categories, qualified rule IDs and codes of every
-        set, and files, and never runs words typed on the command line.
+        set, languages (`rule --language`), and files, and never runs words typed on the command line.
 
         Returns
         ----------
@@ -152,6 +160,8 @@ def JT_completion_shells() -> None:
         (["jccs", "rule", "--show", "jccs:epitech/control_structures/"], "jccs:epitech/control_structures/conditional_branching jccs:epitech/control_structures/goto jccs:epitech/control_structures/ternary_operators"),
         (["jccs", "rule", "--disable", "LNX-F"], " ".join(f"LNX-F{index}" for index in range(1, 9))),
         (["jccs", "rule", "--create", "head"], "header_files"),
+        (["jccs", "rule", "--create", "team", "no_todo", "--language", ""], "c make"),
+        (["jccs", "rule", "--create", "team", "no_todo", "--language", "m"], "make"),
         (["jccs", "check", "-S", "GNU-F"], "GNU-F1 GNU-F2 GNU-F3"),
         (["jccs", "check", "-R", "jccs:linux/functions/l"], "jccs:linux/functions/line_length jccs:linux/functions/local_variables"),
         (["jccs", "check", "--ruleset", "li"], "linux"),
@@ -159,7 +169,7 @@ def JT_completion_shells() -> None:
         (["jccs", "check", "sr"], "src"),
         (["jccs", "check", "--min-severity", ""], "fatal info major minor"),
         (["jccs", "check", "--cache", ""], "src"),
-        (["jccs", "check", "--no-"], "--no-backup --no-cache --no-color --no-history --no-log"),
+        (["jccs", "check", "--no-"], "--no-addons --no-backup --no-cache --no-color --no-history --no-log"),
         (["jccs", "watch", "-f", ""], "json text"),
     ]
     with tempfile.TemporaryDirectory() as directory:
@@ -527,6 +537,47 @@ def JT_completion_custom_rules() -> None:
             Assertion("TEAM-1" not in _complete(shell, ["jccs", "rule", "--show", ""], root).split(), f"{shell}: empty word read the project")
             Assertion.eq(_complete(shell, ["jccs", "rule", "--show", "C-F4"], root), "C-F4", f"{shell}: built-in prefix")
             Assertion.eq(_complete(shell, ["jccs", "rule", "--show", "TEAM"], outside), "", f"{shell}: outside a project")
+
+
+def JT_completion_addons() -> None:
+    """
+        A script generated with installed addons (plan 18, section 11.9) lists them in a `# Addons:` line, completes
+        their names after `addons --show` and `addons --check`, their languages after `rule --language`, and their
+        presets after `init --preset`, in bash, zsh and fish; `completion_addons` reads them from the manifests;
+        without addon the script has no `# Addons:` line.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    addons: CompletionAddons = CompletionAddons((("alpha", "1.2.0", "Alpha."), ("beta", "0.1.0", "Beta.")), ("alpha",), (("alpha:strict", "Strict alpha."),))
+    for shell in Shell:
+        Assertion("\n# Addons: alpha 1.2.0, beta 0.1.0\n" in generate_completion(ROOT_COMMAND, shell, addons), f"{shell.value} header")
+        Assertion("# Addons:" not in generate_completion(ROOT_COMMAND, shell), f"{shell.value} vanilla header")
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(cwd / "none")}
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "addons", "--show", ""], cwd, env, addons), "alpha beta", f"{shell} --show")
+            Assertion.eq(_complete(shell, ["jccs", "addons", "--check", "b"], cwd, env, addons), "beta", f"{shell} --check operand")
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--language", ""], cwd, env, addons), "alpha c make", f"{shell} --language")
+            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", ""], cwd, env, addons), "alpha:strict epitech gnu linux none", f"{shell} --preset")
+    from sources.setup.addons import completion_addons
+    from tests.JT.ADDONS.sandbox import addon_sandbox
+    from tests.JT.APPLICATION.addon_fixtures import fake_with_presets
+
+    with addon_sandbox() as sandbox, tempfile.TemporaryDirectory() as directory:
+        candidates = sandbox.candidates(fake_with_presets(sandbox, "demo"), sandbox.minimal("broken", api="2"))
+        services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), {}, Path(directory), addon_candidates=candidates)
+        found: CompletionAddons = completion_addons(services)
+        Assertion.eq((found.addons, found.languages), ((("demo", "1.2.0", "Test addon of the API group."),), ("demo",)), "from manifests (invalid skipped)")
+        Assertion.eq(found.presets, (("demo:relaxed", "The demo rules with the default settings."), ("demo:strict", "Every demo rule, no tolerance.")), "presets")
+        Assertion.eq(completion_addons(services, no_addons=True), NO_ADDONS, "--no-addons")
+        Assertion.eq(completion_addons(Services(io.StringIO(), io.StringIO(), io.StringIO(), {"JCCS_DISABLE_ADDONS": "1"}, Path(directory), addon_candidates=candidates)),
+                     NO_ADDONS, "JCCS_DISABLE_ADDONS")
 
 
 # ---------------------------------------------------------------------------

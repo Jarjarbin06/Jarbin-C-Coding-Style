@@ -2,7 +2,8 @@
 
 Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md,
-         devs/plans/17-terminal-ui.md, devs/plans/ui/07-insights.md, devs/plans/22-rulesets.md
+         devs/plans/17-terminal-ui.md, devs/plans/ui/07-insights.md, devs/plans/22-rulesets.md,
+         devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
@@ -201,12 +202,15 @@ resolved absolute root.
 `RUN_COLUMNS` are the fields of `RunRecord`, in table order: `started_at`, `version`, `scope`, `files`, `lines`,
 `counted`, `review`, `fatal`, `major`, `minor`, `info`, `hidden`, `score`, `grade`, `exit_code`, `fail_on`,
 `strict`, `duration_ms`, `git_branch`, `git_commit`, `selection`, `rulesets` (compact JSON object, default `'{}'`;
-`RunRecord.ruleset_map` decodes it, `{}` when unreadable). `CHECK` constraints limit `scope` to `full` and
+`RunRecord.ruleset_map` decodes it, `{}` when unreadable), `addons` (compact JSON object `{name: version}`, default
+`'{}'`; `RunRecord.addon_map`). `CHECK` constraints limit `scope` to `full` and
 `partial`, `grade` to `A`..`F` and `exit_code` to `0` and `84`. Indexes: `runs_project_id (project_id, id DESC)` and
 `runs_project_scope (project_id, scope, id DESC)`. Times are UTC ISO 8601 text with `Z`, second precision.
 
 `MIGRATIONS` maps a version `n` to the statements that bring the schema to `n + 1`; it is empty: the 3.0.0 store is
-created at schema `3`.
+created at schema `3`. `LATE_COLUMNS` (`addons`) were added to schema `3` while 3.0.0 was developed: `open_writer`
+adds the missing ones to an existing store (`_add_late_columns`, `ALTER TABLE runs ADD COLUMN`), and `_run_from_row`
+leaves a column the row lacks at its `RunRecord` default, so a reader of such a store gives `'{}'`.
 
 ### 5.3 HistoryStore
 
@@ -265,9 +269,12 @@ forgotten projects.
 | `git_branch`, `git_commit`             | `git_metadata(report.root)`                                                    |
 | `selection`                            | `selection_signature(...)`                                                     |
 | `rulesets`                             | `run_rulesets(report)` as compact, key-sorted JSON: `{"c":"jccs:linux"}`       |
+| `addons`                               | `run_addons(report)` as compact, key-sorted JSON: `{"python":"1.0.0"}`         |
 
 No message, path of a diagnostic or source text is stored. `recorder.py:run_rulesets(report)` reads
-`CheckReport.plan.rulesets` (`{language: qualified set}`, sorted by language, `{}` for a plan built by hand).
+`CheckReport.plan.rulesets` (`{language: qualified set}`, sorted by language, `{}` for a plan built by hand) and keeps
+the checked languages only (`CheckReport.languages.checked`). `run_addons(report)` is `AddonSet.versions` (`{}` for
+a vanilla run).
 
 ### 6.2 Git metadata
 
@@ -288,7 +295,7 @@ detached). Any failure (no git, outside a work tree, no commit, timeout, unexpec
 | `include`   | Sorted include globs, config then flag                                                     |
 | `exclude`   | Sorted exclude globs, config then flag                                                     |
 | `overrides` | `[glob, enable, disable]` of each `[override:<glob>]` of the config                        |
-| `plan`      | `PlanSigner(report.plan, analysis_settings(config)).plan_digest()` (`engine.md` §3.8)      |
+| `plan`      | `PlanSigner(report.plan, analysis_settings(config, checked_of(report))).plan_digest()` (`engine.md` §3.8) |
 
 Two runs with the same signature ran the same rules with the same settings on the same file selection. Runs with
 other rulesets run other rules, so their signatures differ too; the history, the trend and the graph compare the
@@ -300,7 +307,10 @@ other rulesets run other rules, so their signatures differ too; the history, the
 in `devs/docs/sources/subcommands.md` §4.1 step 11. It reads the effective settings with
 `sources/configs/project.py:history_settings` (`devs/docs/sources/configs.md` §6.5), opens a writer, records the row
 with the project id of the root, and closes the store. For a `full` run it then writes the snapshot (section 6.5)
-with the run id `HistoryStore.record` returned. Every problem is a warning; the exit code never changes.
+with the run id `HistoryStore.record` returned. Every problem is a warning; the exit code never changes. A run of a
+project whose addons are disabled (`AddonSet.disabled` with a non-empty `AddonSet.skipped`: `--no-addons` or
+`JCCS_DISABLE_ADDONS` while `[addons] enable` names addons) is never recorded: it checks fewer languages, so it is
+not comparable (plan 18 §6.1, ADD-16). Disabling addons in a project that enables none records as usual.
 
 ### 6.5 Snapshot
 
@@ -312,18 +322,22 @@ with the run id `HistoryStore.record` returned. Every problem is a warning; the 
 
 | Key              | Value                                                                                                  |
 |------------------|--------------------------------------------------------------------------------------------------------|
-| `schema_version` | `SNAPSHOT_SCHEMA_VERSION` (`1`)                                                                        |
+| `schema_version` | `SNAPSHOT_SCHEMA_VERSION` (`2`)                                                                        |
 | `project`        | `id` (project id), `root` (resolved root)                                                              |
 | `run`            | `id` (history row), `started_at`, `version`, `scope`, `selection`, `fail_on`, `strict`, `exit_code`,   |
-|                  | `score`, `grade`, `rulesets` (`RunRecord.ruleset_map()`), from the `RunRecord`                         |
+|                  | `score`, `grade`, `rulesets` (`RunRecord.ruleset_map()`), `addons` (`RunRecord.addon_map()`, only     |
+|                  | when not empty), from the `RunRecord`                                                                  |
 | `totals`         | `files`, `lines`, `counted`, `review`, `fatal`, `major`, `minor`, `info`, from the `RunRecord`         |
 | `files`          | Path of each analysed file in `report.project.files` to its `count_code_lines`                         |
 | `rules`          | Qualified rule ID of each rule with a diagnostic to its catalog `title` (missing rules skipped)        |
 | `diagnostics`    | One object per diagnostic: `fingerprint`, qualified `rule_id`, `code` (no check ID), `check` (check    |
-|                  | ID or `null`), `severity`, `path`, `line`, `counted`, `detection`, `review`, `fixable`                 |
+|                  | ID or `null`), `severity`, `path`, `line`, `counted`, `detection`, `review`, `fixable`, `language`     |
+|                  | (`diagnostic_language`: language of the rule, else of the file)                                        |
 
 `counted` is `counts_toward_failure(item, report.fail_on, report.strict_heuristics)`; `fixable` is `fix`
-`FixApplicability.SAFE`. No message, column, source text or explanation is stored. `rules` and `run.rulesets` are
+`FixApplicability.SAFE`. No message, column, source text or explanation is stored. The title (`rules`), the code
+and the language of every rule with a diagnostic stay in the snapshot, so `stats` shows the rules of an addon
+uninstalled since the check without loading any addon (plan 18 §11.6). `rules` and `run.rulesets` are
 optional for readers: without `rules`, `read_snapshot` gives empty `Snapshot.titles`; without `run.rulesets`, the
 trend of `jccs score` compares with runs without sets only. The schema version stays `1`: the folder name
 (`projects-3`) separates 3.0.0 snapshots from 2.x ones.
@@ -346,7 +360,8 @@ trend of `jccs score` compares with runs without sets only. The schema version s
 - `snapshot_score(snapshot, strict)` is the score of `jccs score` and of the UI: `snapshot_counts` at the recorded
   `fail_on` and heuristics (`--strict`: `info` and strict heuristics), then `compute_score` with the summed `files`
   lines.
-- `read_snapshot` fills `SnapshotDiagnostic.fingerprint` from `fingerprint` (`""` when the key is missing).
+- `read_snapshot` fills `SnapshotDiagnostic.fingerprint` from `fingerprint` and `SnapshotDiagnostic.language` from
+  `language` (`""` when the key is missing).
 
 ### 6.6 Since last
 
@@ -361,7 +376,9 @@ read by `sources/subcommands/check/handler.py:read_reference` before the analysi
 | `SinceLast.fixed`     | Snapshot items with a fingerprint, at or above `shown.min_severity`, absent from `analysed`         |
 | Partial run           | `fixed` counts only snapshot items whose path is in `analysed.result.files_analyzed`                |
 | `SinceLast.reference` | `{id, started_at, version, selection_changed}` from `Snapshot.run`; `selection_changed` compares    |
-|                       | `run.selection` with the `selection_signature` of the current run (section 6.3)                     |
+|                       | `run.selection` with the `selection_signature` of the current run (section 6.3); `addons_changed`   |
+|                       | (`true`, only when it holds) when `Snapshot.run["addons"]` differs from `AddonSet.versions` of the  |
+|                       | analysed report (plan 18 §10.5); the text report then ends its `New/Fixed` line with a note         |
 
 Without a snapshot, `reference` is None, every shown diagnostic is new and `fixed` is `0`. The function returns a new
 `CheckReport` (`dataclasses.replace`); the outcome and the exit code are unchanged. A reference run with other
@@ -376,11 +393,15 @@ Runs are compared only when they used the same set for each language (plan 22 §
 | `history_view.py:comparable(a, b)`      | `a.record.ruleset_map() == b.record.ruleset_map()`                                          |
 | `history_view.py:deltas(runs)`          | `None` (Delta `-`) when the next older listed run is not comparable                         |
 | `history_view.py:rulesets_text(run)`    | `c=linux` (set without package, by language), `none` for a run without sets                 |
+| `history_view.py:addons_text(run)`      | `python 1.0.0, ...` (sorted by name), `none` for a vanilla run; `history` prints            |
+|                                         | `Runs used other addons: <texts>.` under the table when the listed runs differ               |
 | `score.py:trend_reference`              | Candidates need the same selection and the same `rulesets` as `Snapshot.run["rulesets"]`    |
 | `score.py:other_rulesets`               | True when another full run of the project used other rulesets; `False` without a store      |
 | `subcommands/history/handler.py` graph  | Draws only the runs comparable with the newest listed run                                   |
 
-Rows written without sets (`'{}'`) compare equal to each other only.
+Rows written without sets (`'{}'`) compare equal to each other only. The addons of a run do not change whether
+runs are comparable: they only add the notes of `history` and `check --since-last`. `run_payload` (`history --json`)
+adds `addons` only for a run with addons.
 
 ## 7. Statistics
 
@@ -429,6 +450,7 @@ snapshot. The section tables count only the diagnostics at or above
 | `FILE`         | `path`                                        | lines of the file        |
 | `CATEGORY`     | `rule_category(rule_id)`                      | -                        |
 | `RULESET`      | `rule_ruleset(rule_id)`                       | -                        |
+| `LANGUAGE`     | `diagnostic_language(item)`: its language, `unknown` (`UNKNOWN_LANGUAGE`) when not recorded | - |
 | `DIRECTORY`    | `directory_of(path)`                          | lines of the directory   |
 | `SEVERITY`     | `severity`                                    | -                        |
 
@@ -437,7 +459,8 @@ snapshot. The section tables count only the diagnostics at or above
 - `rule_ruleset` is `<package>:<set>` (`jccs:epitech`), `project` (`PROJECT_PACKAGE`) for a custom rule, and
   `internal` (`INTERNAL_RULESET`) for an internal `jccs/*` code, which has no package.
 - Without `--by`, the handler passes `default_sections(snapshot)`: every section, `RULESET` only when the snapshot
-  diagnostics come from more than one set.
+  diagnostics come from more than one set, `LANGUAGE` only when the snapshot run has `addons` and its diagnostics
+  belong to more than one language (vanilla output unchanged).
 - Sections are built in `StatsSection` order, whatever the order and repeats of `sections`.
 - `_rows` sorts by counted (descending), total (descending), then name. With `failing_only`, the rows with `counted`
   `0` are removed first and `clean` counts them. Then `top` keeps the first rows and `dropped` counts the others.
@@ -592,5 +615,11 @@ INVARIANT: without `--strict`, `snapshot_counts` and `compute_score` give the sc
 (`JT_APPLICATION_JCCS_Score:JT_score_text`).
 LIMIT:     `ADVANCES` covers letters, digits, space and `()-./:` only; another character is `DEFAULT_ADVANCE` wide.
 INVARIANT: `forget_projects` never creates the global directory nor the store (`open_writer(create=False)`).
+INVARIANT: a run of a project whose addons are disabled writes no history row and no snapshot
+(`JT_APPLICATION_JCCS_AddonReports:JT_reports_history_addons`).
+INVARIANT: a vanilla run writes `addons = '{}'`, no `run.addons` in its snapshot, and `history --json`, `stats` and
+`stats --json` print nothing about addons for it (`JT_APPLICATION_JCCS_History`, `JT_APPLICATION_JCCS_Stats`).
+LIMIT:     `jccs ui` lists the stats sections of `sources/ui/tabs/insights/model.py:STATS_SECTIONS`, without
+`language`.
 INVARIANT: the JSON of `history`, `stats` and `score` and the copies of the Insights tab of `jccs ui` come from the
 same payload functions (`history_payload`, `stats_payload`, `score_payload`).

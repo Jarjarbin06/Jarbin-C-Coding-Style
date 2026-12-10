@@ -2,20 +2,25 @@ import os
 import sqlite3
 import stat
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 import sources.cache.store as store_module
+from sources.addons.addon_set import AddonSet, LoadedAddon
+from sources.addons.discovery import AddonCandidate
 from sources.cache.codec import decode_diagnostic, encode_diagnostic
-from sources.cache.fingerprint import engine_fingerprint
+from sources.cache.fingerprint import engine_fingerprint, run_fingerprint
 from sources.cache.store import CacheStore
+from sources.configs.project import ProjectConfig
 from sources.constants import CACHE_FILE_NAME, CACHE_SCHEMA_VERSION
 from sources.diagnostics.model import Diagnostic, Location
-from sources.engine.api import check_project
+from sources.engine.api import analysis_settings, check_project
 from sources.enums import Detection, FixApplicability, SeverityLevel
 from sources.errors.internal import CacheCodecError
+from tests.JT.ADDONS.sandbox import addon_sandbox
 from tests.JT.helpers import expect_error, suite_exit_code
 
 
@@ -319,6 +324,64 @@ def JT_fingerprint() -> None:
         (root / "rules/c/r.ini").rename(root / "rules/c/s.ini")
         Assertion(engine_fingerprint(root) != changed, "rename ignored")
         Assertion(engine_fingerprint(root) != engine_fingerprint(), "fake package equals the installed one")
+
+
+def JT_fingerprint_addons() -> None:
+    """
+        The fingerprint of a run is the engine fingerprint without addons (vanilla caches stay valid) and changes
+        with the addon set, an addon version and the files of an addon (ADD-11).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq((run_fingerprint(), run_fingerprint(AddonSet())), (engine_fingerprint(), engine_fingerprint()), "vanilla fingerprint changed")
+    with addon_sandbox() as sandbox:
+        first: LoadedAddon = _loaded(sandbox.candidates(sandbox.fake("fake", "1.2.0"))[0])
+        other: LoadedAddon = _loaded(sandbox.candidates(sandbox.fake("fake", "1.2.0", {"Test addon": "Other addon"}))[0])
+        base: str = run_fingerprint(AddonSet([first]))
+        Assertion.eq((len(base), base == run_fingerprint(AddonSet([first]))), (64, True), "addon fingerprint not stable")
+        Assertion(base != engine_fingerprint(), "the addon does not change the fingerprint")
+        bumped: LoadedAddon = replace(first, candidate=replace(first.candidate, version="1.3.0"))
+        Assertion(run_fingerprint(AddonSet([bumped])) != base, "the version does not change the fingerprint")
+        Assertion(run_fingerprint(AddonSet([other])) != base, "the files do not change the fingerprint")
+
+
+def _loaded(candidate: AddonCandidate) -> LoadedAddon:
+    """
+        A loaded addon of a candidate (manifest imported, not validated).
+
+        Parameters
+        ----------
+        candidate : AddonCandidate
+            The candidate.
+
+        Returns
+        ----------
+        LoadedAddon
+            The addon.
+    """
+    return LoadedAddon(candidate, candidate.import_manifest())
+
+
+def JT_analysis_settings_languages() -> None:
+    """
+        The analysis settings (cache keys, plan digest) stay the 2.x text for a vanilla run and gain the checked
+        languages, the `[files]` entries and the `[addon:<name>]` values only when they are set (CFG-24).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    config: ProjectConfig = ProjectConfig()
+    vanilla: str = f"max_file_size={config.max_file_size}"
+    Assertion.eq((analysis_settings(config), analysis_settings(config, ("c", "make"))), (vanilla, vanilla), "vanilla settings")
+    Assertion.eq(analysis_settings(config, ("c", "fake")), f"{vanilla}\nlanguages=c,fake", "languages")
+    full: ProjectConfig = replace(config, files=(("tools/Run", "fake"),), addon_settings=MappingProxyType({"fake": MappingProxyType({"width": 99})}))
+    Assertion.eq(analysis_settings(full), f"{vanilla}\nfiles=tools/Run=fake\naddon:fake=width=99", "files and addon settings")
+    Assertion(analysis_settings(replace(full, addon_settings=MappingProxyType({"fake": MappingProxyType({"width": 80})}))) != analysis_settings(full), "addon value ignored")
 
 
 # ---------------------------------------------------------------------------

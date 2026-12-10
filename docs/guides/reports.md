@@ -17,6 +17,7 @@ report files, and make CI runs reproducible.
 - [Show the largest groups](#show-the-largest-groups)
 - [Show only what changed](#show-only-what-changed)
 - [Read the rulesets of a run](#read-the-rulesets-of-a-run)
+- [Read the addons of a run](#read-the-addons-of-a-run)
 - [Read the limits verdict](#read-the-limits-verdict)
 - [Limit GitHub annotations](#limit-github-annotations)
 - [Keep or drop the run log](#keep-or-drop-the-run-log)
@@ -367,6 +368,41 @@ src/main.c:14:16: major [LNX-G1] trailing whitespace
 Custom rules of the project run with every ruleset, unless their file lists some under `rulesets`. Their ID is
 `project:<category>/<name>`, and the SARIF and HTML reports give them the ruleset `project`. Scripts that read 2.x
 reports need the new IDs: see [Migrate to JCCS 3](migrating-to-3.md).
+
+## Read the addons of a run
+
+Since 3.0.0, when the project enables an [addon](addons.md), the reports name it and the language of each result.
+With an addon `sample` that checks `*.sample` files:
+
+```bash
+jccs check --ci
+```
+
+The text report starts with an `Addons` line:
+
+```text
+Addons: sample 1.0.0
+
+scripts/build.sample:1:1: minor [FL-L1:marker] marker
+scripts/build.sample:1:11: minor [FL-L1:width] line is 25 columns long (max 10)
+src/main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
+...
+```
+
+| Report   | Where                                                                                  |
+|----------|----------------------------------------------------------------------------------------|
+| `text`   | `Addons: sample 1.0.0` first line                                                      |
+| `json`   | `tool.addons` (name, version, API), `run.languages`, and `language` in each diagnostic |
+| `sarif`  | One `tool.extensions` entry per addon, with the rules of that addon                    |
+| `junit`  | `<property name="addon.sample" value="1.0.0" />` in each `<testsuite>`                 |
+| `html`   | `addons sample 1.0.0` in the header; a **Language** filter when items mix languages    |
+| `github` | Annotations unchanged; an `Addons:` line in the job summary                            |
+
+Without an enabled addon, none of these appear and the reports do not change. With
+[`--no-addons`](../reference/cli/global.md#--no-addons), the text report starts with
+`Addons: disabled (--no-addons)`, the JSON report has `run.addons` set to `disabled`, and the run is not written to
+the history: it checks fewer languages, so it cannot be compared with the others. See
+[Report formats](../reference/report-formats.md#addons-in-reports) for every field.
 
 ## Read the limits verdict
 

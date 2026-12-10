@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Configuration  Init  Presets  Maintenance  Paths  Addons
+ project ~/demo   config .JCCS/.jccs.ini (schema 3)   global
+    Check (c)      Check all (C)    Copy JSON (y)    jccs addons --list
+ Filter glob    Seed none    Timeout (s) none     Test (t)   All (T)   Export (X
+ Name  Version  Source  API  State  Summary      No addon installed. Addons are
+                                                 Python packages that add
+                                                 languages and rules; install
+                                                 one in the terminal (jccs
+                                                 addons prints the command),
+                                                 then enable it in [addons]
+                                                 enable of the configuration.
+
+
+
+
+
+
+
+
+
+
+ c Check the addon (addons --check <name>)  C Check every addon (add▏^p palette

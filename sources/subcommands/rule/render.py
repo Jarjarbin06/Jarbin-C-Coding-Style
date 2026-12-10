@@ -30,9 +30,29 @@ def _shown_code(rule: RuleDefinition) -> str:
     return "-" if rule.code == rule.id else rule.code
 
 
+def _origin_text(rule: RuleDefinition) -> str:
+    """
+        Origin of a rule as `--show` prints it.
+
+        Parameters
+        ----------
+        rule : RuleDefinition
+            The rule.
+
+        Returns
+        ----------
+        str
+            `built-in`, `addon <name>` or `custom`.
+    """
+    if rule.builtin:
+        return "built-in"
+    return f"addon {rule.origin.partition(':')[2]}" if rule.from_addon else "custom"
+
+
 def render_rules_text(states: list[RuleState], style: Style, with_arguments: bool) -> str:
     """
-        Text listing of rules, grouped by ruleset (or `project`) and category.
+        Text listing of rules, grouped by ruleset (or `project`) and category; each heading names the package (in
+        the qualified set) and the language of its rules (plan 21, section 8).
 
         Parameters
         ----------
@@ -56,7 +76,7 @@ def render_rules_text(states: list[RuleState], style: Style, with_arguments: boo
     group: str | None = None
     for state in states:
         rule: RuleDefinition = state.rule
-        heading: str = f"{rule.qualified_set or rule.package} / {rule.category}"
+        heading: str = f"{rule.qualified_set or rule.package} / {rule.category} ({rule.language})"
         if heading != group:
             if group is not None:
                 lines.append("")
@@ -97,10 +117,10 @@ def render_rule_text(state: RuleState, style: Style) -> str:
     lines: list[str] = [
         style.bold(f"{rule.code} - {rule.title}"),
         f"id: {rule.id}",
-        f"ruleset: {rule.qualified_set or 'project (custom rule)'}   language: {rule.language}" + ("" if state.selected else "   not selected"),
-        f"source: {rule.source} ({'built-in' if rule.builtin else 'custom'})",
+        f"package: {rule.package}   ruleset: {rule.qualified_set or 'project (custom rule)'}   language: {rule.language}" + ("" if state.selected else "   not selected"),
+        f"source: {rule.source} ({_origin_text(rule)})",
         f"severity: {style.severity(rule.severity.value, rule.severity)}   detection: {rule.detection.value}   status: {rule.status.value}   active: {'yes' if state.active else 'no'}",
-        f"applies to: {', '.join(sorted(kind.value for kind in rule.applies_to))}",
+        f"applies to: {', '.join(sorted(str(kind) for kind in rule.applies_to))}",
     ]
     if rule.selectors[1:]:
         lines.append(f"selectors: {', '.join(rule.selectors[1:])}")

@@ -234,6 +234,10 @@ class ProjectContext:
             Macro definitions by name.
         includes : Mapping[str, tuple[IncludeFact, ...]]
             `#include` directives by including file.
+        languages : Any
+            The LanguageRegistry of the run: frontend and file kinds of every language (plan 20).
+        addon_settings : Mapping[str, Mapping[str, Any]]
+            Typed `[addon:<name>]` values, read by addon primitives through `ProjectView.settings` (plan 18, 7.3).
     """
 
     root: str
@@ -249,6 +253,8 @@ class ProjectContext:
     typedefs: Mapping[str, tuple[Located[TypedefFact], ...]]
     macros: Mapping[str, tuple[Located[MacroFact], ...]]
     includes: Mapping[str, tuple[IncludeFact, ...]]
+    languages: Any = None
+    addon_settings: Mapping[str, Mapping[str, Any]] = field(default_factory=lambda: MappingProxyType({}))
     _memo: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     def file(self, path: str) -> SourceFile:
@@ -287,6 +293,52 @@ class ProjectContext:
                 The unit, or None when the file is not a C/H file of the project.
         """
         return self.units[path] if path in self.units else None
+
+    def language_unit(self, path: str) -> Any:
+        """
+            Analysis of any file by the frontend of its language (plan 20, LANG-06): the CUnit of a C file, the unit
+            of the language's frontend otherwise (built on first access and kept).
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+
+            Returns
+            ----------
+            Any
+                The unit, or None for `other` files, files without content and languages without frontend.
+        """
+        if path in self.units:
+            return self.units[path]
+        source: SourceFile | None = self.files.get(path)
+        if source is None or not source.language or source.binary or source.skipped is not None or self.languages is None:
+            return None
+        frontend: Any = self.languages.frontend(source.language)
+        if frontend is None:
+            return None
+        cache: dict[str, Any] = self._memo.setdefault("language_units", {})
+        if path not in cache:
+            hints: Any = self._memo.setdefault(f"hints:{source.language}", frontend.hints(
+                [item for item in self.files.values() if item.language == source.language and not item.binary and item.skipped is None], {}))
+            cache[path] = frontend.analyse(source, hints)
+        return cache[path]
+
+    def files_of_language(self, language: str) -> tuple[SourceFile, ...]:
+        """
+            Files of a language, sorted by path.
+
+            Parameters
+            ----------
+            language : str
+                The language ("" for `other` files).
+
+            Returns
+            ----------
+            tuple[SourceFile, ...]
+                The files.
+        """
+        return tuple(source for source in self.files.values() if source.language == language)
 
     def files_of_kind(self, *kinds: FileKind) -> tuple[SourceFile, ...]:
         """
@@ -586,6 +638,10 @@ def build_project_context(
         facts: Mapping[str, FileFacts] | None = None,
         lexical_names: Mapping[str, frozenset[str]] | None = None,
         extra_type_names: Iterable[str] = (),
+        languages: Any = None,
+        checked: Iterable[str] | None = None,
+        file_kinds: Iterable[tuple[str, str]] = (),
+        addon_settings: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> ProjectContext:
     """
         Load a whole project: decode every file, collect the typedef names of the whole project (lexing only),
@@ -608,18 +664,34 @@ def build_project_context(
             Known `lexical_typedef_names` by path (same content); the other files are lexed.
         extra_type_names : Iterable[str]
             Typedef names declared outside these files (re-analysis of one file of a larger project).
+        languages : Any
+            LanguageRegistry of the run (None: the vanilla languages, C and Make).
+        checked : Iterable[str] | None
+            Languages checked (`[jccs] languages`); files of the others are `other` (None: every language).
+        file_kinds : Iterable[tuple[str, str]]
+            `[files]` entries as (glob, value), applied before detection (plan 20, section 3.3).
+        addon_settings : Mapping[str, Mapping[str, Any]] | None
+            Typed `[addon:<name>]` values of the project.
 
         Returns
         ----------
         ProjectContext
             The project context.
     """
+    from sources.languages.kinds import assign_kind
+    from sources.languages.registry import VANILLA_LANGUAGES
+
+    registry: Any = languages if languages is not None else VANILLA_LANGUAGES
+    entries: tuple[tuple[str, str], ...] = tuple(file_kinds)
+    checked_languages: tuple[str, ...] | None = tuple(checked) if checked is not None else None
     known_facts: Mapping[str, FileFacts] = facts or {}
     known_names: Mapping[str, frozenset[str]] = lexical_names or {}
     files: dict[str, SourceFile] = {}
     for path in sorted(set(contents) | set(skipped or {})):
         reason: str | None = (skipped or {}).get(path)
-        files[path] = build_source_file(path, b"" if reason else contents[path], skipped=reason)
+        raw: bytes = b"" if reason else contents[path]
+        kind: str = assign_kind(path, raw[:256], registry=registry.kinds, languages=checked_languages, files=entries)
+        files[path] = build_source_file(path, raw, skipped=reason, kind=kind, language=registry.kinds.language_of(kind))
     c_files: dict[str, SourceFile] = {path: source for path, source in files.items() if source.is_c_like}
     tokens: dict[str, tuple[Token, ...]] = {}
     type_names: set[str] = set(extra_type_names)
@@ -654,4 +726,6 @@ def build_project_context(
         typedefs=_group((item.name, Located(path, item)) for path, data in ordered for item in data.typedefs),
         macros=_group((item.name, Located(path, item)) for path, data in ordered for item in data.macros),
         includes=MappingProxyType({path: data.includes for path, data in ordered}),
+        languages=registry,
+        addon_settings=MappingProxyType(dict(addon_settings or {})),
     )

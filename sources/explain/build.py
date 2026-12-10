@@ -54,7 +54,7 @@ class ProjectView:
     settings: dict[str, RuleSettings]
 
 
-def project_view(catalog: RuleCatalog, config: ProjectConfig) -> ProjectView:
+def project_view(catalog: RuleCatalog, config: ProjectConfig, addons: Any = None) -> ProjectView:
     """
         Plan of a project configuration, built like `check` builds it (no `--only`, no file discovery).
 
@@ -64,6 +64,8 @@ def project_view(catalog: RuleCatalog, config: ProjectConfig) -> ProjectView:
             Known rules.
         config : ProjectConfig
             Project configuration.
+        addons : Any
+            `AddonSet` of the project (None: vanilla), whose primitives and languages the plan uses.
 
         Returns
         ----------
@@ -75,7 +77,12 @@ def project_view(catalog: RuleCatalog, config: ProjectConfig) -> ProjectView:
         ConfigError
             The configuration names an unknown rule or sets an invalid value.
     """
-    return ProjectView(config, build_plan(catalog, config), rule_settings(catalog, config, config_rulesets(catalog, config)))
+    if addons is None or not len(addons):
+        return ProjectView(config, build_plan(catalog, config), rule_settings(catalog, config, config_rulesets(catalog, config)))
+    from sources.addons.project import checked_languages
+
+    plan: Any = build_plan(catalog, config, primitives=addons.primitives, languages=checked_languages(config, addons).checked)
+    return ProjectView(config, plan, rule_settings(catalog, config, config_rulesets(catalog, config)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,7 +112,8 @@ class ExplainContext:
     chosen: bool = False
 
 
-def explain_context(root: Path, config_file: Path | None, warn: Callable[[JccsError], None] | None = None, rulesets: Iterable[str] = ()) -> ExplainContext:
+def explain_context(root: Path, config_file: Path | None, warn: Callable[[JccsError], None] | None = None, rulesets: Iterable[str] = (),
+                    services: Any = None, no_addons: bool = False) -> ExplainContext:
     """
         Load the rules and the configuration of a project, read-only (`jccs explain -r <root> -c <file>`, the Explain
         viewer of `jccs ui`): an invalid configuration or invalid custom rules give a warning and the built-in
@@ -121,6 +129,10 @@ def explain_context(root: Path, config_file: Path | None, warn: Callable[[JccsEr
             Called with the problem when the built-in values are used instead (plan 15, E9).
         rulesets : Iterable[str]
             `--ruleset` values (plan 22, SET-13), merged over `[rulesets]`.
+        services : Any
+            `Services` used to load the addons the project enables (None: no addon).
+        no_addons : bool
+            Whether `--no-addons` was given.
 
         Returns
         ----------
@@ -141,7 +153,13 @@ def explain_context(root: Path, config_file: Path | None, warn: Callable[[JccsEr
         return ExplainContext(builtin, None, None, default_selection, bool(values))
     project: dict[str, Any] = {"root": str(root), "config": str(config_file or directory / CONFIG_FILE_NAME), "valid": True}
     try:
-        config: ProjectConfig = load_project_config_file(config_file) if config_file is not None else load_project_config(directory)
+        addons: Any = None
+        if services is not None:
+            from sources.addons.project import load_project
+
+            config, addons = load_project(directory if directory.is_dir() else None, services, config_file=config_file, no_addons=no_addons)
+        else:
+            config = load_project_config_file(config_file) if config_file is not None else load_project_config(directory)
     except JccsError as error:
         if warn is not None:
             warn(error)
@@ -149,10 +167,10 @@ def explain_context(root: Path, config_file: Path | None, warn: Callable[[JccsEr
     catalog: RuleCatalog = builtin
     custom: Path | None = config.custom_rules_directory
     try:
-        if custom is not None and custom.is_dir():
-            catalog = RuleCatalog.load([custom], custom_prefix=config.custom_prefix)
+        if (custom is not None and custom.is_dir()) or (addons is not None and len(addons)):
+            catalog = RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix, addons=addons)
         config = with_ruleset_flags(config, catalog, values)
-        view: ProjectView | None = project_view(catalog, config)
+        view: ProjectView | None = project_view(catalog, config, addons)
     except ConfigError as error:
         if warn is not None:
             warn(error)
@@ -418,7 +436,7 @@ def explain_rule(
         rationale_origin="rationale" if rationale else "summary" if one_line(rule.summary) else "none",
         summary=one_line(rule.summary),
         advice=one_line(rule.advice),
-        doc=reference_link(rule),
+        doc=reference_link(rule, catalog.addons),
         arguments=arguments,
         checks=tuple(checks),
         examples=_examples(rule, examples),
@@ -502,5 +520,5 @@ def short_explanations(catalog: RuleCatalog, rule_ids: Iterable[str]) -> dict[st
             continue
         text: str = one_line(rule.rationale) or one_line(rule.summary)
         if text:
-            shorts[rule_id] = ShortExplanation(lead_sentence(text), text, one_line(rule.advice), reference_link(rule))
+            shorts[rule_id] = ShortExplanation(lead_sentence(text), text, one_line(rule.advice), reference_link(rule, catalog.addons))
     return shorts

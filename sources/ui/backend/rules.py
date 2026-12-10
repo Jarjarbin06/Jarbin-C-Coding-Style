@@ -519,7 +519,7 @@ class RuleView:
         advice : str
             Advice on one line.
         origin : str
-            `builtin` or `custom`.
+            `builtin`, `addon:<name>` or `custom`.
         source : str
             Rule file.
         status : str
@@ -661,14 +661,14 @@ class RuleView:
     @property
     def builtin(self) -> bool:
         """
-            Whether the rule ships with JCCS (its file is read-only, UIR-19).
+            Whether the rule belongs to a ruleset of JCCS or of an addon (its file is read-only, UIR-19).
 
             Returns
             ----------
             bool
-                True for a built-in rule.
+                True for a built-in or addon rule.
         """
-        return self.origin == "builtin"
+        return self.origin != "custom"
 
     def check(self, check_id: str) -> CheckView | None:
         """
@@ -1419,7 +1419,9 @@ class RulesBackend:
 
     def build_model(self, root: Path, config_file: Path | None, report: Any = None, run_settings: Any = None, session_rulesets: tuple[str, ...] = ()) -> RulesModel:
         """
-            Build the rules model; never writes (unlike `jccs rule`, `.JCCS` is not created, ui/06 section 3.1).
+            Build the rules model; never writes (unlike `jccs rule`, `.JCCS` is not created, ui/06 section 3.1). The
+            addons the project enables are loaded as `rule --list` loads them (two-phase configuration, plan 18
+            section 10.1): their packages join the tree; none with `--no-addons` (ui/10 E138).
 
             Parameters
             ----------
@@ -1439,6 +1441,7 @@ class RulesBackend:
             RulesModel
                 The model.
         """
+        from sources.addons.project import project_addons
         from sources.configs.editor import text_digest
         from sources.configs.project import ProjectConfig, load_project_config_file, render_config_template
         from sources.constants import PROJECT_DIRECTORY_NAME
@@ -1462,12 +1465,18 @@ class RulesBackend:
             text = render_config_template(builtin.rules.values())
         config_error: str | None = None
         config: Any = ProjectConfig(directory=root / PROJECT_DIRECTORY_NAME)
+        addons: Any = None
         if exists and read_only is None:
             try:
                 config = load_project_config_file(path)
+                addons = project_addons(config, self.services)
+                if len(addons):
+                    config = load_project_config_file(path, addons)
+                    builtin = RuleCatalog.load(addons=addons)
             except JccsError as error:
                 config_error = error_message(error) + (f" ({error.hint})" if error.hint else "")
                 config = ProjectConfig(directory=root / PROJECT_DIRECTORY_NAME)
+                addons = None
         rules_directory: Path = config.custom_rules_directory or root / PROJECT_DIRECTORY_NAME / "rules"
         custom_files: list[CustomFile] = []
         valid_rules: list[Any] = []
@@ -1475,7 +1484,7 @@ class RulesBackend:
             content: str = ""
             try:
                 content = file.read_text(encoding="utf-8")
-                rule: Any = load_rule_file(file, rules_directory, builtin=False)
+                rule: Any = load_rule_file(file, rules_directory, builtin=False, addons=addons)
                 valid_rules.append(rule)
                 custom_files.append(CustomFile(file, file.parent.name, file.stem, content, text_digest(content), None))
             except (OSError, UnicodeDecodeError) as error:
@@ -1689,16 +1698,16 @@ class RulesBackend:
             views.append(RuleView(
                 rule_id=rule.id, category=rule.category, name=rule.name, code=rule.code, title=rule.title,
                 summary=one_line(rule.summary), rationale=one_line(rule.rationale), advice=one_line(rule.advice),
-                origin="builtin" if rule.builtin else "custom", source=rule.source, status=rule.status.value,
+                origin="custom" if rule.custom else rule.origin, source=rule.source, status=rule.status.value,
                 detection=rule.detection.value, severity=severity_view, severity_origin=severity_view_origin,
                 file_severity=rule.severity.value, state=state, active=bound is not None, enabled_origin=enabled_origin,
                 checks=tuple(checks), arguments=tuple(arguments), overrides=tuple(self._overrides(catalog, config, rule)),
                 configured=configured, section=rule_settings.section_name(config, rule), aliases=tuple(rule.selectors[1:]),
-                tags=tuple(rule.tags), applies_to=tuple(sorted(kind.value for kind in rule.applies_to)), suppressible=rule.suppressible,
+                tags=tuple(rule.tags), applies_to=tuple(sorted(str(kind) for kind in rule.applies_to)), suppressible=rule.suppressible,
                 epitech={"ref": rule.epitech.ref or "", "version": str(rule.epitech.version or ""),
                          "banana": rule.epitech.banana.value if rule.epitech.banana else "", "manual_part": rule.epitech.manual_part or ""},
                 safe_fix=any(item.safe_fix for item in checks), hits=None if hits is None else hits.get(rule.id, 0),
-                doc=reference_link(rule), examples=len(rule.examples), run_only=run_only, lifecycle=lifecycle,
+                doc=reference_link(rule, catalog.addons), examples=len(rule.examples), run_only=run_only, lifecycle=lifecycle,
                 package=rule.package, ruleset=rule.qualified_set, language=rule.language, selected=in_scope,
             ))
         selected_sets: frozenset[str] = selection.qualified
@@ -2117,7 +2126,7 @@ class RulesBackend:
 
     # ------------------------------------------------------------------ custom rules
 
-    def skeleton(self, category: str, name: str) -> str:
+    def skeleton(self, category: str, name: str, language: str | None = None) -> str:
         """
             Text `rule --create` writes (preview of the New modal; a template render, in memory).
 
@@ -2127,6 +2136,8 @@ class RulesBackend:
                 Category.
             name : str
                 Name.
+            language : str | None
+                `--language` (None: not set, a C rule).
 
             Returns
             ----------
@@ -2135,7 +2146,20 @@ class RulesBackend:
         """
         from sources.rules.template import render_rule_skeleton
 
-        return render_rule_skeleton(category or "category", name or "name")
+        return render_rule_skeleton(category or "category", name or "name", language)
+
+    def languages(self) -> tuple[str, ...]:
+        """
+            Languages a new custom rule can be written for (`rule --create --language`).
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The language names, in registration order.
+        """
+        from sources.languages.registry import VANILLA_LANGUAGES
+
+        return VANILLA_LANGUAGES.languages
 
     def check_new_name(self, model: RulesModel, category: str, name: str) -> str | None:
         """
@@ -2166,9 +2190,9 @@ class RulesBackend:
             return f"{project_path(model, custom_file(model.rules_directory, category, name))} already exists."
         return None
 
-    def create_body(self, model: RulesModel, category: str, name: str) -> Callable[[JobContext], JobResult]:
+    def create_body(self, model: RulesModel, category: str, name: str, language: str | None = None) -> Callable[[JobContext], JobResult]:
         """
-            Body of `rule --create <category> <name>`.
+            Body of `rule --create <category> <name> [--language <language>]`.
 
             Parameters
             ----------
@@ -2178,6 +2202,8 @@ class RulesBackend:
                 Category.
             name : str
                 Name.
+            language : str | None
+                `--language` (None: not set, a C rule).
 
             Returns
             ----------
@@ -2187,7 +2213,7 @@ class RulesBackend:
         def body(context: JobContext) -> JobResult:
             from sources.configs.custom_rules import create_rule
 
-            path: Path = create_rule(model.rules_directory, category, name)
+            path: Path = create_rule(model.rules_directory, category, name, language)
             context.services.stdout.write(f"{path}\n")
             return JobResult(result=FileOutcome(path, message=f"Created {project_path(model, path)}"))
         return body
@@ -2336,7 +2362,8 @@ class RulesBackend:
         file_diff: list[str] = []
         item: CustomFile | None = next((file for file in model.custom_files if file.rule_id == rule_id), None)
         if item is not None:
-            file_diff = unified_diff(item.text, render_rule_skeleton(item.category, item.name), project_path(model, item.path))
+            language: str | None = view.language if view is not None and view.language != "c" else None
+            file_diff = unified_diff(item.text, render_rule_skeleton(item.category, item.name, language), project_path(model, item.path))
         editor: IniEditor = IniEditor(model.config_text)
         rule_settings.reset_rule(editor, model.config, selectors)
         config_diff: list[str] = unified_diff(model.config_text, editor.text(), model.config_label) if model.config_exists else []

@@ -16,7 +16,7 @@ from sources.fixers.text import (
 )
 
 
-# Every fixer, by the name used in `fix.kind` (must match sources.constants.FIX_KINDS).
+# Every fixer, by the name used in `fix.kind` (must match sources/fixers/names.py:VANILLA_FIXER_NAMES).
 FIXERS: Mapping[str, Fixer] = MappingProxyType({
     fixer.kind: fixer
     for fixer in (
@@ -37,18 +37,22 @@ FIXERS: Mapping[str, Fixer] = MappingProxyType({
 })
 
 
-def get_fixer(kind: str | None) -> Fixer | None:
+def get_fixer(kind: str | None, addon_fixers: Mapping[str, Fixer] | None = None) -> Fixer | None:
     """
-        Fixer of a `fix.kind` name.
+        Fixer of a `fix.kind` name: a vanilla fixer by its bare name, or a fixer of an addon by its qualified name.
 
         Parameters
         ----------
         kind : str | None
             The name.
+        addon_fixers : Mapping[str, Fixer] | None
+            Fixers of the loaded addons by qualified name (`AddonSet.fixers`), or None.
 
         Returns
         ----------
         Fixer | None
             The fixer, or None when there is none.
     """
-    return FIXERS.get(kind) if kind else None
+    if not kind:
+        return None
+    return FIXERS.get(kind) or (addon_fixers or {}).get(kind)

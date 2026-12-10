@@ -218,7 +218,7 @@ def JT_formats_rulesets() -> None:
         code, out, _ = run_main(["check", "--no-log", "--super-silent", "--ruleset", "linux"], root)
         Assertion(code == 84 and out.startswith("Result: FAILED") and "Rulesets:" not in out, f"header at --super-silent: {out}")
         document: dict = json.loads(run_main(["check", "--no-log", "-f", "json"], root)[1])
-        Assertion.eq((document["schema_version"], document["run"]["rulesets"]), (2, {"c": "jccs:epitech"}), "default json run")
+        Assertion.eq((document["schema_version"], document["run"]["rulesets"]), (2, {"c": "jccs:epitech", "make": "jccs:make"}), "default json run")
         Assertion("jccs:epitech/control_structures/goto" in {item["rule"] for item in document["diagnostics"]}, "rule ID not qualified")
         Assertion("jccs:epitech/control_structures/goto" in document["summary"]["by_rule"], "by_rule not qualified")
         argv: list[str] = ["check", "--no-log", "--ruleset", "linux", "--only", "LNX-G1", "--only", "C-C3"]

@@ -17,6 +17,7 @@ Manage and inspect rules. Every flag of `jccs rule`, in the order of `jccs rule 
 - [`--disable`](#--disable)
 - [`--delete`](#--delete)
 - [`--validate`](#--validate)
+- [`--language`](#--language)
 - [`--category`](#--category)
 - [`--json`](#--json)
 - [`--reset`](#--reset)
@@ -175,6 +176,20 @@ Example:
 jccs rule --validate my_rule.ini
 ```
 
+## `--language`
+
+| Syntax                  | Default | Since |
+|-------------------------|---------|-------|
+| `--language <language>` | -       | 3.0.0 |
+
+Language of the rule --create writes (c, make, or a language of an enabled addon): sets [rule] language and file kinds.
+
+Example:
+
+```bash
+jccs rule --create build no_todo --language make
+```
+
 ## `--category`
 
 | Syntax              | Default | Since |
@@ -325,7 +340,7 @@ jccs rule --ruleset linux
 ## Global flags
 
 These flags of `jccs` are also accepted after `rule`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
+[`--no-color`](global.md#--no-color), [`--no-addons`](global.md#--no-addons), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

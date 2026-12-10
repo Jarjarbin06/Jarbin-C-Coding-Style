@@ -3,7 +3,8 @@
 Code:    sources/setup/
 Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
-         devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md
+         devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md,
+         devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
@@ -60,6 +61,8 @@ results, asks for the confirmation and applies the repairs (`devs/docs/sources/s
 | `project_init.py` | UI side: `InitAnswers`, `InitPlan`, `plan_answers`, `StepPreview`, `InitInspection`, `inspect_init`                                             |
 | `info.py`         | `EnvironmentCheck`, `environment_checks`, `info_summary`, `info_value`, `rules_count`, `config_path`, `license_info`                            |
 | `info.py`         | `flatten`, `render_plain`, `INFO_SCHEMA_VERSION`, `REPORT_SCHEMA_VERSIONS`, `QUERY_FLAGS`, `SUMMARY_KEYS`                                       |
+| `info.py`         | `addon_rows`, `addon_checks`, `STATUS_INVALID`, `STATUS_MISSING`, `STATUS_DISABLED`, `FAILING_STATUSES`                                         |
+| `addons.py`       | `project_requirements`, `installed_statuses`, `usable_manifests`, `required_chain`, `addon_presets`, `completion_addons`                        |
 
 Model (`doctor.py`, frozen slotted dataclasses):
 
@@ -124,6 +127,11 @@ The IDs, groups and order follow plan 16 §4.3. `DOCTOR_HTTP_TIMEOUT`, `CACHE_WA
 | `global.history`           | `error`: corrupt, unreadable or newer schema            | `move <path> aside`                |
 | `global.projects`          | `warning`: a snapshot is not valid JSON                 | `move N snapshot(s) aside`         |
 | `integrations.git`         | `warning`: no `git` on `PATH`                           | -                                  |
+| `addons.<name>.manifest`   | `error`: refused entry point, import failure, invalid   | - (hint: fix or uninstall)         |
+| `addons.<name>.api`        | `error`: `check_api` refuses the API of the manifest    | -                                  |
+| `addons.<name>.startup`    | `warning`: import over `ADDON_STARTUP_LIMIT` (50 ms)    | -                                  |
+| `addons.project`           | `error`: an enabled addon missing or out of range       | - (hint: `install_command`)        |
+| `addons.path`              | `warning`: `JCCS_ADDON_PATH` is set                     | -                                  |
 
 Details of the checks:
 
@@ -153,6 +161,19 @@ Details of the checks:
 - `global.*` never creates the global directory: a missing one is `ok` (`not created yet`), the other global checks
   `skipped`.
 - Paths in messages and actions show the home directory as `~` (`_home_text`); `details` keeps absolute paths.
+- `addons.*` (plan 18 §11.4, `_addons_group_checks`) reads `Services.candidates()`. Without any candidate, without
+  `JCCS_ADDON_PATH` and with a project that enables nothing, the group is one result, `addons.project`
+  (`no addon installed or enabled`), so that a vanilla report keeps one line (ADD-13). Else each candidate gets
+  `manifest`, `api` and `startup` (`_addon_checks`): the manifest is imported once (`AddonCandidate.import_manifest`)
+  and timed with `time.perf_counter`; `validate_manifest` runs with the API of the manifest itself as `supported`, so
+  that an API mismatch is reported only by `addons.<name>.api` (`check_api`). A module already imported by the
+  process measures near 0 ms. JCCS_DISABLE_ADDONS or the global `[addons] disable` skip the three results without
+  importing anything. `addons.project` compares `[addons] enable` with the candidates (metadata only) and, when
+  addons are not disabled, the `requires` chain through `addon_statuses`. No `addons.*` result has a `Repair`:
+  `--fix` never installs or removes an addon (SETUP-17).
+- `shell.completion.<shell>` compares with the script made with `addons.completion_addons(services)`; a JCCS script
+  whose `# Addons:` line differs is `stale, generated with other addons` (plan 18 §11.9), and the repair writes the
+  script with the current addons.
 
 ## 5. Repairs
 
@@ -239,9 +260,15 @@ lines are still added to a project whose `.JCCS/.gitignore` already ignores them
 from (`--preset`, else the preset of an untouched file, else `DEFAULT_PRESET`); `refuse_edited` raises the I1 refusal
 (`--preset` on an edited file needs `--force`).
 
+Addon presets (plan 18 §7.5, §11.7): `run_init` and `plan_answers` build `addons.addon_presets(services)` (manifests
+only; none with `--no-addons`) and pass it to `config_state`, `initial_preset`, the wizard and `render_presets`.
+`PRESET_HEADER` accepts `<addon>:<preset>`. `group_presets` puts one `Addon <name>` group after `Default rulesets`
+and before `Invalid`; `render_presets` widens the source column (`SOURCE_WIDTH`) for `addon:<name>`.
+
 `build_actions(choices, state, context)` renders the configuration of an `InitChoices`, validates it with
 `validated_config` (`load_config_text`, the custom rules, `build_plan`; a `PresetError` for an unknown rule, selector
-or argument), then calls `plan_init`, which returns the steps in order: `config_actions` (`.JCCS/`, the configuration
+or argument; a configuration with `[addons] enable` is bound to `addons.project.project_addons`, which loads the
+addons fully, and the catalogue includes their rules), then calls `plan_init`, which returns the steps in order: `config_actions` (`.JCCS/`, the configuration
 with a backup when it is replaced, `rules/`, `.JCCS/.gitignore`), `gitignore_action`, `git_hook_actions` or
 `pre_commit_actions`, `completion_actions` (the shell of `$SHELL`, or another shell given by the UI) and
 `prompt_actions` (instructions only). Every refusal is raised there, before anything is written. `apply_init` runs
@@ -266,14 +293,28 @@ stops before the first write when the `signature` differs from the reviewed plan
 - `info_summary(services)` is the object of `info --json`; `info_value(name, services)` one key (`--<key>`,
   `QUERY_FLAGS`). Keys that depend on the project (`rules_count`, `config_path`) are null when the project config or
   a custom rule is invalid, so the summary never fails. The project modules are imported inside those functions.
-- `rules_count(services)` counts the rules of every ruleset plus the custom rules of the project, and `by_ruleset`:
-  rules per qualified set (`RuleDefinition.qualified_set`, custom rules under `PROJECT_PACKAGE`), sorted by name.
+- `rules_count(services)` counts the rules of every ruleset plus the custom rules of the project (`builtin` and
+  `custom` from the `RuleDefinition` properties), and three mappings sorted by name: `by_ruleset`, rules per
+  qualified set (`RuleDefinition.qualified_set`, custom rules under `PROJECT_PACKAGE`); `by_package`, rules per
+  `RuleDefinition.package` (`jccs`, `project`); `by_language`, rules per `RuleDefinition.language` (plan 21 §8).
 - `REPORT_SCHEMA_VERSIONS` is `(2,)`: the JSON report contract versions this program writes, listed as
   `report_schema_versions` (plan 22 §7.1).
 - `environment_checks(services, dependencies=)` gives the `EnvironmentCheck` lines of `info --check-env` (plan 08
   §8): Python version, pinned dependencies (`RUNTIME_DEPENDENCIES`) and built-in rule catalog fail (`STATUS_FAIL`);
   git and the project config only warn (`STATUS_WARN`).
-- `flatten` and `render_plain` write the `--plain` `key=value` records.
+- `addon_rows(services, no_addons=)` gives `info --addons` (plan 18 §11.5): one `{name, version, state, api}` per
+  installed or enabled addon from `addons.installed_statuses` (manifests only; the API of an invalid manifest comes
+  from `peek_manifest`). `info_summary` adds the `addons` key only when the list is not empty (ADD-13).
+- `addon_checks` adds `addon.<name>` lines to `environment_checks`: `ok`, `invalid` or `missing` (in
+  `FAILING_STATUSES` with `STATUS_FAIL`: exit 4), `disabled` for `--no-addons`, JCCS_DISABLE_ADDONS or the global
+  `[addons] disable`.
+- `flatten` and `render_plain` write the `--plain` `key=value` records; a list of objects with a `name` key (the
+  addon rows) gives one key per object and field (`addons.python.version=1.0.0`).
+
+`addons.py` is the setup side of the addon system for `doctor`, `info`, `init` and the completion: it reads
+`Services.candidates()` and imports manifests only (`sources/addons/loader.py:import_candidate`), never a frontend,
+primitive or fixer. `usable_manifests` leaves out addons disabled for the run or the machine and invalid manifests;
+`required_chain` is an addon then the addons its manifest requires, recursively.
 
 `sources/subcommands/info/handler.py` re-exports `REPORT_SCHEMA_FILE`, `EnvironmentCheck`, `environment_checks` and
 `render_plain` (`__all__`), so `sources/selftest/cases.py` keeps importing them from there.
@@ -312,6 +353,15 @@ INVARIANT: a backup made by `init` is never overwritten (`actions.py:next_backup
 INVARIANT: `merge_pre_commit` never rewrites a layout it refuses (`JT_SETUP_JCCS_PreCommit:JT_pre_commit_refusals`).
 INVARIANT: a corrupt file is moved aside, never deleted (`repairs.py:move_aside`, `JT_doctor_fix`).
 INVARIANT: only a file with the JCCS completion header is rewritten (`JT_doctor_completion`).
+INVARIANT: without addon installed or enabled, `doctor`, `info` and `init` print what they printed before the addon
+           system, plus the single `addons` line of `doctor` (`JT_doctor_addons_vanilla`, `JT_info_addons`).
+INVARIANT: no `addons.*` result is repairable (`JT_doctor_addons`).
+LIMIT:     `addons.<name>.startup` measures the first import in the process; a manifest imported earlier (tests,
+           `project.config`) reads near 0 ms.
+LIMIT:     the configuration written from an addon preset lists only the vanilla rules as commented `[rule:<id>]`
+           blocks (`InitContext.rules` is the vanilla catalogue).
+LIMIT:     `inspect_init` (UI) passes no addon presets to `config_state`: a file written from `<addon>:<preset>` reads
+           as edited in the Project tab.
 LIMIT:     completion files are found only at the paths of `completion_candidates`; a file in another `fpath`
 directory is not seen.
 LIMIT:     `shell.prompt` and the rc part of `shell.completion.*` look for literal text and miss rc files that source

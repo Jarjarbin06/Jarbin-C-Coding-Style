@@ -3,7 +3,7 @@
 Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
-         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md
+         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
@@ -46,6 +46,8 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes                                                        |
 | `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state`                                                      |
 | `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`, `manual_command`, `ui_extra_installed`, `requirement` |
+| `update/installers.py` | `addon_requirement`, `reinject_command`, `_reinject` (addons kept by an update, plan 18 §11.8)                                         |
+| `update/addons.py`     | `AddonDistribution`, `installed_addons`, `jccs_constraint`, `incompatible`, `conflict_warning`, `normalised`                         |
 | `shell/symbols.py`     | `SymbolSet` (marks of one prompt symbol set); no imports from `sources/`                                                             |
 | `shell/status.py`      | `find_status`, `parse_status`, `render_segment`, `read_segment`                                                                      |
 | `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`                                                            |
@@ -89,8 +91,10 @@ only these files are analysed.
 `ci/github.py:write_github_files(environment, report, codes)` does nothing outside GitHub Actions
 (`GITHUB_ACTIONS=true`). Inside, it appends:
 
-- `step_summary` to `$GITHUB_STEP_SUMMARY`: result, totals table, a `**<name> limits: <status>** (<sev> <n>/<max>,
-  ..., findings/tolerated)` line when `run.limits` is set, findings by rule (at most `SUMMARY_RULE_LIMIT` rows).
+- `step_summary` to `$GITHUB_STEP_SUMMARY`: result, totals table, an `Addons: <name> <version>, ...` line when the
+  JSON report has `tool.addons` (`Addons: disabled` when `run.addons` is `disabled`; plan 18 §10.6), a
+  `**<name> limits: <status>** (<sev> <n>/<max>, ..., findings/tolerated)` line when `run.limits` is set, findings by
+  rule (at most `SUMMARY_RULE_LIMIT` rows).
   Cells and the limits name are escaped by `_cell`.
 - `step_outputs` to `$GITHUB_OUTPUT`: `findings`, `counted`, `exit_code`, `exit_reason`, and `limits`
   (`run.limits.status`, or `none` when `run.limits` is null), one line each (`_one_line`).
@@ -113,8 +117,11 @@ subcommands.update.handler.run_update
        git            -> git.repository.run_git ls-remote --tags origin  -> releases.git_tag_releases
        pypi           -> releases.pypi_releases   (PyPI JSON API)
        github-release -> releases.github_releases (GitHub Releases API)
+  -> update.addons.installed_addons               AddonDistribution per `jccs.addons` distribution (metadata only)
   -> releases.select_latest / find_release
-  -> update.installers.install | restore           returns PreviousInstall
+  -> handler._warn_conflicts                       stderr warning per addon whose Requires-Dist refuses the target
+  -> update.installers.install | restore           returns (PreviousInstall, failed `pipx inject` commands)
+  -> handler._addons_kept                          stderr warning per failed command; `addons` of the JSON result
   -> update.state.save_state
 ```
 
@@ -155,6 +162,29 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
   `manual_command` quotes the requirement (`pipx install --force 'jarbin-c-coding-style[ui]==<version>'`). Each takes
   an optional `ui_extra` that overrides the detection (tests).
 - Commands run through a `CommandRunner` (`run_command` in production, a fake in tests), with `INSTALL_TIMEOUT`.
+
+### 5.5 addons.py
+
+Addons survive an update (plan 18 §8, §11.8), read from distribution metadata only (`importlib.metadata`), never
+imported. `installed_addons(distributions=None)` gives one `AddonDistribution` (`name`, `distribution`, `version`,
+`constraint`) per entry point of the group `ADDON_ENTRY_POINT_GROUP` (`jccs.addons`) of the running environment
+(the pipx venv, the uv tool, the virtual environment). `jccs_constraint` takes the specifiers of the
+`jarbin-c-coding-style` entry of `Requires-Dist` (names compared after PEP 503 `normalised`, extras and parentheses
+dropped, entries behind an `extra ==` marker skipped). `AddonDistribution.accepts(version)` checks it with
+`sources/addons/versions.py:parse_requirement`; an unreadable constraint accepts every version.
+
+| Installer / method | What `install` and `restore` do with the addons                                                             |
+|--------------------|-------------------------------------------------------------------------------------------------------------|
+| pipx               | `pipx install --force`, then `_reinject`: `reinject_command` per addon; failures are returned, never raised |
+| uv tool            | `uv tool install --force --with <addon requirement>... <jccs requirement>`                                  |
+| pip venv           | nothing: the addons stay in the environment                                                                 |
+| git checkout       | `uv sync --inexact` (`_sync_dependencies(keep_extra=True)`) so that the addons stay in `.venv`              |
+
+`addon_requirement` is `jccs-<name>==<version>` when the addon accepts the new version, else `jccs-<name>` (the
+installer picks the newest compatible one). The handler warns before installing for every addon of `incompatible`;
+the update goes on (ADD-22: a failed re-inject is reported with its command, the update is kept). The JSON result
+gains `addons` (`name`, `distribution`, `version`, `compatible`, `result`: `reinjected`, `reinstalled`, `kept` or
+`failed`, `command`) only when an addon is installed.
 
 ## 6. shell
 
@@ -300,6 +330,9 @@ INVARIANT: a release binary is replaced only when its SHA-256 matches the releas
 (`installers.py:_install_release`; tested by `JT_APPLICATION_JCCS_Update`).
 INVARIANT: an update of an installation with the `[ui]` extra installs the new version with the extra
 (`JT_APPLICATION_JCCS_Update:JT_update_keeps_ui_extra`).
+INVARIANT: an update never imports addon code and never undoes itself after a failed `pipx inject`
+           (`JT_APPLICATION_JCCS_Update:JT_update_keeps_addons`).
+LIMIT:     the API version of the target release is not read: a conflict comes from `Requires-Dist` only.
 LIMIT:     `ui_extra_installed` checks only that `textual` is importable, not its version; a `textual` installed
 outside the extra also keeps it.
 INVARIANT: nothing in this package writes outside the project, the JCCS installation, the state directory or the

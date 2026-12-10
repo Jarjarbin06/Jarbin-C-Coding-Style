@@ -2,7 +2,8 @@
 
 Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
-         devs/plans/ui/04-check-findings-fixes.md
+         devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
+         devs/plans/21-extension-registries.md
 Checked: 2026-12-10
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
@@ -21,7 +22,7 @@ Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`
 
 | File             | Holds                                                                                                  |
 |------------------|--------------------------------------------------------------------------------------------------------|
-| `kinds.py`       | `FIX_KINDS`: names accepted in `fix.kind`, without imports (read by the rule loader)                   |
+| `names.py`       | `VANILLA_FIXER_NAMES`, `vanilla_fixer_names`, `FIXER_NAME_REGISTRY`: names accepted in `fix.kind`      |
 | `model.py`       | `Edit`, `Fix`, `FixContext`                                                                            |
 | `base.py`        | `Fixer` (abstract), `INDENT_WIDTH`, gap and line helpers (`set_gap_before`, `delete_line`)             |
 | `text.py`        | Line and file fixers (`StripTrailingWhitespace` ... `RemoveBlankLine`), `expand_tabs`                  |
@@ -36,6 +37,13 @@ Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`
 | `writer.py`      | `replace_file`, `inside`, `sha256_hex`                                                                 |
 | `journal.py`     | `create_journal`, `list_journals`, `prune_journals`, `rollback`, `JournalFile`, `RollbackResult`       |
 
+`names.py` imports only `sources/registries/registry.py`: the rule loader validates `fix.kind` against
+`FIXER_NAME_REGISTRY` without loading a fixer (plan 21, REG-05). The registry holds the bare names of
+`VANILLA_FIXER_NAMES` under the package `jccs`, origin `builtin` (`devs/docs/sources/registries.md` §4). A bare
+`fix.kind` resolves in `jccs` (in the addon first, for a rule of an addon); a qualified one (`jccs:fix_spacing`) only
+in its package, and the check stores the bare name for `jccs`. The 2.x constant `sources/constants.py:FIX_KINDS` no
+longer exists.
+
 ## 3. Data flow
 
 ```text
@@ -49,7 +57,7 @@ fixers.engine.fix_project                                   up to MAX_PASSES pas
   |    collect_fixes      diagnostic -> registry.get_fixer(fix_kind) -> Fixer.propose(FixContext) -> Fix
   |    per file: fix_file
   |      conflicts.resolve_conflicts -> conflicts.apply_edits -> new text
-  |      verify (one-file project): whitespace_only, syntax_health, rule counts decrease
+  |      verify (one-file project): Verifier of the file's language, rule counts decrease
   |      rejected batch -> retry fix by fix
   |    analysis.project.build_project_context + engine.runner.run_plan on the new contents
   v
@@ -125,12 +133,23 @@ kept edits in order.
 ### 6.3 Verification
 
 `sources/fixers/engine.py:fix_file` verifies the result of a file against a one-file project parsed with the
-typedef names of the whole project (`_single_file`, `build_project_context(extra_type_names=...)`):
+typedef names and the `LanguageRegistry` of the whole project (`_single_file`,
+`build_project_context(extra_type_names=..., languages=...)`). `engine.py:_health` asks the frontend of the file's
+language for its `Verifier` (`LanguageFrontend.verifier`, `languages.md` §4.1) and compares the units of
+`ProjectContext.language_unit(path)` before and after:
 
-1. Safe fixes: the significant token stream is unchanged (`verify.py:whitespace_only`). Whitespace and newlines are
-   ignored, comments are compared without trailing spaces and line-ending style, and inside directives the
-   presence of a space before a token is kept (`#define F(x)` differs from `#define F (x)`).
-2. Parse error regions do not increase and the function count is unchanged (`verify.py:syntax_health`).
+| Language       | Verifier    | Result                                                      |
+|----------------|-------------|-------------------------------------------------------------|
+| `c`            | `CVerifier` | Steps 1 and 2 below                                         |
+| `make`         | None        | Every fix rejected: `the make language has no fix verifier` |
+| `""` (`other`) | -           | No structural check; step 3 only                            |
+
+1. Safe fixes: `Verifier.same_program`. For C, the significant token stream is unchanged
+   (`verify.py:whitespace_only`). Whitespace and newlines are ignored, comments are compared without trailing spaces
+   and line-ending style, and inside directives the presence of a space before a token is kept (`#define F(x)`
+   differs from `#define F (x)`); then step 2.
+2. Other fixes, and safe fixes after step 1: `Verifier.structure`. For C, parse error regions do not increase and
+   the function count is unchanged (`verify.py:syntax_health`).
 3. For each rule with an applied fix, its non-review diagnostic count in the file decreases (`_rule_counts`, run
    with a plan reduced to those rules).
 
@@ -141,6 +160,12 @@ entries with the reason.
 
 `fix_project` re-analyses the whole project after each pass (`build_project_context`, `run_plan`) and stops when no
 fix is collected, when a pass changes nothing (`converged = True`), or after `MAX_PASSES` (5).
+
+`fix_project(..., analysis=)` and `fix_project_interactive(..., analysis=)` pass `analysis` to every
+`build_project_context`, so that the files are analysed as in the check run: `analysis_of(report)` gives the languages
+of its addons, the checked languages, `[files]` and the `[addon:*]` values. Without it, files of addon languages are
+`other` and addon fixers never run. `sources/subcommands/check/fixing.py:run_fixes`, `jccs_api.testing.run_fix` and
+`sources/addons/examples.py` pass it; `_single_file` keeps the languages and settings of the whole project.
 
 The fix engine never reads the result cache: every pass and every verification parses the new contents. After
 writing, `sources/subcommands/check/fixing.py:run_fixes` stores `FixOutcome.project` and `FixOutcome.result` of the
@@ -233,19 +258,27 @@ file and the decisions:
 
 ## 7. Extension points
 
-| Change                  | Where                                                                                                                                                                     |
-|-------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| New fixer               | Class in `text.py` or `layout.py`, entry in `registry.py:FIXERS`, name in `kinds.py:FIX_KINDS`, `fix = safe` and `fix.kind` in the rule `.ini` (see `howto/add-fixer.md`) |
-| New applicability level | `sources/enums.py:FixApplicability`, `conflicts.py:APPLICABILITY_RANK`, `FixOptions`                                                                                      |
-| New verification        | `verify.py`, called from `engine.py:_health` or `_try`                                                                                                                    |
+| Change                  | Where                                                                                                                                                                               |
+|-------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| New fixer               | Class in `text.py` or `layout.py`, entry in `registry.py:FIXERS`, name in `names.py:VANILLA_FIXER_NAMES`, `fix = safe` and `fix.kind` in the rule `.ini` (see `howto/add-fixer.md`) |
+| New applicability level | `sources/enums.py:FixApplicability`, `conflicts.py:APPLICABILITY_RANK`, `FixOptions`                                                                                                |
+| New verification        | `verify.py`, called from `CVerifier` (`sources/languages/c/frontend.py`) or from `engine.py:_try`                                                                                   |
 
-`JT_FIXERS_JCCS_Fixers` checks that `FIX_KINDS`, `FIXERS` and the `fix.kind` values of the built-in rules are the
-same set.
+`JT_FIXERS_JCCS_Fixers:JT_fixers_registry` checks that `VANILLA_FIXER_NAMES`, `FIXERS` and the `fix.kind` values of
+the built-in rules are the same set; `JT_FIXERS_JCCS_Registry` checks the registry, qualified `fix.kind` values and
+that `fix = safe` is refused for a language without verifier.
 
 ## 8. Invariants and limits
 
 INVARIANT: a safe fix never changes the significant token stream; the batch or the fix is rejected otherwise
-(`verify.py:whitespace_only`, `engine.py:_health`).
+(`CVerifier.same_program`, `verify.py:whitespace_only`, `engine.py:_health`).
+INVARIANT: a file of a language without a `Verifier` is never changed by a fix (`engine.py:_health`, LANG-09), and the
+rule loader refuses `fix = safe` in a rule of such a language (`sources/rules/loader.py:RuleFileReader._read_checks`).
+INVARIANT: `FIXER_NAME_REGISTRY` holds exactly the keys of `FIXERS`, under `jccs`
+(`JT_FIXERS_JCCS_Registry:JT_fixer_names_registry`).
+LIMIT:     the fix session of `jccs ui` (`session.py:compute_fixes`) calls `fix_project_interactive` without `analysis`:
+addon languages are not fixed there.
+TODO:      fixers declaring their languages (REG-11): `Fixer` has no `languages` attribute yet.
 INVARIANT: the edits of one fix are applied together or not at all (`conflicts.py:resolve_conflicts`).
 INVARIANT: nothing is written by `fix_project`; writes happen only through `writer.py:replace_file`.
 INVARIANT: the journal is written before the first file is replaced (`subcommands/check/fixing.py:run_fixes`).

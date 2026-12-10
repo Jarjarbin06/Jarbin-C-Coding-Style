@@ -1,6 +1,6 @@
 [project]
 name = "jarbin-c-coding-style"
-version = "2.2.0"
+version = "3.0.0"
 description = "Check that C sources follow the Epitech C Coding Style (or your own rules), and fix the safe cases."
 readme = "README.md"
 authors = [
@@ -48,13 +48,13 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["sources"]
+packages = ["sources", "jccs_api"]
 
 [tool.hatch.build.targets.sdist]
-include = ["sources", "README.md", "LICENSE", "CHANGELOG.md", "VERSION"]
+include = ["sources", "jccs_api", "README.md", "LICENSE", "CHANGELOG.md", "VERSION"]
 
 [tool.uv]
-package = false
+package = true
 
 [dependency-groups]
 dev = [

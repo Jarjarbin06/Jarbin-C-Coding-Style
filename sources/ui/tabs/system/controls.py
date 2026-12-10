@@ -39,6 +39,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("info", "config_path", "system.info.config_path", "Row config path and its details"),
     Control("info", "check_env", "system.info.check_env", "Row check env and its details"),
     Control("info", "license", "system.info.license", "Row license: URL and LICENSE viewer"),
+    Control("info", "addons", "project.addons.list", "Project > Addons: the rows of info --addons (name, version, state, API)"),
     Control("prompt", None, "system.shell.prompt", "Shell sub-tab, Prompt part"),
     Control("prompt", "shell", "system.shell.prompt_shell", "Prompt shell selector and snippet"),
     Control("prompt", "status", "system.shell.prompt_current", "Current segment of the project"),

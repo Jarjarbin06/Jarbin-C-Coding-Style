@@ -53,7 +53,7 @@ PROGRAM_NAME: str = "jccs"
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
-PROGRAM_VERSION: str = "2.2.0"
+PROGRAM_VERSION: str = "3.0.0"
 
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
@@ -190,7 +190,7 @@ EXPLAIN_SUGGESTION_CUTOFF: float = 0.6
 EXPLAIN_INDENT: str = " " * 4
 
 # Version of the JSON printed by `jccs explain --json` (plan 15, section 7).
-EXPLAIN_SCHEMA_VERSION: int = 1
+EXPLAIN_SCHEMA_VERSION: int = 2
 
 # Widest line of a wrapped `jccs explain` paragraph.
 EXPLAIN_WRAP_WIDTH: int = 100
@@ -227,7 +227,7 @@ NO_SNAPSHOT_HINT: str = "Run 'jccs check' on the whole project first (runs with 
 DOCTOR_HTTP_TIMEOUT: float = 3.0
 
 # Version of the JSON printed by `jccs doctor --json` (plan 16, section 4.5).
-DOCTOR_SCHEMA_VERSION: int = 1
+DOCTOR_SCHEMA_VERSION: int = 2
 
 # Size above which `jccs doctor` warns about the result cache, in bytes (plan 16, section 4.3).
 CACHE_WARNING_SIZE: int = 512 * 1024 * 1024
@@ -260,7 +260,7 @@ UTC_STAMP_FORMAT: str = "%Y%m%dT%H%M%SZ"
 BADGE_LABEL: str = "coding style"
 
 # Version of the JSON printed by `jccs score --json` (plan 13, section 7.3).
-SCORE_SCHEMA_VERSION: int = 1
+SCORE_SCHEMA_VERSION: int = 2
 
 # Folder of the global directory holding the snapshot of the last full run of each project (plan 13, section 4.4);
 # 3.0.0 starts a new folder, rule IDs changed (plan 22, SET-12).
@@ -270,10 +270,10 @@ SNAPSHOT_DIRECTORY_NAME: str = "projects-3"
 LEGACY_SNAPSHOT_DIRECTORY_NAME: str = "projects"
 
 # Version of a snapshot file `projects-3/<id>.json`.
-SNAPSHOT_SCHEMA_VERSION: int = 1
+SNAPSHOT_SCHEMA_VERSION: int = 2
 
 # Version of the JSON printed by `jccs stats --json` (plan 13, section 8.3).
-STATS_SCHEMA_VERSION: int = 1
+STATS_SCHEMA_VERSION: int = 2
 
 # Rows kept per `jccs stats` section when `--top` is not given.
 DEFAULT_STATS_TOP: int = 10
@@ -292,11 +292,17 @@ DEFAULT_TERMINAL_WIDTH: int = 80
 # `[rule] rulesets` and the `[standard]` section (plan 03, section 6.7).
 RULE_SCHEMA_VERSION: str = "4"
 
+# Version of the JSON of `rule --validate --json`; 2 adds `notes` (3.0.0, devs/docs/schemas.md).
+RULE_VALIDATE_SCHEMA_VERSION: int = 2
+
+# Version of the JSON of `rule --list-rulesets --json` (3.0.0).
+RULESETS_JSON_SCHEMA_VERSION: int = 1
+
 # Rule file schemas this JCCS reads.
 SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", "3", RULE_SCHEMA_VERSION)
 
 # `[rule]` keys added by a schema, with the first schema that accepts them.
-RULE_KEY_SCHEMAS: dict[str, int] = {"advice": 3, "rulesets": 4}
+RULE_KEY_SCHEMAS: dict[str, int] = {"advice": 3, "rulesets": 4, "language": 4, "requires": 4}
 
 # Rule file sections added by a schema, with the first schema that accepts them.
 RULE_SECTION_SCHEMAS: dict[str, int] = {"standard": 4}
@@ -325,11 +331,8 @@ PROJECT_PACKAGE: str = "project"
 # Default code prefix of custom rules (`[rules] custom_prefix`, plan 22, section 4.2).
 DEFAULT_CUSTOM_PREFIX: str = "PRJ-"
 
-# Languages JCCS checks, with the file kinds each one owns (plan 22, section 3). Makefiles stay with C until the
-# language frontends of plan 20 give them their own language.
-LANGUAGE_FILE_KINDS: MappingProxyType[str, frozenset[FileKind]] = MappingProxyType({
-    "c": frozenset({FileKind.C, FileKind.H, FileKind.MAKE, FileKind.OTHER}),
-})
+# Languages of vanilla JCCS, in their order of the file-kind registry (plan 20, section 3; sources/languages/).
+VANILLA_LANGUAGES: tuple[str, ...] = ("c", "make")
 
 # Migration guide from JCCS 2.x, named by every refusal of a 2.x configuration or rule ID (plan 22, SET-11).
 MIGRATION_GUIDE: str = PROGRAM_URL + "/blob/main/docs/guides/migrating-to-3.md"
@@ -443,7 +446,24 @@ JCCS_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("history", ArgumentType.BOOL, default=True, description="Record each check run in the history of ~/.JCCS-global (false in either the project or the global config turns it off)."),
     ArgumentSpec("explain", ArgumentType.BOOL, default=False, description="Print why each shown diagnostic matters, as with check --explain."),
     ArgumentSpec("group_by", ArgumentType.ENUM, default=GroupBy.FILE.value, choices=tuple(item.value for item in GroupBy), description="Blocks of the text report: one per file, rule or severity (check --group-by)."),
+    ArgumentSpec("languages", ArgumentType.LIST, default=(), description="Languages whose files are checked (empty: c, make and every language of the enabled addons)."),
 )
+
+# Keys of the `[addons]` section of the project (plan 18, section 7.2).
+ADDONS_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enable", ArgumentType.LIST, default=(), description="Addons this project needs, as name or name with PEP 440 constraints (python>=1.0). A missing addon stops the run."),
+)
+
+# Keys of the `[addons]` section of the global config: addons never loaded on this machine (plan 18, section 7.4).
+GLOBAL_ADDONS_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("disable", ArgumentType.LIST, default=(), description="Addons never loaded on this machine, whatever the projects enable."),
+)
+
+# Section of `.jccs.ini` giving the language of files whose kind is ambiguous or unknown (plan 20, section 3.3).
+FILES_SECTION: str = "files"
+
+# Value of a `[files]` entry that makes the matching files `other` for every language (LANG-12).
+FILES_NONE: str = "none"
 
 # Runs kept per project in the history when no config sets `[history] limit` (plan 13, section 3.4).
 DEFAULT_HISTORY_LIMIT: int = 500
@@ -470,7 +490,7 @@ RULES_KEYS: tuple[ArgumentSpec, ...] = (
 # unset language uses its default set.
 RULESETS_KEYS: tuple[ArgumentSpec, ...] = tuple(
     ArgumentSpec(language, ArgumentType.STR, default=None, description=f"Ruleset of the {language} files (not set: the default set of the language).")
-    for language in LANGUAGE_FILE_KINDS
+    for language in VANILLA_LANGUAGES
 )
 
 # Universal keys of a `[rule:<id>]` section, besides the rule arguments and `check.<id>.*` keys.
@@ -528,13 +548,14 @@ FIXED_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyTy
     "paths": PATHS_KEYS,
     "rules": RULES_KEYS,
     "rulesets": RULESETS_KEYS,
+    "addons": ADDONS_KEYS,
     "history": HISTORY_KEYS,
     "limits": LIMITS_KEYS,
     "watch": WATCH_KEYS,
 })
 
 # Sections of `.jccs.ini` added by a schema version, with the first `[jccs] version` that accepts them.
-CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2, "rulesets": 3})
+CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2, "rulesets": 3, "addons": 3, "files": 3})
 
 # Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
 GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
@@ -572,6 +593,7 @@ GLOBAL_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyT
     "history": HISTORY_KEYS,
     "watch": WATCH_KEYS,
     "ui": UI_KEYS,
+    "addons": GLOBAL_ADDONS_KEYS,
 })
 
 # Prefix of per-rule sections.
@@ -579,6 +601,9 @@ RULE_SECTION_PREFIX: str = "rule:"
 
 # Prefix of path-scoped override sections.
 OVERRIDE_SECTION_PREFIX: str = "override:"
+
+# Prefix of the settings section of an enabled addon (`[addon:python]`, plan 18 section 7.3).
+ADDON_SECTION_PREFIX: str = "addon:"
 
 # Prefix of per-check keys inside a `[rule:<id>]` section.
 CHECK_KEY_PREFIX: str = "check."
@@ -631,7 +656,7 @@ PRESET_KEYS: tuple[ArgumentSpec, ...] = (
 
 
 # Version of the database layout and of the encoded entries; any change of either must increase it.
-CACHE_SCHEMA_VERSION: int = 1
+CACHE_SCHEMA_VERSION: int = 2
 
 # Name of the database file inside the cache directory.
 CACHE_FILE_NAME: str = "cache.sqlite"
@@ -674,38 +699,6 @@ JOURNAL_RETENTION: int = 5
 
 # `--rollback` value meaning the most recent journal.
 LATEST_JOURNAL: str = "latest"
-
-# Fix primitives a rule check may name in `fix.kind` (plan 07, section 10). Kept free of imports so the rule
-# loader can validate `fix.kind` without loading the fixers; tests check it matches the fixer registry.
-FIX_KINDS: frozenset[str] = frozenset({
-    # C-G7: trailing spaces and tabs.
-    "strip_trailing_whitespace",
-    # C-G8: empty lines at the start of a file.
-    "remove_leading_blank_lines",
-    # C-G8: empty lines at the end of a file beyond the tolerated number.
-    "trim_trailing_blank_lines",
-    # C-A3: missing line break at the end of a file.
-    "ensure_final_newline",
-    # C-G6: carriage returns in line endings.
-    "normalize_line_endings",
-    # C-L2: tabulations in the indentation.
-    "indent_with_spaces",
-    # C-L2: indentation that is not a whole number of levels.
-    "round_indentation",
-    # C-G3: indentation of preprocessor directives.
-    "indent_directive",
-    # C-L3 / C-V3: spaces around tokens.
-    "fix_spacing",
-    # C-L4: position of curly brackets.
-    "place_braces",
-    # C-G2: exactly one empty line between function implementations.
-    "separate_functions",
-    # C-L6: exactly one blank line after the variable declarations.
-    "blank_after_declarations",
-    # C-L6: blank line inside a function.
-    "remove_blank_line",
-})
-
 
 # ============================================================
 # ENGINE
@@ -898,6 +891,14 @@ GLOBAL_FLAGS: tuple[FlagSpec, ...] = (
         long="--no-color",
         description="Disable ANSI colors globally, inherited by every subcommand.",
         inherited=True,
+    ),
+    # Run without any addon (plan 18, section 6.1).
+    FlagSpec(
+        name="no_addons",
+        long="--no-addons",
+        description="Load no addon, like JCCS_DISABLE_ADDONS=1: only the vanilla languages (c, make) are checked, inherited by every subcommand.",
+        inherited=True,
+        since="3.0.0",
     ),
     # Shell completion script.
     FlagSpec(
@@ -1356,7 +1357,7 @@ WATCH_DEBOUNCE_CAP: float = 2.0
 WATCH_QUIT_WORDS: frozenset[str] = frozenset({"q", "quit"})
 
 # Version of the JSON lines of `watch -f json` (plan 14, section 2.10).
-WATCH_JSON_SCHEMA_VERSION: int = 1
+WATCH_JSON_SCHEMA_VERSION: int = 2
 
 # Shortest time between two desktop notifications, in seconds; one inside the window is dropped (WATCH-10).
 NOTIFY_MIN_GAP: float = 2.0
@@ -1497,6 +1498,14 @@ RULE_FLAGS: tuple[FlagSpec, ...] = (
         long="--validate",
         description="Check everything about a rule file: syntax, schema, file name and folder, code prefix, clashes with the other rules, references, rulesets, the project settings of the rule, and its examples; notes say what is legal but probably wrong.",
         values=(VALUE_PATH,),
+    ),
+    # Language of the rule `--create` writes.
+    FlagSpec(
+        name="language",
+        long="--language",
+        description="Language of the rule --create writes (c, make, or a language of an enabled addon): sets [rule] language and file kinds.",
+        values=(ValueSpec("language", non_empty_str),),
+        since="3.0.0",
     ),
     # Restrict listing to a category.
     FlagSpec(
@@ -1652,11 +1661,18 @@ INFO_FLAGS: tuple[FlagSpec, ...] = (
         long="--license",
         description="Print license information."
     ),
+    # Installed addons.
+    FlagSpec(
+        name="addons",
+        long="--addons",
+        description="Print one line per installed addon: name, version, state for this project, API.",
+        since="3.0.0",
+    ),
 )
 
 # `info` flags that select what to print, at most one per run; and output styles that cannot be combined.
 INFO_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("version", "author", "contact", "build", "rules_count", "schema", "config_path", "check_env", "license"),
+    ("version", "author", "contact", "build", "rules_count", "schema", "config_path", "check_env", "license", "addons"),
     ("json", "plain"),
 )
 
@@ -2418,6 +2434,122 @@ UI_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `addons` — installed addons
+# ============================================================
+
+# Version of the JSON printed by `jccs addons --json` (plan 18, section 6.2).
+ADDONS_SCHEMA_VERSION: int = 1
+
+# Flags of the `addons` subcommand (plan 18, section 6.2).
+ADDONS_FLAGS: tuple[FlagSpec, ...] = (
+    # Every installed addon.
+    FlagSpec(
+        name="list",
+        long="--list",
+        description="List every installed addon with its version, source, API and state for this project (default); with --test, list the test cases without running them.",
+        since="3.0.0",
+    ),
+    # One addon.
+    FlagSpec(
+        name="show",
+        long="--show",
+        description="Show the manifest of one installed addon: languages, config keys, rulesets, presets, rules count, install command.",
+        values=(ValueSpec("name", non_empty_str),),
+        since="3.0.0",
+    ),
+    # Full load.
+    FlagSpec(
+        name="check",
+        long="--check",
+        description="Load every installed addon (or the one named as operand) fully: references, rulesets, presets; exit 3 on a broken addon.",
+        since="3.0.0",
+    ),
+    # Shipped checks.
+    FlagSpec(
+        name="test",
+        long="--test",
+        description="Run the checks every installed addon (or the one named as operand) ships: manifest, rule examples, self-test cases; exit 84 when one fails.",
+        since="3.0.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the result as JSON (with --test: the JSON test report, like --format json).",
+        since="3.0.0",
+    ),
+    # Test name filter.
+    FlagSpec(
+        name="filter",
+        long="--filter",
+        description="With --test: run only the tests whose ID matches a glob, or a group (addons/sample/rules).",
+        values=(ValueSpec("pattern", non_empty_str),),
+        requires=("test",),
+        since="3.0.0",
+    ),
+    # Report format.
+    FlagSpec(
+        name="format",
+        short="-f",
+        long="--format",
+        description="With --test: report format, text (each test printed as soon as it has run, then a summary), json or junit.",
+        values=(ValueSpec("format", SelfTestFormat),),
+        default=SelfTestFormat.TEXT,
+        requires=("test",),
+        conflicts=("json",),
+        since="3.0.0",
+    ),
+    # Report destination.
+    FlagSpec(
+        name="output",
+        short="-o",
+        long="--output",
+        description="With --test: write the test report to a file.",
+        values=(VALUE_PATH,),
+        requires=("test",),
+        since="3.0.0",
+    ),
+    # Ordering seed.
+    FlagSpec(
+        name="seed",
+        long="--seed",
+        description="With --test: seed for a reproducible random order of the tests.",
+        values=(ValueSpec("n", int),),
+        requires=("test",),
+        conflicts=("list",),
+        since="3.0.0",
+    ),
+    # Per-test time budget.
+    FlagSpec(
+        name="timeout",
+        long="--timeout",
+        description="With --test: fail a test that runs longer than this duration.",
+        values=(VALUE_SECONDS,),
+        requires=("test",),
+        conflicts=("list",),
+        since="3.0.0",
+    ),
+)
+
+# `addons` flags that select an action, at most one per run (`--list` with `--test` lists the test cases).
+ADDONS_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("list", "show", "check"),
+    ("show", "check", "test"),
+)
+
+# The `addons` subcommand.
+ADDONS_COMMAND: CommandSpec = CommandSpec(
+    name="addons",
+    description="List, show, check and test the installed addons (read-only).",
+    flags=ADDONS_FLAGS,
+    exclusive_groups=ADDONS_EXCLUSIVE_GROUPS,
+    operands=ValueSpec("name", non_empty_str),
+    operand_help="Addon checked by --check or tested by --test (default: every installed addon).",
+    single_operand=True,
+)
+
+
+# ============================================================
 # COMMAND TREE
 # ============================================================
 
@@ -2426,6 +2558,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, WATCH_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND, UI_COMMAND),
+    subcommands=(CHECK_COMMAND, WATCH_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND, UI_COMMAND, ADDONS_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

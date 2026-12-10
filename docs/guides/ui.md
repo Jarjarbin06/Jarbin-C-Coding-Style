@@ -15,6 +15,7 @@ Run every `jccs` command from one full-screen terminal application, with the key
 - [Run a check](#run-a-check)
 - [Rulesets](#rulesets)
 - [The Rules tab](#the-rules-tab)
+- [Addons](#addons)
 - [Configurations from JCCS 2.x](#configurations-from-jccs-2x)
 - [Fix files](#fix-files)
 - [Live mode](#live-mode)
@@ -64,7 +65,8 @@ jccs ui ../other-project
   **Overview**, **Findings** and **Fixes** stay disabled until the file is valid.
 - **A configuration from JCCS 2.x:** see [Configurations from JCCS 2.x](#configurations-from-jccs-2x).
 
-The flags choose the first tab, start live mode, set the theme, turn the mouse off or choose a ruleset:
+The flags choose the first tab, start live mode, set the theme, turn the mouse off, choose a ruleset or turn the
+addons off:
 
 ```bash
 jccs ui --screen findings
@@ -72,11 +74,12 @@ jccs ui --watch
 jccs ui --theme jccs-light
 jccs ui --no-mouse
 jccs ui --ruleset linux
+jccs ui --no-addons
 ```
 
 `--screen history` opens **Insights** > **History**. Every other tab than `projects` needs a project.
-`--ruleset` (since 3.0.0) is described in [Rulesets](#rulesets). Every flag is in the
-[`jccs ui` reference](../reference/cli/ui.md).
+`--ruleset` (since 3.0.0) is described in [Rulesets](#rulesets), `--no-addons` (since 3.0.0) in [Addons](#addons).
+Every flag is in the [`jccs ui` reference](../reference/cli/ui.md).
 
 ## The screen
 
@@ -84,7 +87,7 @@ From top to bottom:
 
 | Part              | Shows                                                                                            |
 |-------------------|--------------------------------------------------------------------------------------------------|
-| Header            | Version, project, run number, time and duration, verdict, limits, live mark, jobs, unread notices |
+| Header            | Version, project, run number, time and duration, verdict, limits, live mark, `addons off`, jobs, unread notices |
 | Tab bar           | The nine tabs, numbered `0` to `8`; short labels below 120 columns                               |
 | Sub-tab bar       | The sub-tabs of the current tab, when it has some                                                |
 | Tab content       | Tables, forms and views of the tab                                                               |
@@ -94,9 +97,9 @@ From top to bottom:
 - **Verdict:** `PASSED <n>`, `FAILED <n>` or `ERROR`, with `(stale)` when the files or the run settings changed
   since the run. `<n>` is the number of findings that count toward failure.
 - **Clicks:** a click on the verdict opens **Overview**, on the live mark toggles live mode, on the jobs opens the
-  jobs panel, on the project opens **Projects**.
-- **Narrow terminals:** the header drops the jobs, the live mark, the duration, the time and the run number, in that
-  order, when the line is too long.
+  jobs panel, on the project opens **Projects**, on `addons off` opens **Project** > **Addons**.
+- **Narrow terminals:** the header drops the jobs, the live mark, the duration, the time, the run number and
+  `addons off`, in that order, when the line is too long.
 - **Notices:** every message also goes to the notifications drawer (<kbd>N</kbd>). Opening it marks them read.
 
 Below 80 columns or 24 lines, the UI shows `Terminal too small: <width>x<height>, need 80x24. Resize the terminal;
@@ -113,7 +116,7 @@ nothing is lost.` until you resize the terminal.
 | `4` | Insights | History, Stats, Score                                 | Follow the recorded runs, the statistics, the score and the badge   |
 | `5` | Fixes    | Session, Journals                                     | Accept or skip each safe fix, apply them, roll back a fix run       |
 | `6` | Live     | -                                                     | Check again after every change, with a hook, notifications, exports |
-| `7` | Project  | Configuration, Init, Presets, Maintenance, Paths      | Edit `.jccs.ini` and `config.ini`, set up, clean, restore backups   |
+| `7` | Project  | Configuration, Init, Presets, Maintenance, Paths, Addons | Edit `.jccs.ini` and `config.ini`, set up, clean, see the addons |
 | `8` | System   | Doctor, Update, Self-test, Info, Shell, Logs          | Check and repair the installation, update, read the logs            |
 
 Tabs `1` to `6` are disabled without a project. Each tab is the screen of one or more commands:
@@ -130,10 +133,13 @@ Tabs `1` to `6` are disabled without a project. Each tab is the screen of one or
   after a diff. The Catalogue groups the rules by package, ruleset and category (see
   [The Rules tab](#the-rules-tab)). The Custom sub-tab edits rule files and validates them as you type.
 - **Insights:** the data of `jccs history`, `jccs stats` and `jccs score`. `!` records a full check. **Stats** has a
-  **Rulesets** section, shown by default only when the results come from more than one ruleset.
+  **Rulesets** section, shown by default only when the results come from more than one ruleset, and a **Languages**
+  section, shown by default only for a run with addons whose results cover more than one language.
 - **Project:** the configuration editor has a structured view and a raw view (`t`), checks the file with the same
   loader as `jccs check`, and saves after a diff. `f` switches to the global `config.ini`. The context line shows the
-  schema of the file (`(schema 3)`), and the structured view lists the `[rulesets]` section.
+  schema of the file (`(schema 3)`), and the structured view lists the `[rulesets]` and `[addons]` sections. In the
+  global file, `[addons] disable` applies to every project on this machine. **Presets** lists the addon presets after
+  the others, qualified (`python:pep8`, source `addon`) and read-only.
 - **System:** the UI runs `jccs doctor --offline` once per session; a sub-tab that needs attention is marked.
 
 The Explain viewer (<kbd>E</kbd>, or `e` on a row) shows the same text as [`jccs explain`](explaining.md), and can
@@ -258,6 +264,9 @@ selected one first and open, the others closed:
 
 - **Custom rules:** the `project` package holds them, by category, without a ruleset level. A custom rule may reuse the
   name of a rule of a set.
+- **New custom rule (`n`):** besides the category and the name, a **Language** field chooses the files the rule
+  checks: **Not set (C)** or `make`, as `jccs rule --create --language` does (since 3.0.0). The preview of the file
+  follows the choice.
 - **Rules of another set:** they show `not selected`, and the state filter has that value. <kbd>Space</kbd> on such a
   rule adds `enabled = true` for that rule alone to the pending changes, as `jccs rule --enable <id>` does.
 - **Rule details:** they show the ruleset (`Ruleset  jccs:epitech`) and the rule file under `sources/rules/sets/`.
@@ -267,6 +276,61 @@ selected one first and open, the others closed:
 - **Equivalent commands:** each action shows its command with the qualified ID, for example
   `jccs rule --disable jccs:epitech/functions/number_of_lines`. The same holds for `--enable`, `--set`, `--reset`,
   `--delete`, `--export`, `--duplicate` and `--show`.
+
+## Addons
+
+[Addons](addons.md) add languages and rules (since 3.0.0). The UI reads them as the command line does, and never
+installs, removes or enables one: install them in the terminal, and enable them in `[addons] enable` of
+**Project** > **Configuration**.
+
+**Project** > **Addons** shows `jccs addons --list`: one row per installed or enabled addon, with its version, source
+(`installed` or `path`), API, state for the project and summary. The state is `enabled`, `required`, `available`,
+`missing`, `invalid` or `disabled`.
+
+| Key | Does                                                                                |
+|-----|-------------------------------------------------------------------------------------|
+| `c` | Check the selected addon with `jccs addons --check <name>` (full load)              |
+| `C` | Check every addon with `jccs addons --check`                                        |
+| `y` | Copy the `jccs addons --list --json` document                                       |
+| `I` | Copy the install command of the selected addon                                      |
+| `t` | Test the selected addon with `jccs addons --test <name>`                            |
+| `T` | Test every addon with `jccs addons --test`                                          |
+| `X` | Export the report of the last test run as text, json or junit                       |
+
+- **Details:** the right pane shows `jccs addons --show <name>` for the selected addon, then the output of the last
+  check. A broken addon shows its error, and the check ends with exit code `3`.
+- **Tests:** `t` and `T` run the checks that the addons ship, in a child process, as **System** > **Self-test**
+  runs `jccs test`. The **Filter**, **Seed** and **Timeout** fields of the test bar become `--filter`, `--seed` and
+  `--timeout`. The results table lists the failures first, and the line above it gives the counts and the exit code:
+  `84` when a test fails.
+- **Missing addon:** an addon that the project enables but that is not installed gives a banner, with the command
+  to install it:
+
+  ```text
+  Addon ghost is enabled in .JCCS/.jccs.ini but not installed. Install it: uv pip install --python <python> jccs-ghost, or remove it from [addons] enable.
+  ```
+
+  `<python>` is the Python interpreter of **JCCS**.
+
+- **Invalid addon:** its row reads `invalid: <reason>`, for example an addon written for another API.
+- **Rules:** the **Rules** tab lists the rules of the enabled addons in their own package, after `jccs` and
+  `project`, with the origin `addon:<name>`, as `jccs rule --list` does. Their files are read-only.
+- **Languages:** after a check of a project with addons, the Rules section of the Run panel names the checked
+  languages (`Languages: c, fake`) and the skipped ones. **Findings** gains a `lang:` filter and an optional
+  **Language** column. A project without addons shows neither.
+- **Completion:** **System** > **Shell** previews and installs the completion script with the installed addons, as
+  `jccs --completion` does.
+
+`jccs ui --no-addons` (or `JCCS_DISABLE_ADDONS=1`) runs every job of the session without addons. The header shows
+`addons off`, every row of **Project** > **Addons** is `disabled` with a banner, `c`, `C`, `t` and `T` are refused,
+and the addon rules are absent from **Rules**.
+
+When the project only checks addon languages and the addons are off, the check is refused with exit code `4`.
+**Overview** and **Findings** show the message of `jccs check`:
+
+```text
+Check refused: No language to check: fake needs an addon (addons are disabled: JCCS_DISABLE_ADDONS). Unset JCCS_DISABLE_ADDONS, or add a vanilla language (c, make) to [jccs] languages. Project > Addons (7) shows why.
+```
 
 ## Configurations from JCCS 2.x
 
@@ -446,6 +510,7 @@ An invalid project configuration never stops the UI, so it never returns `3`. Th
 
 - [`jccs ui`](../reference/cli/ui.md): every flag of the command
 - [Select rules](selecting-rules.md): rulesets and rule selectors on the command line
+- [Use addons](addons.md): install, enable and turn off addons
 - [Fixing](fixing.md): what a safe fix changes and how to undo it
 - [Configuration file](../reference/configuration-file.md#ui): every key of the `[ui]` section
 - [Troubleshooting](../troubleshooting.md#jccs-ui-needs-a-terminal): start-up messages and their fix

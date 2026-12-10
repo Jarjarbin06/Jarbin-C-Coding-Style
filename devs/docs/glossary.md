@@ -4,7 +4,9 @@ Code:    sources/
 Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, devs/plans/06-diagnostic-system.md,
          devs/plans/07-automatic-fixing.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
-         devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/22-rulesets.md
+         devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
+         devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
+         devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 One line per term used in the code, with the symbol that defines it.
@@ -19,10 +21,15 @@ One line per term used in the code, with the symbol that defines it.
 | path override     | `[override:<glob>]` section enabling or disabling rules for some files              | `sources/configs/project.py:PathOverride`         |
 | source file       | One decoded file with its physical lines                                            | `sources/analysis/source.py:SourceFile`           |
 | line              | One physical line: text, start offset, end of line                                  | `sources/analysis/source.py:Line`                 |
-| file kind         | `c`, `h`, `make` or other, from the file name                                       | `sources/enums.py:FileKind`                       |
+| file kind         | `c`, `h`, `make` or `other`; qualified `c:source`, `c:header`, `make:makefile`      | `sources/languages/kinds.py:KindSpec`             |
+| language          | Name of what a file is written in (`c`, `make`); `""` for `other` files             | `SourceFile.language`, `LanguageRegistry`         |
+| frontend          | Analysis of one language behind one interface: hints, units, facts, verifier        | `sources/languages/frontend.py:LanguageFrontend`  |
+| claim             | How a file kind recognises its files: file name, glob or shebang, with a strength   | `sources/languages/kinds.py:Claim`                |
+| verifier          | Safe-fix check of a language: same program, same structure                          | `sources/languages/frontend.py:Verifier`          |
+| text unit         | Unit of a text-only language: the file, no token, no tree                           | `sources/languages/frontend.py:TextUnit`          |
 | token             | Lossless lexer token with offset, line and column                                   | `sources/analysis/tokens.py:Token`                |
 | node              | Syntax tree node of the hand-written parser                                         | `sources/analysis/syntax.py:Node`                 |
-| unit              | A parsed C/H file: tokens, tree, directives, functions                              | `sources/analysis/unit.py:CUnit`                  |
+| unit              | Analysis of one file by its frontend; for C, `CUnit`: tokens, tree, functions       | `sources/languages/frontend.py:Unit`              |
 | project context   | Every file of the project in memory, with cross-file indexes                        | `sources/analysis/project.py:ProjectContext`      |
 | facts             | Plain-data summary of one C/H file (functions, calls, typedefs...), no path or line | `sources/analysis/facts.py:FileFacts`             |
 | lexical names     | Typedef names a file declares, found from its tokens only                           | `sources/analysis/facts.py:lexical_typedef_names` |
@@ -42,8 +49,13 @@ One line per term used in the code, with the symbol that defines it.
 | local ID                | `<category>/<name>`: the `id` key of a rule file, the ID without package and set | `RuleDefinition.local_id`                           |
 | ruleset                 | Named collection of rules of one language for one guide (`epitech`, `linux`)     | `sources/rules/rulesets.py:Ruleset`                 |
 | package                 | Who provides a ruleset (`jccs`) or a rule (`project` for custom rules)           | `RuleDefinition.package`                            |
+| origin                  | Where a rule comes from: `builtin`, `addon:<name>` or `custom`                   | `RuleDefinition.origin`                             |
+| requirement             | `[rule] requires` entry: a package and an optional version constraint            | `sources/rules/loader.py:REQUIREMENT_PATTERN`       |
+| language selector       | `language:<name>`: the rules of one language in the selected sets                | `sources/rules/catalog.py:LANGUAGE_SELECTOR`        |
+| primitive languages     | Languages whose rules may use a primitive; default by layer (`*` or `c`)         | `Primitive.supported_languages`                     |
 | selected set            | Set a run uses for a language: `--ruleset`, `[rulesets]`, else the default       | `sources/rules/rulesets.py:RulesetSelection`        |
-| default set             | Set of a language when nothing selects one (`epitech` for C)                     | `sources/rules/rulesets.py:RulesetRegistry.default` |
+| default set             | Set of a language when nothing selects one (`epitech` for C, `make` for Make)    | `sources/rules/rulesets.py:RulesetRegistry.default` |
+| follows                 | `ruleset.ini` key: a default set selected only with one set of another language  | `sources/rules/rulesets.py:Ruleset.follows`         |
 | code prefix             | Prefix every code of a set starts with (`C-`, `LNX-`, `GNU-`)                    | `Ruleset.code_prefix`                               |
 | custom prefix           | Prefix every code of a custom rule starts with (`PRJ-` by default)               | `ProjectConfig.custom_prefix`                       |
 | category                | Folder of a rule (`global_scope`, `functions`...)                                | `RuleDefinition.category`                           |
@@ -97,7 +109,7 @@ One line per term used in the code, with the symbol that defines it.
 |---------------------|------------------------------------------------------------------------------------------------------------|---------------------------------------------------------|
 | edit                | One text replacement at character offsets                                                                  | `sources/fixers/model.py:Edit`                          |
 | fix                 | Edits resolving one diagnostic, applied all together or not at all                                         | `sources/fixers/model.py:Fix`                           |
-| fix kind            | Name of the fixer a check declares in `fix.kind`                                                           | `sources/constants.py:FIX_KINDS`                        |
+| fix kind            | Name of the fixer a check declares in `fix.kind`, bare or qualified (`jccs:fix_spacing`)                   | `sources/fixers/names.py:FIXER_NAME_REGISTRY`           |
 | applicability       | `safe` (whitespace only) or `unsafe`                                                                       | `sources/enums.py:FixApplicability`                     |
 | fixer               | Turns a diagnostic into edits                                                                              | `sources/fixers/base.py:Fixer`                          |
 | conflict            | Two edits that overlap or touch ambiguously; the lower-priority fix is dropped                             | `sources/fixers/conflicts.py:conflicts`                 |
@@ -233,3 +245,44 @@ One line per term used in the code, with the symbol that defines it.
 | project session | The open project of the UI: root, configuration error, last report, run counters        | `sources/ui/session.py:ProjectSession`   |
 | session event   | Name broadcast to every tab when the session changes (`project`, `report`, `config`...) | `sources/ui/session.py`                  |
 | superseded job  | A job cancelled by a newer job with the same key; its `on_done` is not called           | `sources/ui/jobs.py:JobManager.submit`   |
+
+## 13. Registries and public API
+
+| Term              | Meaning                                                                                 | Defined by                                       |
+|-------------------|-----------------------------------------------------------------------------------------|--------------------------------------------------|
+| registry          | Named items of one sort, keyed by qualified names, filled then frozen                   | `sources/registries/registry.py:Registry`        |
+| qualified name    | `<package>:<name>` of a registry entry (`jccs:text_regex`)                              | `Entry.qualified`                                |
+| bare name         | A name without package; resolved in vanilla, or in the rule's addon then vanilla        | `Registry.resolve`                               |
+| vanilla package   | `jccs`: the package of everything shipped with JCCS                                     | `sources/registries/registry.py:VANILLA_PACKAGE` |
+| jccs_api          | The public Python package of JCCS for addons, shipped in the same wheel                 | `jccs_api/__init__.py`                           |
+| API version       | Major version of `jccs_api`, `1` for JCCS 3.x                                           | `jccs_api/__init__.py:API_VERSION`               |
+| API revision      | Additions made to the API version; one more per new public name                         | `jccs_api/__init__.py:API_REVISION`              |
+| surface snapshot  | JSON description of every public name of `jccs_api`, compared by a test                 | `tests/JT/API/surface.json`                      |
+| manifest          | What an addon declares: name, API, languages, primitives, fixers, rulesets, config keys | `jccs_api/addon.py:Addon`                        |
+| lazy reference    | `module:attribute` imported on first use, so a manifest import stays cheap              | `jccs_api/addon.py:LazyRef`                      |
+| project view      | Read-only project an addon primitive reads: files, units, indexes, settings             | `sources/languages/view.py:ProjectView`          |
+| outcome exit code | `0`, `10`, `84`, `130`: refused for error classes defined outside `sources`             | `sources/errors/base.py:OUTCOME_EXIT_CODES`      |
+
+## 14. Addons
+
+| Term                | Meaning                                                                                 | Defined by                                              |
+|---------------------|-----------------------------------------------------------------------------------------|---------------------------------------------------------|
+| addon               | A distribution `jccs-<name>` with an entry point `<name>` in the group `jccs.addons`    | `sources/addons/discovery.py:ENTRY_POINT_GROUP`         |
+| candidate           | An addon found from metadata or `JCCS_ADDON_PATH`, before its manifest is imported      | `sources/addons/discovery.py:AddonCandidate`            |
+| path addon          | Addon source directory of `JCCS_ADDON_PATH`, found as if installed (source `path`)      | `sources/enums.py:AddonSource.PATH`                     |
+| loaded addon        | Candidate whose manifest was imported and validated for a run                           | `sources/addons/addon_set.py:LoadedAddon`               |
+| addon set           | The loaded addons of a run and the registries they extend, built on first use           | `sources/addons/addon_set.py:AddonSet`                  |
+| requirement (addon) | `[addons] enable` or `Addon.requires` entry: an addon name and PEP 440 constraints      | `sources/addons/versions.py:Requirement`                |
+| enabled             | Addon state: listed in `[addons] enable` and loadable                                   | `sources/enums.py:AddonState.ENABLED`                   |
+| required            | Addon state: loaded because an enabled addon requires it                                | `sources/enums.py:AddonState.REQUIRED`                  |
+| available           | Addon state: installed, not enabled by the project                                      | `sources/enums.py:AddonState.AVAILABLE`                 |
+| missing             | Addon state: enabled but not installed, or installed outside the constraint             | `sources/enums.py:AddonState.MISSING`                   |
+| invalid             | Addon state: refused at import or manifest validation                                   | `sources/enums.py:AddonState.INVALID`                   |
+| disabled            | Addon state: off by `--no-addons`, `JCCS_DISABLE_ADDONS` or global `[addons] disable`   | `sources/enums.py:AddonState.DISABLED`                  |
+| skipped addon       | Enabled addon not loaded in a run because addons are disabled                           | `sources/addons/addon_set.py:AddonSet.skipped`          |
+| checked language    | Language whose files a run checks: `[jccs] languages` that a loaded package provides    | `sources/addons/project.py:CheckedLanguages`            |
+| official addon      | An addon maintained in `addons/jccs-<name>/` of this repository, its own distribution    | `sources/addons/testing.py:fixture_addons`              |
+| sample addon        | `addons/jccs-sample/`: language `sample`, template of addons and fixture of JCCS tests   | `addons/jccs-sample/jccs_sample/addon.py:ADDON`         |
+| manifest candidate  | Candidate built around a manifest object already imported (test kit)                    | `sources/addons/discovery.py:ManifestCandidate`         |
+| bound config        | `ProjectConfig` read again with the `AddonSet` (second phase)                           | `sources/configs/project.py:ProjectConfig.addons_bound` |
+| left-out rule       | Custom rule that needs a disabled addon, kept out of the run with a warning             | `sources/rules/catalog.py:RuleCatalog.left_out`         |

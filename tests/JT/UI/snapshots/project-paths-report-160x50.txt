@@ -1,13 +1,13 @@
  jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
- Configuration  Init  Presets  Maintenance  Paths
+ Configuration  Init  Presets  Maintenance  Paths  Addons
  project ~/demo   config .JCCS/.jccs.ini (schema 3)   global ~/.JCCS-global/config.ini (absent)
  Name              Path                                                                     State
  root              ~/demo                                                                   dir  2 entries
  jccs_directory    ~/demo/.JCCS                                                             dir  5 entries
- config            ~/demo/.JCCS/.jccs.ini                                                   file  20.8 KiB
+ config            ~/demo/.JCCS/.jccs.ini                                                   file  21.6 KiB
  custom_rules      ~/demo/.JCCS/rules                                                       dir
- builtin_rules     /home/jarjarbin/Desktop/python/Jarbin-C-Coding-Style/sources/rules/sets  dir  3 entries
+ builtin_rules     /home/jarjarbin/Desktop/python/Jarbin-C-Coding-Style/sources/rules/sets  dir  4 entries
  logs              ~/demo/.JCCS/logs                                                        absent
  fix_journal       ~/demo/.JCCS/fix-journal                                                 absent
  cache             ~/demo/.JCCS/cache                                                       dir  1 entry

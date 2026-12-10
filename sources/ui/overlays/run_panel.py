@@ -25,6 +25,7 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
+from sources.ui.backend.addons import languages_line
 from sources.ui.widgets.check_tile import PlainText
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.modals.dialogs import ChoiceModal, InputModal, JccsModal
@@ -483,6 +484,10 @@ class RunPanel(JccsModal):
                     yield ValueList(self.draft.exclude, "exclude glob", id="run-exclude")
                     yield PlainText("", id="files-preview")
                 with Collapsible(title="Rules", collapsed="rules" not in open_sections, id="section-rules"):
+                    languages: str = languages_line(self.jccs.session.analysed)
+                    languages_note: PlainText = PlainText(languages, id="run-languages", classes="run-note")
+                    languages_note.display = bool(languages)
+                    yield languages_note
                     chosen_sets: dict[str, str] = self._chosen_sets(config)
                     for language, names in config.ruleset_choices.items():
                         with Horizontal(classes="run-line"):

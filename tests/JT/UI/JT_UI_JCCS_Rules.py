@@ -495,8 +495,9 @@ def JT_rules_check_toggle_and_severity() -> None:
 def JT_rules_tree_groups_package_ruleset_category() -> None:
     """
         The Catalogue tree groups package > ruleset > category (ui/06 section 2, plan 22): `jccs` holds its sets,
-        the selected one first and open, `project` holds the custom rules without a set level; a rule of a set that
-        is not selected is `not selected`, and Space on it records `enabled = true` for it alone (SET-09).
+        the selected ones first and open (the C set, then `jccs:make`, selected with epitech), `project` holds the
+        custom rules without a set level; a rule of a set that is not selected is `not selected`, and Space on it
+        records `enabled = true` for it alone (SET-09).
 
         Returns
         ----------
@@ -532,9 +533,11 @@ def JT_rules_tree_groups_package_ruleset_category() -> None:
             return facts
         facts: dict[str, Any] = run_pilot(app, scenario)
         Assertion.eq(facts["top"], ["jccs", "project"], "packages")
-        Assertion.eq(facts["sets"], [("jccs:epitech", True), ("jccs:gnu", False), ("jccs:linux", False)], "sets: the selected one first and open")
+        Assertion.eq(facts["sets"], [("jccs:epitech", True), ("jccs:make", True), ("jccs:gnu", False), ("jccs:linux", False)], "sets: the selected ones first and open")
         Assertion.eq(facts["project"], ["project:team"], "custom rules: no set level")
-        Assertion("selected" in facts["labels"][0] and "not selected" in facts["labels"][1], f"set labels: {facts['labels']}")
+        labels: list[str] = facts["labels"]
+        Assertion("selected" in labels[0] and "not selected" not in labels[0] and "not selected" in labels[2], f"set labels: {labels}")
+        Assertion(labels[1].split()[1] == "make" and "Makefile" in labels[1] and "C- (2)  selected" in labels[1], f"make set label: {labels[1]}")
         Assertion.eq(facts["gnu"], ("not selected", False, False), "rule of a set that is not selected")
         Assertion.eq(facts["epitech"], "on", "rule of the selected set")
         Assertion.eq(facts["changes"], [(GNU_LINE_LENGTH, "enabled", "true")], "Space adds the rule alone")
@@ -886,6 +889,60 @@ def JT_rules_watcher_reload_and_banner() -> None:
 # ---------------------------------------------------------------------------
 # Custom rules (ui/06 section 8)
 # ---------------------------------------------------------------------------
+
+def JT_rules_new_rule_language() -> None:
+    """
+        The Language field of the New custom rule modal (`rule --create --language`, plan 21 section 8): not set by
+        default (a C rule), every language offered, the preview follows the choice, and Create runs
+        `rule --create <category> <name> --language make` and writes a Make rule.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from textual.widgets import Select, Static
+
+    from sources.ui.tabs.rules.modals import NO_LANGUAGE, NewRuleModal
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory)
+        target: Path = root / ".JCCS" / "rules" / "build" / "no_todo.ini"
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            pane: Any = await _open_rules(app, pilot)
+            facts: dict[str, Any] = {}
+            await pilot.press("n")
+            await pilot.pause()
+            modal: Any = app.screen
+            facts["modal"] = isinstance(modal, NewRuleModal)
+            language: Select = modal.query_one("#new-language", Select)
+            facts["default"] = language.value
+            facts["options"] = [str(value) for _, value in language._options]
+            facts["c_preview"] = str(modal.query_one("#new-preview", Static).render())
+            modal.query_one("#new-category").value = "__new__"
+            await pilot.pause()
+            modal.query_one("#new-category-name").value = "build"
+            modal.query_one("#new-name").value = "no_todo"
+            language.value = "make"
+            await pilot.pause()
+            facts["make_preview"] = str(modal.query_one("#new-preview", Static).render())
+            await pilot.click("#confirm")
+            await wait_idle(app, pilot)
+            await wait_for(pilot, lambda: not pane._loading and "project:build/no_todo" in pane.model.rules)
+            facts["argv"] = [tuple(job.argv) for job in app.jobs.jobs if job.kind.value == "config-write"]
+            facts["language"] = pane.model.rules["project:build/no_todo"].language
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion(facts["modal"], "n did not open the New modal")
+        Assertion.eq(facts["default"], NO_LANGUAGE, "a language is set by default")
+        Assertion.eq(facts["options"][1:], ["c", "make"], "languages offered")
+        Assertion("language =\n" in facts["c_preview"] and "applies_to = c, h" in facts["c_preview"], "default preview")
+        Assertion("language = make\n" in facts["make_preview"] and "applies_to = make" in facts["make_preview"], "preview does not follow the language")
+        Assertion(any(argv[-2:] == ("--language", "make") and "--create" in argv for argv in facts["argv"]), f"command: {facts['argv']}")
+        Assertion("\nlanguage = make\n" in target.read_text(encoding="utf-8") and facts["language"] == "make", "Make rule not written")
+
 
 def JT_rules_custom_create_duplicate_delete_reset() -> None:
     """

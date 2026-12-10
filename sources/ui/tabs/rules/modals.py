@@ -13,6 +13,13 @@ from sources.ui.modals.tools import DiffPreviewModal, Hunk
 # Value of the category select that asks a new category name.
 NEW_CATEGORY: str = "__new__"
 
+# Value of the Language field of the New custom rule modal when no language is written (a C rule, `--language` not
+# given).
+NO_LANGUAGE: str = "__none__"
+
+# Label of NO_LANGUAGE.
+NO_LANGUAGE_LABEL: str = "Not set (C)"
+
 
 class SettingsDiffModal(DiffPreviewModal):
     """
@@ -81,8 +88,9 @@ class SettingsDiffModal(DiffPreviewModal):
 
 class NewRuleModal(JccsModal):
     """
-        New custom rule (ui/06 section 8.2): category (existing or new), name, and the template preview; validation of
-        `rule --create`. Result: (category, name), or None.
+        New custom rule (ui/06 section 8.2): category (existing or new), name, language (`rule --create --language`,
+        plan 21 section 8), and the template preview; validation of `rule --create`. Result: (category, name,
+        language or None), or None.
         (JccsModal -> NewRuleModal)
     """
 
@@ -128,6 +136,9 @@ class NewRuleModal(JccsModal):
             yield Input("", placeholder="new_category (snake_case)", id="new-category-name")
             yield Label("Name")
             yield Input("", placeholder="rule_name (snake_case)", id="new-name")
+            yield Label("Language")
+            languages: list[tuple[str, str]] = [(NO_LANGUAGE_LABEL, NO_LANGUAGE)] + [(language, language) for language in self._backend.languages()]
+            yield Select(languages, value=NO_LANGUAGE, allow_blank=False, id="new-language")
             yield Static("", id="error", classes="field-error")
             yield Label("Preview (the file written, a valid preview rule)", classes="hint")
             with VerticalScroll(id="new-preview-box"):
@@ -149,18 +160,19 @@ class NewRuleModal(JccsModal):
         self.query_one("#new-name", Input).focus()
         self._check()
 
-    def _values(self) -> tuple[str, str]:
+    def _values(self) -> tuple[str, str, str | None]:
         """
-            Category and name typed.
+            Category, name and language chosen.
 
             Returns
             ----------
-            tuple[str, str]
-                (category, name).
+            tuple[str, str, str | None]
+                (category, name, language or None when not set).
         """
         selected: Any = self.query_one("#new-category", Select).value
         category: str = self.query_one("#new-category-name", Input).value.strip() if selected == NEW_CATEGORY else str(selected)
-        return category, self.query_one("#new-name", Input).value.strip()
+        language: Any = self.query_one("#new-language", Select).value
+        return category, self.query_one("#new-name", Input).value.strip(), None if language == NO_LANGUAGE else str(language)
 
     def _check(self) -> bool:
         """
@@ -171,7 +183,7 @@ class NewRuleModal(JccsModal):
             bool
                 Whether the values are valid.
         """
-        category, name = self._values()
+        category, name, language = self._values()
         error: str | None = None
         if not name:
             error = "Give a rule name."
@@ -179,7 +191,7 @@ class NewRuleModal(JccsModal):
             error = self._backend.check_new_name(self._model, category, name)
         self.query_one("#error", Static).update(f"{self.app.symbols['fail']} {error}" if error else "")  # type: ignore[attr-defined]
         self.query_one("#confirm", Button).disabled = error is not None
-        self.query_one("#new-preview", Static).update(self._backend.skeleton(category, name))
+        self.query_one("#new-preview", Static).update(self._backend.skeleton(category, name, language))
         return error is None
 
     @on(Select.Changed, "#new-category")
@@ -198,6 +210,23 @@ class NewRuleModal(JccsModal):
                 Nothing.
         """
         self.query_one("#new-category-name", Input).display = event.value == NEW_CATEGORY
+        self._check()
+
+    @on(Select.Changed, "#new-language")
+    def _language(self, event: Select.Changed) -> None:
+        """
+            Refresh the preview for the language chosen.
+
+            Parameters
+            ----------
+            event : Select.Changed
+                The change.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
         self._check()
 
     @on(Input.Changed)

@@ -1,4 +1,4 @@
-/* Project tab (ui/08 sections 3 to 8). Colours are theme variables only (UIV-02). */
+/* Project tab (ui/08 sections 3 to 9). Colours are theme variables only (UIV-02). */
 
 #tab-project #project-context-bar {
     height: 1;
@@ -322,4 +322,63 @@
 
 .-mono #tab-project #config-pending {
     text-style: bold;
+}
+
+#tab-project #addons-toolbar {
+    height: auto;
+}
+
+#tab-project #addons-command {
+    width: 1fr;
+    padding: 0 1;
+    color: $jccs-text-muted;
+}
+
+#tab-project #addons-body {
+    height: 1fr;
+}
+
+#tab-project #addons-test-bar {
+    height: auto;
+}
+
+#tab-project #addons-test-bar Label {
+    padding: 0 1 0 1;
+}
+
+#tab-project #addons-test-bar Button {
+    margin: 0 0 0 1;
+    width: auto;
+    min-width: 0;
+}
+
+#tab-project #addons-test-bar Input {
+    width: 7;
+}
+
+#tab-project #addons-test-filter {
+    width: 1fr;
+}
+
+#tab-project #addons-left {
+    width: 3fr;
+    height: 1fr;
+}
+
+#tab-project #addons-table {
+    height: 1fr;
+}
+
+#tab-project #addons-test-summary {
+    height: auto;
+}
+
+#tab-project #addons-test-results {
+    height: 1fr;
+}
+
+#tab-project #addons-detail-scroll {
+    width: 2fr;
+    height: 1fr;
+    padding: 0 1;
 }

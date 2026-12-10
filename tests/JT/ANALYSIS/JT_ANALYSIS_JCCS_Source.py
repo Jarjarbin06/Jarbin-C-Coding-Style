@@ -18,12 +18,12 @@ def JT_detect_file_kind() -> None:
         None
             Nothing.
     """
-    Assertion(detect_file_kind("src/main.c") is FileKind.C, "invalid .c kind")
-    Assertion(detect_file_kind("include/my.h") is FileKind.H, "invalid .h kind")
-    Assertion(detect_file_kind("Makefile") is FileKind.MAKE, "invalid Makefile kind")
-    Assertion(detect_file_kind("lib/rules.mk") is FileKind.MAKE, "invalid .mk kind")
-    Assertion(detect_file_kind("README.md") is FileKind.OTHER, "invalid other kind")
-    Assertion(detect_file_kind("src/main.cpp") is FileKind.OTHER, "a .cpp file is not C")
+    Assertion(detect_file_kind("src/main.c") == FileKind.C, "invalid .c kind")
+    Assertion(detect_file_kind("include/my.h") == FileKind.H, "invalid .h kind")
+    Assertion(detect_file_kind("Makefile") == FileKind.MAKE, "invalid Makefile kind")
+    Assertion(detect_file_kind("lib/rules.mk") == FileKind.MAKE, "invalid .mk kind")
+    Assertion(detect_file_kind("README.md") == FileKind.OTHER, "invalid other kind")
+    Assertion(detect_file_kind("src/main.cpp") == FileKind.OTHER, "a .cpp file is not C")
 
 
 # ---------------------------------------------------------------------------

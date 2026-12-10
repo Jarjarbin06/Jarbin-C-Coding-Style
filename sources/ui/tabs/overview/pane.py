@@ -8,6 +8,7 @@ from textual.widgets import Button, OptionList
 from textual.widgets.option_list import Option
 
 from sources.ui.widgets.check_tile import PlainText
+from sources.ui.backend.addons import no_language_banner
 from sources.ui.backend.check import CheckRun, ReportModel, top_counts
 from sources.ui.jobs import JobKind, JobSpec
 from sources.ui.run_settings import SEVERITIES, RunSettings, current
@@ -509,6 +510,8 @@ class Pane(TabPane):
         error: str | None = None
         if session.config_error is not None:
             error = f"Invalid configuration: {session.config_error} Open Project > Configuration (7)."
+        elif no_language_banner(session.check_error) is not None:
+            error = no_language_banner(session.check_error)
         elif session.check_error is not None:
             error = f"Check failed: {session.check_error.splitlines()[0] if session.check_error else ''} J shows the log; System > Doctor (8) checks the installation."
         self.query_one("#overview-error", Banner).show_text(error, "error")

@@ -152,7 +152,7 @@ or `key: value`, values continued on indented lines, full-line comments starting
 | `description`      | text, several lines   | -       | Required; the first line is shown by `--list-presets` and the wizard |
 | `schema`           | integer, `2`          | `2`     | Version of the preset format; `1` is from 2.x, above `2` is refused  |
 | `extends`          | name or path          | not set | Base preset applied first: see [Extends](#extends)                   |
-| `min_jccs_version` | version, e.g. `2.2.0` | not set | An older **JCCS** refuses the preset                                 |
+| `min_jccs_version` | version, e.g. `3.0.0` | not set | An older **JCCS** refuses the preset                                 |
 
 - **`name`:** lower-case letters, digits, `-` and `_`, starting with a letter or a digit. `none` is reserved. For a
   built-in or global preset it equals the file name without `.ini`; a preset given by path may have any valid name.

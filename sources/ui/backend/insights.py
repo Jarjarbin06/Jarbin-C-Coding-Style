@@ -155,7 +155,7 @@ class SnapshotLoad:
         missing_reason : str
             Why there is none (`no run recorded`, `only partial runs are recorded...`).
         described : str
-            `describe_run` of its run (`last check 2026-12-04 14:02, jccs 2.2.0`), "" without snapshot.
+            `describe_run` of its run (`last check 2026-12-04 14:02, jccs 3.0.0`), "" without snapshot.
         started_at : str
             UTC start of its run, "" without snapshot.
     """

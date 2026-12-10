@@ -106,6 +106,7 @@ def rule_object(state: RuleState, detailed: bool) -> dict[str, Any]:
         "detection": rule.detection.value,
         "status": rule.status.value,
         "builtin": rule.builtin,
+        "origin": rule.origin,
         "active": state.active,
         "selected": state.selected,
         "source": rule.source,
@@ -115,7 +116,7 @@ def rule_object(state: RuleState, detailed: bool) -> dict[str, Any]:
         item.update({
             "summary": rule.summary,
             "rationale": rule.rationale,
-            "applies_to": sorted(kind.value for kind in rule.applies_to),
+            "applies_to": sorted(str(kind) for kind in rule.applies_to),
             "aliases": list(rule.selectors[1:]),
             "tags": list(rule.tags),
             "rulesets": list(rule.rulesets),

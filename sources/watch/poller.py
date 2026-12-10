@@ -97,7 +97,7 @@ class Poller:
                         if not self._excluded(path):
                             pending.append(path)
                         continue
-                    if not entry.is_file(follow_symlinks=False) or detect_file_kind(entry.name) is FileKind.OTHER or self._excluded(path):
+                    if not entry.is_file(follow_symlinks=False) or detect_file_kind(entry.name) == FileKind.OTHER or self._excluded(path):
                         continue
                     info: os.stat_result = entry.stat(follow_symlinks=False)
                 except OSError:

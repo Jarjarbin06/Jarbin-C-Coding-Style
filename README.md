@@ -1,6 +1,6 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-2.2.0-1f6feb)
+![Version](https://img.shields.io/badge/version-3.0.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
@@ -32,8 +32,8 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 
 - **One ruleset per convention.** Check C against the `epitech` ruleset (the default), `linux` or `gnu`, chosen
   per project in `[rulesets]` or per run with `--ruleset`. The `linux` and `gnu` rulesets cover their whole guide, each
-  rule citing the section it checks. Rules keep their short codes (`C-F4`, `LNX-G1`) and have qualified IDs such as
-  `jccs:epitech/functions/number_of_lines`.
+  rule citing the section it checks. Makefiles have their own `make` ruleset, which follows `epitech`. Rules keep
+  their short codes (`C-F4`, `LNX-G1`) and have qualified IDs such as `jccs:epitech/functions/number_of_lines`.
 - **The whole project at once.** Rules see every file together: headers, prototypes, file organisation, unused
   functions that should be `static`.
 - **Findings and review items.** Exact checks fail the run; heuristic and manual checks become review items that a
@@ -43,6 +43,9 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   finding and how to turn the rule off; `jccs check --explain` adds the reason under each finding.
 - **Safe fixes.** `--fix` rewrites whitespace and layout only, verifies every change before writing, keeps a journal,
   and `--rollback` undoes a run. Add `-i` to review and accept each fix one by one.
+- **Addons for other languages.** Install a `jccs-<name>` package and enable it per project in `[addons] enable`: it
+  brings its own languages, rulesets, rules and fixers. `jccs addons` lists, shows and checks the installed addons,
+  and `--no-addons` turns them off for one run.
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
   `jccs rule`.
 - **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page. Group the
@@ -133,6 +136,7 @@ jccs check --fix --diff
 | `jccs rule --list-rulesets`                 | Lists the rulesets and the one each language uses       |
 | `jccs rule --show C-L3`                     | Shows one rule: checks, arguments, examples             |
 | `jccs info`                                 | Prints the version, paths and environment               |
+| `jccs addons`                               | Lists the installed addons and their state              |
 | `jccs stats --graph`                        | Draws the findings of the last full check as bars       |
 | `jccs score --badge docs/coding-style.svg`  | Prints the score and writes it as a badge for a README  |
 | `jccs history --graph`                      | Charts the findings of the recorded runs of the project |

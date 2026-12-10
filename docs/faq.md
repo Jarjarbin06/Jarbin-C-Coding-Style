@@ -53,6 +53,13 @@ What a checker cannot decide, such as whether a name is meaningful, becomes an `
 to answer. Review items are hidden by default; `jccs check --min-severity info` shows them. See
 [Select rules](guides/selecting-rules.md#choose-a-ruleset).
 
+Makefiles are checked by their own ruleset, `make`, only while C uses `epitech`: the `linux` and `gnu` guides say
+nothing about Makefiles. See [Makefiles](guides/selecting-rules.md#makefiles) to check them with another ruleset.
+
+Other languages than C and Makefiles come from addons, packages named `jccs-<name>` that a project enables in
+`[addons] enable`. **JCCS** itself ships none. See [Use addons](guides/addons.md). To add a language or a style
+yourself, write an addon from the sample addon of the repository: see [Write addons](addons/README.md).
+
 ## Supported platforms and Python
 
 | Requirement        | Why                                                                     |

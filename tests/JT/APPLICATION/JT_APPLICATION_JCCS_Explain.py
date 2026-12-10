@@ -184,7 +184,7 @@ def JT_explain_examples_and_json() -> None:
         _, out, _ = run_main(["explain", "C-F4", "--examples"], cwd)
         Assertion("\nExamples\n" in out and "cut" not in out and "my_put_nbr(10);" in out, "untruncated examples")
         document = json.loads(run_main(["explain", "C-F4", "--json"], cwd)[1])
-        Assertion.eq((document["schema_version"], document["query"], document["project"]), (1, "C-F4", None), "JSON header")
+        Assertion.eq((document["schema_version"], document["query"], document["project"]), (2, "C-F4", None), "JSON header")
         explanation = document["explanations"][0]
         for key in ("kind", "code", "rule_id", "title", "severity", "rationale", "advice", "doc", "arguments", "checks", "examples", "turn_off"):
             Assertion(key in explanation, f"JSON key {key} missing")
@@ -196,8 +196,9 @@ def JT_explain_examples_and_json() -> None:
 def JT_explain_list() -> None:
     """
         `--list` groups the codes by language and set (the selected set first, then the other sets, each under a
-        header line, then the internal codes), in natural order inside a set; `--ruleset` lists only the selected
-        set; `--list --json` gives the same entries with their language, set and selected state.
+        header line, then the internal codes), in natural order inside a set; the `make` set of Makefiles comes after
+        the C sets; `--ruleset` lists only the selected set (`make`, which follows `c=epitech`, is then not selected);
+        `--list --json` gives the same entries with their language, set and selected state.
 
         Returns
         ----------
@@ -212,12 +213,15 @@ def JT_explain_list() -> None:
         headers: list[str] = [line for line in lines if line and "\t" not in line]
         Assertion.eq(headers, [
             "c: jccs:epitech, Epitech C Coding Style (selected)", "c: jccs:gnu, GNU Coding Standards",
-            "c: jccs:linux, Linux kernel coding style", "Internal codes",
+            "c: jccs:linux, Linux kernel coding style", "make: jccs:make, Makefile rules of the Epitech C Coding Style (selected)",
+            "Internal codes",
         ], "group headers")
         entries: list[str] = [line for line in lines if "\t" in line]
         codes: list[str] = [line.split("\t")[0] for line in entries]
         Assertion(codes.index("C-G9") < codes.index("C-G10"), "natural order")
         Assertion(codes.index("C-V3") < codes.index("GNU-F1") < codes.index("LNX-F1") < codes.index("LNX-G1"), "sets in order")
+        make_header: int = lines.index("make: jccs:make, Makefile rules of the Epitech C Coding Style (selected)")
+        Assertion.eq(lines[make_header + 1:make_header + 3], ["C-F3\tNumber of columns\tjccs:make/functions/number_of_columns", "C-G1\tFile header\tjccs:make/global_scope/file_header"], "make rules under their header")
         Assertion(codes[-1].startswith("jccs/") and "C-F4\tNumber of lines" in entries, "internal codes last")
         Assertion("jccs:epitech/extensions/language_extensions\tLanguage extensions" in entries, "rule without a code listed by its ID")
         Assertion(lines[lines.index("c: jccs:linux, Linux kernel coding style") + 1].startswith("LNX-A1\t") and "LNX-F1\tLine length" in entries, "rules under their header")

@@ -4,7 +4,7 @@ Code:    sources/configs/, sources/configs/presets/, sources/constants.py
 Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
-         devs/plans/22-rulesets.md
+         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema), the
@@ -52,16 +52,16 @@ into an active plan (rule selection, effective arguments, severities, path overr
 
 ## 2. Files
 
-| File               | Holds                                                                                                                                                                                                                                                                                                                                                                 |
-|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `ini.py`           | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                                                                                              |
-| `editor.py`        | `IniEditor`: `set`, `get`, `remove_key`, `remove_section`, `has_section`, `sections`, `text`; `edit_config_file` (validated write of a config file), `text_digest` (SHA-256 of a config text)                                                                                                                                                                         |
-| `project.py`       | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `load_config_text`, `_build_config`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings`                              |
-| `preset.py`        | `PresetEntry`, `PresetSection`, `Preset` (`rulesets`), `PresetListing`, `parse_preset_text`, `load_preset_file`, `find_preset`, `load_preset`, `available_presets`, `global_presets_directory`, `is_preset_path`, `bare_message`                                                                                                                                      |
-| `presets/`         | Built-in presets, one `<name>.ini` per ruleset: `epitech.ini`, `linux.ini`, `gnu.ini`                                                                                                                                                                                                                                                                                 |
-| `cleanup.py`       | `generated_entries`, `clean_generated`, `backup_key`, `backup_project`, `remove_project_directory`, `match_backup_key`, `find_backup`, `restore_project`, `remove_backups`, `ProjectBackup`                                                                                                                                                                           |
-| `rule_settings.py` | `rule_states`, `rule_settings_of`, `configured_values`, `section_name`, `setting_spec`, `validate_setting`, `set_setting`, `toggle_rule`, `toggle_check`, `unset_setting`, `reset_rule`, `rule_sections`, `override_selectors`, `add_override_selector`, `remove_override_selector`                                                                                   |
-| `custom_rules.py`  | `ImportedRule`, `find_rule`, `custom_file`, `check_identifier`, `check_new_name`, `require_new`, `read_rule_file`, `rule_id_of`, `fixture_paths`, `install_rule`, `create_rule`, `duplicate_text`, `duplicate_rule`, `delete_rule`, `reset_selectors`, `reset_rule_file`, `export_text`, `export_rule`, `read_import`, `import_rule`                                  |
+| File               | Holds                                                                                                                                                                                                                                                                                                                                    |
+|--------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ini.py`           | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                                                                 |
+| `editor.py`        | `IniEditor`: `set`, `get`, `remove_key`, `remove_section`, `has_section`, `sections`, `text`; `edit_config_file` (validated write of a config file), `text_digest` (SHA-256 of a config text)                                                                                                                                            |
+| `project.py`       | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `load_config_text`, `_build_config`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings` |
+| `preset.py`        | `AddonPresets`, `PresetEntry`, `PresetSection`, `Preset` (`rulesets`, `addons`), `PresetListing` (`source_label`), `parse_preset_text`, `load_preset_file`, `find_preset`, `load_preset`, `available_presets`, `global_presets_directory`, `is_preset_path`, `bare_message`                                                              |
+| `presets/`         | Built-in presets, one `<name>.ini` per ruleset: `epitech.ini`, `linux.ini`, `gnu.ini`                                                                                                                                                                                                                                                    |
+| `cleanup.py`       | `generated_entries`, `clean_generated`, `backup_key`, `backup_project`, `remove_project_directory`, `match_backup_key`, `find_backup`, `restore_project`, `remove_backups`, `ProjectBackup`                                                                                                                                              |
+| `rule_settings.py` | `rule_states`, `rule_settings_of`, `configured_values`, `section_name`, `setting_spec`, `validate_setting`, `set_setting`, `toggle_rule`, `toggle_check`, `unset_setting`, `reset_rule`, `rule_sections`, `override_selectors`, `add_override_selector`, `remove_override_selector`                                                      |
+| `custom_rules.py`  | `ImportedRule`, `find_rule`, `custom_file`, `check_identifier`, `check_new_name`, `require_new`, `read_rule_file`, `rule_id_of`, `fixture_paths`, `install_rule`, `create_rule`, `duplicate_text`, `duplicate_rule`, `delete_rule`, `reset_selectors`, `reset_rule_file`, `export_text`, `export_rule`, `read_import`, `import_rule`     |
 
 ## 3. Data flow
 
@@ -72,7 +72,9 @@ start directory
   -> configs/project.py:load_project_config         no .jccs.ini: ProjectConfig() defaults
        configs/project.py:_open_config               jarbin_toolkit_config Config.open -> ConfigParser
        configs/project.py:_build_config              _ConfigReader: unknown keys refused, values coerced by ArgumentSpec
-  -> configs/project.py:ProjectConfig
+  -> configs/project.py:ProjectConfig                addons=None: first phase, addon parts lenient (section 6.13)
+  -> addons/project.py:load_project                  loads [addons] enable, then reads the file again, bound
+  -> configs/project.py:ProjectConfig                addons_bound=True
   -> engine/plan.py:build_plan
 
 <global directory>/config.ini                       (recording step of jccs check only)
@@ -166,17 +168,18 @@ in `edit_config_file`).
 `sources/configs/custom_rules.py` holds the file operations of `jccs rule` on custom rules (`.JCCS/rules/` or
 `[paths] rules_dir`), moved out of `sources/subcommands/rule/handler.py`:
 
-| Function          | Action                                                                                                    |
-|-------------------|-----------------------------------------------------------------------------------------------------------|
-| `create_rule`     | `--create`: `render_rule_skeleton` written at `custom_file(...)`, refused when it exists (`require_new`)  |
-| `find_rule`       | The rule of one reference, a code or a qualified ID; a 2.x ID raises `UsageError` (exit `2`)              |
-| `duplicate_rule`  | `--duplicate`: `duplicate_text` (same `<category>/<name>`, code `PRJ-<code>`, alias the original code)    |
-| `delete_rule`     | `--delete`: removes the custom file; a rule of a set is refused; settings are removed by `reset_rule`     |
-| `reset_selectors` | `--reset`: the selectors of the rule (`RuleDefinition.selectors`: qualified ID, code, aliases)            |
-| `reset_rule_file` | `--reset`: a custom rule file is rendered again from the template; `None` for a rule of a set             |
-| `export_rule`     | `--export`: `export_text`, the definition with the effective values of the project as defaults            |
-| `read_import`     | `--import`: reads and loads the file into an `ImportedRule`, as `project:<category>/<name>`               |
-| `import_rule`     | `--import`: validates the file against the catalog and `custom_prefix`, installs it with its fixtures     |
+| Function          | Action                                                                                                                               |
+|-------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `create_rule`     | `--create`: `render_rule_skeleton(category, name, language)` written at `custom_file(...)`, refused when it exists (`require_new`)   |
+| `check_language`  | `--language`: a language of `sources/languages/registry.py:VANILLA_LANGUAGES`, else `UsageError` with a suggestion                   |
+| `find_rule`       | The rule of one reference, a code or a qualified ID; a 2.x ID raises `UsageError` (exit `2`)                                         |
+| `duplicate_rule`  | `--duplicate`: `duplicate_text` (same `<category>/<name>`, code `PRJ-<code>`, alias the original code)                               |
+| `delete_rule`     | `--delete`: removes the custom file; a rule of a set is refused; settings are removed by `reset_rule`                                |
+| `reset_selectors` | `--reset`: the selectors of the rule (`RuleDefinition.selectors`: qualified ID, code, aliases)                                       |
+| `reset_rule_file` | `--reset`: a custom rule file is rendered again from the template, in the rule's language (none for `c`); `None` for a rule of a set |
+| `export_rule`     | `--export`: `export_text`, the definition with the effective values of the project as defaults                                       |
+| `read_import`     | `--import`: reads and loads the file into an `ImportedRule`, as `project:<category>/<name>`                                          |
+| `import_rule`     | `--import`: validates the file against the catalog and `custom_prefix`, installs it with its fixtures                                |
 
 - `check_identifier` and `check_new_name` refuse a name that is not snake_case. Since 3.0.0 a custom rule may reuse
   the `<category>/<name>` of a rule of a set: its ID is `project:<category>/<name>` (plan 22, SET-06).
@@ -216,10 +219,13 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 
 | Section             | Keys                                                                                                                                                                                                     |
 |---------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain`, `group_by` |
+| `[jccs]`            | `JCCS_KEYS`: `version`, `min_jccs_version`, `include`, `exclude`, `max_file_size`, `use_gitignore`, `fail_on`, `max_errors`, `strict_heuristics`, `cache`, `cache_dir`, `history`, `explain`, `group_by`, `languages` (section 6.13) |
 | `[paths]`           | `PATHS_KEYS`: `rules_dir`                                                                                                                                                                                |
 | `[rules]`           | `RULES_KEYS`: `enable`, `disable` (selectors), `custom_prefix` (schema 3, `DEFAULT_CUSTOM_PREFIX`, `PRJ-`)                                                                                               |
-| `[rulesets]`        | `RULESETS_KEYS`: one key per language with built-in rulesets (`c`), the set name, bare or qualified (schema 3)                                                                                           |
+| `[rulesets]`        | `RULESETS_KEYS`: one key per language of `VANILLA_LANGUAGES` (`c`, `make`), plus any addon language (section 6.13), the set name, bare or qualified (schema 3)                                          |
+| `[addons]`          | `ADDONS_KEYS`: `enable` (section 6.13)                                                                                                                                                                   |
+| `[addon:<name>]`    | Keys of the manifest `config` of the addon (section 6.13)                                                                                                                                                |
+| `[files]`           | `FILES_SECTION`: `<glob> = <language>`, `<language>:<kind>` or `FILES_NONE` (section 6.13)                                                                                                               |
 | `[history]`         | `HISTORY_KEYS`: `limit`                                                                                                                                                                                  |
 | `[limits]`          | `LIMITS_KEYS`: `name`, `fatal`, `major`, `minor`, `info` (schema 2, section 6.9)                                                                                                                         |
 | `[watch]`           | `WATCH_KEYS`: `interval`, `debounce`, `clear`, `notify`, `notify_on` (schema 2, section 6.10)                                                                                                            |
@@ -234,7 +240,8 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
   raises `ProjectConfigError`.
 - A value that its `ArgumentSpec` refuses raises `ProjectConfigError` with `path:line:` before the message:
   `_ConfigReader.line_of(section, key)` scans the file again for the last definition of the key in the section
-  (`configparser` keeps no positions). Other errors (unknown section or key) carry the path only.
+  (`configparser` keeps no positions). An unknown key carries its line too (`_ConfigReader.check_keys`); an unknown
+  section carries the path only.
 - `version` accepts `1` to `PROJECT_CONFIG_VERSION` (`3`) and defaults to it, so every file written by
   `render_config_template` says `version = 3`. A version below `MIN_PROJECT_CONFIG_VERSION` (`3`) is a file of JCCS
   2.x: `_build_config` refuses it before any other check, `configuration schema <n> is from JCCS 2.x; JCCS 3.0.0 and
@@ -278,6 +285,7 @@ holds personal settings shared by every project:
 | `[history]` | `HISTORY_KEYS`: `limit`                                           |
 | `[watch]`   | `WATCH_KEYS` (section 6.10)                                       |
 | `[ui]`      | `UI_KEYS` (section 6.12)                                          |
+| `[addons]`  | `GLOBAL_ADDONS_KEYS`: `disable` (section 6.13)                    |
 
 `sources/configs/project.py:load_global_config(config_file)` returns `GlobalConfig()` (no `source`, `history` true,
 no limit) when the path is `None` or the file does not exist. Otherwise it opens the file with `_open_config` and
@@ -363,17 +371,29 @@ code.
 - `available_presets` loads every `*.ini` of both folders into `PresetListing`s, sorted by name per source; an
   invalid file, a bad file name, or a global file named like a built-in one is listed with its error.
   `sources/setup/project_init.py` groups them for `--list-presets` and the wizard by `Preset.rulesets` (the
-  `[rulesets]` section): `<language>=<set>: <title>`, then `Default rulesets`, then `Invalid`.
+  `[rulesets]` section): `<language>=<set>: <title>`, then `Default rulesets`, then `Addon <name>`, then `Invalid`.
+- Addon presets (plan 18 §7.5, §11.7): the setup layer (`sources/setup/addons.py:addon_presets`) gives one
+  `AddonPresets` per installed addon with a `presets` directory: the addon, the directory, `enable` (the addon then
+  the addons it requires) and `settings` (the `ArgumentSpec`s of each `[addon:<name>]`), from the manifests only.
+  `find_preset`, `load_preset`, `load_preset_file` and `available_presets` take them as `addons`. `<addon>:<preset>`
+  (`PACKAGE_SEPARATOR`) is looked up only in the presets of that addon (`PresetSource.ADDON`); `jccs:<preset>`
+  (`VANILLA_PACKAGE`) is a vanilla name. An addon preset is named with its qualified name (the `[preset] name` stays
+  the file stem) and is validated with its `enable` list added to `[addons] enable` (`_with_addons`, which keeps the
+  line numbers of the file); `Preset.addons` and `Preset.addon_settings` collect the addons of the whole `extends`
+  chain, so a global preset that extends `python:strict` enables `python` too. `available_presets` lists the addon
+  presets after the built-in and global ones, with `PresetListing.addon` and `source_label` `addon:<name>`.
 
 `render_config_template(rules, preset)`:
 
-| Part                 | Without preset           | With preset                                                                                                                       |
-|----------------------|--------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| Header               | 5 generic comment lines  | Plus `# Preset: <name> (jccs init --preset <name>).`, `# Built on: ...` for a chain, the description as comments                  |
-| Fixed section header | `[<section>]`            | Preceded by the preset section comments                                                                                           |
-| Fixed key            | Default (`default_text`) | Preset comments, then the preset value (`_value_lines`, `VALUE_INDENT`)                                                           |
-| `[rule:<id>]`        | Commented block per rule | Preset sections written active (`_preset_section_lines`); the commented block of a rule whose selectors include `<id>` is dropped |
-| `[override:<glob>]`  | Commented example        | Preset sections appended after the example                                                                                        |
+| Part                 | Without preset           | With preset                                                                                                                                        |
+|----------------------|--------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
+| Header               | 5 generic comment lines  | Plus `# Preset: <name> (jccs init --preset <name>).`, `# Built on: ...` for a chain, the description as comments                                   |
+| Fixed section header | `[<section>]`            | Preceded by the preset section comments                                                                                                            |
+| Fixed key            | Default (`default_text`) | Preset comments, then the preset value (`_value_lines`, `VALUE_INDENT`)                                                                            |
+| `[rule:<id>]`        | Commented block per rule | Preset sections written active (`_preset_section_lines`); the commented block of a rule whose selectors include `<id>` is dropped                  |
+| `[override:<glob>]`  | Commented example        | Preset sections appended after the example                                                                                                         |
+| `[addons] enable`    | Empty                    | The preset entries, then every name of `Preset.addons` they do not name, on one line (`_enable_entry`)                                             |
+| `[addon:<name>]`     | Comment line only        | Per addon of `Preset.addon_settings`: the preset section, else a commented block (`# [addon:<name>]`, description, key = default) (`_addon_lines`) |
 
 Built-in presets, in `sources/configs/presets/` (`BUILTIN_PRESETS_DIRECTORY`):
 
@@ -463,6 +483,40 @@ key of `sources/constants.py:UI_KEYS` into `GlobalConfig.ui`, a `UiConfig`:
 - `sources/ui/backend/core.py` loads the global config with `load_global_config`; `sources/ui/app.py` applies the
   values (`devs/docs/sources/ui.md`).
 
+### 6.13 Addon keys and two-phase loading
+
+Schema 3 holds the project side of the addon system (plan 18 §7.2, `devs/docs/sources/addons.md`):
+
+| Key or section            | Field                          | Read by                                                       |
+|---------------------------|--------------------------------|---------------------------------------------------------------|
+| `[jccs] languages`        | `ProjectConfig.languages`      | `_read_languages`: known languages, duplicates removed        |
+| `[addons] enable`         | `ProjectConfig.addons`         | `_read_addon_requirements`: `parse_requirements`, normalised  |
+| `[addon:<name>]`          | `ProjectConfig.addon_settings` | `_read_addon_settings`: typed by `AddonSet.config_keys(name)` |
+| `[files]`                 | `ProjectConfig.files`          | `_read_files`: `(glob, value)` pairs, file order, case kept   |
+| `[rulesets] <language>`   | `ProjectConfig.rulesets`       | `_check_ruleset_keys`, then `_read_rulesets`                  |
+| global `[addons] disable` | `GlobalConfig.disabled_addons` | `load_global_config`                                          |
+
+`load_project_config`, `load_project_config_file` and `load_config_text` take `addons`, the `AddonSet` of the run.
+With `addons=None` (first phase) the addon parts are not validated against any addon: `[addon:<name>]` values stay
+raw strings, and `ProjectConfig.addons_bound` is false. `sources/addons/project.py:load_project` reads the file
+once, loads the addons of `[addons] enable` (`project_addons`), then reads it again with the `AddonSet` (second
+phase, CFG-22): `[addon:<name>]` keys are typed by the manifest `config` specs, unknown keys refused, and languages,
+kinds and rulesets are checked against the loaded packages.
+
+Leniency (`_lenient`): before the addons are bound, and when the `AddonSet` is `disabled` or has `skipped` addons
+(`--no-addons`, `JCCS_DISABLE_ADDONS`, global `[addons] disable`), a language or `[rulesets]` key that matches
+`IDENTIFIER_PATTERN` but no known language is kept instead of refused, and so is a `[files]` value naming an unknown
+language. Otherwise `_known_languages` (`VANILLA_LANGUAGES` plus `AddonSet.addon_languages`) is the closed list, and
+the message lists it.
+
+- `[addon:<name>]` for a name that is not in `[addons] enable` raises `ProjectConfigError` with the section line,
+  in both phases.
+- `[addons] enable` entries are split like every `LIST` value, at commas and line breaks: a requirement with a comma
+  inside (`cpp>=1.0,<2`) is split in two and its second part refused.
+- The global config refuses `[addons] enable` (unknown key): enabling stays a decision of the project (ADD-04).
+- `render_config_template` writes `[jccs] languages`, an empty `[addons] enable`, and commented examples of
+  `[files]` and `[addon:<name>]`.
+
 ## 7. Extension points
 
 | To add                   | Where                                                                                                                             |
@@ -476,11 +530,17 @@ key of `sources/constants.py:UI_KEYS` into `GlobalConfig.ui`, a `UiConfig`:
 | A new schema version     | `PROJECT_CONFIG_VERSION` (the `version` bounds follow), `CONFIG_SECTION_SCHEMAS` for each section it adds                         |
 | A built-in preset        | `sources/configs/presets/<name>.ini` (schema 2, with `[rulesets]`); `JT_builtin_presets_load` loads it                            |
 | A ruleset key            | Comes with a language: `RULESETS_KEYS` lists the languages with built-in rulesets (`devs/docs/howto/add-rule.md` §5)              |
+| An addon section key     | Declared by the addon manifest (`jccs_api.ConfigKey`); nothing to change in `configs`                                             |
 | A `[preset]` key         | `PRESET_KEYS` in `sources/constants.py`, read in `load_preset_file`; bump `PRESET_SCHEMA_VERSION` when older JCCS must refuse it  |
 
 The template of new projects follows the schema automatically (`render_config_template` iterates the specs).
 
 ## 8. Invariants and limits
+
+INVARIANT: a `ProjectConfig` used by a run with addons is bound (`addons_bound`), read by
+`addons/project.py:load_project` (`JT_ADDONS_JCCS_Config`).
+LIMIT:     `[addons] enable` cannot hold a constraint with a comma (`fake>=1.0,<2`): the list reader splits it, unlike
+`[rule] requires` of rule files (`devs/docs/sources/rules.md`).
 
 INVARIANT: `ProjectConfig` and `RuleSettings` are immutable; the engine never changes a loaded config.
 INVARIANT: every key written by `render_config_template` is accepted by `load_project_config_file`
@@ -521,6 +581,8 @@ INVARIANT: a settings write of `jccs rule` or `jccs ui` that makes `.jccs.ini` i
 `edit_config_file` restores the original text before raising
 (`JT_UI_JCCS_Rules:JT_rules_edit_config_file_restores`).
 INVARIANT: `generated_entries` writes nothing; `clean_generated` removes exactly the entries it lists.
+LIMIT:     a preset validated with an `[addons]` section that has no `enable` key reports errors below it one line
+           too low (`_with_addons` inserts the key under the header).
 LIMIT:     `edit_config_file` writes the edited text before reloading it, so another reader can see the invalid text
 for the time of the reload.
 LIMIT:     `rule_settings.py` defines its own `RULE_SECTION` and `OVERRIDE_SECTION`, equal to

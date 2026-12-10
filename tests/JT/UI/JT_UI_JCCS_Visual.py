@@ -1,3 +1,4 @@
+import dataclasses
 import difflib
 import os
 import re
@@ -94,8 +95,8 @@ def visual_env() -> Iterator[dict[str, str]]:
 
 def visual_app(env: dict[str, str], root: Path | None, *, start_tab: str | None = None) -> Any:
     """
-        A monochrome JccsApp with the real engine, a fake child launcher, a fake monotonic clock and a fixed wall
-        clock.
+        A monochrome JccsApp with the real engine, a fake child launcher, a fake monotonic clock, a fixed wall clock
+        and no addon (the addons installed on the machine never reach a snapshot).
 
         Parameters
         ----------
@@ -113,7 +114,7 @@ def visual_app(env: dict[str, str], root: Path | None, *, start_tab: str | None 
     """
     from sources.ui.app import JccsApp
 
-    services = make_services(env, root or Path(env["HOME"]))
+    services = dataclasses.replace(make_services(env, root or Path(env["HOME"])), addon_candidates=())
     return JccsApp(UiOptions(root=root, monochrome=True), services, backend=Backend.engine(services, FakeChildLauncher()),
                    clock=FakeClock().now, wall_clock=lambda: WALL_CLOCK, start_tab=start_tab)
 

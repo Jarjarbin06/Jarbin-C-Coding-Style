@@ -12,6 +12,8 @@ from sources.cli.completion import generate_completion
 from sources.constants import ROOT_COMMAND
 from sources.enums import ExitCode, Shell
 from sources.services import Services
+from tests.JT.ADDONS.sandbox import addon_sandbox
+from tests.JT.APPLICATION.addon_fixtures import fake_with_presets, run_with_addons
 from tests.JT.helpers import suite_exit_code
 
 
@@ -336,6 +338,76 @@ def JT_init_wizard() -> None:
         Assertion.eq(_run(["init", "-r", "missing"], root, env)[0], int(ExitCode.USAGE), "-r not a directory")
         code, out, _ = _run(["init", "-y", "--no-gitignore"], root, env)
         Assertion(code == 0 and ".gitignore  " not in out.replace(".JCCS/.gitignore", "") and not (root / ".gitignore").exists(), f"--no-gitignore: {out}")
+
+
+def JT_init_addon_presets() -> None:
+    """
+        Presets of the installed addons are listed after the vanilla ones (`--list-presets` with the source
+        `addon:<name>`, the wizard choices), named `<addon>:<preset>` (plan 18, section 11.7); writing one adds its
+        addon and the addons it requires to `[addons] enable`, its `[addon:<name>]` section, a commented block for
+        the other addons, and is kept as untouched by a second run; `--no-addons` hides them.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
+        root, env = _sandbox(Path(directory))
+        candidates = sandbox.candidates(fake_with_presets(sandbox, "demo"), sandbox.minimal("base"))
+        code, out, _ = run_with_addons(["init", "--list-presets"], root, env, candidates)
+        Assertion.eq(code, 0, "list exit code")
+        lines: list[str] = out.splitlines()
+        start: int = lines.index("Addon demo")
+        Assertion.eq(lines[start + 1:start + 5], [
+            "  demo:relaxed  addon:demo  The demo rules with the default settings.",
+            "                            built on: epitech",
+            "  demo:strict   addon:demo  Every demo rule, no tolerance.",
+            "none: the built-in defaults.",
+        ], "addon group last")
+        Assertion("  team          global      Team rules." in lines, f"vanilla rows widened: {lines}")
+        code, out, err = run_with_addons(["init", "--preset", "demo:strict", "-y", "--no-gitignore"], root, env, candidates)
+        Assertion.eq(code, 0, f"init: {err}")
+        text: str = (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+        Assertion("# Preset: demo:strict (jccs init --preset demo:strict).\n" in text and "\n[addons]\n" in text and "\nenable = demo\n" in text, "enable")
+        Assertion(text.endswith("\n[addon:demo]\n# Short lines.\nwidth = 60\n"), f"addon section: {text[-200:]!r}")
+        code, out, _ = run_with_addons(["init", "-y", "--no-gitignore", "--dry-run"], root, env, candidates)
+        Assertion("keep      .JCCS/.jccs.ini                  preset demo:strict" in out, f"untouched: {out}")
+        Assertion.eq(run_with_addons(["check", "--format", "json"], root, env, candidates)[0], 0, "the written configuration checks")
+        code, _, err = run_with_addons(["--no-addons", "init", "--preset", "demo:strict", "-y", "--force"], root, env, candidates)
+        Assertion(code == int(ExitCode.USAGE) and "Unknown preset 'demo:strict'" in err, f"--no-addons: {err}")
+    with tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
+        root, env = _sandbox(Path(directory))
+        relaxed: Path = fake_with_presets(sandbox, "demo", presets={"relaxed": "[preset]\nname = relaxed\ndescription = Demo.\nschema = 2\n"})
+        candidates = sandbox.candidates(relaxed, sandbox.minimal("base"))
+        manifest: Path = next(relaxed.glob("*/addon.py"))
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("    rulesets=", "    requires=(\"base\",),\n    rulesets=", 1), encoding="utf-8")
+        code, _, err = run_with_addons(["init", "--preset", "demo:relaxed", "-y", "--no-gitignore"], root, env, candidates)
+        Assertion.eq(code, 0, f"requires: {err}")
+        text = (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+        Assertion("\nenable = demo, base\n" in text, "requires chain enabled")
+        Assertion(text.endswith("\n# [addon:demo]\n# Longest line.\n# width = 80\n\n# [addon:base]\n# (no settings)\n"), f"commented blocks: {text[-200:]!r}")
+
+
+def JT_init_addon_presets_wizard() -> None:
+    """
+        The wizard offers the addon presets after the vanilla ones, in their own group.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
+        root, env = _sandbox(Path(directory))
+        candidates = sandbox.candidates(fake_with_presets(sandbox, "demo"))
+        out: io.StringIO = TerminalStream()
+        err: io.StringIO = io.StringIO()
+        code: int = main(["init", "--dry-run"], Services(TerminalStream("demo:strict\n\nn\nn\n"), out, err, env, root, addon_candidates=candidates))
+        Assertion.eq(code, 0, f"wizard: {err.getvalue()}")
+        Assertion("Preset (none, epitech, gnu, linux, team, demo:relaxed, demo:strict) [epitech]: " in err.getvalue(), f"choices: {err.getvalue()}")
+        Assertion("\nDefault rulesets\n  team: Team rules.\nAddon demo\n  demo:relaxed: " in err.getvalue(), "groups")
+        Assertion("preset demo:strict" in out.getvalue(), f"answer: {out.getvalue()}")
 
 
 # ---------------------------------------------------------------------------

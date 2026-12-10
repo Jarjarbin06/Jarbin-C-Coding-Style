@@ -75,14 +75,10 @@ MANUAL_CASES: dict[str, str] = {
     "E134": "process killed by SIGKILL or a power loss: nothing runs; atomic writes are tested by Writes",
 }
 
-# Cases not testable yet: addon cases wait for the 3.0.0 plans; the others are not implemented, or have no test yet
-# (each is in the final report of the testing work).
+# Cases not testable yet: not implemented, or no test yet (each is in the final report of the testing work). The
+# addon cases E135, E136, E138 and E140 are covered by the Addons group.
 DEFERRED_CASES: dict[str, str] = {
-    "E135": "addons: 3.0.0 (plan 18)",
-    "E136": "addons: 3.0.0 (plan 18)",
-    "E137": "addons: 3.0.0 (plan 18)",
-    "E138": "addons: 3.0.0 (plan 18)",
-    "E140": "addons: 3.0.0 (plan 18)",
+    "E137": "not implemented: the internal-error banner (E42) does not name the addon of a crashing check yet",
     "E104": "not implemented: no advisory lock <global>/ui/locks/<project id>.lock nor second-instance banner",
     "E130": "not implemented: run_ui installs no SIGTERM/SIGINT handler (UIE-07); needs the pty harness of CasesPilot",
     "E131": "not implemented: no SIGHUP handler nor `terminal hung up` log line (UIE-07)",

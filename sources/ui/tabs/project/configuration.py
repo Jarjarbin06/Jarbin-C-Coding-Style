@@ -1492,7 +1492,7 @@ class ConfigurationView(Vertical):
         if draft is None or draft.scope == SCOPE_GLOBAL:
             return
         if draft.set_value("jccs", "version", str(PROJECT_CONFIG_VERSION)):
-            self.jccs.toast(f"Version {PROJECT_CONFIG_VERSION} pending: JCCS older than 2.2.0 refuses a schema {PROJECT_CONFIG_VERSION} file.")
+            self.jccs.toast(f"Version {PROJECT_CONFIG_VERSION} pending: JCCS older than 3.0.0 refuses a schema {PROJECT_CONFIG_VERSION} file.")
             self.changed()
         else:
             self.jccs.toast(f"The file already uses schema {PROJECT_CONFIG_VERSION}.")

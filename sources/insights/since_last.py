@@ -9,7 +9,9 @@ def compare_since_last(shown: CheckReport, analysed: CheckReport, reference: Sna
     """
         `check --since-last` (plan 13, section 5.3): keep the shown diagnostics whose fingerprint is not in the reference
         run, and count the reference diagnostics (at or above the shown severity) that no longer appear among the
-        analysed files. The exit code is not changed.
+        analysed files. The exit code is not changed. When the reference run had other addons or addon versions,
+        the reference summary gets `addons_changed: true` (plan 18, section 10.5; absent otherwise, so vanilla
+        reports do not change).
 
         Parameters
         ----------
@@ -45,4 +47,6 @@ def compare_since_last(shown: CheckReport, analysed: CheckReport, reference: Sna
         "id": run.get("id"), "started_at": run.get("started_at"), "version": run.get("version"),
         "selection_changed": run.get("selection") != selection,
     }
+    if dict(run.get("addons") or {}) != dict(analysed.addons.versions):
+        summary["addons_changed"] = True
     return replace(shown, result=replace(shown.result, diagnostics=new), since_last=SinceLast(summary, len(new), fixed))

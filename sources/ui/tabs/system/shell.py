@@ -375,7 +375,7 @@ class ShellView(SystemView):
         def body(context: Any) -> Any:
             from sources.ui.jobs import JobResult
 
-            return JobResult(ExitCode.OK, backend.completion_script(shell))
+            return JobResult(ExitCode.OK, backend.completion_script(shell, context.services))
 
         def done(job: Job) -> None:
             if isinstance(job.result, str):

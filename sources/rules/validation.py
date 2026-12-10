@@ -3,13 +3,14 @@ from pathlib import Path
 from typing import Any
 
 from sources.configs.custom_rules import read_rule_file, rule_id_of
-from sources.configs.project import ProjectConfig, find_project_root, load_project_config
-from sources.constants import BUILTIN_RULESETS_DIRECTORY, PROGRAM_VERSION, PROJECT_DIRECTORY_NAME
+from sources.configs.project import ProjectConfig, find_project_root
+from sources.constants import BUILTIN_RULESETS_DIRECTORY, PROGRAM_VERSION, PROJECT_DIRECTORY_NAME, RULE_VALIDATE_SCHEMA_VERSION
 from sources.engine.examples import ExampleResult, run_rule_examples
 from sources.engine.plan import ActivePlan, build_plan
 from sources.enums import RuleStatus
 from sources.errors.base import JccsError, error_message
 from sources.errors.config import ConfigError, IniSyntaxError, RuleDefinitionError
+from sources.errors.environment import ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog, rule_in_scope
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file, load_rule_text
@@ -83,7 +84,7 @@ class RuleValidation:
             dict[str, Any]
                 The object.
         """
-        return {"schema_version": 1, "path": str(self.path), "valid": self.valid, "problems": list(self.problems), "notes": list(self.notes)}
+        return {"schema_version": RULE_VALIDATE_SCHEMA_VERSION, "path": str(self.path), "valid": self.valid, "problems": list(self.problems), "notes": list(self.notes)}
 
     def problem(self, message: str, hint: str | None = None, line: int | None = None) -> None:
         """
@@ -185,12 +186,15 @@ class _Origin:
             Configuration of that project (None when it has none or it does not load).
         rules_directory : Path | None
             Custom rules directory of that project.
+        addons : Any
+            `AddonSet` the project enables (None: no addon), whose languages, primitives and fixers its rules may use.
     """
 
     ruleset: Ruleset | None
     root: Path | None
     config: ProjectConfig | None
     rules_directory: Path | None
+    addons: Any = None
 
 
 def _origin(path: Path, result: RuleValidation) -> _Origin:
@@ -226,12 +230,15 @@ def _origin(path: Path, result: RuleValidation) -> _Origin:
     if not directory.is_dir():
         return _Origin(None, None, None, None)
     try:
-        config: ProjectConfig = load_project_config(directory)
-    except ConfigError as error:
+        from sources.addons.project import load_project
+        from sources.services import Services
+
+        config, addons = load_project(directory, Services.from_process())
+    except (ConfigError, ProjectEnvironmentError) as error:
         result.problem(f"the configuration of the project {root} does not load: {error_message(error)}",
                        error.hint or "Fix .JCCS/.jccs.ini first: jccs check refuses to run until then.")
         return _Origin(None, root, None, directory / "rules")
-    return _Origin(None, root, config, config.custom_rules_directory or directory / "rules")
+    return _Origin(None, root, config, config.custom_rules_directory or directory / "rules", addons)
 
 
 def _load(text: str, category: str, name: str, path: Path, origin: _Origin) -> RuleDefinition:
@@ -266,7 +273,7 @@ def _load(text: str, category: str, name: str, path: Path, origin: _Origin) -> R
     if origin.ruleset is not None:
         return load_rule_text(text, category, name, base_directory=path.parent.parent, package=origin.ruleset.package,
                               ruleset=origin.ruleset.name, language=origin.ruleset.language)
-    return load_rule_text(text, category, name, base_directory=path.parent.parent)
+    return load_rule_text(text, category, name, base_directory=path.parent.parent, addons=origin.addons)
 
 
 def _check_location(result: RuleValidation, path: Path, category: str, name: str, origin: _Origin) -> None:
@@ -337,9 +344,9 @@ def _catalog(result: RuleValidation, rule: RuleDefinition, path: Path, origin: _
             The catalog with the rule, None when the rule clashes with another one.
     """
     prefix: str = origin.config.custom_prefix if origin.config is not None else ProjectConfig().custom_prefix
-    builtin: RuleCatalog = RuleCatalog.load()
+    builtin: RuleCatalog = RuleCatalog.load(addons=origin.addons)
     try:
-        RuleCatalog([rule], builtin.rulesets, custom_prefix=prefix)
+        RuleCatalog([rule], builtin.rulesets, custom_prefix=prefix, addons=origin.addons)
     except RuleDefinitionError as error:
         result.problem(_bare(error), error.hint)
     resolved: Path = path.resolve()
@@ -349,7 +356,7 @@ def _catalog(result: RuleValidation, rule: RuleDefinition, path: Path, origin: _
             if other_path.resolve() == resolved:
                 continue
             try:
-                others.append(load_rule_file(other_path, origin.rules_directory, builtin=False))
+                others.append(load_rule_file(other_path, origin.rules_directory, builtin=False, addons=origin.addons))
             except (RuleDefinitionError, IniSyntaxError) as error:
                 result.note(f"another rule file of the project does not load, so the clashes with it were not checked: {other_path}",
                             f"Run: jccs rule --validate {other_path}")
@@ -358,7 +365,7 @@ def _catalog(result: RuleValidation, rule: RuleDefinition, path: Path, origin: _
             result.problem(f"the rule id {rule.id} is already used by {other.source}", "Two files cannot define the same rule: rename one of them.")
             return None
     try:
-        return RuleCatalog([*others, rule], builtin.rulesets, custom_prefix="")
+        return RuleCatalog([*others, rule], builtin.rulesets, custom_prefix="", addons=origin.addons)
     except RuleDefinitionError as error:
         result.problem(_bare(error), error.hint)
         return None
@@ -468,7 +475,7 @@ def _check_binding(result: RuleValidation, rule: RuleDefinition, catalog: RuleCa
             Nothing.
     """
     try:
-        build_plan(RuleCatalog([rule], catalog.rulesets, custom_prefix=""), ProjectConfig(), only=(rule.id,))
+        build_plan(RuleCatalog([rule], catalog.rulesets, custom_prefix="", addons=catalog.addons), ProjectConfig(), only=(rule.id,))
     except JccsError as error:
         result.problem(f"the rule cannot run: {_bare(error)}", error.hint)
 

@@ -12,6 +12,7 @@ configuration from a preset (the built-in `epitech` one by default), a git hook,
 - [Set up a project](#set-up-a-project)
 - [Answer the questions](#answer-the-questions)
 - [Use a preset](#use-a-preset)
+- [Use a preset of an addon](#use-a-preset-of-an-addon)
 - [Write your own preset](#write-your-own-preset)
 - [What each step writes](#what-each-step-writes)
 - [Preview with a dry run](#preview-with-a-dry-run)
@@ -202,6 +203,44 @@ fail_on = major
 
 The file is then yours: edit it like any configuration. It does not follow later changes of the preset.
 
+## Use a preset of an addon
+
+Since 3.0.0, an installed [addon](addons.md) can ship presets. Their names start with the addon name,
+`<addon>:<preset>`, and they are listed after the presets of **JCCS**, with the source `addon:<name>`:
+
+```text
+Addon demo
+  demo:relaxed  addon:demo  The demo rules with the default settings.
+                            built on: epitech
+  demo:strict   addon:demo  Every demo rule, no tolerance.
+none: the built-in defaults.
+```
+
+The wizard offers them after the others, for example `Preset (none, epitech, gnu, linux, demo:relaxed, demo:strict)
+[epitech]`. Writing one enables its addon, and the addons it requires, in `[addons] enable`, and adds one
+`[addon:<name>]` block per enabled addon at the end of the file: the values of the preset, or the keys of the addon
+with their default values, commented:
+
+```bash
+jccs init --preset demo:strict
+```
+
+```ini
+[addons]
+# Addons this project needs, as name or name with PEP 440 constraints (python>=1.0). A missing addon stops the run.
+enable = demo
+...
+# Settings of an enabled addon: [addon:<name>] with the keys its manifest declares (jccs addons --show <name>).
+
+[addon:demo]
+# Short lines.
+width = 60
+```
+
+With `--no-addons` or `JCCS_DISABLE_ADDONS=1`, the presets of the addons are not listed and `--preset demo:strict`
+stops with `Unknown preset 'demo:strict'.`. The vanilla presets also answer to `jccs:<name>`, for example
+`jccs init --preset jccs:epitech`.
+
 ## Write your own preset
 
 Your presets live in `~/.JCCS-global/presets/<name>.ini`, or in the `presets/` folder of `JCCS_GLOBAL_DIR` when it is
@@ -389,7 +428,7 @@ same rule applies to a hook or a completion file replaced with `--force`.
 
 ```bash
 #!/bin/sh
-# jccs-hook: 1 (installed by jccs init 2.2.0; checked by jccs doctor)
+# jccs-hook: 1 (installed by jccs init 3.0.0; checked by jccs doctor)
 # Checks the staged C files with JCCS. Skip it once with: git commit --no-verify
 if ! command -v jccs >/dev/null 2>&1; then
     echo "jccs pre-commit hook: jccs is not on PATH; install it or commit with --no-verify" >&2
@@ -413,7 +452,7 @@ exec jccs check --changed-only :staged --ci --cache .JCCS/cache
 # pre-commit configuration (created by jccs init).
 repos:
   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-    rev: v2.2.0
+    rev: v3.0.0
     hooks:
       - id: jccs-check
         args: [--cache, .JCCS/cache]

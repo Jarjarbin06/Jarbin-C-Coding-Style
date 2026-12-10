@@ -3,7 +3,8 @@
 Code:    sources/ui/, sources/subcommands/ui/
 Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00-coverage.md,
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
-         devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md
+         devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
+         devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
@@ -17,7 +18,7 @@ The start-up checks and the crash log are in `sources/subcommands/ui/handler.py`
 
 - `sources/ui/` MUST be imported only by `sources/subcommands/ui/handler.py:run_ui`, after the terminal and Textual
   checks; no other command imports Textual.
-- Calls to JCCS code SHOULD go through `sources/ui/backend/` (one object per area, replaceable by tests). Section 14
+- Calls to JCCS code SHOULD go through `sources/ui/backend/` (one object per area, replaceable by tests). Section 15
   lists the direct imports that exist.
 - Every action that touches files or runs a command MUST be a job of `sources/ui/jobs.py:JobManager`: the UI thread
   never runs JCCS code that reads the project.
@@ -156,6 +157,7 @@ set, and tests pass fakes to `JccsApp(backend=...)` (UIQ-15).
 | `rules`    | `RulesBackend` (`rules.py`)       | Rules model, change set, `sources/configs/rule_settings.py`, `custom_rules.py`, `sources/rules/validation.py`, `payload.py`, `sources/explain/` |
 | `insights` | `InsightsBackend` (`insights.py`) | `sources/insights/` store, snapshot, `history_view`, `stats_payload`, `score_payload`, forget                                                   |
 | `project`  | `ProjectBackend` (`project.py`)   | Project registry, configuration drafts (`sources/configs/editor.py:edit_config_file`), `sources/setup/project_init.py`, presets, cleanup, paths |
+| -          | functions of `addons.py`          | `jccs addons` run in the job thread (`run_addons_command`, `addons_body`), rows, banners of section 12                                          |
 | `system`   | `SystemBackend` (`system.py`)     | Doctor (`doctor_context`, `apply_repairs`), update, self-test, `sources/setup/info.py`, completion, prompt, logs                                |
 
 Each backend returns job bodies (`*_body` methods, `Callable[[JobContext], JobResult]`) or plain data; screens
@@ -215,6 +217,9 @@ looks up by name: `go_back` (`q` and `Escape`), `selected_code` (`E`), and on th
   `on_mount` passes `state.get("theme")` before `[ui] theme`.
 - Monochrome (`UiOptions.monochrome`) adds the `-mono` class, sets `NO_COLOR` for the process and turns animations
   off; `[ui] animations = false` turns them off too. `[ui] mouse = false` or `--no-mouse` runs Textual without mouse.
+- `--no-addons` is handled before the app starts: `sources/subcommands/ui/handler.py:run_ui` adds
+  `JCCS_DISABLE_ADDONS=1` to `Services.env`, so every job of the session runs without addons. `shell/controls.py`
+  declares it (`shell.no_addons`) next to `no_color`, for `JT_UI_JCCS_Coverage`.
 - `symbols.py:choose_symbols` picks `ASCII` for `[ui] symbols = ascii`, or under `auto` on a non-UTF-8 output or
   `TERM=linux`.
 
@@ -246,6 +251,10 @@ The rulesets of plan 22 reach the UI at four points:
   records `enabled = true` for that rule (`rule --enable <id>`).
 - `PendingChange.command` and the rule actions (`tabs/rules/actions.py`) give `rule --enable|--disable|--set|--reset|
   --delete|--export|--duplicate|--show <qualified id>`.
+- New custom rule (`tabs/rules/modals.py:NewRuleModal`, `n`): category, name and a Language select of `Not set (C)`
+  (`NO_LANGUAGE`) and `RulesBackend.languages()` (the vanilla languages); the preview is
+  `RulesBackend.skeleton(category, name, language)` and the job `create_body(model, category, name, language)`, as
+  `rule --create --language` (control `rules.custom.new.language`, `tabs/rules/controls.py`).
 - Duplicate (`RulesBackend.duplicate_target`, SET-14) has no name to ask: the copy is `project:<category>/<name>`,
   code `<custom_prefix><code>`, the old code as alias; a custom rule or an existing file is refused with a toast.
 - Rule details show `Ruleset <qualified set>` and the source path under `sources/rules/sets/`. The Explain sub-tab
@@ -256,14 +265,44 @@ The rulesets of plan 22 reach the UI at four points:
   ID gives the toast `MIGRATION_BANNER`, and `ConfigurationView` shows the raw editor with the banner, the loader
   message and `Open the migration guide` (`open_migration_guide` opens `MIGRATION_GUIDE`). The file is never written.
 
-## 12. Tests
+## 12. Addons
+
+The addons of plan 18 reach the UI at these points (ui/08 section 9, ui/10 section 13, plan 18 section 6.3):
+
+| Point                  | Code                                                                     | Behaviour                                                                                      |
+|------------------------|--------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
+| Job services           | `jobs.py:JobManager._services_for`                                       | Copies `Services.addon_candidates` (tests inject candidates; production discovers them)        |
+| Header tag             | `shell/bars.py:HeaderBar.parts`, `ADDONS_OFF_TAG`                        | `addons off` while `addons_disabled(env)`; a click opens Project > Addons (E138)               |
+| Project > Addons       | `tabs/project/addons.py:AddonsView`, `backend/addons.py`                 | Read jobs running `addons --list --json`, `--show <name>`, `--check [<name>]`; read-only       |
+| Project > Addons Test  | `AddonsView.run_tests`, `backend/addons.py:addons_test_argv`, `SystemBackend.test_run_body` | `selftest` job: child `addons --test [<name>] [--filter] [--seed] [--timeout] -f json -o <report>`, as System > Self-test; Export through `test_export` |
+| Rules model            | `backend/rules.py:RulesBackend.build_model`                              | `project_addons` then the bound configuration and `RuleCatalog.load(addons=...)`, as `rule --list` |
+| Run panel              | `overlays/run_panel.py`, `backend/addons.py:languages_line`              | `Languages: <checked>` and the skipped ones, from `CheckReport.languages`; hidden without addons |
+| Findings               | `backend/check.py:FindingRow.language`, `ReportModel.languages`, `tabs/findings/model.py:ViewFilters.language` | `lang:` filter and `Language` column, only when the run loaded addons (UI-17, ADD-13) |
+| Check refusal E140     | `backend/addons.py:no_language_banner`                                   | Overview and Findings banner with the check message and hint, then `Project > Addons (7) shows why` |
+| Init and Presets       | `ProjectBackend.addon_presets`, `inspect`, `presets`                     | `available_presets(..., addon_presets)`; a `# Preset: <addon>:<preset>` file reads untouched   |
+| Completion             | `SystemBackend.completion_script(shell, services)`                       | `generate_completion` with `completion_addons`, as `jccs --completion`                         |
+| Insights > Stats       | `tabs/insights/model.py:STATS_SECTIONS`, `SECTION_TITLES`                | The `language` section; with every section asked, `default_sections` decides                   |
+| Configuration          | `GLOBAL_SECTIONS["addons"]`, `ProjectBackend.fields`                     | Global `[addons] disable` with the note `applies to every project on this machine`             |
+
+- `run_addons_command` parses `--no-color addons ...` with `ROOT_COMMAND` and calls
+  `sources/subcommands/addons/handler.py:run_addons` with captured streams, `cwd` the project root and `FORCE_COLOR`
+  removed; a `JccsError` becomes `AddonsOutput.error` (message and hint) with its exit code.
+- `AddonsView` reads `--show` once per addon (cache `details`), never for a `missing` or `disabled` row nor while the
+  session runs without addons: `--show` and `--check` import addon code and the command refuses them (exit 2).
+- Test reuses the self-test child body (`test_run_body`, `-o` file under `<tmp>/jccs-ui-<pid>/addons-test-<n>.json`)
+  and its export (`test_export`, `EXPORT_FORMATS`, `ask_path`); the job argv shown is without `-o`. One Test run at a
+  time; progress lines are not parsed (the report fills the results table at the end).
+- Banner order of `AddonsView.banner_text`: the command error, then the session without addons, then one E135 line
+  per `missing` row (`missing_message`).
+
+## 13. Tests
 
 - `tests/JT/UI/` (`JT_UI` area, `devs/docs/tests.md` §5.8): Textual pilots (`helpers.py:run_pilot`) with fake
   executors, clocks, child launchers and backends; parity groups compare files and outputs with the command line;
   `Visual` compares text snapshots.
 - `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Ui.py`: the start-up checks of `run_ui` through `main`.
 
-## 13. Extension points
+## 14. Extension points
 
 | Change                  | Where                                                                                                                    |
 |-------------------------|--------------------------------------------------------------------------------------------------------------------------|
@@ -274,7 +313,7 @@ The rulesets of plan 22 reach the UI at four points:
 | New tab                 | `TAB_PACKAGES`, `TAB_INFO`, a package with `pane.py`, `keys.py`, `controls.py`, a style file                             |
 | New theme               | `themes.py:_VALUES` (and `_DARK`), with every role of `_ROLES`                                                           |
 
-## 14. Invariants and limits
+## 15. Invariants and limits
 
 INVARIANT: only `sources/subcommands/ui/handler.py:run_ui` imports `sources.ui`; other commands never import Textual
 (`JT_APPLICATION_JCCS_Ui:JT_ui_lazy_import`).
@@ -291,7 +330,8 @@ INVARIANT: UI checks run with `--no-history` unless `Record in history` is set, 
 from the state file (`run_settings.py:NOT_RESTORED`, `JT_UI_JCCS_Check:JT_run_settings_record_history`).
 LIMIT:     screens import some JCCS modules directly besides the backend: `sources.engine.api.CheckReport` (types),
 `sources.application.main` (console), `sources.cli`, `sources.outputs.terminal.layout.ascii_only`,
-`sources.setup.info.flatten`; the backend imports the `check`, `doctor`, `watch`, `test` and `update` handlers.
+`sources.setup.info.flatten`, `sources.addons.discovery.addons_disabled`, `sources.addons.install.install_command`;
+the backend imports the `check`, `doctor`, `watch`, `test`, `update` and `addons` handlers.
 LIMIT:     clipboard copies use OSC 52 (`App.copy_to_clipboard`); the UI cannot know whether the terminal accepted it.
 LIMIT:     the mouse inside tmux needs `set -g mouse on`; the UI does not detect tmux.
 LIMIT:     a theme chosen in the palette is kept as the `theme` override of the state file (`JccsApp.choose_theme`); it
@@ -309,3 +349,14 @@ TODO:      the `Ruleset` action on a language node of the Catalogue tree (write 
 not implemented (ui/06, plan 22 SET-13).
 TODO:      Project > Configuration shows `U upgrade to schema 3` even when the file is at schema 3
 (`tabs/project/configuration.py:ConfigurationView`, ui/08).
+INVARIANT: Project > Addons never writes: no install, no removal, no change of `[addons] enable`
+(`JT_UI_JCCS_Addons:JT_addons_subtab_screen`).
+INVARIANT: with addons on, the addon rules of the Rules model are those of `jccs rule --list`; with JCCS_DISABLE_ADDONS
+there are none (`JT_UI_JCCS_Addons:JT_addons_rules_model_packages`).
+TODO:      Project > Addons has no Enable/Disable (pending change of `[addons] enable`), Settings (`[addon:<name>]`
+fields from the manifest specs) nor Machine disable action (ui/08 section 9); Test has no progress bar, rerun of the
+failures nor test tree (`addons --test --list`) as System > Self-test has;
+the Configuration editor has no generated fields for `[jccs] languages`, `[addon:<name>]` or `[files]`.
+TODO:      ui/10 E137: the internal-error banner does not name the addon of a crashing check.
+TODO:      the Findings Language filter is a choice modal on the `lang:` tile, not a Select in the bar (ui/04 section
+5.2).

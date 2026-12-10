@@ -26,6 +26,7 @@ from sources.integrations.update.installers import (
     InstallTarget,
     _install_pypi,
     _sync_dependencies,
+    reinject_command,
     asset_name,
     detect_install,
     manual_command,
@@ -33,6 +34,7 @@ from sources.integrations.update.installers import (
     ui_extra_installed,
 )
 from sources.integrations.update.releases import Release, changelog_section, parse_release_version, select_latest
+from sources.integrations.update.addons import AddonDistribution, incompatible, installed_addons, jccs_constraint
 from sources.integrations.update.state import load_state
 from sources.services import Services
 from sources.subcommands.update.handler import run_update
@@ -393,6 +395,212 @@ def JT_update_usage() -> None:
     """
     for argv in (["update", "--rollback", "--pin", "2.0.0"], ["update", "--check", "--notes"], ["update", "--rollback", "--channel", "beta"]):
         Assertion.eq(run_main(argv)[0], 2, f"{argv} accepted")
+
+
+# Addons installed next to the fake installation: alpha accepts 2.1.0, beta does not.
+ADDONS: tuple[AddonDistribution, ...] = (
+    AddonDistribution("alpha", "jccs-alpha", "1.0.0", ">=2.0,<3"),
+    AddonDistribution("beta", "jccs-beta", "0.5.0", "<2.1"),
+)
+
+
+class _Point:
+    """
+        Fake entry point of a distribution.
+
+        Attributes
+        ----------
+        name : str
+            Entry point name.
+        group : str
+            Entry point group.
+    """
+
+    def __init__(self, name: str, group: str) -> None:
+        """
+            Create the entry point.
+
+            Parameters
+            ----------
+            name : str
+                Entry point name.
+            group : str
+                Entry point group.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.name: str = name
+        self.group: str = group
+
+
+class _Distribution:
+    """
+        Fake installed distribution: metadata only.
+
+        Attributes
+        ----------
+        metadata : dict[str, str]
+            `Name` field.
+        version : str
+            Version.
+        requires : list[str] | None
+            `Requires-Dist` values.
+        entry_points : list[_Point]
+            Entry points.
+    """
+
+    def __init__(self, name: str, version: str, requires: list[str] | None, points: list[_Point]) -> None:
+        """
+            Create the distribution.
+
+            Parameters
+            ----------
+            name : str
+                Distribution name.
+            version : str
+                Version.
+            requires : list[str] | None
+                `Requires-Dist` values.
+            points : list[_Point]
+                Entry points.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.metadata: dict[str, str] = {"Name": name}
+        self.version: str = version
+        self.requires: list[str] | None = requires
+        self.entry_points: list[_Point] = points
+
+
+class _FailingInject(_Runner):
+    """
+        Fake runner whose `pipx inject` of jccs-alpha fails.
+    """
+
+    def __call__(self, arguments: list[str], directory: Path | None) -> tuple[int, str]:
+        """
+            Record a command; fail the injection of jccs-alpha.
+
+            Parameters
+            ----------
+            arguments : list[str]
+                Command.
+            directory : Path | None
+                Working directory.
+
+            Returns
+            ----------
+            tuple[int, str]
+                Exit code and output.
+        """
+        self.commands.append(arguments)
+        return (1, "no matching distribution") if arguments[:2] == ["pipx", "inject"] and "jccs-alpha" in arguments[-1] else (0, "")
+
+
+def JT_update_addon_metadata() -> None:
+    """
+        Addons are read from distribution metadata only (a `jccs.addons` entry point), with their `Requires-Dist`
+        constraint on JCCS (plan 18, section 8); a JCCS version outside it is a conflict, an unreadable constraint
+        never is.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    distributions = [
+        _Distribution("jccs_alpha", "1.0.0", ["jarbin-c-coding-style>=2.0,<3", "pyyaml"], [_Point("alpha", "jccs.addons")]),
+        _Distribution("jccs-beta", "0.5.0", ["Jarbin_C_Coding_Style (<2.1)", "jarbin-c-coding-style[ui]>=9; extra == \"ui\""], [_Point("beta", "jccs.addons")]),
+        _Distribution("jccs-tool", "1.0.0", None, [_Point("tool", "console_scripts")]),
+        _Distribution("jccs-free", "2.0.0", None, [_Point("free", "jccs.addons")]),
+    ]
+    found = installed_addons(distributions)
+    Assertion.eq([(item.name, item.distribution, item.version, item.constraint) for item in found],
+                 [("alpha", "jccs-alpha", "1.0.0", ">=2.0,<3"), ("beta", "jccs-beta", "0.5.0", "<2.1"), ("free", "jccs-free", "2.0.0", "")], "addons")
+    Assertion.eq([item.name for item in incompatible(found, "2.1.0")], ["beta"], "conflicts")
+    Assertion.eq(incompatible(found, "2.0.5"), (), "no conflict")
+    Assertion.eq(jccs_constraint(["jarbin-c-coding-style"]), "", "no constraint")
+    Assertion(AddonDistribution("odd", "jccs-odd", "1", "<<2").accepts("2.1.0"), "unreadable constraint refused")
+    Assertion.eq(reinject_command(ADDONS[0], "2.1.0"), ["pipx", "inject", DISTRIBUTION_NAME, "jccs-alpha==1.0.0"], "same version")
+    Assertion.eq(reinject_command(ADDONS[1], "2.1.0"), ["pipx", "inject", DISTRIBUTION_NAME, "jccs-beta"], "newest compatible")
+
+
+def _update_with_addons(argv: list[str], state_home: str, target: InstallTarget, runner: _Runner, addons: tuple[AddonDistribution, ...]) -> tuple[ExitCode, str, str]:
+    """
+        Run `jccs update` with fakes and installed addons.
+
+        Parameters
+        ----------
+        argv : list[str]
+            Arguments after `update`.
+        state_home : str
+            XDG_STATE_HOME.
+        target : InstallTarget
+            Install method.
+        runner : _Runner
+            Fake runner.
+        addons : tuple[AddonDistribution, ...]
+            Installed addons.
+
+        Returns
+        ----------
+        tuple[ExitCode, str, str]
+            Exit code, stdout and stderr.
+    """
+    stdout: io.StringIO = io.StringIO()
+    stderr: io.StringIO = io.StringIO()
+    environment: dict[str, str] = {"XDG_STATE_HOME": state_home, "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": state_home}
+    services: Services = Services(io.StringIO(), stdout, stderr, environment, Path(state_home))
+    parsed = ArgumentParser(ROOT_COMMAND).parse(["update", *argv])
+    code: ExitCode = run_update(parsed, services, fetch=_fetcher(), runner=runner, build=_build("pypi"), target=target, addons=addons)
+    return code, stdout.getvalue(), stderr.getvalue()
+
+
+def JT_update_keeps_addons() -> None:
+    """
+        Addons survive an update (plan 18, section 11.8): a conflict with the target is warned before installing;
+        pip keeps them in the environment; uv reinstalls with one `--with` each; pipx injects each again, at the
+        same version when it accepts the new JCCS; a failed injection is reported with its exact command and does
+        not undo the update (ADD-22); a git checkout syncs with `--inexact`. Without addon the output is unchanged.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as state_home:
+        venv: InstallTarget = InstallTarget("pypi", "pip", Path(state_home) / "venv")
+        code, out, err = _update_with_addons(["--yes"], state_home, venv, _Runner(), ADDONS)
+        Assertion.eq(code, ExitCode.OK, "exit code")
+        Assertion(err.startswith("jccs: warning: the addon jccs-beta 0.5.0 requires jarbin-c-coding-style<2.1; JCCS 2.1.0 does not satisfy it"), f"conflict: {err!r}")
+        Assertion.eq(out.splitlines()[-1], "Addons kept in the environment: jccs-alpha 1.0.0, jccs-beta 0.5.0.", "pip")
+        payload = json.loads(_update_with_addons(["--rollback", "--yes", "--json"], state_home, venv, _Runner(), ADDONS)[1])
+        Assertion.eq([(entry["name"], entry["result"], entry["compatible"]) for entry in payload["addons"]], [("alpha", "kept", True), ("beta", "kept", True)], "rollback json")
+        Assertion("addons" not in json.loads(_update_with_addons(["--yes", "--json"], state_home, venv, _Runner(), ())[1]), "vanilla json gained addons")
+        if shutil.which("uv") is not None:
+            runner: _Runner = _Runner()
+            Assertion.eq(_install_pypi(InstallTarget("pypi", "uv", Path(state_home)), "2.1.0", runner, False, ADDONS), (), "uv failures")
+            Assertion.eq(runner.commands[-1], ["uv", "tool", "install", "--force", "--with", "jccs-alpha==1.0.0", "--with", "jccs-beta", f"{DISTRIBUTION_NAME}==2.1.0"], "uv --with")
+            _sync_dependencies(Path(state_home), runner, False, keep_extra=True)
+            Assertion.eq(runner.commands[-1], ["uv", "sync", "--inexact"], "checkout keeps addons")
+        if shutil.which("pipx") is not None:
+            runner = _FailingInject()
+            pipx: InstallTarget = InstallTarget("pypi", "pipx", Path(state_home) / "pipx")
+            other: str = tempfile.mkdtemp(dir=state_home)
+            code, out, err = _update_with_addons(["--yes", "--json"], other, pipx, runner, ADDONS)
+            Assertion.eq([command[:2] for command in runner.commands], [["pipx", "install"], ["pipx", "inject"], ["pipx", "inject"]], "pipx commands")
+            Assertion.eq(code, ExitCode.OK, "failed inject undid the update")
+            Assertion(f"was not injected again; run: pipx inject {DISTRIBUTION_NAME} jccs-alpha==1.0.0" in err, f"failed inject: {err!r}")
+            entries = json.loads(out)["addons"]
+            Assertion.eq([(entry["result"], entry["command"]) for entry in entries],
+                         [("failed", f"pipx inject {DISTRIBUTION_NAME} jccs-alpha==1.0.0"), ("reinjected", None)], "pipx json")
+            Assertion(load_state(Path(other) / "jccs").previous is not None, "update not recorded")
 
 
 # ---------------------------------------------------------------------------

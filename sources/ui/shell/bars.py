@@ -7,6 +7,7 @@ from textual import events
 from textual.containers import Horizontal
 from textual.widgets import Static
 
+from sources.addons.discovery import addons_disabled
 from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
 from sources.ui.text import home_relative, seconds
 
@@ -18,13 +19,17 @@ if TYPE_CHECKING:
 SHORT_TABS_BELOW: int = 120
 
 # Order in which header parts are dropped on narrow terminals, first dropped first (ui/01 UIN-01).
-HEADER_DROP_ORDER: tuple[str, ...] = ("jobs", "live", "duration", "time", "run")
+HEADER_DROP_ORDER: tuple[str, ...] = ("jobs", "live", "duration", "time", "run", "addons")
+
+# Header tag shown while addons are disabled for the session (`--no-addons`, JCCS_DISABLE_ADDONS; ui/10 E138).
+ADDONS_OFF_TAG: str = "addons off"
 
 
 class HeaderBar(Static):
     """
         One-line header (ui/01 section 2): product and version, project, run number, time, duration, verdict,
-        limits, live mark, running jobs, help button. Parts drop from the right on narrow terminals (UIN-01).
+        limits, live mark, `addons off` (ui/10 E138), running jobs, help button. Parts drop from the right on
+        narrow terminals (UIN-01).
         (Static -> HeaderBar)
     """
 
@@ -81,6 +86,8 @@ class HeaderBar(Static):
                 parts.append(("limits", limits, "bold"))
         if session.live:
             parts.append(("live", f"{symbols['live']} {session.extra.get('live.label') or 'live'}" + ("" if session.root else " (waiting for a project)"), "bold"))
+        if addons_disabled(app.services.env):
+            parts.append(("addons", ADDONS_OFF_TAG, "bold"))
         if getattr(app, "restart_pending", False):
             parts.append(("restart", "restart needed", "bold"))
         running: int = len(app.jobs.running())

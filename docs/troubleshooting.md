@@ -60,6 +60,17 @@ produced by `jccs` itself; paths in them are examples.
 - [Mouse does nothing in tmux](#mouse-does-nothing-in-tmux)
 - [Copy does not reach the clipboard](#copy-does-not-reach-the-clipboard)
 - [Global configuration ignored](#global-configuration-ignored)
+- [Addon is not installed](#addon-is-not-installed)
+- [Addon version out of range](#addon-version-out-of-range)
+- [Addon requirement refused](#addon-requirement-refused)
+- [Addon section of a disabled addon](#addon-section-of-a-disabled-addon)
+- [Unknown language](#unknown-language)
+- [No language to check](#no-language-to-check)
+- [Addon written for another API](#addon-written-for-another-api)
+- [Invalid addon manifest](#invalid-addon-manifest)
+- [Broken addon reference](#broken-addon-reference)
+- [Rule of an addon refused](#rule-of-an-addon-refused)
+- [Addon test fails](#addon-test-fails)
 - [See also](#see-also)
 
 ## Start with jccs doctor
@@ -79,9 +90,9 @@ means and what `--fix` repairs.
 | Exit code | Meaning                                   | Entries                                                    |
 |----------:|-------------------------------------------|------------------------------------------------------------|
 | `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme) |
-| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x) |
-| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed) |
-| `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors) |
+| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused) |
+| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check) |
+| `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails) |
 | `127`     | The shell found no `jccs` command         | [Command not found](#command-not-found)                    |
 
 ## Command not found
@@ -221,12 +232,13 @@ The `group_by` key of `.JCCS/.jccs.ini` is never refused: other formats ignore i
 ## Error in .jccs.ini
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini: Unknown key 'max_error' in [jccs].
+jccs: error: /home/user/project/.JCCS/.jccs.ini:30: Unknown key 'max_error' in [jccs].
 hint: Did you mean 'max_errors'?
 ```
 
 **Cause:** the project configuration has an unknown key, an invalid value or broken INI syntax (`Invalid INI syntax`,
-followed by the line). `jccs check` exits with code `3`. Since 2.1.0, an invalid value gives its line after the path:
+followed by the line). `jccs check` exits with code `3`. Since 2.1.0, an invalid value gives its line after the path,
+and since 3.0.0 an unknown key does too:
 
 ```text
 jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
@@ -759,7 +771,7 @@ jccs init --hooks git --force
 jccs: error: Cannot edit .pre-commit-config.yaml: its repos list is in flow style ([...]).
 hint: Add this entry under repos: by hand:
 hint:   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-hint:     rev: v2.2.0
+hint:     rev: v3.0.0
 hint:     hooks:
 hint:       - id: jccs-check
 hint:         args: [--cache, .JCCS/cache]
@@ -955,6 +967,215 @@ at start and uses the defaults for every section; `jccs check` prints `jccs: war
 **Fix:** correct the value, for example `bell = true`, then press <kbd>Ctrl</kbd>+<kbd>R</kbd> in the UI. The keys are
 in [Configuration file](reference/configuration-file.md#ui).
 
+## Addon is not installed
+
+```text
+jccs: error: The addon 'python' (enabled in [addons] enable) is not installed (installed addons: fake).
+hint: Install it with: uv pip install --python /home/user/tools/Jarbin-C-Coding-Style/.venv/bin/python jccs-python
+```
+
+**Cause:** `[addons] enable` of `.JCCS/.jccs.ini` lists an addon that is not installed in the environment of `jccs`.
+`jccs check` and `jccs rule` stop with exit code `4`. The `hint:` line is the install command of your install method.
+When the message says `required by the addon <name>`, an enabled addon needs it.
+
+**Fix:** run the command of the hint, then check that the addon is `enabled`:
+
+```bash
+jccs addons
+```
+
+To check the project without its addons for now, run `jccs check --no-addons`. See
+[Use addons](guides/addons.md#install-an-addon).
+
+## Addon version out of range
+
+```text
+jccs: error: The addon 'fake' 1.2.0 is installed, but 'fake>=2.0' is enabled in [addons] enable.
+hint: Install a matching version with: uv pip install --python /home/user/tools/Jarbin-C-Coding-Style/.venv/bin/python jccs-fake=='<version>' (or change the constraint).
+```
+
+**Cause:** the installed version of the addon does not match the constraint of `[addons] enable`. The run stops with
+exit code `4`. `jccs addons` shows the addon as `missing`, with the installed and the required versions.
+
+**Fix:** install a version that matches, replacing `<version>` in the hint, or change the constraint in
+`.JCCS/.jccs.ini`:
+
+```ini
+[addons]
+enable = fake>=1.0
+```
+
+## Addon requirement refused
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini:70: [addons] enable: '<2' is not an addon requirement.
+hint: Write an addon name, optionally with PEP 440 constraints: python, cpp>=1.0,<2.
+```
+
+**Cause:** an entry of `[addons] enable` is not an addon name followed by an optional constraint. Here the line was
+`enable = fake>=1.0,<2`: the comma splits the list, so `<2` is read as a second entry. Every command that reads the
+file stops with exit code `3`.
+
+**Fix:** keep one constraint per addon, on one entry:
+
+```ini
+[addons]
+enable = fake>=1.0
+```
+
+## Addon section of a disabled addon
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini:72: Unknown section [addon:python]: the addon 'python' is not enabled.
+hint: Enable it in [addons] enable = python, or remove the section.
+```
+
+**Cause:** `.JCCS/.jccs.ini` has an `[addon:<name>]` section, but `<name>` is not in `[addons] enable`. The run stops
+with exit code `3`.
+
+**Fix:** add the addon to `[addons] enable`, or remove the section. `jccs addons --show <name>` lists the keys the
+addon accepts.
+
+## Unknown language
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini:46: Unknown language 'python' in [jccs] languages.
+hint: Languages: c, make, fake. An addon language needs its addon in [addons] enable.
+```
+
+**Cause:** `[jccs] languages`, a `[rulesets]` key or a `[files]` value names a language that neither **JCCS** nor an
+enabled addon provides. The run stops with exit code `3`.
+
+**Fix:** enable the addon that provides the language, or remove the language. `jccs addons --show <name>` prints the
+languages of an addon:
+
+```bash
+jccs addons --show fake
+```
+
+## No language to check
+
+```text
+jccs: error: no language to check: fake needs an addon (addons are disabled: --no-addons).
+hint: Run without --no-addons, or add a vanilla language (c, make) to [jccs] languages.
+```
+
+**Cause:** `[jccs] languages` lists only languages of addons, and addons are turned off for this run: by
+`--no-addons`, `JCCS_DISABLE_ADDONS` or `[addons] disable` of `~/.JCCS-global/config.ini`. The run stops with exit
+code `4` and records nothing.
+
+The hint follows the cause: `Unset JCCS_DISABLE_ADDONS, ...` for the variable, `Remove the addon from [addons]
+disable of the global config, ...` for the global configuration file.
+
+**Fix:** follow the hint, or add `c` or `make` to `[jccs] languages`:
+
+```ini
+[jccs]
+languages = c, make, fake
+```
+
+## Addon written for another API
+
+```text
+jccs: error: jccs-broken 0.1.0 targets API 2; this JCCS provides API 1.
+hint: Update JCCS.
+```
+
+**Cause:** the addon was written for another version of the addon interface of **JCCS**. An enabled addon in this
+state stops the run with exit code `3`; `jccs addons` lists it as `invalid`.
+
+**Fix:** follow the hint: update **JCCS**, or install a version of the addon written for your **JCCS**. Then check
+every installed addon:
+
+```bash
+jccs addons --check
+```
+
+## Invalid addon manifest
+
+```text
+jccs: error: jccs-sample 0.1.0: the manifest is named 'demo' but its entry point is 'sample'.
+hint: The entry point name, the manifest name and the distribution suffix (jccs-<name>) must be the same.
+```
+
+**Cause:** the manifest of an enabled addon is refused when it loads: a field has a wrong value, or the names of the
+distribution, the entry point and the manifest differ. Every command that loads the addon stops with exit code `3`;
+`jccs addons` lists the addon as `invalid`. A refused field gives a message with `invalid manifest:`, such as:
+
+```text
+jccs: error: jccs-sample 0.1.0: invalid manifest: Invalid addon 'my_sample': the name must be lower-case letters and digits, words joined by '-'.
+```
+
+**Fix:** as a user, report it to the addon and run without it for now (`jccs check --no-addons`). As the author, fix
+the field the message names, then check the addon:
+
+```bash
+jccs addons --check sample
+```
+
+Every field and its rules: [Manifest](addons/manifest.md#validation-messages).
+
+## Broken addon reference
+
+```text
+jccs: error: jccs-sample 0.1.0: languages.sample.frontend: The reference 'jccs_sample.frontend:SampleFrontEnd' names a missing attribute 'SampleFrontEnd'.
+```
+
+**Cause:** a lazy reference of the manifest, here the frontend of the language `sample`, names a module that cannot
+be imported or an attribute that does not exist. `jccs addons` only imports the manifest, so it still lists the
+addon as `available`; the commands that need the reference stop with exit code `3`.
+
+**Fix:** as the author, correct the `ref("module:attribute")` of the field the message names (here
+`languages.sample.frontend`), then load every reference:
+
+```bash
+jccs addons --check sample
+```
+
+```text
+Checking addons (jccs.addons entry points):
+  sample  0.1.0  ok
+1 addon checked: 1 ok, 0 broken.
+```
+
+## Rule of an addon refused
+
+```text
+jccs: error: /home/user/jccs-sample/jccs_sample/rulesets/sample/style/keyword_case.ini:18: Unknown primitive 'sample:keyword_cases'.
+hint: Did you mean 'sample:keyword_case'?
+```
+
+**Cause:** a rule file shipped by an enabled addon breaks the [rule file format](reference/rule-file-format.md#load-time-checks):
+here its check names a primitive the addon does not provide. The rules of every enabled addon load with the project,
+so `jccs check` stops with exit code `3`, and `jccs addons --check` reports the addon as `error`.
+
+**Fix:** as a user, report it to the addon and run without it for now (`jccs check --no-addons`). As the author, fix
+the line the message names, then run the examples of the rules:
+
+```bash
+jccs addons --test sample
+```
+
+## Addon test fails
+
+```text
+FAIL addons/sample/rules/sample/style/keyword_case/bad_1
+    missing main.smp:3:1:case; unexpected main.smp:2:1:case
+```
+
+**Cause:** `jccs addons --test` ran a check the addon ships, and it failed: here a bad example of a rule expects a
+finding on line 3, and the rule reports it on line 2. Tests under `addons/<name>/selftest/` are self-test cases of the
+addon. The run exits with `84`.
+
+**Fix:** as a user, report the output to the addon, at the `issues` address of `jccs addons --show <name>`. As the
+author, fix the rule, its example or the code under test, then run the failing test alone:
+
+```bash
+jccs addons --test --filter addons/sample/rules/sample/style/keyword_case/bad_1
+```
+
+See [Test an addon](addons/testing.md#ship-self-test-cases).
+
 ## See also
 
 - [FAQ](faq.md): short answers about compatibility, licence and the official checker
@@ -966,3 +1187,4 @@ in [Configuration file](reference/configuration-file.md#ui).
 - [History](guides/history.md): history warnings and how to turn the history off
 - [Cleaning](guides/cleaning.md): `--clean`, `--clean-all` and `--restore` messages
 - [Use the terminal UI](guides/ui.md): how `jccs ui` starts, its keys and its limits
+- [Use addons](guides/addons.md): install, enable and turn off addons

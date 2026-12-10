@@ -44,7 +44,7 @@ class SymbolLinkage(Primitive):
         kinds: tuple[str, ...] = run.parameters["symbol_kinds"]
         exempt: frozenset[str] = frozenset(run.parameters["exempt"])
         for unit in run.units():
-            if unit.source.kind is not FileKind.C:
+            if unit.source.kind != FileKind.C:
                 continue
             candidates: list[tuple[str, Token | None]] = []
             if "function" in kinds:

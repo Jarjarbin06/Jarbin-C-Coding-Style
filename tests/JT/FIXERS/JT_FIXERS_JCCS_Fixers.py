@@ -3,7 +3,8 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.configs.project import ProjectConfig
-from sources.constants import BUILTIN_RULES_DIRECTORY, FIX_KINDS
+from sources.constants import BUILTIN_RULES_DIRECTORY
+from sources.fixers.names import VANILLA_FIXER_NAMES as FIX_KINDS
 from sources.errors.config import RuleDefinitionError
 from sources.rules.loader import load_rule_text
 from sources.engine.plan import ActivePlan, build_plan

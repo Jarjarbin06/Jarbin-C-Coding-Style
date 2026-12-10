@@ -134,8 +134,9 @@ def JT_plan_bare_ids_refused() -> None:
 
 def JT_plan_rulesets() -> None:
     """
-        The default C set is epitech; `[rulesets] c = linux` switches the default selection; a rule of another set
-        selected by code joins the plan alone.
+        The default sets are epitech for C and make for Makefiles; `[rulesets] c = linux` switches the default
+        selection and drops the make set (it follows `c=epitech`) unless `make = make` keeps it; a rule of another
+        set selected by code joins the plan alone.
 
         Returns
         ----------
@@ -144,11 +145,14 @@ def JT_plan_rulesets() -> None:
     """
     catalog: RuleCatalog = RuleCatalog.load()
     default = build_plan(catalog, ProjectConfig())
-    Assertion.eq({bound.rule.ruleset for bound in default.rules}, {"epitech"}, "default set is not epitech")
+    Assertion.eq({bound.rule.ruleset for bound in default.rules}, {"epitech", "make"}, "default sets are not epitech and make")
     Assertion("jccs:epitech/functions/number_of_lines" in _active(default), "C-F4 not in the default plan")
+    Assertion({"jccs:make/global_scope/file_header", "jccs:make/functions/number_of_columns"} <= set(_active(default)), "make rules not in the default plan")
     linux = build_plan(catalog, ProjectConfig(rulesets=MappingProxyType({"c": "linux"})))
     Assertion.eq(sorted(_active(linux)), sorted(rule.id for rule in catalog.rules.values() if rule.ruleset == "linux"), "[rulesets] c = linux ignored")
     Assertion({"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"} <= set(_active(linux)), "linux rules missing from the plan")
+    with_make = build_plan(catalog, ProjectConfig(rulesets=MappingProxyType({"c": "linux", "make": "make"})))
+    Assertion.eq({bound.rule.ruleset for bound in with_make.rules}, {"linux", "make"}, "[rulesets] make = make ignored")
     Assertion.eq(_active(build_plan(catalog, ProjectConfig(), only=("LNX-F1",))), ["jccs:linux/functions/line_length"], "code of another set not selected alone")
 
 

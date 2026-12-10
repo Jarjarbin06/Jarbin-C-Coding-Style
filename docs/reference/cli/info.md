@@ -20,6 +20,7 @@ Program and environment info (CI-friendly). Every flag of `jccs info`, in the or
 - [`--config-path`](#--config-path)
 - [`--check-env`](#--check-env)
 - [`--license`](#--license)
+- [`--addons`](#--addons)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
 - [See also](#see-also)
@@ -38,7 +39,7 @@ jccs info [FLAGS]
 
 Print program version. Cannot be combined with [`--author`](#--author), [`--contact`](#--contact),
 [`--build`](#--build), [`--rules-count`](#--rules-count), [`--schema`](#--schema), [`--config-path`](#--config-path),
-[`--check-env`](#--check-env), [`--license`](#--license) (one of them per run).
+[`--check-env`](#--check-env), [`--license`](#--license), [`--addons`](#--addons) (one of them per run).
 
 Example:
 
@@ -69,7 +70,7 @@ jccs info --json
 
 Print author name only. Cannot be combined with [`--version`](#--version), [`--contact`](#--contact),
 [`--build`](#--build), [`--rules-count`](#--rules-count), [`--schema`](#--schema), [`--config-path`](#--config-path),
-[`--check-env`](#--check-env), [`--license`](#--license) (one of them per run).
+[`--check-env`](#--check-env), [`--license`](#--license), [`--addons`](#--addons) (one of them per run).
 
 Example:
 
@@ -85,7 +86,7 @@ jccs info --author
 
 Print contact email only. Cannot be combined with [`--version`](#--version), [`--author`](#--author),
 [`--build`](#--build), [`--rules-count`](#--rules-count), [`--schema`](#--schema), [`--config-path`](#--config-path),
-[`--check-env`](#--check-env), [`--license`](#--license) (one of them per run).
+[`--check-env`](#--check-env), [`--license`](#--license), [`--addons`](#--addons) (one of them per run).
 
 Example:
 
@@ -101,7 +102,8 @@ jccs info --contact
 
 Print build date, commit hash, compiler/runtime info. Cannot be combined with [`--version`](#--version),
 [`--author`](#--author), [`--contact`](#--contact), [`--rules-count`](#--rules-count), [`--schema`](#--schema),
-[`--config-path`](#--config-path), [`--check-env`](#--check-env), [`--license`](#--license) (one of them per run).
+[`--config-path`](#--config-path), [`--check-env`](#--check-env), [`--license`](#--license), [`--addons`](#--addons)
+(one of them per run).
 
 Example:
 
@@ -117,7 +119,7 @@ jccs info --build
 
 Print number of available categories/rules. Cannot be combined with [`--version`](#--version), [`--author`](#--author),
 [`--contact`](#--contact), [`--build`](#--build), [`--schema`](#--schema), [`--config-path`](#--config-path),
-[`--check-env`](#--check-env), [`--license`](#--license) (one of them per run).
+[`--check-env`](#--check-env), [`--license`](#--license), [`--addons`](#--addons) (one of them per run).
 
 Example:
 
@@ -147,7 +149,8 @@ jccs info --plain
 
 Print the JSON schema used by `check --format json`. Cannot be combined with [`--version`](#--version),
 [`--author`](#--author), [`--contact`](#--contact), [`--build`](#--build), [`--rules-count`](#--rules-count),
-[`--config-path`](#--config-path), [`--check-env`](#--check-env), [`--license`](#--license) (one of them per run).
+[`--config-path`](#--config-path), [`--check-env`](#--check-env), [`--license`](#--license), [`--addons`](#--addons)
+(one of them per run).
 
 Example:
 
@@ -163,7 +166,8 @@ jccs info --schema
 
 Print the resolved config/rule path(s) in effect. Cannot be combined with [`--version`](#--version),
 [`--author`](#--author), [`--contact`](#--contact), [`--build`](#--build), [`--rules-count`](#--rules-count),
-[`--schema`](#--schema), [`--check-env`](#--check-env), [`--license`](#--license) (one of them per run).
+[`--schema`](#--schema), [`--check-env`](#--check-env), [`--license`](#--license), [`--addons`](#--addons) (one of them
+per run).
 
 Example:
 
@@ -179,7 +183,8 @@ jccs info --config-path
 
 Verify runtime dependencies and environment setup. Cannot be combined with [`--version`](#--version),
 [`--author`](#--author), [`--contact`](#--contact), [`--build`](#--build), [`--rules-count`](#--rules-count),
-[`--schema`](#--schema), [`--config-path`](#--config-path), [`--license`](#--license) (one of them per run).
+[`--schema`](#--schema), [`--config-path`](#--config-path), [`--license`](#--license), [`--addons`](#--addons) (one of
+them per run).
 
 Example:
 
@@ -195,7 +200,7 @@ jccs info --check-env
 
 Print license information. Cannot be combined with [`--version`](#--version), [`--author`](#--author),
 [`--contact`](#--contact), [`--build`](#--build), [`--rules-count`](#--rules-count), [`--schema`](#--schema),
-[`--config-path`](#--config-path), [`--check-env`](#--check-env) (one of them per run).
+[`--config-path`](#--config-path), [`--check-env`](#--check-env), [`--addons`](#--addons) (one of them per run).
 
 Example:
 
@@ -203,10 +208,27 @@ Example:
 jccs info --license
 ```
 
+## `--addons`
+
+| Syntax     | Default | Since |
+|------------|---------|-------|
+| `--addons` | off     | 3.0.0 |
+
+Print one line per installed addon: name, version, state for this project, API. Cannot be combined with
+[`--version`](#--version), [`--author`](#--author), [`--contact`](#--contact), [`--build`](#--build),
+[`--rules-count`](#--rules-count), [`--schema`](#--schema), [`--config-path`](#--config-path),
+[`--check-env`](#--check-env), [`--license`](#--license) (one of them per run).
+
+Example:
+
+```bash
+jccs info --addons
+```
+
 ## Global flags
 
 These flags of `jccs` are also accepted after `info`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
+[`--no-color`](global.md#--no-color), [`--no-addons`](global.md#--no-addons), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

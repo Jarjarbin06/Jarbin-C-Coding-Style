@@ -72,7 +72,7 @@ Turn off
     [override:<glob>]
     disable = C-F4
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
 `jccs explain` takes exactly one code, of any ruleset. It only reads: it never creates `.JCCS/` and never changes a
@@ -108,6 +108,7 @@ file.
 | Alias             | a value of `aliases`                     | The rule that declares the alias                      |
 | Custom code       | the `code` of a custom rule              | That custom rule of the project                       |
 | Internal code     | `jccs/syntax-error`                      | A diagnostic of **JCCS** itself                       |
+| Addon error code  | `sample:E0001`                           | An error of an installed [addon](addons.md)           |
 
 A rule of a ruleset that the project does not select is explained too. A 2.x rule ID such as
 `functions/number_of_lines` is refused with exit code `2` and the qualified ID to use.
@@ -130,7 +131,7 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/troubleshooting.md
 ```
 
 ## See the values of a project
@@ -225,8 +226,8 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 
 ```json
 {
-  "schema_version": 1,
-  "jccs_version": "2.2.0",
+  "schema_version": 2,
+  "jccs_version": "3.0.0",
   "query": "jccs:epitech/functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {
@@ -240,7 +241,7 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 
 | Field            | Content                                                                                      |
 |------------------|----------------------------------------------------------------------------------------------|
-| `schema_version` | Always `1`                                                                                   |
+| `schema_version` | Always `2`                                                                                   |
 | `jccs_version`   | Version of **JCCS**                                                                          |
 | `query`          | The code as you typed it                                                                     |
 | `matched_by`     | `epitech_code`, `rule_code`, `rule_id`, `check_selector`, `alias`, `custom_code`, `internal` |
@@ -253,6 +254,8 @@ rule has no rationale; `none` when it has neither), `summary`, `advice`, `doc`, 
 `examples` and `turn_off`. JSON examples are never cut. `jccs explain --list --json` prints the list as `codes`, each
 with `code`, `title`, `rule_id`, `kind`, `builtin`, and since 3.0.0 `language`, `ruleset`, `ruleset_title` and
 `selected`.
+
+Since 3.0.0, `schema_version` is `2`: `rule_id` is a qualified ID, and the `--list` entries gain the fields above.
 
 ## Explain every finding of a check
 

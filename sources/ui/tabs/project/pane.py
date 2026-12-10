@@ -11,6 +11,7 @@ from sources.ui.backend.project import SCOPE_GLOBAL, ConfigDraft, InitAnswers, P
 from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.session import EVENT_CONFIG, EVENT_PROJECT, EVENT_REPORT
 from sources.ui.shell.tab import PaletteEntry, TabPane
+from sources.ui.tabs.project.addons import AddonsView
 from sources.ui.tabs.project.configuration import FILE_PROJECT, ConfigurationView
 from sources.ui.tabs.project.init_wizard import InitView
 from sources.ui.tabs.project.maintenance import MaintenanceView
@@ -26,16 +27,17 @@ DISK_POLL_SECONDS: float = 2.0
 # Seconds between two polls of an invalid configuration (ui/10 E19).
 INVALID_POLL_SECONDS: float = 1.0
 
-# Sub-tab ids and titles (ui/08 section 3.1); Addons comes with 3.0.0 (UIP-19).
+# Sub-tab ids and titles (ui/08 section 3.1); Addons since 3.0.0 (UIP-19, ui/08 section 9).
 PROJECT_SUB_TABS: tuple[tuple[str, str], ...] = (
     ("configuration", "Configuration"), ("init", "Init"), ("presets", "Presets"), ("maintenance", "Maintenance"), ("paths", "Paths"),
+    ("addons", "Addons"),
 )
 
 
 class Pane(TabPane):
     """
-        Tab 7, Project (ui/08 sections 3 to 8): Configuration, Init, Presets, Maintenance and Paths, with the context
-        line, the configuration drafts of the session (UIP-04) and the external change polls (UIP-09).
+        Tab 7, Project (ui/08 sections 3 to 9): Configuration, Init, Presets, Maintenance, Paths and Addons, with the
+        context line, the configuration drafts of the session (UIP-04) and the external change polls (UIP-09).
         (TabPane -> Pane)
 
         Attributes
@@ -85,6 +87,7 @@ class Pane(TabPane):
             yield PresetsView()
             yield MaintenanceView()
             yield PathsView()
+            yield AddonsView()
 
     def on_mount(self) -> None:
         """
@@ -161,6 +164,18 @@ class Pane(TabPane):
         """
         return self.query_one(PathsView)
 
+    @property
+    def addons_view(self) -> AddonsView:
+        """
+            The Addons view.
+
+            Returns
+            ----------
+            AddonsView
+                The view.
+        """
+        return self.query_one(AddonsView)
+
     def view(self, sub_tab: str | None) -> Any:
         """
             View of a sub-tab.
@@ -177,7 +192,7 @@ class Pane(TabPane):
         """
         return {
             "configuration": self.configuration, "init": self.init_view, "presets": self.presets_view,
-            "maintenance": self.maintenance_view, "paths": self.paths_view,
+            "maintenance": self.maintenance_view, "paths": self.paths_view, "addons": self.addons_view,
         }.get(sub_tab or "configuration", self.configuration)
 
     def load(self, sub_tab: str | None) -> None:
@@ -595,6 +610,8 @@ class Pane(TabPane):
             PaletteEntry("Project: save configuration as preset", lambda: show("presets", self.save_as_preset), "Presets editor"),
             PaletteEntry("Project: clean the generated state (--clean)", lambda: show("maintenance", self.maintenance_view.action_clean), "key c"),
             PaletteEntry("Project: paths (--paths)", lambda: show("paths"), ""),
+            PaletteEntry("Project: addons (jccs addons)", lambda: show("addons"), ""),
+            PaletteEntry("Project: check the addons (addons --check)", lambda: show("addons", self.addons_view.action_check_all), "key C"),
         ]
         return entries
 

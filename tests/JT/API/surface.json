@@ -1,0 +1,1007 @@
+{
+  "jccs_api": {
+    "API_REVISION": {
+      "kind": "constant",
+      "value": 0
+    },
+    "API_VERSION": {
+      "kind": "constant",
+      "value": 1
+    },
+    "Addon": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "name",
+        "api",
+        "title",
+        "summary",
+        "homepage",
+        "issues",
+        "docs_url",
+        "languages",
+        "primitives",
+        "fixers",
+        "rulesets",
+        "presets",
+        "config",
+        "errors",
+        "selftest",
+        "requires",
+        "module"
+      ],
+      "kind": "class",
+      "members": {
+        "api": "attribute",
+        "api_version": "property (self) -> tuple[int, int]",
+        "config": "attribute",
+        "data_directory": "method (self, relative: str | None) -> pathlib.Path | None",
+        "docs_url": "attribute",
+        "errors": "attribute",
+        "fixers": "attribute",
+        "homepage": "attribute",
+        "issues": "attribute",
+        "languages": "attribute",
+        "module": "attribute",
+        "name": "attribute",
+        "package_directory": "method (self) -> pathlib.Path | None",
+        "presets": "attribute",
+        "primitives": "attribute",
+        "references": "method (self) -> collections.abc.Iterator[tuple[str, jccs_api.addon.LazyRef]]",
+        "required_names": "property (self) -> tuple[str, ...]",
+        "requires": "attribute",
+        "rulesets": "attribute",
+        "selftest": "attribute",
+        "summary": "attribute",
+        "title": "attribute"
+      }
+    },
+    "AddonError": {
+      "bases": [
+        "sources.errors.base.JccsError"
+      ],
+      "kind": "class",
+      "members": {
+        "exit_code": "attribute"
+      }
+    },
+    "ConfigKey": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "name",
+        "type",
+        "default",
+        "minimum",
+        "maximum",
+        "choices",
+        "description"
+      ],
+      "kind": "class",
+      "members": {
+        "choices": "attribute",
+        "default": "attribute",
+        "description": "attribute",
+        "maximum": "attribute",
+        "minimum": "attribute",
+        "name": "attribute",
+        "spec": "method (self) -> Any",
+        "type": "attribute"
+      }
+    },
+    "ExitCode": {
+      "bases": [
+        "IntEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "CONFIG": 3,
+        "ENVIRONMENT": 4,
+        "FINDINGS": 84,
+        "INTERNAL": 1,
+        "INTERRUPTED": 130,
+        "OK": 0,
+        "TIMEOUT": 5,
+        "UPDATE_AVAILABLE": 10,
+        "USAGE": 2
+      }
+    },
+    "JccsError": {
+      "bases": [
+        "jarbin_toolkit_error.exceptions.exceptions.JException"
+      ],
+      "kind": "class",
+      "members": {
+        "advice": "attribute",
+        "code": "attribute",
+        "exit_code": "attribute"
+      }
+    },
+    "Language": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "name",
+        "kinds",
+        "frontend",
+        "shebangs",
+        "vocabulary",
+        "comment_syntax"
+      ],
+      "kind": "class",
+      "members": {
+        "comment_syntax": "attribute",
+        "frontend": "attribute",
+        "kind_ids": "method (self) -> tuple[str, ...]",
+        "kind_specs": "method (self, package: str) -> tuple[typing.Any, ...]",
+        "kinds": "attribute",
+        "name": "attribute",
+        "shebangs": "attribute",
+        "vocabulary": "attribute"
+      }
+    },
+    "LazyRef": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "target"
+      ],
+      "kind": "class",
+      "members": {
+        "attribute": "property (self) -> str | None",
+        "module": "property (self) -> str",
+        "resolve": "method (self) -> Any",
+        "resolved": "property (self) -> bool",
+        "target": "attribute"
+      }
+    },
+    "ref": {
+      "kind": "function",
+      "signature": "(target: str) -> jccs_api.addon.LazyRef"
+    },
+    "require": {
+      "kind": "function",
+      "signature": "(revision: int | tuple[int, int]) -> None"
+    }
+  },
+  "jccs_api.addon": {
+    "Addon": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "name",
+        "api",
+        "title",
+        "summary",
+        "homepage",
+        "issues",
+        "docs_url",
+        "languages",
+        "primitives",
+        "fixers",
+        "rulesets",
+        "presets",
+        "config",
+        "errors",
+        "selftest",
+        "requires",
+        "module"
+      ],
+      "kind": "class",
+      "members": {
+        "api": "attribute",
+        "api_version": "property (self) -> tuple[int, int]",
+        "config": "attribute",
+        "data_directory": "method (self, relative: str | None) -> pathlib.Path | None",
+        "docs_url": "attribute",
+        "errors": "attribute",
+        "fixers": "attribute",
+        "homepage": "attribute",
+        "issues": "attribute",
+        "languages": "attribute",
+        "module": "attribute",
+        "name": "attribute",
+        "package_directory": "method (self) -> pathlib.Path | None",
+        "presets": "attribute",
+        "primitives": "attribute",
+        "references": "method (self) -> collections.abc.Iterator[tuple[str, jccs_api.addon.LazyRef]]",
+        "required_names": "property (self) -> tuple[str, ...]",
+        "requires": "attribute",
+        "rulesets": "attribute",
+        "selftest": "attribute",
+        "summary": "attribute",
+        "title": "attribute"
+      }
+    },
+    "ConfigKey": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "name",
+        "type",
+        "default",
+        "minimum",
+        "maximum",
+        "choices",
+        "description"
+      ],
+      "kind": "class",
+      "members": {
+        "choices": "attribute",
+        "default": "attribute",
+        "description": "attribute",
+        "maximum": "attribute",
+        "minimum": "attribute",
+        "name": "attribute",
+        "spec": "method (self) -> Any",
+        "type": "attribute"
+      }
+    },
+    "Language": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "name",
+        "kinds",
+        "frontend",
+        "shebangs",
+        "vocabulary",
+        "comment_syntax"
+      ],
+      "kind": "class",
+      "members": {
+        "comment_syntax": "attribute",
+        "frontend": "attribute",
+        "kind_ids": "method (self) -> tuple[str, ...]",
+        "kind_specs": "method (self, package: str) -> tuple[typing.Any, ...]",
+        "kinds": "attribute",
+        "name": "attribute",
+        "shebangs": "attribute",
+        "vocabulary": "attribute"
+      }
+    },
+    "LazyRef": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "target"
+      ],
+      "kind": "class",
+      "members": {
+        "attribute": "property (self) -> str | None",
+        "module": "property (self) -> str",
+        "resolve": "method (self) -> Any",
+        "resolved": "property (self) -> bool",
+        "target": "attribute"
+      }
+    },
+    "RESERVED_NAMES": {
+      "kind": "constant",
+      "value": [
+        "all",
+        "any",
+        "c",
+        "h",
+        "jccs",
+        "language",
+        "make",
+        "none",
+        "other",
+        "project"
+      ]
+    },
+    "ref": {
+      "kind": "function",
+      "signature": "(target: str) -> jccs_api.addon.LazyRef"
+    }
+  },
+  "jccs_api.analysis": {
+    "CommonNodeKind": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "BLOCK": "block",
+        "CALL": "call",
+        "CASE": "case",
+        "CLASS_DEFINITION": "class_definition",
+        "COMMENT": "comment",
+        "ELSE": "else",
+        "ERROR": "error",
+        "FILE": "file",
+        "FUNCTION_DECLARATION": "function_declaration",
+        "FUNCTION_DEFINITION": "function_definition",
+        "IDENTIFIER": "identifier",
+        "IF": "if",
+        "IMPORT": "import",
+        "LOOP": "loop",
+        "NUMBER": "number",
+        "PARAMETER": "parameter",
+        "RETURN": "return",
+        "STRING": "string",
+        "SWITCH": "switch"
+      }
+    },
+    "CommonTokenKind": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "COMMENT": "comment",
+        "IDENTIFIER": "identifier",
+        "KEYWORD": "keyword",
+        "NEWLINE": "newline",
+        "NUMBER": "number",
+        "OPERATOR": "operator",
+        "PUNCTUATOR": "punctuator",
+        "STRING": "string",
+        "UNKNOWN": "unknown",
+        "WHITESPACE": "whitespace"
+      }
+    },
+    "Facts": {
+      "bases": [
+        "typing.Protocol"
+      ],
+      "kind": "class",
+      "members": {
+        "from_dict": "method (cls, data: collections.abc.Mapping[str, typing.Any]) -> Self",
+        "names_defined": "method (self) -> frozenset[str]",
+        "names_used": "method (self) -> frozenset[str]",
+        "to_dict": "method (self) -> dict[str, typing.Any]"
+      }
+    },
+    "Line": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "number",
+        "start",
+        "text",
+        "eol"
+      ],
+      "kind": "class",
+      "members": {
+        "end": "property (self) -> int",
+        "eol": "attribute",
+        "is_blank": "property (self) -> bool",
+        "number": "attribute",
+        "start": "attribute",
+        "text": "attribute"
+      }
+    },
+    "Node": {
+      "bases": [
+        "typing.Protocol"
+      ],
+      "kind": "class",
+      "members": {
+        "children": "attribute",
+        "column": "property (self) -> int",
+        "descendants": "method (self, *kinds: str) -> collections.abc.Iterator[typing.Any]",
+        "end_column": "property (self) -> int",
+        "end_line": "property (self) -> int",
+        "fields": "attribute",
+        "first": "attribute",
+        "kind": "attribute",
+        "last": "attribute",
+        "line": "property (self) -> int",
+        "nearest": "method (self, *kinds: str) -> Any",
+        "walk": "method (self) -> collections.abc.Iterator[typing.Any]"
+      }
+    },
+    "Position": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "line",
+        "column",
+        "offset"
+      ],
+      "kind": "class",
+      "members": {
+        "column": "attribute",
+        "line": "attribute",
+        "offset": "attribute"
+      }
+    },
+    "SourceFile": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "path",
+        "raw",
+        "kind",
+        "text",
+        "has_bom",
+        "decode_error",
+        "binary",
+        "skipped",
+        "lines",
+        "language"
+      ],
+      "kind": "class",
+      "members": {
+        "binary": "attribute",
+        "char_offset_of_byte": "method (self, byte_offset: int) -> int",
+        "decode_error": "attribute",
+        "has_bom": "attribute",
+        "is_c_like": "property (self) -> bool",
+        "kind": "attribute",
+        "language": "attribute",
+        "line": "method (self, number: int) -> sources.analysis.source.Line",
+        "lines": "attribute",
+        "path": "attribute",
+        "position": "method (self, offset: int) -> tuple[int, int]",
+        "raw": "attribute",
+        "skipped": "attribute",
+        "text": "attribute"
+      }
+    },
+    "Token": {
+      "bases": [
+        "typing.Protocol"
+      ],
+      "kind": "class",
+      "members": {
+        "column": "attribute",
+        "end_column": "attribute",
+        "end_line": "attribute",
+        "index": "attribute",
+        "kind": "attribute",
+        "line": "attribute",
+        "offset": "attribute",
+        "text": "attribute"
+      }
+    },
+    "Unit": {
+      "bases": [
+        "typing.Protocol"
+      ],
+      "kind": "class",
+      "members": {
+        "source": "attribute",
+        "tokens": "attribute",
+        "tree": "attribute"
+      }
+    },
+    "build_source_file": {
+      "kind": "function",
+      "signature": "(path: str, raw: bytes, *, skipped: str | None = None, kind: str | None = None, language: str | None = None) -> sources.analysis.source.SourceFile"
+    }
+  },
+  "jccs_api.docs": {
+    "generate_rule_pages": {
+      "kind": "function",
+      "signature": "(addon: jccs_api.addon.Addon | None, output: pathlib.Path) -> tuple[pathlib.Path, ...]"
+    }
+  },
+  "jccs_api.errors": {
+    "AddonError": {
+      "bases": [
+        "sources.errors.base.JccsError"
+      ],
+      "kind": "class",
+      "members": {
+        "exit_code": "attribute"
+      }
+    },
+    "AddonLoadError": {
+      "bases": [
+        "sources.errors.config.ConfigError"
+      ],
+      "kind": "class",
+      "members": {}
+    },
+    "ConfigError": {
+      "bases": [
+        "sources.errors.base.JccsError"
+      ],
+      "kind": "class",
+      "members": {
+        "exit_code": "attribute"
+      }
+    },
+    "ExitCode": {
+      "bases": [
+        "IntEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "CONFIG": 3,
+        "ENVIRONMENT": 4,
+        "FINDINGS": 84,
+        "INTERNAL": 1,
+        "INTERRUPTED": 130,
+        "OK": 0,
+        "TIMEOUT": 5,
+        "UPDATE_AVAILABLE": 10,
+        "USAGE": 2
+      }
+    },
+    "InvalidErrorDefinition": {
+      "bases": [
+        "builtins.TypeError"
+      ],
+      "kind": "class",
+      "members": {}
+    },
+    "JccsError": {
+      "bases": [
+        "jarbin_toolkit_error.exceptions.exceptions.JException"
+      ],
+      "kind": "class",
+      "members": {
+        "advice": "attribute",
+        "code": "attribute",
+        "exit_code": "attribute"
+      }
+    },
+    "ProjectEnvironmentError": {
+      "bases": [
+        "sources.errors.base.JccsError"
+      ],
+      "kind": "class",
+      "members": {
+        "exit_code": "attribute"
+      }
+    },
+    "UsageError": {
+      "bases": [
+        "sources.errors.base.JccsError"
+      ],
+      "kind": "class",
+      "members": {
+        "exit_code": "attribute"
+      }
+    },
+    "suggestion_hint": {
+      "kind": "function",
+      "signature": "(suggestions: collections.abc.Sequence[str]) -> str | None"
+    }
+  },
+  "jccs_api.fixers": {
+    "Edit": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "start",
+        "end",
+        "replacement"
+      ],
+      "kind": "class",
+      "members": {
+        "end": "attribute",
+        "replacement": "attribute",
+        "start": "attribute"
+      }
+    },
+    "FixApplicability": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "NONE": "none",
+        "SAFE": "safe",
+        "UNSAFE": "unsafe"
+      }
+    },
+    "FixContext": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "source",
+        "unit",
+        "diagnostic",
+        "parameters"
+      ],
+      "kind": "class",
+      "members": {
+        "diagnostic": "attribute",
+        "eol": "property (self) -> str",
+        "line": "method (self, number: int) -> sources.analysis.source.Line | None",
+        "parameters": "attribute",
+        "source": "attribute",
+        "unit": "attribute"
+      }
+    },
+    "Fixer": {
+      "bases": [
+        "abc.ABC"
+      ],
+      "kind": "class",
+      "members": {
+        "description": "attribute",
+        "kind": "attribute",
+        "propose": "method (self, context: sources.fixers.model.FixContext) -> tuple[sources.fixers.model.Edit, ...]"
+      }
+    }
+  },
+  "jccs_api.frontend": {
+    "FileKindSpec": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "id",
+        "language",
+        "name",
+        "claims",
+        "package"
+      ],
+      "kind": "class",
+      "members": {
+        "claims": "attribute",
+        "id": "attribute",
+        "language": "attribute",
+        "name": "attribute",
+        "package": "attribute",
+        "qualified": "property (self) -> str"
+      }
+    },
+    "Health": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "errors",
+        "items"
+      ],
+      "kind": "class",
+      "members": {
+        "errors": "attribute",
+        "items": "attribute"
+      }
+    },
+    "LanguageFrontend": {
+      "bases": [
+        "abc.ABC"
+      ],
+      "kind": "class",
+      "members": {
+        "analyse": "method (self, source: sources.analysis.source.SourceFile, hints: collections.abc.Mapping[str, typing.Any]) -> sources.languages.frontend.Unit",
+        "dependency_digest": "method (self, path: str, project: Any) -> str",
+        "facts": "method (self, unit: sources.languages.frontend.Unit) -> Any",
+        "hints": "method (self, sources: collections.abc.Sequence[sources.analysis.source.SourceFile], cached: collections.abc.Mapping[str, typing.Any]) -> collections.abc.Mapping[str, typing.Any]",
+        "layers": "attribute",
+        "link": "method (self, facts: collections.abc.Mapping[str, typing.Any], sources: collections.abc.Mapping[str, sources.analysis.source.SourceFile]) -> sources.languages.frontend.LanguageIndex",
+        "name": "attribute",
+        "verifier": "method (self) -> sources.languages.frontend.Verifier | None",
+        "version": "attribute",
+        "vocabulary": "attribute"
+      }
+    },
+    "LanguageIndex": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "data"
+      ],
+      "kind": "class",
+      "members": {
+        "data": "attribute"
+      }
+    },
+    "ProjectHints": {
+      "kind": "function",
+      "signature": "(*args, **kwargs)"
+    },
+    "TextUnit": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "source",
+        "tokens",
+        "tree"
+      ],
+      "kind": "class",
+      "members": {
+        "source": "attribute",
+        "tokens": "attribute",
+        "tree": "attribute"
+      }
+    },
+    "Verifier": {
+      "bases": [
+        "abc.ABC"
+      ],
+      "kind": "class",
+      "members": {
+        "health": "method (self, unit: Any) -> sources.languages.frontend.Health",
+        "same_program": "method (self, before: Any, after: Any) -> str | None",
+        "structure": "method (self, before: Any, after: Any) -> str | None"
+      }
+    },
+    "Vocabulary": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "token_kinds",
+        "trivia_kinds",
+        "node_kinds",
+        "contexts",
+        "aliases"
+      ],
+      "kind": "class",
+      "members": {
+        "aliases": "attribute",
+        "contexts": "attribute",
+        "node_kinds": "attribute",
+        "token_kinds": "attribute",
+        "trivia_kinds": "attribute"
+      }
+    }
+  },
+  "jccs_api.primitives": {
+    "ArgumentSpec": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "name",
+        "type",
+        "default",
+        "minimum",
+        "maximum",
+        "choices",
+        "item_type",
+        "description",
+        "required"
+      ],
+      "kind": "class",
+      "members": {
+        "choices": "attribute",
+        "coerce": "method (self, raw: str, base_directory: pathlib.Path | None = None) -> Any",
+        "default": "attribute",
+        "description": "attribute",
+        "item_type": "attribute",
+        "maximum": "attribute",
+        "minimum": "attribute",
+        "name": "attribute",
+        "required": "attribute",
+        "type": "attribute"
+      }
+    },
+    "ArgumentType": {
+      "bases": [
+        "StrEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "BOOL": "bool",
+        "ENUM": "enum",
+        "FLOAT": "float",
+        "GLOB": "glob",
+        "INT": "int",
+        "LIST": "list",
+        "PATH": "path",
+        "REGEX": "regex",
+        "STR": "str",
+        "TEMPLATE": "template",
+        "WORD_SET": "word_set"
+      }
+    },
+    "CheckRun": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "project",
+        "files",
+        "parameters",
+        "selection",
+        "check",
+        "rule"
+      ],
+      "kind": "class",
+      "members": {
+        "check": "attribute",
+        "files": "attribute",
+        "node_selected": "method (self, unit: sources.analysis.unit.CUnit, node: sources.analysis.syntax.Node, storage: frozenset[str] | None = None) -> bool",
+        "parameters": "attribute",
+        "project": "attribute",
+        "rule": "attribute",
+        "selection": "attribute",
+        "token_selected": "method (self, unit: sources.analysis.unit.CUnit, token: sources.analysis.tokens.Token, default_excluded: frozenset[sources.enums.CodeContext] = frozenset([\"<CodeContext.COMMENT: 'comment'>\", \"<CodeContext.STRING: 'string'>\"])) -> bool",
+        "units": "method (self) -> collections.abc.Iterator[sources.analysis.unit.CUnit]"
+      }
+    },
+    "Finding": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "path",
+        "line",
+        "column",
+        "end_line",
+        "end_column",
+        "name",
+        "value",
+        "limit",
+        "node_key",
+        "review",
+        "data",
+        "message"
+      ],
+      "kind": "class",
+      "members": {
+        "column": "attribute",
+        "data": "attribute",
+        "end_column": "attribute",
+        "end_line": "attribute",
+        "limit": "attribute",
+        "line": "attribute",
+        "message": "attribute",
+        "name": "attribute",
+        "node_key": "attribute",
+        "path": "attribute",
+        "review": "attribute",
+        "value": "attribute"
+      }
+    },
+    "Layer": {
+      "bases": [
+        "IntEnum"
+      ],
+      "kind": "enum",
+      "members": {
+        "PROJECT": 4,
+        "REPOSITORY": 0,
+        "SYNTAX": 3,
+        "TEXT": 1,
+        "TOKENS": 2
+      }
+    },
+    "Primitive": {
+      "bases": [
+        "abc.ABC"
+      ],
+      "kind": "class",
+      "members": {
+        "accepts_language": "method (self, language: str) -> bool",
+        "data_keys": "attribute",
+        "default_message": "attribute",
+        "kind": "attribute",
+        "languages": "attribute",
+        "layer": "attribute",
+        "parameter": "method (self, key: str) -> sources.rules.arguments.ArgumentSpec | None",
+        "parameters": "attribute",
+        "run": "method (self, run: sources.rules.primitives.base.CheckRun) -> collections.abc.Iterator[sources.rules.primitives.base.Finding]",
+        "supported_languages": "method (self) -> tuple[str, ...]",
+        "targets": "attribute",
+        "validate": "method (self, parameters: collections.abc.Mapping[str, typing.Any], check: sources.rules.definition.CheckDefinition) -> None",
+        "where_keys": "attribute"
+      }
+    },
+    "ProjectView": {
+      "bases": [
+        "typing.Protocol"
+      ],
+      "kind": "class",
+      "members": {
+        "files": "method (self, language: str | None = None, kinds: collections.abc.Iterable[str] = ()) -> tuple[sources.analysis.source.SourceFile, ...]",
+        "index": "method (self, language: str) -> sources.languages.frontend.LanguageIndex | None",
+        "root": "property (self) -> pathlib.Path",
+        "settings": "method (self, addon: str) -> collections.abc.Mapping[str, typing.Any]",
+        "unit": "method (self, path: str) -> sources.languages.frontend.Unit | None"
+      }
+    },
+    "node_finding": {
+      "kind": "function",
+      "signature": "(path: str, node: sources.analysis.syntax.Node, **values: Any) -> sources.rules.primitives.base.Finding"
+    },
+    "project_view": {
+      "kind": "function",
+      "signature": "(run: sources.rules.primitives.base.CheckRun) -> sources.languages.view.ProjectView"
+    },
+    "token_finding": {
+      "kind": "function",
+      "signature": "(path: str, token: sources.analysis.tokens.Token, **values: Any) -> sources.rules.primitives.base.Finding"
+    }
+  },
+  "jccs_api.testing": {
+    "CheckResult": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "diagnostics",
+        "outcome",
+        "report"
+      ],
+      "kind": "class",
+      "members": {
+        "codes": "property (self) -> tuple[str, ...]",
+        "diagnostics": "attribute",
+        "outcome": "attribute",
+        "report": "attribute"
+      }
+    },
+    "FixResult": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "files",
+        "applied",
+        "converged",
+        "diagnostics"
+      ],
+      "kind": "class",
+      "members": {
+        "applied": "attribute",
+        "converged": "attribute",
+        "diagnostics": "attribute",
+        "files": "attribute"
+      }
+    },
+    "SelfTestCase": {
+      "bases": [
+        "builtins.object"
+      ],
+      "fields": [
+        "id",
+        "description",
+        "run"
+      ],
+      "kind": "class",
+      "members": {
+        "description": "attribute",
+        "id": "attribute",
+        "run": "attribute"
+      }
+    },
+    "addon_contract_suite": {
+      "kind": "function",
+      "signature": "(addon: jccs_api.addon.Addon | None = None, samples: collections.abc.Mapping[str, collections.abc.Mapping[str, str | bytes]] | None = None) -> Any"
+    },
+    "check_fixers": {
+      "kind": "function",
+      "signature": "(addon: jccs_api.addon.Addon | None = None, *, rules: collections.abc.Sequence[str] = ()) -> tuple[str, ...]"
+    },
+    "check_frontend": {
+      "kind": "function",
+      "signature": "(language: str | jccs_api.addon.Language | sources.languages.frontend.LanguageFrontend | type, samples: collections.abc.Mapping[str, str | bytes]) -> tuple[str, ...]"
+    },
+    "check_manifest": {
+      "kind": "function",
+      "signature": "(addon: jccs_api.addon.Addon) -> tuple[str, ...]"
+    },
+    "check_primitives": {
+      "kind": "function",
+      "signature": "(addon: jccs_api.addon.Addon | None = None, *, rules: collections.abc.Sequence[str] = ()) -> tuple[str, ...]"
+    },
+    "check_rules": {
+      "kind": "function",
+      "signature": "(addon: jccs_api.addon.Addon | None = None, *, rules: collections.abc.Sequence[str] = ()) -> tuple[str, ...]"
+    },
+    "run_check": {
+      "kind": "function",
+      "signature": "(files: collections.abc.Mapping[str, str | bytes], config: str = '', addons: collections.abc.Sequence[jccs_api.addon.Addon] = (), languages: collections.abc.Sequence[str] | None = None, *, only: collections.abc.Sequence[str] = ()) -> jccs_api.testing.CheckResult"
+    },
+    "run_fix": {
+      "kind": "function",
+      "signature": "(files: collections.abc.Mapping[str, str | bytes], config: str = '', addons: collections.abc.Sequence[jccs_api.addon.Addon] = (), languages: collections.abc.Sequence[str] | None = None, *, only: collections.abc.Sequence[str] = ()) -> jccs_api.testing.FixResult"
+    }
+  }
+}

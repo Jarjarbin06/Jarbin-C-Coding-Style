@@ -183,7 +183,7 @@ def JT_check_rulesets() -> None:
         code, out, _ = run_main(["check", "--no-log", "--ci", "--ruleset", "c=gnu"], root)
         Assertion(code == 84 and "src/main.c:3:80: minor [GNU-F1] line is 81 columns long (max 79)" in out and "Rulesets: c=gnu" in out and "[C-" not in out, "--ruleset c=gnu ignored")
         code, _, err = run_main(["check", "--no-log", "--ruleset", "nope"], root)
-        Assertion(code == 2 and "Unknown ruleset 'nope'" in err and "Known rulesets: epitech, gnu, linux." in err, "unknown --ruleset accepted")
+        Assertion(code == 2 and "Unknown ruleset 'nope'" in err and "Known rulesets: epitech, gnu, linux, make." in err, "unknown --ruleset accepted")
         (root / "src/main.c").write_text(DIRTY_SOURCE, encoding="utf-8")
         _, out, _ = run_main(["check", "--no-log", "--ci", "-R", "C-C3", "LNX-G1"], root)
         Assertion("[C-C3]" in out and "[LNX-G1]" in out and "[C-G7]" not in out, "rule of an unselected set not added by --only")

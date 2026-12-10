@@ -3,6 +3,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
+from typing import Any
 
 from sources.analysis.source import SourceFile
 from sources.engine.api import CheckReport
@@ -10,7 +11,7 @@ from sources.engine.plan import ActivePlan
 from sources.enums import FixDecision, FixItemState
 from sources.fixers.conflicts import apply_edits
 from sources.fixers.diff import project_diff
-from sources.fixers.engine import FileFixResult
+from sources.fixers.engine import FileFixResult, analysis_of
 from sources.fixers.interactive import ANSWER_NO, ANSWER_YES, FixKey, InteractiveOutcome, fix_key, fix_project_interactive
 from sources.fixers.model import Fix
 
@@ -253,7 +254,7 @@ def _rejected_key(fix: Fix) -> FixKey:
 
 def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: FixDecisions, *,
                   targets: Iterable[str] | None = None, skipped: Mapping[str, str] | None = None, root: str = ".",
-                  progress: Callable[[str], None] | None = None) -> dict[str, FileFixes]:
+                  progress: Callable[[str], None] | None = None, analysis: Mapping[str, Any] | None = None) -> dict[str, FileFixes]:
     """
         Items of a fix session under some decisions: the interactive session of `check -i`
         (`fix_project_interactive`) answered by the decisions instead of the terminal, recording every question.
@@ -276,6 +277,8 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
             Display name of the project root.
         progress : Callable[[str], None] | None
             Called with the path of each file when its first question comes.
+        analysis : Mapping[str, Any] | None
+            How the files are analysed (`sources.fixers.engine.analysis_of` of the check run); None: vanilla.
 
         Returns
         ----------
@@ -311,7 +314,7 @@ def compute_fixes(plan: ActivePlan, contents: Mapping[str, bytes], decisions: Fi
         asked.setdefault(fix.path, []).append((fix, key, passes[fix.path], fix_lines(fix, source)))
         return ANSWER_YES if decisions.decision(key) is FixDecision.ACCEPTED else ANSWER_NO
 
-    session: InteractiveOutcome = fix_project_interactive(plan, contents, ask, targets=targets, skipped=skipped, root=root)
+    session: InteractiveOutcome = fix_project_interactive(plan, contents, ask, targets=targets, skipped=skipped, root=root, analysis=analysis)
     results: dict[str, FileFixResult] = {file.path: file for file in session.outcome.files}
     files: dict[str, FileFixes] = {}
     for path in sorted(set(asked) | set(results)):
@@ -366,6 +369,8 @@ class FixSession:
             Files listed without content.
         root : str
             Display name of the project root.
+        analysis : Mapping[str, Any] | None
+            How the files are analysed (languages and settings of the addons of the check run).
         targets : tuple[str, ...]
             Analysed files (the run scope).
         files : dict[str, FileFixes]
@@ -379,7 +384,7 @@ class FixSession:
     """
 
     def __init__(self, plan: ActivePlan, contents: Mapping[str, bytes], *, targets: Iterable[str],
-                 skipped: Mapping[str, str] | None = None, root: str = ".") -> None:
+                 skipped: Mapping[str, str] | None = None, root: str = ".", analysis: Mapping[str, Any] | None = None) -> None:
         """
             Create an empty session (see `build`).
 
@@ -395,6 +400,8 @@ class FixSession:
                 Files listed without content.
             root : str
                 Display name of the project root.
+            analysis : Mapping[str, Any] | None
+                How the files are analysed (`analysis_of` of the check run); None: vanilla.
 
             Returns
             ----------
@@ -405,6 +412,7 @@ class FixSession:
         self.contents: Mapping[str, bytes] = MappingProxyType(dict(contents))
         self.skipped: Mapping[str, str] = MappingProxyType(dict(skipped or {}))
         self.root: str = root
+        self.analysis: Mapping[str, Any] | None = analysis
         self.targets: tuple[str, ...] = tuple(sorted(set(targets)))
         self.files: dict[str, FileFixes] = {}
         self.explicit: dict[FixKey, FixDecision] = {}
@@ -435,7 +443,7 @@ class FixSession:
         if targets is not None:
             wanted: set[str] = set(targets)
             analysed = [path for path in analysed if path in wanted]
-        return cls(report.plan, contents, targets=analysed, skipped=skipped, root=report.project.root)
+        return cls(report.plan, contents, targets=analysed, skipped=skipped, root=report.project.root, analysis=analysis_of(report))
 
     @classmethod
     def build(cls, report: CheckReport, *, targets: Iterable[str] | None = None, decisions: FixDecisions | None = None,
@@ -518,7 +526,7 @@ class FixSession:
         targets: list[str] = list(self.targets) if paths is None else [path for path in self.targets if path in set(paths)]
         if not targets:
             return {}
-        return compute_fixes(self.plan, self.contents, decisions, targets=targets, skipped=self.skipped, root=self.root, progress=progress)
+        return compute_fixes(self.plan, self.contents, decisions, targets=targets, skipped=self.skipped, root=self.root, progress=progress, analysis=self.analysis)
 
     def update(self, files: Mapping[str, FileFixes], paths: Iterable[str] | None = None) -> None:
         """

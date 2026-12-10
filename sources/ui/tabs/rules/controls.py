@@ -9,6 +9,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("rule", "search", "rules.catalogue.search", "Search field of the Catalogue (rule --search semantics)"),
     Control("rule", "show", "rules.detail", "Detail sub-tab of the selected rule"),
     Control("rule", "create", "rules.custom.new", "New custom rule modal (n), from the template"),
+    Control("rule", "language", "rules.custom.new.language", "Language field of the New custom rule modal (Not set: a C rule)"),
     Control("rule", "set", "rules.editor", "Editor fields: arguments, severity, globs, checks"),
     Control("rule", "enable", "rules.catalogue.toggle", "Catalogue box (Space) and Editor Enabled radio"),
     Control("rule", "disable", "rules.catalogue.toggle", "Catalogue box (Space), Editor Enabled radio, Explain viewer Disable"),

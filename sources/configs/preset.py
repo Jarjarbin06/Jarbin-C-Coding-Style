@@ -1,5 +1,5 @@
 import difflib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -29,6 +29,36 @@ from sources.utils.versions import check_constraint
 
 # Characters starting a comment line.
 COMMENT_PREFIXES: tuple[str, ...] = ("#", ";")
+
+# Package of the vanilla presets: `jccs:<preset>` names a built-in or global preset (plan 18, section 7.5).
+VANILLA_PACKAGE: str = "jccs"
+
+# Separator of the package and the preset in a qualified preset name (`python:strict`).
+PACKAGE_SEPARATOR: str = ":"
+
+
+@dataclass(frozen=True, slots=True)
+class AddonPresets:
+    """
+        Presets shipped by one installed addon (plan 18, section 7.5), found from its manifest only.
+        (dataclass)
+
+        Attributes
+        ----------
+        addon : str
+            Addon name: its presets are named `<addon>:<preset>`.
+        directory : Path
+            Its `presets` package-data directory.
+        enable : tuple[str, ...]
+            Addons a preset of it enables: the addon, then the addons it requires (recursively).
+        settings : tuple[tuple[str, tuple[ArgumentSpec, ...]], ...]
+            Keys of the `[addon:<name>]` section of each addon of `enable`, as argument specs.
+    """
+
+    addon: str
+    directory: Path
+    enable: tuple[str, ...] = ()
+    settings: tuple[tuple[str, tuple[ArgumentSpec, ...]], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,6 +144,11 @@ class Preset:
             Oldest JCCS version able to use it ("" for any).
         sections : Mapping[str, PresetSection]
             Sections copied into `.jccs.ini` (every section but `[preset]`), merged with its bases.
+        addons : tuple[str, ...]
+            Addons writing it enables (`[addons] enable`): the addon of every addon preset of the chain and the
+            addons they require (plan 18, section 7.5); empty for a vanilla chain.
+        addon_settings : tuple[tuple[str, tuple[ArgumentSpec, ...]], ...]
+            Keys of the `[addon:<name>]` section of each addon of `addons`, written as commented blocks.
     """
 
     name: str
@@ -123,6 +158,8 @@ class Preset:
     chain: tuple[str, ...]
     min_jccs_version: str = ""
     sections: Mapping[str, PresetSection] = field(default_factory=lambda: MappingProxyType({}))
+    addons: tuple[str, ...] = ()
+    addon_settings: tuple[tuple[str, tuple[ArgumentSpec, ...]], ...] = ()
 
     @property
     def summary(self) -> str:
@@ -170,6 +207,8 @@ class PresetListing:
             The loaded preset, or None when it is invalid.
         error : str
             Why it is invalid ("" when valid).
+        addon : str
+            Addon that ships it ("" for a vanilla preset).
     """
 
     name: str
@@ -177,6 +216,19 @@ class PresetListing:
     path: Path
     preset: Preset | None = None
     error: str = ""
+    addon: str = ""
+
+    @property
+    def source_label(self) -> str:
+        """
+            Source as `jccs init --list-presets` prints it: `built-in`, `global`, or `addon:<name>`.
+
+            Returns
+            ----------
+            str
+                The label.
+        """
+        return f"{self.source.value}{PACKAGE_SEPARATOR}{self.addon}" if self.addon else self.source.value
 
 
 def parse_preset_text(text: str, path: str) -> dict[str, PresetSection]:
@@ -352,10 +404,11 @@ def global_presets_directory(global_directory: Path | None) -> Path | None:
     return global_directory / GLOBAL_PRESETS_DIRECTORY_NAME if global_directory is not None else None
 
 
-def find_preset(value: str, global_directory: Path | None, relative_to: Path) -> tuple[Path, PresetSource] | None:
+def find_preset(value: str, global_directory: Path | None, relative_to: Path, addons: Sequence[AddonPresets] = ()) -> tuple[Path, PresetSource] | None:
     """
         File of a preset (plan 16, section 2.4): a path (relative to `relative_to`), else a built-in preset, else a
-        preset of the global directory. A global preset never shadows a built-in one.
+        preset of the global directory. A global preset never shadows a built-in one. `<addon>:<preset>` names a
+        preset of an installed addon, `jccs:<preset>` a vanilla one (plan 18, section 7.5).
 
         Parameters
         ----------
@@ -365,6 +418,8 @@ def find_preset(value: str, global_directory: Path | None, relative_to: Path) ->
             Global directory, or None.
         relative_to : Path
             Directory a relative path starts from.
+        addons : Sequence[AddonPresets]
+            Presets of the installed addons.
 
         Returns
         ----------
@@ -374,6 +429,13 @@ def find_preset(value: str, global_directory: Path | None, relative_to: Path) ->
     if is_preset_path(value):
         path: Path = (relative_to / Path(value).expanduser()).resolve()
         return (path, PresetSource.FILE) if path.is_file() else None
+    package, separator, bare = value.partition(PACKAGE_SEPARATOR)
+    if separator and package != VANILLA_PACKAGE:
+        owner: AddonPresets | None = next((item for item in addons if item.addon == package), None)
+        if owner is None or not PRESET_NAME_PATTERN.fullmatch(bare) or not (owner.directory / f"{bare}{PRESET_FILE_SUFFIX}").is_file():
+            return None
+        return owner.directory / f"{bare}{PRESET_FILE_SUFFIX}", PresetSource.ADDON
+    value = bare if separator else value
     if not PRESET_NAME_PATTERN.fullmatch(value):
         return None
     builtin: Path = BUILTIN_PRESETS_DIRECTORY / f"{value}{PRESET_FILE_SUFFIX}"
@@ -415,9 +477,66 @@ def _merge(base: Mapping[str, PresetSection], child: Mapping[str, PresetSection]
     return merged
 
 
-def load_preset_file(path: Path, source: PresetSource, global_directory: Path | None, seen: tuple[Path, ...] = ()) -> Preset:
+def _owner(path: Path, addons: Sequence[AddonPresets]) -> AddonPresets | None:
     """
-        Load and validate a preset file and the presets it extends (plan 16, section 2.1).
+        Addon whose presets directory holds a preset file.
+
+        Parameters
+        ----------
+        path : Path
+            The preset file.
+        addons : Sequence[AddonPresets]
+            Presets of the installed addons.
+
+        Returns
+        ----------
+        AddonPresets | None
+            The addon, or None.
+    """
+    return next((item for item in addons if item.directory == path.parent), None)
+
+
+def _with_addons(text: str, section: PresetSection | None, enabled: tuple[str, ...]) -> str:
+    """
+        Text of a preset of an addon as it is validated: its `[addons] enable` holds the addons that writing it
+        enables, so that its `[addon:<name>]` sections are accepted. The lines of the file keep their numbers, except
+        after an `[addons]` section that has no `enable` key (one line is added under its header).
+
+        Parameters
+        ----------
+        text : str
+            The preset file.
+        section : PresetSection | None
+            Its `[addons]` section, or None.
+        enabled : tuple[str, ...]
+            Addons the preset enables (none for a vanilla preset: the text is returned as is).
+
+        Returns
+        ----------
+        str
+            The text to validate.
+    """
+    if not enabled:
+        return text
+    if section is None:
+        return text + "\n[addons]\nenable = " + ", ".join(enabled) + "\n"
+    lines: list[str] = text.split("\n")
+    entry: PresetEntry | None = section.entries.get("enable")
+    if entry is None:
+        lines.insert(section.line, "enable = " + ", ".join(enabled))
+        return "\n".join(lines)
+    items: list[str] = [item.strip() for value in entry.values for item in value.split(",") if item.strip()]
+    lines[entry.line - 1] = "enable = " + ", ".join((*items, *enabled))
+    for index in range(entry.line, entry.line - 1 + len(entry.values)):
+        lines[index] = ""
+    return "\n".join(lines)
+
+
+def load_preset_file(path: Path, source: PresetSource, global_directory: Path | None, seen: tuple[Path, ...] = (),
+                     addons: Sequence[AddonPresets] = ()) -> Preset:
+    """
+        Load and validate a preset file and the presets it extends (plan 16, section 2.1). A preset of an addon is
+        named `<addon>:<preset>` and enables its addon (plan 18, section 7.5).
 
         Parameters
         ----------
@@ -429,6 +548,8 @@ def load_preset_file(path: Path, source: PresetSource, global_directory: Path | 
             Global directory, for `extends` by name.
         seen : tuple[Path, ...]
             Files of the presets that extend this one (cycle detection).
+        addons : Sequence[AddonPresets]
+            Presets of the installed addons (`extends = <addon>:<preset>`, and the addon of an addon preset).
 
         Returns
         ----------
@@ -486,21 +607,30 @@ def load_preset_file(path: Path, source: PresetSource, global_directory: Path | 
             raise PresetError(f"Invalid min_jccs_version: {error}.", path=text_path, line=meta.entries["min_jccs_version"].line) from None
         if not compatible:
             raise PresetError(f"This preset needs JCCS {minimum} or newer (running {PROGRAM_VERSION}).", "Update JCCS.", path=text_path)
+    owner: AddonPresets | None = _owner(path, addons) if source is PresetSource.ADDON else None
+    enabled: tuple[str, ...] = owner.enable if owner is not None else ()
+    settings: tuple[tuple[str, tuple[ArgumentSpec, ...]], ...] = owner.settings if owner is not None else ()
+    checked: str = _with_addons(text, sections.get("addons"), enabled)
     try:
-        load_config_text(text, text_path, path.parent, ignored_sections=(PRESET_SECTION,))
+        load_config_text(checked, text_path, path.parent, ignored_sections=(PRESET_SECTION,))
     except ConfigError as error:
         raise PresetError(bare_message(error, text_path), error.hint, path=text_path, line=error.line) from None
+    if owner is not None:
+        name = f"{owner.addon}{PACKAGE_SEPARATOR}{name}"
     chain: tuple[str, ...] = (name,)
     base_name: str = str(values["extends"])
     if base_name:
-        found: tuple[Path, PresetSource] | None = find_preset(base_name, global_directory, path.parent)
+        found: tuple[Path, PresetSource] | None = find_preset(base_name, global_directory, path.parent, addons)
         if found is None:
             raise PresetError(f"Unknown preset '{base_name}' in extends.", "Give a preset name (jccs init --list-presets) or a path to a preset file.", path=text_path, line=meta.entries["extends"].line)
-        base: Preset = load_preset_file(found[0], found[1], global_directory, (*seen, path))
+        base: Preset = load_preset_file(found[0], found[1], global_directory, (*seen, path), addons)
         sections = _merge(base.sections, sections)
         chain = (*base.chain, name)
         minimum = minimum or base.min_jccs_version
-    return Preset(name, str(values["description"]), source, path, chain, minimum, MappingProxyType(sections))
+        enabled = tuple(dict.fromkeys((*base.addons, *enabled)))
+        known: set[str] = {addon for addon, _ in base.addon_settings}
+        settings = (*base.addon_settings, *(item for item in settings if item[0] not in known))
+    return Preset(name, str(values["description"]), source, path, chain, minimum, MappingProxyType(sections), enabled, settings)
 
 
 def bare_message(error: JccsError, path: str) -> str:
@@ -528,9 +658,10 @@ def bare_message(error: JccsError, path: str) -> str:
     return message
 
 
-def load_preset(value: str, global_directory: Path | None, cwd: Path) -> Preset:
+def load_preset(value: str, global_directory: Path | None, cwd: Path, addons: Sequence[AddonPresets] = ()) -> Preset:
     """
-        Load the preset named by `--preset` or a wizard answer: a name or a path.
+        Load the preset named by `--preset` or a wizard answer: a name (`<addon>:<preset>` for a preset of an
+        addon) or a path.
 
         Parameters
         ----------
@@ -540,6 +671,8 @@ def load_preset(value: str, global_directory: Path | None, cwd: Path) -> Preset:
             Global directory, or None.
         cwd : Path
             Directory a relative path starts from.
+        addons : Sequence[AddonPresets]
+            Presets of the installed addons.
 
         Returns
         ----------
@@ -553,23 +686,26 @@ def load_preset(value: str, global_directory: Path | None, cwd: Path) -> Preset:
         PresetError
             The preset is invalid.
     """
-    found: tuple[Path, PresetSource] | None = find_preset(value, global_directory, cwd)
+    found: tuple[Path, PresetSource] | None = find_preset(value, global_directory, cwd, addons)
     if found is None:
-        names: list[str] = [listing.name for listing in available_presets(global_directory)]
+        names: list[str] = [listing.name for listing in available_presets(global_directory, addons)]
         raise UnknownPresetError(value, difflib.get_close_matches(value, names, n=3), is_preset_path(value))
-    return load_preset_file(found[0], found[1], global_directory)
+    return load_preset_file(found[0], found[1], global_directory, addons=addons)
 
 
-def available_presets(global_directory: Path | None) -> list[PresetListing]:
+def available_presets(global_directory: Path | None, addons: Sequence[AddonPresets] = ()) -> list[PresetListing]:
     """
-        Every preset that `--preset <name>` can name: the built-in ones, then the ones of the global directory, each
-        loaded (an invalid one is listed with its error). A global preset that has the name of a built-in one is
-        listed as invalid: the built-in one wins.
+        Every preset that `--preset <name>` can name: the built-in ones, then the ones of the global directory, then
+        the ones of the installed addons (`<addon>:<preset>`, plan 18 section 11.7), each loaded (an invalid one is
+        listed with its error). A global preset that has the name of a built-in one is listed as invalid: the
+        built-in one wins.
 
         Parameters
         ----------
         global_directory : Path | None
             Global directory, or None.
+        addons : Sequence[AddonPresets]
+            Presets of the installed addons.
 
         Returns
         ----------
@@ -594,7 +730,19 @@ def available_presets(global_directory: Path | None) -> list[PresetListing]:
                 listings.append(PresetListing(path.stem, source, path, error="invalid file name (lower-case letters, digits, '-' and '_')"))
                 continue
             try:
-                listings.append(PresetListing(path.stem, source, path, load_preset_file(path, source, global_directory)))
+                listings.append(PresetListing(path.stem, source, path, load_preset_file(path, source, global_directory, addons=addons)))
             except JccsError as error:
                 listings.append(PresetListing(path.stem, source, path, error=error_message(error).splitlines()[0]))
+    for owner in sorted(addons, key=lambda item: item.addon):
+        for path in sorted(owner.directory.glob(f"*{PRESET_FILE_SUFFIX}")) if owner.directory.is_dir() else ():
+            if not path.is_file():
+                continue
+            name: str = f"{owner.addon}{PACKAGE_SEPARATOR}{path.stem}"
+            if not PRESET_NAME_PATTERN.fullmatch(path.stem) or path.stem == NO_PRESET:
+                listings.append(PresetListing(name, PresetSource.ADDON, path, error="invalid file name (lower-case letters, digits, '-' and '_')", addon=owner.addon))
+                continue
+            try:
+                listings.append(PresetListing(name, PresetSource.ADDON, path, load_preset_file(path, PresetSource.ADDON, global_directory, addons=addons), addon=owner.addon))
+            except JccsError as error:
+                listings.append(PresetListing(name, PresetSource.ADDON, path, error=error_message(error).splitlines()[0], addon=owner.addon))
     return listings

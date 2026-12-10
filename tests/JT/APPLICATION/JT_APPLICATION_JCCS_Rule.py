@@ -1,11 +1,13 @@
 import json
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.configs.editor import IniEditor
 from sources.rules.catalog import RuleCatalog
+from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_text
 from sources.rules.template import render_rule_skeleton
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
@@ -153,8 +155,9 @@ def JT_rule_list_show_search() -> None:
 
 def JT_rule_list_rulesets() -> None:
     """
-        --list-rulesets lists every set of every language, in text and JSON, with the selected and default sets;
-        --ruleset and `[rulesets]` change the selected set, and `rule --ruleset linux --list` shows the linux rules on.
+        --list-rulesets lists every set of every language (`make` for Makefiles included), in text and JSON, with the
+        selected and default sets; --ruleset and `[rulesets]` change the selected set (and drop `make`, which follows
+        `c=epitech`), and `rule --ruleset linux --list` shows the linux rules on.
 
         Returns
         ----------
@@ -166,19 +169,20 @@ def JT_rule_list_rulesets() -> None:
         code, out, _ = run_main(["rule", "--list-rulesets"], root)
         rows: dict[str, str] = _rows(out, "jccs:")
         Assertion(code == 0 and out.splitlines()[0].split() == ["RULESET", "LANGUAGE", "PREFIX", "RULES", "STATE"], "invalid --list-rulesets header")
-        Assertion.eq(set(rows), {"jccs:epitech", "jccs:gnu", "jccs:linux"}, "invalid --list-rulesets sets")
+        Assertion.eq(set(rows), {"jccs:epitech", "jccs:gnu", "jccs:linux", "jccs:make"}, "invalid --list-rulesets sets")
+        Assertion.eq(rows["jccs:make"].split()[1:], ["make", "C-", "2", "selected,", "default"], "invalid make row")
         counts: dict[str, str] = {name: str(sum(1 for rule in RuleCatalog.load().rules.values() if rule.ruleset == name)) for name in ("linux", "gnu")}
         Assertion(rows["jccs:epitech"].endswith("selected, default") and rows["jccs:linux"].split()[1:] == ["c", "LNX-", counts["linux"], "-"] and rows["jccs:gnu"].split()[1:] == ["c", "GNU-", counts["gnu"], "-"], "invalid --list-rulesets rows")
         Assertion("Linux kernel coding style: " in out, "set summary missing")
         code, out, _ = run_main(["rule", "--list-rulesets", "--json"], root)
         document = json.loads(out)
         sets: dict[str, dict] = {item["id"]: item for item in document["rulesets"]}
-        Assertion(code == 0 and document["schema_version"] == 1 and list(sets) == ["jccs:epitech", "jccs:gnu", "jccs:linux"], "invalid --list-rulesets --json")
-        Assertion.eq({key: (item["language"], item["code_prefix"], item["default"], item["selected"], item["rules"]) for key, item in sets.items() if key != "jccs:epitech"}, {"jccs:gnu": ("c", "GNU-", False, False, int(counts["gnu"])), "jccs:linux": ("c", "LNX-", False, False, int(counts["linux"]))}, "invalid set entries")
+        Assertion(code == 0 and document["schema_version"] == 1 and list(sets) == ["jccs:epitech", "jccs:gnu", "jccs:linux", "jccs:make"], "invalid --list-rulesets --json")
+        Assertion.eq({key: (item["language"], item["code_prefix"], item["default"], item["selected"], item["rules"]) for key, item in sets.items() if key != "jccs:epitech"}, {"jccs:gnu": ("c", "GNU-", False, False, int(counts["gnu"])), "jccs:linux": ("c", "LNX-", False, False, int(counts["linux"])), "jccs:make": ("make", "C-", True, True, 2)}, "invalid set entries")
         epitech_rules: int = len([item for item in json.loads(run_main(["rule", "--list", "--json"], root)[1])["rules"] if item["ruleset"] == "epitech"])
         Assertion.eq((sets["jccs:epitech"]["default"], sets["jccs:epitech"]["selected"], sets["jccs:epitech"]["rules"]), (True, True, epitech_rules), "invalid epitech entry")
         selected = {item["id"]: item["selected"] for item in json.loads(run_main(["rule", "--list-rulesets", "--json", "--ruleset", "linux"], root)[1])["rulesets"]}
-        Assertion.eq(selected, {"jccs:epitech": False, "jccs:gnu": False, "jccs:linux": True}, "--ruleset ignored by --list-rulesets")
+        Assertion.eq(selected, {"jccs:epitech": False, "jccs:gnu": False, "jccs:linux": True, "jccs:make": False}, "--ruleset ignored by --list-rulesets")
         code, out, _ = run_main(["rule", "--ruleset", "linux", "--list"], root)
         rows = _rows(out, "LNX-") | _rows(out, "C-F4")
         Assertion(code == 0 and " on " in rows["LNX-F1"] and " on " in rows["LNX-G1"] and "not selected" in rows["C-F4"], "--ruleset linux --list does not select the linux rules")
@@ -186,7 +190,7 @@ def JT_rule_list_rulesets() -> None:
         (root / ".JCCS").mkdir(exist_ok=True)
         (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = gnu\n", encoding="utf-8")
         _, out, _ = run_main(["rule", "--list-rulesets"], root)
-        Assertion(_rows(out, "jccs:")["jccs:gnu"].endswith("selected") and _rows(out, "jccs:")["jccs:epitech"].endswith("-, default"), "[rulesets] ignored by --list-rulesets")
+        Assertion(_rows(out, "jccs:")["jccs:gnu"].endswith("selected") and _rows(out, "jccs:")["jccs:epitech"].endswith("-, default") and _rows(out, "jccs:")["jccs:make"].endswith("-, default"), "[rulesets] ignored by --list-rulesets")
 
 
 def JT_rule_settings() -> None:
@@ -279,6 +283,55 @@ def JT_rule_custom_lifecycle() -> None:
         Assertion(not target.exists(), "file not deleted")
 
 
+def JT_rule_create_language() -> None:
+    """
+        `rule --create --language make` writes a schema 4 Make rule (`language = make`, `applies_to = make`, Makefile
+        examples) that validates, runs on Makefiles and is reset in its language; without `--language` the key stays
+        empty (a C rule). An unknown language and `--language` without `--create` exit 2.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory)
+        (root / "Makefile").write_text("all:\n\t# TODO: link\n", encoding="utf-8")
+        target: Path = root / ".JCCS" / "rules" / "build" / "no_todo.ini"
+        code, out, _ = run_main(["rule", "--create", "build", "no_todo", "--language", "make"], root)
+        Assertion.eq((code, out.strip()), (0, str(target)), "--create --language make failed")
+        text: str = target.read_text(encoding="utf-8")
+        Assertion.eq(text, render_rule_skeleton("build", "no_todo", "make"), "file differs from the skeleton")
+        Assertion("\nschema = 4\n" in text and "\nlanguage = make\n" in text and "\napplies_to = make\n" in text and "[example:bad_1:file:Makefile]" in text, "invalid Make skeleton")
+        Assertion("--create build no_todo --language make`" in text, "command not recorded in the header")
+        rule: RuleDefinition = load_rule_text(text, "build", "no_todo")
+        Assertion.eq((rule.language, rule.applies_to, rule.status.value, len(rule.examples)), ("make", frozenset({"make"}), "preview", 2), "invalid Make rule")
+        Assertion.eq(run_main(["rule", "--validate", str(target)], root)[0], 0, "Make skeleton invalid")
+        detail: dict[str, Any] = json.loads(run_main(["rule", "--show", "project:build/no_todo", "--json"], root)[1])["rule"]
+        Assertion.eq((detail["language"], detail["package"], detail["origin"]), ("make", "project", "custom"), "invalid --show JSON")
+        _, out, _ = run_main(["rule", "--show", "project:build/no_todo"], root)
+        Assertion("package: project   ruleset: project (custom rule)   language: make" in out and "(custom)" in out, out)
+        run_main(["rule", "--enable", "project:build/no_todo"], root)
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-R", "project:build/no_todo"], root)
+        Assertion("Makefile:2:4: minor [project:build/no_todo]" in out, f"Make rule did not run: {out}")
+        target.write_text(text.replace("default = TODO", "default = FIXME"), encoding="utf-8")
+        run_main(["rule", "--reset", "project:build/no_todo"], root)
+        Assertion.eq(target.read_text(encoding="utf-8"), text, "--reset did not keep the language")
+        Assertion.eq(run_main(["rule", "--create", "team", "plain"], root)[0], 0, "--create without --language failed")
+        plain: str = (root / ".JCCS" / "rules" / "team" / "plain.ini").read_text(encoding="utf-8")
+        Assertion("\nlanguage =\n" in plain and "\napplies_to = c, h\n" in plain and "[example:bad_1:file:bad.c]" in plain, "invalid default skeleton")
+        Assertion.eq(load_rule_text(plain, "team", "plain").language, "c", "default skeleton is not a C rule")
+        _, out, _ = run_main(["rule", "--list"], root)
+        Assertion("project / build (make)" in out and "project / team (c)" in out and "jccs:make / functions (make)" in out, "language not in the headings")
+        code, _, err = run_main(["rule", "--create", "team", "other", "--language", "mak"], root)
+        Assertion(code == 2 and "Unknown language 'mak'. Did you mean 'make'?" in err and "Languages: c, make." in err, f"unknown language: {code} {err}")
+        Assertion(not (root / ".JCCS" / "rules" / "team" / "other.ini").exists(), "file written for an unknown language")
+        code, _, err = run_main(["rule", "--list", "--language", "make"], root)
+        Assertion(code == 2 and "--language only applies to --create." in err, f"--language with --list: {code} {err}")
+        Assertion.eq(run_main(["rule", "--language", "make"], root)[0], 2, "--language alone accepted")
+        Assertion.eq(run_main(["rule", "--create", "team", "x", "--language"], root)[0], 2, "--language without a value accepted")
+
+
 def JT_rule_duplicate() -> None:
     """
         --duplicate copies a rule of any set into the project as `project:<category>/<name>` with the code
@@ -367,6 +420,7 @@ def JT_rule_validate() -> None:
         code, out, _ = run_main(["rule", "--validate", "bad.ini", "--json"], root)
         document = json.loads(out)
         Assertion(code == 3 and not document["valid"] and document["problems"][0]["line"] == 1, "invalid JSON report")
+        Assertion.eq((document["schema_version"], "notes" in document), (2, True), "JSON schema 2 with notes")
         Assertion.eq(run_main(["rule", "--validate", "missing.ini"], root)[0], 4, "missing file not an environment error")
 
 

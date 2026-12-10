@@ -223,15 +223,49 @@ class Primitive(ABC):
             Extra message placeholders the primitive provides in `Finding.data`.
         default_message : str
             Message template used when the check sets none.
+        languages : tuple[str, ...]
+            Languages the primitive accepts (`*`: every language); empty means the default of its layer: every
+            language for repository and text primitives, `c` for the others (plan 21, section 4.1).
     """
 
     kind: ClassVar[str]
     layer: ClassVar[Layer]
+    languages: ClassVar[tuple[str, ...]] = ()
     parameters: ClassVar[tuple[ArgumentSpec, ...]] = ()
     targets: ClassVar[tuple[str, ...]] = ()
     where_keys: ClassVar[frozenset[str]] = frozenset()
     data_keys: ClassVar[frozenset[str]] = frozenset()
     default_message: ClassVar[str] = "{code}: style violation"
+
+    def supported_languages(self) -> tuple[str, ...]:
+        """
+            Languages the primitive accepts.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                `languages` when set, else `("*",)` up to the TEXT layer and `("c",)` above.
+        """
+        if self.languages:
+            return self.languages
+        return ("*",) if self.layer <= Layer.TEXT else ("c",)
+
+    def accepts_language(self, language: str) -> bool:
+        """
+            Whether a rule of a language may use the primitive.
+
+            Parameters
+            ----------
+            language : str
+                Language of the rule.
+
+            Returns
+            ----------
+            bool
+                True when accepted.
+        """
+        supported: tuple[str, ...] = self.supported_languages()
+        return "*" in supported or language in supported
 
     def parameter(self, key: str) -> ArgumentSpec | None:
         """

@@ -1861,7 +1861,7 @@ class LiveBackend:
         """
         from sources.analysis.source import detect_file_kind
 
-        if detect_file_kind(path.name) is FileKind.OTHER:
+        if detect_file_kind(path.name) == FileKind.OTHER:
             return False
         resolved: Path = Path(os.path.normpath(path))
         for target in spec.targets or (root,):

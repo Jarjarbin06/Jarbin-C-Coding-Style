@@ -93,8 +93,10 @@ def _global_action(arguments: ParsedArguments, services: Services) -> ExitCode:
     if arguments.flag("completion").is_called:
         from sources.cli.completion import generate_completion
         from sources.enums import Shell
+        from sources.setup.addons import completion_addons
 
-        services.stdout.write(generate_completion(ROOT_COMMAND, Shell(arguments.value("completion"))))
+        addons = completion_addons(services, no_addons=bool(arguments.value("no_addons")))
+        services.stdout.write(generate_completion(ROOT_COMMAND, Shell(arguments.value("completion")), addons))
         return ExitCode.OK
     raise MissingCommandError(f"{render_usage((ROOT_COMMAND,))}\nRun '{PROGRAM_NAME} --help' for the list of commands.")
 

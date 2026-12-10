@@ -77,3 +77,5 @@ make tests
 
 - `make tests` passes.
 - `bin/jccs <name> --help` prints the generated help and `bin/jccs --completion bash` offers the command.
+- A `--json` output has a `schema_version` constant and a table in `devs/docs/schemas.md`; a later change of its
+  format bumps it once per release, compared with the last published release.

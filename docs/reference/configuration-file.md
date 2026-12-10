@@ -19,6 +19,9 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 - [`[paths]`](#paths)
 - [`[rules]`](#rules)
 - [`[rulesets]`](#rulesets)
+- [`[addons]`](#addons)
+- [`[addon:<name>]`](#addonname)
+- [`[files]`](#files)
 - [`[rule:<id>]`](#ruleid)
 - [`[override:<glob>]`](#overrideglob)
 - [Selectors and globs](#selectors-and-globs)
@@ -105,6 +108,7 @@ Run settings.
 | `history`           | boolean                           | `true`        | Record each `jccs check` run in the history; since 2.2.0                  |
 | `explain`           | boolean                           | `false`       | Explain each shown diagnostic, as `jccs check --explain`; since 2.2.0     |
 | `group_by`          | `file`, `rule`, `severity`        | `file`        | Blocks of the text report, as `jccs check --group-by`; since 2.2.0        |
+| `languages`         | list of languages                 | empty         | Only the files of these languages are checked; since 3.0.0                |
 
 - **`version`:** **JCCS** 3.0.0 reads schema 3 only: rule IDs changed, so a 2.x file is never read with a guessed
   meaning. See [Schema versions](#schema-versions).
@@ -132,6 +136,10 @@ Run settings.
   `jccs watch`, by file, rule or severity. [`--group-by`](cli/check.md#--group-by) wins over it. Other formats ignore
   it, and it is never refused. It is a project key only: in the global configuration file it is an unknown key. See
   [Group the text report](../guides/reports.md#group-the-text-report).
+- **`languages`:** empty means `c`, `make` and every language of the [enabled addons](#addons). A language that no
+  loaded package provides stops the command with exit code `3`, unless addons are turned off for the run: then it is
+  kept, and `jccs check` warns that its files are not checked. When no listed language can be checked, the run stops
+  with exit code `4`. See [Use addons](../guides/addons.md#choose-the-checked-languages).
 
 ## `[history]`
 
@@ -212,7 +220,7 @@ notify_on = new
 |----------:|-------|---------------------------------------------------------------------------------------------|
 | `1`       | 2.0.0 | Every other section                                                                         |
 | `2`       | 2.2.0 | [`[limits]`](#limits), [`[watch]`](#watch)                                                  |
-| `3`       | 3.0.0 | Qualified rule IDs, [`[rulesets]`](#rulesets), `custom_prefix` in [`[rules]`](#rules)        |
+| `3`       | 3.0.0 | Qualified rule IDs, [`[rulesets]`](#rulesets), `custom_prefix` in [`[rules]`](#rules), `languages`, [`[addons]`](#addons), [`[addon:<name>]`](#addonname), [`[files]`](#files) |
 
 - Files written by `jccs check` and `jccs init` since 3.0.0 say `version = 3`. A file without `version` is read as
   schema 3.
@@ -240,6 +248,7 @@ To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
 | `[history]` | `limit`   | Runs kept per project when the project file does not set `limit`           |
 | `[watch]`   | every key | Defaults of `jccs watch` for the keys the project file does not set        |
 | `[ui]`      | every key | Settings of `jccs ui`; global file only                                    |
+| `[addons]`  | `disable` | Addons never loaded on this machine, whatever the projects enable; 3.0.0   |
 
 - The folder is `~/.JCCS-global/`, or the absolute path in the environment variable `JCCS_GLOBAL_DIR`. **JCCS**
   creates it with the first recorded run; create `config.ini` yourself.
@@ -247,6 +256,8 @@ To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
   project gives the same result on every machine.
 - An invalid global file never stops a check: `jccs check` prints `jccs: warning: global config ignored: <reason>`
   and uses the defaults for that run.
+- `[addons]` takes `disable` only: `enable` is refused, because enabling an addon is a decision of the project. A
+  disabled addon is listed as `disabled` by `jccs addons`, and the languages it provides are not checked.
 
 ```ini
 [jccs]
@@ -320,16 +331,23 @@ Rule selection for the whole project.
 
 The ruleset of each language: the convention its files are checked against. Since 3.0.0.
 
-| Key | Type         | Default   | Effect                                                    |
-|-----|--------------|-----------|-----------------------------------------------------------|
-| `c` | ruleset name | `epitech` | Ruleset of the C files: `epitech`, `linux` or `gnu`        |
+| Key          | Type         | Default                         | Effect                                              |
+|--------------|--------------|---------------------------------|-----------------------------------------------------|
+| `c`          | ruleset name | `epitech`                       | Ruleset of the C files: `epitech`, `linux` or `gnu` |
+| `make`       | ruleset name | `make` while `c` is `epitech`   | Ruleset of the Makefiles: `make`                    |
+| `<language>` | ruleset name | default ruleset of the language | Ruleset of a language of an enabled addon           |
 
 - **One ruleset per language:** the rules of the other rulesets stay off, unless `[rules] enable` or `--only` names
   them.
 - **Names:** bare (`linux`) or qualified (`jccs:linux`). An unknown name stops the command with exit code `3` and
-  lists the rulesets of the language.
+  lists the rulesets of the language. A ruleset of an addon is named `<addon>:<set>`, such as `fake:fakeset`, and
+  needs the addon enabled.
+- **Addon languages:** a key may name a language of an enabled addon. A key naming no language of the run stops the
+  command with exit code `3`, unless addons are turned off for the run.
 - **Precedence:** [`--ruleset`](cli/check.md#--ruleset) wins for one run; not set, the language uses its default
   ruleset. `jccs rule --list-rulesets` lists the rulesets and the one each language uses.
+- **Makefiles:** not set, `make` follows `c`: the Makefiles are checked by `jccs:make` while C uses `epitech`, and
+  get no rule with `linux` or `gnu`. Set `make = make` to check them whatever the ruleset of C.
 - **Custom rules** run whatever the ruleset, unless their file restricts them with `rulesets =` (see
   [Rule file format](rule-file-format.md)).
 - **Generated file:** `jccs check` writes the section with every key empty; the presets of `jccs init` set it.
@@ -340,6 +358,67 @@ c = linux
 ```
 
 The rules of each ruleset are listed in [Rules](rules/README.md).
+
+## `[addons]`
+
+The addons the project needs. Since 3.0.0. See [Use addons](../guides/addons.md).
+
+| Key      | Type                 | Default | Effect                                                  |
+|----------|----------------------|---------|---------------------------------------------------------|
+| `enable` | list of requirements | empty   | Addons loaded for this project, with their dependencies |
+
+- **Requirement:** an addon name, optionally followed by one [PEP 440](https://peps.python.org/pep-0440/) constraint
+  with `==`, `!=`, `<=`, `>=`, `<`, `>` or `~=`: `fake`, `fake>=1.0`, `fake==1.*`. Spaces are removed: `fake >= 1.0`
+  is stored as `fake>=1.0`.
+- **Commas:** like every list, a comma separates two entries, so a constraint with a comma (`fake>=1.0,<2`) is refused.
+- **Refused:** a malformed entry, an addon listed twice, or a built-in name such as `make` (exit code `3`).
+- **Not installed:** an enabled addon that is not installed, or installed outside its constraint, stops `jccs check`,
+  `jccs watch`, `jccs rule` and `jccs explain` with exit code `4` and the install command.
+- **Turned off:** with [`--no-addons`](cli/global.md#--no-addons), `JCCS_DISABLE_ADDONS` or `[addons] disable` in the
+  [global configuration file](#global-configuration-file), the listed addons are not loaded.
+
+```ini
+[addons]
+enable = fake>=1.0
+```
+
+## `[addon:<name>]`
+
+Settings of one enabled addon. Since 3.0.0. The keys, their types and defaults are declared by the addon: print them
+with `jccs addons --show <name>`.
+
+```ini
+[addon:fake]
+width = 120
+```
+
+- The section of an addon that is not in `[addons] enable` is refused: `Unknown section [addon:<name>]: the addon
+  '<name>' is not enabled.`
+- Once the addon is loaded, an unknown key or a value of the wrong type or range is refused with exit code `3`.
+- With addons turned off for the run, the section is read without a check.
+
+## `[files]`
+
+The language of the files whose name says nothing, or says the wrong thing. Since 3.0.0. Each line is
+`<glob> = <value>`:
+
+| Value               | The matching files                                                     |
+|---------------------|------------------------------------------------------------------------|
+| `<language>`        | Belong to this language, with its default file kind                    |
+| `<language>:<kind>` | Belong to this file kind, such as `c:header`                           |
+| `none`              | Belong to no language: kept for project rules, checked by no language  |
+
+```ini
+[files]
+*.inl = c:header
+build/generated/*.c = none
+```
+
+- The glob keeps its case, unlike the other keys of the file, which are read in lowercase. The first entry whose glob
+  matches a file decides; without a match, the name of the file decides.
+- The languages and kinds are those of the run: `c` (`c:source`, `c:header`), `make` (`make:makefile`) and the
+  languages of the enabled addons, listed by `jccs addons --show <name>`. An unknown one is refused with exit code
+  `3`, unless addons are turned off for the run.
 
 ## `[rule:<id>]`
 
@@ -458,28 +537,32 @@ With `fail_on = huge`, the output looks like this:
 jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
 ```
 
-Other problems name the file only, such as an unknown key or a 2.x file:
+Since 3.0.0, an unknown key gives its line too:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini: Unknown key 'max_error' in [jccs].
+jccs: error: /home/user/project/.JCCS/.jccs.ini:30: Unknown key 'max_error' in [jccs].
 hint: Did you mean 'max_errors'?
 ```
+
+Other problems name the file only, such as a 2.x file:
 
 ```text
 jccs: error: /home/user/project/.JCCS/.jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
 hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
 ```
 
-| Problem                                                   | Exit code |
-|-----------------------------------------------------------|----------:|
-| Unknown section or key, value of the wrong type or range  | `3`       |
-| `version` other than `3`, 2.x rule ID                     | `3`       |
-| Unknown ruleset in `[rulesets]`, code with a wrong prefix | `3`       |
-| Malformed INI (line outside a section, duplicate key)     | `3`       |
-| Unknown selector, rule configured twice, unknown check    | `3`       |
-| `min_jccs_version` newer than the running **JCCS**        | `3`       |
-| No active rule left                                       | `3`       |
-| File that cannot be read, `--config` path without a file  | `4`       |
+| Problem                                                     | Exit code |
+|-------------------------------------------------------------|----------:|
+| Unknown section or key, value of the wrong type or range    | `3`       |
+| `version` other than `3`, 2.x rule ID                       | `3`       |
+| Unknown ruleset in `[rulesets]`, code with a wrong prefix   | `3`       |
+| Invalid `[addons]`, `[addon:<name>]`, language or `[files]` | `3`       |
+| Enabled addon not installed or out of range, no language    | `4`       |
+| Malformed INI (line outside a section, duplicate key)       | `3`       |
+| Unknown selector, rule configured twice, unknown check      | `3`       |
+| `min_jccs_version` newer than the running **JCCS**          | `3`       |
+| No active rule left                                         | `3`       |
+| File that cannot be read, `--config` path without a file    | `4`       |
 
 `jccs --paths`, `jccs info --config-path` and `jccs rule` read the file too and stop the same way.
 

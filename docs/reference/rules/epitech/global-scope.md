@@ -23,7 +23,7 @@ checks, its checks, its arguments and an example of code that follows it and cod
 
 ## C-G1 File header
 
-C files and Makefiles always start with the standard header of the school, with a description of the file.
+C files always start with the standard header of the school, with a description of the file.
 
 A standard header makes every file state its project and purpose in the same place. Readers and graders find the
 description without searching, and tools can check it automatically.
@@ -34,21 +34,18 @@ description without searching, and tools can check it automatically.
 | Code              | `C-G1`                                  |
 | Severity          | `minor`                                 |
 | Detection         | `automatic`                             |
-| Applies to        | `c`, `h`, `make`                        |
+| Applies to        | `c`, `h`                                |
 | Epitech reference | `C-G1` (version 8)                      |
 | Safe fix          | No                                      |
 | Since             | 2.0.0                                   |
 
 Checks:
 
-| Check             | Severity | Detection   | Fix    |
-|-------------------|----------|-------------|--------|
-| `c_header`        | `minor`  | `automatic` | `none` |
-| `makefile_header` | `minor`  | `automatic` | `none` |
+| Check      | Severity | Detection   | Fix    |
+|------------|----------|-------------|--------|
+| `c_header` | `minor`  | `automatic` | `none` |
 
 Code that follows the rule:
-
-`main.c`:
 
 ```c
 /*
@@ -65,20 +62,6 @@ int main(void)
 }
 ```
 
-`Makefile`:
-
-```text
-##
-## EPITECH PROJECT, 2026
-## my_project
-## File description:
-## Builds the program.
-##
-
-all:
-	cc main.c
-```
-
 Code that breaks rule `C-G1`:
 
 `main.c`:
@@ -88,15 +71,6 @@ int main(void)
 {
     return 0;
 }
-```
-
-`Makefile`:
-
-```text
-##
-## EPITECH PROJECT, 2026
-## my_project
-##
 ```
 
 `old.h`:
@@ -110,7 +84,7 @@ int main(void)
 */
 ```
 
-Expected findings: `main.c` line 1 (`c_header`), `Makefile` line 1 (`makefile_header`), `old.h` line 1 (`c_header`).
+Expected findings: `main.c` line 1 (`c_header`), `old.h` line 1 (`c_header`).
 
 ## C-G2 Separation of functions
 

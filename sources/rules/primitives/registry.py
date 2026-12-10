@@ -1,5 +1,7 @@
 from types import MappingProxyType
 
+from sources.registries.registry import VANILLA_PACKAGE, Registry
+
 from sources.rules.primitives.base import Primitive
 from sources.rules.primitives.braces import BracePlacement
 from sources.rules.primitives.columns import ColumnOne
@@ -78,3 +80,23 @@ PRIMITIVES: MappingProxyType[str, Primitive] = MappingProxyType({
         ConditionalBlock(),
     )
 })
+
+
+def vanilla_primitive_registry() -> Registry[Primitive]:
+    """
+        Registry of the vanilla primitives under the package `jccs` (plan 21, REG-01); addons add theirs to a copy
+        built per run.
+
+        Returns
+        ----------
+        Registry[Primitive]
+            A new, open registry.
+    """
+    registry: Registry[Primitive] = Registry("primitive")
+    for kind, primitive in PRIMITIVES.items():
+        registry.register(VANILLA_PACKAGE, kind, primitive, origin="builtin")
+    return registry
+
+
+# The vanilla primitives, frozen: what every run uses until addons are loaded (plan 18).
+PRIMITIVE_REGISTRY: Registry[Primitive] = vanilla_primitive_registry().freeze()

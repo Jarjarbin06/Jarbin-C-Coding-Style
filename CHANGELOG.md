@@ -31,6 +31,8 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 - **Breaking:** `rule --duplicate <rule>` copies a rule of any ruleset into the project under the same name, as
   `project:<category>/<name>` with the code `PRJ-<code>` and the original code as alias; custom rules may reuse the
   name of a built-in rule.
+- **Breaking:** `schema_version` 2 for the JSON of `explain`, `doctor`, `score`, `stats`, `history`, `info` (and its
+  `--plain` records), `watch -f json` the history snapshots and `rule --validate --json` (which gains `notes`): they hold qualified rule IDs, rulesets and addons.
 - Built-in rule files moved from `sources/rules/categories/` to `sources/rules/sets/<set>/`.
 - Rule file schema 4, written by `rule --create` and used by every built-in rule: `[rule] rulesets` (the rulesets a
   custom rule runs with) and the `[standard]` section. Schemas 2 and 3 still load.
@@ -57,6 +59,8 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   `diagnostics[].rule`, `summary.by_rule` and `fixes[].rule`. SARIF `rules[].id` is qualified, with
   `properties.ruleset`; JUnit test suites gain the property `ruleset.<language>`; the HTML report shows the rulesets
   and filters by ruleset. The text report starts with `Rulesets: c=linux` when a language uses a non-default set.
+- The result cache keys include the language and its analysis version (cache schema 2): the first run after the
+  update analyses every file again.
 - **Breaking:** the history starts again in `~/.JCCS-global/history-3.sqlite` and `projects-3/`; the 2.x files are
   kept and no longer read, and `jccs history` says so once. Runs record their rulesets: deltas, `score` trends and
   `history --graph` compare only runs with the same rulesets.
@@ -67,6 +71,13 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   default), `linux` (Linux kernel coding style, codes `LNX-`, 32 rules) and `gnu` (GNU Coding Standards, codes `GNU-`,
   49 rules). Both cover every category of the Epitech style, syntax and naming; each rule cites the section of its
   guide (`[standard] ref`), and what a checker cannot decide is a manual review item.
+- Languages behind frontends (plan 20): C (`c` sources, `h` headers) and Make (`make` Makefiles, text only) are the two
+  vanilla languages. Rule files accept `c:source`, `c:header`, `make:makefile`, a language name, `c:*` and `any` in
+  `applies_to` and `where.file_kind`; a rule names kinds of its own language only. A custom rule takes the language its
+  `applies_to` names (`applies_to = make` makes it a Make rule).
+- The implicit ruleset `jccs:make` holds the Makefile checks of `C-G1` and `C-F3`; it follows `c=epitech`
+  (`follows` key of `ruleset.ini`), so `--ruleset linux` or `gnu` checks no Makefile unless `--ruleset make=make`.
+  `[rulesets]` gains the key `make`. Codes are unique per language: `C-G1` selects the C and the Make rule.
 - New check primitives for those guides: `tab_indentation`, `token_gap`, `brace_usage`, `block_comment`,
   `prototype_form`, `typedef_kind`, `bool_value`, `asm_template`, `split_string`, `export_placement`,
   `specifier_body`, `macro_shape`, `conditional_block`, `token_regex`, `preceding_comment`, `header_comment`,
@@ -92,9 +103,75 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 - `stats --by ruleset`, shown by default when the findings come from more than one ruleset; `info --rules-count`
   gains `by_ruleset`.
 - `docs/guides/migrating-to-3.md`: what changed and how to update a 2.x project, with the old and new ID of every rule.
+- Rule file schema 4 keys `[rule] language` (the language of the rule; otherwise taken from `applies_to`) and
+  `requires` (addons the rule needs, with version constraints). `rule --create <category> <name> --language <lang>`
+  writes a rule of that language (`make` writes a Makefile skeleton); `rule --reset` keeps the language of the rule.
+- Selectors `language:<name>` (every selected rule of a language) and `<package>:*` (every rule of the selected sets
+  of a package).
+- `rule --show` prints the package and the origin of the rule (built-in, addon, custom); `rule --list` and `--search`
+  show the language of each group; `rule --json` gains `origin`; `info --rules-count` gains `by_package` and
+  `by_language`. The UI dialog New custom rule gains a Language field.
+- Python package `jccs_api`, shipped in the same distribution: the stable API of addons (API version 1), with the
+  addon manifest (`Addon`, `Language`, `ConfigKey`), the analysis, frontend, primitive and fixer interfaces, the error
+  classes addons inherit from, a test kit (`jccs_api.testing`) and the rule page generator (`jccs_api.docs`).
+- Addons (plan 18): Python distributions `jccs-<name>` registered under the entry point group `jccs.addons` add
+  languages, file kinds, primitives, fixers, rulesets and presets. JCCS never installs one: a project enables the
+  addons it needs in `.jccs.ini` (`[addons] enable = python>=1.0`), with their settings in `[addon:<name>]`; an
+  enabled addon that is not installed, or not in the required version range, stops the run with exit code 4 and the
+  install command for the install method of JCCS. Addons an enabled addon `requires` are loaded too. Installing an
+  addon never changes the result of a project that does not enable it.
+- `.jccs.ini` keys `[jccs] languages` (the languages whose files are checked; empty: every loaded language) and
+  `[files]` (`<glob> = <language>`, `<language>:<kind>` or `none`: the language of files whose kind is ambiguous or
+  unknown). A run with no language left to check stops with exit code 4.
+- Global flag `--no-addons` and environment variable `JCCS_DISABLE_ADDONS=1`: load no addon; the languages of the
+  disabled addons are skipped with a warning, their selectors are ignored with a warning, and custom rules that
+  need them are left out. `[addons] disable` of the
+  global config disables addons on one machine. `JCCS_ADDON_PATH` (`:`-separated source directories with a
+  `pyproject.toml`) loads addons in development without installing them.
+- `jccs addons`: lists the installed addons with their version, source, API version and state for the project
+  (`enabled`, `required`, `available`, `missing`, `invalid`, `disabled`); `--show <name>` prints one manifest,
+  `--check [<name>]` loads addons fully and exits 3 on a broken one, `--json` prints the same as JSON (schema 1).
+- `jccs ui`: Project > Addons lists the installed addons with their state for the project, shows one and checks
+  them; the header shows `addons off` when addons are disabled (`--no-addons`); the Run panel shows the checked
+  languages; Findings gains a language filter when the run loaded addons; the Rules tree shows the rules of enabled
+  addons; Insights > Stats gains the Languages section; the completion script installed from System > Shell
+  includes the installed addons.
+- `jccs ui --no-addons`: every job of the session runs without addons.
+- Addon rules use the settings of `[addon:<name>]`, the fixers of their addon (`fix.kind = <addon>:<name>`) with
+  `--fix`, and `rule --validate` loads the addons of the project of the rule.
+- Reports name the addons of a run when a project enables any: text header `Addons: python 1.0.0`, JSON
+  `tool.addons`, `run.languages` and `diagnostics[].language`, SARIF `tool.extensions`, JUnit `addon.<name>`
+  properties, the GitHub job summary and the HTML header (with a language filter). A run with `--no-addons` says
+  `addons: disabled` and is not written to the history. Without addons, every report is unchanged.
+- The result cache key includes the enabled addons (name, version and files), the checked languages, `[files]` and
+  `[addon:<name>]`: enabling or updating an addon rebuilds the cache once.
+- History runs record the addon versions; `history` and `check --since-last` say when the compared runs used other
+  addons; `stats` shows the addons of the run and gains `--by language`.
+- `jccs doctor`: group `addons` (manifest, API version and import time of each installed addon, addons the project
+  enables but are missing, `JCCS_ADDON_PATH` set); `--fix` never installs an addon and prints the install command.
+- `jccs info --addons` (one line per installed addon); `info --json` gains `addons` and `info --check-env` gains
+  `check_env.addon.<name>` when an addon is installed or enabled.
+- `jccs update` keeps the installed addons: pipx re-injects them, uv tool reinstalls with `--with`, a git checkout
+  syncs without removing them; it warns before updating when an addon does not accept the new JCCS version.
+- `jccs init` lists the presets of installed addons (`<addon>:<preset>`); writing one enables its addon (and the
+  addons it requires) and writes the `[addon:<name>]` section. Vanilla presets also accept `jccs:<preset>`.
+- Shell completion scripts complete the installed addons' names, languages and presets; `doctor` reports a script
+  generated with other addons as stale.
+- `jccs addons --test [<name>]`: runs the checks an addon ships (manifest, rule examples, self-test cases) with the
+  runner and flags of `jccs test` (`--filter`, `-f`, `-o`, `--seed`, `--timeout`, `--list`); exit 84 on a failure.
+- `addons/jccs-sample/`: the sample addon (language `sample`, primitives, a fixer, rulesets, presets, a setting, an
+  error and self-test cases) with its own test suite, the template of new addons; `make tests` also runs the suites
+  of the addons of `addons/`, and `make tests-addons` runs them alone.
+- `jccs_api.testing.run_check` and `run_fix` run addons and choose the checked languages.
+- `jccs explain <addon>:<code>` explains an error code defined by an addon (`sample:E0001`), installed or enabled.
+- `jccs explain` links the rules of an addon to the `docs_url` of its manifest; a check of an addon that crashes
+  names the addon, its version and where to report it.
+- Addon author guide (`docs/addons/`: writing an addon from the sample, the manifest, frontends, primitives and
+  fixers, testing) and the reference of the `jccs_api` package (`docs/reference/api/`, generated by `make docs`).
 
 ### Fixed
 
+- `Unknown key '<key>' in [<section>]` configuration errors give the line of the key.
 - Shell completion of `jccs watch -f` offers `text` and `json` (it offered nothing), and `jccs watch --help` shows
   `<text|json>`.
 

@@ -266,7 +266,34 @@ def rule_id_of(text: str, display: str) -> tuple[str, str]:
     return category, name
 
 
-def create_rule(rules_directory: Path, category: str, name: str) -> Path:
+def check_language(language: str) -> None:
+    """
+        Refuse a language `rule --create --language` cannot write a rule for.
+
+        Parameters
+        ----------
+        language : str
+            The language given.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        UsageError
+            The language is not loaded.
+    """
+    from sources.languages.registry import VANILLA_LANGUAGES
+
+    languages: tuple[str, ...] = VANILLA_LANGUAGES.languages
+    if language not in languages:
+        close: list[str] = difflib.get_close_matches(language, languages, n=1)
+        raise UsageError(f"Unknown language '{language}'." + (f" Did you mean '{close[0]}'?" if close else ""), "Languages: " + ", ".join(languages) + ".")
+
+
+def create_rule(rules_directory: Path, category: str, name: str, language: str | None = None) -> Path:
     """
         `rule --create`: write a new custom rule skeleton (valid, in preview), `project:<category>/<name>`.
 
@@ -278,6 +305,8 @@ def create_rule(rules_directory: Path, category: str, name: str) -> Path:
             Category.
         name : str
             Rule name.
+        language : str | None
+            `--language`: language written in `[rule] language` (None: unset, a C rule).
 
         Returns
         ----------
@@ -287,14 +316,16 @@ def create_rule(rules_directory: Path, category: str, name: str) -> Path:
         Raises
         ----------
         UsageError
-            Invalid name.
+            Invalid name, or unknown language.
         ProjectEnvironmentError
             The file exists or cannot be written.
     """
     check_new_name(category, name)
+    if language is not None:
+        check_language(language)
     target: Path = custom_file(rules_directory, category, name)
     require_new(target)
-    write_atomically(target, render_rule_skeleton(category, name))
+    write_atomically(target, render_rule_skeleton(category, name, language))
     return target
 
 def check_new_name(category: str, name: str) -> None:
@@ -453,7 +484,8 @@ def reset_selectors(rule: RuleDefinition) -> tuple[str, ...]:
 
 def reset_rule_file(rules_directory: Path, rule: RuleDefinition) -> Path | None:
     """
-        File part of `rule --reset`: a custom rule file is re-rendered from the template.
+        File part of `rule --reset`: a custom rule file is re-rendered from the template, in the language of the
+        rule.
 
         Parameters
         ----------
@@ -477,7 +509,7 @@ def reset_rule_file(rules_directory: Path, rule: RuleDefinition) -> Path | None:
     target: Path = custom_file(rules_directory, rule.category, rule.name)
     if not target.is_file():
         return None
-    write_atomically(target, render_rule_skeleton(rule.category, rule.name))
+    write_atomically(target, render_rule_skeleton(rule.category, rule.name, None if rule.language == "c" else rule.language))
     return target
 
 def export_text(rule: RuleDefinition, configured: dict[str, str], config_file: Path) -> str:

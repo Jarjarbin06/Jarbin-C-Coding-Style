@@ -65,7 +65,7 @@ def entry_block(version: str, cache_dir: str, indent: int = 0) -> list[str]:
         Parameters
         ----------
         version : str
-            JCCS version (`2.2.0`).
+            JCCS version (`3.0.0`).
         cache_dir : str
             Result cache directory, relative to the root.
         indent : int

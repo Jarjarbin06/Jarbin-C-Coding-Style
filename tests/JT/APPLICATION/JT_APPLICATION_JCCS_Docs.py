@@ -36,7 +36,7 @@ DOCS: Path = REPOSITORY / "docs"
 OPEN_FENCE_PATTERN: re.Pattern[str] = re.compile(r"(`{3,})(.*)$")
 
 # Code block languages allowed by docs/STYLE.md.
-LANGUAGES: frozenset[str] = frozenset({"bash", "text", "diff", "c", "ini", "yaml", "json", "markdown", "mermaid"})
+LANGUAGES: frozenset[str] = frozenset({"bash", "text", "diff", "c", "ini", "yaml", "json", "markdown", "mermaid", "python", "toml"})
 
 
 def _generate(*arguments: str) -> subprocess.CompletedProcess[str]:

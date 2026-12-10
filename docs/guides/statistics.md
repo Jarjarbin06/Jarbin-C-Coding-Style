@@ -89,7 +89,7 @@ jccs stats
 The output looks like this:
 
 ```text
-jccs stats  /home/user/demo  (last check 2026-12-10 14:11, jccs 2.2.0)
+jccs stats  /home/user/demo  (last check 2026-12-10 14:11, jccs 3.0.0)
 
 Totals
   files            4
@@ -385,7 +385,7 @@ jccs stats --json --by rule --by directory --top 2
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "project": {
     "id": "3d042ca663c697d6",
     "root": "/home/user/demo"
@@ -394,7 +394,7 @@ jccs stats --json --by rule --by directory --top 2
   "run": {
     "id": 1,
     "started_at": "2026-12-10T13:11:15Z",
-    "version": "2.2.0",
+    "version": "3.0.0",
     "scope": "full",
     "selection": "dfc1a58ed05082d7",
     "fail_on": "minor",
@@ -403,7 +403,8 @@ jccs stats --json --by rule --by directory --top 2
     "score": 29,
     "grade": "F",
     "rulesets": {
-      "c": "jccs:epitech"
+      "c": "jccs:epitech",
+      "make": "jccs:make"
     }
   },
   "fail_on": "minor",
@@ -464,7 +465,7 @@ jccs stats --json --by rule --by directory --top 2
 
 | Field            | Content                                                                                      |
 |------------------|----------------------------------------------------------------------------------------------|
-| `schema_version` | Always `1`                                                                                   |
+| `schema_version` | Always `2`                                                                                   |
 | `project`        | `id` (identifier of the project, as in `jccs history` and the snapshot name) and `root`      |
 | `source`         | Always `last`: the statistics come from the last full check                                  |
 | `run`            | The recorded check: history `id`, `started_at` (UTC), `version`, `scope`, `fail_on`, ...     |
@@ -484,6 +485,9 @@ rows add the qualified `rule_id` and `title` (`""` when the snapshot has no titl
 The JSON output always keeps every row, as with `--all-rows`: rows without failing findings are never left out, so
 `truncated` counts them too. Only the sections selected by `--by` are present. Without `--by`, every section is
 present, except `ruleset` when the results come from a single ruleset.
+
+Since 3.0.0, `schema_version` is `2`: `rule_id` is a qualified ID, `run` holds `rulesets`, and the `ruleset`
+section is new.
 
 ## Troubleshooting
 

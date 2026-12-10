@@ -86,6 +86,11 @@ A language with one ruleset needs no selection; Make has the implicit set `jccs:
 Epitech style that apply to Makefiles move there, with their codes). A language with no ruleset at all checks only
 custom rules and selected single rules.
 
+`jccs:make` declares `follows = c=epitech` in its `ruleset.ini` (SET-16): it is selected only while C uses
+`epitech`. With `c=linux` or `c=gnu`, Makefiles get no rule, since neither guide speaks about them; `--ruleset
+make=make` or `[rulesets] make = make` selects it anyway. Its codes stay `C-G1` and `C-F3`: codes are unique per
+language, so a code may select one rule of C and one of Make.
+
 ## 4. Rule identity
 
 ### 4.1 IDs
@@ -304,6 +309,7 @@ State on 2026-12-10: the three sets are complete.
 | `SET-13` | Selection sources     | `--ruleset`, then `[rulesets]`, then the language default                                             | accepted |
 | `SET-14` | Duplicated rules      | `rule --duplicate` of a rule of any set gives a `project:` rule with a `PRJ-` code; the original code becomes its alias | accepted |
 | `SET-15` | Set coverage          | `linux` and `gnu` cover every Epitech category, syntax and naming topic their guide speaks about; silent categories are listed | accepted |
+| `SET-16` | Make set              | `jccs:make` follows `c=epitech` (`follows` key of `ruleset.ini`): no Makefile rule with `linux` or `gnu` unless selected | accepted |
 
 ## 13. Invariants and limits
 

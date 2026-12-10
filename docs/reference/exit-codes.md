@@ -57,6 +57,7 @@ write scripts and CI jobs that react to the result of a run.
 | [`jccs doctor`](cli/doctor.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs init`](cli/init.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 | [`jccs ui`](cli/ui.md)                 | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✗     |
+| [`jccs addons`](cli/addons.md)         | ✓   | ✗    | ✓   | ✓   | ✓   | ✗   | ✗    | ✓     |
 | [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 
 - `jccs info` returns `3` when `--config-path` reads an invalid configuration, and `4` when `--check-env` finds a
@@ -100,6 +101,14 @@ write scripts and CI jobs that react to the result of a run.
   `--theme`, and `4` when **Textual** is missing or cannot be imported or the `--config` path has no file. An
   invalid configuration opens the UI on **Project** > **Configuration**, so it never returns `3`. See
   [Use the terminal UI](../guides/ui.md#exit-codes).
+- `jccs addons` returns `3` when `--check` finds an addon that does not load, when `--show` names an `invalid` addon,
+  and when the project configuration is invalid. A missing addon is a state of its listing, never an error. It
+  returns `2` for a name that is not installed, a name without `--check`, and `--show` or `--check` with addons
+  turned off. See [Use addons](../guides/addons.md#exit-codes).
+- Since 3.0.0, `jccs check` and `jccs rule` return `4` when an addon of `[addons] enable` is not installed or not in
+  its version range, and `jccs check` returns `4` when no language is left to check because addons are turned off.
+  An addon that does not load returns `3`. `jccs explain` prints a warning and shows the built-in values instead, and
+  `jccs watch` shows the error as a run.
 
 ## When `jccs check` fails
 
@@ -163,8 +172,8 @@ say `84`. See [Report formats](report-formats.md#run).
 |----------:|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `1`       | A rule check raised an error during the analysis; an unexpected error in **JCCS**                                                                                                                                                                                                                         |
 | `2`       | Unknown command or flag, missing or invalid flag value, conflicting flags, flag not available yet (`--baseline`, `--parallel`, `--timeout`), unknown `--report` extension, 2.x rule ID or unknown ruleset in a flag                                                                                       |
-| `3`       | Invalid `.jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`, schema `1` or `2` of **JCCS** 2.x, 2.x rule ID, unknown ruleset), invalid rule file, custom rule code without the `custom_prefix`, unknown selector, no active rule, invalid or 2.x preset |
-| `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure, a `jccs doctor` check in `error`                                                                                                           |
+| `3`       | Invalid `.jccs.ini` (unknown key, wrong value such as `cache = maybe`, older **JCCS** than `min_jccs_version`, schema `1` or `2` of **JCCS** 2.x, 2.x rule ID, unknown ruleset), invalid rule file, custom rule code without the `custom_prefix`, unknown selector, no active rule, invalid or 2.x preset, invalid `[addons]` or `[addon:<name>]`, unknown language, addon that does not load (manifest, API version, conflict between addons) |
+| `4`       | `--root` directory missing, `--config` path without a file, file that cannot be read or written, unknown git ref for `--changed-only`, git or network failure, a `jccs doctor` check in `error`, enabled addon not installed or out of range, no language left to check |
 | `130`     | <kbd>Ctrl</kbd>+<kbd>C</kbd> during any command, except `jccs watch` (`0`)                                                                                                                                                                                                                                |
 
 Every error writes `jccs: error: <message>` on standard error, often followed by a `hint:` line.

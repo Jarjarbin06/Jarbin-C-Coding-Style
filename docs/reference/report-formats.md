@@ -14,6 +14,7 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - [SARIF](#sarif)
 - [GitHub](#github)
 - [HTML](#html)
+- [Addons in reports](#addons-in-reports)
 - [Flags that change reports](#flags-that-change-reports)
 - [See also](#see-also)
 
@@ -39,7 +40,11 @@ write reports in practice, read [Write reports](../guides/reports.md).
   `json` and `html` formats also give the new and fixed counts.
 - Since 3.0.0, every format except `github` names the [ruleset](../guides/selecting-rules.md) of each checked
   language, and machine formats identify rules by their qualified ID: `jccs:epitech/global_scope/trailing_spaces` for
-  a built-in rule, `project:<category>/<name>` for a custom rule. Rule codes (`C-G7`) do not change.
+  a built-in rule, `project:<category>/<name>` for a custom rule. Rule codes (`C-G7`) do not change. Makefile findings
+  name the rules of the `make` ruleset: `jccs:make/global_scope/file_header` for `C-G1`.
+- Since 3.0.0, when the project enables [addons](../guides/addons.md), every format names them, and JSON gives the
+  language of each diagnostic: see [Addons in reports](#addons-in-reports). Without an enabled addon, the reports do
+  not change.
 - Paths in reports are relative to the project root, with `/` separators. Lines and columns start at `1`.
 
 ## Text
@@ -87,6 +92,8 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 
 | Part             | Content                                                                     |
 |------------------|-----------------------------------------------------------------------------|
+| Addons line      | `Addons: <name> <version>, ...`, only when an addon is enabled (3.0.0)      |
+| Not checked line | `Not checked: <languages> (...)`, only when addons are disabled (3.0.0)     |
 | Rulesets line    | `Rulesets: c=linux`, only when a language uses a non-default ruleset        |
 | Findings         | One entry per finding, by file, rule or severity (`--group-by`)             |
 | Review items     | Same layout; flat lines end with `(to review)`                              |
@@ -97,6 +104,10 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 | New line         | With `--since-last`: `New: <n>  Fixed: <m>`                                 |
 | Result line      | `PASSED` or `FAILED`, with the number of counted findings and the threshold |
 | Limits line      | With [`[limits]`](configuration-file.md#limits): `ACCEPTED` or `REJECTED`   |
+
+The `Findings by rule` part has one row per code and title: since 3.0.0, the `C-G1` findings of C files and of
+Makefiles share one row, although they come from two rules (`jccs:epitech/global_scope/file_header` and
+`jccs:make/global_scope/file_header`). The `rule` layout of `--group-by` shows them in two blocks.
 
 When diagnostics are hidden by `--min-severity`, the totals line ends with `Hidden: <n> below <level>`, where
 `<level>` is the lowest severity shown. Without `--min-severity info`, the same project gives:
@@ -199,7 +210,7 @@ A shortened sample:
   "schema_version": 2,
   "tool": {
     "name": "jccs",
-    "version": "2.2.0"
+    "version": "3.0.0"
   },
   "run": {
 ...
@@ -211,7 +222,8 @@ A shortened sample:
     "min_severity": "minor",
     "limits": null,
     "rulesets": {
-      "c": "jccs:epitech"
+      "c": "jccs:epitech",
+      "make": "jccs:make"
     },
     "cache": {
       "enabled": true,
@@ -274,32 +286,34 @@ A shortened sample:
 
 ### Top level
 
-| Field            | Type    | Content                                   |
-|------------------|---------|-------------------------------------------|
-| `schema_version` | integer | Always `2` for this contract              |
-| `tool`           | object  | `name` (`jccs`) and `version` of **JCCS** |
-| `run`            | object  | How the run went                          |
-| `summary`        | object  | Totals                                    |
-| `diagnostics`    | array   | Findings and review items                 |
-| `fixes`          | array   | Fixes applied by `--fix`                  |
-| `errors`         | array   | Reserved; always empty                    |
+| Field            | Type    | Content                                                                              |
+|------------------|---------|--------------------------------------------------------------------------------------|
+| `schema_version` | integer | Always `2` for this contract                                                         |
+| `tool`           | object  | `name` (`jccs`) and `version` of **JCCS**; `addons` when an addon is enabled (3.0.0) |
+| `run`            | object  | How the run went                                                                     |
+| `summary`        | object  | Totals                                                                               |
+| `diagnostics`    | array   | Findings and review items                                                            |
+| `fixes`          | array   | Fixes applied by `--fix`                                                             |
+| `errors`         | array   | Reserved; always empty                                                               |
 
 ### `run`
 
-| Field          | Type           | Content                                                                          |
-|----------------|----------------|----------------------------------------------------------------------------------|
-| `root`         | string         | Absolute path of the project root                                                |
-| `config`       | string or null | Configuration file used; `null` when none was read                               |
-| `status`       | string         | `ok`, `findings` or `error`; the schema also allows `timeout`, `interrupted`     |
-| `exit_code`    | integer        | Exit code of the analysis: `0`, `84`, or `1` when a check crashed                |
-| `exit_reason`  | string         | Same text as the result line, e.g. `2 finding(s) >= minor exceeded max_errors 0` |
-| `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                         |
-| `max_errors`   | integer        | Tolerated counted findings in effect                                             |
-| `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                  |
-| `limits`       | object or null | Verdict of [`[limits]`](configuration-file.md#limits); `null` without limits     |
-| `rulesets`     | object         | Qualified ruleset of each checked language, `{"c": "jccs:linux"}`; since 3.0.0   |
-| `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0         |
-| `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                      |
+| Field          | Type           | Content                                                                           |
+|----------------|----------------|-----------------------------------------------------------------------------------|
+| `root`         | string         | Absolute path of the project root                                                 |
+| `config`       | string or null | Configuration file used; `null` when none was read                                |
+| `status`       | string         | `ok`, `findings` or `error`; the schema also allows `timeout`, `interrupted`      |
+| `exit_code`    | integer        | Exit code of the analysis: `0`, `84`, or `1` when a check crashed                 |
+| `exit_reason`  | string         | Same text as the result line, e.g. `2 finding(s) >= minor exceeded max_errors 0`  |
+| `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                          |
+| `max_errors`   | integer        | Tolerated counted findings in effect                                              |
+| `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                   |
+| `limits`       | object or null | Verdict of [`[limits]`](configuration-file.md#limits); `null` without limits      |
+| `rulesets`     | object         | Qualified ruleset of each checked language, `{"c": "jccs:linux"}`; since 3.0.0    |
+| `addons`       | string         | `disabled` when the project enables addons and the run disables them; since 3.0.0 |
+| `languages`    | object         | `checked`, `skipped` and `reason`, only with addons; since 3.0.0                  |
+| `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0          |
+| `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                       |
 
 `run.exit_code` ignores [`--exit-zero`](cli/check.md#--exit-zero): with that flag, the process exits `0` while the
 report still says `84`.
@@ -340,8 +354,9 @@ Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
 
 `run.limits` is `null` when no severity has a limit. It is not in the `required` list of the schema.
 
-`run.rulesets` is always present, even when every language uses its default ruleset. Its keys are languages, its
-values qualified ruleset IDs (`<package>:<set>`).
+`run.rulesets` is always present, even when every language uses its default ruleset. Its keys are the checked
+languages, its values qualified ruleset IDs (`<package>:<set>`). A language left out of `languages` in `[jccs]` is not
+listed.
 
 `run.cache.enabled` is `false` and `run.cache.directory` is `null` when the cache is off (`--no-cache`,
 `cache = false`, or `--ci` without `--cache`). When the cache is on but cannot be opened, `enabled` is `false` and
@@ -372,7 +387,7 @@ The `diagnostics` array and the totals then hold the new findings only:
   "reference_run": {
     "id": 17,
     "started_at": "2026-12-10T13:06:13Z",
-    "version": "2.2.0",
+    "version": "3.0.0",
     "selection_changed": false
   },
   "new": 0,
@@ -402,6 +417,7 @@ The `diagnostics` array and the totals then hold the new findings only:
 | `review`      | boolean         | `true` for a review item                                                            |
 | `message`     | string          | Message, without the leading code                                                   |
 | `path`        | string          | File, relative to the root                                                          |
+| `language`    | string          | Rule language, with addons only; since 3.0.0                                        |
 | `line`        | integer         | Start line                                                                          |
 | `column`      | integer         | Start column                                                                        |
 | `end_line`    | integer or null | End line, when known                                                                |
@@ -420,7 +436,7 @@ fix a finding by hand (string), and `doc` the URL of its reference page, or `nul
 "explanation": {
   "rationale": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
   "advice": "Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.",
-  "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
+  "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
 }
 ```
 
@@ -483,6 +499,7 @@ A shortened sample:
   <testsuite name="include/demo.h" tests="3" failures="0" errors="0" skipped="0">
     <properties>
       <property name="ruleset.c" value="jccs:epitech" />
+      <property name="ruleset.make" value="jccs:make" />
     </properties>
     <testcase name="C-O3:logical_entity 1:1" classname="include/demo.h">
       <system-out>include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a single logical entity, grouping only related functions? (to review)</system-out>
@@ -491,6 +508,7 @@ A shortened sample:
   <testsuite name="src/main.c" tests="9" failures="2" errors="0" skipped="0">
     <properties>
       <property name="ruleset.c" value="jccs:epitech" />
+      <property name="ruleset.make" value="jccs:make" />
     </properties>
 ...
     <testcase name="C-G7 14:16" classname="src/main.c">
@@ -509,7 +527,9 @@ file.
 |---------------------------------|---------------------------------------------------------------------------------------------|
 | `tool.driver`                   | `name`, `version`, `informationUri`, and `rules` sorted by rule ID                          |
 | `tool.driver.rules[]`           | `id` (qualified rule ID), `name` (code), descriptions, `help`, `helpUri`, `properties`      |
+| `tool.extensions[]`             | One per enabled addon: `name`, `version`, `informationUri`, `rules`; since 3.0.0            |
 | `results[].ruleId`, `ruleIndex` | Rule of the result                                                                          |
+| `results[].rule`                | Addon rule, instead of `ruleIndex`: `id`, `index`, `toolComponent.index`; since 3.0.0       |
 | `results[].kind`                | `fail` for a finding, `review` for a review item                                            |
 | `results[].level`               | `note` (`info`), `warning` (`minor`), `error` (`major`, `fatal`); `none` for review items   |
 | `results[].locations`           | Path relative to `%SRCROOT%`, start and end line and column                                 |
@@ -520,7 +540,8 @@ file.
 | `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits`, `rulesets`                |
 
 `properties.limits` (since 2.2.0) is the same object as [`run.limits`](#run) of the JSON report, or `null`.
-`properties.rulesets` (since 3.0.0) is the same object as `run.rulesets`, for example `{"c": "jccs:epitech"}`.
+`properties.rulesets` (since 3.0.0) is the same object as `run.rulesets`, for example
+`{"c": "jccs:epitech", "make": "jccs:make"}`.
 
 `tool.driver.rules` lists the active rules and every rule with a result; each descriptor also has a default level.
 Rule `properties` hold `tags`, `category`, `detection` and, since 3.0.0, `ruleset`: the qualified ruleset of a
@@ -536,9 +557,9 @@ when the rule file has no `docs_url`, and `help.text` holds the rationale as one
 ```json
 "help": {
   "text": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
-  "markdown": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.\n\n**How to fix:** Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.\n\nSee `jccs explain C-L3` or [the reference](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/epitech/layout.md#c-l3-spaces)."
+  "markdown": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.\n\n**How to fix:** Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.\n\nSee `jccs explain C-L3` or [the reference](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/layout.md#c-l3-spaces)."
 },
-"helpUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
+"helpUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
 ```
 
 ```bash
@@ -662,8 +683,9 @@ and **JCCS** also appends a job summary to `$GITHUB_STEP_SUMMARY` and step outpu
 
 The job summary is a **Markdown** heading `jccs: passed` or `jccs: failed`, the result text, a totals table, a
 `**<name> limits: accepted**` or `**<name> limits: rejected**` line when the project sets limits, and a table of
-findings per rule. The `limits` output is since 2.2.0. A file that cannot be written gives a warning on standard
-error; the exit code does not change. See [Environment variables](environment-variables.md).
+findings per rule. Since 3.0.0, an `Addons: <name> <version>` line follows the totals table when an addon is
+enabled. The `limits` output is since 2.2.0. A file that cannot be written gives a warning on standard error; the
+exit code does not change. See [Environment variables](environment-variables.md).
 
 ## HTML
 
@@ -674,14 +696,14 @@ opens from disk. Only `--report` writes it.
 jccs check --report html:jccs.html
 ```
 
-| Part        | Content                                                                                          |
-|-------------|--------------------------------------------------------------------------------------------------|
-| Header      | `PASSED` or `FAILED` badge, project root, **JCCS** version, files analysed, rulesets             |
-| Summary     | One card per count (findings, each severity, review items, fixes), a severity bar, the result    |
-| By rule     | Code, title, worst severity and number of findings of each rule; sortable by any column          |
-| Fixes       | With `--fix`: the fixes applied, in one dropdown per file                                        |
-| Items       | Every finding and review item, in one dropdown per file                                          |
-| Data        | The JSON report, embedded in `<script type="application/json" id="jccs-report">`                 |
+| Part    | Content                                                                                       |
+|---------|-----------------------------------------------------------------------------------------------|
+| Header  | `PASSED` or `FAILED` badge, project root, **JCCS** version, files analysed, rulesets, addons  |
+| Summary | One card per count (findings, each severity, review items, fixes), a severity bar, the result |
+| By rule | Code, title, worst severity and number of findings of each rule; sortable by any column       |
+| Fixes   | With `--fix`: the fixes applied, in one dropdown per file                                     |
+| Items   | Every finding and review item, in one dropdown per file                                       |
+| Data    | The JSON report, embedded in `<script type="application/json" id="jccs-report">`              |
 
 Since 3.0.0, the header ends with the ruleset of each checked language, `rulesets c: jccs:linux`, and each item
 carries a `data-ruleset` attribute: the qualified ruleset of its rule, or `project` for a custom rule.
@@ -708,22 +730,145 @@ for it, and a link to the reference page. The **Source and rule** dropdown then 
 
 The page works without JavaScript: every file dropdown is open. With JavaScript, it adds these controls:
 
-| Control             | Effect                                                                                 |
-|---------------------|----------------------------------------------------------------------------------------|
-| Search              | Keeps the items whose path, code, rule title, message or severity contain the text     |
-| Severity            | One check box per severity present in the report                                       |
-| Show                | Findings and review items, findings only, or review items only                         |
-| Ruleset             | Every ruleset, or one; only when the items come from more than one ruleset (3.0.0)     |
-| Group by            | One dropdown per file, one per rule, or a flat list                                    |
-| Expand, Collapse    | Opens or closes every dropdown                                                         |
-| Summary cards       | Show only the items of that card                                                       |
-| Rule codes          | Group by rule and show only the items of that rule                                     |
-| Copy                | Copies the `path:line:column` of an item, or its `jccs explain` command                |
-| Theme               | Switches between the system theme, light and dark; the choice is kept in the browser   |
-| Download JSON       | Saves the embedded JSON report as `jccs-report.json`                                   |
+| Control          | Effect                                                                               |
+|------------------|--------------------------------------------------------------------------------------|
+| Search           | Keeps the items whose path, code, rule title, message or severity contain the text   |
+| Severity         | One check box per severity present in the report                                     |
+| Show             | Findings and review items, findings only, or review items only                       |
+| Language         | Every language, or one; only with addons and items of several languages (3.0.0)      |
+| Ruleset          | Every ruleset, or one; only when the items come from more than one ruleset (3.0.0)   |
+| Group by         | One dropdown per file, one per rule, or a flat list                                  |
+| Expand, Collapse | Opens or closes every dropdown                                                       |
+| Summary cards    | Show only the items of that card                                                     |
+| Rule codes       | Group by rule and show only the items of that rule                                   |
+| Copy             | Copies the `path:line:column` of an item, or its `jccs explain` command              |
+| Theme            | Switches between the system theme, light and dark; the choice is kept in the browser |
+| Download JSON    | Saves the embedded JSON report as `jccs-report.json`                                 |
 
 Press <kbd>/</kbd> to go to the search field and <kbd>Esc</kbd> to clear it. Printing the page opens every dropdown.
 With `--summary-only`, the page has no item list.
+
+## Addons in reports
+
+Since 3.0.0, a run with an enabled [addon](../guides/addons.md) names it in every format. Without an enabled addon,
+none of these keys, lines or attributes appear, so the reports of a project without addons do not change.
+
+| Format | With an enabled addon                                                                        |
+|--------|----------------------------------------------------------------------------------------------|
+| text   | `Addons: <name> <version>, ...` before the findings                                          |
+| JSON   | `tool.addons`, `run.languages`, `diagnostics[].language`; `schema_version` stays `2`         |
+| JUnit  | One `<property name="addon.<name>" value="<version>" />` per addon, after the rulesets       |
+| SARIF  | One `tool.extensions[]` component per addon, holding the rules of that addon                 |
+| GitHub | Annotations unchanged; the job summary has an `Addons:` line                                 |
+| HTML   | `addons <name> <version>` in the header, `data-language` on each item, a **Language** filter |
+
+With an addon `sample` that checks `*.sample` files, `jccs check --ci` gives:
+
+```text
+Addons: sample 1.0.0
+
+scripts/build.sample:1:1: minor [FL-L1:marker] marker
+scripts/build.sample:1:11: minor [FL-L1:width] line is 25 columns long (max 10)
+src/main.c:1:1: minor [C-G1:c_header] missing or invalid standard header
+
+Findings by rule:
+  FL-L1     2  Marker
+  C-G1      1  File header
+
+Files analysed: 2  |  Findings: 3 (0 fatal, 0 major, 3 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
+Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
+```
+
+In JSON, `tool.addons` gives the name, version and API version of each addon, `run.languages` the checked languages,
+and each diagnostic its `language`, right after `path`:
+
+```json
+"tool": {
+  "name": "jccs",
+  "version": "3.0.0",
+  "addons": [
+    {
+      "name": "sample",
+      "version": "1.0.0",
+      "api": "1.0"
+    }
+  ]
+},
+...
+"languages": {
+  "checked": [
+    "c",
+    "make",
+    "sample"
+  ],
+  "skipped": [],
+  "reason": null
+},
+...
+"path": "scripts/build.sample",
+"language": "sample",
+```
+
+In SARIF, the rules of an addon move from `tool.driver.rules` to its extension, and their results reference it:
+
+```json
+"extensions": [
+  {
+    "name": "sample",
+    "version": "1.0.0",
+    "informationUri": "https://example.org/jccs-sample",
+    "rules": [
+      {
+        "id": "sample:samplelang/lines/marker",
+        "name": "FL-L1",
+        ...
+      }
+    ]
+  }
+]
+```
+
+```json
+"rule": {
+  "id": "sample:samplelang/lines/marker",
+  "index": 0,
+  "toolComponent": {
+    "index": 0
+  }
+}
+```
+
+`informationUri` is the homepage of the addon, left out when the addon has none.
+
+With [`--no-addons`](cli/global.md#--no-addons) or `JCCS_DISABLE_ADDONS=1`, in a project that enables addons, the
+reports say that addons are disabled, and the run is not written to the [history](../guides/history.md):
+
+| Format | With disabled addons                                                                     |
+|--------|------------------------------------------------------------------------------------------|
+| text   | `Addons: disabled (--no-addons)`, then `Not checked: <languages> (...)` when one is left |
+| JSON   | `run.addons` is `disabled`; `run.languages` names the skipped languages and the reason   |
+| JUnit  | `<property name="addons" value="disabled" />`                                            |
+| SARIF  | `properties.addons` is `disabled`                                                        |
+| GitHub | The job summary has an `Addons: disabled` line                                           |
+| HTML   | `addons disabled` in the header                                                          |
+
+With `jccs --no-addons check --ci --format json`, the same project gives:
+
+```json
+"rulesets": {
+  "c": "jccs:epitech",
+  "make": "jccs:make"
+},
+"addons": "disabled",
+"languages": {
+  "checked": [
+    "c",
+    "make"
+  ],
+  "skipped": [],
+  "reason": "--no-addons"
+},
+```
 
 ## Flags that change reports
 
@@ -740,6 +885,7 @@ With `--summary-only`, the page has no item list.
 | [`--min-severity`](cli/check.md#--min-severity)       | Every format: diagnostics below the level are left out; `run.min_severity`, `summary.hidden`  |
 | [`--explain`](cli/check.md#--explain)                 | Text: `why:`, `see:`; JSON: `explanation`; SARIF: `help.markdown`; HTML: Why this matters     |
 | [`--ruleset`](cli/check.md#--ruleset)                 | Rules and codes of that set; text: `Rulesets` line; `run.rulesets` and its equivalents        |
+| [`--no-addons`](cli/global.md#--no-addons)            | Addon languages not checked; every format says that addons are disabled                       |
 
 Under `--ci`, a project with limits also gets one `jccs: limits: status=<accepted|rejected> ...` line on standard
 error, whatever the format: see [Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).

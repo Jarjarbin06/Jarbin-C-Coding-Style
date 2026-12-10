@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -9,7 +10,10 @@ from sources.enums import ExitCode
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UsageError
 from sources.integrations.git.repository import run_git
+from sources.integrations.update.addons import AddonDistribution, conflict_warning, incompatible, installed_addons
 from sources.integrations.update.installers import (
+    INSTALLER_PIPX,
+    INSTALLER_UV,
     CommandRunner,
     InstallTarget,
     available_releases,
@@ -61,6 +65,8 @@ class UpdateContext:
             Update state directory.
         state : UpdateState
             Remembered channel, pin and previous install.
+        addons : tuple[AddonDistribution, ...]
+            Addon distributions installed next to JCCS (metadata only, plan 18 section 11.8).
     """
 
     services: Services
@@ -72,9 +78,11 @@ class UpdateContext:
     current: Version
     state_directory: Path
     state: UpdateState
+    addons: tuple[AddonDistribution, ...] = ()
 
 
-def _context(services: Services, fetch: Fetcher | None, runner: CommandRunner | None, build: BuildInfo | None, target: InstallTarget | None) -> UpdateContext:
+def _context(services: Services, fetch: Fetcher | None, runner: CommandRunner | None, build: BuildInfo | None, target: InstallTarget | None,
+             addons: Sequence[AddonDistribution] | None = None) -> UpdateContext:
     """
         Build the context of a run.
 
@@ -90,6 +98,8 @@ def _context(services: Services, fetch: Fetcher | None, runner: CommandRunner | 
             Build information (default: detected).
         target : InstallTarget | None
             Install method (default: detected).
+        addons : Sequence[AddonDistribution] | None
+            Installed addons (default: read from the distribution metadata of the running environment).
 
         Returns
         ----------
@@ -110,6 +120,7 @@ def _context(services: Services, fetch: Fetcher | None, runner: CommandRunner | 
         current=current,
         state_directory=directory,
         state=load_state(directory),
+        addons=tuple(installed_addons() if addons is None else addons),
     )
 
 
@@ -252,6 +263,67 @@ def _save(context: UpdateContext) -> None:
         raise ProjectEnvironmentError(f"Cannot write the update state in '{context.state_directory}': {error.strerror}.") from None
 
 
+def _warn_conflicts(context: UpdateContext, version: str) -> tuple[AddonDistribution, ...]:
+    """
+        Warn, before installing, about every addon whose `Requires-Dist` refuses the target JCCS version (plan 18,
+        sections 8 and 11.8). The update goes on: the addon becomes invalid until a compatible version is installed.
+
+        Parameters
+        ----------
+        context : UpdateContext
+            The context.
+        version : str
+            Target JCCS version.
+
+        Returns
+        ----------
+        tuple[AddonDistribution, ...]
+            The addons that refuse it.
+    """
+    conflicts: tuple[AddonDistribution, ...] = incompatible(context.addons, version)
+    for addon in conflicts:
+        context.services.stderr.write(f"jccs: warning: {conflict_warning(addon, version)}\n")
+    return conflicts
+
+
+def _addons_kept(context: UpdateContext, version: str, failed: tuple[str, ...]) -> tuple[list[dict[str, Any]], str]:
+    """
+        What happened to the addons during an install (plan 18, section 11.8): re-injected (pipx), reinstalled
+        (uv tool), or left in the environment (pip, git checkout). A failed `pipx inject` is reported on stderr with
+        the exact command to run; the update is not undone (ADD-22).
+
+        Parameters
+        ----------
+        context : UpdateContext
+            The context.
+        version : str
+            Version installed.
+        failed : tuple[str, ...]
+            `pipx inject` commands that failed.
+
+        Returns
+        ----------
+        tuple[list[dict[str, Any]], str]
+            One JSON object per addon, and the text line ("" without addon).
+    """
+    if not context.addons:
+        return [], ""
+    installer: str | None = context.target.installer
+    done: str = {INSTALLER_PIPX: "reinjected", INSTALLER_UV: "reinstalled"}.get(installer or "", "kept")
+    entries: list[dict[str, Any]] = []
+    for addon in context.addons:
+        command: str | None = next((item for item in failed if item.split()[-1] in (addon.pinned, addon.distribution)), None)
+        if command is not None:
+            context.services.stderr.write(f"jccs: warning: the addon {addon.distribution} was not injected again; run: {command}\n")
+        entries.append({
+            "name": addon.name, "distribution": addon.distribution, "version": addon.version, "compatible": addon.accepts(version),
+            "result": "failed" if command is not None else done, "command": command,
+        })
+    kept: list[str] = [f"{entry['distribution']} {entry['version']}" for entry in entries if entry["result"] != "failed"]
+    verb: str = {"reinjected": "injected again", "reinstalled": "reinstalled", "kept": "kept in the environment"}[done]
+    return entries, f"Addons {verb}: {', '.join(kept)}." if kept else ""
+
+
 def _rollback(context: UpdateContext, as_json: bool, assume_yes: bool) -> ExitCode:
     """
         `--rollback`: reinstall the version recorded before the last update; the pin is removed and the two
@@ -282,15 +354,17 @@ def _rollback(context: UpdateContext, as_json: bool, assume_yes: bool) -> ExitCo
     if not _confirm(context, f"Roll back {_describe(context)} to {previous.version}?", assume_yes):
         context.services.stderr.write("jccs: rollback cancelled\n")
         return ExitCode.OK
-    restore(context.target, previous, runner=context.runner, environment=context.environment)
+    _warn_conflicts(context, previous.version)
+    failed: tuple[str, ...] = restore(context.target, previous, runner=context.runner, environment=context.environment, addons=context.addons)
+    entries, line = _addons_kept(context, previous.version, failed)
     reference: str = previous.reference if context.target.method == METHOD_RELEASE else ""
     if context.target.method == METHOD_GIT:
         reference = run_git(context.target.location, "rev-parse", "HEAD", environment=context.environment).decode().strip()
     context.state.previous = PreviousInstall(context.current.text, context.target.method, reference)
     context.state.pinned = None
     _save(context)
-    _emit(context, as_json, _payload(context, "rollback", context.state.channel, None, result="rolled_back", to=previous.version),
-          f"Rolled back {PROGRAM_NAME} from {context.current.text} to {previous.version}.")
+    _emit(context, as_json, _payload(context, "rollback", context.state.channel, None, result="rolled_back", to=previous.version, **({"addons": entries} if entries else {})),
+          f"Rolled back {PROGRAM_NAME} from {context.current.text} to {previous.version}." + (f"\n{line}" if line else ""))
     return ExitCode.OK
 
 
@@ -302,6 +376,7 @@ def run_update(
         runner: CommandRunner | None = None,
         build: BuildInfo | None = None,
         target: InstallTarget | None = None,
+        addons: Sequence[AddonDistribution] | None = None,
 ) -> ExitCode:
     """
         `jccs update` (plan 02 section 7, plan 12): check, install, pin, roll back JCCS itself, and print release
@@ -322,6 +397,8 @@ def run_update(
             Build information (tests).
         target : InstallTarget | None
             Install method (tests).
+        addons : Sequence[AddonDistribution] | None
+            Installed addons (tests; default: read from the distribution metadata).
 
         Returns
         ----------
@@ -336,7 +413,7 @@ def run_update(
             Network failure, unsupported install method, or failed installation.
     """
     flags: CommandArguments = arguments.command
-    context: UpdateContext = _context(services, fetch, runner, build, target)
+    context: UpdateContext = _context(services, fetch, runner, build, target, addons)
     as_json: bool = flags["json"].is_called
     assume_yes: bool = flags["yes"].is_called
     if flags["rollback"].is_called:
@@ -388,20 +465,22 @@ def run_update(
         status: str = f"pinned to {new_pin}" if new_pin else "up to date"
         _emit(context, as_json, _payload(context, action, channel, latest, result="up_to_date", to=desired.version.text), f"{_describe(context)} is {status}.")
         return ExitCode.OK
+    _warn_conflicts(context, desired.version.text)
     if not _confirm(context, f"Update {_describe(context)} to {desired.version.text}?", assume_yes):
         services.stderr.write("jccs: update cancelled\n")
         return ExitCode.OK
     if context.target.problem is not None:
         raise ProjectEnvironmentError(f"Cannot update: {context.target.problem}.", f"Install it yourself: {manual_command(context.target, desired.version.text)}")
-    previous = install(
+    previous, failed = install(
         context.target, desired, context.current.text,
-        fetch=context.fetch, runner=context.runner, environment=context.environment, state_directory=context.state_directory,
+        fetch=context.fetch, runner=context.runner, environment=context.environment, state_directory=context.state_directory, addons=context.addons,
     )
+    entries, line = _addons_kept(context, desired.version.text, failed)
     context.state.previous = previous
     context.state.channel = channel
     context.state.pinned = new_pin
     _save(context)
     pinned_note: str = " and pinned it" if new_pin else ""
-    _emit(context, as_json, _payload(context, action, channel, latest, result="updated", to=desired.version.text),
-          f"Updated {PROGRAM_NAME} from {context.current.text} to {desired.version.text}{pinned_note}.")
+    _emit(context, as_json, _payload(context, action, channel, latest, result="updated", to=desired.version.text, **({"addons": entries} if entries else {})),
+          f"Updated {PROGRAM_NAME} from {context.current.text} to {desired.version.text}{pinned_note}." + (f"\n{line}" if line else ""))
     return ExitCode.OK

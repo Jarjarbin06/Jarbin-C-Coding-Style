@@ -253,13 +253,11 @@ jccs watch -f json
 The output looks like this, with each `report` object replaced by `{}` to keep the lines short:
 
 ```text
-{"schema_version": 1, "kind": "run", "run": 1, "started_at": "2026-12-09T12:43:58Z", "duration_ms": 84, "changed": [], "exit_code": 0, "new": 0, "fixed": 0, "report": {}}
-{"schema_version": 1, "kind": "run", "run": 2, "started_at": "2026-12-09T12:44:01Z", "duration_ms": 43, "changed": ["src/main.c"], "exit_code": 84, "new": 2, "fixed": 0, "report": {}}
-...
-{"schema_version": 1, "kind": "error", "run": 4, "started_at": "2026-12-09T12:44:06Z", "exit_code": 3, "message": "/home/user/project/.JCCS/.jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
-{"schema_version": 1, "kind": "run", "run": 5, "started_at": "2026-12-09T12:44:08Z", "duration_ms": 38, "changed": [".JCCS/.jccs.ini"], "exit_code": 84, "new": 0, "fixed": 0, "report": {}}
-...
-{"schema_version": 1, "kind": "stop", "runs": 6}
+{"schema_version": 2, "kind": "run", "run": 1, "started_at": "2026-12-10T21:52:49Z", "duration_ms": 89, "changed": [], "exit_code": 0, "new": 0, "fixed": 0, "report": {}}
+{"schema_version": 2, "kind": "run", "run": 2, "started_at": "2026-12-10T21:52:52Z", "duration_ms": 12, "changed": ["src/main.c"], "exit_code": 84, "new": 1, "fixed": 0, "report": {}}
+{"schema_version": 2, "kind": "error", "run": 3, "started_at": "2026-12-10T21:52:55Z", "exit_code": 3, "message": "/home/user/project/.JCCS/.jccs.ini:22: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
+{"schema_version": 2, "kind": "run", "run": 4, "started_at": "2026-12-10T21:52:58Z", "duration_ms": 9, "changed": [".JCCS/.jccs.ini"], "exit_code": 84, "new": 0, "fixed": 0, "report": {}}
+{"schema_version": 2, "kind": "stop", "runs": 4}
 ```
 
 | `kind`  | Written                    | Fields                                                                           |
@@ -271,6 +269,7 @@ The output looks like this, with each `report` object replaced by `{}` to keep t
 - `report` is the full JSON report of `jccs check -f json`, described in [Report formats](../reference/report-formats.md).
 - `changed` lists the paths seen changed since the previous run, relative to the project root; it is empty for run 1.
 - Each line is flushed at once. There is no header, footer or colour.
+- Since 3.0.0, `schema_version` is `2`: the embedded `report` is the JSON report of contract version `2`.
 
 ## Report files
 

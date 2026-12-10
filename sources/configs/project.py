@@ -10,6 +10,8 @@ from jarbin_toolkit_config import Config, ConfigFileNotFoundJError, ConfigRuntim
 from jarbin_toolkit_error import JException
 
 from sources.constants import (
+    ADDON_SECTION_PREFIX,
+    ADDONS_KEYS,
     BUILTIN_RULESETS_DIRECTORY,
     CACHE_DISABLED,
     CHECK_KEY_PREFIX,
@@ -19,8 +21,12 @@ from sources.constants import (
     DEFAULT_CACHE_DIRECTORY,
     DEFAULT_CUSTOM_PREFIX,
     DEFAULT_HISTORY_LIMIT,
+    FILES_NONE,
+    FILES_SECTION,
     FIXED_SECTIONS,
+    GLOBAL_ADDONS_KEYS,
     GLOBAL_SECTIONS,
+    IDENTIFIER_PATTERN,
     HISTORY_KEYS,
     JCCS_KEYS,
     JOURNAL_DIRECTORY,
@@ -40,6 +46,7 @@ from sources.constants import (
     RULE_SETTING_KEYS,
     RULES_KEYS,
     RULESETS_KEYS,
+    VANILLA_LANGUAGES,
 )
 from sources.enums import SeverityLevel
 from sources.errors.config import ProjectConfigError
@@ -49,7 +56,7 @@ from sources.rules.arguments import ArgumentSpec
 from sources.utils.versions import check_constraint
 
 if TYPE_CHECKING:
-    from sources.configs.preset import Preset, PresetSection
+    from sources.configs.preset import Preset, PresetEntry, PresetSection
 
 
 # First line of the generated .JCCS/.gitignore (a file starting with it is upgraded when entries are added).
@@ -295,6 +302,17 @@ class ProjectConfig:
             `[limits]`: findings tolerated per severity before an external grader rejects the project.
         watch : WatchConfig
             `[watch]`: settings of `jccs watch`.
+        languages : tuple[str, ...]
+            `[jccs] languages`: languages whose files are checked (empty: every loaded language).
+        addons : tuple[str, ...]
+            `[addons] enable`: addons the project needs, with their constraints (normalised, `python>=1.0`).
+        addon_settings : Mapping[str, Mapping[str, Any]]
+            `[addon:<name>]` values by addon: typed when the configuration is bound to the loaded addons, raw strings
+            otherwise.
+        files : tuple[tuple[str, str], ...]
+            `[files]` entries as (glob, value), in file order: value is a language, `<language>:<kind>` or `none`.
+        addons_bound : bool
+            Whether the addon parts were validated against the loaded addons (second phase, CFG-22).
     """
 
     source: str | None = None
@@ -323,6 +341,11 @@ class ProjectConfig:
     overrides: tuple[PathOverride, ...] = ()
     limits: SeverityLimits = SeverityLimits()
     watch: WatchConfig = WatchConfig()
+    languages: tuple[str, ...] = ()
+    addons: tuple[str, ...] = ()
+    addon_settings: Mapping[str, Mapping[str, Any]] = field(default_factory=lambda: MappingProxyType({}))
+    files: tuple[tuple[str, str], ...] = ()
+    addons_bound: bool = False
 
     @property
     def custom_rules_directory(self) -> Path | None:
@@ -465,12 +488,81 @@ def _preset_section_lines(section: "PresetSection") -> list[str]:
     return lines
 
 
+def _enable_entry(given: "PresetSection | None", addons: tuple[str, ...]) -> "PresetEntry | None":
+    """
+        `[addons] enable` of a preset that enables addons (plan 18, section 7.5): the entries the preset writes, then
+        every addon of its chain that they do not name yet, on one line.
+
+        Parameters
+        ----------
+        given : PresetSection | None
+            `[addons]` section of the preset, or None.
+        addons : tuple[str, ...]
+            Addons the preset enables.
+
+        Returns
+        ----------
+        PresetEntry | None
+            The entry, or None when the preset enables no addon (its own entry, if any, is then written as is).
+    """
+    from sources.addons.versions import REQUIREMENT_PATTERN
+    from sources.configs.preset import PresetEntry
+
+    entry: PresetEntry | None = given.entries.get("enable") if given is not None else None
+    if not addons:
+        return entry
+    items: list[str] = [item.strip() for value in (entry.values if entry is not None else ()) for item in value.split(",") if item.strip()]
+    named: set[str] = {match.group("name") for item in items if (match := REQUIREMENT_PATTERN.fullmatch(item))}
+    items.extend(name for name in addons if name not in named)
+    return PresetEntry("enable", (", ".join(items),), entry.comments if entry is not None else (), entry.line if entry is not None else 0)
+
+
+def _addon_lines(preset: "Preset | None") -> list[str]:
+    """
+        `[addon:<name>]` blocks of a new `.jccs.ini` (plan 18, section 7.3): for each addon the preset enables, its
+        section as the preset writes it, else a commented block with each key, its description and its default;
+        then the other `[addon:<name>]` sections of the preset.
+
+        Parameters
+        ----------
+        preset : Preset | None
+            The preset, or None.
+
+        Returns
+        ----------
+        list[str]
+            The lines (none for a vanilla preset).
+    """
+    if preset is None:
+        return []
+    lines: list[str] = []
+    written: set[str] = set()
+    for name, specs in preset.addon_settings:
+        section: PresetSection | None = preset.sections.get(ADDON_SECTION_PREFIX + name)
+        written.add(ADDON_SECTION_PREFIX + name)
+        if section is not None:
+            lines.extend(_preset_section_lines(section))
+            continue
+        lines.append(f"# [{ADDON_SECTION_PREFIX}{name}]")
+        for spec in specs:
+            lines.extend(_comment_block(spec.description))
+            lines.append(f"# {spec.name} = {default_text(spec)}".rstrip())
+        if not specs:
+            lines.append("# (no settings)")
+        lines.append("")
+    for name, section in preset.sections.items():
+        if name.startswith(ADDON_SECTION_PREFIX) and name not in written:
+            lines.extend(_preset_section_lines(section))
+    return lines
+
+
 def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = None) -> str:
     """
         Text of a new `.jccs.ini`: every key with its documented default, and one commented `[rule:<id>]`
         block per known rule listing its arguments and default values. With a preset (plan 16, section 2.3), its
         name and description go in the header, its values and comments replace the defaults of the keys it sets,
-        and its `[rule:<id>]` and `[override:<glob>]` sections are written as active sections.
+        and its `[rule:<id>]` and `[override:<glob>]` sections are written as active sections. A preset of an addon
+        adds its addons to `[addons] enable` and writes one `[addon:<name>]` block per addon (plan 18, section 7.3).
 
         Parameters
         ----------
@@ -507,11 +599,19 @@ def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = 
             if spec.choices:
                 lines.append("# One of: " + ", ".join(spec.choices) + ".")
             entry = given.entries.get(spec.name) if given is not None else None
+            if section == "addons" and spec.name == "enable" and preset is not None:
+                entry = _enable_entry(given, preset.addons)
             if entry is not None:
                 lines.extend(entry.comments)
                 lines.extend(_value_lines(spec.name, entry.values))
             else:
                 lines.append(f"{spec.name} = {default_text(spec)}".rstrip() if default_text(spec) else f"{spec.name} =")
+        known: set[str] = {spec.name for spec in specs}
+        for name, entry in (given.entries.items() if given is not None else ()):
+            # Keys the section declares for addons only (`[rulesets] sample = strict` of an addon preset).
+            if name not in known:
+                lines.extend(entry.comments)
+                lines.extend(_value_lines(name, entry.values))
         lines.append("")
     lines.extend([
         "# Per-rule settings. Uncomment a block to change a rule. Universal keys:",
@@ -542,6 +642,17 @@ def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = 
     for name, section_value in sections.items():
         if name.startswith(OVERRIDE_SECTION_PREFIX):
             lines.extend(_preset_section_lines(section_value))
+    lines.extend([
+        "# Language of files whose kind is ambiguous or unknown: [files] with <glob> = <language>, <language>:<kind>",
+        "# or none (the files stay in the project but no language checks them). Example:",
+        "# [files]",
+        "# *.inl = c:header",
+        "# build/generated/*.c = none",
+        "",
+        "# Settings of an enabled addon: [addon:<name>] with the keys its manifest declares (jccs addons --show <name>).",
+        "",
+    ])
+    lines.extend(_addon_lines(preset))
     return "\n".join(lines)
 
 
@@ -762,6 +873,7 @@ class _ConfigReader:
                     f"Unknown key '{key}' in [{section}].",
                     f"Did you mean '{matches[0]}'?" if matches else None,
                     path=self.path,
+                    line=self.line_of(section, key),
                 )
 
 
@@ -858,7 +970,7 @@ def _open_config(path: Path) -> ConfigParser:
     return config._config
 
 
-def load_project_config(directory: Path | None) -> ProjectConfig:
+def load_project_config(directory: Path | None, addons: Any = None) -> ProjectConfig:
     """
         Load `.JCCS/.jccs.ini`. Without directory or file, the defaults apply.
 
@@ -880,8 +992,8 @@ def load_project_config(directory: Path | None) -> ProjectConfig:
             The file cannot be read.
     """
     if directory is None or not (directory / CONFIG_FILE_NAME).is_file():
-        return ProjectConfig(directory=directory)
-    return load_project_config_file(directory / CONFIG_FILE_NAME)
+        return ProjectConfig(directory=directory, addons_bound=addons is not None)
+    return load_project_config_file(directory / CONFIG_FILE_NAME, addons)
 
 
 def resolve_config_argument(argument: Path) -> Path:
@@ -911,7 +1023,7 @@ def resolve_config_argument(argument: Path) -> Path:
     raise ProjectEnvironmentError(f"No config file at '{argument}'.")
 
 
-def load_project_config_file(config_file: Path) -> ProjectConfig:
+def load_project_config_file(config_file: Path, addons: Any = None) -> ProjectConfig:
     """
         Load a project config file. Relative paths it holds (custom rules directory) are resolved against the
         directory of the file.
@@ -933,10 +1045,10 @@ def load_project_config_file(config_file: Path) -> ProjectConfig:
         ProjectEnvironmentError
             The file cannot be read.
     """
-    return _build_config(_ConfigReader(str(config_file), _open_config(config_file)), config_file.parent)
+    return _build_config(_ConfigReader(str(config_file), _open_config(config_file)), config_file.parent, addons=addons)
 
 
-def load_config_text(text: str, path: str, directory: Path, ignored_sections: Iterable[str] = ()) -> ProjectConfig:
+def load_config_text(text: str, path: str, directory: Path, ignored_sections: Iterable[str] = (), addons: Any = None) -> ProjectConfig:
     """
         Load a project configuration from a text with the same rules as `.jccs.ini` (validation of a preset, or of
         a file before it is written). Messages name `path`, and give line numbers when `path` is a file holding
@@ -968,10 +1080,322 @@ def load_config_text(text: str, path: str, directory: Path, ignored_sections: It
         parser.read_string(text, source=path)
     except ConfigParserError as error:
         raise ProjectConfigError(f"Invalid INI syntax: {error}", path=path) from None
-    return _build_config(_ConfigReader(path, parser), directory, frozenset(ignored_sections))
+    return _build_config(_ConfigReader(path, parser), directory, frozenset(ignored_sections), addons=addons)
 
 
-def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: frozenset[str] = frozenset()) -> ProjectConfig:
+def _section_entries(reader: "_ConfigReader", section: str) -> list[tuple[str, str, int | None]]:
+    """
+        Entries of a section with the case of their keys kept (configparser lowers keys; `[files]` globs are case
+        sensitive), read from the file when it holds the parsed text.
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        section : str
+            Section name.
+
+        Returns
+        ----------
+        list[tuple[str, str, int | None]]
+            (key, value, line) in file order.
+    """
+    parsed: list[tuple[str, str]] = [(key, (reader.parser.get(section, key, raw=True) or "").strip()) for key in reader.parser.options(section)]
+    try:
+        text: str = Path(reader.path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    found: list[tuple[str, str, int | None]] = []
+    current: str | None = None
+    for number, line in enumerate(text.splitlines(), start=1):
+        stripped: str = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            current = stripped[1:-1].strip()
+            continue
+        if current != section or not stripped or line[0].isspace() or stripped[0] in "#;":
+            continue
+        position: int = min((index for index in (stripped.find("="), stripped.find(":")) if index > 0), default=-1)
+        if position > 0:
+            found.append((stripped[:position].strip(), stripped[position + 1:].strip(), number))
+    if sorted(key.lower() for key, _, _ in found) != sorted(key for key, _ in parsed):
+        return [(key, value, reader.line_of(section, key)) for key, value in parsed]
+    values: dict[str, str] = dict(parsed)
+    return [(key, values[key.lower()], number) for key, _, number in found]
+
+
+
+def _section_line(reader: "_ConfigReader", section: str) -> int | None:
+    """
+        Line of a section header in the configuration file.
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        section : str
+            Section name.
+
+        Returns
+        ----------
+        int | None
+            1-based line, or None when the file cannot be read.
+    """
+    try:
+        text: str = Path(reader.path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    for number, line in enumerate(text.splitlines(), start=1):
+        if line.strip() == f"[{section}]":
+            return number
+    return None
+
+def _lenient(addons: Any) -> bool:
+    """
+        Whether unknown addon languages are kept instead of refused: the configuration is not bound yet, or some
+        enabled addons are disabled for this run (their languages are unknown without importing them).
+
+        Parameters
+        ----------
+        addons : Any
+            `AddonSet`, or None.
+
+        Returns
+        ----------
+        bool
+            True when lenient.
+    """
+    return addons is None or bool(addons.disabled or addons.skipped)
+
+
+def _known_languages(addons: Any) -> tuple[str, ...]:
+    """
+        Languages of the run: vanilla, then the languages of the loaded addons.
+
+        Parameters
+        ----------
+        addons : Any
+            `AddonSet`, or None.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The names.
+    """
+    return (*VANILLA_LANGUAGES, *(addons.addon_languages if addons is not None else ()))
+
+
+def _read_addon_requirements(reader: "_ConfigReader", ignored_sections: frozenset[str]) -> tuple[str, ...]:
+    """
+        `[addons] enable`, validated and normalised (plan 18, section 7.2).
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        ignored_sections : frozenset[str]
+            Sections skipped without error.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The requirements (`python>=1.0`).
+
+        Raises
+        ----------
+        ProjectConfigError
+            An entry is malformed, reserved or repeated.
+    """
+    from sources.addons.loader import parse_requirements
+    from sources.errors.addons import AddonLoadError
+    from sources.errors.base import error_message
+
+    if "addons" in ignored_sections:
+        return ()
+    values: list[str] = []
+    for item in reader.typed("addons", ADDONS_KEYS[0]):
+        # A comma inside a requirement (`fake>=1.0,<2`) splits the list: an item that starts with an operator
+        # continues the previous one.
+        if values and item.strip()[:1] in ("<", ">", "=", "!", "~"):
+            values[-1] = f"{values[-1]},{item.strip()}"
+        else:
+            values.append(item)
+    try:
+        return tuple(str(requirement) for requirement in parse_requirements(values))
+    except AddonLoadError as error:
+        raise ProjectConfigError(error_message(error), error.hint, path=reader.path, line=reader.line_of("addons", "enable")) from None
+
+
+def _check_ruleset_keys(reader: "_ConfigReader", addons: Any) -> None:
+    """
+        Refuse a `[rulesets]` key that names no language of the run (addon languages are accepted before binding).
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        addons : Any
+            `AddonSet`, or None.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        ProjectConfigError
+            A key is not a language.
+    """
+    known: tuple[str, ...] = _known_languages(addons)
+    for key in reader.parser.options("rulesets"):
+        if key in known or (_lenient(addons) and IDENTIFIER_PATTERN.fullmatch(key)):
+            continue
+        matches: list[str] = difflib.get_close_matches(key, known, n=1)
+        hint: str = f"Did you mean '{matches[0]}'? " if matches else ""
+        raise ProjectConfigError(f"Unknown language '{key}' in [rulesets].", hint + "Languages: " + ", ".join(known) + ".",
+                                 path=reader.path, line=reader.line_of("rulesets", key))
+
+
+def _read_rulesets(reader: "_ConfigReader") -> dict[str, str]:
+    """
+        `[rulesets]`: the set of each language, as written.
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+
+        Returns
+        ----------
+        dict[str, str]
+            Language -> set (unset languages are left out).
+    """
+    if not reader.parser.has_section("rulesets"):
+        return {}
+    found: dict[str, str] = {spec.name: value for spec in RULESETS_KEYS if (value := reader.typed("rulesets", spec))}
+    for key in reader.parser.options("rulesets"):
+        if key not in found and (value := reader.raw("rulesets", key)):
+            found[key] = value
+    return found
+
+
+def _read_addon_settings(reader: "_ConfigReader", section: str, name: str, enabled: tuple[str, ...], addons: Any) -> Mapping[str, Any]:
+    """
+        One `[addon:<name>]` section (plan 18, section 7.3): typed with the `config` keys of the manifest once the
+        addon is loaded, raw before.
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        section : str
+            Section name.
+        name : str
+            Addon name.
+        enabled : tuple[str, ...]
+            `[addons] enable` requirements.
+        addons : Any
+            `AddonSet`, or None.
+
+        Returns
+        ----------
+        Mapping[str, Any]
+            Key -> value; every manifest key with its default once bound.
+
+        Raises
+        ----------
+        ProjectConfigError
+            The addon is not enabled, or a key is unknown or invalid.
+    """
+    from sources.addons.versions import REQUIREMENT_PATTERN
+
+    names: list[str] = [match.group("name") for item in enabled if (match := REQUIREMENT_PATTERN.fullmatch(item))]
+    if name not in names:
+        raise ProjectConfigError(f"Unknown section [{section}]: the addon '{name}' is not enabled.",
+                                 f"Enable it in [addons] enable = {name}, or remove the section.", path=reader.path, line=_section_line(reader, section))
+    if addons is None or name not in addons:
+        return MappingProxyType({key: (reader.parser.get(section, key, raw=True) or "").strip() for key in reader.parser.options(section)})
+    specs: tuple[ArgumentSpec, ...] = addons.config_keys(name)
+    reader.check_keys(section, (spec.name for spec in specs))
+    return MappingProxyType({spec.name: reader.typed(section, spec) for spec in specs})
+
+
+def _read_languages(reader: "_ConfigReader", values: tuple[str, ...], addons: Any) -> tuple[str, ...]:
+    """
+        `[jccs] languages`, refusing a language no loaded package provides (plan 18, section 7.2).
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        values : tuple[str, ...]
+            The entries.
+        addons : Any
+            `AddonSet`, or None.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The languages, without duplicates.
+
+        Raises
+        ----------
+        ProjectConfigError
+            A language is unknown.
+    """
+    known: tuple[str, ...] = _known_languages(addons)
+    found: list[str] = []
+    for value in values:
+        if value in found:
+            continue
+        if value not in known and not (_lenient(addons) and IDENTIFIER_PATTERN.fullmatch(value)):
+            matches: list[str] = difflib.get_close_matches(value, known, n=1)
+            hint: str = f"Did you mean '{matches[0]}'? " if matches else ""
+            raise ProjectConfigError(f"Unknown language '{value}' in [jccs] languages.",
+                                     hint + "Languages: " + ", ".join(known) + ". An addon language needs its addon in [addons] enable.",
+                                     path=reader.path, line=reader.line_of("jccs", "languages"))
+        found.append(value)
+    return tuple(found)
+
+
+def _read_files(reader: "_ConfigReader", addons: Any) -> tuple[tuple[str, str], ...]:
+    """
+        `[files]`: the language of files whose kind is ambiguous or unknown (plan 20, section 3.3; LANG-04, LANG-12).
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        addons : Any
+            `AddonSet`, or None.
+
+        Returns
+        ----------
+        tuple[tuple[str, str], ...]
+            (glob, value) in file order.
+
+        Raises
+        ----------
+        ProjectConfigError
+            A value is not `none`, a language or `<language>:<kind>` of the run.
+    """
+    from sources.languages.kinds import VANILLA_KIND_REGISTRY
+
+    registry: Any = addons.kinds if addons is not None else VANILLA_KIND_REGISTRY
+    known: tuple[str, ...] = _known_languages(addons)
+    found: list[tuple[str, str]] = []
+    for glob, value, line in _section_entries(reader, FILES_SECTION):
+        hint: str = "Write none, a language (" + ", ".join(known) + ") or <language>:<kind> (c:header)."
+        language, _, kind = value.partition(":")
+        if value != FILES_NONE and (not IDENTIFIER_PATTERN.fullmatch(language) or (kind and not IDENTIFIER_PATTERN.fullmatch(kind))):
+            raise ProjectConfigError(f"Invalid value '{value}' for '{glob}' in [files].", hint, path=reader.path, line=line)
+        if value != FILES_NONE and not registry.resolve(value) and not (_lenient(addons) and language not in known):
+            raise ProjectConfigError(f"Unknown language or file kind '{value}' for '{glob}' in [files].", hint, path=reader.path, line=line)
+        found.append((glob, value))
+    return tuple(found)
+
+
+def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: frozenset[str] = frozenset(), *, addons: Any = None) -> ProjectConfig:
     """
         Validate a parsed project configuration and build its typed form.
 
@@ -983,6 +1407,9 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
             JCCS directory the relative paths are resolved against.
         ignored_sections : frozenset[str]
             Sections skipped without error.
+        addons : Any
+            `AddonSet` of the run: the addon parts (`[addon:<name>]`, addon languages and kinds) are validated
+            against it; None reads them without validation (first phase, CFG-22).
 
         Returns
         ----------
@@ -995,13 +1422,22 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
             The configuration has an unknown section or key, or an invalid value.
     """
     path: str = reader.path
+    enabled: tuple[str, ...] = _read_addon_requirements(reader, ignored_sections)
+    addon_settings: dict[str, Mapping[str, Any]] = {}
     rules: dict[str, RuleSettings] = {}
     overrides: list[PathOverride] = []
     for section in reader.parser.sections():
         if section in ignored_sections:
             continue
-        if section in FIXED_SECTIONS:
+        if section == "rulesets":
+            _check_ruleset_keys(reader, addons)
+        elif section in FIXED_SECTIONS:
             reader.check_keys(section, (spec.name for spec in FIXED_SECTIONS[section]))
+        elif section == FILES_SECTION:
+            continue
+        elif section.startswith(ADDON_SECTION_PREFIX) and len(section) > len(ADDON_SECTION_PREFIX):
+            name: str = section[len(ADDON_SECTION_PREFIX):]
+            addon_settings[name] = _read_addon_settings(reader, section, name, enabled, addons)
         elif section.startswith(RULE_SECTION_PREFIX) and len(section) > len(RULE_SECTION_PREFIX):
             rules[section[len(RULE_SECTION_PREFIX):]] = _read_rule_settings(reader, section)
         elif section.startswith(OVERRIDE_SECTION_PREFIX) and len(section) > len(OVERRIDE_SECTION_PREFIX):
@@ -1012,7 +1448,7 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
                 disable=reader.typed(section, OVERRIDE_KEYS[1]),
             ))
         else:
-            known: list[str] = [*FIXED_SECTIONS, "rule:<id>", "override:<glob>"]
+            known: list[str] = [*FIXED_SECTIONS, FILES_SECTION, "addon:<name>", "rule:<id>", "override:<glob>"]
             raise ProjectConfigError(f"Unknown section [{section}].", "Expected one of: " + ", ".join(f"[{name}]" for name in known) + ".", path=path)
     values: dict[str, Any] = {spec.name: reader.typed("jccs", spec) for spec in JCCS_KEYS}
     if values["version"] < MIN_PROJECT_CONFIG_VERSION:
@@ -1062,11 +1498,16 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),
         custom_prefix=reader.typed("rules", RULES_KEYS[2]),
-        rulesets=MappingProxyType({spec.name: value for spec in RULESETS_KEYS if (value := reader.typed("rulesets", spec))}),
+        rulesets=MappingProxyType(_read_rulesets(reader)),
         rules=MappingProxyType(rules),
         overrides=tuple(overrides),
         limits=limits,
         watch=read_watch_section(reader),
+        languages=_read_languages(reader, values["languages"], addons),
+        addons=enabled,
+        addon_settings=MappingProxyType(addon_settings),
+        files=_read_files(reader, addons) if reader.parser.has_section(FILES_SECTION) and FILES_SECTION not in ignored_sections else (),
+        addons_bound=addons is not None,
     )
 
 
@@ -1089,6 +1530,8 @@ class GlobalConfig:
             `[watch]`: personal defaults of `jccs watch`.
         ui : UiConfig
             `[ui]`: settings of `jccs ui`.
+        disabled_addons : tuple[str, ...]
+            `[addons] disable`: addons never loaded on this machine (plan 18, section 7.4).
     """
 
     source: str | None = None
@@ -1096,6 +1539,7 @@ class GlobalConfig:
     history_limit: int | None = None
     watch: WatchConfig = WatchConfig()
     ui: UiConfig = UiConfig()
+    disabled_addons: tuple[str, ...] = ()
 
 
 def load_global_config(config_file: Path | None) -> GlobalConfig:
@@ -1134,6 +1578,7 @@ def load_global_config(config_file: Path | None) -> GlobalConfig:
         history_limit=reader.typed("history", HISTORY_KEYS[0]),
         watch=read_watch_section(reader),
         ui=UiConfig(**{spec.name: reader.typed("ui", spec) for spec in UI_KEYS}),
+        disabled_addons=reader.typed("addons", GLOBAL_ADDONS_KEYS[0]),
     )
 
 

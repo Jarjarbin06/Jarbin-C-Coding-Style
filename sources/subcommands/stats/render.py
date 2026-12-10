@@ -15,6 +15,7 @@ SECTION_TITLES: dict[StatsSection, str] = {
     StatsSection.FILE: "Top files",
     StatsSection.CATEGORY: "Categories",
     StatsSection.RULESET: "Rulesets",
+    StatsSection.LANGUAGE: "Languages",
     StatsSection.DIRECTORY: "Directories",
     StatsSection.SEVERITY: "Severities",
 }
@@ -37,6 +38,7 @@ SECTION_NOUNS: dict[StatsSection, tuple[str, str]] = {
     StatsSection.FILE: ("file", "files"),
     StatsSection.CATEGORY: ("category", "categories"),
     StatsSection.RULESET: ("ruleset", "rulesets"),
+    StatsSection.LANGUAGE: ("language", "languages"),
     StatsSection.DIRECTORY: ("folder", "folders"),
     StatsSection.SEVERITY: ("severity", "severities"),
 }
@@ -109,7 +111,8 @@ def _labelled(style: Style, label: str, value: Any, note: str = "") -> str:
 
 def _header(stats: ProjectStats, style: Style) -> list[str]:
     """
-        Title line, Totals (each with what it means), Density and Fixable; shown in every layout.
+        Title line, Totals (each with what it means, and the addons of a run with addons), Density and Fixable; shown
+        in every layout.
 
         Parameters
         ----------
@@ -135,6 +138,10 @@ def _header(stats: ProjectStats, style: Style) -> list[str]:
         _labelled(style, "failing", stats.counted, style.dim(f"at or above {threshold}: these make jccs check fail")),
         _labelled(style, "to review", stats.review, style.dim("heuristic or manual checks: never fail, read them by hand")),
     ]
+    addons: Any = stats.run.get("addons")
+    if isinstance(addons, dict) and addons:
+        lines.append(_labelled(style, "addons", ", ".join(f"{name} {version}" for name, version in addons.items()),
+                               style.dim("enabled in the recorded check")))
     if "score" in stats.run and "grade" in stats.run:
         lines.append(_labelled(style, "score", f"{stats.run['score']}/100 ({stats.run['grade']})", style.dim("of the recorded check, 100 is best")))
     density: str = _density_text(stats.density)

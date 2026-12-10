@@ -428,6 +428,8 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         use_cache=use_cache,
         cache_directory=cache_directory,
         rulesets=tuple(flags["ruleset"].value),
+        no_addons=bool(arguments.value("no_addons")),
+        services=services,
     )
 
 
@@ -613,6 +615,16 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
             Nothing.
     """
     warnings: list[str] = list(report.plan.warnings)
+    if report.languages is not None and report.languages.skipped:
+        for language in report.languages.skipped:
+            unchecked: int = report.unchecked_files.get(language, 0)
+            files: str = f" ({unchecked} file{'s' if unchecked != 1 else ''})" if unchecked else ""
+            warnings.append(f"addons are disabled ({report.languages.reason}): {language} files are not checked{files}")
+    if report.languages is not None and report.languages.skipped_addons and not report.languages.skipped:
+        names: str = ", ".join(report.languages.skipped_addons)
+        warnings.append(f"addons are disabled ({report.languages.reason}): the files of the addon(s) {names} are not checked")
+    for rule_id in sorted(report.catalog.left_out):
+        warnings.append(f"custom rule {rule_id} needs an addon that is not loaded; left out")
     if not report.result.files_analyzed:
         warnings.append(f"no file to analyse under '{report.root}' (check the include/exclude settings and .gitignore)")
     for warning in warnings:
@@ -792,8 +804,9 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
         Record a run in the history of the global directory (plan 13, section 4), and the snapshot of a full run that
         `jccs stats` reads (section 4.4), when the run allows it: not with
         --no-history, --ci or --stdin, only for outcome 0 or 84, only when both the project and the global config
-        allow it. Without a global directory (no HOME, no JCCS_GLOBAL_DIR) history is off. Problems are warnings: the
-        exit code never changes.
+        allow it, never when the project enables addons that are disabled (`--no-addons`, JCCS_DISABLE_ADDONS: the run
+        is not comparable, plan 18, section 6.1; ADD-16). Without a global directory (no HOME, no JCCS_GLOBAL_DIR)
+        history is off. Problems are warnings: the exit code never changes.
 
         Parameters
         ----------
@@ -818,6 +831,8 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
             Nothing.
     """
     if settings.no_history or settings.ci or options.buffer is not None or report.exit_code not in (ExitCode.OK, ExitCode.FINDINGS):
+        return
+    if report.addons.disabled and report.addons.skipped:
         return
     try:
         directory: Path | None = global_directory(services.env)

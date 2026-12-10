@@ -8,14 +8,14 @@ from sources.constants import (
     BUILTIN_PACKAGE,
     BUILTIN_RULESETS_DIRECTORY,
     IDENTIFIER_PATTERN,
-    LANGUAGE_FILE_KINDS,
+    VANILLA_LANGUAGES,
     RULESET_FILE_NAME,
 )
 from sources.errors.config import RuleDefinitionError
 
 
 # Keys of the `[ruleset]` section of a `ruleset.ini`.
-RULESET_KEYS: frozenset[str] = frozenset({"name", "language", "title", "summary", "code_prefix", "default", "silent"})
+RULESET_KEYS: frozenset[str] = frozenset({"name", "language", "title", "summary", "code_prefix", "default", "silent", "follows"})
 
 # Keys of the `[standard]` section of a `ruleset.ini` and of a rule file (schema 4).
 STANDARD_KEYS: frozenset[str] = frozenset({"name", "version", "url", "ref"})
@@ -79,6 +79,9 @@ class Ruleset:
             Categories on which its guide says nothing (SET-15).
         directory : Path
             Folder holding `ruleset.ini` and the `<category>/<name>.ini` rule files.
+        follows : tuple[str, str] | None
+            `(language, set)` of `follows = <language>=<set>`: a default set that is selected only while that
+            language uses that set (the Makefile rules of `jccs:make` follow `c=epitech`), or None.
     """
 
     package: str
@@ -91,6 +94,7 @@ class Ruleset:
     default: bool
     silent: tuple[str, ...]
     directory: Path
+    follows: tuple[str, str] | None = None
 
     @property
     def qualified(self) -> str:
@@ -154,7 +158,7 @@ def read_standard(section: IniSection | None, display: str) -> StandardInfo:
     return StandardInfo(section.text("name") or "", section.text("version") or "", section.text("url") or "", section.text("ref") or "")
 
 
-def load_ruleset(directory: Path, package: str) -> Ruleset:
+def load_ruleset(directory: Path, package: str, languages: Iterable[str] = VANILLA_LANGUAGES) -> Ruleset:
     """
         Load the `ruleset.ini` of a ruleset folder.
 
@@ -164,6 +168,8 @@ def load_ruleset(directory: Path, package: str) -> Ruleset:
             The ruleset folder.
         package : str
             Package providing the set.
+        languages : Iterable[str]
+            Languages a set may belong to (vanilla, plus the languages of the loaded addons).
 
         Returns
         ----------
@@ -197,14 +203,22 @@ def load_ruleset(directory: Path, package: str) -> Ruleset:
     if name != directory.name or not IDENTIFIER_PATTERN.fullmatch(name):
         raise RuleDefinitionError(f"Ruleset name '{name}' does not match its folder '{directory.name}'.", path=display, line=section.line)
     language: str = section.text("language") or ""
-    if language not in LANGUAGE_FILE_KINDS:
-        raise RuleDefinitionError(f"Unknown language '{language}'.", "Expected one of: " + ", ".join(LANGUAGE_FILE_KINDS) + ".", path=display, line=section.line)
+    known: tuple[str, ...] = tuple(languages)
+    if language not in known:
+        raise RuleDefinitionError(f"Unknown language '{language}'.", "Expected one of: " + ", ".join(known) + ".", path=display, line=section.line)
     prefix: str = section.text("code_prefix") or ""
     if not prefix:
         raise RuleDefinitionError("The ruleset has no code_prefix.", "Set 'code_prefix = <PREFIX>-'.", path=display, line=section.line)
     default: str = (section.text("default") or "false").lower()
     if default not in ("true", "false"):
         raise RuleDefinitionError(f"Invalid default '{default}'.", "Expected true or false.", path=display, line=section.line)
+    follows_text: str = (section.text("follows") or "").strip()
+    follows: tuple[str, str] | None = None
+    if follows_text:
+        followed_language, separator, followed_set = follows_text.partition(LANGUAGE_SEPARATOR)
+        if not separator or followed_language.strip() not in known or not IDENTIFIER_PATTERN.fullmatch(followed_set.strip()):
+            raise RuleDefinitionError(f"Invalid follows '{follows_text}'.", "Expected <language>=<set>, e.g. c=epitech.", path=display, line=section.entries["follows"].line)
+        follows = (followed_language.strip(), followed_set.strip())
     return Ruleset(
         package=package,
         name=name,
@@ -216,6 +230,7 @@ def load_ruleset(directory: Path, package: str) -> Ruleset:
         default=default == "true",
         silent=_list(section, "silent"),
         directory=directory,
+        follows=follows,
     )
 
 
@@ -392,7 +407,9 @@ class RulesetRegistry:
 
     def selection(self, chosen: Mapping[str, str] | None = None) -> "RulesetSelection":
         """
-            Selection of one set per language: the chosen ones (already validated, qualified), else the defaults.
+            Selection of one set per language: the chosen ones (already validated, qualified), else the defaults. A
+            default set that `follows` another language is selected only while that language uses the followed set
+            (`jccs:make` with `c=epitech`); otherwise its language has no set and no rule of it runs, unless chosen.
 
             Parameters
             ----------
@@ -404,12 +421,21 @@ class RulesetRegistry:
             RulesetSelection
                 The selection.
         """
+        given: Mapping[str, str] = chosen or {}
         sets: dict[str, str] = {}
+        followers: list[Ruleset] = []
         for language in self.languages:
             default: Ruleset | None = self.default(language)
-            if default is not None:
+            if language in given:
+                sets[language] = given[language]
+            elif default is not None and default.follows is not None:
+                followers.append(default)
+            elif default is not None:
                 sets[language] = default.qualified
-        sets.update(chosen or {})
+        for follower in followers:
+            followed: str | None = sets.get(follower.follows[0]) if follower.follows is not None else None
+            if follower.follows is not None and followed is not None and followed.partition(PACKAGE_SEPARATOR)[2] == follower.follows[1]:
+                sets[follower.language] = follower.qualified
         return RulesetSelection(MappingProxyType(dict(sorted(sets.items()))), MappingProxyType({language: qualified for language, qualified in sets.items() if language in self._defaults and self._defaults[language] != qualified}))
 
 
@@ -488,8 +514,9 @@ def parse_ruleset_values(registry: RulesetRegistry, values: Iterable[str]) -> tu
         if not separator:
             language, name = "", language
         language, name = language.strip(), name.strip()
-        if language and language not in LANGUAGE_FILE_KINDS:
-            problems.append((f"Unknown language '{language}' in ruleset '{value}'.", "Expected one of: " + ", ".join(LANGUAGE_FILE_KINDS) + "."))
+        known: tuple[str, ...] = tuple(dict.fromkeys((*VANILLA_LANGUAGES, *registry.languages)))
+        if language and language not in known:
+            problems.append((f"Unknown language '{language}' in ruleset '{value}'.", "Expected one of: " + ", ".join(known) + "."))
             continue
         matches: tuple[Ruleset, ...] = registry.find(name, language or None)
         if not matches:

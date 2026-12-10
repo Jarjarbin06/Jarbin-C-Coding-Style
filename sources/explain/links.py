@@ -93,16 +93,18 @@ def repository_link(path: str) -> str:
     return REPOSITORY_FILE_URL.format(version=PROGRAM_VERSION, path=path)
 
 
-def reference_link(rule: RuleDefinition) -> str | None:
+def reference_link(rule: RuleDefinition, addons: Any = None) -> str | None:
     """
-        Documentation link of a rule (plan 15, section 4.2): its `docs_url`, else the generated reference page of a
-        built-in rule (`docs/reference/rules/<set>/<category>.md`, plan 22 section 10) at the tag of the running
-        version, else None.
+        Documentation link of a rule (plan 15, section 4.2): its `docs_url`, else the `docs_url` template of the
+        manifest of its addon (plan 18, section 11.3), else the generated reference page of a built-in rule
+        (`docs/reference/rules/<set>/<category>.md`, plan 22 section 10) at the tag of the running version, else None.
 
         Parameters
         ----------
         rule : RuleDefinition
             A rule.
+        addons : Any
+            `AddonSet` the rule was loaded with (None: vanilla).
 
         Returns
         ----------
@@ -111,6 +113,9 @@ def reference_link(rule: RuleDefinition) -> str | None:
     """
     if rule.docs_url:
         return rule.docs_url
+    addon: Any = addons.get(rule.package) if addons is not None and rule.from_addon else None
+    if addon is not None and addon.manifest.docs_url:
+        return addon.manifest.docs_url.format(category=rule.category, name=rule.name, code=rule.code, id=rule.id)
     if not rule.builtin or rule.ruleset is None:
         return None
     return repository_link(f"docs/reference/rules/{rule.ruleset}/{category_page(rule.category)}.md") + "#" + heading_anchor(rule_heading(rule))

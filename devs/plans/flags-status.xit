@@ -11,7 +11,7 @@ Global (jccs)
 [x] --clean-all - Back up .JCCS (config, custom rules) to ~/.JCCS-global/backups, then remove it, after a confirmation; alone, never with a command (2.2.0; not inherited since 3.0.0)
 [x] --restore <project> - Restore the latest --clean-all backup of a project into the current .JCCS (2.2.0)
 [x] --clean-backups <project|all> - Delete the --clean-all backups of a project, or of every project, after a confirmation (2.2.0)
-[ ] --no-addons - Load no addon for this run, like JCCS_DISABLE_ADDONS=1; inherited by every subcommand (3.0.0)
+[x] --no-addons - Load no addon for this run, like JCCS_DISABLE_ADDONS=1: the languages of the disabled addons are skipped with a warning; inherited by every subcommand (3.0.0)
 
 jccs check
 [x] [<path> ...] - Files or directories to check
@@ -79,7 +79,7 @@ jccs rule
 [x] --export <rule> <path> - Write a rule's current config out to a given path (3.0.0 form)
 [x] --import <path> - Add a rule from an external .ini file
 [x] --search <keyword> - Find rules by keyword in their name or description
-[ ] --language <name> - With --create: language of the new rule, written as schema 4 `language =` (3.0.0)
+[x] --language <language> - With --create: language of the new rule (c, make, or an addon language), written as schema 4 `language =` with its file kinds and example files (3.0.0)
 [x] --ruleset <[language=]set> - Ruleset whose rules are listed, searched and shown (3.0.0)
 [x] --list-rulesets - List every ruleset of every loaded language: package, language, prefix, default, selected (3.0.0)
 [x] --show, --set, --enable, --disable, --delete, --reset, --duplicate, --export take a rule ID or a code instead of <category> <rule> (3.0.0)
@@ -96,7 +96,7 @@ jccs info
 [x] --config-path - Print the resolved config/rule path(s) in effect
 [x] --check-env - Verify runtime dependencies and environment setup
 [x] --license - Print license information
-[ ] --addons - Print one line per installed addon: name, version, state, API (3.0.0)
+[x] --addons - Print one line per installed addon: name, version, state, API (3.0.0)
 
 jccs update
 [x] --check - Check for an available update without installing
@@ -150,7 +150,7 @@ jccs stats
 [x] --json - Emit the statistics as JSON (2.2.0)
 [x] --fail-on <info|minor|major|fatal> - Severity from which a finding is counted, recomputed from the recorded check (2.2.0)
 [x] --min-severity <info|minor|major|fatal> - Lowest severity included in the section tables (2.2.0)
-[ ] --by language - New section value of --by: findings per language (3.0.0)
+[x] --by language - New section value of --by: findings per language; shown by default with addons and several languages (3.0.0)
 [x] --by ruleset - New section value of --by: findings per ruleset (3.0.0)
 
 jccs score
@@ -175,7 +175,7 @@ jccs history
 
 jccs doctor
 [x] -r, --root <path> - Directory where the project discovery starts (2.2.0)
-[x] --only <install|shell|project|global|integrations> - Run only this group of checks, repeatable (2.2.0)
+[x] --only <install|shell|project|global|integrations|addons> - Run only this group of checks, repeatable (2.2.0; addons 3.0.0)
 [x] --offline - Skip the update check, the only check that uses the network (2.2.0)
 [x] --json - Emit the checks as JSON (2.2.0)
 [x] --fix - Apply the safe local repairs after a confirmation, then check again (2.2.0)
@@ -183,7 +183,7 @@ jccs doctor
 
 jccs init
 [x] -r, --root <path> - Directory to initialise (2.2.0)
-[x] --preset <preset> - Preset of .jccs.ini: a built-in or global preset name, a preset file path, or none; default epitech (2.2.0)
+[x] --preset <preset> - Preset of .jccs.ini: a built-in (jccs:<preset>), global or addon (<addon>:<preset>, which enables the addon) preset name, a preset file path, or none; default epitech (2.2.0; addon presets 3.0.0)
 [x] --list-presets - List the available presets and where they come from, then exit (2.2.0)
 [x] --force - Overwrite an existing .jccs.ini or pre-commit hook, after a backup (2.2.0)
 [x] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
@@ -209,8 +209,13 @@ jccs prompt
 [x] --symbols <ascii|unicode|nerd> - Symbol set of the segment, default unicode (2.2.0)
 
 jccs addons
-[ ] --list - List every installed addon: name, version, source, API, state for the project (default action) (3.0.0)
-[ ] --show <name> - Show one addon: languages, primitives, fixers, rules, presets, config keys, install command (3.0.0)
-[ ] --check [<name>] - Load every installed addon, or one, fully and report broken ones (exit 3) (3.0.0)
-[ ] --test [<name>] - Run the shipped checks of every installed addon, or one: manifest, rule examples, selftest cases (exit 84 on failure) (3.0.0)
-[ ] --json - Emit the listing, the addon or the check results as JSON (3.0.0)
+[x] --list - List every installed addon: name, version, source, API, state for the project (default action); with --test, list the test IDs (3.0.0)
+[x] --show <name> - Show one addon: languages, config keys, rulesets, presets, rules count, install command; primitives and fixers stay unchecked until --check (3.0.0)
+[x] --check [<name>] - Load every installed addon, or the one named as operand, fully: references, rulesets, presets; exit 3 on a broken addon (3.0.0)
+[x] --test [<name>] - Run the shipped checks of every installed addon, or one: manifest, rule examples, selftest cases (exit 84 on failure) (3.0.0)
+[x] --filter <pattern> - With --test: run only the test IDs matching the pattern (3.0.0)
+[x] -f/--format <text|json|junit> - With --test: format of the results (3.0.0)
+[x] -o/--output <path> - With --test: write the results to a file (3.0.0)
+[x] --seed <n> - With --test: order of the tests (3.0.0)
+[x] --timeout <seconds> - With --test: time limit of each test (3.0.0)
+[x] --json - Emit the listing, the addon or the check results as JSON (schema 1) (3.0.0)

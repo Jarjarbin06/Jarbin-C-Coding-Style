@@ -1162,6 +1162,8 @@ class JccsApp(App[int]):
             self.show_tab("projects")
         elif part == "restart":
             self.ask_restart()
+        elif part == "addons":
+            self.show_tab("project", "addons")
 
     def palette_entries(self) -> list[PaletteEntry]:
         """

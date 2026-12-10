@@ -130,7 +130,7 @@ Expected findings: line 1 (`verb`), line 1 (`meaning`), line 6 (`snake_case`), l
 ## C-F3 Number of columns
 
 The length of a line does not exceed 80 columns; a tab represents 1 character but several columns. It applies to all C
-files and Makefiles.
+files.
 
 Short lines read without horizontal scrolling and fit in side-by-side diffs. Long lines also tend to pack too much logic
 into one place. Tabs count as several columns because that is how editors display them.
@@ -141,7 +141,7 @@ into one place. Tabs count as several columns because that is how editors displa
 | Code              | `C-F3`                                     |
 | Severity          | `major`                                    |
 | Detection         | `automatic`                                |
-| Applies to        | `c`, `h`, `make`                           |
+| Applies to        | `c`, `h`                                   |
 | Epitech reference | `C-F3` (version 8)                         |
 | Safe fix          | No                                         |
 | Since             | 2.0.0                                      |
@@ -170,8 +170,6 @@ int main(void)
 
 Code that breaks rule `C-F3`:
 
-`bad.c`:
-
 ```c
 int main(void)
 {
@@ -179,14 +177,7 @@ int main(void)
 }
 ```
 
-`Makefile`:
-
-```text
-all:
-	cc -Wall -Wextra -Werror -o program main.c tools.c parser.c lexer.c printer.c
-```
-
-Expected findings: `bad.c` line 3 (`columns`), `Makefile` line 2 (`columns`).
+Expected findings: line 3 (`columns`).
 
 ## C-F4 Number of lines
 

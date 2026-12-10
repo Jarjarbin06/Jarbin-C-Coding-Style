@@ -1798,6 +1798,8 @@ class ProjectBackend:
             note: str = f"needs schema {needs}" if read_only_section else ""
             if draft.scope == SCOPE_GLOBAL:
                 note = "applies to every project on this machine unless the project file sets the key"
+                if section == "addons":
+                    note = "applies to every project on this machine"
             result.append(FieldInfo(section, key, spec, raw, line, default, origin, error, read_only, note))
         return result
 
@@ -2078,9 +2080,27 @@ class ProjectBackend:
 
     # ------------------------------------------------------------------ init
 
+    def addon_presets(self) -> tuple[Any, ...]:
+        """
+            Presets of the installed addons (`<addon>:<preset>`, plan 18 section 11.7), from their manifests; none
+            with `--no-addons` or when the addons cannot be read (`jccs addons` reports why).
+
+            Returns
+            ----------
+            tuple[Any, ...]
+                The AddonPresets.
+        """
+        from sources.setup.addons import addon_presets
+
+        try:
+            return addon_presets(self.services)
+        except JccsError:
+            return ()
+
     def inspect(self, root: Path) -> InitInspection:
         """
-            Step 1 of the wizard (ui/08 section 5.3): `inspect_init` (UIJ-07).
+            Step 1 of the wizard (ui/08 section 5.3): `inspect_init` (UIJ-07). A file written from an addon preset
+            (`# Preset: <addon>:<preset>`) is untouched when it still has the bytes of that preset, as `init` decides.
 
             Parameters
             ----------
@@ -2092,7 +2112,17 @@ class ProjectBackend:
             InitInspection
                 The inspection.
         """
-        return inspect_init(root, self.services, self.rules())
+        from dataclasses import replace
+
+        from sources.setup.project_init import config_state
+
+        inspection: InitInspection = inspect_init(root, self.services, self.rules())
+        if inspection.state == CONFIG_EDITED and inspection.current_preset is not None and ":" in inspection.current_preset:
+            presets: tuple[Any, ...] = self.addon_presets()
+            if presets:
+                path: Path = inspection.root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
+                inspection = replace(inspection, state=config_state(path, self.rules(), self.services.env, presets))
+        return inspection
 
     def plan_init(self, answers: InitAnswers, services: Services | None = None) -> InitPlan:
         """
@@ -2148,7 +2178,7 @@ class ProjectBackend:
     def presets(self, directory: Path | None = None) -> list[PresetRow]:
         """
             Every preset (ui/08 section 6.1): `available_presets`, the data of `init --list-presets` (SETUP-34), with
-            the file text and the rendered `.jccs.ini`.
+            the file text and the rendered `.jccs.ini`; addon presets follow, qualified (`python:pep8`, source `addon`).
 
             Parameters
             ----------
@@ -2163,7 +2193,7 @@ class ProjectBackend:
         gdir: Path | None = directory if directory is not None else self.global_directory()
         rows: list[PresetRow] = []
         listing: PresetListing
-        for listing in available_presets(gdir):
+        for listing in available_presets(gdir, self.addon_presets()):
             try:
                 text: str = listing.path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):

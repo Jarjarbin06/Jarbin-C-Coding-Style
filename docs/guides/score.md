@@ -45,7 +45,7 @@ jccs score
 The output of `jccs score` looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 2.2.0)
+jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.0.0)
 
 Score    56/100 (E)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
 Density  8.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
@@ -126,7 +126,7 @@ jccs score --strict
 The output looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 2.2.0)
+jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.0.0)
 
 Score    42/100 (F)                            100 is best; A from 90, B 80, C 70, D 60, E 50, F below
 Density  14.0 per kLOC                         weighted failing findings: fatal 10, major 3, minor 1, review 0.5
@@ -259,7 +259,7 @@ jccs score --json
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "project": {
     "id": "82b195b472509180",
     "root": "/home/user/demo"
@@ -268,7 +268,7 @@ jccs score --json
   "run": {
     "id": 3,
     "started_at": "2026-12-10T13:13:00Z",
-    "version": "2.2.0",
+    "version": "3.0.0",
     "scope": "full",
     "selection": "dfc1a58ed05082d7",
     "fail_on": "minor",
@@ -277,7 +277,8 @@ jccs score --json
     "score": 56,
     "grade": "E",
     "rulesets": {
-      "c": "jccs:epitech"
+      "c": "jccs:epitech",
+      "make": "jccs:make"
     }
   },
   "score": 56,
@@ -304,7 +305,7 @@ jccs score --json
 
 | Field            | Content                                                                                   |
 |------------------|-------------------------------------------------------------------------------------------|
-| `schema_version` | Always `1`                                                                                |
+| `schema_version` | Always `2`                                                                                |
 | `project`        | `id` (identifier of the project, as in `jccs history`) and `root`                         |
 | `source`         | Always `last`: the score comes from the last full check                                   |
 | `run`            | The scored check, as in `jccs stats --json`: history `id`, `started_at` (UTC), `rulesets` |
@@ -320,6 +321,9 @@ jccs score --json
 
 With `--strict`, `run.score` stays the recorded score, while `score` is the strict one. `trend` is `null` without a
 reference check, with `--strict`, and when every earlier check used other rulesets.
+
+Since 3.0.0, `schema_version` is `2`: `run` holds the `rulesets` of the check, and `trend` only compares checks
+that used the same rulesets.
 
 ## Troubleshooting
 

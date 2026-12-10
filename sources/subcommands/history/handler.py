@@ -11,6 +11,7 @@ from sources.constants import CONFIRMATIONS, HISTORY_RESTART_NOTE, LOCAL_TIME_FO
 from sources.enums import ExitCode, HistoryMetric
 from sources.errors.usage import UsageError
 from sources.insights.history_view import (
+    addons_text,
     HISTORY_SCHEMA_VERSION,
     comparable,
     deltas,
@@ -57,6 +58,9 @@ SHORT_COMMIT_LENGTH: int = 7
 
 # Note under the table when the listed runs used several rulesets (plan 22, section 9), newest first.
 RULESETS_NOTE: str = "Runs are compared only with the same rulesets (Delta -): {sets}."
+
+# Note under the table when the listed runs used other addons or addon versions (plan 18, section 10.5), newest first.
+ADDONS_NOTE: str = "Runs used other addons: {sets}."
 
 # Note under the chart when runs with other rulesets than the newest one are left out (plan 22, section 9).
 GRAPH_RULESETS_NOTE: str = "{count} run(s) with other rulesets left out; the chart shows the runs with {sets}."
@@ -113,6 +117,9 @@ def render_runs(root: Path, runs: Sequence[StoredRun], all_scopes: bool) -> str:
     sets: list[str] = list(dict.fromkeys(rulesets_text(run) for run in runs))
     if len(sets) > 1:
         lines.extend(["", RULESETS_NOTE.format(sets="; ".join(sets))])
+    addons: list[str] = list(dict.fromkeys(addons_text(run) for run in runs))
+    if len(addons) > 1:
+        lines.extend(["", ADDONS_NOTE.format(sets="; ".join(addons))])
     return "\n".join(lines) + "\n"
 
 

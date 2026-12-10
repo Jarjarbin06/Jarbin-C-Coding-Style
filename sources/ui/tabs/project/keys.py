@@ -7,6 +7,7 @@ SCOPE_INIT: str = "project.init"
 SCOPE_PRESETS: str = "project.presets"
 SCOPE_MAINTENANCE: str = "project.maintenance"
 SCOPE_PATHS: str = "project.paths"
+SCOPE_ADDONS: str = "project.addons"
 
 # Keys of the Configuration sub-tab (ui/08 section 4).
 CONFIGURATION_KEYS: tuple[KeyBinding, ...] = (
@@ -70,5 +71,17 @@ PATHS_KEYS: tuple[KeyBinding, ...] = (
     KeyBinding("project.paths.copy_all", ("P",), SCOPE_PATHS, "Copy all as --paths text"),
 )
 
+# Keys of the Addons sub-tab (ui/08 section 9; read-only: installing and enabling stay in the terminal and the
+# Configuration editor).
+ADDONS_KEYS: tuple[KeyBinding, ...] = (
+    KeyBinding("project.addons.check", ("c",), SCOPE_ADDONS, "Check the addon (addons --check <name>)"),
+    KeyBinding("project.addons.check_all", ("C",), SCOPE_ADDONS, "Check every addon (addons --check)"),
+    KeyBinding("project.addons.copy_json", ("y",), SCOPE_ADDONS, "Copy as JSON (addons --json)"),
+    KeyBinding("project.addons.copy_install", ("I",), SCOPE_ADDONS, "Copy the install command", show=False),
+    KeyBinding("project.addons.test", ("t",), SCOPE_ADDONS, "Test the addon (addons --test <name>)"),
+    KeyBinding("project.addons.test_all", ("T",), SCOPE_ADDONS, "Test every addon (addons --test)", show=False),
+    KeyBinding("project.addons.export_tests", ("X",), SCOPE_ADDONS, "Export the test report", show=False),
+)
+
 # Keys of the project tab (scope "project.<sub-tab>").
-KEYS: tuple[KeyBinding, ...] = (*CONFIGURATION_KEYS, *INIT_KEYS, *PRESETS_KEYS, *MAINTENANCE_KEYS, *PATHS_KEYS)
+KEYS: tuple[KeyBinding, ...] = (*CONFIGURATION_KEYS, *INIT_KEYS, *PRESETS_KEYS, *MAINTENANCE_KEYS, *PATHS_KEYS, *ADDONS_KEYS)

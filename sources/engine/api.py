@@ -5,6 +5,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from sources.addons.addon_set import EMPTY_ADDONS, AddonSet
+from sources.addons.project import CheckedLanguages, checked_languages, disabled_reason, load_project as load_project_with_addons
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.configs.project import (
     ProjectConfig,
@@ -14,7 +16,8 @@ from sources.configs.project import (
     load_project_config_file,
     resolve_config_argument,
 )
-from sources.constants import CACHE_FILE_NAME, PROJECT_DIRECTORY_NAME, SEVERITY_RANK
+from sources.constants import CACHE_FILE_NAME, PROJECT_DIRECTORY_NAME, SEVERITY_RANK, VANILLA_LANGUAGES
+from sources.services import Services
 from sources.diagnostics.model import Diagnostic
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
@@ -31,6 +34,10 @@ from sources.utils.globs import match_any_glob
 # Prefix of the internal diagnostics of JCCS (crashes, skipped files...), never hidden by --min-severity.
 INTERNAL_PREFIX: str = "jccs/"
 
+
+# Usual file suffixes of well-known addon languages, to count their files when their addon is disabled (the claims of
+# an addon are unknown without importing it).
+ADDON_LANGUAGE_SUFFIXES: Mapping[str, tuple[str, ...]] = MappingProxyType({"python": (".py", ".pyi"), "cpp": (".cpp", ".hpp", ".cc", ".hh", ".cxx")})
 
 @dataclass(frozen=True, slots=True)
 class CheckOptions:
@@ -72,6 +79,10 @@ class CheckOptions:
             Cache directory replacing the config `cache_dir` (`--cache`), or None.
         rulesets : tuple[str, ...]
             `--ruleset` values, merged over `[rulesets]` (plan 22, SET-13).
+        no_addons : bool
+            `--no-addons`: load no addon, check the vanilla languages only (plan 18, section 6.1).
+        services : Any
+            `Services` used to find the addons (environment, injected candidates); None: the process.
     """
 
     targets: tuple[Path, ...] = ()
@@ -89,6 +100,8 @@ class CheckOptions:
     use_cache: bool | None = None
     cache_directory: Path | None = None
     rulesets: tuple[str, ...] = ()
+    no_addons: bool = False
+    services: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,6 +198,12 @@ class CheckReport:
             How the run used the result cache (plan 09, section 6).
         since_last : SinceLast | None
             Comparison with the last recorded full run (`--since-last`), or None.
+        addons : Any
+            `AddonSet` of the run (empty without addons).
+        languages : CheckedLanguages | None
+            Checked languages, and the ones skipped because addons are disabled.
+        unchecked_files : Mapping[str, int]
+            Number of project files of each skipped language (warning of `--no-addons`).
     """
 
     root: Path
@@ -204,6 +223,9 @@ class CheckReport:
     hidden: int = 0
     cache: CacheStatistics = CacheStatistics()
     since_last: SinceLast | None = None
+    addons: Any = EMPTY_ADDONS
+    languages: CheckedLanguages | None = None
+    unchecked_files: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
 
     @property
     def exit_code(self) -> ExitCode:
@@ -481,22 +503,51 @@ def _analysed_files(root: Path, project: ProjectContext, settings: CheckOptions,
     return [buffered] if buffered is not None else analysed
 
 
-def analysis_settings(config: ProjectConfig) -> str:
+def analysis_settings(config: ProjectConfig, languages: Iterable[str] | None = None) -> str:
     """
         Text of the project settings that change the diagnostics of a file without changing the plan (part of the
-        cache keys; plan 09, section 8).
+        cache keys and of the plan digest; plan 09, section 8; plan 05, CFG-24): the size cap, and, only when they
+        differ from a vanilla run so that vanilla keys stay the same, the checked languages, the `[files]` entries
+        and the `[addon:<name>]` values.
 
         Parameters
         ----------
         config : ProjectConfig
             Project configuration.
+        languages : Iterable[str] | None
+            Checked languages of the run (None: the vanilla languages).
 
         Returns
         ----------
         str
             The text.
     """
-    return f"max_file_size={config.max_file_size}"
+    parts: list[str] = [f"max_file_size={config.max_file_size}"]
+    checked: tuple[str, ...] = tuple(languages) if languages is not None else VANILLA_LANGUAGES
+    if checked != VANILLA_LANGUAGES:
+        parts.append(f"languages={','.join(checked)}")
+    if config.files:
+        parts.append("files=" + ";".join(f"{pattern}={language}" for pattern, language in config.files))
+    for name, values in sorted(config.addon_settings.items()):
+        parts.append(f"addon:{name}=" + ";".join(f"{key}={values[key]!r}" for key in sorted(values)))
+    return "\n".join(parts)
+
+
+def checked_of(report: CheckReport) -> tuple[str, ...] | None:
+    """
+        Checked languages of a report, for `analysis_settings`.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+
+        Returns
+        ----------
+        tuple[str, ...] | None
+            The languages, or None for a report built without them (vanilla).
+    """
+    return report.languages.checked if report.languages is not None else None
 
 
 def remember_run(report: CheckReport, project: ProjectContext, result: RunResult) -> None:
@@ -521,12 +572,39 @@ def remember_run(report: CheckReport, project: ProjectContext, result: RunResult
     """
     if report.cache.directory is None or not report.cache.writable:
         return
-    store, _ = open_cache(report.cache.directory, writable=True)
+    store, _ = open_cache(report.cache.directory, writable=True, addons=report.addons)
     if store is None:
         return
     with store:
-        store_results(report.plan, remember_project(project, store), result, store, analysis_settings(report.config))
+        store_results(report.plan, remember_project(project, store), result, store, analysis_settings(report.config, checked_of(report)))
 
+
+
+def _unchecked_files(paths: Iterable[str], languages: CheckedLanguages) -> dict[str, int]:
+    """
+        Number of files of each language skipped because its addon is disabled, matched by the usual suffixes of
+        the language (`.<language>`, and ADDON_LANGUAGE_SUFFIXES): the addon is not loaded, so its claims are unknown.
+
+        Parameters
+        ----------
+        paths : Iterable[str]
+            Project files.
+        languages : CheckedLanguages
+            Checked and skipped languages.
+
+        Returns
+        ----------
+        dict[str, int]
+            Language -> count (only languages with files).
+    """
+    files: tuple[str, ...] = tuple(paths)
+    counts: dict[str, int] = {}
+    for language in languages.skipped:
+        suffixes: tuple[str, ...] = (f".{language}", *ADDON_LANGUAGE_SUFFIXES.get(language, ()))
+        count: int = sum(1 for path in files if path.endswith(suffixes))
+        if count:
+            counts[language] = count
+    return counts
 
 def check_project(start: Path, options: CheckOptions | None = None) -> CheckReport:
     """
@@ -571,14 +649,17 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     else:
         existing: Path = root / PROJECT_DIRECTORY_NAME
         directory = existing if existing.is_dir() else None
-    if settings.config_file is not None:
-        config: ProjectConfig = load_project_config_file(resolve_config_argument(settings.config_file))
-    else:
-        config = load_project_config(directory)
+    services: Any = settings.services if settings.services is not None else Services.from_process()
+    config_file: Path | None = resolve_config_argument(settings.config_file) if settings.config_file is not None else None
+    config: ProjectConfig
+    addons: AddonSet
+    config, addons = load_project_with_addons(directory, services, config_file=config_file, no_addons=settings.no_addons)
+    languages: CheckedLanguages = checked_languages(config, addons, disabled_reason(services.env, settings.no_addons, addons))
     custom: Path | None = config.custom_rules_directory
-    catalog: RuleCatalog = RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix)
+    catalog: RuleCatalog = RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix, addons=addons)
     config = with_ruleset_flags(config, catalog, settings.rulesets)
-    plan: ActivePlan = build_plan(catalog, config, only=settings.only, argument_overrides=settings.argument_overrides)
+    plan: ActivePlan = build_plan(catalog, config, only=settings.only, argument_overrides=settings.argument_overrides, primitives=addons.primitives,
+                                  languages=languages.checked)
     if not plan.rules and not plan.dormant:
         raise ProjectConfigError("No active rule.", "Check the [rules] selection of the config and --only.", path=config.source)
     watch.lap("configure")
@@ -594,17 +675,19 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         contents[buffered] = settings.buffer[1]
     watch.lap("discover")
     skipped: dict[str, str] = {path: reason for path, reason in loaded.skipped.items() if path != buffered}
-    store, problem = open_cache(cache_directory, writable=settings.buffer is None)
+    store, problem = open_cache(cache_directory, writable=settings.buffer is None, addons=addons)
     statistics: CacheStatistics = CacheStatistics(cache_directory, problem=problem)
     try:
-        cached: CachedProject | None = load_project(contents, root=str(root), skipped=skipped, store=store) if store is not None else None
-        project: ProjectContext = cached.project if cached is not None else build_project_context(contents, root=str(root), skipped=skipped)
+        context: dict[str, Any] = {"languages": addons.languages if len(addons) else None, "checked": languages.checked, "file_kinds": config.files,
+                                   "addon_settings": config.addon_settings}
+        cached: CachedProject | None = load_project(contents, root=str(root), skipped=skipped, store=store, **context) if store is not None else None
+        project: ProjectContext = cached.project if cached is not None else build_project_context(contents, root=str(root), skipped=skipped, **context)
         watch.lap("analyze")
         analysed: list[str] = _analysed_files(root, project, settings, include, buffered)
         result: RunResult
         hits: int = 0
         if store is not None and cached is not None:
-            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config))
+            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked))
         else:
             result = run_plan(plan, project, analysed)
     finally:
@@ -619,4 +702,5 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     max_errors: int = config.max_errors if settings.max_errors is None else settings.max_errors
     strict: bool = config.strict_heuristics if settings.strict_heuristics is None else settings.strict_heuristics
     outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict, limits=config.limits)
-    return CheckReport(root, config, catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases), cache=statistics)
+    return CheckReport(root, config, catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases), cache=statistics,
+                       addons=addons, languages=languages, unchecked_files=MappingProxyType(_unchecked_files(paths, languages)))

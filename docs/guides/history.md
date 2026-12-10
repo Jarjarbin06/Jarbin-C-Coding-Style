@@ -9,8 +9,8 @@ change over time, and list every project you checked.
 jccs history  /home/user/demo  (full runs, newest first)
 
 Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Score  Delta  Commit
-2026-12-10 14:09  2.2.0    full       2      0      0      1    10        1  91 A      -1  730e430
-2026-12-10 14:09  2.2.0    full       2      0      0      2    10        2  83 B       -  730e430
+2026-12-10 22:52  3.0.0    full       2      0      0      1     9        1  91 A      -1  ec350a4
+2026-12-10 22:52  3.0.0    full       2      0      0      2     9        2  83 B       -  ec350a4
 ```
 
 ## Contents
@@ -112,10 +112,10 @@ jccs history --graph --metric severity
 ```
 
 ```text
-severity  2 full runs  max 10  min 0
+severity  2 full runs  max 9  min 0
 fatal  ▁▁
 major  ▁▁
-minor  ▂▂
+minor  ▃▂
 info   ██
        2026-12-10
 ```
@@ -137,11 +137,11 @@ jccs history
 jccs history  /home/user/demo  (full runs, newest first)
 
 Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Score  Delta  Commit
-2026-12-10 16:26  2.2.0    full       2      0      1      0    15        1  77 C       -  730e430
-2026-12-10 16:26  2.2.0    full       2      0      0      1    10        1  91 A      -1  730e430
-2026-12-10 16:26  2.2.0    full       2      0      0      2    10        2  83 B       -  730e430
+2026-12-10 22:52  3.0.0    full       2      0      0      0    12        0  100 A      -  ec350a4
+2026-12-10 22:52  3.0.0    full       2      0      0      1     9        1  91 A      -1  ec350a4
+2026-12-10 22:52  3.0.0    full       2      0      0      2     9        2  83 B       -  ec350a4
 
-Runs are compared only with the same rulesets (Delta -): c=linux; c=epitech.
+Runs are compared only with the same rulesets (Delta -): c=linux; c=epitech, make=make.
 ```
 
 - **Delta:** `-` when the previous row used other rulesets. The note under the table lists the rulesets of the rows,
@@ -150,7 +150,7 @@ Runs are compared only with the same rulesets (Delta -): c=linux; c=epitech.
   leaves out:
 
   ```text
-  counted  1 full runs  max 1  min 1  last 1
+  counted  1 full runs  max 0  min 0  last 0
   ▄
   2026-12-10
   2 run(s) with other rulesets left out; the chart shows the runs with c=linux.
@@ -258,8 +258,8 @@ jccs history --json --limit 1
 ```
 
 The object holds `schema_version`, the `project` (`id`, `root`), the `scopes` listed and the `runs`, each with its
-counts, score, `delta` and `git` branch and commit. Since 3.0.0, each run also has `rulesets`, and `delta` is `null`
-when the previous run used other rulesets:
+counts, score, `delta` and `git` branch and commit. Since 3.0.0, `schema_version` is `2`: each run also has
+`rulesets` (and `addons` when the run used any), and `delta` is `null` when the previous run used other rulesets:
 
 ```json
 "rulesets": {

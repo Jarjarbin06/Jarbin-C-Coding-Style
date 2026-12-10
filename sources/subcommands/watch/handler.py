@@ -307,6 +307,8 @@ def options_builder(arguments: ParsedArguments, services: Services) -> Callable[
             use_cache=use_cache,
             cache_directory=cache_directory,
             rulesets=tuple(flags["ruleset"].value),
+            no_addons=bool(arguments.value("no_addons")),
+            services=services,
         )
 
     return build

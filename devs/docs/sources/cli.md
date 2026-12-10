@@ -2,7 +2,8 @@
 
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
-         devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md
+         devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md,
+         devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
@@ -91,7 +92,10 @@ parser turns that into `InvalidFlagValueError` (flags) or `InvalidOperandError` 
 | other                 | `_handle_positional`: operand of the current command, else a subcommand name       |
 
 - Flag lookup (`_ParseSession._resolve_token`) searches the deepest selected command first, then flags marked
-  `inherited` of the parents (how `--no-color` works after a subcommand).
+  `inherited` of the parents (how `--no-color` works after a subcommand). The global flags marked `inherited` are
+  `--no-color` and `--no-addons` (`no_addons`, plan 18 §6.1); handlers read the latter with
+  `arguments.value("no_addons")` and pass it to `sources/addons/project.py:load_project` (`check`, `watch`, `rule`,
+  `explain`) or to `sources/addons/loader.py:run_disabled` (`addons`).
 - A token that looks like a negative number (`-1`) is a value, not a flag (`is_flag_token`).
 - Variadic flags read values until the next flag, `--`, or a subcommand name.
 - Unknown flags and commands raise errors with up to 2 suggestions (`difflib.get_close_matches`, cutoff 0.6), plus
@@ -117,9 +121,9 @@ back to specs. Both are called by `sources/subcommands/runner.py:dispatch`.
 
 ## 8. Completion
 
-`generate_completion(root, shell)` builds scripts from the same specs:
+`generate_completion(root, shell, addons=NO_ADDONS)` builds scripts from the same specs:
 
-1. `collect_commands` flattens the tree into `CommandCompletion` records (flags, inherited flags, value kinds).
+1. `collect_commands(root, addons)` flattens the tree into `CommandCompletion` records (flags, inherited flags, value kinds).
 2. `builtin_rule_details` reads the rules of every built-in ruleset from the files of
    `sources/constants.py:BUILTIN_RULESETS_DIRECTORY` (`_set_folders`: each `sources/rules/sets/<set>/` holding a
    `ruleset.ini`), so the rule system is not loaded.
@@ -188,6 +192,15 @@ Descriptions:
   ungrouped flags, `<command>:<group>` for a group, every flag without a second argument). The zsh front-end offers the
   ungrouped flags under the tag `options` (`-- options --`), then each group under `<group>-options`
   (`-- check options --`, then `-- global options --`); bash and fish keep one list.
+- Addons (plan 18 §11.9): `CompletionAddons` (`addons`: name, version, summary; `languages`; `presets`: qualified
+  name and summary) is built by `sources/setup/addons.py:completion_addons(services)` from the manifests and the
+  preset files only, and passed by `--completion` (`sources/subcommands/runner.py`), `doctor` (`shell.completion.*`
+  and its repair `sources/setup/repairs.py:regenerate_completion`) and `init --install-completion`. With addons,
+  `_addon_kinds` gives `addons --show` (`ADDON_NAME_FLAGS`) and the `addons` operand the enumerated kind of the addon
+  names, and `--language` the vanilla then the addon languages; the addon presets follow the built-in ones in
+  `_jccs_preset_rows` and `__jccs_presets`; the fish script completes an enumerated operand; every script gets the
+  line `# Addons: <name> <version>, ...` (`ADDONS_HEADER`, `CompletionAddons.header`) after its header comments.
+  `NO_ADDONS` writes none of this, so a vanilla script is byte-identical to the script before the addon system.
 - Shell commands: a `ValueSpec` whose metavar is `command` (`watch --on-change`) gets the kind `command`
   (`KIND_COMMAND`, `_value_kind`). The shell completes its own command names: bash `compgen -c` (sorted, unique),
   zsh `_cmdstring`, fish `__fish_complete_command`. Nothing is written into the script at generation time.
@@ -230,3 +243,5 @@ through `sources/explain/model.py`, when a completion script is generated (plan 
 LIMIT:     backup folder names with blanks are not offered (rows are split on blanks); `--restore` still accepts
            them typed in quotes.
 LIMIT:     completion has no dynamic values (journal IDs, release versions).
+LIMIT:     the rules, categories and codes of the addons are not embedded yet (plan 18 §11.9): only their names,
+           languages and presets; `jccs ui` (`sources/ui/backend/system.py`) still generates scripts without addons.

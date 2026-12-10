@@ -41,6 +41,10 @@ it checks. A rule now belongs to a ruleset, and its ID names it:
 | Rule on the command line     | two words: `functions number_of_lines` | one word: `C-F4` or the qualified ID       |
 | JSON report `schema_version` | `1`                                    | `2` (qualified `rule`, new `run.rulesets`) |
 | History                      | `history.sqlite`                       | starts again in a new file                 |
+| Other languages              | -                                      | addons, in `[addons] enable`               |
+
+3.0.0 also adds addons: installed packages that check other languages, enabled per project. A 2.x project needs none
+and is checked as before; see [Use addons](addons.md).
 
 A 2.x configuration stops the run with exit code `3` and points here:
 
@@ -91,6 +95,9 @@ Codes and `*` work as before. `*` now means every rule of the selected rulesets,
   `project:<category>/<name>`: update the selectors that name them by ID. A custom rule that sets `code` must use the
   prefix of `[rules] custom_prefix` (`PRJ-` by default): change its code, or set `custom_prefix` to the prefix your
   codes already use.
+- **Custom rules on Makefiles:** a custom rule checks one language, the one its `applies_to` names. A rule with
+  `applies_to = make` is a Make rule and keeps working; a rule with `applies_to = c, h, make` is refused when it loads:
+  split it into a rule for C and a rule for Makefiles.
 - **Presets** of `~/.JCCS-global/presets/`: raise `schema` in `[preset]` to 2 and update their rule IDs, as in the
   configuration. A 2.x preset is refused with the same message.
 
@@ -171,6 +178,17 @@ codes in the report are the same.
 | -       | `extensions/language_extensions`                       | `jccs:epitech/extensions/language_extensions`                       |
 
 The last rule has no code: name it by its qualified ID.
+
+Makefiles have their own language and ruleset since 3.0.0, `make` (see
+[Select rules](selecting-rules.md#makefiles)). Their findings keep the codes `C-G1` and `C-F3`, but name other rules:
+
+| Code    | 2.x ID of a Makefile finding  | 3.0.0 ID                                 |
+|---------|-------------------------------|------------------------------------------|
+| `C-F3`  | `functions/number_of_columns` | `jccs:make/functions/number_of_columns`  |
+| `C-G1`  | `global_scope/file_header`    | `jccs:make/global_scope/file_header`     |
+
+A selector by code (`C-G1`) selects the rule of C and the rule of Make; a selector by qualified ID selects one of
+them. A tool that reads the `json` or `sarif` report, or the history, finds the `jccs:make/` IDs on Makefile findings.
 
 ## See also
 

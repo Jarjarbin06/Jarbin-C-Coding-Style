@@ -13,6 +13,7 @@ every team member uses the same settings.
 - [Set the failure threshold](#set-the-failure-threshold)
 - [Set grader limits](#set-grader-limits)
 - [Choose the ruleset](#choose-the-ruleset)
+- [Enable addons and languages](#enable-addons-and-languages)
 - [Change rule arguments](#change-rule-arguments)
 - [Turn rules on and off](#turn-rules-on-and-off)
 - [Set up the result cache](#set-up-the-result-cache)
@@ -137,6 +138,33 @@ Only the rules of the selected ruleset run, with your custom rules. The `linux` 
 guide; what a checker cannot decide becomes an `info` review item, shown with `--min-severity info` and not counted
 by default. `jccs rule --list-rulesets` lists the rulesets and the one in use, and `--ruleset` chooses another one
 for a single run. See [Select rules](selecting-rules.md#choose-a-ruleset).
+
+## Enable addons and languages
+
+Since 3.0.0, addons bring other languages. A project enables the addons it needs in `[addons]`, sets their options in
+`[addon:<name>]`, and can restrict the checked languages in `[jccs] languages`:
+
+```ini
+[jccs]
+languages = c, make, fake
+
+[addons]
+enable = fake>=1.0
+
+[addon:fake]
+width = 120
+```
+
+`[files]` gives a language to files whose name does not tell it, or `none` to keep them out of every language:
+
+```ini
+[files]
+*.inl = c:header
+build/generated/*.c = none
+```
+
+An addon is enabled by the project only. To keep one off on your machine, list it in `[addons] disable` of
+`~/.JCCS-global/config.ini`. [Use addons](addons.md) covers installing, versions and turning addons off.
 
 ## Change rule arguments
 
@@ -279,13 +307,18 @@ jccs rule --list --category control_structures
 The output looks like this:
 
 ```text
-jccs:epitech / control_structures
-  C-C1  conditional_branching  major  stable     on   Conditional branching
-          - max_depth = 4 [int] (configured)
-  C-C3  goto                   major  stable     on   goto
-  C-C2  ternary_operators      major  stable     on   Ternary operators
+jccs:epitech / control_structures (c)
+  C-C1    conditional_branching    major  stable     on   Conditional branching
+            - max_depth = 4 [int] (configured)
+  C-C3    goto                     major  stable     on   goto
+  C-C2    ternary_operators        major  stable     on   Ternary operators
 
-3 rule(s), 3 active, 0 not selected.
+jccs:gnu / control_structures (c)
+  GNU-C2  assignment_in_condition  minor  stable     not selected  No assignment in an if condition
+  GNU-C1  nested_if_statements     major  stable     not selected  Nested if statements
+...
+
+8 rule(s), 3 active, 5 not selected.
 ```
 
 `jccs check --verbose` prints on stderr the configuration file a run reads (`config:` line), the number of active
@@ -293,7 +326,7 @@ rules and the reason for the result.
 
 An invalid file stops every command that reads it, with exit code `3`. The message names the file, the section and
 the key, with a suggestion for a typo: `Unknown key 'max_error' in [jccs].` comes with `Did you mean 'max_errors'?`.
-Since 2.1.0, an invalid value also gives its line number after the path:
+Since 2.1.0, an invalid value also gives its line number after the path, and since 3.0.0 an unknown key does too:
 
 ```text
 jccs: error: /home/user/project/.JCCS/.jccs.ini:28: Invalid value 'maybe' for 'cache' in [jccs]: must be 'true' or 'false'.
@@ -316,6 +349,7 @@ Command-line flags apply to one run and never change the file. The configuration
 | `--cache <dir>`                     | Turns the cache on in `<dir>`, even under `--ci`               |
 | `--no-cache`                        | Turns the cache off: no read, no write                         |
 | `--group-by <key>`                  | Replaces `group_by`                                            |
+| `--no-addons`                       | Loads none of the addons of `[addons] enable`                  |
 
 For example, this run keeps the project settings but ignores the `tests` directory and fails only on `major`
 findings:
@@ -334,4 +368,5 @@ file is resolved from the directory of the file. See [`--config`](../reference/c
 - [Custom rules](custom-rules.md): add your own rules in `.JCCS/rules/`
 - [Caching](caching.md): what the result cache keeps and when it is used
 - [Set up a project](init.md): create the file from a preset with `jccs init`
+- [Use addons](addons.md): check other languages than C and Makefiles
 - [`jccs check`](../reference/cli/check.md): every flag that overrides a key for one run

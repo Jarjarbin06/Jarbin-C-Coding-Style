@@ -776,7 +776,8 @@ def JT_project_invalid_configuration_start() -> None:
 
 def JT_project_configuration_global_file() -> None:
     """
-        `f` switches to the global `config.ini` (UIP-11): only GLOBAL_SECTIONS, saved 0600 on an explicit save.
+        `f` switches to the global `config.ini` (UIP-11): only GLOBAL_SECTIONS (with `[addons] disable`, machine-wide),
+        saved 0600 on an explicit save.
 
         Returns
         ----------
@@ -788,12 +789,13 @@ def JT_project_configuration_global_file() -> None:
         app: Any = make_app(env, root)
         global_path: Path = Path(env["JCCS_GLOBAL_DIR"]) / "config.ini"
 
-        async def scenario(app: Any, pilot: Any) -> tuple[list[str], bool]:
+        async def scenario(app: Any, pilot: Any) -> tuple[list[str], bool, list[tuple[str, str]]]:
             view: Any = await _configuration(app, pilot)
             view.query_one("#config-sections").focus()
             await pilot.press("f")
             await wait_for(pilot, lambda: view.draft is not None and view.draft.scope == SCOPE_GLOBAL)
             sections: list[str] = list(view._sections)
+            addons: list[tuple[str, str]] = [(field.key, field.note) for field in app.backend.project.fields(view.draft, "addons")]
             existed: bool = global_path.exists()
             view.draft.set_value("ui", "bell", "true")
             view.changed()
@@ -802,9 +804,10 @@ def JT_project_configuration_global_file() -> None:
             await wait_for(pilot, lambda: isinstance(app.screen, DiffPreviewModal))
             await pilot.click("#confirm")
             await wait_idle(app, pilot)
-            return sections, existed
-        sections, existed = run_pilot(app, scenario)
-        Assertion.eq(sorted(sections), sorted(["jccs", "history", "watch", "ui"]), "global sections")
+            return sections, existed, addons
+        sections, existed, addons = run_pilot(app, scenario)
+        Assertion.eq(sorted(sections), sorted(["jccs", "history", "watch", "ui", "addons"]), "global sections")
+        Assertion.eq(addons, [("disable", "applies to every project on this machine")], "global [addons] fields")
         Assertion(not existed, "config.ini written before the save")
         Assertion.eq(global_path.read_text(encoding="utf-8"), "[ui]\nbell = true\n", "global save")
 

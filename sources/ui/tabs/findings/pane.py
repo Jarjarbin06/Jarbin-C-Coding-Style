@@ -11,6 +11,7 @@ from textual.widget import Widget
 from textual.widgets import ContentSwitcher, DataTable, Input, Static
 
 from sources.ui.widgets.check_tile import PlainText
+from sources.ui.backend.addons import no_language_banner
 from sources.ui.backend.check import FindingRow, ReportModel, group_rows, natural_key, rank_groups
 from sources.ui.keymap import keys_of
 from sources.ui.run_settings import GROUP_MODES, SEVERITIES, RunSettings, current
@@ -43,7 +44,7 @@ FILTER_DELAY: float = 0.15
 NARROW_WIDTH: int = 110
 
 # Fixed widths of the table columns (the message takes the rest).
-COLUMN_WIDTHS: dict[str, int] = {"mark": 2, "live": 4, "sev": 6, "code": 14, "location": 24, "fix": 4, "new": 3, "cnt": 3, "rule": 28, "category": 14}
+COLUMN_WIDTHS: dict[str, int] = {"mark": 2, "live": 4, "sev": 6, "code": 14, "location": 24, "fix": 4, "new": 3, "cnt": 3, "rule": 28, "category": 14, "language": 8}
 
 # Key of the export waiting for the next report (`Run and export`).
 EXTRA_PENDING_EXPORT: str = "export.pending"
@@ -290,6 +291,7 @@ class Pane(TabPane):
             yield Input(placeholder="category", id="filter-category", classes="findings-field")
             yield Input(placeholder="path", id="filter-path", classes="findings-field")
             yield CheckTile("fix: any", id="filter-fix", classes="findings-toggle")
+            yield CheckTile("lang: all", id="filter-language", classes="findings-toggle")
             yield Input(placeholder="search", id="filter-search", classes="findings-field -search")
         with Horizontal(id="findings-options", classes="findings-bar"):
             yield CheckTile("group: flat", id="findings-group", classes="findings-toggle")
@@ -324,6 +326,7 @@ class Pane(TabPane):
         self.query_one("#toggle-review", CheckTile).set_action(self.action_toggle_review)
         self.query_one("#findings-min", CheckTile).set_action(self._choose_min)
         self.query_one("#filter-fix", CheckTile).set_action(self._cycle_fix)
+        self.query_one("#filter-language", CheckTile).set_action(self._choose_language)
         self.query_one("#findings-group", CheckTile).set_action(self._choose_group)
         self.query_one("#findings-top", CheckTile).set_action(self.action_set_top)
         self.query_one("#findings-new", CheckTile).set_action(self.action_toggle_new)
@@ -689,6 +692,10 @@ class Pane(TabPane):
             minimum = f"min: {settings.min_severity} ({model.min_severity}: fail-on)"
         self.query_one("#findings-min", CheckTile).update(minimum)
         self.query_one("#filter-fix", CheckTile).update(f"fix: {filters.fix}")
+        language: CheckTile = self.query_one("#filter-language", CheckTile)
+        language.display = bool(model is not None and model.languages)
+        language.update(f"lang: {filters.language or 'all'}")
+        language.tooltip = "Keep the findings of one language (addons)"
         for name, value in (("rule", filters.rules), ("category", filters.category), ("path", filters.path), ("search", filters.search)):
             field: Input = self.query_one(f"#filter-{name}", Input)
             if field.value != value and not field.has_focus:
@@ -755,6 +762,8 @@ class Pane(TabPane):
         severity: str = "warning"
         if session.config_error is not None:
             text, severity = f"Invalid configuration: {session.config_error} Open Project > Configuration (7).", "error"
+        elif no_language_banner(session.check_error) is not None:
+            text, severity = no_language_banner(session.check_error), "error"
         elif session.check_error is not None and model is not None:
             text, severity = f"Check failed: {session.check_error.splitlines()[0] if session.check_error else ''} The previous report is shown. J shows the log.", "error"
         else:
@@ -776,6 +785,9 @@ class Pane(TabPane):
         shown: list[str] = [name for name, _, _, _ in COLUMNS if name not in self.hidden_columns]
         if not self.jccs.session.live and "live" in shown:
             shown.remove("live")
+        model: ReportModel | None = current_model(self.jccs)
+        if "language" in shown and not (model is not None and model.languages):
+            shown.remove("language")
         width: int = self.jccs.size.width
         if width < NARROW_WIDTH:
             for name, _, _, order in sorted(COLUMNS, key=lambda column: -column[3]):
@@ -843,7 +855,7 @@ class Pane(TabPane):
                 "sev": Text(row.severity_label, style="bold" if row.severity in ("fatal", "major") and not row.review else ""),
                 "code": row.code, "location": row.location, "message": row.message,
                 "fix": "safe" if row.safe_fix else "", "new": "new" if row.index in new else "",
-                "cnt": "yes" if row.counted else "", "rule": row.rule_id, "category": row.category,
+                "cnt": "yes" if row.counted else "", "rule": row.rule_id, "category": row.category, "language": row.language,
             }
             return [Text(value) if isinstance(value, str) else value for value in (values[name] for name in columns)]
 
@@ -1449,6 +1461,29 @@ class Pane(TabPane):
         set_view_filters(self.jccs, replace(filters, fix=value))
         self.reload_view()
 
+    def _choose_language(self) -> None:
+        """
+            Click on `lang:`: one language of the report, or every language (3.0.0, only with addons, ui/04 section
+            5.2).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        from sources.ui.modals.dialogs import ChoiceModal
+
+        model: ReportModel | None = current_model(self.jccs)
+        if model is None or not model.languages:
+            return
+
+        def chosen(value: str | None) -> None:
+            if value is not None:
+                set_view_filters(self.jccs, replace(view_filters(self.jccs), language="" if value == "all" else value))
+                self.reload_view()
+        choices: list[tuple[str, str]] = [("all", "every language"), *((language, language) for language in model.languages)]
+        self.jccs.push_screen(ChoiceModal("Language", choices, view_filters(self.jccs).language or "all"), chosen)
+
     def action_toggle_new(self) -> None:
         """
             `n`: since-last toggle; disabled without a reference (ui/10 E50).
@@ -1880,8 +1915,9 @@ class Pane(TabPane):
                 Nothing.
         """
         entries: list[MenuEntry] = []
+        model: ReportModel | None = current_model(self.jccs)
         for name, title, _, order in COLUMNS:
-            if not order:
+            if not order or name == "language" and not (model is not None and model.languages):
                 continue
             shown: bool = name not in self.hidden_columns
             entries.append(MenuEntry(f"{'Hide' if shown else 'Show'} {title}", lambda name=name: self._toggle_column(name)))

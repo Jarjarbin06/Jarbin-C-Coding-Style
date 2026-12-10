@@ -2,7 +2,7 @@
 
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
-         devs/plans/22-rulesets.md
+         devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md
 Checked: 2026-12-10
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
@@ -21,19 +21,21 @@ code (plan 01, ARCH-05).
 
 ## 2. Files
 
-| File             | Holds                                                                        |
-|------------------|------------------------------------------------------------------------------|
-| `base.py`        | `JccsError`, `suggestion_hint` ("Did you mean ...?" hint)                    |
-| `internal.py`    | `InternalError`, `FlagDefinitionError`, `CacheCodecError`                    |
-| `usage.py`       | `ValueConversionError`, `UsageError` and its subclasses (§3)                 |
-| `config.py`      | `ConfigError` and its subclasses, `_located` (path and line prefix)          |
-| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`, `UiUnavailableError`         |
-| `control.py`     | Control flow, never shown: `ParseError`, `UnstableValueError`, `TestTimeout` |
+| File             | Holds                                                                                      |
+|------------------|--------------------------------------------------------------------------------------------|
+| `base.py`        | `JccsError`, `InvalidErrorDefinition`, `suggestion_hint` ("Did you mean ...?" hint)        |
+| `internal.py`    | `InternalError`, `FlagDefinitionError`, `CacheCodecError`                                  |
+| `usage.py`       | `ValueConversionError`, `UsageError` and its subclasses (§3)                               |
+| `config.py`      | `ConfigError` and its subclasses, `_located` (path and line prefix)                        |
+| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`, `UiUnavailableError`                       |
+| `addons.py`      | `AddonError`, `AddonLoadError`, `AddonApiError`, `AddonConflictError`, `AddonMissingError` |
+| `control.py`     | Control flow, never shown: `ParseError`, `UnstableValueError`, `TestTimeout`               |
 
 Imports between the files:
 
 ```text
 base.py <- internal.py, usage.py, config.py, environment.py
+base.py, config.py, environment.py <- addons.py
 control.py -> sources/analysis/tokens.py   (independent of base.py)
 ```
 
@@ -61,7 +63,12 @@ JException (jarbin_toolkit_error)
     ConfigError                     exit 3 (CONFIG), optional path and line
       IniSyntaxError, RuleDefinitionError, ProjectConfigError, PresetError, UnknownSelectorError
         BareRuleIdError             a 2.x rule ID (functions/number_of_lines) where 3.0.0 needs a qualified one
+      AddonLoadError                invalid manifest, lazy reference, rule file, preset or config key of an addon
+        AddonApiError               the manifest targets a jccs_api version this JCCS does not provide
+      AddonConflictError            two packages provide one language, claim, qualified name or code
     ProjectEnvironmentError         exit 4 (ENVIRONMENT)
+      AddonMissingError             an enabled addon is not installed, or not in the required version range
+    AddonError                      exit 4 (ENVIRONMENT) by default, base of the errors an addon defines
     HistoryStoreError               exit 4 (ENVIRONMENT), history store, snapshot or global directory unusable
     UiUnavailableError              exit 4 (ENVIRONMENT), jccs ui without a working Textual
   JErrorValue (jarbin_toolkit_error)
@@ -69,19 +76,52 @@ JException (jarbin_toolkit_error)
 
 Exception
   ParseError, UnstableValueError    control flow (control.py)
+TypeError
+  InvalidErrorDefinition            an error class defined outside sources uses an outcome exit code (base.py)
 BaseException
   TestTimeout                       control flow (control.py), passes through `except Exception`
 ```
 
-| Base                      | Exit | Raised for                                                                                             |
-|---------------------------|------|--------------------------------------------------------------------------------------------------------|
-| `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature                                             |
-| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector, 2.x rule ID or schema, invalid preset  |
-| `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                            |
-| `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global |
-| `UiUnavailableError`      | `4`  | `jccs ui` without Textual, or Textual fails to import (hint: the install command of the `[ui]` extra)  |
-|                           |      | directory                                                                                              |
-| `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic                                               |
+| Base                      | Exit | Raised for                                                                                                       |
+|---------------------------|------|------------------------------------------------------------------------------------------------------------------|
+| `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature                                                       |
+| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector, 2.x rule ID or schema, invalid preset            |
+| `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                                      |
+| `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global directory |
+| `UiUnavailableError`      | `4`  | `jccs ui` without Textual, or Textual fails to import (hint: the install command of the `[ui]` extra)            |
+| `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic                                                         |
+| `AddonError`              | `4`  | Errors defined by an addon that are neither configuration nor usage errors (its default)                         |
+
+### 3.1 Addon errors and the exit-code guard
+
+`addons.py` holds the errors of the addon system (plan 18 §9). `jccs_api.errors` re-exports `AddonError`,
+`AddonLoadError` and the base classes (`devs/docs/jccs_api.md` §3.3). Who raises them:
+
+| Class                | Exit | Raised by                                                                                              |
+|----------------------|------|--------------------------------------------------------------------------------------------------------|
+| `AddonLoadError`     | `3`  | `jccs_api` manifest objects; `sources/addons/`: refused candidate, import failure, manifest, lazy reference, `requires` cycle, malformed requirement |
+| `AddonApiError`      | `3`  | `jccs_api.require`; `sources/addons/manifest.py:check_api` (another API major, or a newer revision)   |
+| `AddonConflictError` | `3`  | `sources/addons/addon_set.py:AddonSet.kinds`: one language or one file pattern claimed by two packages |
+| `AddonMissingError`  | `4`  | `sources/addons/loader.py:load_addons`: enabled or required addon not installed, or out of range      |
+
+A malformed `[addons] enable` entry becomes a `ProjectConfigError` with the file line
+(`configs/project.py:_read_addon_requirements`). "No language to check" (ADD-23) is a `ProjectEnvironmentError`
+(exit `4`, `sources/addons/project.py:checked_languages`). In `jccs addons`, a broken addon is a state or an
+`--check` row, never a raised error; only its exit code becomes `3`.
+
+`JccsError` has two class attributes for `jccs explain` (plan 18 §9.1), both None on every class of `sources`:
+
+| Attribute | Value                                                  |
+|-----------|--------------------------------------------------------|
+| `code`    | Code of the error class, `<addon>:<id>`                |
+| `advice`  | How to solve the error, shown with the class docstring |
+
+`JccsError.__init_subclass__` refuses an outcome exit code on a class defined outside `sources` (API-06): when the
+module of the new class does not start with `INTERNAL_MODULE_PREFIX` (`sources.`) and its `exit_code` is in
+`OUTCOME_EXIT_CODES` (`OK` 0, `UPDATE_AVAILABLE` 10, `FINDINGS` 84, `INTERRUPTED` 130), it raises
+`InvalidErrorDefinition` (a `TypeError`) with the message `Error class '<module>.<name>' uses exit code <n> (<NAME>),
+which belongs to an outcome; use CONFIG, USAGE, ENVIRONMENT or INTERNAL.` The check runs when the class is created,
+so in the addon's own tests, never during a user's run.
 
 ## 4. Messages
 
@@ -135,7 +175,10 @@ raise SomeError(...) -> ... -> application.py:main
 - New control-flow exception (never reaches the user): `control.py`, deriving from `Exception` (or `BaseException`
   when user code catching `Exception` MUST let it through, like `TestTimeout`).
 - New exit code: a member of `sources/enums.py:ExitCode` (values are tested by `JT_JCCS_Enums`), then a base class
-  that sets `exit_code`.
+  that sets `exit_code`. An outcome exit code is allowed only for a class of `sources`
+  (`base.py:OUTCOME_EXIT_CODES`).
+- New addon error: `addons.py`, deriving from the base whose exit code fits; re-export it from `jccs_api/errors.py`
+  only when addons raise it, then update the surface snapshot (`devs/docs/jccs_api.md` §4.2).
 
 ## 7. Invariants and limits
 
@@ -151,3 +194,6 @@ LIMIT:     plan 01 limits `errors` to the standard library; the package depends 
 `sources/enums.py` and (`control.py`) `sources/analysis/tokens.py`.
 LIMIT:     the control-flow exceptions of `control.py` do not derive from `JccsError`; one that escaped its
 catcher would be reported as an internal error (exit `1`).
+INVARIANT: an error class defined outside `sources` cannot use exit code `0`, `10`, `84` or `130`
+(`JccsError.__init_subclass__`, `JT_API_JCCS_Addon:JT_addon_error_definitions`).
+LIMIT:     `code` and `advice` are read by nothing yet: `jccs explain` does not resolve error codes of addons.

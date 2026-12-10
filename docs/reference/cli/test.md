@@ -114,7 +114,7 @@ jccs test --timeout 10
 ## Global flags
 
 These flags of `jccs` are also accepted after `test`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
+[`--no-color`](global.md#--no-color), [`--no-addons`](global.md#--no-addons), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

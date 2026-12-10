@@ -41,7 +41,7 @@ jccs doctor
 The output looks like this:
 
 ```text
-jccs doctor  JCCS 2.2.0  /home/user/project
+jccs doctor  JCCS 3.0.0  /home/user/project
 
 install
   ok       python                3.12.16 (>= 3.12 required)
@@ -76,8 +76,10 @@ global
   ok       projects              1 project file
 integrations
   ok       git                   /usr/bin/git
+addons
+  ok       project               no addon installed or enabled
 
-Summary: 16 ok, 4 warning, 1 error, 2 skipped. 4 problems can be repaired with jccs doctor --fix.
+Summary: 17 ok, 4 warning, 1 error, 2 skipped. 4 problems can be repaired with jccs doctor --fix.
 ```
 
 This run used `--offline`, so the update check is `skipped`. The first line names the **JCCS** version and the
@@ -118,8 +120,8 @@ used by the [JSON output](#use-the-json-output).
 `git ls-remote`, and a failure is a `warning`, never an `error`. Online, its line reads one of:
 
 ```text
-  ok       update                2.2.0 is the latest release
-  warning  update                <version> is available (running 2.2.0)
+  ok       update                3.0.0 is the latest release
+  warning  update                <version> is available (running 3.0.0)
   warning  update                could not check for updates: git ls-remote failed: fatal: Could not read from remote repository
 ```
 
@@ -208,6 +210,34 @@ Before the first recorded `jccs check`, the folder does not exist: `global.direc
 
 Without git, `.gitignore` support, `--changed-only` and git hooks do not work, so the check is a `warning`.
 
+### Addon checks
+
+Since 3.0.0, the `addons` group checks every installed [addon](addons.md) and the addons your project enables.
+Without any addon installed or enabled, it is a single line: `ok  project  no addon installed or enabled`.
+| Check                    | Looks at                                                            | Typical fix                         |
+|--------------------------|---------------------------------------------------------------------|-------------------------------------|
+| `addons.<name>.manifest` | The manifest of the addon imports and is valid                      | Update or uninstall the addon       |
+| `addons.<name>.api`      | The addon targets the API of this **JCCS**                          | Update the addon or **JCCS**        |
+| `addons.<name>.startup`  | The manifest imports in less than 50 ms, `warning` otherwise        | Report it to the addon authors      |
+| `addons.project`         | Every addon of `[addons] enable` is installed, in its version range | The install command of the fix line |
+| `addons.path`            | `JCCS_ADDON_PATH` is not set, `warning` otherwise                   | Unset it outside addon development  |
+
+For a project that enables `demo>=1.0, ghost` with only `demo` installed from a source folder:
+
+```text
+addons
+  ok       demo.manifest         jccs-demo 1.2.0 (path)
+  ok       demo.api              API 1
+  ok       demo.startup          manifest imported in 0 ms
+  error    project               ghost: not installed
+           fix: uv pip install --python /home/user/Jarbin-C-Coding-Style/.venv/bin/python jccs-ghost
+  warning  path                  JCCS_ADDON_PATH is set: ../addons/demo (development setting)
+           fix: unset JCCS_ADDON_PATH outside addon development
+```
+
+The install command of the fix line follows the install method of **JCCS**. With `JCCS_DISABLE_ADDONS=1`, the
+checks of each addon are `skipped` and no addon code runs.
+
 ## Repair with fix
 
 `--fix` runs the checks, lists the repairs on standard error, asks for a confirmation, applies them, then runs the
@@ -225,7 +255,7 @@ repair: move ~/project/.JCCS/cache/cache.sqlite aside
 repair: update .JCCS/.gitignore
 repair: chmod 700 ~/.JCCS-global
 Apply 4 repairs? [y/N] y
-jccs doctor  JCCS 2.2.0  /home/user/project
+jccs doctor  JCCS 3.0.0  /home/user/project
 ...
 Summary: 20 ok, 1 warning, 0 error, 2 skipped.
 ```
@@ -252,7 +282,7 @@ After a **Zsh** script is regenerated, open a new terminal, or run `exec zsh`: a
 
 ### What it never does
 
-- It never installs, upgrades or removes a package: run `jccs update` or your installer.
+- It never installs, upgrades or removes a package, addons included: run `jccs update` or your installer.
 - It never edits a shell start-up file (`~/.bashrc`, `~/.zshrc`, `config.fish`).
 - It never writes a git hook or a pre-commit configuration.
 - It never deletes a file: it moves corrupt files aside.
@@ -290,11 +320,11 @@ The log is best effort: without a global folder, or when it cannot be written, t
 
 ## Run only some checks
 
-| Flag             | Effect                                                                        |
-|------------------|-------------------------------------------------------------------------------|
-| `--only <group>` | Runs only this group: `install`, `shell`, `project`, `global`, `integrations` |
-| `--offline`      | Skips `install.update`, the only check that uses the network                  |
-| `-r <path>`      | Looks for the project from `<path>`, and runs the project checks there        |
+| Flag             | Effect                                                                                  |
+|------------------|-----------------------------------------------------------------------------------------|
+| `--only <group>` | Runs only this group: `install`, `shell`, `project`, `global`, `integrations`, `addons` |
+| `--offline`      | Skips `install.update`, the only check that uses the network                            |
+| `-r <path>`      | Looks for the project from `<path>`, and runs the project checks there                  |
 
 `--only` can be given several times; the groups add up and keep their usual order:
 
@@ -305,7 +335,7 @@ jccs doctor --offline --only shell --only project
 Outside a project, the project checks are skipped:
 
 ```text
-jccs doctor  JCCS 2.2.0  (not inside a project)
+jccs doctor  JCCS 3.0.0  (not inside a project)
 
 project
   skipped  directory             not inside a project
@@ -330,8 +360,8 @@ jccs doctor --offline --only global --json
 
 ```json
 {
-  "schema_version": 1,
-  "jccs_version": "2.2.0",
+  "schema_version": 2,
+  "jccs_version": "3.0.0",
   "root": "/home/user/project",
   "offline": true,
   "groups": [
@@ -373,7 +403,7 @@ jccs doctor --offline --only global --json
 
 | Field            | Content                                                                                            |
 |------------------|----------------------------------------------------------------------------------------------------|
-| `schema_version` | Always `1`                                                                                         |
+| `schema_version` | Always `2`                                                                                         |
 | `jccs_version`   | Version of **JCCS**                                                                                |
 | `root`           | Project root, or `null` outside a project                                                          |
 | `offline`        | Whether `--offline` was given                                                                      |
@@ -381,6 +411,9 @@ jccs doctor --offline --only global --json
 | `checks`         | One object per check: `id`, `group`, `status`, `message`, `hint` (or `null`), `fixable`, `details` |
 | `summary`        | Count of each status, and `fixable`: the problems `--fix` can repair                               |
 | `repairs`        | With `--fix`: `id`, `action`, `result` (`done` or `failed`) and `message` of each repair           |
+
+Since 3.0.0, `schema_version` is `2`: the `addons` group and the checks of the selectors and rulesets of the
+project are new, and the messages name rules by qualified ID.
 
 `details` holds free values for scripts, such as `path`, `count` or `runs`; its keys depend on the check. With
 `--fix`, `checks` and `summary` come from the second run. Select a check with **jq**, for example:

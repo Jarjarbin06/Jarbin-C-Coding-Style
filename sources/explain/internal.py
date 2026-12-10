@@ -32,8 +32,9 @@ INTERNAL_CODES: MappingProxyType[str, InternalCode] = MappingProxyType({
     ),
     INTERNAL_ERROR_CODE: InternalCode(
         "Internal error",
-        "A rule crashed on this file, so its findings for the file are missing. It is a bug in JCCS, not in the "
-        "checked code.",
-        "Report it with the output of jccs info --build and the smallest file that reproduces it.",
+        "A rule crashed on this file, so its findings for the file are missing. It is a bug in JCCS, or in the addon "
+        "the message names, not in the checked code.",
+        "Report it with the output of jccs info --build and the smallest file that reproduces it: to the addon when "
+        "the message names one (at the address it gives), else to JCCS.",
     ),
 })

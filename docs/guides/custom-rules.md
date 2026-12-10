@@ -11,6 +11,7 @@ share rules between projects.
 - [Create a rule](#create-a-rule)
 - [Validate and try the rule](#validate-and-try-the-rule)
 - [Enable the rule](#enable-the-rule)
+- [Write a rule for Makefiles](#write-a-rule-for-makefiles)
 - [Start from a built-in rule](#start-from-a-built-in-rule)
 - [Share rules between projects](#share-rules-between-projects)
 - [Reset or delete a rule](#reset-or-delete-a-rule)
@@ -80,6 +81,7 @@ share rules between projects.
      show the rule ID.
    - **`rulesets`:** optional. A custom rule runs whatever the ruleset of the project; `rulesets = linux, gnu` limits
      it to those rulesets.
+   - **`language`:** empty in a rule for C files. See [Write a rule for Makefiles](#write-a-rule-for-makefiles).
 
 4. Update the `[example:...]` sections so they match what the rule reports. A `bad` example lists the expected
    findings as `<line>:<column>:<check_id>` in `expect`.
@@ -198,12 +200,14 @@ jccs rule --list --category team
 The output looks like this:
 
 ```text
-project / team
+project / team (c)
   -  no_todo  minor  preview    on  custom  No TODO markers
        - forbidden_word = TODO [regex]
 
 1 rule(s), 1 active, 0 not selected.
 ```
+
+The heading names the package, the category and, in brackets, the language of the rules.
 
 Once the rule is ready, you can instead set `status = stable` in its file: stable rules run by default. A stable rule
 needs at least one good and one bad example.
@@ -215,8 +219,70 @@ jccs rule --set project:team/no_todo forbidden_word 'FIXME|TODO'
 jccs check --override project:team/no_todo forbidden_word XXX
 ```
 
-`jccs rule --show project:team/no_todo` prints everything about the rule: source file, status, arguments with their
-values, checks and examples. Add `--json` for a machine-readable view.
+`jccs rule --show project:team/no_todo` prints everything about the rule: package, language, source file and origin
+(`custom`), status, arguments with their values, checks and examples. Add `--json` for a machine-readable view.
+
+## Write a rule for Makefiles
+
+Since 3.0.0, a custom rule checks the files of one language: C (`.c` and `.h` files) by default, or Makefiles
+(`Makefile`, `makefile`, `GNUmakefile`, `*.mk`). Add `--language make` to create a rule for Makefiles:
+
+```bash
+jccs rule --create build no_todo --language make
+```
+
+The file sets `language = make` and `applies_to = make`, and its examples are Makefiles:
+
+```ini
+[rule]
+schema = 4
+id = build/no_todo
+language = make
+...
+applies_to = make
+```
+
+Validate it and try it as any other rule, here on a Makefile whose second line holds a `TODO` comment:
+
+```bash
+jccs check --only project:build/no_todo
+```
+
+The output looks like this:
+
+```text
+Makefile:2:15: minor [project:build/no_todo] 'TODO' must not appear in the code
+
+Findings by rule:
+  project:build/no_todo     1  No todo
+
+Files analysed: 2  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
+Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
+```
+
+A Make rule has fewer tools than a C rule:
+
+- **Primitives:** only those that read paths or lines, `path_pattern`, `content_sniff`, `text_regex` and
+  `line_metric`. Another primitive is refused when the rule loads, with exit code `3`.
+- **Fixes:** `fix = safe` is refused: **JCCS** cannot check that a fix leaves a Makefile working.
+- **File kinds:** `applies_to` names `make`, `other` or `any`; `c` or `h` is refused.
+
+`--language` only works with `--create`, and takes `c` or `make`. Anything else stops the command with exit code
+`2`, as with a typo:
+
+```bash
+jccs rule --create build no_todo --language mak
+```
+
+The output looks like this:
+
+```text
+jccs: error: Unknown language 'mak'. Did you mean 'make'?
+hint: Languages: c, make.
+```
+
+Without `language`, the language of a custom rule comes from its `applies_to`: a rule written for **JCCS** 2.x with
+`applies_to = make` is a Make rule. `jccs rule --reset` keeps the language of the rule.
 
 ## Start from a built-in rule
 
@@ -262,10 +328,10 @@ preview.
 
 ## Reset or delete a rule
 
-| Command                     | Effect                                                                   |
-|-----------------------------|--------------------------------------------------------------------------|
-| `jccs rule --reset <rule>`  | Rewrites a custom rule file as `--create` made it; removes its settings  |
-| `jccs rule --delete <rule>` | Deletes a custom rule file and its `[rule:<id>]` section                 |
+| Command                     | Effect                                                                                   |
+|-----------------------------|------------------------------------------------------------------------------------------|
+| `jccs rule --reset <rule>`  | Rewrites a custom rule file as `--create` made it, in its language; removes its settings |
+| `jccs rule --delete <rule>` | Deletes a custom rule file and its `[rule:<id>]` section                                 |
 
 On a built-in rule, `--reset` removes its settings from `.JCCS/.jccs.ini` and leaves the rule file alone. Built-in
 rules cannot be deleted: turn them off with `jccs rule --disable`.

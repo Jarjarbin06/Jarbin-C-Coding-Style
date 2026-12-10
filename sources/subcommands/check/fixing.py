@@ -13,7 +13,7 @@ from sources.engine.runner import RunResult
 from sources.enums import SeverityLevel
 from sources.fixers.diff import project_diff
 from sources.analysis.source import SourceFile
-from sources.fixers.engine import FileFixResult, FixOutcome, fix_project
+from sources.fixers.engine import FileFixResult, FixOutcome, analysis_of, fix_project
 from sources.fixers.interactive import InteractiveOutcome, fix_project_interactive
 from sources.fixers.model import Fix
 from sources.fixers.journal import JournalFile, create_journal
@@ -217,11 +217,12 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
     skipped: dict[str, str] = {path: source.skipped for path, source in files.items() if source.skipped is not None}
     interrupted: bool = False
     if ask is not None:
-        session: InteractiveOutcome = fix_project_interactive(report.plan, contents, ask, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root)
+        session: InteractiveOutcome = fix_project_interactive(report.plan, contents, ask, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root,
+                                                               analysis=analysis_of(report))
         outcome: FixOutcome = session.outcome
         interrupted = session.interrupted
     else:
-        outcome = fix_project(report.plan, contents, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root)
+        outcome = fix_project(report.plan, contents, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root, analysis=analysis_of(report))
     changed: list[FileFixResult] = [file for file in outcome.files if file.changed]
     if diff_only:
         diff: str = project_diff((file.path, file.original, file.fixed) for file in changed)

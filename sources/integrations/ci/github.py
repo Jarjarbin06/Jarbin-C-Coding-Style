@@ -69,7 +69,8 @@ def _one_line(text: Any) -> str:
 
 def step_summary(report: Mapping[str, Any], codes: Mapping[str, str]) -> str:
     """
-        Markdown job summary of a check report (plan 10, section 5).
+        Markdown job summary of a check report (plan 10, section 5); a run with addons gets an `Addons:` line under
+        the totals (plan 18, section 10.6).
 
         Parameters
         ----------
@@ -96,6 +97,11 @@ def step_summary(report: Mapping[str, Any], codes: Mapping[str, str]) -> str:
         "|---:|---:|---:|---:|---:|---:|---:|---:|",
         f"| {summary['files']['scanned']} | {totals['total']} | {totals['fatal']} | {totals['major']} | {totals['minor']} | {totals['info']} | {summary['review']} | {summary['fixed']} |",
     ]
+    addons: list[Mapping[str, Any]] = list(report.get("tool", {}).get("addons", []))
+    if addons:
+        lines += ["", "Addons: " + ", ".join(f"{_cell(addon['name'])} {_cell(addon['version'])}" for addon in addons)]
+    elif run.get("addons") == "disabled":
+        lines += ["", "Addons: disabled"]
     limits: Mapping[str, Any] | None = run.get("limits")
     if limits:
         ratios: str = ", ".join(f"{name} {value['findings']}/{value['tolerated']}" for name, value in limits["severities"].items())

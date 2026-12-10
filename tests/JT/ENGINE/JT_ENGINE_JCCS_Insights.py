@@ -244,7 +244,8 @@ def JT_store_write_read() -> None:
 
 def JT_store_rulesets() -> None:
     """
-        The 3.0.0 store is a new file created at schema 3 with `runs.rulesets` (plan 13, INS-25; plan 22, SET-12):
+        The 3.0.0 store is a new file created at schema 3 with `runs.rulesets` and `runs.addons` (plan 13, INS-25;
+        plan 22, SET-12; plan 18, section 10.5):
         runs keep their sets, a row without sets reads as none, an unreadable value as none, and the 2.x file next to
         it is neither opened nor changed.
 
@@ -268,7 +269,7 @@ def JT_store_rulesets() -> None:
         version: str = connection.execute("SELECT value FROM meta WHERE name = 'schema_version'").fetchone()[0]
         columns: list[str] = [row[1] for row in connection.execute("PRAGMA table_info(runs)")]
         connection.close()
-        Assertion.eq((version, SCHEMA_VERSION, columns[-1]), ("3", 3, "rulesets"), "schema 3 with runs.rulesets")
+        Assertion.eq((version, SCHEMA_VERSION, columns[-2:]), ("3", 3, ["rulesets", "addons"]), "schema 3 with runs.rulesets and runs.addons")
         reader = HistoryStore.open_reader(directory)
         assert reader is not None
         runs = reader.runs("p1")
