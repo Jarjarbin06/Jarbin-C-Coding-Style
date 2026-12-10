@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Projects  1 (1    filter: path or name          ▐X▌ missing only   ▐X▌ recent
+ Path    Last run  Result  Score
+ ~/demo  -         -       -
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ~/demo  -  .JCCS/ present, custom configuration, no git hook, never checked
+
+ a Open a directory  n New project  i Set up the project (init)  d F▏^p palette

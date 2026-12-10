@@ -51,6 +51,7 @@ How-to guides, one task per page.
 | [Score](guides/score.md)                          | Score a project, show a badge and gate a pipeline on it     |
 | [Doctor](guides/doctor.md)                        | Check the installation, shell files and project, and repair |
 | [Watch](guides/watch.md)                          | Check the project again after every change, until you stop  |
+| [Terminal UI](guides/ui.md)                       | Run every command from one full-screen terminal application |
 
 ## Integrations
 
@@ -87,6 +88,7 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs score`](reference/cli/score.md)                        | The score command (generated)                       |
 | [`jccs doctor`](reference/cli/doctor.md)                      | The doctor command (generated)                      |
 | [`jccs init`](reference/cli/init.md)                          | The init command (generated)                        |
+| [`jccs ui`](reference/cli/ui.md)                              | The terminal UI command (generated)                 |
 | [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |

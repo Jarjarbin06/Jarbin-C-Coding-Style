@@ -20,7 +20,7 @@ from sources.constants import (
 )
 from sources.enums import ExitCode, UiScreen
 from sources.errors.base import JccsError, error_message
-from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.environment import ProjectEnvironmentError, UiUnavailableError
 from sources.errors.usage import UsageError
 from sources.services import Services
 
@@ -32,18 +32,6 @@ DUMB_TERMINALS: frozenset[str] = frozenset({"", "dumb"})
 UI_PACKAGE: str = "textual"
 
 
-class UiUnavailableError(JccsError):
-    """
-        `jccs ui` cannot start in this installation: Textual is missing or broken (plan 17 U14, ui/10 E3 and E5).
-        (JException -> JccsError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.ENVIRONMENT.
-    """
-
-    exit_code: ExitCode = ExitCode.ENVIRONMENT
 
 
 def install_command() -> str:
@@ -293,8 +281,6 @@ def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
             raise ProjectEnvironmentError(f"Configuration file '{config_file}' does not exist.")
     root: Path | None = _project_root(arguments, services, config_file)
     screen: UiScreen | None = flags["screen"].value if flags["screen"].is_called else None
-    if screen is UiScreen.HISTORY:
-        screen = UiScreen.INSIGHTS
     if root is None and screen not in (None, UiScreen.PROJECTS):
         raise UsageError(f"--screen {screen} needs a project.", f"Run it inside a project, or give its directory: {PROGRAM_NAME} ui <project> --screen {screen}.")
     _check_terminal(services)

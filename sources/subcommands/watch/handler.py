@@ -102,8 +102,37 @@ def _configs(start: Path, flags: CommandArguments, services: Services) -> tuple[
         ProjectConfigError
             The project config is invalid.
     """
-    if flags["config"].value is not None:
-        project: ProjectConfig = load_project_config_file(resolve_config_argument(services.cwd / Path(flags["config"].value)))
+    config_file: Path | None = services.cwd / Path(flags["config"].value) if flags["config"].value is not None else None
+    return load_watch_configs(start, config_file, services)
+
+
+def load_watch_configs(start: Path, config_file: Path | None, services: Services) -> tuple[ProjectConfig, GlobalConfig]:
+    """
+        Load the project config (the `-c` file, else the one of the project found from `start`) and the global config;
+        an invalid global config is ignored with a warning on stderr, as `check` does. Shared by `jccs watch` and the
+        live mode of `jccs ui` (ui/05, UIJ-07).
+
+        Parameters
+        ----------
+        start : Path
+            Directory the project is discovered from.
+        config_file : Path | None
+            Config file given with `-c`, already joined to the working directory.
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        tuple[ProjectConfig, GlobalConfig]
+            The configs.
+
+        Raises
+        ----------
+        ProjectConfigError
+            The project config is invalid.
+    """
+    if config_file is not None:
+        project: ProjectConfig = load_project_config_file(resolve_config_argument(config_file))
     else:
         directory: Path = find_project_root(start) / PROJECT_DIRECTORY_NAME
         project = load_project_config(directory if directory.is_dir() else None)
@@ -165,14 +194,60 @@ def watch_settings(flags: CommandArguments, project: WatchConfig, global_config:
     notify: bool = bool(_setting(True if flags["notify"].is_called else None, project.notify, global_config.notify, False))
     if flags["notify_on"].is_called and not notify:
         raise UsageError("--notify-on needs --notify.", "Add --notify, or set notify = true in [watch].")
-    return WatchSettings(
-        interval=float(_setting(flags["interval"].value, project.interval, global_config.interval, WATCH_DEFAULT_INTERVAL)),
-        debounce=float(_setting(flags["debounce"].value, project.debounce, global_config.debounce, WATCH_DEFAULT_DEBOUNCE)),
-        clear=bool(_setting(False if flags["no_clear"].is_called else None, project.clear, global_config.clear, True)),
-        notify=notify,
-        notify_on=NotifyOn(_setting(flags["notify_on"].value, project.notify_on, global_config.notify_on, NotifyOn.CHANGE.value)),
+    return merge_watch_settings(
+        project, global_config,
+        interval=flags["interval"].value,
+        debounce=flags["debounce"].value,
+        clear=False if flags["no_clear"].is_called else None,
+        notify=True if flags["notify"].is_called else None,
+        notify_on=flags["notify_on"].value,
         on_change=str(flags["on_change"].value) if flags["on_change"].is_called else None,
         min_severity=SeverityLevel(flags["min_severity"].value),
+    )
+
+
+def merge_watch_settings(project: WatchConfig, global_config: WatchConfig, *, interval: float | None = None, debounce: float | None = None,
+                         clear: bool | None = None, notify: bool | None = None, notify_on: str | None = None,
+                         on_change: str | None = None, min_severity: SeverityLevel = SeverityLevel.INFO) -> WatchSettings:
+    """
+        Watch settings from given values (None: not given), then the project `[watch]`, then the global `[watch]`,
+        then the defaults (plan 14, section 4.1). Shared by `jccs watch` and the live mode of `jccs ui` (ui/05 section
+        4.4, UIJ-07).
+
+        Parameters
+        ----------
+        project : WatchConfig
+            Project `[watch]`.
+        global_config : WatchConfig
+            Global `[watch]`.
+        interval : float | None
+            `--interval`.
+        debounce : float | None
+            `--debounce`.
+        clear : bool | None
+            False for `--no-clear`.
+        notify : bool | None
+            True for `--notify`.
+        notify_on : str | None
+            `--notify-on`.
+        on_change : str | None
+            `--on-change`.
+        min_severity : SeverityLevel
+            `--min-severity`.
+
+        Returns
+        ----------
+        WatchSettings
+            The settings.
+    """
+    return WatchSettings(
+        interval=float(_setting(interval, project.interval, global_config.interval, WATCH_DEFAULT_INTERVAL)),
+        debounce=float(_setting(debounce, project.debounce, global_config.debounce, WATCH_DEFAULT_DEBOUNCE)),
+        clear=bool(_setting(clear, project.clear, global_config.clear, True)),
+        notify=bool(_setting(notify, project.notify, global_config.notify, False)),
+        notify_on=NotifyOn(_setting(notify_on, project.notify_on, global_config.notify_on, NotifyOn.CHANGE.value)),
+        on_change=on_change,
+        min_severity=min_severity,
     )
 
 
@@ -259,6 +334,38 @@ def _poller(root: Path, arguments: ParsedArguments, services: Services, config: 
             The poller.
     """
     flags: CommandArguments = arguments.command
+    return build_poller(root, tuple(services.cwd / Path(operand) for operand in arguments.operands),
+                        tuple(Path(pattern).as_posix() for pattern in flags["exclude"].value), config, services,
+                        git_state=flags["changed_only"].is_called)
+
+
+def build_poller(root: Path, targets: tuple[Path, ...], exclude: tuple[str, ...], config: ProjectConfig, services: Services, *,
+                 git_state: bool = False) -> Poller:
+    """
+        What is polled (plan 14, section 2.2): sources under the root or the targets, the project config, the custom
+        rules, the global config, the root `.gitignore`, and with `git_state` the git HEAD and index. Shared by
+        `jccs watch` and the live mode of `jccs ui` (ui/05 section 4.3, UIJ-07).
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        targets : tuple[Path, ...]
+            Absolute paths given (empty: the root).
+        exclude : tuple[str, ...]
+            Exclude globs of the run (the config ones are added).
+        config : ProjectConfig
+            Project config.
+        services : Services
+            Process seams.
+        git_state : bool
+            Whether commits and staging are polled (`--changed-only`).
+
+        Returns
+        ----------
+        Poller
+            The poller.
+    """
     inputs: list[Path] = [Path(config.source) if config.source else root / PROJECT_DIRECTORY_NAME / ".jccs.ini", root / ".gitignore"]
     try:
         home: Path | None = global_directory(services.env)
@@ -266,19 +373,19 @@ def _poller(root: Path, arguments: ParsedArguments, services: Services, config: 
         home = None
     if home is not None:
         inputs.append(home / GLOBAL_CONFIG_FILE_NAME)
-    if flags["changed_only"].is_called:
-        inputs.extend(_git_state_files(root, services))
+    if git_state:
+        inputs.extend(git_state_files(root, services))
     rules: Path | None = config.custom_rules_directory
     return Poller(
         root=root,
-        targets=tuple(services.cwd / Path(operand) for operand in arguments.operands),
-        exclude=tuple(Path(pattern).as_posix() for pattern in flags["exclude"].value) + config.exclude,
+        targets=targets,
+        exclude=exclude + config.exclude,
         inputs=tuple(inputs),
         input_directories=(rules,) if rules is not None else (),
     )
 
 
-def _git_state_files(root: Path, services: Services) -> list[Path]:
+def git_state_files(root: Path, services: Services) -> list[Path]:
     """
         Files whose change means a commit or a change of the index (`--changed-only`), as git resolves them (linked
         worktrees, a root below the top of the work tree); `.git/HEAD` and `.git/index` of the root when git cannot tell.

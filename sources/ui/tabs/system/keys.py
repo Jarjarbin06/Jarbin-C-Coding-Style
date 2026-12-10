@@ -1,5 +1,42 @@
 from sources.ui.keymap import KeyBinding
 
 
-# Keys of the system tab (scope "system", sub-tabs "system.<sub-tab>").
-KEYS: tuple[KeyBinding, ...] = ()
+# Keys of the system tab (ui/09): scope `system.<sub-tab>`, never a global key (UIN-02). Logs use `p` for the previous
+# match because `N` is the global notifications key.
+KEYS: tuple[KeyBinding, ...] = (
+    KeyBinding("system.doctor.run_doctor", ("c",), "system.doctor", "Run doctor"),
+    KeyBinding("system.doctor.toggle_offline", ("o",), "system.doctor", "Offline"),
+    KeyBinding("system.doctor.repair", ("f",), "system.doctor", "Repair"),
+    KeyBinding("system.doctor.export_doctor", ("X",), "system.doctor", "Export JSON"),
+    KeyBinding("system.doctor.open_repair_log", ("l",), "system.doctor", "Repair log"),
+    KeyBinding("system.doctor.toggle_group", ("space",), "system.doctor", "Toggle group"),
+    KeyBinding("system.update.check_update", ("c",), "system.update", "Check"),
+    KeyBinding("system.update.show_notes", ("n",), "system.update", "Notes"),
+    KeyBinding("system.update.update_now", ("u",), "system.update", "Update"),
+    KeyBinding("system.update.pin_version", ("p",), "system.update", "Pin"),
+    KeyBinding("system.update.roll_back", ("b",), "system.update", "Roll back"),
+    KeyBinding("system.update.switch_channel", ("C",), "system.update", "Channel"),
+    KeyBinding("system.selftest.run_tests", ("t",), "system.selftest", "Run"),
+    KeyBinding("system.selftest.rerun_failed", ("T",), "system.selftest", "Rerun failed"),
+    KeyBinding("system.selftest.cancel_tests", ("c",), "system.selftest", "Cancel"),
+    KeyBinding("system.selftest.reload_tests", ("l",), "system.selftest", "Reload list"),
+    KeyBinding("system.selftest.export_tests", ("X",), "system.selftest", "Export"),
+    KeyBinding("system.selftest.failures_only", ("F",), "system.selftest", "Failures only"),
+    KeyBinding("system.selftest.search_tests", ("slash",), "system.selftest", "Filter"),
+    KeyBinding("system.info.show_detail", ("enter",), "system.info", "Details"),
+    KeyBinding("system.info.copy_info_value", ("y",), "system.info", "Copy value"),
+    KeyBinding("system.info.copy_plain", ("p",), "system.info", "Copy plain"),
+    KeyBinding("system.info.copy_json", ("o",), "system.info", "Copy JSON"),
+    KeyBinding("system.shell.install_completion", ("i",), "system.shell", "Install"),
+    KeyBinding("system.shell.view_script", ("v",), "system.shell", "View script"),
+    KeyBinding("system.shell.save_script", ("e",), "system.shell", "Save script"),
+    KeyBinding("system.shell.save_snippet", ("p",), "system.shell", "Save snippet"),
+    KeyBinding("system.logs.open_log", ("enter",), "system.logs", "Open"),
+    KeyBinding("system.logs.search_log", ("slash",), "system.logs", "Search"),
+    KeyBinding("system.logs.next_match", ("n",), "system.logs", "Next match"),
+    KeyBinding("system.logs.previous_match", ("p",), "system.logs", "Previous match"),
+    KeyBinding("system.logs.toggle_follow", ("f",), "system.logs", "Follow"),
+    KeyBinding("system.logs.toggle_view", ("t",), "system.logs", "Table or raw"),
+    KeyBinding("system.logs.open_editor", ("e",), "system.logs", "Open in $EDITOR"),
+    KeyBinding("system.logs.clean_logs", ("c",), "system.logs", "Clean project logs"),
+)

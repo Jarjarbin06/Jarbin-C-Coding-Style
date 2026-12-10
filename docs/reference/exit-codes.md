@@ -56,6 +56,7 @@ write scripts and CI jobs that react to the result of a run.
 | [`jccs score`](cli/score.md)           | ✓   | ✓    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs doctor`](cli/doctor.md)         | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✓     |
 | [`jccs init`](cli/init.md)             | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
+| [`jccs ui`](cli/ui.md)                 | ✓   | ✗    | ✓   | ✓   | ✗   | ✓   | ✗    | ✗     |
 | [`jccs`](cli/global.md) (global flags) | ✓   | ✗    | ✓   | ✓   | ✓   | ✓   | ✗    | ✓     |
 
 - `jccs info` returns `3` when `--config-path` reads an invalid configuration, and `4` when `--check-env` finds a
@@ -92,6 +93,12 @@ write scripts and CI jobs that react to the result of a run.
   returns `3` when the preset is invalid, and `4` for `--hooks git` outside a git work tree, a hook or completion file
   it did not write (without `--force`), a `.pre-commit-config.yaml` it cannot edit, `--completion` without a
   supported shell, and a write error. See [Set up a project](../guides/init.md#exit-codes).
+- `jccs ui` returns `0` when you quit it, whatever the results of the checks it ran, and `1` after a crash, with the
+  traceback in `~/.JCCS-global/logs/ui-<time>.log`. It returns `2` without a terminal, with `TERM` unset or `dumb`,
+  for a `PATH` that is not a directory or more than one `PATH`, `--screen` without a project, and an unknown
+  `--theme`, and `4` when **Textual** is missing or cannot be imported or the `--config` path has no file. An
+  invalid configuration opens the UI on **Project** > **Configuration**, so it never returns `3`. See
+  [Use the terminal UI](../guides/ui.md#exit-codes).
 
 ## When `jccs check` fails
 

@@ -17,6 +17,7 @@ every team member uses the same settings.
 - [Set up the result cache](#set-up-the-result-cache)
 - [Choose the report layout](#choose-the-report-layout)
 - [Set watch defaults](#set-watch-defaults)
+- [Set your UI preferences](#set-your-ui-preferences)
 - [Check the resolved configuration](#check-the-resolved-configuration)
 - [Combine with command-line flags](#combine-with-command-line-flags)
 - [See also](#see-also)
@@ -218,6 +219,22 @@ notify = true
 - **Restart:** `jccs watch` reads the section when it starts.
 
 The keys are described in [Configuration file](../reference/configuration-file.md#watch).
+
+## Set your UI preferences
+
+Since 2.2.0, the `[ui]` section of `~/.JCCS-global/config.ini` holds your settings of [`jccs ui`](ui.md): theme,
+mouse, keys, bell, symbols and animations. It belongs to the global file only: in `.JCCS/.jccs.ini`, `[ui]` is an
+unknown section and stops the command with exit code `3`.
+
+```ini
+[ui]
+theme = jccs-light
+bell = true
+```
+
+The UI reads the file when it starts, and again on <kbd>Ctrl</kbd>+<kbd>R</kbd>. You can also edit it from
+`jccs ui`, in **Project** > **Configuration** (`f` switches to the global file). The keys are described in
+[Configuration file](../reference/configuration-file.md#ui).
 
 ## Check the resolved configuration
 

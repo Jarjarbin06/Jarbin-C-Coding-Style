@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Configuration  Init  Presets  Maintenance  Paths
+ project ~/demo   config .JCCS/.jccs.ini (schema 2)   global ~/.JCCS-global/config.ini (absent)
+ Generated state of ~/demo/.JCCS                                                                                         Clean (c)      Back up and remove (C)
+   .JCCS/cache/       40.0 KiB     result cache, rebuilt by the next check
+   .JCCS/status       29 B         last result, read by the shell prompt
+   kept: .gitignore, .jccs.ini, rules/ (0 custom rules)
+ Backups  ~/.JCCS-global/backups                                                   ▐X▌ this project only     Restore (b)     Delete these (d)   Delete all (D)
+ Key  Backup  Origin  Files  Size
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ No backup yet: Back up and remove (C) makes one.
+
+ c Clean the generated state  C Back up and remove .JCCS  b Restore the latest backup  d Delete the backups of the key  r Run the check  R Run optio▏^p palette

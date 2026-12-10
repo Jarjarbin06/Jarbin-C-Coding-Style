@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from sources.services import Services
 from sources.ui.backend.check import CheckBackend
 from sources.ui.backend.core import CoreBackend
+from sources.ui.backend.fixes import FixesBackend
 from sources.ui.backend.insights import InsightsBackend
 from sources.ui.backend.live import LiveBackend
 from sources.ui.backend.project import ProjectBackend
@@ -23,7 +24,9 @@ class Backend:
         core : CoreBackend
             Shell: global directory, discovery, command lines.
         check : CheckBackend
-            Check, findings, file, fixes, exports (ui/04).
+            Check, findings, file, exports (ui/04 sections 2 to 6).
+        fixes : FixesBackend
+            Fix session, per-hunk apply, journals, rollback (ui/04 section 7).
         live : LiveBackend
             Live mode (ui/05).
         rules : RulesBackend
@@ -38,6 +41,7 @@ class Backend:
 
     core: CoreBackend
     check: CheckBackend
+    fixes: FixesBackend
     live: LiveBackend
     rules: RulesBackend
     insights: InsightsBackend
@@ -65,6 +69,7 @@ class Backend:
         return cls(
             core=core,
             check=CheckBackend(services),
+            fixes=FixesBackend(services, core),
             live=LiveBackend(services, core),
             rules=RulesBackend(services, core),
             insights=InsightsBackend(services, core),

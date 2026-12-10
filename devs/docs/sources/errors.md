@@ -2,7 +2,7 @@
 
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md
-Checked: 2026-12-08
+Checked: 2026-12-10
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
 
@@ -26,7 +26,7 @@ code (plan 01, ARCH-05).
 | `internal.py`    | `InternalError`, `FlagDefinitionError`, `CacheCodecError`                    |
 | `usage.py`       | `ValueConversionError`, `UsageError` and its subclasses (§3)                 |
 | `config.py`      | `ConfigError` and its subclasses, `_located` (path and line prefix)          |
-| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`                               |
+| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`, `UiUnavailableError`         |
 | `control.py`     | Control flow, never shown: `ParseError`, `UnstableValueError`, `TestTimeout` |
 
 Imports between the files:
@@ -61,6 +61,7 @@ JException (jarbin_toolkit_error)
       IniSyntaxError, RuleDefinitionError, ProjectConfigError, PresetError, UnknownSelectorError
     ProjectEnvironmentError         exit 4 (ENVIRONMENT)
     HistoryStoreError               exit 4 (ENVIRONMENT), history store, snapshot or global directory unusable
+    UiUnavailableError              exit 4 (ENVIRONMENT), jccs ui without a working Textual
   JErrorValue (jarbin_toolkit_error)
     ValueConversionError            raised by CLI converters, never reaches the entry point
 
@@ -76,6 +77,7 @@ BaseException
 | `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector, invalid preset of `jccs init`          |
 | `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                            |
 | `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global |
+| `UiUnavailableError`      | `4`  | `jccs ui` without Textual, or Textual fails to import (hint: the install command of the `[ui]` extra)  |
 |                           |      | directory                                                                                              |
 | `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic                                               |
 
@@ -86,12 +88,12 @@ BaseException
 - `ConfigError` prefixes the message with `<path>:<line>: ` when known (`config.py:_located`).
 - `base.py:error_message(error)` returns the message without its hint. Code MUST use it rather than `error.args[0]`:
   some subclasses pass other constructor arguments (`UnknownSelectorError(selector, ...)`), which `args` keeps.
-  `sources/application.py:_error_parts`, `sources/configs/preset.py` and `sources/subcommands/init/handler.py` call
+  `sources/application.py:_error_parts`, `sources/configs/preset.py` and `sources/setup/project_init.py` call
   it; `sources/configs/preset.py:bare_message` also strips the `<path>:<line>: ` prefix before re-locating a message.
 - Unknown names carry suggestions as the hint, "Did you mean 'x' or 'y'?" (`base.py:suggestion_hint`).
 - `UnknownPresetError(preset, suggestions, is_path)`: `Unknown preset '<name>'.` with close names, else the hint
   `List the presets with: jccs init --list-presets`; for a path, `No preset file at '<path>'.` (exit `2`).
-- `PresetError` (exit `3`) is raised by `sources/configs/preset.py` and `sources/subcommands/init/handler.py`; a
+- `PresetError` (exit `3`) is raised by `sources/configs/preset.py` and `sources/setup/project_init.py`; a
   `ConfigError` of the `.jccs.ini` loader, or a binding error of `build_plan`, is re-raised as `PresetError` with the
   preset path (and the same line when known).
 - `ValueConversionError(reason, raw)` is turned into `InvalidFlagValueError` by the parser, which adds the flag.

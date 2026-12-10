@@ -181,6 +181,25 @@ def JT_ui_lazy_import() -> None:
     Assertion.contain(result.stdout, "False False", f"textual imported: {result.stdout} {result.stderr}")
 
 
+def JT_ui_textual_pin_matches_pyproject() -> None:
+    """
+        The pin of `UI_DEPENDENCIES` equals the `[ui]` extra and the dev group of pyproject.toml (plan 12 section 3.4).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import tomllib
+
+    from sources.constants import UI_DEPENDENCIES
+
+    data = tomllib.loads((Path(__file__).resolve().parents[3] / "pyproject.toml").read_text(encoding="utf-8"))
+    expected: str = f"textual=={UI_DEPENDENCIES['textual']}"
+    Assertion.eq(data["project"]["optional-dependencies"]["ui"], [expected], "[ui] extra")
+    Assertion(expected in data["dependency-groups"]["dev"], "dev group")
+
+
 def JT_ui_install_command() -> None:
     """
         The install command names the [ui] extra or textual with its pin.

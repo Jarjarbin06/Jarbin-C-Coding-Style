@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                 [?]
+ 0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Doctor  Update  Self-test  Info  Shell  Logs
+ Cannot list the tests: no output
+        ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎      ▊▔▔▔▔▔▔▔▔▔▔▔▔▎▔▔▔▔▔▔▔▔         ▊▔▔▔
+ Filter ▊  glob or group (empty:     ▎ Seed ▊  none      ▎ Random  Timeout ▊  n
+        ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎      ▊▁▁▁▁▁▁▁▁▁▁▁▁▎▁▁▁▁▁▁▁▁         ▊▁▁▁
+
+
+
+Cannot list the tests.         │  Status  Test  Time
+                               │
+                               │
+                               │
+                               │ ──────────────────────────────────────────────
+                               │
+                               │
+                               │
+                               │
+                               │  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔
+                               │   Rerun failed (T)   Failures only (F)   Expo
+                               │  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁
+
+ t Run  T Rerun failed  c Cancel  l Reload list  X Export  F Failure▏^p palette

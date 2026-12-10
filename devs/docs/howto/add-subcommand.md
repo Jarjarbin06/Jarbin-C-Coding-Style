@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py, sources/subcommands/, tests/JT/APPLICATION/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md
-Checked: 2026-12-07
+Checked: 2026-12-10
 
 Recipe for a new `jccs <name>` command. The CLI tree is data; the implementation is loaded only when the command runs.
 
@@ -33,7 +33,10 @@ Recipe for a new `jccs <name>` command. The CLI tree is data; the implementation
    Until then, `jccs <name>` answers "not available yet" (`FeatureUnavailableError`, exit `2`).
 5. Keep the dependency rules (`architecture.md` §2): no import of another subcommand package, network and
    subprocesses only through `sources/integrations/`.
-6. Report the new flags and their status to the maintainer (`devs/plans/flags-status.xit` is maintained by hand), and
+6. Give the command and each of its flags a `sources/ui/controls.py:Control` row (a tab of `jccs ui`, or
+   `CONSOLE_ONLY`); the console runs it with no change. When it writes files, add its case to
+   `sources/ui/console/runner.py:classify` so that it runs in the `write` lock group (`devs/docs/sources/ui.md` §7).
+7. Report the new flags and their status to the maintainer (`devs/plans/flags-status.xit` is maintained by hand), and
    update `devs/plans/02-cli-specification.md`.
 
 Help, usage and shell completion come from the spec (`sources/cli/help.py`, `sources/cli/completion.py`); dispatch
@@ -45,15 +48,17 @@ one file stays in that file.
 
 ## 2. Files touched
 
-| File                                                 | Change                                       |
-|------------------------------------------------------|----------------------------------------------|
-| `sources/constants.py`                               | Flags, groups, `CommandSpec`, `ROOT_COMMAND` |
-| `sources/subcommands/<name>/__init__.py`             | Empty                                        |
-| `sources/subcommands/<name>/command.py`              | `Command` subclass                           |
-| `sources/subcommands/<name>/handler.py`              | `run_<name>`                                 |
-| `sources/subcommands/registry.py`                    | `COMMANDS` entry                             |
-| `tests/JT/APPLICATION/JT_APPLICATION_JCCS_<Name>.py` | New test group                               |
-| `tests/JT/JT_APPLICATION.py`                         | Import of the group                          |
+| File                                                 | Change                                          |
+|------------------------------------------------------|-------------------------------------------------|
+| `sources/constants.py`                               | Flags, groups, `CommandSpec`, `ROOT_COMMAND`    |
+| `sources/subcommands/<name>/__init__.py`             | Empty                                           |
+| `sources/subcommands/<name>/command.py`              | `Command` subclass                              |
+| `sources/subcommands/<name>/handler.py`              | `run_<name>`                                    |
+| `sources/subcommands/registry.py`                    | `COMMANDS` entry                                |
+| `tests/JT/APPLICATION/JT_APPLICATION_JCCS_<Name>.py` | New test group                                  |
+| `tests/JT/JT_APPLICATION.py`                         | Import of the group                             |
+| `sources/ui/tabs/<tab>/controls.py`                  | `Control` rows of the command and its flags     |
+| `sources/ui/console/runner.py`                       | `classify` case, only for a command that writes |
 
 ## 3. Tests
 
@@ -61,6 +66,7 @@ one file stays in that file.
   `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Entry.py:run_main`, imported in `tests/JT/JT_APPLICATION.py`.
 - `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Entry.py` checks that every subcommand of `ROOT_COMMAND` is registered.
 - `tests/JT/JT_JCCS_Constants.py` and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Completion.py` cover the new spec.
+- `tests/JT/UI/JT_UI_JCCS_Coverage.py` fails until the command and its flags have UI controls.
 
 ```bash
 uv run python -m tests.JT.APPLICATION.JT_APPLICATION_JCCS_<Name>

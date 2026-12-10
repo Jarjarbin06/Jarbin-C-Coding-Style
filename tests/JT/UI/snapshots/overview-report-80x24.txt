@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+│ ✘ FAILED               ││ Score 59 / 100  E      ││ No limits set          │▅▅
+│ 5 finding(s) >= minor  ││ [███████████████░░░░░░ ││ Edit in Project >      │
+│ exceeded max_errors 0  ││ ░░░░]                  ││ Configuration          │
+╰────────────────────────╯│ density 7.0 per kLOC   │╰────────────────────────╯
+                          ╰────────────────────────╯
+╭───────╮╭────────╮╭────────╮╭────────╮╭───────╮╭────────╮╭────────╮╭────────╮
+│ FATAL ││ MAJOR 1││ MINOR 4││ INFO 0 ││ REVIEW││ HIDDEN ││ NEW -  ││ FIXED -│
+│ 0     ││ counted││ counted││ shown  ││ 10    ││ 0      ││ no ref ││ no ref │
+╰───────╯╰────────╯╰────────╯╰────────╯╰───────╯╰────────╯╰────────╯╰────────╯
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Counted over the last 30 runs                                              │▆▆
+│ No recorded full run yet: jccs check records one.                          │
+╰────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────────────╮╭─────────────────────────────────────╮
+│ Top rules (counted)                 ││ Top files (counted)                 │
+│  C-G7   Trailing spaces             ││  src/main.c                         │
+│  2                                  ││  3                                  │
+│  C-L3   Spaces                      ││  src/bad.c                          │
+│  2                                  ││  2                                  │
+│  C-C3   goto                        │╰─────────────────────────────────────╯
+
+ f Fix all safe fixes  X Export the report  r Run the check  R Run o▏^p palette

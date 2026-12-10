@@ -3,22 +3,26 @@
 Code:    sources/configs/, sources/configs/presets/, sources/constants.py
 Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
-         devs/plans/16-project-setup.md
-Checked: 2026-12-09
+         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md
+Checked: 2026-12-10
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
 
 ## 1. Responsibility
 
-`sources/configs/` owns two separate things:
+`sources/configs/` owns these separate things:
 
-- the strict INI dialect of rule files (`ini.py`) and the line-preserving INI editor (`editor.py`);
+- the strict INI dialect of rule files (`ini.py`) and the line-preserving INI editor (`editor.py`), with the
+  validated write of a project config file (`editor.py:edit_config_file`);
 - the project configuration (`project.py`): finding the project root, creating `.JCCS/`, reading `.jccs.ini` into
   an immutable `ProjectConfig`, and reading the personal keys of `<global directory>/config.ini` into a
   `GlobalConfig`;
 - the presets of `jccs init --preset` (`preset.py`, `presets/`): finding, parsing, validating and merging them, and
-  rendering one into a new `.jccs.ini` (`project.py:render_config_template`).
+  rendering one into a new `.jccs.ini` (`project.py:render_config_template`);
+- the edits of the rule settings of `.jccs.ini` (`rule_settings.py`) and the file operations on custom rules
+  (`custom_rules.py`), shared by `jccs rule` and `jccs ui` (section 5.1, section 5.2);
+- the file operations of `--clean`, `--restore` and the backups (`cleanup.py`, section 6.6).
 
 The schema of both files (keys as `ArgumentSpec` tuples, sections, prefixes, defaults) is data in
 `sources/constants.py`, section PROJECT AND GLOBAL CONFIGURATION, next to the other shared constants.
@@ -26,29 +30,37 @@ The schema of both files (keys as `ArgumentSpec` tuples, sections, prefixes, def
 It does not apply the configuration: `sources/engine/plan.py:build_plan` turns a `ProjectConfig` and a `RuleCatalog`
 into an active plan (rule selection, effective arguments, severities, path overrides).
 
-| Allowed by plan 01              | Used                                                                          |
-|---------------------------------|-------------------------------------------------------------------------------|
-| `rules.catalog` (metadata only) | `sources/rules/arguments.py:ArgumentSpec` (key types and coercion)            |
-| `utils`                         | `sources/utils/versions.py:check_constraint`                                  |
-| `errors`                        | `sources/errors/config.py`, `environment.py`, `usage.py:ValueConversionError` |
-| -                               | `sources/constants.py` (schema, `PROGRAM_VERSION`, `BUILTIN_RULES_DIRECTORY`) |
-| -                               | `sources/enums.py`                                                            |
+| Allowed by plan 01              | Used                                                                                            |
+|---------------------------------|-------------------------------------------------------------------------------------------------|
+| `rules.catalog` (metadata only) | `sources/rules/arguments.py:ArgumentSpec` (key types and coercion)                              |
+| `utils`                         | `sources/utils/versions.py:check_constraint`                                                    |
+| `errors`                        | `sources/errors/config.py`, `environment.py`, `usage.py:ValueConversionError`                   |
+| -                               | `sources/constants.py` (schema, `PROGRAM_VERSION`, `BUILTIN_RULES_DIRECTORY`)                   |
+| -                               | `sources/enums.py`                                                                              |
+| -                               | `sources/insights/store.py:private_creation`, `project_id` (`cleanup.py`)                       |
+| -                               | `sources/rules/catalog.py`, `definition.py`, `loader.py`, `template.py`, `payload.py:RuleState` |
+| -                               | `sources/engine/examples.py:run_rule_examples` (`custom_rules.py:export_text`)                  |
+| -                               | `sources/outputs/report.py:write_atomically` (`custom_rules.py`, `editor.py:edit_config_file`)  |
 
-- MUST NOT import `engine`, `outputs`, `cli`, `subcommands`, or rule implementations (`rules/primitives/`).
+- MUST NOT import `cli`, `subcommands`, or rule implementations (`rules/primitives/`). `ini.py`, `project.py`,
+  `preset.py` and `editor.py` (module level) import no `engine` or `outputs` module; only `custom_rules.py` and the
+  function-level imports of `edit_config_file` do (section 8).
   `project.py` names `Preset` and `PresetSection` for type hints only (`TYPE_CHECKING`): `preset.py` imports
   `project.py`, not the reverse.
 - Third-party: `jarbin_toolkit_config` (opens `.jccs.ini`), `jarbin_toolkit_error`.
 
 ## 2. Files
 
-| File         | Holds                                                                                                                                                                                                                                                                                                                                    |
-|--------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `ini.py`     | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                                                                 |
-| `editor.py`  | `IniEditor`: `set`, `remove_key`, `remove_section`, `has_section`, `text`                                                                                                                                                                                                                                                                |
-| `project.py` | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `load_config_text`, `_build_config`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings` |
-| `preset.py`  | `PresetEntry`, `PresetSection`, `Preset`, `PresetListing`, `parse_preset_text`, `load_preset_file`, `find_preset`, `load_preset`, `available_presets`, `global_presets_directory`, `is_preset_path`, `bare_message`                                                                                                                      |
-| `presets/`   | Built-in presets, one `<name>.ini` each: `epitech.ini`, `strict.ini`, `relaxed.ini`                                                                                                                                                                                                                                                      |
-| `cleanup.py` | `clean_generated`, `backup_key`, `backup_project`, `remove_project_directory`, `match_backup_key`, `find_backup`, `restore_project`, `remove_backups`, `ProjectBackup`                                                                                                                                                                   |
+| File               | Holds                                                                                                                                                                                                                                                                                                                                                                 |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `ini.py`           | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                                                                                              |
+| `editor.py`        | `IniEditor`: `set`, `get`, `remove_key`, `remove_section`, `has_section`, `sections`, `text`; `edit_config_file` (validated write of a config file), `text_digest` (SHA-256 of a config text)                                                                                                                                                                         |
+| `project.py`       | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `load_config_text`, `_build_config`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings`                              |
+| `preset.py`        | `PresetEntry`, `PresetSection`, `Preset`, `PresetListing`, `parse_preset_text`, `load_preset_file`, `find_preset`, `load_preset`, `available_presets`, `global_presets_directory`, `is_preset_path`, `bare_message`                                                                                                                                                   |
+| `presets/`         | Built-in presets, one `<name>.ini` each: `epitech.ini`, `strict.ini`, `relaxed.ini`                                                                                                                                                                                                                                                                                   |
+| `cleanup.py`       | `generated_entries`, `clean_generated`, `backup_key`, `backup_project`, `remove_project_directory`, `match_backup_key`, `find_backup`, `restore_project`, `remove_backups`, `ProjectBackup`                                                                                                                                                                           |
+| `rule_settings.py` | `rule_states`, `rule_settings_of`, `configured_values`, `section_name`, `setting_spec`, `validate_setting`, `set_setting`, `toggle_rule`, `toggle_check`, `unset_setting`, `reset_rule`, `rule_sections`, `override_selectors`, `add_override_selector`, `remove_override_selector`                                                                                   |
+| `custom_rules.py`  | `ImportedRule`, `find_rule`, `custom_file`, `builtin_file`, `builtin_names`, `check_identifier`, `check_new_name`, `require_new`, `read_rule_file`, `rule_id_of`, `fixture_paths`, `install_rule`, `create_rule`, `duplicate_text`, `duplicate_rule`, `delete_rule`, `reset_selectors`, `reset_rule_file`, `export_text`, `export_rule`, `read_import`, `import_rule` |
 
 ## 3. Data flow
 
@@ -76,6 +88,13 @@ rule file text
   -> configs/ini.py:parse_ini -> IniDocument      (used by rules/loader.py and jccs rule)
 rule file or .jccs.ini text
   -> configs/editor.py:IniEditor.set/remove_*      (used by jccs rule to persist changes)
+
+jccs rule --set/--enable/--disable/--reset, jccs ui (settings writes)
+  -> configs/rule_settings.py:set_setting ...      validated key change on an IniEditor
+  -> configs/editor.py:edit_config_file            write_atomically, load_project_config_file, restore on error
+
+jccs rule --create/--duplicate/--delete/--reset/--export/--import, jccs ui (Rules tab)
+  -> configs/custom_rules.py:<action>              rule file text, load_rule_text, write_atomically, fixtures
 ```
 
 ## 4. Strict INI reader
@@ -100,12 +119,71 @@ rewritten; comments, blank lines and order of everything else stay byte for byte
 line, indented by `LIST_INDENT`. A new key goes after the last entry of its section; a missing section is appended
 at the end. It does not validate the result: callers re-load the text before writing it.
 
-Users in `sources/subcommands/rule/handler.py`:
+`IniEditor.get` returns the raw value of a key (continuation lines joined by newlines) and `IniEditor.sections` the
+section names in document order; the UI reads override lists through them.
 
-- `_edit_config` edits `.jccs.ini` for `jccs rule --set`, `--enable`, `--disable` (key changes) and `--delete`,
-  `--reset` (section removals), reloads it and restores the file when the result is invalid;
-- `RuleActions.duplicate` and `RuleActions.export` edit rule files, checked with
-  `sources/rules/loader.py:load_rule_text`.
+`sources/configs/editor.py:edit_config_file(path, change)` is the only write path of a project config file for
+settings changes (plan 17 UI-08): it reads the file, applies `change` to an `IniEditor`, writes the text with
+`sources/outputs/report.py:write_atomically`, then reloads it with `load_project_config_file`. When the reload raises
+a `JccsError`, the original text is written back and the error is raised again. An unreadable file raises
+`ProjectEnvironmentError` (exit `4`). Callers: `sources/subcommands/rule/handler.py:_edit_config` (`jccs rule`) and
+the write jobs of `sources/ui/backend/check.py`, `live.py` and `project.py`.
+
+`sources/configs/editor.py:text_digest(text)` is the SHA-256 of a config text; `sources/ui/backend/rules.py` compares
+two digests to detect a file changed outside the UI.
+
+`custom_rules.py:duplicate_text` and `export_text` edit rule files with the editor, checked with
+`sources/rules/loader.py:load_rule_text`.
+
+### 5.1 Rule settings
+
+`sources/configs/rule_settings.py` holds the edits of the rule settings of `.jccs.ini`, moved out of
+`sources/subcommands/rule/handler.py` so that `jccs ui` calls them without the command (plan ui/06). Every editing
+function takes an `IniEditor` and the `ProjectConfig` the text was loaded as; none writes a file (the caller wraps it
+in `edit_config_file`).
+
+| Function                                            | Effect                                                                                |
+|-----------------------------------------------------|---------------------------------------------------------------------------------------|
+| `rule_states(catalog, config, active)`              | Every rule with its `RuleState` (`rule --list`)                                       |
+| `rule_settings_of`, `configured_values`             | The `[rule:<id>]` section of a rule, written with its ID or an alias; its raw values  |
+| `section_name(config, rule)`                        | The existing section of the rule, else `rule:<id>`                                    |
+| `setting_spec(rule, key)`                           | `ArgumentSpec` of an argument, a `RULE_SETTING_KEYS` key or `check.<id>.<key>`        |
+| `validate_setting(rule, key, value)`                | `setting_spec`, then `ArgumentSpec.coerce`; `UsageError` (exit `2`) on failure        |
+| `set_setting`, `toggle_rule`, `toggle_check`        | Validated `IniEditor.set` in the section of the rule; return the section              |
+| `unset_setting(editor, config, rule, key)`          | Removes one key; the section goes when no key is left (no `jccs rule` flag)           |
+| `reset_rule`, `rule_sections`                       | Every `[rule:<selector>]` section of the given selectors (`--reset`, `--delete`)      |
+| `override_selectors`                                | Selectors of `enable` or `disable` in `[override:<glob>]`                             |
+| `add_override_selector`, `remove_override_selector` | Adds or removes one selector; an empty key and an empty section are removed (UI only) |
+
+- An unknown key raises `UsageError` with a close match (`difflib`) or the list of arguments; a malformed
+  `check.<id>.<key>` names the checks of the rule.
+- `_check_override` refuses an empty glob, a glob holding `[` or `]`, and a key other than `enable` or `disable`.
+- Lists are written on one line, joined by `LIST_SEPARATOR` (`, `).
+
+### 5.2 Custom rule files
+
+`sources/configs/custom_rules.py` holds the file operations of `jccs rule` on custom rules (`.JCCS/rules/` or
+`[paths] rules_dir`), moved out of `sources/subcommands/rule/handler.py`:
+
+| Function          | Action                                                                                                    |
+|-------------------|-----------------------------------------------------------------------------------------------------------|
+| `create_rule`     | `--create`: `render_rule_skeleton` written at `custom_file(...)`, refused when it exists (`require_new`)  |
+| `duplicate_rule`  | `--duplicate`: `duplicate_text` (ID rewritten; code, aliases, Epitech reference cleared), fixtures copied |
+| `delete_rule`     | `--delete`: removes the custom file; fixtures stay, settings are removed by the caller (`reset_rule`)     |
+| `reset_selectors` | `--reset`: the rule ID, plus the aliases of a built-in rule                                               |
+| `reset_rule_file` | `--reset`: a custom rule file is rendered again from the template                                         |
+| `export_rule`     | `--export`: `export_text`, the definition with the effective values of the project as defaults            |
+| `read_import`     | `--import`: reads and loads the file into an `ImportedRule`, built-in name refused first                  |
+| `import_rule`     | `--import`: validates the file and installs it with its fixtures (`install_rule`)                         |
+
+- `check_identifier` and `check_new_name` refuse a name that is not snake_case or that reuses a built-in rule name
+  (`builtin_names`, RULE-10).
+- `install_rule` writes the text with `write_atomically` and copies every fixture named by the file
+  (`fixture_paths`) next to it.
+- `export_text` drops the examples that fail with the project values (`run_rule_examples`) and lowers a stable rule
+  that loses its good or bad example to preview; each change is explained in a comment of the exported file.
+- `duplicate_rule` and `import_rule` take a `load_catalog` callable, so that the catalog is loaded only once the
+  arguments are valid.
 
 ## 6. Project configuration
 
@@ -188,6 +266,7 @@ holds personal settings shared by every project:
 | `[jccs]`    | `GLOBAL_JCCS_KEYS`: `history` (the spec of `JCCS_KEYS`, filtered) |
 | `[history]` | `HISTORY_KEYS`: `limit`                                           |
 | `[watch]`   | `WATCH_KEYS` (section 6.10)                                       |
+| `[ui]`      | `UI_KEYS` (section 6.12)                                          |
 
 `sources/configs/project.py:load_global_config(config_file)` returns `GlobalConfig()` (no `source`, `history` true,
 no limit) when the path is `None` or the file does not exist. Otherwise it opens the file with `_open_config` and
@@ -217,9 +296,11 @@ warning (`global config ignored: <message>`) and the defaults apply; `jccs histo
 `cleanup.py` holds the file operations of `--clean`, `--clean-all`, `--restore` and `--clean-backups` (plan 05,
 section 10.1); the flags, the confirmation and the messages are in `sources/subcommands/clean.py`.
 
-- `clean_generated(root)` removes `GENERATED_ENTRIES` (`logs`, `fix-journal`, `status`) and the result cache: the
-  cache directory when it is inside `.JCCS`, else only `cache.sqlite` and its SQLite side files. An invalid config
-  falls back to `DEFAULT_CACHE_DIRECTORY`.
+- `generated_entries(root)` lists what `--clean` removes, without removing anything: the result cache (the cache
+  directory when it is inside `.JCCS`, else only `cache.sqlite` and its SQLite side files), then `GENERATED_ENTRIES`
+  (`logs`, `fix-journal`, `status`); only existing entries are listed. An invalid config falls back to
+  `DEFAULT_CACHE_DIRECTORY`. The Project tab of `jccs ui` shows this list before a clean.
+- `clean_generated(root)` removes each entry of `generated_entries(root)` and returns the removed ones.
 - `backup_project(root, global_directory)` copies every other entry of `.JCCS` to
   `<global>/backups/<backup_key(root)>/<UTC time>/` plus an `origin` file, under `private_creation` (0700/0600), and
   prunes to `PROJECT_BACKUP_RETENTION`. It returns None when there is nothing to save.
@@ -329,7 +410,8 @@ the project (`ProjectConfig.watch`) and the global config (`GlobalConfig.watch`)
 | `notify_on` | `ENUM` of `NotifyOn` values | `WatchConfig.notify_on` (text) | global, then `change`  |
 
 - Every spec has `default=None`, so an unset project value lets the global config decide;
-  `sources/subcommands/watch/handler.py:watch_settings` merges flag, project, global and default.
+  `sources/subcommands/watch/handler.py:merge_watch_settings` merges flag, project, global and default (called by
+  `watch_settings` for `jccs watch` and by the live mode of `jccs ui`).
 - `--on-change` has no key: a config file never names a command to run.
 - `render_config_template` writes the section with every key empty and its comment, like `[limits]`.
 - An invalid `[watch]` in the project config stops `watch` and every other command with exit `3`; in the global
@@ -347,6 +429,25 @@ The value is the default layout of the text report of `check` and `watch`, conso
 flag only): other formats ignore it. An invalid value is a `ProjectConfigError` (exit `3`). The key is not in
 `GLOBAL_JCCS_KEYS`, so the global config refuses it. Presets can set it like any `[jccs]` key.
 
+### 6.12 UI keys
+
+`[ui]` (plan 05 §12.2) holds the settings of `jccs ui`, in the global config only. `load_global_config` reads every
+key of `sources/constants.py:UI_KEYS` into `GlobalConfig.ui`, a `UiConfig`:
+
+| Key          | Spec                              | Field                 | Used when not set                |
+|--------------|-----------------------------------|-----------------------|----------------------------------|
+| `theme`      | `STR`                             | `UiConfig.theme`      | `UI_DEFAULT_THEME` (`jccs-dark`) |
+| `mouse`      | `BOOL`                            | `UiConfig.mouse`      | `true`                           |
+| `keys`       | `STR`, `action:key` pairs, commas | `UiConfig.keys`       | built-in key bindings            |
+| `bell`       | `BOOL`                            | `UiConfig.bell`       | `false`                          |
+| `symbols`    | `ENUM` of `UI_SYMBOL_SETS`        | `UiConfig.symbols`    | `auto`                           |
+| `animations` | `BOOL`                            | `UiConfig.animations` | `true`                           |
+
+- Every spec has `default=None`: an unset key is `None` in `UiConfig`, and the UI keeps its built-in behaviour.
+- `ProjectConfig` has no `[ui]` section: `_build_config` refuses it in `.jccs.ini` as an unknown section.
+- `sources/ui/backend/core.py` loads the global config with `load_global_config`; `sources/ui/app.py` applies the
+  values (`devs/docs/sources/ui.md`).
+
 ## 7. Extension points
 
 | To add                   | Where                                                                                                                             |
@@ -355,6 +456,8 @@ flag only): other formats ignore it. An invalid value is a `ProjectConfigError` 
 | A global config key      | The spec in `sources/constants.py:GLOBAL_SECTIONS`, a field in `GlobalConfig`, read in `load_global_config`                       |
 | A fixed section          | `FIXED_SECTIONS` in `sources/constants.py`                                                                                        |
 | A per-check setting      | `CHECK_SETTING_KEYS` and `RuleSettings`                                                                                           |
+| A rule settings edit     | A function of `sources/configs/rule_settings.py` taking an `IniEditor`, written through `editor.py:edit_config_file`              |
+| A custom rule action     | A function of `sources/configs/custom_rules.py`, called by `sources/subcommands/rule/handler.py:RuleActions` and the UI backend   |
 | A new schema version     | `PROJECT_CONFIG_VERSION` (the `version` bounds follow), and `CONFIG_SECTION_SCHEMAS` for each section it adds                     |
 | A built-in preset        | `sources/configs/presets/<name>.ini`; `JT_SETUP_JCCS_Presets:JT_builtin_presets_load` loads it                                    |
 | A `[preset]` key         | `PRESET_KEYS` in `sources/constants.py`, read in `load_preset_file`; bump `PRESET_SCHEMA_VERSION` when older JCCS must refuse it  |
@@ -374,8 +477,8 @@ HACK:      `_open_config` reads the private `_config` attribute of the toolkit `
 sections and keys for unknown-key detection.
 INVARIANT: the global config accepts only `GLOBAL_SECTIONS` keys, read by the same `_ConfigReader` as `.jccs.ini`
 (`JT_APPLICATION_JCCS_History:JT_history_settings`).
-LIMIT:     the global config is read only by the recording step of `check` and by `watch` at start; `jccs --paths`
-and `info --config-path` do not list it.
+LIMIT:     the global config is read only by the recording step of `check`, by `watch` at start and by `ui`;
+`jccs --paths` and `info --config-path` do not list it.
 LIMIT:     `[jccs] explain` is read from the project config only; the global config has no `explain` key (plan 05,
 CFG-15).
 LIMIT:     `[jccs] group_by` is read from the project config only; the global config refuses it.
@@ -398,3 +501,13 @@ LIMIT:     a file written by this version says `version = 2`; a JCCS older than 
 maximum `1`), even without `[limits]`.
 INVARIANT: `clean_generated` never removes a directory outside `.JCCS`; an outside `cache_dir` loses only its database
            files.
+INVARIANT: a settings write of `jccs rule` or `jccs ui` that makes `.jccs.ini` invalid leaves the file as it was:
+`edit_config_file` restores the original text before raising
+(`JT_UI_JCCS_Rules:JT_rules_edit_config_file_restores`).
+INVARIANT: `generated_entries` writes nothing; `clean_generated` removes exactly the entries it lists.
+LIMIT:     `edit_config_file` writes the edited text before reloading it, so another reader can see the invalid text
+for the time of the reload.
+LIMIT:     `rule_settings.py` defines its own `RULE_SECTION` and `OVERRIDE_SECTION`, equal to
+`sources/constants.py:RULE_SECTION_PREFIX` and `OVERRIDE_SECTION_PREFIX`.
+LIMIT:     `configs` imports `engine` (`custom_rules.py` uses `sources/engine/examples.py:run_rule_examples`) and
+`outputs` (`write_atomically`); plan 01 forbids both.

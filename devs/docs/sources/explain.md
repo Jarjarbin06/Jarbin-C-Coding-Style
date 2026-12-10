@@ -1,8 +1,9 @@
 # explain
 
 Code:    sources/explain/
-Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md
-Checked: 2026-12-08
+Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
+         devs/plans/ui/06-rules-and-explain.md
+Checked: 2026-12-10
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -18,9 +19,11 @@ list. It also holds the documentation links shared with `scripts/generate_docs.p
   `sources/outputs/terminal/style.py:Style` (`render.py` only); nothing else of `sources/`.
 - It MUST NOT import `sources/engine/api.py` or `sources/subcommands/`: it never runs the engine and never reads a
   project source file.
-- It MUST NOT write a file or create a directory. Project discovery and configuration loading are done by the
-  caller (`sources/subcommands/explain/handler.py:_context`), which passes a `ProjectView` or `None`.
-- Callers: `sources/subcommands/explain/handler.py` (`jccs explain`),
+- It MUST NOT write a file or create a directory. Project discovery (`find_project_root`, `resolve_config_argument`)
+  is done by the caller (`sources/subcommands/explain/handler.py:_context`); `build.py:explain_context` loads the
+  configuration and the custom rules of the root it is given, read-only.
+- Callers: `sources/subcommands/explain/handler.py` (`jccs explain`), `sources/ui/backend/rules.py` (the Explain
+  viewer of `jccs ui`, through `explain_context` and `build_explanations`),
   `sources/subcommands/check/handler.py:check_report_view` (`short_explanations`), `sources/outputs/report.py` and
   `sources/outputs/sarif/renderer.py` (`ShortExplanation` only), `sources/cli/completion.py`
   (`INTERNAL_CODES`, imported inside `builtin_explain_codes`) and `scripts/generate_docs.py` (`links.py`).
@@ -33,7 +36,8 @@ list. It also holds the documentation links shared with `scripts/generate_docs.p
 | `model.py`    | `Explanation`, `ArgumentValue`, `CheckExplanation`, `ExampleExcerpt`, `ExampleFileExcerpt`, `TurnOff`    |
 | `model.py`    | `ShortExplanation` (`check --explain`), `InternalCode` (entry of `INTERNAL_CODES`)                       |
 | `resolve.py`  | `EPITECH_CODE_PATTERN`, `LIST_HINT`, `Resolution`, `resolve_identifier`, `explain_candidates`, `ordered` |
-| `build.py`    | `ProjectView`, `project_view`, `explain_rule`, `explain_internal`, `build_explanations`                  |
+| `build.py`    | `ExplainContext`, `explain_context`, `ProjectView`, `project_view`                                       |
+| `build.py`    | `explain_rule`, `explain_internal`, `build_explanations`                                                 |
 | `build.py`    | `short_explanations`, `one_line`, `lead_sentence`, `TROUBLESHOOTING_PAGE`                                |
 | `internal.py` | `INTERNAL_CODES`: title, rationale and advice of each `jccs/` code                                       |
 | `links.py`    | `heading_anchor`, `category_page`, `rule_heading`, `rule_order`, `repository_link`, `reference_link`     |
@@ -44,7 +48,8 @@ Every model class is a frozen, slotted dataclass; the model never depends on an 
 ## 3. Data flow
 
 ```text
-subcommands.explain.handler._context        RuleCatalog, ProjectView | None (explain.build.project_view)
+subcommands.explain.handler._context        root, -c file
+  -> explain.build.explain_context          ExplainContext(catalog, view, project) (explain.build.project_view)
   |
   v
 explain.resolve.resolve_identifier          Resolution(matched_by, rules, check, internal) or UsageError
@@ -87,9 +92,18 @@ step that matches (plan 15 §3.2, `MatchKind`):
 
 ### 3.2 Building
 
+`explain_context(root, config_file, warn)` returns an `ExplainContext` (`catalog`, `view`, `project`):
+
+- no `config_file` and no `.JCCS/` under `root`: the built-in catalog, no view, `project` None;
+- otherwise `project` holds `root`, `config` and `valid`; the config is loaded with `load_project_config_file` (the
+  `-c` file) or `load_project_config`, the custom rules directory with `RuleCatalog.load`, then `project_view`;
+- a `JccsError` while loading the config, or a `ConfigError` from the custom rules or `project_view`, calls `warn`
+  with the error and returns the built-in catalog, no view and `valid` false (plan 15, E9). It never raises.
+
 `project_view(catalog, config)` builds the `ActivePlan` with `sources/engine/plan.py:build_plan` and the
 `[rule:<id>]` settings with `sources/engine/plan.py:rule_settings`, as `check` does, without `--only` and without file
-discovery. It raises `ConfigError` for an unknown rule or an invalid value; the handler turns that into a warning.
+discovery. It raises `ConfigError` for an unknown rule or an invalid value; `explain_context` turns that into a
+warning.
 
 `explain_rule(catalog, rule, view, check=, examples=)` fills `Explanation`:
 
@@ -205,5 +219,7 @@ LIMIT:     `render.py` imports `sources/outputs/terminal/style.py:Style`, and `o
 `outputs/sarif/renderer.py` import `model.py`:
 the two packages depend on each other at module level, without a cycle between modules.
 LIMIT:     effective values ignore `check --override` flags, which exist for one `check` run only.
+INVARIANT: `explain_context` never raises for an invalid project config or invalid custom rules: it warns and uses
+the built-in values (`JT_APPLICATION_JCCS_Explain:JT_explain_project_values`).
 LIMIT:     the versioned links of an unreleased commit point to a tag that may not exist yet.
 TODO:      `sources/outputs/json/explain.schema.json` for the `--json` outputs (plan 15 §7).

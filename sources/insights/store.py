@@ -1,7 +1,7 @@
 import hashlib
 import os
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
@@ -677,3 +677,46 @@ class HistoryStore:
         except sqlite3.Error as error:
             raise HistoryStoreError(f"Cannot write the history store '{self.path}': {error}.") from None
         return removed
+
+
+def forget_projects(directory: Path | None, project: str | None,
+                    confirm: Callable[[list[ProjectEntry]], bool] | None = None) -> list[ForgottenProject] | None:
+    """
+        `history --forget` without its prompt (plan 13, section 9.4): remove one project (or every project with None),
+        its runs and its snapshot. Never creates the global directory nor the store.
+
+        Parameters
+        ----------
+        directory : Path | None
+            Global directory (None: nothing to forget).
+        project : str | None
+            Project id, or None for every project.
+        confirm : Callable[[list[ProjectEntry]], bool] | None
+            Asked with the projects about to be forgotten (never with an empty list); False keeps them.
+
+        Returns
+        ----------
+        list[ForgottenProject] | None
+            The removed projects (empty when there was nothing to forget), or None when `confirm` said no.
+
+        Raises
+        ----------
+        HistoryStoreError
+            The store cannot be used.
+    """
+    from sources.insights.snapshot import delete_snapshots
+
+    store: HistoryStore | None = HistoryStore.open_writer(directory, create=False) if directory is not None else None
+    if store is None or directory is None:
+        return []
+    try:
+        entries: list[ProjectEntry] = [entry for entry in store.projects() if project is None or entry.id == project]
+        if not entries:
+            return []
+        if confirm is not None and not confirm(entries):
+            return None
+        removed: list[ForgottenProject] = store.forget(project)
+    finally:
+        store.close()
+    delete_snapshots(directory, None if project is None else [item.id for item in removed])
+    return removed

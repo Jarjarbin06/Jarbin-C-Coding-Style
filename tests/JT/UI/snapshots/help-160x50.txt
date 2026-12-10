@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ [x]╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗
+ gro║                                                                                                                                                      ║
+ Mk ║  Help                                                                                                                                                ║
+    ║                                                                                                                                                      ║
+    ║  ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  ║
+    ║  ▊  Search a key or an action                                                                                                                     ▎  ║
+    ║  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  ║
+    ║   Where             Key                 Action                                                                                                       ║
+    ║   Findings          Enter               Open the File screen at the row                                                                              ║
+    ║   Findings          e                   Explain the selected code                                                                                    ║
+    ║   Findings          F                   Show or hide fatal findings                                                                                  ║
+    ║   Findings          M                   Show or hide major findings                                                                                  ║
+    ║   Findings          W                   Show or hide minor findings                                                                                  ║
+    ║   Findings          i                   Show or hide info findings                                                                                   ║
+    ║   Findings          v                   Show or hide review items                                                                                    ║
+    ║   Findings          <                   Lower the minimum severity                                                                                   ║
+    ║   Findings          >                   Raise the minimum severity                                                                                   ║
+    ║   Findings          n                   New since the last full run                                                                                  ║
+    ║   Findings          b                   Cycle the group mode                                                                                         ║
+    ║   Findings          t                   Keep the N largest groups                                                                                    ║
+    ║   Findings          Space               Fold or unfold a group                                                                                       ║
+    ║   Findings          z                   Fold every group                                                                                             ║
+    ║   Findings          Z                   Unfold every group                                                                                           ║
+    ║   Findings          m                   Mark or unmark the row                                                                                       ║
+    ║   Findings          Ctrl+A              Mark every shown row                                                                                     ▃▃  ║
+    ║   Findings          f                   Fix the selection or the marked rows                                                                         ║
+    ║   Findings          X                   Export the report                                                                                            ║
+    ║   Findings          =                   Summary view                                                                                                 ║
+    ║   Findings          x                   Clear the view filters                                                                                       ║
+    ║   Findings          /                   Search field                                                                                                 ║
+    ║   Findings          y                   Copy the location                                                                                            ║
+    ║   Findings          Y                   Copy the row                                                                                                 ║
+    ║   Findings          .                   Context menu                                                                                                 ║
+    ║   Findings          s                   Cycle the sort column                                                                                        ║
+    ║   Findings          S                   Reverse the sort                                                                                             ║
+    ║   Lists and tables  j, Down             Move down                                                                                                    ║
+    ║   Lists and tables  k, Up               Move up                                                                                                      ║
+    ║   Lists and tables  g, Home             First row                                                                                                    ║
+    ║   Lists and tables  G, End              Last row                                                                                                     ║
+    ║   Lists and tables  Ctrl+D              Half page down                                                                                               ║
+    ║   Lists and tables  Ctrl+U              Half page up                                                                                                 ║
+    ║   Lists and tables  PgDn                Page down                                                                                                    ║
+    ║   Lists and tables  PgUp                Page up                                                                                                      ║
+    ║                                                                                                                                                      ║ered
+ why╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝ly
+ return or a call to a helper function that handles the shared cleanup.
+
+ e Explain the selected code  n New since the last full run  b Cycle the group mode  t Keep the N largest groups  f Fix the selection or the marked ▏^p palette

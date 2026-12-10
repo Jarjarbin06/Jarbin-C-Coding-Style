@@ -61,6 +61,9 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   every run says whether the project would be accepted or rejected, in the terminal, every report and CI.
 - **A health check.** `jccs doctor` checks the installation, the completion scripts, the project and the global
   folder, says how to fix each problem, and repairs the safe cases with `--fix`.
+- **A terminal UI.** `jccs ui` runs every command from one full-screen application, with the keyboard or the mouse:
+  browse and filter the findings, accept fixes one by one, edit rules and the configuration with a diff before each
+  write, and follow the project live. It needs the optional `[ui]` extra.
 - **In your prompt.** `jccs prompt` shows the last result (`JCCS(✔)`, `JCCS(✘ 12)`) in Bash, Zsh, Powerlevel10k or
   fish.
 - **Ready for CI.** Deterministic output with `--ci`, `--changed-only` for pull requests, a GitHub Action and
@@ -118,6 +121,7 @@ jccs check --fix --diff
 | `jccs check --changed-only main`                         | Reports only on files changed since `main`              |
 | `jccs check --no-cache`                                  | Analyses every file again, without the result cache     |
 | `jccs watch`                                             | Checks again after every save, until `q` + Enter        |
+| `jccs ui`                                                | Opens the terminal UI on the project                    |
 | `jccs explain C-F4`                                      | Explains a rule: why, settings, fix, examples, opt-out  |
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |

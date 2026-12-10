@@ -2,8 +2,9 @@
 
 Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
-         devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md, devs/plans/16-project-setup.md
-Checked: 2026-12-09
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
+         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md
+Checked: 2026-12-10
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
@@ -30,25 +31,28 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `ci/`       | `check --ci` under GitHub Actions (`subcommands/check/handler.py:_github_files`, `read_settings`) |
 | `update/`   | `jccs update` (`subcommands/update/handler.py`)                                                   |
 | `shell/`    | `jccs prompt` (`subcommands/prompt/handler.py:run_prompt`)                                        |
-| `notify/`   | `jccs watch --notify` (`subcommands/watch/handler.py:build_session`, `watch/session.py:_notify`)   |
+| `notify/`   | `jccs watch --notify` (`subcommands/watch/handler.py:build_session`, `watch/session.py:_notify`)  |
 | `editors/`  | Nothing: empty package reserved for editor integrations (plan 10 §9)                              |
+
+`sources/ui/backend/` (the `jccs ui` backend) also calls `git/` (Findings scope), `update/` (System tab), `shell/`
+(snippets and segment preview) and `notify/` (live mode).
 
 ## 2. Files
 
-| File                   | Holds                                                                           |
-|------------------------|---------------------------------------------------------------------------------|
-| `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`, `STAGED_REF`       |
-| `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`       |
-| `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes   |
-| `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state` |
-| `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`   |
-| `shell/symbols.py`     | `SymbolSet` (marks of one prompt symbol set); no imports from `sources/`        |
-| `shell/status.py`      | `find_status`, `parse_status`, `render_segment`, `read_segment`                 |
-| `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`       |
-| `shell/snippets.py`    | `render_snippet`, `_checked`                                                    |
-| `notify/notifier.py`   | `select_backend`, `notification_command`, `gvariant_string`, `should_notify`    |
-| `notify/notifier.py`   | `Notifier` (rate limit, failure count), `BACKEND_NOTIFY_SEND`, `BACKEND_GDBUS`  |
-| `editors/__init__.py`  | Empty                                                                           |
+| File                   | Holds                                                                                                                                |
+|------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`, `STAGED_REF`                                                            |
+| `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`                                                            |
+| `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes                                                        |
+| `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state`                                                      |
+| `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`, `manual_command`, `ui_extra_installed`, `requirement` |
+| `shell/symbols.py`     | `SymbolSet` (marks of one prompt symbol set); no imports from `sources/`                                                             |
+| `shell/status.py`      | `find_status`, `parse_status`, `render_segment`, `read_segment`                                                                      |
+| `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`                                                            |
+| `shell/snippets.py`    | `render_snippet`, `_checked`                                                                                                         |
+| `notify/notifier.py`   | `select_backend`, `notification_command`, `gvariant_string`, `should_notify`                                                         |
+| `notify/notifier.py`   | `Notifier` (rate limit, failure count), `BACKEND_NOTIFY_SEND`, `BACKEND_GDBUS`                                                       |
+| `editors/__init__.py`  | Empty                                                                                                                                |
 
 ## 3. git
 
@@ -143,6 +147,13 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
 
 - `detect_install` sets `InstallTarget.problem` for installations JCCS refuses to modify (system Python, a non-binary
   release, unknown origin); `install` and `restore` then raise with `manual_command` as hint.
+- The optional `[ui]` extra (`UI_EXTRA`, Textual) is kept by an update (plan 12 §3.4): `ui_extra_installed` tells
+  whether `UI_EXTRA_MODULE` (`textual`) can be imported, and `requirement(version, ui_extra)` gives
+  `jarbin-c-coding-style[ui]==<version>` when it is, else `jarbin-c-coding-style==<version>`. `_install_pypi` installs
+  that requirement with `pipx install --force`, `uv tool install --force` or `pip install` (`pipx install --force`
+  drops the extra otherwise); `_sync_dependencies` runs `uv sync --extra ui` on a git checkout;
+  `manual_command` quotes the requirement (`pipx install --force 'jarbin-c-coding-style[ui]==<version>'`). Each takes
+  an optional `ui_extra` that overrides the detection (tests).
 - Commands run through a `CommandRunner` (`run_command` in production, a fake in tests), with `INSTALL_TIMEOUT`.
 
 ## 6. shell
@@ -287,6 +298,10 @@ INVARIANT: no `GIT_*` variable of the caller reaches git (`sources/utils/git.py:
 INVARIANT: a ref given to `--changed-only` cannot become a git option (`verify_ref`, `--end-of-options`).
 INVARIANT: a release binary is replaced only when its SHA-256 matches the release's `.sha256` file
 (`installers.py:_install_release`; tested by `JT_APPLICATION_JCCS_Update`).
+INVARIANT: an update of an installation with the `[ui]` extra installs the new version with the extra
+(`JT_APPLICATION_JCCS_Update:JT_update_keeps_ui_extra`).
+LIMIT:     `ui_extra_installed` checks only that `textual` is importable, not its version; a `textual` installed
+outside the extra also keeps it.
 INVARIANT: nothing in this package writes outside the project, the JCCS installation, the state directory or the
 GitHub files named by the environment.
 INVARIANT: the prompt snippets start no process: no command substitution, no backquote, no `date`, `cat`, `stat`

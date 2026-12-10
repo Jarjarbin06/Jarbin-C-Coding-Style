@@ -1,9 +1,13 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
-from sources.configs.project import ProjectConfig, RuleSettings, default_text
+from sources.configs.project import ProjectConfig, RuleSettings, default_text, load_project_config, load_project_config_file
+from sources.constants import CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
 from sources.engine.plan import ActivePlan, BoundRule, build_plan, rule_settings
 from sources.enums import ExampleKind, ExampleMode, ExplanationKind, FixApplicability, SeverityLevel
+from sources.errors.base import JccsError
 from sources.errors.config import ConfigError
 from sources.explain.internal import INTERNAL_CODES
 from sources.explain.links import reference_link, repository_link
@@ -71,6 +75,71 @@ def project_view(catalog: RuleCatalog, config: ProjectConfig) -> ProjectView:
             The configuration names an unknown rule or sets an invalid value.
     """
     return ProjectView(config, build_plan(catalog, config), rule_settings(catalog, config))
+
+
+@dataclass(frozen=True, slots=True)
+class ExplainContext:
+    """
+        Rules and project configuration an explanation is computed with (plan 15, section 5).
+        (dataclass)
+
+        Attributes
+        ----------
+        catalog : RuleCatalog
+            Built-in rules, plus the custom rules of the project when they load.
+        view : ProjectView | None
+            Project plan, or None for the built-in values.
+        project : dict[str, Any] | None
+            `root`, `config` and `valid` for the JSON output, or None outside a project.
+    """
+
+    catalog: RuleCatalog
+    view: ProjectView | None
+    project: dict[str, Any] | None
+
+
+def explain_context(root: Path, config_file: Path | None, warn: Callable[[JccsError], None] | None = None) -> ExplainContext:
+    """
+        Load the rules and the configuration of a project, read-only (`jccs explain -r <root> -c <file>`, the Explain
+        viewer of `jccs ui`): an invalid configuration or invalid custom rules give a warning and the built-in
+        values, never an error.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        config_file : Path | None
+            Configuration file given with `-c` (already resolved), None for `.JCCS/.jccs.ini`.
+        warn : Callable[[JccsError], None] | None
+            Called with the problem when the built-in values are used instead (plan 15, E9).
+
+        Returns
+        ----------
+        ExplainContext
+            The context.
+    """
+    builtin: RuleCatalog = RuleCatalog.load()
+    directory: Path = root / PROJECT_DIRECTORY_NAME
+    if config_file is None and not directory.is_dir():
+        return ExplainContext(builtin, None, None)
+    project: dict[str, Any] = {"root": str(root), "config": str(config_file or directory / CONFIG_FILE_NAME), "valid": True}
+    try:
+        config: ProjectConfig = load_project_config_file(config_file) if config_file is not None else load_project_config(directory)
+    except JccsError as error:
+        if warn is not None:
+            warn(error)
+        return ExplainContext(builtin, None, {**project, "valid": False})
+    catalog: RuleCatalog = builtin
+    custom: Path | None = config.custom_rules_directory
+    try:
+        if custom is not None and custom.is_dir():
+            catalog = RuleCatalog.load([custom])
+        view: ProjectView | None = project_view(catalog, config)
+    except ConfigError as error:
+        if warn is not None:
+            warn(error)
+        return ExplainContext(builtin, None, {**project, "valid": False})
+    return ExplainContext(catalog, view, project)
 
 
 def one_line(text: str) -> str:

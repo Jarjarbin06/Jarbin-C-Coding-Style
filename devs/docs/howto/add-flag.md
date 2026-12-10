@@ -2,7 +2,7 @@
 
 Code:    sources/constants.py, sources/cli/, sources/subcommands/<name>/handler.py
 Plans:   devs/plans/02-cli-specification.md
-Checked: 2026-12-07
+Checked: 2026-12-10
 
 Recipe for a new global or subcommand flag. Parsing, help and shell completion are generated from the flag spec.
 
@@ -40,7 +40,11 @@ Recipe for a new global or subcommand flag. Parsing, help and shell completion a
    with a hint.
 5. Regenerate the reference with `make docs`. A remark the spec cannot hold (interaction with another flag, effect
    on the exit code) goes in `scripts/generate_docs.py:FLAG_NOTES`, keyed by `(command, name)`.
-6. Report the new flag and its status to the maintainer: `devs/plans/flags-status.xit` is maintained by hand and is
+6. Give the flag a place in `jccs ui`: a `sources/ui/controls.py:Control` row in the `controls.py` of the tab that
+   offers it (`sources/ui/tabs/<tab>/controls.py`, `shell/controls.py` for global flags,
+   `overlays/run_panel_controls.py` for the Run panel), or a row with `control=CONSOLE_ONLY` when only the console
+   runs it (`devs/docs/sources/ui.md` §8).
+7. Report the new flag and its status to the maintainer: `devs/plans/flags-status.xit` is maintained by hand and is
    not edited by contributors.
 
 A new error class goes in the `sources/errors/` file of its kind (`devs/docs/sources/errors.md` §2). A module-level
@@ -57,6 +61,7 @@ one file stays in that file.
 | `sources/subcommands/<command>/handler.py` | Read and apply the flag                          |
 | `scripts/generate_docs.py`                 | `FLAG_NOTES` entry, only for a remark            |
 | `devs/plans/02-cli-specification.md`       | Flag table row, when the flag is new to the spec |
+| `sources/ui/tabs/<tab>/controls.py`        | `Control` row (or `CONSOLE_ONLY`)                |
 
 Help (`sources/cli/help.py:render_help`) and completion scripts (`sources/cli/completion.py:generate_completion`) need
 no change: they read the spec. Users get the new completion after regenerating it (`jccs --completion <shell>`).
@@ -66,6 +71,7 @@ no change: they read the spec. Users get the new completion after regenerating i
 - `tests/JT/JT_JCCS_Constants.py`: the tree still parses and the description ends with a period (automatic).
 - `tests/JT/APPLICATION/JT_APPLICATION_JCCS_<Command>.py`: behaviour and refused combinations (exit `2`).
 - `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Completion.py`: generated scripts stay valid (automatic).
+- `tests/JT/UI/JT_UI_JCCS_Coverage.py`: every flag has a UI control or a console-only row (automatic).
 
 ```bash
 uv run python -m tests.JT.JT_JCCS_Constants

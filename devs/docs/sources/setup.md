@@ -2,12 +2,13 @@
 
 Code:    sources/setup/
 Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
-         devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-08
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
+         devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md
+Checked: 2026-12-10
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
-the domain side of `jccs doctor`; and the file operations of `jccs init`: steps, backups, atomic writes, wizard
-questions, git hook, pre-commit merge and root `.gitignore` lines.
+the domain side of `jccs doctor`; the planning and file operations of `jccs init`: steps, backups, atomic writes,
+wizard questions, git hook, pre-commit merge and root `.gitignore` lines; and the data of `jccs info`.
 
 ## 1. Responsibility
 
@@ -16,35 +17,49 @@ it never prints, asks or exits. The handler `sources/subcommands/doctor/handler.
 results, asks for the confirmation and applies the repairs (`devs/docs/sources/subcommands.md` §14).
 
 - It imports `sources/constants.py`, `sources/enums.py`, `sources/errors/`, `sources/services.py`,
-  `sources/cli/completion.py:generate_completion`, `sources/configs/project.py`, `sources/rules/catalog.py`,
+  `sources/cli/completion.py:generate_completion`, `sources/configs/project.py`, `sources/configs/preset.py`
+  (`project_init.py`), `sources/rules/catalog.py`, `sources/insights/store.py:global_directory` (`project_init.py`),
   `sources/fixers/journal.py` (`list_journals`, `journals_directory`), `sources/insights/store.py:HistoryStore`,
   `sources/integrations/update/` (`detect_install`, `available_releases`, `http_fetcher`, `select_latest`),
   `sources/utils/build_info.py` and `sources/utils/git.py:git_run`.
-- It MUST NOT import `sources/engine/`: no analysis runs in `doctor`. The modules of other packages are imported
-  inside the check functions, so a group that does not run loads nothing of them.
+- It MUST NOT import `sources/engine/` for `doctor` and `info`: no analysis runs there. The modules of other packages
+  are imported inside the check functions, so a group that does not run loads nothing of them. The only `engine`
+  import is `sources/engine/plan.py:build_plan`, inside `project_init.py:validated_config` (selection and binding of
+  a preset, no analysis, SETUP-36).
 - The checks MUST NOT write: every file is opened read-only (SQLite with a `mode=ro` URI). Only the `Repair.apply`
   callables write, and only when the handler calls them.
-- `environment.py` is also used by `sources/subcommands/info/handler.py:environment_checks` (`info --check-env`).
-- `actions.py`, `wizard.py`, `hooks.py`, `precommit.py` and `gitignore.py` serve `sources/subcommands/init/handler.py`
-  (`devs/docs/sources/subcommands.md` §15). They build or apply steps; the handler decides which ones run. `wizard.py`
-  is the only module that reads stdin and writes stderr, through `Services`.
+- `environment.py` is also used by `sources/setup/info.py:environment_checks` (`info --check-env`).
+- `project_init.py` holds the logic of `jccs init` moved out of `sources/subcommands/init/handler.py` (section 6.6):
+  configuration state, presets, step planning, refusals and application. `actions.py`, `hooks.py`, `precommit.py` and
+  `gitignore.py` build or apply its steps. The handler keeps the questions (`_choose`, `wizard.py`) and the output.
+  `wizard.py` is the only module that reads stdin and writes stderr, through `Services`.
+- `info.py` holds the data of `jccs info` moved out of `sources/subcommands/info/handler.py` (section 6.7); the
+  handler keeps the human rendering and the exit codes.
+- Callers outside `sources/subcommands/`: `sources/ui/backend/project.py` (`project_init.py`, the init wizard of the
+  Project tab) and `sources/ui/backend/system.py` (`info.py`, `doctor.py` through the doctor handler).
 - The texts shared by `doctor` and `init` (`COMPLETION_HEADER`, `COMPLETION_LOADER`, `PROMPT_LOADER`,
   `PRE_COMMIT_ENTRY`, `PRE_COMMIT_FILE`, `HOOK_MARKER`) live in `sources/constants.py`.
 
 ## 2. Files
 
-| File             | Holds                                                                                           |
-|------------------|-------------------------------------------------------------------------------------------------|
-| `__init__.py`    | Empty                                                                                           |
-| `actions.py`     | `Action`, `DONE_WORDS`, `next_backup`, `copy_file`, `write_atomic`, `apply_actions`             |
-| `wizard.py`      | `ask_choice`, `ask_yes_no`, `match_answer`, `MAXIMUM_ATTEMPTS`                                  |
-| `hooks.py`       | `render_git_hook`, `hook_state`, `git_top_level`, `git_hook_path`, `git_ignores`, `shell_quote` |
-| `precommit.py`   | `PreCommitMerge`, `entry_block`, `merge_pre_commit`                                             |
-| `gitignore.py`   | `ROOT_GITIGNORE_COMMENT`, `root_gitignore_lines`, `missing_lines`, `appended_text`              |
-| `doctor.py`      | `Repair`, `CheckResult`, `DoctorContext`, one function per group, `GROUP_CHECKS`, `run_checks`  |
-| `environment.py` | `python_status`, `dependency_status`, `builtin_rules_status` (shared with `info --check-env`)   |
-| `repairs.py`     | `move_aside`, `regenerate_completion`, `make_private`                                           |
-| `shells.py`      | `home_of`, `login_shell`, `completion_candidates`, `rc_file`, `rc_mentions` (read-only)         |
+| File              | Holds                                                                                                                                           |
+|-------------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| `__init__.py`     | Empty                                                                                                                                           |
+| `actions.py`      | `Action`, `DONE_WORDS`, `next_backup`, `copy_file`, `write_atomic`, `apply_actions`                                                             |
+| `wizard.py`       | `ask_choice`, `ask_yes_no`, `match_answer`, `MAXIMUM_ATTEMPTS`                                                                                  |
+| `hooks.py`        | `render_git_hook`, `hook_state`, `git_top_level`, `git_hook_path`, `git_ignores`, `shell_quote`                                                 |
+| `precommit.py`    | `PreCommitMerge`, `entry_block`, `merge_pre_commit`                                                                                             |
+| `gitignore.py`    | `ROOT_GITIGNORE_COMMENT`, `root_gitignore_lines`, `missing_lines`, `appended_text`                                                              |
+| `doctor.py`       | `Repair`, `CheckResult`, `DoctorContext`, one function per group, `GROUP_CHECKS`, `run_checks`                                                  |
+| `environment.py`  | `python_status`, `dependency_status`, `builtin_rules_status` (shared with `info --check-env`)                                                   |
+| `repairs.py`      | `move_aside`, `regenerate_completion`, `make_private`                                                                                           |
+| `shells.py`       | `home_of`, `login_shell`, `completion_candidates`, `rc_file`, `rc_mentions` (read-only)                                                         |
+| `project_init.py` | `InitChoices`, `InitContext`, `config_state`, `initial_preset`, `refuse_edited`, `validated_config`, `plan_init`, `build_actions`, `apply_init` |
+| `project_init.py` | Step builders: `config_actions`, `gitignore_action`, `git_hook_actions`, `pre_commit_actions`, `completion_actions`, `prompt_actions`           |
+| `project_init.py` | `render_presets`, `parent_project`, `global_dir`, `shown`, `prompt_loaded`, `next_step`, `load_rules`                                           |
+| `project_init.py` | UI side: `InitAnswers`, `InitPlan`, `plan_answers`, `StepPreview`, `InitInspection`, `inspect_init`                                             |
+| `info.py`         | `EnvironmentCheck`, `environment_checks`, `info_summary`, `info_value`, `rules_count`, `config_path`, `license_info`                            |
+| `info.py`         | `flatten`, `render_plain`, `INFO_SCHEMA_VERSION`, `REPORT_SCHEMA_VERSIONS`, `QUERY_FLAGS`, `SUMMARY_KEYS`                                       |
 
 Model (`doctor.py`, frozen slotted dataclasses):
 
@@ -60,7 +75,7 @@ and takes the group from the first part of the ID.
 ## 3. Data flow
 
 ```text
-subcommands.doctor.handler._context            DoctorContext (root, global directory, offline, git work tree)
+subcommands.doctor.handler.doctor_context     DoctorContext (root, global directory, offline, git work tree)
   |
   v
 setup.doctor.run_checks(context, groups)       GROUP_CHECKS in DoctorGroup order, selected groups only
@@ -71,7 +86,14 @@ setup.doctor.run_checks(context, groups)       GROUP_CHECKS in DoctorGroup order
   |  _integration_checks    shutil.which("git")
   v
 list[CheckResult]  ->  handler: render_text | render_json
-                   ->  handler._repair: Repair.apply (setup.repairs) -> run_checks again
+                   ->  handler.apply_repairs: Repair.apply (setup.repairs) -> run_checks again
+                   ->  handler.write_repair_log: <global>/logs/doctor-<UTC time>.log
+
+subcommands.init.handler.run_init               flags, wizard answers (_choose)
+  -> setup.project_init.config_state, initial_preset, refuse_edited
+  -> setup.project_init.build_actions           validated_config, plan_init: every refusal raised here
+  -> setup.project_init.apply_init              apply_actions, exit 4 on a failed write
+ui.backend.project                              InitAnswers -> plan_answers (InitPlan) | inspect_init
 ```
 
 ## 4. Check catalogue
@@ -202,6 +224,49 @@ relative and outside `.JCCS/`. `missing_lines` drops the lines present in the fi
 lines are still added to a project whose `.JCCS/.gitignore` already ignores them). `appended_text` adds them under
 `ROOT_GITIGNORE_COMMENT` (once).
 
+### 6.6 init planning
+
+`project_init.py` plans and applies `jccs init` (plan 16 §3.3). `config_state` gives `CONFIG_ABSENT`,
+`CONFIG_UNTOUCHED` (the bytes `check` or `init --preset <name>` generates with this version, the preset read from the
+`# Preset:` header line, `PRESET_HEADER`) or `CONFIG_EDITED` (SETUP-29). `initial_preset` picks the preset to start
+from (`--preset`, else the preset of an untouched file, else `DEFAULT_PRESET`); `refuse_edited` raises the I1 refusal
+(`--preset` on an edited file needs `--force`).
+
+`build_actions(choices, state, context)` renders the configuration of an `InitChoices`, validates it with
+`validated_config` (`load_config_text`, the custom rules, `build_plan`; a `PresetError` for an unknown rule, selector
+or argument), then calls `plan_init`, which returns the steps in order: `config_actions` (`.JCCS/`, the configuration
+with a backup when it is replaced, `rules/`, `.JCCS/.gitignore`), `gitignore_action`, `git_hook_actions` or
+`pre_commit_actions`, `completion_actions` (the shell of `$SHELL`, or another shell given by the UI) and
+`prompt_actions` (instructions only). Every refusal is raised there, before anything is written. `apply_init` runs
+the steps with `apply_actions`; an `OSError` becomes the exit `4` of the command (plan 16 I16).
+
+UI side (ui/08 §5, UIJ-07): the Project tab of `jccs ui` asks the questions itself and plans them as `jccs init` with
+every flag explicit and `-y` would. To apply, `sources/ui/backend/project.py:ProjectBackend.apply_init` plans again,
+stops before the first write when the `signature` differs from the reviewed plan (UIP-13), else calls `apply_init`.
+
+| Symbol         | Role                                                                                        |
+|----------------|---------------------------------------------------------------------------------------------|
+| `InitAnswers`  | Every answer as a flag; `argv(dry_run)` is the equivalent command line                      |
+| `plan_answers` | Plans the answers as `run_init` does with `-y`, writes nothing; returns an `InitPlan`       |
+| `InitPlan`     | Answers, state, preset, steps and rendered text; `signature` compares two plans (UIP-13)    |
+| `inspect_init` | Read-only `InitInspection` of a directory: state, current preset, parent, git, local counts |
+| `StepPreview`  | One optional step planned without `--force`, then with it when refused (`needs_force`)      |
+
+### 6.7 info data
+
+`info.py` computes what `jccs info` prints, without rendering it:
+
+- `info_summary(services)` is the object of `info --json`; `info_value(name, services)` one key (`--<key>`,
+  `QUERY_FLAGS`). Keys that depend on the project (`rules_count`, `config_path`) are null when the project config or
+  a custom rule is invalid, so the summary never fails. The project modules are imported inside those functions.
+- `environment_checks(services, dependencies=)` gives the `EnvironmentCheck` lines of `info --check-env` (plan 08
+  §8): Python version, pinned dependencies (`RUNTIME_DEPENDENCIES`) and built-in rule catalog fail (`STATUS_FAIL`);
+  git and the project config only warn (`STATUS_WARN`).
+- `flatten` and `render_plain` write the `--plain` `key=value` records.
+
+`sources/subcommands/info/handler.py` re-exports `REPORT_SCHEMA_FILE`, `EnvironmentCheck`, `environment_checks` and
+`render_plain` (`__all__`), so `sources/selftest/cases.py` keeps importing them from there.
+
 ## 7. Extension points
 
 | Change               | Where                                                                                      |
@@ -211,6 +276,8 @@ lines are still added to a project whose `.JCCS/.gitignore` already ignores them
 | New repair           | An operation in `repairs.py`, a `Repair(action, apply)` on the result; never a deletion    |
 | New shell            | `Shell` member, `completion_candidates` and `rc_file` branches                             |
 | New `init` step kind | An `InitAction` member and its `DONE_WORDS` entry                                          |
+| New `init` step      | A step builder in `project_init.py`, called from `plan_init`; a flag in `InitAnswers.argv` |
+| New `info` key       | `info.py:info_summary`, `SUMMARY_KEYS` or `QUERY_FLAGS`; rendering in the info handler     |
 
 Tests: `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Doctor.py`, through `run_main` with a temporary `HOME` and
 `JCCS_GLOBAL_DIR`. Document a new check in `docs/guides/doctor.md`. The `init` operations are tested in the `SETUP`
@@ -221,8 +288,10 @@ group (`tests/JT/SETUP/JT_SETUP_JCCS_Hooks.py`, `JT_SETUP_JCCS_PreCommit.py`) an
 
 INVARIANT: `run_checks` writes nothing and creates no directory (`JT_APPLICATION_JCCS_Doctor:JT_doctor_report`
 compares the tree of the project, `HOME` and the global directory).
-INVARIANT: `sources/setup/` imports no `sources/engine/` module (the preset validation of `init` imports it from
-`sources/subcommands/init/handler.py`, SETUP-36).
+INVARIANT: `sources/setup/` imports no `sources/engine/` module except `engine/plan.py:build_plan`, inside
+`project_init.py:validated_config` (preset validation of `init`, SETUP-36).
+INVARIANT: `plan_answers` and `inspect_init` write nothing; the UI writes only through `apply_init`, with the steps
+`run_init` plans for the same flags.
 INVARIANT: the target column of the `init` lines is as wide as the longest target
 (`JT_SETUP_JCCS_Hooks:JT_action_lines`).
 INVARIANT: the rules of `.JCCS/.gitignore` never stop `init` from adding the root `.gitignore` lines
@@ -241,7 +310,7 @@ LIMIT:     `project.hooks` only detects a hook; the old marker, old `rev` and un
 §4.3 are not checked.
 LIMIT:     the pre-commit merge refuses valid YAML layouts it cannot edit safely; the user pastes the printed block.
 LIMIT:     `hooks.py` holds its own `GIT_SETUP_TIMEOUT` (5 s) while `doctor.py` uses a literal 2 s.
-LIMIT:     `install.ui` does not compare the `textual` version with a pin (plan 17 has no pin yet).
+LIMIT:     `install.ui` does not compare the `textual` version with its pin `sources/constants.py:UI_DEPENDENCIES`.
 TODO:      `integrations.notify` (`notify-send`, `gdbus`): `watch --notify` exists, the check is still deferred
            (SETUP-28, plan 16 §4.3).
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test for `doctor --json` (plan 16 §4.5).

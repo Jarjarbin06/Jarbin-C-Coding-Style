@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                 [?]
+ 0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ No file to check: jccs found no C file, header or Makefile under ~/demo. Check
+ include and exclude in Project > Configuration.
+│ ✔ PASSED               ││ Score 100 / 100  A     ││ No limits set          │▅▅
+│ 0 finding(s) >= minor  ││ [█████████████████████ ││ Edit in Project >      │
+│ within max_errors 0    ││ ████]                  ││ Configuration          │
+│ No finding: the        ││ density 0.0 per kLOC   │╰────────────────────────╯
+│ project passes.        │╰────────────────────────╯
+╰────────────────────────╯
+╭───────╮╭────────╮╭────────╮╭────────╮╭───────╮╭────────╮╭────────╮╭────────╮
+│ FATAL ││ MAJOR 0││ MINOR 0││ INFO 0 ││ REVIEW││ HIDDEN ││ NEW -  ││ FIXED -│
+│ 0     ││ counted││ counted││ shown  ││ 0     ││ 0      ││ no ref ││ no ref │
+╰───────╯╰────────╯╰────────╯╰────────╯╰───────╯╰────────╯╰────────╯╰────────╯▆▆
+╭────────────────────────────────────────────────────────────────────────────╮
+│ Counted over the last 30 runs                                              │
+│ No recorded full run yet: jccs check records one.                          │
+╰────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────────────╮╭─────────────────────────────────────╮
+│ Top rules (counted)                 ││ Top files (counted)                 │
+│  Nothing to fix.                    ││  Nothing to fix.                    │
+╰─────────────────────────────────────╯╰─────────────────────────────────────╯
+
+ f Fix all safe fixes  X Export the report  r Run the check  R Run o▏^p palette

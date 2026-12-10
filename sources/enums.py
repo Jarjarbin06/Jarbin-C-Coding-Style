@@ -1299,3 +1299,53 @@ class UiScreen(StrEnum):
     PROJECT = "project"
     # Installation and environment.
     SYSTEM = "system"
+
+
+class FixDecision(StrEnum):
+    """
+        Decision of the user on one fix of a fix session (plan 07 section 12.6, ui/04 UIK-20).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PENDING : str
+            Not decided; not written.
+        ACCEPTED : str
+            Written when the session is applied.
+        SKIPPED : str
+            Not written, never offered again in a later pass.
+    """
+
+    # Not decided.
+    PENDING = "pending"
+    # Written at apply time.
+    ACCEPTED = "accepted"
+    # Not written.
+    SKIPPED = "skipped"
+
+
+class FixItemState(StrEnum):
+    """
+        State of one item of a fix session (ui/04 section 7.1, UIK-20).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PENDING : str
+            Not decided; not written.
+        ACCEPTED : str
+            Accepted and applied with the other accepted fixes of its file.
+        SKIPPED : str
+            Skipped by the user.
+        REJECTED : str
+            Refused by the verification, alone or with the accepted fixes of its file, or left out by a conflict.
+    """
+
+    # Not decided.
+    PENDING = "pending"
+    # Accepted.
+    ACCEPTED = "accepted"
+    # Skipped.
+    SKIPPED = "skipped"
+    # Refused by verification.
+    REJECTED = "rejected"

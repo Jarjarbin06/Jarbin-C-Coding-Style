@@ -12,7 +12,7 @@ SCOPE_LIST: str = "list"
 TAB_PACKAGES: tuple[str, ...] = ("projects", "overview", "findings", "rules", "insights", "fixes", "live", "project", "system")
 
 # Overlay packages with their own keys (`sources/ui/overlays/<name>_keys.py`, KEYS tuple).
-OVERLAY_KEY_MODULES: tuple[str, ...] = ("run_panel", "jobs", "console", "notifications", "explain")
+OVERLAY_KEY_MODULES: tuple[str, ...] = ("run_panel", "jobs", "console", "explain")
 
 # Printable form of Textual key names (help, footer, palette).
 KEY_DISPLAY: dict[str, str] = {
@@ -21,7 +21,7 @@ KEY_DISPLAY: dict[str, str] = {
     "ctrl+tab": "Ctrl+Tab", "ctrl+shift+tab": "Ctrl+Shift+Tab", "pagedown": "PgDn", "pageup": "PgUp", "home": "Home",
     "end": "End", "up": "Up", "down": "Down", "left": "Left", "right": "Right", "delete": "Del", "comma": ",",
     "plus": "+", "minus": "-", "exclamation_mark": "!", "number_sign": "#", "asterisk": "*", "less_than_sign": "<",
-    "greater_than_sign": ">", "shift+f10": "Shift+F10", "menu": "Menu",
+    "greater_than_sign": ">", "equals_sign": "=", "left_curly_bracket": "{", "right_curly_bracket": "}", "shift+f10": "Shift+F10", "menu": "Menu",
 }
 
 

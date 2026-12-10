@@ -1,10 +1,10 @@
 import json
 from typing import Any
 
-from sources.constants import ASCII_STATS_BAR_CHARS, SEVERITY_RANK, STATS_BAR_CHARS, STATS_BAR_WIDTH, STATS_SCHEMA_VERSION
+from sources.constants import ASCII_STATS_BAR_CHARS, SEVERITY_RANK, STATS_BAR_CHARS, STATS_BAR_WIDTH
 from sources.enums import SeverityLevel, StatsSection
 from sources.insights.snapshot import describe_run
-from sources.insights.stats import ROOT_DIRECTORY, ProjectStats, SectionStats, StatsRow
+from sources.insights.stats import DENSITY_SECTIONS, ROOT_DIRECTORY, ProjectStats, SectionStats, StatsRow, stats_payload
 from sources.outputs.terminal.layout import text_table
 from sources.outputs.terminal.style import Style
 
@@ -17,9 +17,6 @@ SECTION_TITLES: dict[StatsSection, str] = {
     StatsSection.DIRECTORY: "Directories",
     StatsSection.SEVERITY: "Severities",
 }
-
-# Sections whose rows have a density column.
-DENSITY_SECTIONS: frozenset[StatsSection] = frozenset({StatsSection.FILE, StatsSection.DIRECTORY})
 
 # Indent of the rows of a section.
 INDENT: str = "  "
@@ -346,49 +343,6 @@ def render_stats(stats: ProjectStats, style: Style, *, graph: bool, width: int, 
         lines.extend(_left_out(section))
     lines.extend(["", *_next_steps(stats, style)])
     return "\n".join(lines) + "\n"
-
-
-def stats_payload(stats: ProjectStats, project_id: str) -> dict[str, Any]:
-    """
-        JSON object of `jccs stats --json` (plan 13, section 8.3).
-
-        Parameters
-        ----------
-        stats : ProjectStats
-            The statistics.
-        project_id : str
-            Project ID (as in the history).
-
-        Returns
-        ----------
-        dict[str, Any]
-            The object.
-    """
-    def row(item: StatsRow, section: StatsSection) -> dict[str, Any]:
-        payload: dict[str, Any] = {"name": item.name}
-        if section is StatsSection.RULE:
-            payload["rule_id"] = item.rule_id
-            payload["title"] = item.title
-        payload.update({"counted": item.counted, "total": item.total})
-        if section in DENSITY_SECTIONS:
-            payload["density"] = item.density
-        return payload
-
-    return {
-        "schema_version": STATS_SCHEMA_VERSION,
-        "project": {"id": project_id, "root": stats.root},
-        "source": "last",
-        "run": stats.run,
-        "fail_on": stats.fail_on.value,
-        "totals": {
-            "files": stats.files, "lines": stats.lines, "diagnostics": stats.diagnostics, "counted": stats.counted,
-            "review": stats.review, **{level.value: count for level, count in stats.severities.items()},
-        },
-        "density": stats.density,
-        "fixable": {"count": stats.fixable, "share": round(stats.fixable_share, 4)},
-        "sections": {section.section.value: [row(item, section.section) for item in section.rows] for section in stats.sections},
-        "truncated": {section.section.value: section.dropped for section in stats.sections},
-    }
 
 
 def render_stats_json(stats: ProjectStats, project_id: str) -> str:

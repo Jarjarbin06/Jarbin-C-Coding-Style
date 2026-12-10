@@ -7,6 +7,22 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Added
 
+- `jccs ui [PATH]`: a full-screen terminal interface (keyboard and mouse) from which every jccs command can be used,
+  `test` and `update` included. Nine tabs: Projects, Overview, Findings (with the File screen and report exports),
+  Rules (catalogue, editor, custom rules, explanations), Insights (history, stats, score), Fixes (fix session with
+  per-fix choices, journals and rollback), Live (re-check on change, notifications, hook, exports), Project
+  (configuration editor, init wizard, presets, maintenance, paths) and System (doctor, update, self-test, info, shell
+  completion and prompt, logs). A command console (`:`) runs any jccs command line; a jobs panel (`J`) shows every
+  running and finished action. Flags: `--screen`, `--watch`, `--theme`, `--no-mouse`, `-c`. Exit codes 0, 1, 2 and 4;
+  an invalid project configuration opens the configuration editor instead of stopping. Runs made in the UI are not
+  recorded in the history unless asked. See `docs/guides/ui.md`.
+- Optional extra `[ui]` (`textual==8.2.8`): `pipx install "jarbin-c-coding-style[ui]"`, `pipx inject
+  jarbin-c-coding-style textual==8.2.8`, or `uv sync --extra ui` in a checkout. Without it, `jccs ui` exits 4 with the
+  install command and every other command works.
+- Global configuration section `[ui]`: `theme`, `mouse`, `keys` (custom key bindings), `bell`, `symbols` and
+  `animations`. The UI keeps its own state (last project, tab, run settings, console history) in
+  `~/.JCCS-global/ui/`.
+
 - Zsh completion of `jccs watch` lists the flags it shares with `jccs check` in their own group, `-- check option --`,
   after its own flags (default `group-name` style for `jccs`).
 
@@ -175,6 +191,12 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   configuration files hold an empty `[watch]` section.
 
 ### Changed
+
+- `jccs update` keeps the `[ui]` extra when Textual is installed (pipx, uv, pip and checkout installs).
+- Code that `jccs ui` shares with the command line moved out of the command handlers into reusable modules, without
+  any change of behaviour: rule settings and custom rules (`sources/configs/`), rule validation and payloads
+  (`sources/rules/`), explanations, history, stats and score payloads (`sources/insights/`), init and info
+  (`sources/setup/`), watch steps, and the fix session used for per-fix choices (`sources/fixers/session.py`).
 
 - Configuration schema 2: `.JCCS/.jccs.ini` files written by `jccs check` and `jccs init` say `version = 2` and hold
   empty `[limits]` and `[watch]` sections. Files that say `version = 1` keep working; a `[limits]` or `[watch]`

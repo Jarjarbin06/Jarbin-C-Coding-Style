@@ -14,6 +14,7 @@ from textual import events
 from textual.app import App, SystemCommand
 from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
+from textual.css.query import NoMatches
 from textual.screen import Screen
 from textual.widgets import ContentSwitcher, Footer
 
@@ -35,7 +36,7 @@ from sources.ui.console.runner import (
 )
 from sources.ui.jobs import Executor, Job, JobKind, JobManager, JobRefused, JobSpec, JobState, LockGroup
 from sources.ui.keymap import GLOBAL_KEYS, SCOPE_GLOBAL, TAB_PACKAGES, KeyBinding, all_keys, parse_custom_keys
-from sources.ui.modals.dialogs import ConfirmModal, ErrorModal
+from sources.ui.modals.dialogs import ConfirmModal, ErrorModal, ProgressModal
 from sources.ui.modals.tools import ContextMenu, TooSmallScreen
 from sources.ui.notices import Notice, NoticeCenter
 from sources.ui.options import UiOptions
@@ -52,7 +53,7 @@ from sources.ui.session import (
 from sources.ui.shell.bars import HeaderBar, NotificationLine, SubTabBar, TabBar
 from sources.ui.shell.tab import MenuEntry, PaletteEntry, PlaceholderPane, TabPane, textual_bindings
 from sources.ui.state import UiState
-from sources.ui.symbols import UNICODE, choose_symbols
+from sources.ui.symbols import choose_symbols
 from sources.ui.themes import all_themes, resolve_theme
 
 
@@ -67,7 +68,7 @@ TAB_INFO: tuple[tuple[str, str, str, bool, bool], ...] = (
     ("rules", "Rules", "Rule", True, False),
     ("insights", "Insights", "Insg", True, False),
     ("fixes", "Fixes", "Fixs", True, True),
-    ("live", "Live", "Live", True, True),
+    ("live", "Live", "Live", True, False),
     ("project", "Project", "Proj", False, False),
     ("system", "System", "Syst", False, False),
 )
@@ -192,7 +193,7 @@ class JccsApp(App[int]):
     """
 
     TITLE: str = PROGRAM_NAME
-    CSS_PATH: ClassVar[list[Path]] = [STYLES_DIRECTORY / "app.tcss"]
+    CSS_PATH: ClassVar[list[Path]] = [STYLES_DIRECTORY / "app.tcss", *sorted(path for path in STYLES_DIRECTORY.glob("*.tcss") if path.name != "app.tcss")]
     COMMANDS = {JccsCommands}
     ENABLE_COMMAND_PALETTE: bool = True
 
@@ -235,9 +236,9 @@ class JccsApp(App[int]):
         self.clock: Callable[[], float] = clock
         self.wall_clock: Callable[[], float] = wall_clock
         self.global_info: GlobalInfo = global_info or self.backend.core.global_info()
+        self.symbols: MappingProxyType[str, str] = choose_symbols(self.global_info.config.ui.symbols, self.services.stdout, self.services.env)
         self.session: ProjectSession = ProjectSession()
         self.notifications: NoticeCenter = NoticeCenter()
-        self.symbols: MappingProxyType[str, str] = UNICODE
         self.state: UiState = UiState(self.backend.core.state_file(self.global_info))
         self.console_history: ConsoleHistory = ConsoleHistory(self.backend.core.console_history_file(self.global_info))
         self.console_completer: ConsoleCompleter = ConsoleCompleter()
@@ -256,13 +257,14 @@ class JccsApp(App[int]):
         self._last_verdict: bool | None = None
         self.crash: str | None = None
         self.restart_requested: bool = False
+        self.restart_pending: bool = False
         super().__init__()
         self.jobs: JobManager = JobManager(self.services, self._post, executor=executor, clock=clock)
         self.jobs.subscribe(self._job_changed)
         self.jobs.subscribe(self._job_finished, finished_only=True)
         for binding in textual_bindings(tuple(binding for binding in self.keymap if binding.scope == SCOPE_GLOBAL)):
             self._bindings.bind(binding.key, binding.action, binding.description, show=binding.show,  # type: ignore[union-attr]
-                                key_display=binding.key_display, priority=binding.key.startswith("ctrl+q"))
+                                key_display=binding.key_display, priority=binding.key.startswith(("ctrl+q", "ctrl+c")))
 
     # ------------------------------------------------------------------ set-up
 
@@ -312,7 +314,6 @@ class JccsApp(App[int]):
         self._loop = asyncio.get_running_loop()
         self._thread_id = threading.get_ident()
         ui = self.global_info.config.ui
-        self.symbols = choose_symbols(ui.symbols, self.services.stdout, self.services.env)
         for theme in all_themes():
             self.register_theme(theme)
         theme_name, theme_warning = resolve_theme(self.options.theme, self.state.get("theme") or ui.theme)
@@ -335,7 +336,12 @@ class JccsApp(App[int]):
         self.set_interval(1.0, self._tick)
         if self.options.watch:
             self.session.live = True
-        if root is not None:
+        if root is not None and self.options.config_file is None and self.options.config_error is None \
+                and not (root / ".JCCS").is_dir() and not self._start_tab and not self.options.screen:
+            from sources.ui.tabs.projects.opening import open_directory
+
+            open_directory(self, root)
+        elif root is not None:
             self.open_project(root, self.options.config_file, config_error=self.options.config_error,
                               tab=self._start_tab or (self.options.screen.value if self.options.screen else None))
         else:
@@ -363,7 +369,7 @@ class JccsApp(App[int]):
             self.call_later(callback)
             return
         try:
-            self._loop.call_soon_threadsafe(callback)
+            self._loop.call_soon_threadsafe(self.call_later, callback)
         except RuntimeError:
             pass
 
@@ -464,7 +470,7 @@ class JccsApp(App[int]):
                 Whether the tab is shown.
         """
         if tab_id == "history":
-            tab_id = "insights"
+            tab_id, sub_tab = "insights", sub_tab or "history"
         reason: str | None = self.disabled_tabs().get(tab_id)
         if reason is not None:
             self.toast(reason, "warning")
@@ -472,7 +478,8 @@ class JccsApp(App[int]):
         previous: TabPane = self._panes[self._active]
         previous.last_focus = self.focused if self.focused is not None and previous in self.focused.ancestors_with_self else previous.last_focus
         self._active = tab_id
-        self.query_one("#tabs", ContentSwitcher).current = f"tab-{tab_id}"
+        base: Screen[Any] = self.screen_stack[0] if self.screen_stack else self.screen
+        base.query_one("#tabs", ContentSwitcher).current = f"tab-{tab_id}"
         pane: TabPane = self._panes[tab_id]
         if sub_tab is not None and any(sub == sub_tab for sub, _ in pane.SUB_TABS):
             pane.select_sub_tab(sub_tab)
@@ -532,7 +539,12 @@ class JccsApp(App[int]):
                 Nothing.
         """
         pane: TabPane = self._panes[self._active]
-        self.run_worker(self.query_one(SubTabBar).show_sub_tabs(pane.SUB_TABS, pane.sub_tab), group="shell", exclusive=False)
+        base: Screen[Any] = self.screen_stack[0] if self.screen_stack else self.screen
+        try:
+            bar: SubTabBar = base.query_one(SubTabBar)
+        except NoMatches:
+            return
+        self.run_worker(bar.show_sub_tabs(pane.SUB_TABS, pane.sub_tab), group="shell", exclusive=False)
 
     def refresh_shell(self) -> None:
         """
@@ -543,14 +555,21 @@ class JccsApp(App[int]):
             None
                 Nothing.
         """
-        if not self.is_mounted:
+        if not self.screen_stack:
+            return
+        base: Screen[Any] = self.screen_stack[0]
+        try:
+            tab_bar: TabBar = base.query_one(TabBar)
+            header: HeaderBar = base.query_one(HeaderBar)
+            line: NotificationLine = base.query_one(NotificationLine)
+        except NoMatches:
             return
         badges: set[str] = {tab_id for tab_id, pane in self._panes.items() if pane.badge}
-        self.query_one(TabBar).update_tabs(self._active, self.disabled_tabs(), badges)
-        self.query_one(HeaderBar).refresh()
+        tab_bar.update_tabs(self._active, self.disabled_tabs(), badges)
+        header.refresh()
         self.refresh_sub_tabs()
         notice: Notice | None = self.notifications.line(self.wall_clock())
-        self.query_one(NotificationLine).update(notice.text if notice is not None else "")
+        line.update(notice.text if notice is not None else "")
 
     def broadcast(self, event: str) -> None:
         """
@@ -709,7 +728,8 @@ class JccsApp(App[int]):
         self.session.generation += 1
         generation: int = self.session.generation
         started: float = self.clock()
-        spec: JobSpec = JobSpec(JobKind.CHECK, "Check" if reason == "manual" else f"Check ({reason})", arguments,
+        title: str = "Check" if reason == "manual" else (f"Live run #{self.session.run_number + 1}" if reason == "live" else f"Check ({reason})")
+        spec: JobSpec = JobSpec(JobKind.CHECK, title, arguments,
                                 self.backend.check.check_body(arguments), cwd=root, key=f"check:{root}",
                                 on_done=lambda job: self._check_done(job, generation, started, reason))
         job: Job | None = self.submit(spec)
@@ -753,7 +773,7 @@ class JccsApp(App[int]):
                 self.session.config_error = self.session.check_error
             self.broadcast(EVENT_CHECK_FAILED)
             if reason != "live":
-                self.show_error("Check failed", self.session.check_error, "fix the problem, then press r.", log=True)
+                self.toast(f"Check failed: {self.session.check_error.splitlines()[0] if self.session.check_error else 'see the jobs panel'}", "error", self.action_jobs)
             return
         self.session.check_error = None
         self.session.report = run.report
@@ -786,11 +806,31 @@ class JccsApp(App[int]):
         if report is None:
             return "not checked"
         prefix: str = f"{symbols['spinner'][int(self.clock() * 10) % len(symbols['spinner'])]} " if self.session.running else ""
+        suffix: str = " (stale)" if self._stale() else ""
         if report.exit_code is ExitCode.OK:
-            return f"{prefix}{symbols['pass']} PASSED {report.outcome.counted}"
+            return f"{prefix}{symbols['pass']} PASSED {report.outcome.counted}{suffix}"
         if report.exit_code is ExitCode.INTERNAL:
-            return f"{prefix}{symbols['error']} ERROR"
-        return f"{prefix}{symbols['fail']} FAILED {report.outcome.counted}"
+            return f"{prefix}{symbols['error']} ERROR{suffix}"
+        return f"{prefix}{symbols['fail']} FAILED {report.outcome.counted}{suffix}"
+
+    def _stale(self) -> bool:
+        """
+            Whether the report no longer matches the run settings or the files (ui/04 stale report).
+
+            Returns
+            ----------
+            bool
+                True when the Findings model gives stale reasons.
+        """
+        try:
+            module: Any = import_module("sources.ui.tabs.findings.model")
+        except ModuleNotFoundError:
+            return False
+        reasons: Any = getattr(module, "stale_reasons", None)
+        try:
+            return bool(reasons(self)) if callable(reasons) else False
+        except Exception:
+            return False
 
     def limits_text(self) -> str | None:
         """
@@ -825,6 +865,9 @@ class JccsApp(App[int]):
             Job | None
                 The job, None when refused.
         """
+        if self.restart_pending:
+            self.toast("JCCS was updated: restart jccs ui before running anything else (System > Update).", "warning")
+            return None
         try:
             return self.jobs.submit(spec)
         except JobRefused as error:
@@ -871,7 +914,9 @@ class JccsApp(App[int]):
                 Nothing.
         """
         if self.is_mounted:
-            self.query_one(HeaderBar).refresh()
+            base: Screen[Any] = self.screen_stack[0] if self.screen_stack else self.screen
+            for header in base.query(HeaderBar):
+                header.refresh()
 
     def _job_finished(self, job: Job) -> None:
         """
@@ -887,8 +932,11 @@ class JccsApp(App[int]):
             None
                 Nothing.
         """
-        if job.state is JobState.FAILED and self.global_info.config.ui.bell:
-            self.bell()
+        if job.state is JobState.FAILED:
+            if self.global_info.config.ui.bell:
+                self.bell()
+            if job.kind not in (JobKind.CHECK, JobKind.CONSOLE, JobKind.LIVE, JobKind.DOCTOR):
+                self.toast(f"{job.title} failed: exit {int(job.exit_code) if job.exit_code is not None else 1}", "error", self.action_jobs)
         self.reload(job.spec.reloads, job)
 
     def reload(self, tags: Iterable[str], job: Job | None = None) -> None:
@@ -913,6 +961,8 @@ class JccsApp(App[int]):
         if RELOAD_INSTALL in tags:
             self.broadcast(EVENT_INSTALL)
             if job is not None and job.state is JobState.DONE:
+                self.restart_pending = True
+                self.refresh_shell()
                 self.ask_restart()
             return
         if RELOAD_PROJECT in tags:
@@ -951,6 +1001,10 @@ class JccsApp(App[int]):
             None
                 Nothing.
         """
+        if isinstance(self.screen, ProgressModal):
+            self.set_timer(0.3, self.ask_restart)
+            return
+
         def answer(restart: bool | None) -> None:
             if restart:
                 self.restart_requested = True
@@ -1104,6 +1158,8 @@ class JccsApp(App[int]):
             self.action_help()
         elif part == "project":
             self.show_tab("projects")
+        elif part == "restart":
+            self.ask_restart()
 
     def palette_entries(self) -> list[PaletteEntry]:
         """
@@ -1129,7 +1185,7 @@ class JccsApp(App[int]):
             if pane.TAB_ID not in disabled:
                 entries.extend(pane.palette_entries())
         for theme in sorted(self.available_themes):
-            entries.append(PaletteEntry(f"Theme: {theme}", lambda theme=theme: setattr(self, "theme", theme), "for this session"))
+            entries.append(PaletteEntry(f"Theme: {theme}", lambda theme=theme: self.choose_theme(theme), "kept in the UI state"))
         for line in reversed(self.console_history.lines[-20:]):
             entries.append(PaletteEntry(f"Run: {PROGRAM_NAME} {line}", lambda line=line: self.run_console_line(line), "console"))
         return entries
@@ -1149,6 +1205,24 @@ class JccsApp(App[int]):
                 The commands.
         """
         yield SystemCommand("Quit", "Quit jccs ui", self.action_quit)
+
+    def choose_theme(self, theme: str) -> None:
+        """
+            Switch the theme and keep it as the theme override of `state.json` (ui/01 UIN-08).
+
+            Parameters
+            ----------
+            theme : str
+                Theme name.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.theme = theme
+        self.state.data["theme"] = theme
+        self.state.save()
 
     def run_console_line(self, line: str) -> None:
         """
@@ -1175,7 +1249,7 @@ class JccsApp(App[int]):
             except ConsoleRefused as error:
                 self.toast(str(error), "warning")
         self.push_screen(drawer)
-        self.call_later(start)
+        drawer.call_later(start)
 
     # ------------------------------------------------------------------ actions of the global keys
 
@@ -1285,13 +1359,18 @@ class JccsApp(App[int]):
 
     def action_run(self) -> None:
         """
-            `r`, `F5`: run the check with the current run settings.
+            `r`, `F5`: run the check with the current run settings; while live mode is on, the live session runs it
+            (ui/05 section 5.1: run now, or one run queued after the current one).
 
             Returns
             ----------
             None
                 Nothing.
         """
+        live_run: Any = getattr(self._panes.get("live"), "run_now", None)
+        if self.session.live and callable(live_run):
+            live_run()
+            return
         self.run_check()
 
     def action_run_panel(self) -> None:
@@ -1380,7 +1459,7 @@ class JccsApp(App[int]):
             code = selected() if callable(selected) else None
         self.open_explain(code)
 
-    def open_explain(self, code: str | None) -> None:
+    def open_explain(self, code: str | None, path: str | None = None) -> None:
         """
             Open the Explain viewer.
 
@@ -1388,6 +1467,8 @@ class JccsApp(App[int]):
             ----------
             code : str | None
                 Code, None to ask it.
+            path : str | None
+                File of the finding (context of "Disable for this file"), None for the visible tab's selection.
 
             Returns
             ----------
@@ -1399,7 +1480,7 @@ class JccsApp(App[int]):
         except ModuleNotFoundError:
             self.toast("The Explain viewer is not available.", "warning")
             return
-        self.push_screen(module.ExplainViewer(code))
+        self.push_screen(module.ExplainViewer(code, path) if path is not None else module.ExplainViewer(code))
 
     def _open_overlay(self, module_name: str, class_name: str, missing: str) -> None:
         """
@@ -1444,7 +1525,7 @@ class JccsApp(App[int]):
         scopes.extend((f"{pane.TAB_ID}.{sub}", f"{pane.TITLE} > {title}") for sub, title in pane.SUB_TABS)
         self.push_screen(HelpScreen(scopes, self.keymap))
 
-    def action_back(self) -> None:
+    async def action_back(self) -> None:
         """
             `q`, `Escape`: close the overlay, go back in the tab, or quit on a tab root (ui/01 section 3.1).
 
@@ -1457,23 +1538,32 @@ class JccsApp(App[int]):
         back: Any = getattr(pane, "go_back", None)
         if callable(back) and back():
             return
-        self.action_quit()
+        await self.action_quit()
 
-    def action_copy_or_quit(self) -> None:
+    async def action_copy_or_quit(self) -> None:
         """
-            `Ctrl+C`: copy the selection when there is one, else quit.
+            `Ctrl+C` (a priority binding, so that the copy binding of Textual's screens does not take it): in the
+            console it cancels the running command (UIE-08), in a confirmation it is `Cancel` (ui/10 E125); else it
+            copies the selection when there is one, or quits.
 
             Returns
             ----------
             None
                 Nothing.
         """
+        interrupt: Any = getattr(self.screen, "action_interrupt", None)
+        if callable(interrupt):
+            interrupt()
+            return
+        if isinstance(self.screen, ConfirmModal):
+            self.screen.dismiss(None)
+            return
         selection: Any = self.screen.get_selected_text() if hasattr(self.screen, "get_selected_text") else None
         if selection:
             self.copy(selection, "the selection")
             self.screen.clear_selection()
             return
-        self.action_quit()
+        await self.action_quit()
 
     async def action_quit(self) -> None:
         """
@@ -1484,10 +1574,16 @@ class JccsApp(App[int]):
             None
                 Nothing.
         """
-        unsaved: int = sum(pane.unsaved_changes() for pane in self._panes.values())
+        counts: dict[str, int] = {tab_id: pane.unsaved_changes() for tab_id, pane in self._panes.items()}
+        unsaved: int = sum(counts.values())
         if unsaved:
-            self.confirm(f"Discard {unsaved} unsaved change{'s' if unsaved > 1 else ''} and quit?",
-                         "The changes of the editors are lost.", "Discard and quit", self._quit_now, destructive=True)
+            if counts.get("fixes", 0) == unsaved:
+                title: str = f"Discard {unsaved} accepted fix{'es' if unsaved > 1 else ''} and quit?"
+                body: str = "The decisions of the fix session are lost; no file was written."
+            else:
+                title = f"Discard {unsaved} unsaved change{'s' if unsaved > 1 else ''} and quit?"
+                body = "The changes of the editors are lost."
+            self.confirm(title, body, "Discard and quit", self._quit_now, destructive=True)
             return
         self._quit_now()
 
@@ -1500,9 +1596,11 @@ class JccsApp(App[int]):
             None
                 Nothing.
         """
-        writes: list[Job] = [job for job in self.jobs.running() if job.group is LockGroup.WRITE and job.state is JobState.RUNNING]
+        writes: list[Job] = [job for job in self.jobs.running()
+                             if job.group in (LockGroup.WRITE, LockGroup.INSTALL) and job.state is JobState.RUNNING]
         if writes:
-            self.notify("Finishing a write...", timeout=2)
+            installing: bool = any(job.group is LockGroup.INSTALL for job in writes)
+            self.notify("Finishing the update..." if installing else "Finishing a write...", timeout=2)
             self.set_timer(0.2, self._quit_now)
             return
         for job in self.jobs.running():
@@ -1562,19 +1660,24 @@ class JccsApp(App[int]):
             None
                 Nothing.
         """
-        self._check_size()
+        self._check_size((event.size.width, event.size.height))
         self.refresh_shell()
 
-    def _check_size(self) -> None:
+    def _check_size(self, size: tuple[int, int] | None = None) -> None:
         """
             Show or hide the too-small screen.
+
+            Parameters
+            ----------
+            size : tuple[int, int] | None
+                New terminal size (a resize event is handled before `self.size` changes), None for the current one.
 
             Returns
             ----------
             None
                 Nothing.
         """
-        width, height = self.size
+        width, height = size if size is not None else self.size
         small: bool = width < MINIMUM_SIZE[0] or height < MINIMUM_SIZE[1]
         if small and self._too_small is None:
             self._too_small = TooSmallScreen()
@@ -1648,7 +1751,7 @@ def run_app(options: UiOptions, services: Services) -> ExitCode:
     if options.monochrome:
         os.environ["NO_COLOR"] = "1"
     app: JccsApp = JccsApp(options, services)
-    app.run(mouse=options.mouse)
+    app.run(mouse=options.mouse and app.global_info.config.ui.mouse is not False)
     if app.crash is not None:
         raise RuntimeError(app.crash)
     if app.restart_requested:

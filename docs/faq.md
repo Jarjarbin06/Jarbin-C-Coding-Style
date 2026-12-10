@@ -91,7 +91,8 @@ cache.
 
 `jccs check`, `jccs watch`, `jccs rule`, `jccs explain`, `jccs info` and `jccs test` never use the network. Only
 `jccs update` contacts the release server, so **JCCS** works on a machine without network access once it is
-installed.
+installed. In [`jccs ui`](guides/ui.md), only **System** > **Update** and the update check of **System** > **Doctor**
+(without **Offline**) use the network.
 
 ## Reporting a bug
 

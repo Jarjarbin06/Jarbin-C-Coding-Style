@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
-from sources.constants import LINES_PER_KLOC, SEVERITY_RANK
+from sources.constants import LINES_PER_KLOC, SEVERITY_RANK, STATS_SCHEMA_VERSION
 from sources.engine.api import effective_min_severity
 from sources.enums import Detection, SeverityLevel, StatsSection
 from sources.insights.snapshot import Snapshot, SnapshotDiagnostic
@@ -14,6 +14,9 @@ SEVERITIES_DESCENDING: tuple[SeverityLevel, ...] = (SeverityLevel.FATAL, Severit
 
 # Name of the Directories row of the files at the project root.
 ROOT_DIRECTORY: str = "."
+
+# Sections whose rows have a density column.
+DENSITY_SECTIONS: frozenset[StatsSection] = frozenset({StatsSection.FILE, StatsSection.DIRECTORY})
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,3 +310,46 @@ def build_stats(
         top_rule=next((row.name for row in _rows(marked, lambda item: item.code) if row.counted), None),
         top_file=next((row.name for row in _rows(marked, lambda item: item.path) if row.counted), None),
     )
+
+
+def stats_payload(stats: ProjectStats, project_id: str) -> dict[str, Any]:
+    """
+        JSON object of `jccs stats --json` (plan 13, section 8.3).
+
+        Parameters
+        ----------
+        stats : ProjectStats
+            The statistics.
+        project_id : str
+            Project ID (as in the history).
+
+        Returns
+        ----------
+        dict[str, Any]
+            The object.
+    """
+    def row(item: StatsRow, section: StatsSection) -> dict[str, Any]:
+        payload: dict[str, Any] = {"name": item.name}
+        if section is StatsSection.RULE:
+            payload["rule_id"] = item.rule_id
+            payload["title"] = item.title
+        payload.update({"counted": item.counted, "total": item.total})
+        if section in DENSITY_SECTIONS:
+            payload["density"] = item.density
+        return payload
+
+    return {
+        "schema_version": STATS_SCHEMA_VERSION,
+        "project": {"id": project_id, "root": stats.root},
+        "source": "last",
+        "run": stats.run,
+        "fail_on": stats.fail_on.value,
+        "totals": {
+            "files": stats.files, "lines": stats.lines, "diagnostics": stats.diagnostics, "counted": stats.counted,
+            "review": stats.review, **{level.value: count for level, count in stats.severities.items()},
+        },
+        "density": stats.density,
+        "fixable": {"count": stats.fixable, "share": round(stats.fixable_share, 4)},
+        "sections": {section.section.value: [row(item, section.section) for item in section.rows] for section in stats.sections},
+        "truncated": {section.section.value: section.dropped for section in stats.sections},
+    }

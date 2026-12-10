@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path          fix: any  search
+ group: flat  top: -  [ ] new since last
+ Mk  Sev▲    Code            Location                  Message                                                                               Fix   New  Cnt
+     MAJOR   C-C3            src/bad.c:10:5            the goto keyword is forbidden                                                                    yes
+     MINOR   C-G7            src/bad.c:12:14           trailing space(s)                                                                     safe       yes
+     MINOR   C-L3:comma      src/main.c:8:15           no space before a comma and one space after it                                        safe       yes
+     MINOR   C-L3:binary_op  src/main.c:10:13          operator '+' must have one space on both sides                                        safe       yes
+     MINOR   C-G7            src/main.c:10:16          trailing space(s)                                                                     safe       yes
+     REVIEW  C-O3:logical_e  src/bad.c:1:1             Does src/bad.c match a single logical entity, grouping only related functions?
+     REVIEW  C-O4:meaning    src/bad.c:1:1             Is the name of src/bad.c (and of its folders) English, clear, precise, explicit and
+     REVIEW  C-F1            src/bad.c:8:1             Does 'main' do only one thing, at one level of abstraction, with a single reason to
+     REVIEW  C-F2:meaning    src/bad.c:8:1             Does the name 'main' define the task the function executes, in English?
+     REVIEW  C-L2:level      src/bad.c:11:1            indentation of 0 space(s), expected 4
+     REVIEW  C-O3:logical_e  src/main.c:1:1            Does src/main.c match a single logical entity, grouping only related functions?
+     REVIEW  C-O4:meaning    src/main.c:1:1            Is the name of src/main.c (and of its folders) English, clear, precise, explicit and
+     REVIEW  C-F1            src/main.c:8:1            Does 'add' do only one thing, at one level of abstraction, with a single reason to c
+     REVIEW  C-F2:meaning    src/main.c:8:1            Does the name 'add' define the task the function executes, in English?
+     REVIEW  C-A4            src/main.c:8:5 ╔══════════════════════════════════════════════════════════════════════╗
+                                            ║                                                                      ║
+                                            ║  Group by                                                            ║
+                                            ║                                                                      ║
+                                            ║  ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  ║
+                                            ║  ▊ No grouping                                                    ▎  ║
+                                            ║  ▊ By file                                                        ▎  ║
+                                            ║  ▊ By rule                                                        ▎  ║
+                                            ║  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  ║
+                                            ║                                                                      ║
+                                            ╚══════════════════════════════════════════════════════════════════════╝
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                 15 of 15 shown  0 hidden below info  0 filtered
+ why: Jumps with goto break the top-down reading of a function and quickly lead to tangled control flow.   no safe fix: Replace the jump with a loop, an early
+ return or a call to a helper function that handles the shared cleanup.
+
+ e Explain the selected code  n New since the last full run  b Cycle the group mode  t Keep the N largest groups  f Fix the selection or the marked ▏^p palette

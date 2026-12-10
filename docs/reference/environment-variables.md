@@ -15,6 +15,7 @@ are described in the [generated reference](flags.md); this page lists only what 
 - [Doctor](#doctor)
 - [Init](#init)
 - [Watch](#watch)
+- [Terminal UI](#terminal-ui)
 - [Git and Python](#git-and-python)
 - [See also](#see-also)
 
@@ -171,6 +172,20 @@ Set by `jccs watch` for the command of `--on-change`, which also gets the enviro
 | `JCCS_FIXED`   | Shown findings gone since the previous run                 |
 
 See [Run a command after each check](../guides/watch.md#run-a-command-after-each-check).
+
+## Terminal UI
+
+Read by [`jccs ui`](../guides/ui.md) (since 2.2.0), besides the variables of the commands it runs.
+
+| Variable                   | Value              | Used for                                                                   | Default              |
+|----------------------------|--------------------|----------------------------------------------------------------------------|----------------------|
+| `TERM`                     | Terminal type      | Unset or `dumb` stops `jccs ui` with exit code `2`; `linux` draws ASCII symbols | Set by the terminal  |
+| `NO_COLOR`, `JCCS_NO_COLOR` | Any, even empty   | Monochrome UI, no animations                                               | Not set              |
+| `VISUAL`, `EDITOR`         | Editor command     | `o` and `e`: open a file at the line, `VISUAL` first                       | Not set              |
+| `JCCS_GLOBAL_DIR`          | Absolute directory | `config.ini` (`[ui]`), `ui/state.json`, `ui/console-history`, `logs/` for crash logs | `$HOME/.JCCS-global` |
+
+The live hook of the **Live** tab gets the same `JCCS_EXIT`, `JCCS_COUNTED`, `JCCS_NEW` and `JCCS_FIXED` variables as
+the `--on-change` command of [Watch](#watch).
 
 ## Git and Python
 

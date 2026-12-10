@@ -46,7 +46,7 @@ Tab shown at start (history is an alias of insights). `<screen>` is one of `proj
 Example:
 
 ```bash
-jccs ui --screen projects
+jccs ui --screen findings
 ```
 
 ## `--watch`
@@ -74,7 +74,7 @@ Colour theme (default: [ui] theme, else jccs-dark); any Textual theme name is ac
 Example:
 
 ```bash
-jccs ui --theme my_rule
+jccs ui --theme jccs-light
 ```
 
 ## `--no-mouse`
@@ -102,7 +102,7 @@ Use a specific .ini config file/dir instead of the project one.
 Example:
 
 ```bash
-jccs ui --config src
+jccs ui --config .JCCS/.jccs.ini
 ```
 
 ## Global flags
@@ -112,15 +112,16 @@ These flags of `jccs` are also accepted after `ui`: [`-h`](global.md#-h), [`--he
 
 ## Exit codes
 
-| Exit code | Meaning                                   |
-|----------:|-------------------------------------------|
-| `0`       | Success                                   |
-| `1`       | Internal error in **JCCS**                |
-| `2`       | Bad command line                          |
-| `4`       | Environment problem (git, network, files) |
+| Exit code | Meaning                                                                                    |
+|----------:|--------------------------------------------------------------------------------------------|
+| `0`       | You quit the UI                                                                            |
+| `1`       | The UI crashed: the traceback is in the crash log named on standard error                  |
+| `2`       | No terminal, TERM unset or dumb, bad PATH, --screen without a project, or an unknown theme |
+| `4`       | Textual is missing or cannot be imported, or the --config path has no file                 |
 
 ## See also
 
+- [Use the terminal UI](../../guides/ui.md): the tabs, the keys, the console, jobs and live mode
 - [Flags](../flags.md): every flag of every command on one page
 - [Global flags](global.md): flags accepted by every command
 - [Exit codes](../exit-codes.md): what each exit code means

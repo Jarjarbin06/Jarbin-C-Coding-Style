@@ -80,7 +80,9 @@ class HeaderBar(Static):
             if limits:
                 parts.append(("limits", limits, "bold"))
         if session.live:
-            parts.append(("live", f"{symbols['live']} live" + ("" if session.root else " (waiting for a project)"), "bold"))
+            parts.append(("live", f"{symbols['live']} {session.extra.get('live.label') or 'live'}" + ("" if session.root else " (waiting for a project)"), "bold"))
+        if getattr(app, "restart_pending", False):
+            parts.append(("restart", "restart needed", "bold"))
         running: int = len(app.jobs.running())
         if running:
             parts.append(("jobs", f"{running} job{'s' if running > 1 else ''}", ""))

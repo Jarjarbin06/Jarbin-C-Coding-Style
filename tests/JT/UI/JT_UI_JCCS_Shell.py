@@ -5,6 +5,7 @@ from typing import Any
 
 from jarbin_toolkit_jartest import Assertion, JarTest
 
+from sources.ui.jobs import JobKind
 from sources.ui.options import UiOptions
 from tests.JT.UI.helpers import CLEAN_SOURCE, make_app, make_project, run_pilot, screen_text, temporary_global, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
@@ -47,7 +48,8 @@ def JT_shell_check_at_start() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, bool, str, tuple[str, ...]]:
             await wait_for(pilot, lambda: app.session.report is not None or app.session.check_error is not None)
-            return app.active_tab, app.session.report is not None, app.verdict_text(), app.jobs.jobs[0].argv
+            check = next(job for job in app.jobs.jobs if job.kind is JobKind.CHECK)
+            return app.active_tab, app.session.report is not None, app.verdict_text(), check.argv
         tab, has_report, verdict, argv = run_pilot(app, scenario)
         Assertion.eq(tab, "overview", "first tab")
         Assertion(has_report, "no report")
@@ -174,7 +176,7 @@ def JT_shell_invalid_config_opens_configuration() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, dict[str, str], int]:
             await pilot.pause()
-            return app.active_tab, app.disabled_tabs(), len(app.jobs.jobs)
+            return app.active_tab, app.disabled_tabs(), sum(1 for job in app.jobs.jobs if job.kind is JobKind.CHECK)
         tab, disabled, jobs = run_pilot(app, scenario)
         Assertion.eq(tab, "project", "tab")
         Assertion.eq(disabled.get("findings"), "The configuration is invalid.", "findings disabled")

@@ -16,6 +16,7 @@ that it works.
 - [Install with pipx](#install-with-pipx)
 - [Install from a checkout](#install-from-a-checkout)
 - [Check the installation](#check-the-installation)
+- [Install the terminal UI](#install-the-terminal-ui)
 - [Uninstall](#uninstall)
 - [See also](#see-also)
 
@@ -155,6 +156,47 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
 
 **JCCS** is installed. Continue with [First check](first-check.md).
 
+## Install the terminal UI
+
+Since 2.2.0, [`jccs ui`](../guides/ui.md) opens a full-screen terminal application. It needs the **Textual** package,
+the optional `[ui]` extra of **JCCS**, which the steps above do not install with **pipx**.
+
+- **With pipx:** add **Textual** to the environment of **JCCS**:
+
+  ```bash
+  pipx inject jarbin-c-coding-style textual==8.2.8
+  ```
+
+  Or install **JCCS** with the extra from the start:
+
+  ```bash
+  pipx install "jarbin-c-coding-style[ui]"
+  ```
+
+- **From a checkout:** `make install` already installs **Textual** with the development dependencies. To install it
+  in a checkout synced without them, run from the checkout:
+
+  ```bash
+  uv sync --extra ui
+  ```
+
+Check that it is installed:
+
+```bash
+jccs doctor --offline --only install
+```
+
+The output ends with these lines:
+
+```text
+  ok       ui                    textual 8.2.8 installed
+
+Summary: 6 ok, 0 warning, 0 error, 1 skipped.
+```
+
+Without **Textual**, the line reads `not installed (optional, needed by jccs ui)`, and `jccs ui` stops with exit code
+`4` and the command to run for your installation. [`jccs update`](../guides/updating.md) keeps the extra.
+
 ## Uninstall
 
 With **pipx**:
@@ -183,6 +225,7 @@ From a checkout:
 
 - [First check](first-check.md): run **JCCS** on a small C project
 - [Updating](../guides/updating.md): move to a newer release with `jccs update`
+- [Use the terminal UI](../guides/ui.md): run every command from one full-screen application
 - [Shell completion](../guides/shell-completion.md): complete `jccs` flags in your shell
 - [Troubleshooting](../troubleshooting.md): `jccs info --check-env` reports a problem
 - [Doctor](../guides/doctor.md): what each `jccs doctor` check means and what `--fix` repairs

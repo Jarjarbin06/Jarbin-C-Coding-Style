@@ -1,24 +1,20 @@
 import json
-import re
 from collections.abc import Callable, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from math import floor
 from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
-from sources.constants import CONFIRMATIONS, LOCAL_TIME_FORMAT, STORE_TIME_FORMAT
+from sources.constants import CONFIRMATIONS, LOCAL_TIME_FORMAT
 from sources.enums import ExitCode, HistoryMetric
 from sources.errors.usage import UsageError
-from sources.insights.store import ForgottenProject, HistoryStore, ProjectEntry, RunRecord, StoredRun, global_directory, project_id
-from sources.insights.snapshot import delete_snapshots
+from sources.insights.history_view import HISTORY_SCHEMA_VERSION, deltas, forget_result, history_payload, load_runs, local_time, parse_since
+from sources.insights.store import ForgottenProject, HistoryStore, ProjectEntry, RunRecord, StoredRun, forget_projects, global_directory, project_id
 from sources.outputs.terminal.layout import ascii_only, terminal_width, text_table
 from sources.services import Services
 
-
-# Version of the `history --json` output contract (plan 13, section 9.5).
-HISTORY_SCHEMA_VERSION: int = 1
 
 # Rows shown when --limit is not given (without --graph).
 DEFAULT_LIMIT: int = 20
@@ -36,64 +32,8 @@ SEVERITY_LABEL_WIDTH: int = 7
 # Text printed when the project has no recorded run.
 NO_HISTORY: str = "no history yet"
 
-# Pattern of a duration given to --since: a number and a unit (minutes, hours, days, weeks).
-DURATION_PATTERN: re.Pattern[str] = re.compile(r"(\d+)([mhdw])")
-
-# Length of each unit of DURATION_PATTERN.
-DURATION_UNITS: dict[str, timedelta] = {"m": timedelta(minutes=1), "h": timedelta(hours=1), "d": timedelta(days=1), "w": timedelta(weeks=1)}
-
 # Characters of a commit shown in the table.
 SHORT_COMMIT_LENGTH: int = 7
-
-
-def _local(started_at: str) -> datetime:
-    """
-        Local time of a stored UTC time.
-
-        Parameters
-        ----------
-        started_at : str
-            UTC ISO 8601 time with Z.
-
-        Returns
-        ----------
-        datetime
-            The local time.
-    """
-    return datetime.strptime(started_at, STORE_TIME_FORMAT).replace(tzinfo=timezone.utc).astimezone()
-
-
-def parse_since(text: str, now: datetime) -> str:
-    """
-        UTC lower bound of `--since`: a local date (`2026-11-01`, local midnight) or a duration back from now
-        (`30m`, `12h`, `7d`, `2w`).
-
-        Parameters
-        ----------
-        text : str
-            Value of --since.
-        now : datetime
-            Current time (aware).
-
-        Returns
-        ----------
-        str
-            UTC ISO 8601 time with Z.
-
-        Raises
-        ----------
-        UsageError
-            The value is neither a date nor a duration.
-    """
-    duration: re.Match[str] | None = DURATION_PATTERN.fullmatch(text)
-    if duration is not None:
-        moment: datetime = now - int(duration.group(1)) * DURATION_UNITS[duration.group(2)]
-    else:
-        try:
-            moment = datetime.strptime(text, "%Y-%m-%d").astimezone()
-        except ValueError:
-            raise UsageError(f"Invalid --since value '{text}'.", "Give a date (2026-11-01) or a duration (30m, 12h, 7d, 2w).") from None
-    return moment.astimezone(timezone.utc).strftime(STORE_TIME_FORMAT)
 
 
 def _signed(value: int) -> str:
@@ -111,51 +51,6 @@ def _signed(value: int) -> str:
             The text.
     """
     return f"{value:+d}"
-
-
-def run_payload(run: StoredRun, delta: int | None) -> dict[str, Any]:
-    """
-        JSON object of a run (plan 13, section 9.5).
-
-        Parameters
-        ----------
-        run : StoredRun
-            The run.
-        delta : int | None
-            Counted findings minus those of the next older listed run, or None.
-
-        Returns
-        ----------
-        dict[str, Any]
-            The object.
-    """
-    record: RunRecord = run.record
-    return {
-        "id": run.id, "started_at": record.started_at, "version": record.version, "scope": record.scope,
-        "files": record.files, "lines": record.lines, "fatal": record.fatal, "major": record.major, "minor": record.minor,
-        "info": record.info, "counted": record.counted, "review": record.review, "hidden": record.hidden,
-        "score": record.score, "grade": record.grade, "exit_code": record.exit_code, "delta": delta,
-        "duration_ms": record.duration_ms, "git": {"branch": record.git_branch, "commit": record.git_commit},
-        "selection": record.selection,
-    }
-
-
-def _deltas(runs: Sequence[StoredRun]) -> list[int | None]:
-    """
-        Delta of each listed run (newest first): its counted findings minus those of the next older listed run; None
-        for the oldest.
-
-        Parameters
-        ----------
-        runs : Sequence[StoredRun]
-            The runs, newest first.
-
-        Returns
-        ----------
-        list[int | None]
-            The deltas, in the same order.
-    """
-    return [run.record.counted - runs[index + 1].record.counted if index + 1 < len(runs) else None for index, run in enumerate(runs)]
 
 
 def render_runs(root: Path, runs: Sequence[StoredRun], all_scopes: bool) -> str:
@@ -178,11 +73,11 @@ def render_runs(root: Path, runs: Sequence[StoredRun], all_scopes: bool) -> str:
     """
     headers: tuple[str, ...] = ("Date", "Version", "Scope", "Files", "Fatal", "Major", "Minor", "Info", "Counted", "Score", "Delta", "Commit")
     rows: list[list[str]] = []
-    for run, delta in zip(runs, _deltas(runs)):
+    for run, delta in zip(runs, deltas(runs)):
         record: RunRecord = run.record
         commit: str = record.git_commit[:SHORT_COMMIT_LENGTH] if record.git_commit != "-" else "-"
         rows.append([
-            _local(record.started_at).strftime(LOCAL_TIME_FORMAT), record.version, record.scope, str(record.files),
+            local_time(record.started_at).strftime(LOCAL_TIME_FORMAT), record.version, record.scope, str(record.files),
             str(record.fatal), str(record.major), str(record.minor), str(record.info), str(record.counted),
             f"{record.score} {record.grade}", "-" if delta is None else _signed(delta), commit,
         ])
@@ -255,8 +150,8 @@ def render_graph(runs: Sequence[StoredRun], metric: HistoryMetric, width: int, *
         values: list[int] = [run.record.counted if metric is HistoryMetric.COUNTED else run.record.score for run in shown]
         low, high = min(values), max(values)
         lines = [f"{metric.value}  {len(shown)} {kind}  max {high}  min {low}  last {values[-1]}", _levels(values, low, high, levels)]
-    first: str = _local(shown[0].record.started_at).strftime("%Y-%m-%d")
-    last: str = _local(shown[-1].record.started_at).strftime("%Y-%m-%d")
+    first: str = local_time(shown[0].record.started_at).strftime("%Y-%m-%d")
+    last: str = local_time(shown[-1].record.started_at).strftime("%Y-%m-%d")
     columns: int = len(shown)
     axis: str = first + last.rjust(columns - len(first)) if columns >= len(first) + 1 + len(last) else last
     lines.append(" " * label_width + axis)
@@ -283,7 +178,7 @@ def render_projects(entries: Sequence[ProjectEntry]) -> str:
         last: StoredRun | None = entry.last_full
         result: str = "-" if last is None else ("PASSED" if last.record.exit_code == 0 else "FAILED")
         score: str = "-" if last is None else f"{last.record.score} {last.record.grade}"
-        rows.append([path, _local(entry.last_run).strftime(LOCAL_TIME_FORMAT), result, score, str(entry.runs)])
+        rows.append([path, local_time(entry.last_run).strftime(LOCAL_TIME_FORMAT), result, score, str(entry.runs)])
     return "\n".join(text_table(("Path", "Last run", "Result", "Score", "Runs"), rows, frozenset({4}))) + "\n"
 
 
@@ -384,36 +279,27 @@ def _forget(flags: CommandArguments, services: Services, directory: Path | None,
     if every and flags["root"].is_called:
         raise UsageError("--forget --all forgets every project; it cannot be combined with -r.", "Drop -r, or drop --all to forget one project.")
     as_json: bool = flags["json"].is_called
-    store: HistoryStore | None = HistoryStore.open_writer(directory, create=False) if directory is not None else None
-    if store is None:
+    target: str | None = None if every else project_id(root)
+
+    def confirm(entries: list[ProjectEntry]) -> bool:
+        if flags["yes"].is_called:
+            return True
+        if not (_is_terminal(services.stdin) and _is_terminal(services.stdout)):
+            raise UsageError("--forget asks for a confirmation and needs a terminal.", "Add -y to forget without confirmation.")
+        runs: int = sum(entry.runs for entry in entries)
+        question: str = f"Forget {runs} runs of {entries[0].root}? [y/N] " if target is not None else f"Forget {len(entries)} projects ({runs} runs)? [y/N] "
+        services.stdout.write(question)
+        services.stdout.flush()
+        return services.stdin.readline().strip().lower() in CONFIRMATIONS
+
+    removed: list[ForgottenProject] | None = forget_projects(directory, target, confirm)
+    if removed is None:
+        services.stdout.write("nothing forgotten\n")
+        return ExitCode.OK
+    if not removed:
         services.stdout.write(json.dumps({"schema_version": HISTORY_SCHEMA_VERSION, "forgotten": []}) + "\n" if as_json else "nothing to forget\n")
         return ExitCode.OK
-    try:
-        target: str | None = None if every else project_id(root)
-        entries: list[ProjectEntry] = [entry for entry in store.projects() if target is None or entry.id == target]
-        if not entries:
-            services.stdout.write(json.dumps({"schema_version": HISTORY_SCHEMA_VERSION, "forgotten": []}) + "\n" if as_json else "nothing to forget\n")
-            return ExitCode.OK
-        runs: int = sum(entry.runs for entry in entries)
-        if not flags["yes"].is_called:
-            if not (_is_terminal(services.stdin) and _is_terminal(services.stdout)):
-                raise UsageError("--forget asks for a confirmation and needs a terminal.", "Add -y to forget without confirmation.")
-            question: str = f"Forget {runs} runs of {entries[0].root}? [y/N] " if target is not None else f"Forget {len(entries)} projects ({runs} runs)? [y/N] "
-            services.stdout.write(question)
-            services.stdout.flush()
-            if services.stdin.readline().strip().lower() not in CONFIRMATIONS:
-                services.stdout.write("nothing forgotten\n")
-                return ExitCode.OK
-        removed: list[ForgottenProject] = store.forget(target)
-    finally:
-        store.close()
-    delete_snapshots(directory, None if target is None else [item.id for item in removed])
-    if as_json:
-        services.stdout.write(json.dumps({"schema_version": HISTORY_SCHEMA_VERSION, "forgotten": [{"id": item.id, "root": item.root, "runs": item.runs} for item in removed]}) + "\n")
-    elif target is not None:
-        services.stdout.write(f"forgot {removed[0].runs} runs of {removed[0].root}\n")
-    else:
-        services.stdout.write(f"forgot {len(removed)} projects ({sum(item.runs for item in removed)} runs)\n")
+    services.stdout.write(forget_result(removed, every_project=target is None, as_json=as_json))
     return ExitCode.OK
 
 
@@ -449,8 +335,8 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
         return _forget(flags, services, directory, root)
     as_json: bool = flags["json"].is_called
     since: str | None = parse_since(str(flags["since"].value), datetime.now().astimezone()) if flags["since"].is_called else None
-    store: HistoryStore | None = HistoryStore.open_reader(directory) if directory is not None else None
     if flags["projects"].is_called:
+        store: HistoryStore | None = HistoryStore.open_reader(directory) if directory is not None else None
         limit: int = int(flags["limit"].value) if flags["limit"].is_called else DEFAULT_LIMIT
         entries: list[ProjectEntry] = store.projects(limit) if store is not None else []
         if store is not None:
@@ -466,20 +352,9 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
     limit = int(flags["limit"].value) if flags["limit"].is_called else default_limit
     all_scopes: bool = flags["all_scopes"].is_called
     identifier: str = project_id(root)
-    runs: list[StoredRun] = []
-    if store is not None:
-        try:
-            runs = store.runs(identifier, all_scopes=all_scopes, since=since, limit=limit)
-        finally:
-            store.close()
+    runs: list[StoredRun] = load_runs(directory, identifier, all_scopes=all_scopes, since=since, limit=limit)
     if as_json:
-        payload: dict[str, Any] = {
-            "schema_version": HISTORY_SCHEMA_VERSION,
-            "project": {"id": identifier, "root": str(root)},
-            "scopes": ["full", "partial"] if all_scopes else ["full"],
-            "runs": [run_payload(run, delta) for run, delta in zip(runs, _deltas(runs))],
-        }
-        services.stdout.write(json.dumps(payload, indent=2) + "\n")
+        services.stdout.write(json.dumps(history_payload(identifier, root, runs, all_scopes), indent=2) + "\n")
         return ExitCode.OK
     if not runs:
         services.stdout.write(NO_HISTORY + "\n")

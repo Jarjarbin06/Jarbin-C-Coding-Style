@@ -64,7 +64,8 @@ docs/
 │   ├── statistics.md
 │   ├── score.md
 │   ├── doctor.md
-│   └── watch.md
+│   ├── watch.md
+│   └── ui.md
 ├── integrations/                 How-to guides for external tools
 │   ├── ci-github.md
 │   ├── ci-gitlab.md
@@ -94,7 +95,8 @@ docs/
 │   │   ├── stats.md
 │   │   ├── score.md
 │   │   ├── doctor.md
-│   │   └── init.md
+│   │   ├── init.md
+│   │   └── ui.md
 │   ├── rules/                    Generated: one page per category (C-O, C-G, C-F, C-L, C-V, C-C, C-H, C-A, extensions)
 │   │   ├── README.md
 │   │   └── <category>.md

@@ -4,7 +4,7 @@ Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md,
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -305,7 +305,8 @@ rule with default arguments, and compares the produced `path:line:column:check` 
 must report no non-review finding. When the rule produced fixable findings, `_fix_problems` also fixes the example
 and requires a fixpoint without rejected fix, and an idempotent second run.
 
-Used by `jccs rule --validate` and `--export` (`sources/subcommands/rule/handler.py`), the self-test
+Used by `jccs rule --validate` (`sources/rules/validation.py`) and `--export`
+(`sources/configs/custom_rules.py:export_text`), the rule editor of `jccs ui`, the self-test
 (`selftest/rules/...`) and `JT_ENGINE_JCCS_Examples`.
 
 ## 5. Extension points

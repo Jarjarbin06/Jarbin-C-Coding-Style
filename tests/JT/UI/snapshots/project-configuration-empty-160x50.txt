@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Configuration  Init  Presets  Maintenance  Paths
+ project ~/demo   config .JCCS/.jccs.ini (schema 2)   global ~/.JCCS-global/config.ini (absent)
+ File: (•) Project  ( ) Global (f)      Raw (t)       -c file... (c)                                       no unsaved change      Diff (v)      Save (ctrl+s)
+▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  │ [jccs]   U upgrade to schema 2
+▊ [jccs]                  ▎  │ Key                 Value           Default      Origin
+▊ [paths]                 ▎  │  version            2  (read-only)  2            project :9
+▊ [rules]                 ▎  │  min_jccs_version   not set         not set      default
+▊ [history]               ▎  │  include            not set         not set      default
+▊ [limits]                ▎  │  exclude            not set         not set      default
+▊ [watch]                 ▎  │  max_file_size      1048576         1048576      project :17
+▊                         ▎  │  use_gitignore      true            true         project :19
+▊                         ▎  │  fail_on            minor           minor        project :22
+▊                         ▎  │  max_errors         0               0            project :24
+▊                         ▎  │  strict_heuristics  false           false        project :26
+▊                         ▎  │  cache              true            true         project :28
+▊                         ▎  │  cache_dir          .JCCS/cache     .JCCS/cache  project :30
+▊                         ▎  │  history            true            true         project :32
+▊                         ▎  │  explain            false           false        project :34
+▊                         ▎  │  group_by           file            file         project :37
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊                         ▎  │
+▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  │
+  + Rule section (a)         │
+  + Override (o)             │ version: Schema version of this file.
+ Problems: none. File valid. Binding checked 000 h 00 min ago.
+
+ Ctrl+S Save (diff first)  u Revert the unsaved changes  t Raw or structured editor  v Diff of the unsaved changes  f Project or global file  c Anot▏^p palette

@@ -47,6 +47,15 @@ produced by `jccs` itself; paths in them are examples.
 - [Format not available with watch](#format-not-available-with-watch)
 - [Notify-on needs notify](#notify-on-needs-notify)
 - [Watch notifications are disabled](#watch-notifications-are-disabled)
+- [jccs ui needs a terminal](#jccs-ui-needs-a-terminal)
+- [TERM cannot draw the UI](#term-cannot-draw-the-ui)
+- [Textual is not installed](#textual-is-not-installed)
+- [Screen needs a project](#screen-needs-a-project)
+- [Unknown theme](#unknown-theme)
+- [Terminal too small](#terminal-too-small)
+- [Mouse does nothing in tmux](#mouse-does-nothing-in-tmux)
+- [Copy does not reach the clipboard](#copy-does-not-reach-the-clipboard)
+- [Global configuration ignored](#global-configuration-ignored)
 - [See also](#see-also)
 
 ## Start with jccs doctor
@@ -65,9 +74,9 @@ means and what `--fix` repairs.
 
 | Exit code | Meaning                                   | Entries                                                    |
 |----------:|-------------------------------------------|------------------------------------------------------------|
-| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify) |
+| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme) |
 | `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Limits need schema 2](#limits-need-schema-2), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Invalid preset](#invalid-preset) |
-| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries |
+| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed) |
 | `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors) |
 | `127`     | The shell found no `jccs` command         | [Command not found](#command-not-found)                    |
 
@@ -714,6 +723,136 @@ notification:
 notify-send test
 ```
 
+## jccs ui needs a terminal
+
+```text
+jccs: error: jccs ui needs a terminal: stdin or stdout is not a TTY.
+hint: run jccs ui in a terminal; use jccs check in scripts and pipes.
+```
+
+**Cause:** [`jccs ui`](guides/ui.md) draws a full-screen application, so both its input and its output must be a
+terminal. A pipe, a redirection, a CI job or an editor task is not. The command stops with exit code `2`.
+
+**Fix:** run `jccs ui` in a terminal, and `jccs check` in scripts and pipes:
+
+```bash
+jccs check --summary-only
+```
+
+## TERM cannot draw the UI
+
+```text
+jccs: error: jccs ui needs a terminal with cursor control: TERM=dumb.
+hint: set TERM (for example TERM=xterm-256color), or use jccs check.
+```
+
+**Cause:** the terminal type `dumb`, or no `TERM` at all (`TERM=(unset)` in the message), cannot move the cursor. Some
+editor consoles set it. The command stops with exit code `2`.
+
+**Fix:** run it from a full terminal, or set the type for one run:
+
+```bash
+TERM=xterm-256color jccs ui
+```
+
+## Textual is not installed
+
+```text
+jccs: error: jccs ui needs the optional package textual.
+hint: uv sync --extra ui (in /home/user/tools/Jarbin-C-Coding-Style)
+```
+
+**Cause:** **Textual**, the optional `[ui]` extra, is not installed. The hint gives the command for your installation:
+`uv sync --extra ui` in a checkout, `pipx inject jarbin-c-coding-style textual==8.2.8` for **pipx**. The command stops
+with exit code `4`. When **Textual** is installed but fails to load, the error reads
+`jccs: error: cannot load textual: <error>.` and the hint `reinstall it: <command>`.
+
+**Fix:** run the command of the hint, for example:
+
+```bash
+pipx inject jarbin-c-coding-style textual==8.2.8
+```
+
+Another version of **Textual** than `8.2.8` only prints `jccs: warning: Textual <version> is installed: jccs ui is
+tested with 8.2.8.` and the UI starts. See [Install the terminal UI](getting-started/installation.md#install-the-terminal-ui).
+
+## Screen needs a project
+
+```text
+jccs: error: --screen findings needs a project.
+hint: Run it inside a project, or give its directory: jccs ui <project> --screen findings.
+```
+
+**Cause:** no folder above the current one has `.JCCS/` or is a git work tree, and only the **Projects** tab works
+without a project. The command stops with exit code `2`.
+
+**Fix:** give the project directory:
+
+```bash
+jccs ui ~/projects/my-project --screen findings
+```
+
+## Unknown theme
+
+```text
+jccs: error: Unknown theme 'nope'.
+hint: Expected one of: jccs-dark, jccs-light, jccs-high-contrast, jccs-ansi, textual-dark, textual-light, nord, gruvbox, catppuccin-mocha, dracula, tokyo-night, monokai, flexoki, catppuccin-latte, catppuccin-frappe, catppuccin-macchiato, solarized-light, solarized-dark, rose-pine, rose-pine-moon, rose-pine-dawn, atom-one-dark, atom-one-light, ansi-dark, ansi-light.
+```
+
+**Cause:** `--theme` names a theme that does not exist. The command stops with exit code `2`. An unknown `theme` in
+the `[ui]` section does not stop the UI: it shows `[ui] theme ignored: unknown theme '<name>'. The default is used.`
+
+**Fix:** pick a name of the hint:
+
+```bash
+jccs ui --theme jccs-light
+```
+
+## Terminal too small
+
+```text
+Terminal too small: 70x20, need 80x24. Resize the terminal; nothing is lost.
+```
+
+**Cause:** `jccs ui` needs at least 80 columns and 24 lines. It hides the tabs until the terminal is large enough; the
+jobs keep running.
+
+**Fix:** enlarge the window, or make the font smaller. The tabs come back as soon as the size fits.
+
+## Mouse does nothing in tmux
+
+**Cause:** inside **tmux**, the mouse events of `jccs ui` need the mouse mode of **tmux**. The keys work without it.
+
+**Fix:** add this line to `~/.tmux.conf`, then reload it with `tmux source-file ~/.tmux.conf`:
+
+```text
+set -g mouse on
+```
+
+To keep the selection of your terminal instead, start the UI with `jccs ui --no-mouse`, or set `mouse = false` in the
+[`[ui]` section](reference/configuration-file.md#ui).
+
+## Copy does not reach the clipboard
+
+**Cause:** `jccs ui` copies with the OSC 52 escape sequence, which some terminals disable or limit. The UI cannot
+tell, so it shows `Copied` even when the terminal dropped the text.
+
+**Fix:** allow programs to write the clipboard in the settings of your terminal. Until then, select the text with the
+mouse after `jccs ui --no-mouse`, or save it to a file: the export dialog, the console (<kbd>Ctrl</kbd>+<kbd>S</kbd>)
+and the diff views write files.
+
+## Global configuration ignored
+
+```text
+Global configuration ignored: Invalid value 'loud' for 'bell' in [ui]: must be 'true' or 'false'. (/home/user/.JCCS-global/config.ini). Defaults are used; fix the file, then press Ctrl+R.
+```
+
+**Cause:** a value of `~/.JCCS-global/config.ini` is invalid, here in the `[ui]` section. `jccs ui` shows this notice
+at start and uses the defaults for every section; `jccs check` prints `jccs: warning: global config ignored: <reason>`.
+
+**Fix:** correct the value, for example `bell = true`, then press <kbd>Ctrl</kbd>+<kbd>R</kbd> in the UI. The keys are
+in [Configuration file](reference/configuration-file.md#ui).
+
 ## See also
 
 - [FAQ](faq.md): short answers about compatibility, licence and the official checker
@@ -724,3 +863,4 @@ notify-send test
 - [Set up a project](guides/init.md): what `jccs init` writes and when it refuses
 - [History](guides/history.md): history warnings and how to turn the history off
 - [Cleaning](guides/cleaning.md): `--clean`, `--clean-all` and `--restore` messages
+- [Use the terminal UI](guides/ui.md): how `jccs ui` starts, its keys and its limits

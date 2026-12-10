@@ -2,7 +2,7 @@ import json
 import os
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -141,6 +141,243 @@ def _counted(report: CheckReport) -> frozenset[str]:
     return frozenset(item.fingerprint for item in report.result.diagnostics if counts_toward_failure(item, report.fail_on, report.strict_heuristics))
 
 
+def fingerprints(report: CheckReport) -> frozenset[str]:
+    """
+        Fingerprints of the shown diagnostics of a report (plan 14, section 2.6).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The shown report.
+
+        Returns
+        ----------
+        frozenset[str]
+            The fingerprints.
+    """
+    return _fingerprints(report)
+
+
+def counted_fingerprints(report: CheckReport) -> frozenset[str]:
+    """
+        Fingerprints of the diagnostics that count toward failure (plan 14, section 2.6).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The analysed report.
+
+        Returns
+        ----------
+        frozenset[str]
+            The fingerprints.
+    """
+    return _counted(report)
+
+
+def new_and_fixed(shown_before: frozenset[str] | None, shown: frozenset[str]) -> tuple[int, int]:
+    """
+        Shown findings new and gone since the previous successful run (plan 14, section 2.6); both 0 on the first.
+
+        Parameters
+        ----------
+        shown_before : frozenset[str] | None
+            Shown fingerprints of the previous successful run, None before the first one.
+        shown : frozenset[str]
+            Shown fingerprints of this run.
+
+        Returns
+        ----------
+        tuple[int, int]
+            New and fixed counts.
+    """
+    if shown_before is None:
+        return 0, 0
+    return len(shown - shown_before), len(shown_before - shown)
+
+
+def notification(root: Path, mode: NotifyOn, number: int, counted_before: frozenset[str] | None,
+                 counted: frozenset[str] | None, last_error: bool, last_passed: bool | None, exit_code: ExitCode,
+                 error_text: str | None) -> tuple[str, str, bool] | None:
+    """
+        Desktop notification of a run (plan 14, section 3.3): whether `--notify-on` asks for one, its title, body and
+        urgency.
+
+        Parameters
+        ----------
+        root : Path
+            Project root (the title names it).
+        mode : NotifyOn
+            `--notify-on`.
+        number : int
+            Run number, from 1.
+        counted_before : frozenset[str] | None
+            Counted fingerprints of the previous successful run.
+        counted : frozenset[str] | None
+            Counted fingerprints of this run, None for an error run.
+        last_error : bool
+            Whether the previous run was an error run.
+        last_passed : bool | None
+            Verdict of the previous successful run.
+        exit_code : ExitCode
+            Exit code of this run.
+        error_text : str | None
+            First line of the error of an error run.
+
+        Returns
+        ----------
+        tuple[str, str, bool] | None
+            Title, body and critical urgency, or None when nothing is sent.
+    """
+    first: bool = number == 1
+    if not should_notify(mode, first, counted_before, counted, last_error, counted is None):
+        return None
+    title: str = f"JCCS: {root.name}"
+    if counted is None:
+        return title, "Error - " + (error_text or ""), False
+    before: frozenset[str] = counted_before or frozenset()
+    parts: list[str] = [part for part in (f"{len(counted - before)} new" if counted - before and not first else "",
+                                          f"{len(before - counted)} fixed" if before - counted and not first else "") if part]
+    passed: bool = exit_code is ExitCode.OK
+    verdict: str = "PASSED" if passed else "FAILED"
+    body: str = "Clean - PASSED" if not counted and passed else ", ".join(parts) + (" - " if parts else "") + f"{len(counted)} findings ({verdict})"
+    return title, body, last_passed is True and not passed
+
+
+def hook_runs(exit_code: ExitCode) -> bool:
+    """
+        Whether `--on-change` runs after a run (plan 14, section 2.9): not after an exit 1 to 4.
+
+        Parameters
+        ----------
+        exit_code : ExitCode
+            Exit code of the run.
+
+        Returns
+        ----------
+        bool
+            True after exit 0 or 84.
+    """
+    return exit_code in (ExitCode.OK, ExitCode.FINDINGS)
+
+
+def hook_environment(base: Mapping[str, str], exit_code: ExitCode, counted: int, new: int, fixed: int) -> dict[str, str]:
+    """
+        Environment of the `--on-change` command (plan 14, section 2.9).
+
+        Parameters
+        ----------
+        base : Mapping[str, str]
+            Environment it starts from.
+        exit_code : ExitCode
+            Exit code of the run.
+        counted : int
+            Counted findings.
+        new : int
+            New shown findings.
+        fixed : int
+            Fixed shown findings.
+
+        Returns
+        ----------
+        dict[str, str]
+            The environment, with JCCS_EXIT, JCCS_COUNTED, JCCS_NEW and JCCS_FIXED.
+    """
+    return {**base, "JCCS_EXIT": str(int(exit_code)), "JCCS_COUNTED": str(counted), "JCCS_NEW": str(new), "JCCS_FIXED": str(fixed)}
+
+
+def run_json_line(number: int, started: float, duration: float, changed: tuple[str, ...], exit_code: ExitCode, new: int,
+                  fixed: int, report: CheckReport | None, error_text: str | None, check_settings: CheckSettings) -> dict[str, Any]:
+    """
+        JSON object of a run (plan 14, section 2.10): `run` with the JSON report, or `error` with the message.
+
+        Parameters
+        ----------
+        number : int
+            Run number.
+        started : float
+            Unix time of the start.
+        duration : float
+            Seconds.
+        changed : tuple[str, ...]
+            Paths seen changed.
+        exit_code : ExitCode
+            Exit code of the run.
+        new : int
+            New shown findings.
+        fixed : int
+            Fixed shown findings.
+        report : CheckReport | None
+            Shown report, None for an error run.
+        error_text : str | None
+            First line of the error of an error run.
+        check_settings : CheckSettings
+            Output settings (explanations, summary).
+
+        Returns
+        ----------
+        dict[str, Any]
+            The object.
+    """
+    stamp: str = datetime.fromtimestamp(started, timezone.utc).strftime(STORE_TIME_FORMAT)
+    if report is None:
+        return {"schema_version": WATCH_JSON_SCHEMA_VERSION, "kind": "error", "run": number, "started_at": stamp,
+                "exit_code": int(exit_code), "message": error_text or ""}
+    view = check_report_view(report, check_settings)
+    rendered: dict[str, Any] = json.loads(render_report(view, ReportFormat.JSON, check_render_options(check_settings)))
+    return {"schema_version": WATCH_JSON_SCHEMA_VERSION, "kind": "run", "run": number, "started_at": stamp,
+            "duration_ms": int(duration * 1000), "changed": list(changed), "exit_code": int(exit_code),
+            "new": new, "fixed": fixed, "report": rendered}
+
+
+def stop_json_line(runs: int) -> dict[str, Any]:
+    """
+        JSON object written when a session stops (plan 14, section 2.10).
+
+        Parameters
+        ----------
+        runs : int
+            Runs done.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The object.
+    """
+    return {"schema_version": WATCH_JSON_SCHEMA_VERSION, "kind": "stop", "runs": runs}
+
+
+def write_report_targets(report: CheckReport, check_settings: CheckSettings, cwd: Path) -> list[tuple[str, str]]:
+    """
+        Rewrite every `--report` file of a run atomically (plan 14, section 2.11).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The shown report.
+        check_settings : CheckSettings
+            Output settings with the report targets.
+        cwd : Path
+            Directory the target paths are relative to.
+
+        Returns
+        ----------
+        list[tuple[str, str]]
+            (path, first line of the reason) of each write that failed.
+    """
+    failures: list[tuple[str, str]] = []
+    if not check_settings.reports:
+        return failures
+    view = check_report_view(report, check_settings)
+    for target in check_settings.reports:
+        content: str = render_report(view, target.format, check_render_options(check_settings))
+        try:
+            write_atomically(cwd / target.path, content)
+        except ProjectEnvironmentError as error:
+            failures.append((target.path, error_message(error).splitlines()[0]))
+    return failures
+
+
 @dataclass(slots=True)
 class WatchSession:
     """
@@ -253,9 +490,7 @@ class WatchSession:
         report: CheckReport = hide_below(analysed, self.settings.min_severity)
         shown: frozenset[str] = _fingerprints(report)
         counted: frozenset[str] = _counted(analysed)
-        first: bool = self.shown_before is None
-        new: int = 0 if first else len(shown - (self.shown_before or frozenset()))
-        fixed: int = 0 if first else len((self.shown_before or frozenset()) - shown)
+        new, fixed = new_and_fixed(self.shown_before, shown)
         outcome = RunOutcome(self.runs, started, time.monotonic() - clock, changed, report, None, new, fixed, analysed.exit_code)
         self.log.log("INFO", f"run {self.runs}: {analysed.outcome.reason}", scope="watch")
         write_run_status(analysed.root, options, self.check_settings, analysed)
@@ -351,16 +586,9 @@ class WatchSession:
             dict[str, Any]
                 The object.
         """
-        stamp: str = datetime.fromtimestamp(outcome.started, timezone.utc).strftime(STORE_TIME_FORMAT)
-        if outcome.report is None:
-            assert outcome.error is not None
-            return {"schema_version": WATCH_JSON_SCHEMA_VERSION, "kind": "error", "run": outcome.number, "started_at": stamp,
-                    "exit_code": int(outcome.exit_code), "message": error_message(outcome.error).splitlines()[0]}
-        view = check_report_view(outcome.report, self.check_settings)
-        report: dict[str, Any] = json.loads(render_report(view, ReportFormat.JSON, check_render_options(self.check_settings)))
-        return {"schema_version": WATCH_JSON_SCHEMA_VERSION, "kind": "run", "run": outcome.number, "started_at": stamp,
-                "duration_ms": int(outcome.duration * 1000), "changed": list(outcome.changed), "exit_code": int(outcome.exit_code),
-                "new": outcome.new, "fixed": outcome.fixed, "report": report}
+        error_text: str | None = error_message(outcome.error).splitlines()[0] if outcome.error is not None else None
+        return run_json_line(outcome.number, outcome.started, outcome.duration, outcome.changed, outcome.exit_code, outcome.new,
+                             outcome.fixed, outcome.report, error_text, self.check_settings)
 
     def _write_reports(self, report: CheckReport) -> None:
         """
@@ -376,15 +604,8 @@ class WatchSession:
             None
                 Nothing.
         """
-        if not self.check_settings.reports:
-            return
-        view = check_report_view(report, self.check_settings)
-        for target in self.check_settings.reports:
-            content: str = render_report(view, target.format, check_render_options(self.check_settings))
-            try:
-                write_atomically(self.services.cwd / target.path, content)
-            except ProjectEnvironmentError as error:
-                self.warn(f"--report {target.path} not written: {error_message(error).splitlines()[0]}")
+        for path, reason in write_report_targets(report, self.check_settings, self.services.cwd):
+            self.warn(f"--report {path} not written: {reason}")
 
     def _notify(self, counted: frozenset[str] | None, outcome: RunOutcome) -> None:
         """
@@ -404,23 +625,12 @@ class WatchSession:
         """
         if self.notifier is None:
             return
-        first: bool = outcome.number == 1
-        if not should_notify(self.settings.notify_on, first, self.counted_before, counted, self.last_error, counted is None):
+        error_text: str | None = error_message(outcome.error).splitlines()[0] if outcome.error is not None else None
+        sent: tuple[str, str, bool] | None = notification(self.root, self.settings.notify_on, outcome.number, self.counted_before, counted,
+                                                          self.last_error, self.last_passed, outcome.exit_code, error_text)
+        if sent is None:
             return
-        title: str = f"JCCS: {self.root.name}"
-        if counted is None:
-            assert outcome.error is not None
-            body: str = "Error - " + error_message(outcome.error).splitlines()[0]
-            critical: bool = False
-        else:
-            before: frozenset[str] = self.counted_before or frozenset()
-            parts: list[str] = [part for part in (f"{len(counted - before)} new" if counted - before and not first else "",
-                                                  f"{len(before - counted)} fixed" if before - counted and not first else "") if part]
-            passed: bool = outcome.exit_code is ExitCode.OK
-            verdict: str = "PASSED" if passed else "FAILED"
-            body = "Clean - PASSED" if not counted and passed else ", ".join(parts) + (" - " if parts else "") + f"{len(counted)} findings ({verdict})"
-            critical = self.last_passed is True and not passed
-        for warning in self.notifier.send(title, body, critical):
+        for warning in self.notifier.send(*sent):
             self.warn(warning)
 
     def _hook(self, outcome: RunOutcome, counted: int) -> None:
@@ -442,10 +652,9 @@ class WatchSession:
                 Nothing.
         """
         command: str | None = self.settings.on_change
-        if command is None or outcome.exit_code not in (ExitCode.OK, ExitCode.FINDINGS):
+        if command is None or not hook_runs(outcome.exit_code):
             return
-        env: dict[str, str] = {**os.environ, **self.services.env, "JCCS_EXIT": str(int(outcome.exit_code)), "JCCS_COUNTED": str(counted),
-                               "JCCS_NEW": str(outcome.new), "JCCS_FIXED": str(outcome.fixed)}
+        env: dict[str, str] = hook_environment({**os.environ, **self.services.env}, outcome.exit_code, counted, outcome.new, outcome.fixed)
         try:
             completed = subprocess.run(["/bin/sh", "-c", command], cwd=self.root, stdin=subprocess.DEVNULL, capture_output=True, env=env, check=False)
         except OSError as error:
@@ -467,7 +676,7 @@ class WatchSession:
                 Nothing.
         """
         if self.json_lines:
-            self.services.stdout.write(json.dumps({"schema_version": WATCH_JSON_SCHEMA_VERSION, "kind": "stop", "runs": self.runs}) + "\n")
+            self.services.stdout.write(json.dumps(stop_json_line(self.runs)) + "\n")
             self.services.stdout.flush()
         else:
             self.screen.stop(self.screen.last_frame.rsplit("\n", 2)[0] + "\n" if self.terminal and self.screen.last_frame else None)

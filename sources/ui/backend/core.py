@@ -87,7 +87,7 @@ class CoreBackend:
         if directory is None:
             return GlobalInfo(None, "No global directory: HOME is not set. Set JCCS_GLOBAL_DIR to an absolute path to keep history and the project list.", GlobalConfig(), None)
         try:
-            directory.mkdir(parents=True, exist_ok=True)
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
             writable: bool = directory.is_dir() and os.access(directory, os.W_OK)
         except OSError as error:
             writable = False

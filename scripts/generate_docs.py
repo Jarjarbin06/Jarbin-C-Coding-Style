@@ -119,6 +119,7 @@ COMMAND_GUIDES: dict[str, tuple[str, str, str]] = {
     "init": ("Set up a project", "../../guides/init.md", "the wizard, presets, hooks and what init writes"),
     "watch": ("Watch a project", "../../guides/watch.md", "the screen, the hook, notifications and JSON lines"),
     "history": ("History", "../../guides/history.md", "how to follow the findings and the score over time"),
+    "ui": ("Use the terminal UI", "../../guides/ui.md", "the tabs, the keys, the console, jobs and live mode"),
 }
 
 # Examples that cannot be built from the flag alone (command, flag name): full command lines.
@@ -181,6 +182,9 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("test", "output"): "jccs test --format junit --output jccs-tests.xml",
     ("test", "seed"): "jccs test --seed 42",
     ("test", "timeout"): "jccs test --timeout 10",
+    ("ui", "screen"): "jccs ui --screen findings",
+    ("ui", "theme"): "jccs ui --theme jccs-light",
+    ("ui", "config"): "jccs ui --config .JCCS/.jccs.ini",
 }
 
 # Behaviour checked by the command handlers rather than declared in the specification (command, flag name).
@@ -222,6 +226,10 @@ EXIT_MEANING_OVERRIDES: dict[tuple[str, ExitCode], str] = {
     ("watch", ExitCode.INTERNAL): "Internal error outside a run (an error during a run is shown, watch keeps polling)",
     ("watch", ExitCode.CONFIG): "The project configuration is invalid at start",
     ("watch", ExitCode.ENVIRONMENT): "The root is missing at start",
+    ("ui", ExitCode.OK): "You quit the UI",
+    ("ui", ExitCode.INTERNAL): "The UI crashed: the traceback is in the crash log named on standard error",
+    ("ui", ExitCode.USAGE): "No terminal, TERM unset or dumb, bad PATH, --screen without a project, or an unknown theme",
+    ("ui", ExitCode.ENVIRONMENT): "Textual is missing or cannot be imported, or the --config path has no file",
     ("init", ExitCode.OK): "Set up (also when nothing had to change), or the dry run printed",
     ("init", ExitCode.USAGE): "Invalid flags, --preset on an edited configuration without --force, or three invalid wizard answers",
     ("init", ExitCode.CONFIG): "The preset is invalid",

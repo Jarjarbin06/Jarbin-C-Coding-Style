@@ -1,0 +1,184 @@
+/* Insights tab (ui/07): History, Stats, Score. Every rule is scoped under #tab-insights or an insights class. */
+
+#tab-insights #insights-top {
+    height: 1;
+    padding: 0 1;
+}
+
+#tab-insights #insights-freshness {
+    width: 1fr;
+    text-align: right;
+    color: $jccs-text-muted;
+}
+
+#tab-insights #insights-switcher {
+    height: 1fr;
+}
+
+#tab-insights .insights-view {
+    height: 1fr;
+}
+
+#tab-insights .insights-strip,
+#tab-insights .insights-toolbar {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-insights .insights-strip Static {
+    width: auto;
+    margin-right: 2;
+}
+
+#tab-insights .insights-toolbar ClickText {
+    width: auto;
+    margin-right: 3;
+}
+
+#tab-insights .insights-command {
+    width: 1fr;
+    text-align: right;
+    color: $jccs-text-secondary;
+}
+
+#tab-insights .click-text:hover {
+    text-style: underline;
+    color: $jccs-link;
+}
+
+#tab-insights .insights-small {
+    height: 1;
+    min-width: 8;
+    border: none;
+    margin-right: 1;
+}
+
+#tab-insights #history-content {
+    height: 1fr;
+}
+
+#tab-insights #history-chart {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-insights #history-chart:focus {
+    background: $boost;
+}
+
+#tab-insights #history-table {
+    height: 1fr;
+}
+
+#tab-insights #history-detail {
+    height: auto;
+    padding: 0 1;
+    color: $jccs-text-secondary;
+}
+
+#tab-insights .insights-empty {
+    height: 1fr;
+    align: center middle;
+    padding: 1 2;
+}
+
+#tab-insights .insights-empty-title {
+    width: 1fr;
+    text-align: center;
+    text-style: bold;
+}
+
+#tab-insights .insights-empty-text {
+    width: 1fr;
+    text-align: center;
+    color: $jccs-text-muted;
+}
+
+#tab-insights .insights-empty-buttons {
+    height: auto;
+    align: center middle;
+}
+
+#tab-insights .insights-empty-buttons Button {
+    margin: 1 1 0 1;
+}
+
+#tab-insights #stats-body,
+#tab-insights #score-body {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#tab-insights #stats-totals {
+    height: auto;
+}
+
+#tab-insights .stats-section {
+    height: auto;
+    margin-top: 1;
+}
+
+#tab-insights .stats-section-title {
+    text-style: bold;
+    height: auto;
+}
+
+#tab-insights .stats-table {
+    height: auto;
+    max-height: 24;
+}
+
+#tab-insights .stats-left-out {
+    color: $jccs-link;
+    height: auto;
+}
+
+#tab-insights #stats-next {
+    height: auto;
+    max-height: 6;
+}
+
+#tab-insights #score-main {
+    height: auto;
+}
+
+#tab-insights #score-left,
+#tab-insights #score-right {
+    width: 1fr;
+    height: auto;
+}
+
+#tab-insights #score-gauge {
+    height: auto;
+}
+
+#tab-insights #score-sparkline {
+    height: 2;
+}
+
+#tab-insights #score-sparkline:focus {
+    background: $boost;
+}
+
+#tab-insights #score-badge,
+#tab-insights #score-shields,
+#tab-insights #score-current {
+    height: auto;
+    margin-top: 1;
+}
+
+/* Below 120 columns the Score panes stack (ui/07 section 3). */
+#tab-insights.-narrow #score-main {
+    layout: vertical;
+}
+
+/* Monochrome: no colour, the text and markers carry the meaning (ui/03 section 3.6). */
+.-mono #tab-insights .click-text:hover {
+    color: $foreground;
+}
+
+.-mono #tab-insights .stats-left-out,
+.-mono #tab-insights .insights-command,
+.-mono #tab-insights #history-detail {
+    color: $foreground;
+}

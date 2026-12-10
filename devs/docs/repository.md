@@ -2,8 +2,8 @@
 
 Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
          VERSION
-Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-04
+Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md
+Checked: 2026-12-10
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -25,22 +25,29 @@ integration definitions and version records.
 
 ## 2. pyproject.toml
 
-| Key                       | Value                                     | Kept in sync with                                        |
-|---------------------------|-------------------------------------------|----------------------------------------------------------|
-| `project.name`            | `jarbin-c-coding-style`                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`         | `2.1.0`                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
-| `project.authors`         | name and email                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
-| `project.requires-python` | `>=3.12`                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
-| `project.license`         | `GPL-3.0-or-later`                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
-| `project.dependencies`    | jarbin toolkit packages, exact pins       | `sources/constants.py:RUNTIME_DEPENDENCIES`              |
-| `dependency-groups.dev`   | `jarbin-toolkit-jartest`, exact pin       | -                                                        |
-| `project.scripts`         | `jccs = "sources.application:run"`        | `bin/jccs` (checkout launcher)                           |
-| `build-system`            | `hatchling`                               | -                                                        |
-| `tool.hatch.build`        | `sources/` (plus root files in the sdist) | -                                                        |
-| `tool.uv.package`         | `false`                                   | -                                                        |
+| Key                                | Value                                            | Kept in sync with                                        |
+|------------------------------------|--------------------------------------------------|----------------------------------------------------------|
+| `project.name`                     | `jarbin-c-coding-style`                          | `sources/constants.py:DISTRIBUTION_NAME`                 |
+| `project.version`                  | `2.1.0`                                          | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.authors`                  | name and email                                   | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
+| `project.requires-python`          | `>=3.12`                                         | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
+| `project.license`                  | `GPL-3.0-or-later`                               | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
+| `project.dependencies`             | jarbin toolkit packages, exact pins              | `sources/constants.py:RUNTIME_DEPENDENCIES`              |
+| `project.optional-dependencies.ui` | `textual==8.2.8` (the `[ui]` extra of `jccs ui`) | `sources/constants.py:UI_DEPENDENCIES`                   |
+| `dependency-groups.dev`            | `jarbin-toolkit-jartest`, `textual`, exact pins  | -                                                        |
+| `project.scripts`                  | `jccs = "sources.application:run"`               | `bin/jccs` (checkout launcher)                           |
+| `build-system`                     | `hatchling`                                      | -                                                        |
+| `tool.hatch.build`                 | `sources/` (plus root files in the sdist)        | -                                                        |
+| `tool.uv.package`                  | `false`                                          | -                                                        |
 
 - Dependencies are pinned exactly (`==`). `jccs info --check-env` fails (exit `4`) when an installed version differs
-  (`sources/subcommands/info/handler.py:environment_checks`).
+  (`sources/setup/info.py:environment_checks`); it checks `RUNTIME_DEPENDENCIES` only, not the `[ui]` extra.
+- The `[ui]` extra holds Textual, needed by `jccs ui` only: `pipx install 'jarbin-c-coding-style[ui]'` installs it,
+  and `jccs update` keeps it (`sources/integrations/update/installers.py:requirement`,
+  `devs/docs/sources/integrations.md` §5.4). Without it, every other command works and `jccs ui` exits `4`
+  (`UiUnavailableError`, hint: the install command).
+- `textual` is also in `dependency-groups.dev`, so `uv sync` of a checkout (`make install`, `make update`) installs
+  it and the `UI` JarTest group runs.
 - `tool.uv.package = false`: `uv sync` installs the dependencies into `.venv/` but not JCCS itself. A checkout runs
   through `bin/jccs` (`devs/docs/bin.md`), never through an installed package.
 - `uv build` builds the wheel and sdist published on PyPI as `jarbin-c-coding-style` (installed with
@@ -160,6 +167,8 @@ User guide: `docs/integrations/ci-github.md`.
 
 ## 10. Invariants and limits
 
+LIMIT:     the `textual` pin is written three times (`project.optional-dependencies.ui`, `dependency-groups.dev`,
+`sources/constants.py:UI_DEPENDENCIES`) and no test compares them.
 INVARIANT: runtime pins in `pyproject.toml` equal `sources/constants.py:RUNTIME_DEPENDENCIES`, and the first author
 email equals `PROGRAM_CONTACT` (`JT_APPLICATION_JCCS_Info`).
 INVARIANT: `action.yml` never interpolates an expression inside a `run:` block (`JT_APPLICATION_JCCS_Integrations`).

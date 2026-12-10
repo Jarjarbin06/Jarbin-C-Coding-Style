@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ History  Stats  Score
+                                                         no recorded full check
+ 0 runs, 0 shown   Record a full check
+ Range [last 20, full runs] (l)   [ ] partial (a)   counted (M)
+
+
+
+
+
+          No history yet. Each recorded jccs check run is listed here.
+                  Record a full check (!) adds the first run.
+
+                             ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                              Record a full check
+                             ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+
+
+
+
+
+ l Range  a Partial runs  M Next metric  F Forget this project  ! Re▏^p palette

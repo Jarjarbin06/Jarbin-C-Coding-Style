@@ -104,6 +104,35 @@ def _cache_directory(root: Path, directory: Path) -> Path:
         return root / DEFAULT_CACHE_DIRECTORY
 
 
+def generated_entries(root: Path) -> list[Path]:
+    """
+        What `--clean` would remove in a project, without removing anything (ui/08 section 7.2, UIJ-07): the result
+        cache directory when it is inside the JCCS directory, else only its database files, then GENERATED_ENTRIES.
+        Only the entries that exist are listed.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+
+        Returns
+        ----------
+        list[Path]
+            The entries, cache first.
+    """
+    directory: Path = root / PROJECT_DIRECTORY_NAME
+    if not directory.is_dir():
+        return []
+    cache: Path = _cache_directory(root, directory)
+    candidates: list[Path] = []
+    if cache.resolve().is_relative_to(directory.resolve()):
+        candidates.append(cache)
+    else:
+        candidates.extend(cache / f"{CACHE_FILE_NAME}{suffix}" for suffix in CACHE_SIDE_SUFFIXES)
+    candidates.extend(directory / name for name in GENERATED_ENTRIES)
+    return [entry for entry in candidates if entry.is_symlink() or entry.exists()]
+
+
 def clean_generated(root: Path) -> list[Path]:
     """
         `--clean`: remove what JCCS recreates on its own in a project: the result cache, the run logs, the fix
@@ -126,21 +155,9 @@ def clean_generated(root: Path) -> list[Path]:
             An entry cannot be removed.
     """
     directory: Path = root / PROJECT_DIRECTORY_NAME
-    if not directory.is_dir():
-        return []
-    cache: Path = _cache_directory(root, directory)
     removed: list[Path] = []
     try:
-        if cache.resolve().is_relative_to(directory.resolve()):
-            if _remove(cache):
-                removed.append(cache)
-        else:
-            for suffix in CACHE_SIDE_SUFFIXES:
-                database: Path = cache / f"{CACHE_FILE_NAME}{suffix}"
-                if _remove(database):
-                    removed.append(database)
-        for name in GENERATED_ENTRIES:
-            entry: Path = directory / name
+        for entry in generated_entries(root):
             if _remove(entry):
                 removed.append(entry)
     except OSError as error:

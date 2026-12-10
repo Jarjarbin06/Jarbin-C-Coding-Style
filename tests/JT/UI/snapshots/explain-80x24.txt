@@ -1,0 +1,24 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║ Explain C-C3                                                                 ║
+║                                                                              ║
+║ C-C3  goto  (control_structures/goto)                                        ║
+║ Severity: major   Detection: automatic   Status: stable, enabled in this p   ║
+║                                                                              ║
+║ Why                                                                          ║
+║   Jumps with goto break the top-down reading of a function and quickly lea   ║
+║   Loops, early returns and helper functions express the same logic in a fo   ║
+║   follow and to review.                                                   ▄▄ ║
+║                                                                              ║
+║ Rule                                                                         ║
+║   Using the goto keyword is forbidden.                                       ║
+║                                                                              ║
+║ Checks                                                                       ║
+║   goto  major  automatic                                                     ║
+║                                                                              ║
+║ Fix                                                                          ║
+║   No safe fix. Replace the jump with a loop, an early return or a call to    ║
+║   handles the shared cleanup.                                                ║
+║                                              ▍                               ║
+║  Open rule editor   Disable in this project   Disable for a glob...          ║
+║ Enter open rule editor  v examples  c copy JSON  Y copy text  y copy code  o ║
+╚══════════════════════════════════════════════════════════════════════════════╝

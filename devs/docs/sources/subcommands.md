@@ -5,8 +5,8 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/10-integrations.md, devs/plans/11-testing-and-quality-assurance.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
-         devs/plans/16-project-setup.md
-Checked: 2026-12-09
+         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md
+Checked: 2026-12-10
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`).
@@ -23,6 +23,11 @@ streams and returns an `ExitCode`.
 - A subcommand package MUST NOT import another subcommand package (plan 01). See section 18 for the exceptions.
 - Handler modules are imported only when their command runs (`registry.py`), so `--help`, `--version` and `info`
   never load the engine.
+- Logic that `jccs ui` also runs lives in a domain package, not in a handler (UIJ-07): rule settings and custom rules
+  in `sources/configs/`, rule JSON and validation in `sources/rules/`, explanation context in `sources/explain/`,
+  history, stats and score payloads in `sources/insights/`, `init` planning and `info` data in `sources/setup/`, the
+  fix session in `sources/fixers/session.py`, the polling states and run decisions of `watch` in `sources/watch/`.
+  The handlers of `check`, `doctor` and `watch` keep public helpers that the UI backend imports (section 18).
 
 ## 2. Files
 
@@ -38,11 +43,12 @@ streams and returns an `ExitCode`.
 | `check/interactive.py` | `make_asker`, `fix_hunk`, `PROMPT`, `HELP`: the question of `--fix --interactive`                        |
 | `watch/command.py`     | `WatchCommand`                                                                                           |
 | `watch/handler.py`     | `run_watch`, `build_session`, `watch_settings`, `options_builder`, `_reject`, `_poller`, SIGTERM handler |
+| `watch/handler.py`     | Shared with the UI: `load_watch_configs`, `merge_watch_settings`, `build_poller`, `git_state_files`      |
 | `rule/command.py`      | `RuleCommand`                                                                                            |
-| `rule/handler.py`      | `run_rule`, `RuleActions`, `Workspace`                                                                   |
-| `rule/render.py`       | Text and JSON views of rules (`RuleState`)                                                               |
+| `rule/handler.py`      | `run_rule`, `RuleActions`, `Workspace`, `_edit_config`                                                   |
+| `rule/render.py`       | Text views of rules; re-exports the JSON views of `sources/rules/payload.py`                             |
 | `info/command.py`      | `InfoCommand`                                                                                            |
-| `info/handler.py`      | `run_info`, `environment_checks`, renderers                                                              |
+| `info/handler.py`      | `run_info`, `render_human`, `_Painter`; re-exports `sources/setup/info.py` names                         |
 | `test/command.py`      | `TestCommand`                                                                                            |
 | `test/handler.py`      | `run_test`                                                                                               |
 | `test/runner.py`       | `TestCase`, JarTest adapter, selection, timeout, execution                                               |
@@ -50,20 +56,23 @@ streams and returns an `ExitCode`.
 | `update/command.py`    | `UpdateCommand`                                                                                          |
 | `update/handler.py`    | `run_update`, `UpdateContext`                                                                            |
 | `explain/command.py`   | `ExplainCommand`                                                                                         |
-| `explain/handler.py`   | `run_explain`, `ExplainContext`, `_context` (project discovery, warnings), `_columns`                    |
+| `explain/handler.py`   | `run_explain`, `_context` (project discovery, warnings), `_columns`                                      |
 | `stats/command.py`     | `StatsCommand`                                                                                           |
-| `stats/handler.py`     | `run_stats`, `NO_SNAPSHOT_HINT`                                                                          |
-| `stats/render.py`      | `render_stats` (text and `--graph`), `stats_payload`, `render_stats_json`, `SECTION_TITLES`              |
+| `stats/handler.py`     | `run_stats`                                                                                              |
+| `stats/render.py`      | `render_stats` (text and `--graph`), `render_stats_json`, `SECTION_TITLES`                               |
 | `score/command.py`     | `ScoreCommand`                                                                                           |
-| `score/handler.py`     | `run_score`, `trend_reference`, `score_payload`, `render_score`, `NO_SNAPSHOT_HINT`                      |
+| `score/handler.py`     | `run_score`, `render_score`                                                                              |
 | `history/command.py`   | `HistoryCommand`                                                                                         |
-| `history/handler.py`   | `run_history`, `parse_since`, `render_runs`, `render_graph`, `render_projects`, `run_payload`, `_forget` |
+| `history/handler.py`   | `run_history`, `render_runs`, `render_graph`, `render_projects`, `_forget`                               |
 | `doctor/command.py`    | `DoctorCommand`                                                                                          |
-| `doctor/handler.py`    | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`, `_write_log`               |
+| `doctor/handler.py`    | `run_doctor`, `_context`, `summary`, `render_text`, `render_json`, `_repair`                             |
+| `doctor/handler.py`    | Shared with the UI: `doctor_context`, `apply_repairs`, `write_repair_log`                                |
 | `init/command.py`      | `InitCommand`                                                                                            |
-| `init/handler.py`      | `run_init`, `InitChoices`, `InitContext`, `_choose`, `plan_init`, step builders, `render_presets`        |
+| `init/handler.py`      | `run_init`, `_choose` (wizard questions); planning in `sources/setup/project_init.py`                    |
 | `prompt/command.py`    | `PromptCommand`                                                                                          |
 | `prompt/handler.py`    | `run_prompt`                                                                                             |
+| `ui/command.py`        | `UiCommand`                                                                                              |
+| `ui/handler.py`        | `run_ui`, start-up checks, `install_command`, `has_project`, `UiUnavailableError`, crash log             |
 
 Every `<name>/command.py` has the same shape: a `Command` subclass whose `spec` is the matching
 `sources/constants.py` command and whose `run` imports `<name>/handler.py` and calls `run_<name>`.
@@ -140,7 +149,9 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    except counted and `jccs/` ones, and records the minimum and the hidden count in the report. The outcome is
    already computed and does not change. Every output below sees the filtered report; `_trace_report` (step 5) and
    the `--diff` path (step 6) and the status (step 7) see the full one. With `--since-last`, `since_last_report`
-   then keeps the new diagnostics only (section 4.6).
+   then keeps the new diagnostics only (section 4.6). Then the optional `observe(analysed, shown)` callback of
+   `run_check(arguments, services, observe=)` receives the report before `hide_below` and the shown one, before any
+   output is written; `jccs ui` uses it to get the structured reports of the same run (ui/02 UIC-06).
 9. `render_check_report` renders the report (text through `sources/outputs/terminal/`, other formats through
    `sources/outputs/registry.py:render_report`) to stdout or `--output`. The view comes from `check_report_view`
    (section 4.4), the renderer options from `check_render_options`.
@@ -166,7 +177,8 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 
 Public helpers reused by `watch` (section 16): `CheckSettings`, `read_report_targets` (the `--report` targets and the
 K9 refusal), `render_check_report`, `check_report_view`, `check_render_options`, `write_report_files` and
-`write_run_status`.
+`write_run_status`. The UI backend (`sources/ui/backend/check.py`, `live.py`, `fixes.py`) imports `run_check`,
+`report_score`, `describe_cache`, `CheckSettings` and `check/fixing.py:run_fixes`, `dirty_files`.
 
 ### 4.2 Fixing
 
@@ -268,20 +280,23 @@ accepted fixes.
 `rule/handler.py:run_rule` selects one action (`_selected_action`, `list` by default), checks the modifiers
 (`--category` only with `list`/`search`, `--json` only with `list`, `show`, `search`, `validate`), then:
 
-- `--validate <path>` runs without a project: `RuleActions.validate` loads the file and runs its examples
-  (`sources/engine/examples.py:run_rule_examples`); exit `3` when there are problems.
+- `--validate <path>` runs without a project: `RuleActions.validate` calls
+  `sources/rules/validation.py:validate_rule_file` (load, then `run_rule_examples`); exit `3` when there are problems.
 - Every other action opens a `Workspace` (`_open_workspace`): project root, `.JCCS/` (created if missing), the
   project config and the custom rules directory. `_catalog` loads built-in plus custom rules.
+- `RuleActions` parses the flags and prints; the work is done by `sources/configs/rule_settings.py` (settings),
+  `sources/configs/custom_rules.py` (rule files), `sources/rules/catalog.py:matches_keyword` (`--search`) and
+  `sources/rules/payload.py` (JSON), shared with `jccs ui` (`devs/docs/sources/configs.md` §5.1, §5.2).
 
-| Action                     | Writes                                                                        |
-|----------------------------|-------------------------------------------------------------------------------|
-| `list`, `search`, `show`   | Nothing; text or JSON from `rule/render.py`                                   |
-| `create`                   | A custom rule skeleton (`sources/rules/template.py:render_rule_skeleton`)     |
-| `set`, `enable`, `disable` | `.JCCS/.jccs.ini` through `sources/configs/editor.py:IniEditor`               |
-| `delete`                   | Removes a custom rule file and its settings in `.jccs.ini`                    |
-| `reset`                    | Re-renders a custom rule skeleton; removes the rule's sections in `.jccs.ini` |
-| `duplicate`, `import_rule` | A new custom rule file (fixtures copied by `_install_rule`)                   |
-| `export`                   | A rule file at the given path, with its current values                        |
+| Action                     | Writes                                                                                                |
+|----------------------------|-------------------------------------------------------------------------------------------------------|
+| `list`, `search`, `show`   | Nothing; text from `rule/render.py`, JSON from `sources/rules/payload.py`                             |
+| `create`                   | A custom rule skeleton (`custom_rules.create_rule`)                                                   |
+| `set`, `enable`, `disable` | `.JCCS/.jccs.ini` through `_edit_config` (`sources/configs/editor.py:edit_config_file`)               |
+| `delete`                   | Removes a custom rule file (`custom_rules.delete_rule`) and its settings (`rule_settings.reset_rule`) |
+| `reset`                    | Re-renders a custom rule skeleton (`custom_rules.reset_rule_file`); removes the rule's sections       |
+| `duplicate`, `import_rule` | A new custom rule file (fixtures copied by `custom_rules.install_rule`)                               |
+| `export`                   | A rule file at the given path, with its current values (`custom_rules.export_rule`)                   |
 
 Built-in rule files are never modified: `delete` on one raises `UsageError` with the hint to use `--disable`, and
 custom rules cannot reuse a built-in name. Unknown rules raise `UnknownRuleError` with suggestions.
@@ -289,14 +304,16 @@ custom rules cannot reuse a built-in name. Unknown rules raise `UnknownRuleError
 ## 6. info
 
 `info/handler.py:run_info` picks at most one query flag (`QUERY_FLAGS`) and one output mode (human, `--json`,
-`--plain`):
+`--plain`). The data comes from `sources/setup/info.py` (`devs/docs/sources/setup.md` §6.7), shared with the System
+tab of `jccs ui`; the handler keeps the human rendering (`render_human`, `_Painter`) and the exit codes:
 
-- `_value` computes one key; `_summary` computes all of them and replaces project-dependent keys by `null` when the
-  project config or a custom rule is invalid.
+- `info_value` computes one key; `info_summary` computes all of them and replaces project-dependent keys by `null`
+  when the project config or a custom rule is invalid.
 - `--schema` prints `REPORT_SCHEMA_FILE`; `--check-env` runs `environment_checks` and exits `4` on a `fail` status.
   `environment_checks` gets the Python, dependency and built-in rule results from `sources/setup/environment.py`
   (`python_status`, `dependency_status`, `builtin_rules_status`), shared with `doctor` (section 14); it adds the git
   and project configuration lines itself.
+- `--plain` writes `sources/setup/info.py:render_plain`.
 - Build information comes from `sources/utils/build_info.py:collect_build_info`; paths from
   `sources/configs/project.py:project_paths`.
 - The styling library is imported only for coloured human output (`_Painter`); the engine is never imported.
@@ -369,15 +386,17 @@ It never analyses, never reads the global config, and never creates `.JCCS/`, th
 2. `_project_root`: the project root of `-r/--root` (`find_project_root`), or the resolved path itself when it is
    not a directory, so a removed project can still be forgotten. The project id is `project_id(root)`.
 3. `--forget`: `_forget` (below) and return.
-4. `--since <when>`: `parse_since` gives a UTC lower bound; `YYYY-MM-DD` is local midnight, `Nm`, `Nh`, `Nd`, `Nw`
-   (`DURATION_PATTERN`) count back from now; anything else raises `UsageError` (exit `2`).
-5. `HistoryStore.open_reader`; no global directory or no store reads as no run.
+4. `--since <when>`: `sources/insights/history_view.py:parse_since` gives a UTC lower bound; `YYYY-MM-DD` is local
+   midnight, `Nm`, `Nh`, `Nd`, `Nw` (`DURATION_PATTERN`) count back from now; anything else raises `UsageError`
+   (exit `2`).
+5. `HistoryStore.open_reader` (`history_view.py:load_runs` for the runs); no global directory or no store reads as no
+   run.
 6. `--projects`: `HistoryStore.projects(limit)`, rendered by `render_projects` (path, `(missing)` when the root is
    gone, last run, `PASSED` or `FAILED` of the newest full run, score, run count) or `_projects_payload` with
    `--json`.
-7. Otherwise `HistoryStore.runs(id, all_scopes, since, limit)`, newest first; full runs only unless `--all-scopes`.
-   `--json` prints the object of section 10.2; no run prints `no history yet` (`NO_HISTORY`); `--graph` prints
-   `render_graph`; else `render_runs`.
+7. Otherwise `load_runs` (`HistoryStore.runs(id, all_scopes, since, limit)`), newest first; full runs only unless
+   `--all-scopes`. `--json` prints the object of section 10.2; no run prints `no history yet` (`NO_HISTORY`);
+   `--graph` prints `render_graph`; else `render_runs`.
 
 ### 10.1 Flags
 
@@ -406,8 +425,8 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
 
 - `render_runs`: a title line (`jccs history  <root>  (full runs, newest first)` or `all runs`), then a table of
   date (local time), version, scope, files, the four severities, counted, score and grade, delta and the commit
-  shortened to 7 characters (`SHORT_COMMIT_LENGTH`). The delta (`_deltas`) is the counted findings minus those of
-  the next older listed run, `-` for the oldest.
+  shortened to 7 characters (`SHORT_COMMIT_LENGTH`). The delta (`history_view.py:deltas`) is the counted findings
+  minus those of the next older listed run, `-` for the oldest.
 - `render_graph(runs, metric, width, ascii_only, all_scopes)`: one column per run, oldest left, the newest runs that
   fit in the width (minus the 7-character labels of `severity`). `counted` and `score` draw one row with a header
   `<metric>  <n> full runs  max <x>  min <y>  last <z>`; `severity` draws one row per severity on one shared scale.
@@ -416,18 +435,19 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
 - The width is `COLUMNS` when it is a positive integer, else the terminal size, else `80`
   (`sources/outputs/terminal/layout.py:terminal_width`, `sources/constants.py:DEFAULT_TERMINAL_WIDTH`); the ASCII
   fallback is `layout.py:ascii_only`. The run and project tables use `layout.py:text_table`.
-- `--json`: `schema_version` (`HISTORY_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `scopes`, and `runs`, each
-  from `run_payload` (every `RunRecord` column, `delta`, and `git` as `branch` and `commit`). `--projects --json`
-  prints `projects`; `--forget --json` prints `forgotten` (`id`, `root`, `runs`).
+- `--json`: `history_view.py:history_payload`: `schema_version` (`HISTORY_SCHEMA_VERSION`, `1`), `project` (`id`,
+  `root`), `scopes`, and `runs`, each from `run_payload` (every `RunRecord` column, `delta`, and `git` as `branch` and
+  `commit`). `--projects --json` prints `projects`; `--forget --json` prints `forgotten` (`id`, `root`, `runs`,
+  `history_view.py:forget_result`).
 
 ### 10.3 Forget
 
-`_forget` opens `HistoryStore.open_writer(directory, create=False)`; no store, or no matching project, prints
-`nothing to forget` (or an empty `forgotten` list) and exits `0`. Without `-y` it asks
-`Forget <n> runs of <root>? [y/N]` (or `Forget <n> projects (<m> runs)? [y/N]` with `--all`) on stdout and reads one
-line of stdin; `y` or `yes` (`CONFIRMATIONS`, any case) confirms, anything else prints `nothing forgotten`. Then
-`HistoryStore.forget` removes the project (or every project), `sources/insights/snapshot.py:delete_snapshots` removes
-the snapshots of the forgotten projects (every snapshot with `--all`), and it prints `forgot <n> runs of <root>` or
+`_forget` calls `sources/insights/store.py:forget_projects` (`devs/docs/sources/insights.md` §5.3) with a `confirm`
+callback; no store, or no matching project, prints `nothing to forget` (or an empty `forgotten` list) and exits `0`.
+Without `-y` the callback asks `Forget <n> runs of <root>? [y/N]` (or `Forget <n> projects (<m> runs)? [y/N]` with
+`--all`) on stdout and reads one line of stdin; `y` or `yes` (`CONFIRMATIONS`, any case) confirms, anything else
+prints `nothing forgotten`. Then `forget_projects` removes the project (or every project) and the snapshots of the
+forgotten projects (every snapshot with `--all`), and `forget_result` gives `forgot <n> runs of <root>` or
 `forgot <n> projects (<m> runs)`.
 
 Exit codes: `0`, also with no history; `2` for usage errors; `4` for `HistoryStoreError` (unreadable, corrupt or newer
@@ -441,15 +461,18 @@ the engine, never writes a file, never creates `.JCCS/` and never reads the glob
 1. Operand checks (exit `2`): `--list` with a code, no code without `--list`, more than one code
    (`CommandSpec.operands` has no count). `--examples`, `--no-examples` and `--list` conflict in their `FlagSpec`
    (`sources/constants.py:EXPLAIN_FLAGS`), so the parser refuses them together.
-2. `_context` builds an `ExplainContext` (`catalog`, `view`, `project`):
-   - built-in catalog (`RuleCatalog.load`); root from `find_project_root(<cwd>/<-r>)`;
-   - `-c`: `resolve_config_argument`; a path that names no configuration is a `UsageError` (exit `2`, E8);
+2. `_context` finds the root (`find_project_root(<cwd>/<-r>)`) and the `-c` file, then calls
+   `sources/explain/build.py:explain_context`, which builds an `ExplainContext` (`catalog`, `view`, `project`):
+   - built-in catalog (`RuleCatalog.load`);
+   - `-c`: `resolve_config_argument` (in `_context`); a path that names no configuration is a `UsageError` (exit `2`,
+     E8);
    - no `-c` and no `<root>/.JCCS/` directory: built-in values, `view` and `project` are `None`;
    - else `load_project_config_file` or `load_project_config`, the custom rules directory loaded into the catalog,
      and `sources/explain/build.py:project_view` (the plan of `check`, without `--only` and without file discovery);
    - a `JccsError` while loading the config, or a `ConfigError` from the custom rules or the plan, prints
      `jccs: warning: <first line of the message>; showing built-in values.` on stderr (`_warn`) and falls back to the
-     built-in catalog with `project.valid = false` (E9). The exit code stays `0`.
+     built-in catalog with `project.valid = false` (E9); `_warn` is the `warn` callback of `explain_context`. The exit
+     code stays `0`.
 3. `--list`: `sources/explain/render.py:list_entries` (catalog plus the titles of `INTERNAL_CODES`) and
    `render_list` (tab-separated text, or JSON with `--json`).
 4. Otherwise `sources/explain/resolve.py:resolve_identifier` (unknown identifiers raise `UsageError`, exit `2`),
@@ -489,9 +512,9 @@ never analyses files: it reads the snapshot that `check` writes (section 4.1 ste
 4. `sources/insights/stats.py:build_stats` with the `--by` sections (every `StatsSection` without `--by`), `--top`,
    `--min-severity`, `--fail-on` (`None` when not given: the threshold of the recorded run) and `failing_only`, true
    unless `--all-rows` or `--json` is given (`devs/docs/sources/insights.md` §7).
-5. `--json`: `render_stats_json` with `Snapshot.project_id`; else `render_stats` with a `Style` from
-   `Services.color_enabled` (`--no-color`, `NO_COLOR`), `--graph`, `layout.py:terminal_width` and
-   `layout.py:ascii_only(stdout)`. Exit `0`.
+5. `--json`: `render_stats_json` (`sources/insights/stats.py:stats_payload`) with `Snapshot.project_id`; else
+   `render_stats` with a `Style` from `Services.color_enabled` (`--no-color`, `NO_COLOR`), `--graph`,
+   `layout.py:terminal_width` and `layout.py:ascii_only(stdout)`. Exit `0`.
 
 ### 12.1 Flags
 
@@ -543,11 +566,12 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
 - `_next_steps` ends the text, with or without `--graph`: the `Next` block, one command per line with a dim
   explanation: `jccs explain <ProjectStats.top_rule>` and `jccs check <ProjectStats.top_file>` when a finding counts,
   `jccs check --fix` when `fixable > 0`, then `jccs history --graph`.
-- `--json` (`stats_payload`): `schema_version` (`STATS_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `source`
-  (`last`), `run` (the `run` object of the snapshot), `fail_on` (effective threshold), `totals`, `density`, `fixable`
-  (`count`, `share` rounded to 4 decimals), `sections` (selected sections only; `rule_id` and `title` for rules,
-  `density` for files and directories; the root directory stays `.`) and `truncated`. It keeps every row
-  (`failing_only=False`) and its keys keep the `counted` and `total` names.
+- `--json` (`sources/insights/stats.py:stats_payload`, `devs/docs/sources/insights.md` §7.3): `schema_version`
+  (`STATS_SCHEMA_VERSION`, `1`), `project` (`id`, `root`), `source` (`last`), `run` (the `run` object of the snapshot),
+  `fail_on` (effective threshold), `totals`, `density`, `fixable` (`count`, `share` rounded to 4 decimals), `sections`
+  (selected sections only; `rule_id` and `title` for rules, `density` for files and directories; the root directory
+  stays `.`) and `truncated`. It keeps every row (`failing_only=False`) and its keys keep the `counted` and `total`
+  names.
 
 Exit codes: `0` shown, `2` for usage errors, `4` without a global directory, without a recorded full check of the
 project, or for an unreadable snapshot, `1` for an internal error, `130` when interrupted. Never `3` (no
@@ -567,12 +591,14 @@ file (no `.JCCS/`, no status, no history row, no snapshot, no global directory).
 3. Without `--strict`, `fail_on` and strict heuristics are those of the recorded run (`run["fail_on"]`,
    `run["strict"]`), so `snapshot_counts` uses the recorded `counted` flags and the score equals the recorded one.
    With `--strict`, `fail_on = info` and strict heuristics: the counts are recomputed
-   (`devs/docs/sources/insights.md` §6.5). `compute_score` gets those counts and the sum of `Snapshot.files`.
-4. `trend_reference(directory, project, snapshot)`: the runs of the store (`HistoryStore.open_reader`, read-only)
-   with the selection signature of the snapshot run, the scored run excluded; the newest one started before today
-   (local date of `started_at`), else the oldest of today. No store, or a `HistoryStoreError`, gives `None`.
-5. Output: `--shields` writes `shields_payload` on one line; `--json` writes `score_payload` (indent 2); else
-   `render_score` with a `Style` from `Services.color_enabled` (`--no-color`, `NO_COLOR`).
+   (`devs/docs/sources/insights.md` §6.5). `compute_score` gets those counts and the sum of `Snapshot.files`. Both
+   are done by `sources/insights/snapshot.py:snapshot_score(snapshot, strict)`.
+4. `sources/insights/score.py:trend_reference(directory, project, snapshot)` (skipped with `--strict`): the runs of the
+   store (`HistoryStore.open_reader`, read-only) with the selection signature of the snapshot run, the scored run
+   excluded; the newest one started before today (local date of `started_at`), else the oldest of today. No store, or a
+   `HistoryStoreError`, gives `None`.
+5. Output: `--shields` writes `shields_payload` on one line; `--json` writes `sources/insights/score.py:score_payload`
+   (indent 2); else `render_score` with a `Style` from `Services.color_enabled` (`--no-color`, `NO_COLOR`).
 6. `--badge`: `sources/outputs/report.py:write_atomically(<cwd>/<path>, render_badge(...))`, after the output, so an
    unwritable path raises `ProjectEnvironmentError` (exit `4`) with the score already printed. Missing parent folders
    are created.
@@ -620,7 +646,8 @@ recorded full check of the project, for an unreadable snapshot or an unwritable 
 (plan 16 §4). The checks live in `sources/setup/doctor.py` (`devs/docs/sources/setup.md`); the handler builds their
 context, runs them, applies `--fix` and renders the results. Without `--fix` it writes nothing.
 
-1. `_context`: `-r` (default `.`) relative to `Services.cwd`; a path that is not a directory raises `UsageError`
+1. `_context` calls `doctor_context(services, start, root_given, offline)`, shared with the System tab of `jccs ui`
+   (UIJ-07): `-r` (default `.`) relative to `Services.cwd`; a path that is not a directory raises `UsageError`
    (exit `2`). `find_project_root` from there; the project is kept when `-r` is called or the root holds `.JCCS/` or
    `.git`, else `DoctorContext.root` is `None`. `global_directory(Services.env)` gives the global directory; a
    `JccsError` (no `HOME`, relative `JCCS_GLOBAL_DIR`) gives `None`. `git_work_tree` is `.git` existing at the root.
@@ -634,10 +661,12 @@ context, runs them, applies `--fix` and renders the results. Without `--fix` it 
 `repair: <action>` per result on stderr; without `-y`, a stdin that is not a terminal raises `UsageError`
 (`--fix needs a terminal to confirm.`, hint `Add -y to repair without a question.`, exit `2`), else it asks
 `Apply N repairs? [y/N]` on stderr and an answer outside `CONFIRMATIONS` prints `Nothing repaired.` and keeps the
-first results. Each `Repair.apply` runs in order; an `OSError` or `JccsError` is recorded as `failed`, printed as
-`repair failed: <action>: <reason>`, and the next repair runs. `_write_log` then writes
+first results. `apply_repairs(todo, services)` runs each `Repair.apply` in order; an `OSError` or `JccsError` is
+recorded as `failed`, printed as `repair failed: <action>: <reason>`, and the next repair runs.
+`write_repair_log(context, repairs)` then writes
 `<global directory>/logs/doctor-<UTC UTC_STAMP_FORMAT>.log` under `private_creation`, one line
-`<result>  <id>  <action>  <message>` per repair; an `OSError` or no global directory means no log.
+`<result>  <id>  <action>  <message>` per repair and returns its path; an `OSError`, no global directory or no repair
+means no log (`None`). `apply_repairs` and `write_repair_log` are also called by `sources/ui/backend/system.py`.
 
 ### 14.1 Flags
 
@@ -677,27 +706,30 @@ internal error, `130` when interrupted. Never `3`: an invalid configuration is t
 ## 15. init
 
 `init/handler.py:run_init` sets up a project (plan 16 §3): `.JCCS/` with a configuration rendered from a preset, the
-root `.gitignore`, a git hook or a pre-commit entry, the completion script and the prompt instructions. The file
-operations live in `sources/setup/` (`actions.py`, `hooks.py`, `precommit.py`, `gitignore.py`, `shells.py`,
-`wizard.py`; `devs/docs/sources/setup.md` §6), the preset format in `sources/configs/preset.py`
-(`devs/docs/sources/configs.md` §6.8).
+root `.gitignore`, a git hook or a pre-commit entry, the completion script and the prompt instructions. The planning
+lives in `sources/setup/project_init.py` (`devs/docs/sources/setup.md` §6.6), shared with the Project tab of
+`jccs ui`; the file operations in `sources/setup/` (`actions.py`, `hooks.py`, `precommit.py`, `gitignore.py`,
+`shells.py`, `wizard.py`; `devs/docs/sources/setup.md` §6), the preset format in `sources/configs/preset.py`
+(`devs/docs/sources/configs.md` §6.8). The handler keeps `run_init`, the wizard questions (`_choose`) and the output.
+Unless named otherwise, the functions below are in `project_init.py`.
 
 ```text
 run_init
   --list-presets -> available_presets -> render_presets -> stdout                       exit 0
-  root (-r, resolved, no upward search) -> _config_state (absent | untouched | edited)
-  --preset other than none -> load_preset (UnknownPresetError exit 2, PresetError exit 3)
-  edited + --preset + no --force -> UsageError                                          exit 2
-  parent with .JCCS/ -> "jccs: warning: ..." on stderr
+  root (-r, resolved, no upward search) -> config_state (absent | untouched | edited)
+  initial_preset: --preset other than none -> load_preset (UnknownPresetError exit 2, PresetError exit 3)
+  refuse_edited: edited + --preset + no --force -> UsageError                           exit 2
+  parent_project with .JCCS/ -> "jccs: warning: ..." on stderr
   _choose (flags, then wizard on stderr when stdin and stdout are TTYs and -y is absent)
-  write_config: render_config_template(rules, preset) -> _validated_config (load_config_text + build_plan)
-  else:         load_project_config (cache_dir of the kept file)
-  plan_init -> list[Action]            every refusal raised here, nothing written yet
+  build_actions:
+    write_config: render_config_template(rules, preset) -> validated_config (load_config_text + build_plan)
+    else:         load_project_config (cache_dir of the kept file)
+    plan_init -> list[Action]          every refusal raised here, nothing written yet
   --dry-run -> Action.line(False, target_width) per step                                exit 0
-  apply_actions -> Action.line(True, target_width) per non-print step, "Next steps:"   exit 0
+  apply_init -> Action.line(True, target_width) per non-print step, "Next steps:"      exit 0
 ```
 
-1. `_config_state` compares `.JCCS/.jccs.ini` with `render_config_template(rules)` of the built-in rules: equal
+1. `config_state` compares `.JCCS/.jccs.ini` with `render_config_template(rules)` of the built-in rules: equal
    bytes are `CONFIG_UNTOUCHED`, anything else (unreadable included) `CONFIG_EDITED` (SETUP-29).
 2. `run_init` loads `--preset` (other than `NO_PRESET`) with `load_preset` before the edited-configuration refusal,
    so an unknown or invalid preset is reported first (`UnknownPresetError` exit `2`, `PresetError` exit `3`).
@@ -711,25 +743,25 @@ run_init
    preset, default the loaded default preset, so `epitech`); the hook (`git` offered only when
    `InitContext.top` is set); the completion when `login_shell` and `home_of` are known and the rc file does not
    mention `COMPLETION_LOADER`; the prompt when the shell is known. Every question comes before any write (SETUP-06).
-3. `_validated_config` loads the rendered text with `load_config_text` and binds it with
+3. `validated_config` loads the rendered text with `load_config_text` and binds it with
    `sources/engine/plan.py:build_plan` over `RuleCatalog.load` (built-in plus the custom rules directory of the
    config), so an unknown rule, selector or argument raises `PresetError` (exit `3`) before any write (SETUP-36).
-4. `plan_init` returns the steps in order: `_config_actions` (`.JCCS/`, `.jccs.ini`, `rules/`, `.JCCS/.gitignore`
-   through `ensure_project_directory`), `_gitignore_action`, `_git_hook_actions` or `_pre_commit_actions`,
-   `_completion_actions`, `_prompt_actions`; `print` steps are moved last. Refusals are `ProjectEnvironmentError`
+4. `plan_init` returns the steps in order: `config_actions` (`.JCCS/`, `.jccs.ini`, `rules/`, `.JCCS/.gitignore`
+   through `ensure_project_directory`), `gitignore_action`, `git_hook_actions` or `pre_commit_actions`,
+   `completion_actions`, `prompt_actions`; `print` steps are moved last. Refusals are `ProjectEnvironmentError`
    (exit `4`).
-5. `target_width(actions)` gives the target column width, shared by every printed line. `apply_actions` runs each
-   `Action.apply`; an `OSError` becomes `ProjectEnvironmentError` (`Cannot write: ...`,
+5. `target_width(actions)` gives the target column width, shared by every printed line. `apply_init` runs each
+   `Action.apply` through `apply_actions`; an `OSError` becomes `ProjectEnvironmentError` (`Cannot write: ...`,
    exit `4`) and the steps already done stay.
 
-| Step builder          | Kinds                                 | Refusal (exit `4`)                                              |
-|-----------------------|---------------------------------------|-----------------------------------------------------------------|
-| `_config_actions`     | create, keep, replace, backup, append | none                                                            |
-| `_gitignore_action`   | create, append, keep                  | none                                                            |
-| `_git_hook_actions`   | create, keep, replace, backup         | no work tree; `HOOK_FOREIGN` without `--force`                  |
-| `_pre_commit_actions` | create, insert, keep, print           | `PreCommitMerge.refusal` (block printed in the hint)            |
-| `_completion_actions` | create, keep, replace, backup, print  | no supported shell or no `HOME`; foreign file without `--force` |
-| `_prompt_actions`     | keep, print                           | none                                                            |
+| Step builder         | Kinds                                 | Refusal (exit `4`)                                              |
+|----------------------|---------------------------------------|-----------------------------------------------------------------|
+| `config_actions`     | create, keep, replace, backup, append | none                                                            |
+| `gitignore_action`   | create, append, keep                  | none                                                            |
+| `git_hook_actions`   | create, keep, replace, backup         | no work tree; `HOOK_FOREIGN` without `--force`                  |
+| `pre_commit_actions` | create, insert, keep, print           | `PreCommitMerge.refusal` (block printed in the hint)            |
+| `completion_actions` | create, keep, replace, backup, print  | no supported shell or no `HOME`; foreign file without `--force` |
+| `prompt_actions`     | keep, print                           | none                                                            |
 
 `shown` prints a path relative to the root inside it, with `~/` inside `HOME`, relative with `..` inside the work
 tree, else absolute. `render_presets` writes the `--list-presets` text: one row per `PresetListing` (name, source,
@@ -747,10 +779,10 @@ Spec: `sources/constants.py:INIT_FLAGS`, `INIT_COMMAND` (no operands); registry 
 | `--list-presets`    | Prints `render_presets` and exits; conflicts with every other flag of `init`          |
 | `--force`           | Replace an edited `.jccs.ini`, a foreign hook or completion file, after `next_backup` |
 | `--hooks <kind>`    | `HookKind`: `none`, `git`, `pre-commit`                                               |
-| `--completion`      | `_completion_actions`                                                                 |
-| `--prompt`          | `_prompt_actions`                                                                     |
+| `--completion`      | `completion_actions`                                                                  |
+| `--prompt`          | `prompt_actions`                                                                      |
 | `--gitignore`       | Default; conflicts with `--no-gitignore`                                              |
-| `--no-gitignore`    | No `_gitignore_action`                                                                |
+| `--no-gitignore`    | No `gitignore_action`                                                                 |
 | `-y`, `--yes`       | No wizard                                                                             |
 | `--dry-run`         | Print the planned steps, apply none                                                   |
 
@@ -768,9 +800,12 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
    `--strict` with another `--fail-on` (K8) and an empty `--on-change` (W5). Flags of `check` that watch refuses
    (`--fix`, `--ci`, `-o`, `--stdin`, `--exit-zero`...) are not in `WATCH_FLAGS`, so the parser reports them as unknown
    (exit `2`).
-2. `build_session` checks `-r` (`ProjectEnvironmentError`, exit `4`), then `_configs` loads the project config
-   (invalid: `ProjectConfigError`, exit `3`) and the global config (invalid: warning, defaults).
-3. `watch_settings` merges each setting with `_setting`: flag, project `[watch]`, global `[watch]`, default
+2. `build_session` checks `-r` (`ProjectEnvironmentError`, exit `4`), then `_configs` calls
+   `load_watch_configs(start, config_file, services)`: the project config (the `-c` file, else the one of the
+   project found from `start`; invalid: `ProjectConfigError`, exit `3`) and the global config (invalid: warning on
+   stderr, defaults).
+3. `watch_settings` passes the flags to `merge_watch_settings(project, global_config, interval=, ...)`, which merges
+   each setting with `_setting`: given value, project `[watch]`, global `[watch]`, default
    (`WATCH_DEFAULT_INTERVAL`, `WATCH_DEFAULT_DEBOUNCE`, clear `True`, notify `False`, `NotifyOn.CHANGE`). `--notify-on`
    while notify is off raises `UsageError` (W4).
 4. `check_text_layout` refuses `--group-by` and `--top` without a text output (W6, same as K20). A `CheckSettings` is
@@ -779,9 +814,12 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
    each run, so `--changed-only` is computed again each time.
 5. Redraw mode is on when stdout is a terminal, `clear` is true and the format is text. With notifications on,
    `select_backend` picks the backend; none gives a warning and no `Notifier`.
-6. `_poller` builds the `Poller`: root or operands, `-e` plus `[jccs] exclude`, the config file (or `-c`), the root
-   `.gitignore`, the global `config.ini`, `.git/HEAD` and `.git/index` with `--changed-only`, and the custom rules
-   directory.
+6. `_poller` calls `build_poller(root, targets, exclude, config, services, ...)`: root or operands, `-e` plus
+   `[jccs] exclude`, the config file (or `-c`), the root `.gitignore`, the global `config.ini`, the custom rules
+   directory, and with `--changed-only` the files of `git_state_files`: the HEAD and index that git resolves for the
+   root (linked worktrees, a root below the top of the work tree), else `.git/HEAD` and `.git/index` of the root.
+   `load_watch_configs`, `merge_watch_settings`, `build_poller` and `git_state_files` are shared with the live mode of
+   `jccs ui` (`sources/ui/backend/live.py`, ui/05 §4.4, UIJ-07).
 7. `run_watch` installs `_stop_on_sigterm` (raises `WatchStopped`), starts the screen, counts the watched files,
    runs the session once, then calls `sources/watch/loop.py:watch_loop`. `KeyboardInterrupt` and `WatchStopped` end
    the loop; `session.stop()` always runs, and the previous SIGTERM handler is restored. The exit code is `0`.
@@ -798,21 +836,61 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
   registry entry `"watch"` in `registry.py:COMMANDS`.
 - Converters: `sources/cli/converters.py:watch_interval` (0.1 to 10) and `watch_debounce` (0 to 5).
 
-## 17. Extension points
+## 17. ui
 
-| Change                    | Where                                                                                                     |
-|---------------------------|-----------------------------------------------------------------------------------------------------------|
-| New subcommand            | Spec in `sources/constants.py`, package `<name>/` with `command.py` and `handler.py`, entry in `COMMANDS` |
-| New global action         | `runner._global_action` and a flag in `sources/constants.py:ROOT_COMMAND`                                 |
-| New `check` output format | `sources/outputs/registry.py`; the handler needs no change                                                |
-| New `rule` action         | `ACTIONS`, a `RuleActions` method, a case in `run_rule`                                                   |
-| New `info` query          | `QUERY_FLAGS`, `SUMMARY_KEYS` if it belongs to the summary, `_value`, `render_human`                      |
-| New `doctor` check        | A function of `sources/setup/doctor.py` in its group (`devs/docs/sources/setup.md` §4)                    |
-| New `init` step           | A step builder returning `Action`s, called from `init/handler.py:plan_init` in its place                  |
+`ui/handler.py:run_ui` runs the start-up checks of plan 17 §10 (extended by ui/10 UIE-04 and UIE-05), then
+`sources/ui/app.py:run_app`. It is the only module that imports `sources.ui` (`devs/docs/sources/ui.md`).
+
+1. `-c`: `resolve_config_argument`; a missing file raises `ProjectEnvironmentError` (exit `4`).
+2. `_project_root`: more than one operand, or an operand that is not a directory, raises `UsageError`. With an
+   operand, the root is `find_project_root(operand)`. Without one, the root of the cwd is kept only when
+   `has_project` (`.JCCS/` or `.git`) or `-c` is given; else `None` (Projects tab).
+3. `--screen` other than `projects` without a root raises `UsageError` (`--screen <name> needs a project.`).
+4. `_check_terminal`: stdin and stdout must be TTYs (`services.is_tty`), and `TERM` not in `DUMB_TERMINALS` (`""`,
+   `dumb`); else `UsageError` (exit `2`).
+5. `_check_textual`: `importlib.util.find_spec("textual")` is None raises `UiUnavailableError` (exit `4`) with the
+   hint `install_command()`, chosen from `sources/integrations/update/installers.py:detect_install` (`uv sync --extra
+   ui` for a git checkout, `uv tool install`, `pip install` or `pipx inject` otherwise). A version other than
+   `UI_DEPENDENCIES["textual"]` prints a warning on stderr and is passed on as `UiOptions.pin_warning`.
+6. Import of `sources.ui.app` and `sources.ui.themes`; any exception becomes `UiUnavailableError`
+   (`cannot load textual: ...`). An unknown `--theme` (not in `themes.theme_names()`) raises `UsageError`.
+7. `UiOptions` (`sources/ui/options.py`) carries root, config file, screen, watch, theme, mouse, monochrome
+   (`--no-color`, `NO_COLOR`, `JCCS_NO_COLOR`), `config_error` and `pin_warning`. `_configuration_error` loads the
+   project configuration and returns the loader message instead of raising (UIE-04): the UI opens on Project >
+   Configuration.
+8. `run_app` returns `ExitCode.OK` on quit. Any exception from it is written by `_crash_log` to
+   `<global>/logs/ui-<UTC timestamp>.log`, else to the temporary directory, and `run_ui` prints
+   `jccs: internal error: the traceback is in <file>` and returns `ExitCode.INTERNAL`.
+
+| Code | When                                                                                           |
+|------|------------------------------------------------------------------------------------------------|
+| `0`  | The user quit (also `Ctrl+C` without a selection)                                              |
+| `1`  | The application crashed (crash log)                                                            |
+| `2`  | No TTY, `TERM` unset or `dumb`, bad or extra `PATH`, `--screen` without project, unknown theme |
+| `4`  | Textual missing or not importable, `-c` path without a file                                    |
+
+- Spec: `sources/constants.py:UI_FLAGS`, `UI_COMMAND` (`--screen` takes `sources/enums.py:UiScreen`); registry entry
+  `"ui"` in `registry.py:COMMANDS`.
+- `UiUnavailableError` is defined in the handler, not in `sources/errors/`.
+- After an update from the UI, `run_app` re-executes the process (`os.execv(sys.executable, sys.orig_argv)`) when the
+  user accepts the restart.
+
+## 18. Extension points
+
+| Change                    | Where                                                                                                                        |
+|---------------------------|------------------------------------------------------------------------------------------------------------------------------|
+| New subcommand            | Spec in `sources/constants.py`, package `<name>/` with `command.py` and `handler.py`, entry in `COMMANDS`                    |
+| New global action         | `runner._global_action` and a flag in `sources/constants.py:ROOT_COMMAND`                                                    |
+| New `check` output format | `sources/outputs/registry.py`; the handler needs no change                                                                   |
+| New `rule` action         | `ACTIONS`, a `RuleActions` method, a case in `run_rule`; the work in `sources/configs/custom_rules.py` or `rule_settings.py` |
+| New `info` query          | `QUERY_FLAGS`, `SUMMARY_KEYS` if it belongs to the summary, `sources/setup/info.py:info_value`, `render_human`               |
+| New `doctor` check        | A function of `sources/setup/doctor.py` in its group (`devs/docs/sources/setup.md` §4)                                       |
+| New `init` step           | A step builder returning `Action`s, called from `sources/setup/project_init.py:plan_init` in its place                       |
+| Logic also used by the UI | A function of the domain package, called by the handler and by `sources/ui/backend/` (section 1)                             |
 
 See `devs/docs/howto/add-subcommand.md`.
 
-## 18. Invariants and limits
+## 19. Invariants and limits
 
 INVARIANT: every subcommand declared in `sources/constants.py:ROOT_COMMAND` is registered in `COMMANDS`
 (`JT_APPLICATION_JCCS_Entry`).
@@ -843,15 +921,19 @@ INVARIANT: only a recorded `full` run of `check` writes the snapshot; `history -
 INVARIANT: `--min-severity` never changes the exit code of `check`: `hide_below` runs after the outcome and keeps
 every counted diagnostic (`check/handler.py:run_check`, `JT_check_min_severity`).
 INVARIANT: `init` writes nothing before the last question and the last refusal: `plan_init` raises every refusal
-before `apply_actions` (`JT_APPLICATION_JCCS_Init:JT_init_git_hook`, `JT_init_wizard`).
+before `apply_init` (`JT_APPLICATION_JCCS_Init:JT_init_git_hook`, `JT_init_wizard`).
 INVARIANT: `init --dry-run` writes nothing (`JT_APPLICATION_JCCS_Init:JT_init_creates_and_is_idempotent`).
 INVARIANT: `init` replaces a file it does not own (edited config, foreign hook or completion file) only with `--force`
 and after a backup that is never overwritten (`JT_init_presets_and_existing_config`, `JT_init_git_hook`).
-LIMIT:     `init` imports `sources.engine.plan.build_plan` to validate a preset (SETUP-36); it runs no analysis.
+LIMIT:     `init` imports `sources.engine.plan.build_plan` (in `sources/setup/project_init.py:validated_config`) to
+validate a preset (SETUP-36); it runs no analysis.
 LIMIT:     a file written from a preset differs from `render_config_template(rules)`, so a second `init` without
 `--preset` sees it as edited and keeps it (`already set up`); `--force` rewrites it from `epitech` after a backup.
 INVARIANT: the `--ci` limits line is printed only when the project sets a limit
 (`JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
+INVARIANT: only `ui/handler.py:run_ui` imports `sources.ui`, after the terminal checks; other commands never import
+Textual (`JT_APPLICATION_JCCS_Ui:JT_ui_lazy_import`).
+LIMIT:     `ui` checks that stdin and stdout are TTYs, not stderr; the start-up messages go to stderr.
 INVARIANT: `watch` exits `0` when the user stops it, never `84` or `130`
 (`JT_APPLICATION_JCCS_Watch:JT_watch_first_run_and_quit`).
 LIMIT:     `watch` imports `check/handler.py` (settings, report targets, rendering, status), against the "no
@@ -859,7 +941,14 @@ subcommand imports another" rule of plan 01; the helpers are public for that rea
 LIMIT:     the `[watch]` settings are read once at start; a change of the config file reloads the check config at the
 next run, not the watch settings.
 LIMIT:     `test` reaches `info` indirectly: `sources/selftest/cases.py` imports `environment_checks` and
-`REPORT_SCHEMA_FILE` from `info/handler.py`, against the "no subcommand imports another" rule of plan 01.
+`REPORT_SCHEMA_FILE` from `info/handler.py` (re-exported from `sources/setup/info.py` and `sources/constants.py`),
+against the "no subcommand imports another" rule of plan 01.
+LIMIT:     the doctor, watch and check helpers shared with `jccs ui` stay in their handlers
+(`doctor/handler.py:doctor_context`, `apply_repairs`, `write_repair_log`; `watch/handler.py:load_watch_configs`,
+`merge_watch_settings`, `build_poller`; `check/handler.py:run_check`), so `sources/ui/backend/` imports subcommand
+modules.
+INVARIANT: `rule/render.py` and `info/handler.py` re-export the names moved to `sources/rules/payload.py` and
+`sources/setup/info.py` (`__all__`), so their old import paths keep working.
 LIMIT:     `history` reads the project of `-r` without loading its config: a project whose config turns history off
 still shows the runs recorded before.
 LIMIT:     `doctor` prints no line for an applied repair: the second run shows the result, and the log keeps the list.

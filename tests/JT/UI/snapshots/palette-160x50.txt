@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path          fix: any  search
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+
+  🔎 Search for commands…
+
+
+  Go to: Projects
+  key 0
+  Go to: Overview
+  key 1
+  Go to: Findings
+  key 2                                                                                                                                                       ▆▆
+  Go to: Rules
+  key 3
+  Go to: Rules > Catalogue
+  Go to: Rules > Detail
+  Go to: Rules > Editor
+  Go to: Rules > Custom
+  Go to: Rules > Explain
+  Go to: Insights
+  key 4
+  Go to: Insights > History
+  Go to: Insights > Stats
+  Go to: Insights > Score
+  Go to: Fixes
+  key 5
+  Go to: Fixes > Session
+  Go to: Fixes > Journals
+  Go to: Live
+  key 6
+  Go to: Project
+  key 7
+  Go to: Project > Configuration
+  Go to: Project > Init
+  Go to: Project > Presets
+  Go to: Project > Maintenance
+  Go to: Project > Paths
+  Go to: System
+  key 8
+▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+
+
+                                                                                                                 15 of 15 shown  0 hidden below info  0 filtered
+ why: Jumps with goto break the top-down reading of a function and quickly lead to tangled control flow.   no safe fix: Replace the jump with a loop, an early
+ return or a call to a helper function that handles the shared cleanup.
+
+ e Explain the selected code  n New since the last full run  b Cycle the group mode  t Keep the N largest groups  f Fix the selection or the marked ▏^p palette

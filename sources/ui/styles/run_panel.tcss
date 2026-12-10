@@ -1,0 +1,96 @@
+/* Run panel (ui/04 section 3): a right drawer of 60 columns, the whole width under 100 columns (UIN-10). */
+
+.run-panel {
+    align: right top;
+    background: $background 40%;
+}
+
+.run-panel #run-panel {
+    dock: right;
+    width: 60;
+    height: 100%;
+    background: $panel;
+    border-left: heavy $jccs-border;
+    padding: 0 1;
+}
+
+.run-panel #run-title {
+    text-style: bold;
+    height: 1;
+}
+
+.run-panel #run-preset {
+    height: 1;
+    color: $jccs-text-secondary;
+}
+
+.run-panel #run-sections {
+    height: 1fr;
+}
+
+.run-panel .run-line {
+    height: auto;
+}
+
+.run-panel .run-line Input {
+    width: 1fr;
+}
+
+.run-panel .run-source {
+    width: auto;
+    padding: 0 1;
+    color: $jccs-text-muted;
+}
+
+.run-panel .run-reset {
+    min-width: 7;
+}
+
+.run-panel .run-note {
+    color: $jccs-text-muted;
+}
+
+.run-panel .value-list {
+    height: auto;
+    max-height: 6;
+}
+
+.run-panel .value-line {
+    height: auto;
+}
+
+.run-panel .value-input {
+    width: 1fr;
+}
+
+.run-panel #rules-list {
+    height: 12;
+}
+
+.run-panel #overrides-table {
+    height: 6;
+}
+
+.run-panel #overrides-warning,
+.run-panel #run-error {
+    color: $jccs-warning;
+    height: auto;
+}
+
+.run-panel #run-command {
+    height: auto;
+    border-top: solid $jccs-border;
+}
+
+.run-panel #run-buttons {
+    height: auto;
+}
+
+.run-panel #run-buttons Button {
+    margin-right: 1;
+    min-width: 8;
+}
+
+.run-panel .run-disabled {
+    color: $jccs-text-disabled;
+}

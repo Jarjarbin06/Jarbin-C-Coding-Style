@@ -1,13 +1,21 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from fractions import Fraction
 from math import floor
+from pathlib import Path
 from types import MappingProxyType
+from typing import TYPE_CHECKING, Any
 
-from sources.constants import LINES_PER_KLOC, MAXIMUM_SCORE
+from sources.constants import LINES_PER_KLOC, MAXIMUM_SCORE, SCORE_SCHEMA_VERSION, STORE_TIME_FORMAT
 from sources.diagnostics.model import Diagnostic
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
+from sources.errors.environment import HistoryStoreError
+from sources.insights.store import HistoryStore, StoredRun
+
+if TYPE_CHECKING:
+    from sources.insights.snapshot import Snapshot
 
 
 # Weight of one counted finding of each severity in the score (plan 13, section 7.1). Fixed so that scores compare
@@ -24,6 +32,9 @@ REVIEW_WEIGHT: Fraction = Fraction(1, 2)
 
 # Density that halves the score: score = 100 / (1 + density / DENSITY_SCALE).
 DENSITY_SCALE: int = 10
+
+# Format of a local date (trend reference).
+LOCAL_DAY_FORMAT: str = "%Y-%m-%d"
 
 # Lowest score of each grade, best grade first; a score below every threshold gets FAILING_GRADE.
 GRADE_THRESHOLDS: tuple[tuple[int, str], ...] = ((90, "A"), (80, "B"), (70, "C"), (60, "D"), (50, "E"))
@@ -212,3 +223,109 @@ def score_files(diagnostics: Iterable[Diagnostic], texts: Mapping[str, str], *, 
     """
     lines: int = sum(count_code_lines(text) for text in texts.values())
     return compute_score(count_diagnostics(diagnostics, fail_on, strict_heuristics), lines)
+
+
+def trend_reference(directory: Path, project: str, snapshot: "Snapshot") -> StoredRun | None:
+    """
+        Run the score is compared with (plan 13, section 7.4; not with --strict, whose score the history does not
+        keep): the newest full run with the same selection started
+        before today (local time), else the oldest full run of today with that selection, never the scored run itself.
+        A missing or unusable store gives no reference.
+
+        Parameters
+        ----------
+        directory : Path
+            Global directory.
+        project : str
+            Project ID.
+        snapshot : Snapshot
+            The scored snapshot.
+
+        Returns
+        ----------
+        StoredRun | None
+            The reference run, or None.
+    """
+    try:
+        store: HistoryStore | None = HistoryStore.open_reader(directory)
+    except HistoryStoreError:
+        return None
+    if store is None:
+        return None
+    try:
+        runs: list[StoredRun] = [
+            run for run in store.runs(project)
+            if run.record.selection == snapshot.run.get("selection") and run.id != snapshot.run.get("id")
+        ]
+    except HistoryStoreError:
+        return None
+    finally:
+        store.close()
+    today: str = datetime.now().astimezone().strftime(LOCAL_DAY_FORMAT)
+    older: list[StoredRun] = [run for run in runs if local_day(run.record.started_at) < today]
+    if older:
+        return older[0]
+    same_day: list[StoredRun] = [run for run in runs if local_day(run.record.started_at) == today]
+    return same_day[-1] if same_day else None
+
+
+def local_day(started_at: str) -> str:
+    """
+        Local date of a stored UTC time.
+
+        Parameters
+        ----------
+        started_at : str
+            UTC time as stored.
+
+        Returns
+        ----------
+        str
+            `YYYY-MM-DD`, or "" when the time cannot be read.
+    """
+    try:
+        return datetime.strptime(started_at, STORE_TIME_FORMAT).replace(tzinfo=timezone.utc).astimezone().strftime(LOCAL_DAY_FORMAT)
+    except ValueError:
+        return ""
+
+
+def score_payload(score: Score, snapshot: "Snapshot", strict: bool, reference: StoredRun | None, fail_under: int | None) -> dict[str, Any]:
+    """
+        JSON object of `jccs score --json` (plan 13, section 7.3).
+
+        Parameters
+        ----------
+        score : Score
+            The score.
+        snapshot : Snapshot
+            The scored snapshot.
+        strict : bool
+            Whether `--strict` was given.
+        reference : StoredRun | None
+            Trend reference.
+        fail_under : int | None
+            `--fail-under`, or None.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The object.
+    """
+    return {
+        "schema_version": SCORE_SCHEMA_VERSION,
+        "project": {"id": snapshot.project_id, "root": snapshot.root},
+        "source": "last",
+        "run": snapshot.run,
+        "score": score.value,
+        "grade": score.grade,
+        "weighted": float(score.weighted),
+        "lines": score.lines,
+        "density": round(float(score.density), 3),
+        "strict": strict,
+        "counts": {"fatal": score.counts.fatal, "major": score.counts.major, "minor": score.counts.minor, "review": score.counts.review},
+        "trend": None if reference is None else {
+            "delta": score.value - reference.record.score, "reference_run": reference.id, "since": reference.record.started_at,
+        },
+        "fail_under": fail_under,
+        "passed": fail_under is None or score.value >= fail_under,
+    }

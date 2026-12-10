@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path          fix: any  search
+ group: flat  top: -  [ ] new since last
+ Mk  Sev▲    Code            Location                  Message                                                                               Fix   New  Cnt
+     MAJOR   C-C╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗        yes
+     MINOR   C-G║ Explain C-C3                                                                                                                 ║e       yes
+     MINOR   C-L║                                                                                                                              ║e       yes
+     MINOR   C-L║ C-C3  goto  (control_structures/goto)                                                                                        ║e       yes
+     MINOR   C-G║ Severity: major   Detection: automatic   Status: stable, enabled in this project                                             ║e       yes
+     REVIEW  C-O║                                                                                                                              ║
+     REVIEW  C-O║ Why                                                                                                                          ║
+     REVIEW  C-F║   Jumps with goto break the top-down reading of a function and quickly lead to tangled control flow.                         ║
+     REVIEW  C-F║   Loops, early returns and helper functions express the same logic in a form that is easier to                               ║
+     REVIEW  C-L║   follow and to review.                                                                                                      ║
+     REVIEW  C-O║                                                                                                                              ║
+     REVIEW  C-O║ Rule                                                                                                                         ║
+     REVIEW  C-F║   Using the goto keyword is forbidden.                                                                                       ║
+     REVIEW  C-F║                                                                                                                              ║
+     REVIEW  C-A║ Checks                                                                                                                       ║
+                ║   goto  major  automatic                                                                                                     ║
+                ║                                                                                                                              ║
+                ║ Fix                                                                                                                          ║
+                ║   No safe fix. Replace the jump with a loop, an early return or a call to a helper function that                             ║
+                ║   handles the shared cleanup.                                                                                                ║
+                ║                                                                                                                              ║
+                ║ Example  (first pair)   v: all / hidden                                                                                      ║
+                ║   bad   bad.c  (1 finding)                                                                                                   ║
+                ║   1   int main(void)                                                                                                         ║
+                ║   2   {                                                                                                                      ║
+                ║   3 >     goto end;                                                                                                          ║
+                ║           ^ goto                                                                                                             ║
+                ║   4   end:                                                                                                                   ║
+                ║   5       return 0;                                                                                                       ▂▂ ║
+                ║   6   }                                                                                                                      ║
+                ║   good  ok.c                                                                                                                 ║
+                ║   1   int main(void)                                                                                                         ║
+                ║   2   {                                                                                                                      ║
+                ║   3       char const *text = "goto is fine in a string";                                                                     ║
+                ║   4                                                                                                                          ║
+                ║   5       return text[0];                                                                                                    ║
+                ║   6   }                                                                                                                      ║
+                ║  Open rule editor   Disable in this project   Disable for a glob...                                                          ║
+                ║ Enter open rule editor  v examples  c copy JSON  Y copy text  y copy code  o open link  D duplicate  Escape close            ║
+                ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝
+                                                                                                                 15 of 15 shown  0 hidden below info  0 filtered
+ why: Jumps with goto break the top-down reading of a function and quickly lead to tangled control flow.   no safe fix: Replace the jump with a loop, an early
+ return or a call to a helper function that handles the shared cleanup.
+
+ e Explain the selected code  n New since the last full run  b Cycle the group mode  t Keep the N largest groups  f Fix the selection or the marked ▏^p palette

@@ -244,6 +244,9 @@ class ConsoleDrawer(JccsModal):
             None
                 Nothing.
         """
+        if self.jccs.restart_pending:
+            self._add("stderr", f"{PROGRAM_NAME}: error: JCCS was updated; restart jccs ui before running anything else.")
+            return
         backend = self.jccs.backend.core
         body = backend.child_body(command.argv) if command.child else backend.command_body(command.argv)
         cwd: Path = self.jccs.session.root or self.jccs.services.cwd

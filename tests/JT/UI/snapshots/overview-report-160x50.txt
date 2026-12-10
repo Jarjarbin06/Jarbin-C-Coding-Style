@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+╭───────────────────────────────────────────────────╮╭───────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮
+│ ✘ FAILED                                          ││ Score 59 / 100  E                                 ││ No limits set                                      │
+│ 5 finding(s) >= minor exceeded max_errors 0       ││ [███████████████░░░░░░░░░░]                       ││ Edit in Project > Configuration                    │
+╰───────────────────────────────────────────────────╯│ density 7.0 per kLOC                              │╰────────────────────────────────────────────────────╯
+                                                     ╰───────────────────────────────────────────────────╯
+╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮
+│ FATAL 0          ││ MAJOR 1          ││ MINOR 4          ││ INFO 0           ││ REVIEW 10        ││ HIDDEN 0         ││ NEW -            ││ FIXED -          │
+│ counted          ││ counted          ││ counted          ││ shown            ││ manual 8 heur 2  ││ below info       ││ no ref           ││ no ref           │
+╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Counted over the last 30 runs                                                                                                                                │
+│ No recorded full run yet: jccs check records one.                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮╭──────────────────────────────────────────────────────────────────────────────╮
+│ Top rules (counted)                                                          ││ Top files (counted)                                                          │
+│  C-G7   Trailing spaces                 2                                    ││  src/main.c                                  3                               │
+│  C-L3   Spaces                          2                                    ││  src/bad.c                                   2                               │
+│  C-C3   goto                            1                                    │╰──────────────────────────────────────────────────────────────────────────────╯
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮╭──────────────────────────────────────────────────────────────────────────────╮
+│ Last run                                                                     ││ Scope and settings                                                           │
+│  run #1   0000-00-00 00:00   0 s                                             ││  whole project, 2 files analysed, 0 skipped                                  │
+│  cache: 0/2 file(s) from cache                                               ││  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│ (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ││ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ││ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/demo/.JCCS/.jccs.ini, 42   │
+│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/demo/.JCCS/cache)          ││ active rules                                                                 │
+│  not recorded in history                                                     ││  0 run settings differ from the config (R)                                   │
+│  no previous full run to compare with                                        ││  min severity info, since-last off                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────╯
+ ▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔▔
+   r Run     R Options   f Fix 4 safe fixes   X Export    w Live    E Explain
+ ▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁▁
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ f Fix all safe fixes  X Export the report  r Run the check  R Run options  : Command console  J Jobs panel  E Explain a code  ? Help  q Back       ▏^p palette

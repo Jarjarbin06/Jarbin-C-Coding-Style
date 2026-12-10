@@ -1,0 +1,213 @@
+/* System tab (ui/09, ui/03). Scoped under #tab-system and the system-* classes; theme variables only. */
+
+#tab-system #system-switcher {
+    height: 1fr;
+}
+
+#tab-system .system-view {
+    height: 1fr;
+}
+
+#tab-system .system-toolbar {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-system .system-toolbar Label {
+    padding: 1 1 0 0;
+}
+
+#tab-system .system-toolbar Checkbox,
+#tab-system .system-toolbar RadioSet {
+    width: auto;
+    height: auto;
+}
+
+#tab-system .system-toolbar RadioSet {
+    layout: horizontal;
+}
+
+#tab-system .system-toolbar Button,
+#tab-system .system-buttons Button {
+    width: auto;
+    min-width: 8;
+    margin-right: 1;
+}
+
+#tab-system .system-buttons {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-system .system-split {
+    height: 1fr;
+}
+
+#tab-system .system-list {
+    width: 2fr;
+    height: 1fr;
+    border-right: solid $jccs-border;
+}
+
+#tab-system .system-detail {
+    width: 3fr;
+    height: 1fr;
+    padding: 0 1;
+}
+
+#tab-system .system-section {
+    text-style: bold;
+    padding: 0 1;
+}
+
+#tab-system #doctor-summary,
+#tab-system #doctor-note,
+#tab-system #update-result,
+#tab-system #selftest-counters,
+#tab-system #selftest-current,
+#tab-system #shell-login,
+#tab-system #logs-note,
+#tab-system #shell-never {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-system #doctor-note,
+#tab-system #selftest-current,
+#tab-system #logs-note,
+#tab-system #shell-never {
+    color: $jccs-text-muted;
+}
+
+#tab-system #doctor-tree.-stale {
+    color: $jccs-text-disabled;
+}
+
+#tab-system #doctor-repairs-box {
+    height: auto;
+    margin-top: 1;
+    border-top: solid $jccs-border;
+}
+
+#tab-system #update-info {
+    height: auto;
+    padding: 1 1 0 1;
+}
+
+#tab-system #update-notes-box {
+    width: 1fr;
+    height: 1fr;
+}
+
+#tab-system #selftest-filter {
+    width: 30;
+}
+
+#tab-system #selftest-seed,
+#tab-system #selftest-timeout {
+    width: 14;
+}
+
+#tab-system #selftest-progress {
+    width: 40;
+    padding: 1 1 0 0;
+}
+
+#tab-system #selftest-counters {
+    width: 1fr;
+    padding-top: 1;
+}
+
+#tab-system #selftest-results {
+    height: 1fr;
+}
+
+#tab-system #selftest-detail-box {
+    height: 1fr;
+    border-top: solid $jccs-border;
+}
+
+#tab-system #info-table {
+    width: 1fr;
+    height: 1fr;
+    border-right: none;
+}
+
+#tab-system #info-detail-box {
+    width: 1fr;
+    height: auto;
+    max-height: 14;
+    border-top: solid $jccs-border;
+}
+
+#tab-system #shell-completion {
+    height: auto;
+    max-height: 8;
+}
+
+#tab-system #prompt-snippet {
+    height: 12;
+}
+
+#tab-system #prompt-preview,
+#tab-system #prompt-current,
+#tab-system #prompt-status,
+#tab-system #prompt-install,
+#tab-system #shell-completion-result {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-system #logs-search {
+    width: 30;
+}
+
+#tab-system #logs-title {
+    width: 1fr;
+    text-style: bold;
+}
+
+#tab-system #logs-text,
+#tab-system #logs-table {
+    height: 1fr;
+}
+
+.system-viewer-dialog {
+    width: 95%;
+    height: 90%;
+}
+
+.system-viewer-dialog TextArea,
+.system-viewer-dialog Tree {
+    height: 1fr;
+}
+
+.system-viewer-dialog .system-toolbar {
+    height: auto;
+}
+
+.system-viewer-dialog #json-search {
+    width: 40;
+}
+
+/* Monochrome (ui/03 section 3.6): status words carry the meaning. */
+
+.-mono #tab-system #doctor-tree.-stale {
+    text-style: dim;
+}
+
+.-mono #tab-system .system-list {
+    border-right: solid $foreground;
+}
+
+#tab-system .system-toolbar RadioSet > RadioButton {
+    width: auto;
+}
+
+#tab-system #doctor-tree {
+    width: 3fr;
+}
+
+#tab-system #doctor-side {
+    width: 2fr;
+}

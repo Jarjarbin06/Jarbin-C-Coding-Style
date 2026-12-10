@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0╔══════════════════════════════════════════════════════════════════════════╗
+ [║                                                                          ║h
+ g║  Help                                                                    ║
+ M║                                                                          ║
+  ║  ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  ║
+  ║  ▊  Search a key or an action                                         ▎  ║
+  ║  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  ║
+  ║   Where             Key                 Action                           ║
+  ║   Findings          Enter               Open the File screen at the r▂▂  ║
+  ║   Findings          e                   Explain the selected code        ║
+  ║   Findings          F                   Show or hide fatal findings      ║
+  ║   Findings          M                   Show or hide major findings      ║
+  ║   Findings          W                   Show or hide minor findings      ║
+  ║   Findings          i                   Show or hide info findings       ║
+  ║   Findings          v                   Show or hide review items        ║
+  ║   Findings          <                   Lower the minimum severity       ║
+  ║   Findings          >                   Raise the minimum severity       ║
+  ║   Findings          n                   New since the last full run      ║▇▇
+  ║                                                              ▉           ║ed
+ w║                                                                          ║d
+ t╚══════════════════════════════════════════════════════════════════════════╝y
+
+ e Explain the selected code  n New since the last full run  b Cycle▏^p palette

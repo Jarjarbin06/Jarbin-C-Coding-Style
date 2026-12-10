@@ -1,11 +1,12 @@
 # fixers
 
 Code:    sources/fixers/
-Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md
-Checked: 2026-12-09
+Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
+         devs/plans/ui/04-check-findings-fixes.md
+Checked: 2026-12-10
 
-Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, diff, atomic writes,
-journal and rollback.
+Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
+`jccs ui`, diff, atomic writes, journal and rollback.
 
 ## 1. Responsibility
 
@@ -30,6 +31,7 @@ Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`
 | `verify.py`      | `whitespace_only`, `significant_stream`, `syntax_health`, `fixable_file`, `encode_text`                |
 | `engine.py`      | `fix_project`, `fix_file`, `collect_fixes`, `FixOptions`, `FixOutcome`, `FileFixResult`, `RejectedFix` |
 | `interactive.py` | `fix_project_interactive`, `InteractiveOutcome`, `fix_key`, `ANSWER_*` (`--fix --interactive`)         |
+| `session.py`     | `FixSession`, `FixDecisions`, `FixItem`, `FileFixes`, `compute_fixes`, `accept_all`, `fix_lines`       |
 | `diff.py`        | `unified_diff`, `project_diff`                                                                         |
 | `writer.py`      | `replace_file`, `inside`, `sha256_hex`                                                                 |
 | `journal.py`     | `create_journal`, `list_journals`, `prune_journals`, `rollback`, `JournalFile`, `RollbackResult`       |
@@ -42,6 +44,7 @@ CheckReport (plan, project, diagnostics)
   v
 fixers.engine.fix_project                                   up to MAX_PASSES passes
   (--interactive: fixers.interactive.fix_project_interactive, section 6.8)
+  (jccs ui: fixers.session.FixSession -> compute_fixes -> fix_project_interactive, section 6.9)
   |  per pass:
   |    collect_fixes      diagnostic -> registry.get_fixer(fix_kind) -> Fixer.propose(FixContext) -> Fix
   |    per file: fix_file
@@ -185,6 +188,47 @@ final build_project_context + run_plan -> FixOutcome (converged = not interrupte
 - `InteractiveOutcome.interrupted` becomes `FixRun.interrupted`; `run_fixes` still writes the changed files (finished
   files only) with one journal, and the check handler returns `ExitCode.INTERRUPTED` (130).
 
+### 6.9 Fix session
+
+`sources/fixers/session.py` is the fix session of the Fixes tab of `jccs ui` (plan 07 §12.6, FIX-11; ui/04 §7): the
+safe fixes of the analysed files, a decision per fix that can change at any time, and the content each file gets
+with the accepted fixes. It writes nothing.
+
+`compute_fixes(plan, contents, decisions, targets=, skipped=, root=, progress=)` runs `fix_project_interactive` with
+an `ask` callback answered by a `FixDecisions` instead of the terminal, and records every question. The result is one
+`FileFixes` per file with items (`original`, `fixed`, `items`; `changed` when they differ); each `FixItem` has its
+`fix_key`, pass number, location, code, message, hunk (`fix_lines`) and a `FixItemState`:
+
+| Decision (`FixDecision`) | Item state (`FixItemState`)                                                                |
+|--------------------------|--------------------------------------------------------------------------------------------|
+| `PENDING`                | `PENDING`: answered `n`, so not written                                                    |
+| `ACCEPTED`               | `ACCEPTED` when applied; else `REJECTED` with the verification reason or `LEFT_OUT_REASON` |
+| `SKIPPED`                | `SKIPPED`                                                                                  |
+| -                        | `REJECTED`: refused by the verification alone, never asked (`_rejected_key`)               |
+
+`FixDecisions` is frozen so that a worker computes with a stable copy. `decision(key)` looks up the explicit decision
+of the key, then the decision of its file (`a`, `z`), then the default (`A`, `Z`), else `PENDING`.
+`FixDecisions.answer` is the `ask` callback of `sources/subcommands/check/fixing.py:run_fixes`: `y` for an accepted
+fix, else `n`.
+`accept_all()` accepts every fix; `accept_everything` is then true and the UI calls `run_fixes` without `ask`, which
+writes what `check --fix` writes.
+
+`FixSession` keeps the plan, the original contents and the analysed files of a report (`from_report`), the items by
+file and the decisions:
+
+| Member                                | Role                                                                                 |
+|---------------------------------------|--------------------------------------------------------------------------------------|
+| `build(report, decisions=)`           | Pass-1 candidates of every analysed file, plus later passes enabled by the decisions |
+| `decide`, `decide_file`, `decide_all` | Record a decision (`y`/`n`/`u`, `a`/`z`, `A`/`Z`); nothing is recomputed             |
+| `decisions()`                         | Frozen copy for a worker and for `run_fixes(..., ask=)`                              |
+| `compute(paths, decisions)`           | Pure: items of some files, from the original contents; `update` stores them          |
+| `keep_skipped()`                      | After a write: every decision is dropped except the skipped ones                     |
+| `diff()`                              | `project_diff` of the files the accepted fixes change (`d`)                          |
+
+- A decision change recomputes its file from the original content, so a later pass follows the accepted set.
+- A rebuild keeps the decisions by `FixKey` (ui/04 UIK-23).
+- Writing goes through `run_fixes`, the same path as `check --fix --interactive`: journal first, then atomic writes.
+
 ## 7. Extension points
 
 | Change                  | Where                                                                                                                                                                     |
@@ -217,4 +261,10 @@ LIMIT:     an interactive session writes every accepted file at its end (one jou
 Ctrl-C only the files finished before are written.
 LIMIT:     an interactive session only visits the files that had a fix in the first analysis; `max_passes` applies per
 file.
+INVARIANT: `FixSession` and `compute_fixes` write nothing; the UI writes accepted fixes only through
+`sources/subcommands/check/fixing.py:run_fixes` (`sources/ui/backend/fixes.py`).
+INVARIANT: with every fix accepted, the UI writes the same bytes as `check --fix`
+(`JT_UI_JCCS_Writes:JT_writes_fix_all_is_check_fix`).
+LIMIT:     `compute_fixes` runs the whole interactive pipeline of a file for each recompute; a decision on a large
+file costs one fix run.
 TODO:      `--unsafe-fixes` (plan 02 §9) once an unsafe fixer exists.

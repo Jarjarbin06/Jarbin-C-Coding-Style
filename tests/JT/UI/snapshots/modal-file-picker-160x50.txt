@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path          fix: any  search
+ group: flat  top: -  [ ] new since last
+ Mk  Sev▲    Code        ╔════════════════════════════════════════════════════════════════════════════════════════════════════════════╗      Fix   New  Cnt
+     MAJOR   C-C3        ║                                                                                                            ║                 yes
+     MINOR   C-G7        ║  Choose a file                                                                                             ║      safe       yes
+     MINOR   C-L3:comma  ║                                                                                                            ║      safe       yes
+     MINOR   C-L3:binary_║  📂 demo                                                                                                   ║      safe       yes
+     MINOR   C-G7        ║  ├── 📁 .JCCS                                                                                              ║      safe       yes
+     REVIEW  C-O3:logical║  └── 📁 src                                                                                                ║
+     REVIEW  C-O4:meaning║                                                                                                            ║and
+     REVIEW  C-F1        ║                                                                                                            ║ to
+     REVIEW  C-F2:meaning║                                                                                                            ║
+     REVIEW  C-L2:level  ║                                                                                                            ║
+     REVIEW  C-O3:logical║                                                                                                            ║
+     REVIEW  C-O4:meaning║                                                                                                            ║ and
+     REVIEW  C-F1        ║                                                                                                            ║to c
+     REVIEW  C-F2:meaning║                                                                                                            ║
+     REVIEW  C-A4        ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║  ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  ║
+                         ║  ▊  src/main.c                                                                                          ▎  ║
+                         ║  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  ║
+                         ║                                                                                                            ║
+                         ║                                                                                                            ║
+                         ║                                                                        ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  ║
+                         ║                                                                             Cancel            Choose       ║
+                         ║                                                                        ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁  ║
+                         ║                                                                                                            ║
+                         ╚════════════════════════════════════════════════════════════════════════════════════════════════════════════╝en below info  0 filtered
+ why: Jumps with goto break the top-down reading of a function and quickly lead to tangled control flow.   no safe fix: Replace the jump with a loop, an early
+ return or a call to a helper function that handles the shared cleanup.
+
+ e Explain the selected code  n New since the last full run  b Cycle the group mode  t Keep the N largest groups  f Fix the selection or the marked ▏^p palette

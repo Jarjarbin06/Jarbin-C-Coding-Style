@@ -3,8 +3,9 @@
 Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sources/services.py, sources/constants.py,
          sources/enums.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
-         devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md
-Checked: 2026-12-09
+         devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
+         devs/plans/17-terminal-ui.md
+Checked: 2026-12-10
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -69,7 +70,8 @@ Tests build `Services(io.StringIO(), stdout, stderr, env, cwd)` and call `main` 
 Two kinds of content, in this order:
 
 1. Program identity: `PROGRAM_NAME`, `PROGRAM_DESCRIPTION`, `PROGRAM_VERSION`, `PROGRAM_AUTHOR`, `PROGRAM_URL`,
-   `PROGRAM_CONTACT`, `PROGRAM_LICENSE`, `PROGRAM_LICENSE_URL`, `MINIMUM_PYTHON`, `RUNTIME_DEPENDENCIES`.
+   `PROGRAM_CONTACT`, `PROGRAM_LICENSE`, `PROGRAM_LICENSE_URL`, `MINIMUM_PYTHON`, `RUNTIME_DEPENDENCIES`,
+   `UI_DEPENDENCIES` (the exact pins of the optional `[ui]` extra: `textual` `8.2.8`).
 2. The CLI tree, built from `sources/cli/arguments.py` specs:
 
 ```text
@@ -77,6 +79,7 @@ shared value specs        VALUE_PATH, VALUE_CATEGORY, VALUE_RULE, VALUE_RULE_ARG
                           VALUE_SECONDS
 GLOBAL_FLAGS              + GLOBAL_EXCLUSIVE_GROUPS
 CHECK_FLAGS               + CHECK_EXCLUSIVE_GROUPS   -> CHECK_COMMAND
+WATCH_FLAGS               (from WATCH_SHARED_FLAGS)  -> WATCH_COMMAND
 RULE_FLAGS                + RULE_EXCLUSIVE_GROUPS    -> RULE_COMMAND
 INFO_FLAGS                + INFO_EXCLUSIVE_GROUPS    -> INFO_COMMAND
 UPDATE_FLAGS              + UPDATE_EXCLUSIVE_GROUPS  -> UPDATE_COMMAND
@@ -84,8 +87,12 @@ TEST_FLAGS                                           -> TEST_COMMAND
 HISTORY_FLAGS                                        -> HISTORY_COMMAND
 EXPLAIN_FLAGS                                        -> EXPLAIN_COMMAND
 STATS_FLAGS                                          -> STATS_COMMAND
+SCORE_FLAGS                                          -> SCORE_COMMAND
+DOCTOR_FLAGS                                         -> DOCTOR_COMMAND
+INIT_FLAGS                                           -> INIT_COMMAND
 PROMPT_FLAGS              + PROMPT_EXCLUSIVE_GROUPS  -> PROMPT_COMMAND
-ROOT_COMMAND              program name, GLOBAL_FLAGS, the nine subcommands
+UI_FLAGS                                             -> UI_COMMAND
+ROOT_COMMAND              program name, GLOBAL_FLAGS, the fourteen subcommands
 ```
 
 Each subcommand block starts with a banner comment (`# === ... ===`), and every `FlagSpec` has a one-line comment
@@ -124,6 +131,12 @@ Constants of the `.jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`2`), `FIXED_SECT
 `CONFIG_SECTION_SCHEMAS` (`limits` and `watch` need schema `2`), `LIMITS_KEYS`, `DEFAULT_LIMITS_NAME` (`limits`),
 `WATCH_KEYS` (`[watch]`, also in `GLOBAL_SECTIONS`). See `devs/docs/sources/configs.md` §6.2 and §6.9.
 
+Constants of `jccs ui`: `UI_KEYS` (the `[ui]` section of the global config, in `GLOBAL_SECTIONS` only; every key
+without a default), `UI_DEFAULT_THEME` (`jccs-dark`, when neither `--theme` nor `[ui] theme` names one),
+`UI_SYMBOL_SETS` (`auto`, `unicode`, `ascii`; `[ui] symbols`), and its CLI block `UI_FLAGS` (`--screen`, `--watch`,
+`--theme`, `--no-mouse`, `-c`) and `UI_COMMAND` (one optional path operand). See `devs/docs/sources/configs.md` §6.12
+and `devs/docs/sources/ui.md`.
+
 Constants of `jccs watch`, in its CLI block: `WATCH_SHARED_FLAGS` (check flags copied into `WATCH_FLAGS`),
 `WATCH_UNAVAILABLE_FLAGS` (`group_by`, `top`), `WATCH_FORMATS` (`text`, `json`), `WATCH_DEFAULT_INTERVAL` (0.5 s),
 `WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`1`),
@@ -149,6 +162,8 @@ has a comment above it and the class docstring lists every member.
 | Doctor          | `DoctorGroup` (`doctor --only`, run order of the groups), `DoctorStatus` (`ok`, `warning`, `error`, `skipped`)                                      |
 | Init            | `PresetSource` (`built-in`, `global`, `file`), `HookKind` (`init --hooks`), `InitAction` (kind of a step of `init`)                                 |
 | Watch           | `NotifyOn` (`watch --notify-on`, `[watch] notify_on`: `change`, `new`, `always`)                                                                    |
+| Terminal UI     | `UiScreen` (`ui --screen`: the tabs, `history` an alias of `insights`)                                                                              |
+| Fix session     | `FixDecision` (`pending`, `accepted`, `skipped`), `FixItemState` (`pending`, `accepted`, `skipped`, `rejected`); `devs/docs/sources/fixers.md` §6.9 |
 
 `ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
 
@@ -166,29 +181,33 @@ bin/jccs or python -m sources
 
 ## 7. Package map
 
-| Package        | Page              | Role                                                                                  |
-|----------------|-------------------|---------------------------------------------------------------------------------------|
-| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; facts; the project context                           |
-| `cache`        | `cache.md`        | Result cache: SQLite store, engine fingerprint, diagnostic codec                      |
-| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion                                |
-| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` and global config loading             |
-| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                                                |
-| `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples                  |
-| `explain`      | `explain.md`      | Rule explanations: resolution, model, text and JSON, reference links                  |
-| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                                       |
-| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff                     |
-| `insights`     | `insights.md`     | Score, `.JCCS/status` file, history store and snapshots, statistics from the snapshot |
-| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt, notifications         |
-| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html), terminal layout helpers    |
-| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules                         |
-| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)                      |
-| `setup`        | `setup.md`        | `jccs doctor` checks and repairs, environment checks, file operations of `jccs init`  |
-| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                                      |
-| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator                    |
-| `watch`        | `watch.md`        | `jccs watch` session: poller, loop, runs, frames, JSON lines, alternate screen        |
+| Package        | Page              | Role                                                                                                |
+|----------------|-------------------|-----------------------------------------------------------------------------------------------------|
+| `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; facts; the project context                                         |
+| `cache`        | `cache.md`        | Result cache: SQLite store, engine fingerprint, diagnostic codec                                    |
+| `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion                                              |
+| `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` and global config, rule settings, custom rule files |
+| `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                                                              |
+| `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples                                |
+| `explain`      | `explain.md`      | Rule explanations: resolution, model, text and JSON, reference links                                |
+| `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                                                     |
+| `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff                                   |
+| `insights`     | `insights.md`     | Score, `.JCCS/status` file, history store and snapshots, statistics from the snapshot               |
+| `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt, notifications                       |
+| `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html), terminal layout helpers                  |
+| `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules                                       |
+| `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)                                    |
+| `setup`        | `setup.md`        | `jccs doctor` checks and repairs, environment checks, `jccs init` planning, `info` data             |
+| `subcommands`  | `subcommands.md`  | Dispatcher, registry, one package per subcommand                                                    |
+| `utils`        | `utils.md`        | Globs, versions, run log, build information, JSON schema validator                                  |
+| `watch`        | `watch.md`        | `jccs watch` session: poller, loop, runs, frames, JSON lines, alternate screen                      |
+| `ui`           | `ui.md`           | `jccs ui`: Textual application, tabs, jobs, backend over the domain packages                        |
 
 ## 8. Invariants and limits
 
 INVARIANT: `sys.exit` is called only by `sources/application.py:run`.
 INVARIANT: no exception escapes `sources/application.py:main`; every path returns an `int`.
 INVARIANT: every flag description ends with a period (`tests/JT/JT_JCCS_Constants.py:JT_tree_flags_documented`).
+LIMIT:     `UI_DEPENDENCIES` mirrors `[project.optional-dependencies] ui` of `pyproject.toml` by hand; no test compares
+them, and `info --check-env` does not check it (`sources/subcommands/ui/handler.py` and the System tab of `jccs ui`
+read the pin).

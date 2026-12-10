@@ -35,10 +35,46 @@ HINT_INDENT: str = " " * (len(INDENT) + STATUS_WIDTH)
 LOG_DIRECTORY: str = "logs"
 
 
-def _context(flags: CommandArguments, services: Services) -> DoctorContext:
+def doctor_context(services: Services, start: Path, root_given: bool, offline: bool) -> DoctorContext:
     """
         What the checks look at: the project (when the discovered root holds `.JCCS` or `.git`, or `-r` is given),
-        the global directory and the network setting.
+        the global directory and the network setting. Shared by `jccs doctor` and `jccs ui` (UIJ-07).
+
+        Parameters
+        ----------
+        services : Services
+            Process seams.
+        start : Path
+            Directory the project is looked for from (`-r`, else the working directory).
+        root_given : bool
+            Whether `-r` was given (then the directory is a project even without `.JCCS` or `.git`).
+        offline : bool
+            Whether the network check is skipped (`--offline`).
+
+        Returns
+        ----------
+        DoctorContext
+            The context.
+
+        Raises
+        ----------
+        UsageError
+            `start` is not an existing directory.
+    """
+    if not start.is_dir():
+        raise UsageError(f"'{start}' is not a directory.", "Give -r an existing project directory.")
+    root: Path = find_project_root(start).resolve()
+    in_project: bool = root_given or (root / PROJECT_DIRECTORY_NAME).is_dir() or (root / ".git").exists()
+    try:
+        directory: Path | None = global_directory(services.env)
+    except JccsError:
+        directory = None
+    return DoctorContext(services, root if in_project else None, directory, offline, (root / ".git").exists() if in_project else False)
+
+
+def _context(flags: CommandArguments, services: Services) -> DoctorContext:
+    """
+        Context of the command line (see `doctor_context`).
 
         Parameters
         ----------
@@ -57,16 +93,7 @@ def _context(flags: CommandArguments, services: Services) -> DoctorContext:
         UsageError
             `-r` is not an existing directory.
     """
-    start: Path = services.cwd / Path(flags["root"].value)
-    if not start.is_dir():
-        raise UsageError(f"'{start}' is not a directory.", "Give -r an existing project directory.")
-    root: Path = find_project_root(start).resolve()
-    in_project: bool = flags["root"].is_called or (root / PROJECT_DIRECTORY_NAME).is_dir() or (root / ".git").exists()
-    try:
-        directory: Path | None = global_directory(services.env)
-    except JccsError:
-        directory = None
-    return DoctorContext(services, root if in_project else None, directory, flags["offline"].is_called, (root / ".git").exists() if in_project else False)
+    return doctor_context(services, services.cwd / Path(flags["root"].value), flags["root"].is_called, flags["offline"].is_called)
 
 
 def summary(results: list[CheckResult]) -> dict[str, int]:
@@ -166,7 +193,7 @@ def render_json(results: list[CheckResult], root: Path | None, offline: bool, gr
     return json.dumps(payload, indent=2) + "\n"
 
 
-def _write_log(context: DoctorContext, repairs: list[dict[str, str]]) -> None:
+def write_repair_log(context: DoctorContext, repairs: list[dict[str, str]]) -> Path | None:
     """
         Log of the repairs of `--fix`, in `<global>/logs/doctor-<UTC time>.log` (plan 16, section 4.7). Best effort:
         without a global directory, or when it cannot be written, there is no log.
@@ -180,21 +207,53 @@ def _write_log(context: DoctorContext, repairs: list[dict[str, str]]) -> None:
 
         Returns
         ----------
-        None
-            Nothing.
+        Path | None
+            The log file, or None when none was written.
     """
     if context.global_directory is None or not repairs:
-        return
+        return None
     stamp: str = datetime.now(timezone.utc).strftime(UTC_STAMP_FORMAT)
     try:
         with private_creation():
             folder: Path = context.global_directory / LOG_DIRECTORY
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / f"doctor-{stamp}.log").write_text(
+            log: Path = folder / f"doctor-{stamp}.log"
+            log.write_text(
                 "".join(f"{item['result']}  {item['id']}  {item['action']}  {item['message']}".rstrip() + "\n" for item in repairs), encoding="utf-8"
             )
     except OSError:
-        return
+        return None
+    return log
+
+
+def apply_repairs(todo: list[CheckResult], services: Services) -> list[dict[str, str]]:
+    """
+        Apply the repair of each result; a failed repair is reported on stderr and does not stop the others (plan 16,
+        section 4.7). Shared by `jccs doctor --fix` and `jccs ui` (UIJ-07).
+
+        Parameters
+        ----------
+        todo : list[CheckResult]
+            Fixable results.
+        services : Services
+            Process seams (stderr).
+
+        Returns
+        ----------
+        list[dict[str, str]]
+            One entry per repair: id, action, result (`done` or `failed`), message.
+    """
+    done: list[dict[str, str]] = []
+    for result in todo:
+        assert result.repair is not None
+        try:
+            result.repair.apply()
+            done.append({"id": result.id, "action": result.repair.action, "result": "done", "message": ""})
+        except (OSError, JccsError) as error:
+            message: str = getattr(error, "strerror", None) or str(error).splitlines()[0]
+            done.append({"id": result.id, "action": result.repair.action, "result": "failed", "message": message})
+            services.stderr.write(f"repair failed: {result.repair.action}: {message}\n")
+    return done
 
 
 def _repair(results: list[CheckResult], flags: CommandArguments, services: Services, context: DoctorContext) -> list[dict[str, str]] | None:
@@ -238,17 +297,8 @@ def _repair(results: list[CheckResult], flags: CommandArguments, services: Servi
         if services.stdin.readline().strip().lower() not in CONFIRMATIONS:
             services.stderr.write("Nothing repaired.\n")
             return None
-    done: list[dict[str, str]] = []
-    for result in todo:
-        assert result.repair is not None
-        try:
-            result.repair.apply()
-            done.append({"id": result.id, "action": result.repair.action, "result": "done", "message": ""})
-        except (OSError, JccsError) as error:
-            message: str = getattr(error, "strerror", None) or str(error).splitlines()[0]
-            done.append({"id": result.id, "action": result.repair.action, "result": "failed", "message": message})
-            services.stderr.write(f"repair failed: {result.repair.action}: {message}\n")
-    _write_log(context, done)
+    done: list[dict[str, str]] = apply_repairs(todo, services)
+    write_repair_log(context, done)
     return done
 
 

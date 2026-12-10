@@ -15,6 +15,7 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 - [`[watch]`](#watch)
 - [Schema versions](#schema-versions)
 - [Global configuration file](#global-configuration-file)
+- [`[ui]`](#ui)
 - [`[paths]`](#paths)
 - [`[rules]`](#rules)
 - [`[rule:<id>]`](#ruleid)
@@ -238,6 +239,7 @@ users a clearer message.
 | `[jccs]`    | `history` | `false` turns the history off for every project, whatever the project says |
 | `[history]` | `limit`   | Runs kept per project when the project file does not set `limit`           |
 | `[watch]`   | every key | Defaults of `jccs watch` for the keys the project file does not set        |
+| `[ui]`      | every key | Settings of `jccs ui`; global file only                                    |
 
 - The folder is `~/.JCCS-global/`, or the absolute path in the environment variable `JCCS_GLOBAL_DIR`. **JCCS**
   creates it with the first recorded run; create `config.ini` yourself.
@@ -255,6 +257,37 @@ limit = 200
 
 [watch]
 notify = true
+```
+
+## `[ui]`
+
+Your settings of [`jccs ui`](../guides/ui.md). Since 2.2.0; the section is accepted in the
+[global configuration file](#global-configuration-file) only. Every key is optional.
+
+| Key          | Type                          | Default | Effect                                                                 |
+|--------------|-------------------------------|---------|------------------------------------------------------------------------|
+| `theme`      | theme name                    | not set | Colour theme; not set, `jccs-dark`                                     |
+| `mouse`      | `true` or `false`             | not set | `false` leaves the mouse to the terminal, as `--no-mouse`; not set, `true` |
+| `keys`       | `action:key` pairs            | not set | Other keys for the global actions, separated by commas                 |
+| `bell`       | `true` or `false`             | not set | Ring the bell when a job fails or the verdict goes from PASSED to FAILED; not set, `false` |
+| `symbols`    | `auto`, `unicode` or `ascii`  | not set | Symbol set; `auto` picks ASCII on a terminal that is not UTF-8 or `TERM=linux` |
+| `animations` | `true` or `false`             | not set | `false` stops the animations of drawers and scrolling; not set, `true` |
+
+- **Theme:** `--theme` wins over `theme`. The names are `jccs-dark`, `jccs-light`, `jccs-high-contrast`, `jccs-ansi`
+  and every **Textual** theme. An unknown name is a warning in the UI, and `jccs-dark` is used.
+- **Keys:** the action names are those of the global keys in the help screen of `jccs ui` (`run`, `run_panel`,
+  `console`, `jobs`, `explain`, `help`, `quit`...). A pair without `:`, an unknown action, a key of a screen, or a key
+  already bound to another action is a warning, and that action keeps its key.
+- **Invalid value:** a value of the wrong type invalidates the whole global file, as for the other sections. `jccs ui`
+  starts with the defaults and says `Global configuration ignored: <reason>`; <kbd>Ctrl</kbd>+<kbd>R</kbd> reads the
+  file again.
+
+```ini
+[ui]
+theme = jccs-light
+keys = run:f6, quit:ctrl+x
+bell = true
+symbols = ascii
 ```
 
 ## `[paths]`

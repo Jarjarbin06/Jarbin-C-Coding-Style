@@ -1,133 +1,22 @@
 import json
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
-from sources.constants import MAXIMUM_SCORE, NO_SNAPSHOT_HINT, SCORE_SCHEMA_VERSION, STORE_TIME_FORMAT
-from sources.enums import ExitCode, SeverityLevel
+from sources.constants import MAXIMUM_SCORE, NO_SNAPSHOT_HINT
+from sources.enums import ExitCode
 from sources.errors.environment import HistoryStoreError
 from sources.errors.usage import UsageError
 from sources.insights.badge import render_badge, shields_payload
-from sources.insights.score import Score, compute_score
-from sources.insights.snapshot import Snapshot, describe_run, read_snapshot, snapshot_counts
-from sources.insights.store import HistoryStore, StoredRun, global_directory, project_id
+from sources.insights.score import Score, local_day, score_payload, trend_reference
+from sources.insights.snapshot import Snapshot, describe_run, read_snapshot, snapshot_score
+from sources.insights.store import StoredRun, global_directory, project_id
 from sources.outputs.terminal.style import Style
 from sources.services import Services
 
 
-# Format of a local date (trend reference).
-LOCAL_DAY_FORMAT: str = "%Y-%m-%d"
-
 # Width of the labels of the text output.
 SCORE_LABEL_WIDTH: int = 9
-
-def trend_reference(directory: Path, project: str, snapshot: Snapshot) -> StoredRun | None:
-    """
-        Run the score is compared with (plan 13, section 7.4; not with --strict, whose score the history does not
-        keep): the newest full run with the same selection started
-        before today (local time), else the oldest full run of today with that selection, never the scored run itself.
-        A missing or unusable store gives no reference.
-
-        Parameters
-        ----------
-        directory : Path
-            Global directory.
-        project : str
-            Project ID.
-        snapshot : Snapshot
-            The scored snapshot.
-
-        Returns
-        ----------
-        StoredRun | None
-            The reference run, or None.
-    """
-    try:
-        store: HistoryStore | None = HistoryStore.open_reader(directory)
-    except HistoryStoreError:
-        return None
-    if store is None:
-        return None
-    try:
-        runs: list[StoredRun] = [
-            run for run in store.runs(project)
-            if run.record.selection == snapshot.run.get("selection") and run.id != snapshot.run.get("id")
-        ]
-    except HistoryStoreError:
-        return None
-    finally:
-        store.close()
-    today: str = datetime.now().astimezone().strftime(LOCAL_DAY_FORMAT)
-    older: list[StoredRun] = [run for run in runs if _local_day(run.record.started_at) < today]
-    if older:
-        return older[0]
-    same_day: list[StoredRun] = [run for run in runs if _local_day(run.record.started_at) == today]
-    return same_day[-1] if same_day else None
-
-
-def _local_day(started_at: str) -> str:
-    """
-        Local date of a stored UTC time.
-
-        Parameters
-        ----------
-        started_at : str
-            UTC time as stored.
-
-        Returns
-        ----------
-        str
-            `YYYY-MM-DD`, or "" when the time cannot be read.
-    """
-    try:
-        return datetime.strptime(started_at, STORE_TIME_FORMAT).replace(tzinfo=timezone.utc).astimezone().strftime(LOCAL_DAY_FORMAT)
-    except ValueError:
-        return ""
-
-
-def score_payload(score: Score, snapshot: Snapshot, strict: bool, reference: StoredRun | None, fail_under: int | None) -> dict[str, Any]:
-    """
-        JSON object of `jccs score --json` (plan 13, section 7.3).
-
-        Parameters
-        ----------
-        score : Score
-            The score.
-        snapshot : Snapshot
-            The scored snapshot.
-        strict : bool
-            Whether `--strict` was given.
-        reference : StoredRun | None
-            Trend reference.
-        fail_under : int | None
-            `--fail-under`, or None.
-
-        Returns
-        ----------
-        dict[str, Any]
-            The object.
-    """
-    return {
-        "schema_version": SCORE_SCHEMA_VERSION,
-        "project": {"id": snapshot.project_id, "root": snapshot.root},
-        "source": "last",
-        "run": snapshot.run,
-        "score": score.value,
-        "grade": score.grade,
-        "weighted": float(score.weighted),
-        "lines": score.lines,
-        "density": round(float(score.density), 3),
-        "strict": strict,
-        "counts": {"fatal": score.counts.fatal, "major": score.counts.major, "minor": score.counts.minor, "review": score.counts.review},
-        "trend": None if reference is None else {
-            "delta": score.value - reference.record.score, "reference_run": reference.id, "since": reference.record.started_at,
-        },
-        "fail_under": fail_under,
-        "passed": fail_under is None or score.value >= fail_under,
-    }
-
 
 def render_score(score: Score, snapshot: Snapshot, strict: bool, reference: StoredRun | None, style: Style) -> str:
     """
@@ -162,7 +51,7 @@ def render_score(score: Score, snapshot: Snapshot, strict: bool, reference: Stor
     ]
     if reference is not None:
         delta: int = score.value - reference.record.score
-        rows.append(("Trend", f"{'+' if delta >= 0 else ''}{delta} since {_local_day(reference.record.started_at)}", f"score then: {reference.record.score}"))
+        rows.append(("Trend", f"{'+' if delta >= 0 else ''}{delta} since {local_day(reference.record.started_at)}", f"score then: {reference.record.score}"))
     width: int = max(len(value) for _, value, _ in rows)
     lines: list[str] = [f"{style.bold('jccs score')}  {snapshot.root}  ({describe_run(snapshot.run)})", ""]
     for index, (label, value, note) in enumerate(rows):
@@ -212,9 +101,7 @@ def run_score(arguments: ParsedArguments, services: Services) -> ExitCode:
     if snapshot is None:
         raise HistoryStoreError(f"No recorded check for '{root}'.", NO_SNAPSHOT_HINT)
     strict: bool = flags["strict"].is_called
-    fail_on: SeverityLevel = SeverityLevel.INFO if strict else SeverityLevel(snapshot.run.get("fail_on", SeverityLevel.MINOR.value))
-    strict_heuristics: bool = True if strict else bool(snapshot.run.get("strict", False))
-    score: Score = compute_score(snapshot_counts(snapshot, fail_on, strict_heuristics), sum(snapshot.files.values()))
+    score: Score = snapshot_score(snapshot, strict)
     reference: StoredRun | None = None if strict else trend_reference(directory, project, snapshot)
     if flags["shields"].is_called:
         services.stdout.write(json.dumps(shields_payload(score.value, score.grade)) + "\n")

@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                 [?]
+ 0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Configuration  Init  Presets  Maintenance  Paths
+ project ~/demo   config .JCCS/.jccs.ini (schema 2)   global
+ Name              Path
+ root              ~/demo
+ jccs_directory    ~/demo/.JCCS
+ config            ~/demo/.JCCS/.jccs.ini
+ custom_rules      ~/demo/.JCCS/rules
+ builtin_rules     /home/jarjarbin/Desktop/python/Jarbin-C-Coding-Style/sources/
+ logs              ~/demo/.JCCS/logs
+ fix_journal       ~/demo/.JCCS/fix-journal
+ cache             ~/demo/.JCCS/cache
+ -- global
+ global_directory  ~/.JCCS-global
+ global_config     ~/.JCCS-global/config.ini
+ presets           ~/.JCCS-global/presets
+ backups           ~/.JCCS-global/backups
+ global_logs       ~/.JCCS-global/logs
+ update_state      ~/.local/state/jccs/update.json
+
+                                                        ▊
+
+ y Copy the path  o Open  v Reveal in the file manager  P Copy all a▏^p palette

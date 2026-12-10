@@ -1,10 +1,12 @@
 # rules
 
 Code:    sources/rules/
-Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md
-Checked: 2026-12-07
+Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md,
+         devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md
+Checked: 2026-12-10
 
-Rule definitions: the `.ini` rule format, its loader, the rule catalog and the check primitives that rules run.
+Rule definitions: the `.ini` rule format, its loader, the rule catalog, the check primitives that rules run, and the
+JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
 
 ## 1. Responsibility
 
@@ -21,8 +23,10 @@ Dependencies today:
 | `enums`, `errors`, `utils` | `sources/enums.py`, `sources/errors/config.py`, `usage.py`, `sources/utils/globs.py`   |
 | `constants`                | `sources/constants.py` (`BUILTIN_RULES_DIRECTORY`, `FIX_KINDS`, `RESERVED_KINDS`, ...) |
 
-- MUST NOT import `engine`, `outputs`, `cli`, `subcommands`, `fixers`.
-- Imports outside the plan 01 table: `sources/configs/ini.py:parse_ini` (rule files use the strict INI reader).
+- MUST NOT import `outputs`, `cli`, `subcommands`, `fixers`. Only `validation.py` imports `engine`
+  (`sources/engine/examples.py:run_rule_examples`, section 4.7).
+- Imports outside the plan 01 table: `sources/configs/ini.py:parse_ini` (rule files use the strict INI reader),
+  `sources/configs/custom_rules.py:read_rule_file`, `rule_id_of` (`validation.py`).
   `fix.kind` is validated against `sources/constants.py:FIX_KINDS`, so `rules` does not import `fixers`.
 - `sources/constants.py` imports `arguments.py`: `arguments.py` MUST NOT import `sources/constants.py`.
 
@@ -33,8 +37,10 @@ Dependencies today:
 | `arguments.py`   | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers             |
 | `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`            |
 | `loader.py`      | `RuleFileReader` (schema 2 and 3 reader), `load_rule_file`, `load_rule_text`, `bind_parameters` |
-| `catalog.py`     | `RuleCatalog` (load, ID/alias lookup, selector resolution)                                      |
+| `catalog.py`     | `RuleCatalog` (load, ID/alias lookup, selector resolution), `matches_keyword` (`rule --search`) |
 | `template.py`    | `RULE_SKELETON`, `render_rule_skeleton` (used by `jccs rule --create`)                          |
+| `payload.py`     | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`            |
+| `validation.py`  | `RuleValidation`, `validate_rule_file`, `validate_rule_text`, `run_validation_examples`         |
 | `data/verbs.txt` | English verbs, word set of `functions/naming_functions` (`C-F2`)                                |
 | `primitives/`    | `Primitive` base class, `CheckRun`, `Finding`, registry and every primitive (section 5)         |
 | `categories/`    | Built-in rule files, one folder per category (section 6)                                        |
@@ -122,11 +128,44 @@ name (plan 03, RULE-10), and a selector (alias or code) used by two rules.
 Selectors accepted by `RuleCatalog.resolve`: `*`, `<category>`, `<category>/*`, `<category>/<name>`, an alias such as
 `C-L1`, and `<rule>:<check>` for one check. Unknown selectors raise `UnknownSelectorError` with suggestions.
 
+`sources/rules/catalog.py:matches_keyword(rule, keyword)` is the filter of `rule --search` and of the search of the
+Rules tab of `jccs ui`: a case-insensitive substring of the selectors (ID, Epitech reference, aliases), the title,
+the summary or a tag.
+
 ### 4.5 Rule skeleton
 
 `sources/rules/template.py:render_rule_skeleton` returns a complete, valid rule file with every field present and
 `status = preview` (no examples required), at schema `RULE_SCHEMA_VERSION` (3) with empty `rationale` and
 `advice` keys. `jccs rule --create` writes it.
+
+### 4.6 JSON views
+
+`sources/rules/payload.py` holds the JSON documents of `rule --list --json`, `--search --json` and `--show --json`,
+moved out of `sources/subcommands/rule/render.py` so that the UI copies the same bytes (plan ui/06 UIR-18).
+`RuleState` pairs a `RuleDefinition` with its activity in the project and its configured raw values; it is built by
+`sources/configs/rule_settings.py:rule_states`. `rule_object(state, detailed)` gives the object of one rule (checks,
+examples and texts only when `detailed`); `render_rules_json` and `render_rule_json` wrap it with
+`RULE_JSON_SCHEMA_VERSION` (`1`). `argument_text` writes an argument value as an INI file would.
+`sources/subcommands/rule/render.py` re-exports these names (`__all__`).
+
+### 4.7 Validation
+
+`sources/rules/validation.py` holds `rule --validate` (plan ui/06 §8.5). A `RuleValidation` keeps the path, the loaded
+rule (or None), the problems (`line`, `message`, `hint`, in the order the command prints them) and the example
+counts; `payload()` is the object of `rule --validate --json`.
+
+| Function                                    | Input                                   | Steps                                                                |
+|---------------------------------------------|-----------------------------------------|----------------------------------------------------------------------|
+| `validate_rule_file(path)`                  | A rule file                             | `read_rule_file`, name matches ID, `load_rule_text`, examples        |
+| `validate_rule_text(text, path, examples=)` | An unsaved text to be written at `path` | `rule_id_of`, name matches ID, `load_rule_text`, examples when asked |
+| `run_validation_examples(result)`           | A result whose rule loaded              | Runs the examples once                                               |
+
+- A load error (`RuleDefinitionError`, `IniSyntaxError`) is one problem with its line; a failing example adds one
+  problem per failing expectation (`sources/engine/examples.py:run_rule_examples`).
+- The rule editor of `jccs ui` validates its buffer with `validate_rule_text` in a job (`sources/ui/backend/rules.py`);
+  a save checks only that the text loads (`examples=False`) before writing it.
+- `run_validation_examples` has no caller in `sources/`.
+- An unreadable file raises `ProjectEnvironmentError` from `validate_rule_file`; nothing is written.
 
 ## 5. Primitives
 
@@ -224,3 +263,9 @@ LIMIT:     the `layer` of a primitive is declared, not enforced: a primitive can
 INVARIANT: a primitive reads files other than those of its `CheckRun` only through `ProjectContext` facts covered by
 `dependency_digest` (`JT_facts_only_context_diagnostics`, `JT_ENGINE_JCCS_Incremental`).
 LIMIT:     `rules/loader.py` imports `configs/ini.py`, which plan 01 forbids (`rules` MUST NOT depend on `configs`).
+LIMIT:     `rules/validation.py` imports `engine` and `configs` (`run_rule_examples`, `read_rule_file`), which plan 01
+forbids; no other module of `rules` imports `engine`.
+INVARIANT: `Validate a file` of `jccs ui` gives the result of `rule --validate`, both through `validate_rule_file`
+(`JT_UI_JCCS_Rules:JT_rules_import_export_validate`).
+INVARIANT: the JSON copies of the Rules tab equal the output of `rule --list --json` and `--show --json`
+(`JT_UI_JCCS_Rules:JT_rules_json_copies_equal_cli`).

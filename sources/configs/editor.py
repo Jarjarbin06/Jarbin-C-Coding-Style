@@ -1,4 +1,8 @@
+import hashlib
 import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
 
 
 # Section header line: `[name]` at the start of a line.
@@ -117,6 +121,45 @@ class IniEditor:
         """
         return self._section_span(section) is not None
 
+    def get(self, section: str, key: str) -> str | None:
+        """
+            Raw value of a key: the text after `=`, with its continuation lines joined by newlines.
+
+            Parameters
+            ----------
+            section : str
+                Section name.
+            key : str
+                Key.
+
+            Returns
+            ----------
+            str | None
+                The value, or None when the key does not exist.
+        """
+        span: tuple[int, int] | None = self._key_span(section, key)
+        if span is None:
+            return None
+        first: str = self.lines[span[0]].split("=", 1)[1].strip()
+        rest: list[str] = [line.strip() for line in self.lines[span[0] + 1:span[1]]]
+        return "\n".join(part for part in [first, *rest] if part) if rest else first
+
+    def sections(self) -> list[str]:
+        """
+            Names of the sections, in document order.
+
+            Returns
+            ----------
+            list[str]
+                The names.
+        """
+        names: list[str] = []
+        for line in self.lines:
+            match: re.Match[str] | None = HEADER_PATTERN.fullmatch(line)
+            if match is not None:
+                names.append(match.group(1).strip())
+        return names
+
     def set(self, section: str, key: str, value: str | list[str]) -> None:
         """
             Set a key, replacing its previous value or adding it at the end of its section (the section is
@@ -205,3 +248,66 @@ class IniEditor:
         elif start == len(self.lines) and start > 0 and not self.lines[start - 1].strip():
             del self.lines[start - 1]
         return True
+
+
+def text_digest(text: str) -> str:
+    """
+        SHA-256 of a configuration text (conflict detection of the UI, plan ui/06 section 7.5).
+
+        Parameters
+        ----------
+        text : str
+            The text.
+
+        Returns
+        ----------
+        str
+            Hexadecimal digest.
+    """
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def edit_config_file(path: Path, change: Callable[[IniEditor], Any]) -> str:
+    """
+        Apply a change to a project config file with the line editor, write it atomically, then reload it; the
+        original text is restored when the result is invalid (plan 17 UI-08: every settings write of `jccs rule` and
+        of `jccs ui` goes through here).
+
+        Parameters
+        ----------
+        path : Path
+            The config file (`.JCCS/.jccs.ini`, or a `-c` file).
+        change : Callable[[IniEditor], Any]
+            Callable receiving the IniEditor.
+
+        Returns
+        ----------
+        str
+            The text written.
+
+        Raises
+        ----------
+        ConfigError
+            The edited config is invalid (the file is left unchanged).
+        ProjectEnvironmentError
+            The config file cannot be read or written.
+    """
+    from sources.configs.project import load_project_config_file
+    from sources.errors.base import JccsError
+    from sources.errors.environment import ProjectEnvironmentError
+    from sources.outputs.report import write_atomically
+
+    try:
+        original: str = path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise ProjectEnvironmentError(f"Cannot read '{path}': {error.strerror}.") from None
+    editor: IniEditor = IniEditor(original)
+    change(editor)
+    text: str = editor.text()
+    write_atomically(path, text)
+    try:
+        load_project_config_file(path)
+    except JccsError:
+        write_atomically(path, original)
+        raise
+    return text

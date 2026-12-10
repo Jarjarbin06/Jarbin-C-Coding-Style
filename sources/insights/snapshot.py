@@ -11,7 +11,7 @@ from sources.engine.api import CheckReport
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import Detection, FixApplicability, SeverityLevel
 from sources.errors.environment import HistoryStoreError
-from sources.insights.score import ScoreCounts, count_code_lines
+from sources.insights.score import Score, ScoreCounts, compute_score, count_code_lines
 from sources.insights.store import RunRecord, private_creation
 
 
@@ -327,6 +327,28 @@ def snapshot_counts(snapshot: Snapshot, fail_on: SeverityLevel, strict_heuristic
         by_severity[SeverityLevel.FATAL], by_severity[SeverityLevel.MAJOR], by_severity[SeverityLevel.MINOR],
         by_severity[SeverityLevel.INFO], review,
     )
+
+
+def snapshot_score(snapshot: Snapshot, strict: bool) -> Score:
+    """
+        Score of a snapshot as `jccs score` computes it (plan 13, section 7): the recorded threshold and heuristics,
+        or with `--strict` every severity and the review items.
+
+        Parameters
+        ----------
+        snapshot : Snapshot
+            The snapshot.
+        strict : bool
+            Whether `--strict` is given.
+
+        Returns
+        ----------
+        Score
+            The score.
+    """
+    fail_on: SeverityLevel = SeverityLevel.INFO if strict else SeverityLevel(snapshot.run.get("fail_on", SeverityLevel.MINOR.value))
+    strict_heuristics: bool = True if strict else bool(snapshot.run.get("strict", False))
+    return compute_score(snapshot_counts(snapshot, fail_on, strict_heuristics), sum(snapshot.files.values()))
 
 
 def describe_run(run: dict[str, Any]) -> str:

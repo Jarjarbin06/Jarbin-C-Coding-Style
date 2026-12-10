@@ -639,7 +639,7 @@ class ProgressModal(JccsModal):
             None
                 Nothing.
         """
-        self.set_interval(0.2, self._refresh_job)
+        self._timer = self.set_interval(0.2, self._refresh_job)
         self._refresh_job()
 
     def _refresh_job(self) -> None:
@@ -653,7 +653,9 @@ class ProgressModal(JccsModal):
         """
         job: Any = self.app.jobs.get(self.job_id)  # type: ignore[attr-defined]
         if job is None or job.finished:
-            self.dismiss(None)
+            if self.is_current:
+                self._timer.stop()
+                self.dismiss(None)
             return
         progress: Any = job.progress
         line: str = job.state.value

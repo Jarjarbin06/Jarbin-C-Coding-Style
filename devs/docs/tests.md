@@ -2,8 +2,9 @@
 
 Code:    tests/, sources/subcommands/test/, Makefile
 Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
-         devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md, devs/plans/08-output-and-reporting.md
-Checked: 2026-12-09
+         devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md, devs/plans/08-output-and-reporting.md,
+         devs/plans/ui/11-testing.md
+Checked: 2026-12-10
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -60,6 +61,7 @@ tests/
     JT_FIXERS.py     FIXERS/       area
     JT_SETUP.py      SETUP/        area
     JT_APPLICATION.py APPLICATION/ area
+    JT_UI.py         UI/           area (auto-discovered groups, helpers.py, fakes_*.py, snapshots/)
 ```
 
 | Level      | File                                       | JarTest object           | Contains                        |
@@ -111,6 +113,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `JT_FIXERS`         | `sources/fixers/`                                                                        |
 | `JT_SETUP`          | `sources/setup/` (file operations of `init`), `sources/configs/preset.py`                |
 | `JT_APPLICATION`    | End to end: `sources/application.py:main` with in-memory streams, per subcommand         |
+| `JT_UI`             | `sources/ui/` and the UI seams of the domain packages, through Textual pilots and fakes  |
 
 ### 5.1 JT_CLI
 
@@ -207,6 +210,7 @@ to the built-in rules of severity `info`).
 | `Doctor`       | `jccs doctor`: read-only report, completion decision table, `--fix` (terminal, `-y`, repairs, log), project checks, refusals                                                                                    |
 | `Init`         | `jccs init`: creation and idempotence, dry run, presets and existing configuration, git hook, pre-commit entry, completion and prompt, wizard                                                                   |
 | `Watch`        | `jccs watch`: first run and quit, refusals and start errors, `[watch]` precedence, session runs (new/fixed, error run, reports, hook), poller and loop with fakes, notifications                                |
+| `Ui`           | `jccs ui` start-up: no TTY, `TERM=dumb`, bad PATH, `--screen` without project, unknown flag and theme, Textual missing (exit `4` and hint), lazy import, `install_command`                                      |
 | `Display`      | `check --group-by` layouts and `[jccs] group_by`, `--top` and its refusals (K20, K21, K30), `--since-last` (text, JSON, K22), `--fix --interactive` with a fake terminal (answers, journal, K16, K17, K19)      |
 | `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals), `--restore` (by name, by key, ambiguous), backup retention                             |
 | `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                                                |
@@ -322,6 +326,53 @@ the built-in presets (`epitech`, `relaxed`, `strict`), the valid global preset n
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Clean.py` (`JTT_JCCS_APPLICATION_Clean`) covers `--clean`, `--clean-all` and
 `--restore`; its `_run` makes stdin and stderr terminals when an answer is given, for the `--clean-all` question.
 
+### 5.8 JT_UI
+
+Aggregator `tests/JT/JT_UI.py` (`JTT_JCCS_UI`), imported last by `tests/__main__.py`. It has no import list:
+`_load_groups` imports every `tests/JT/UI/JT_UI_JCCS_<Name>.py` in name order and exposes its `JTT_JCCS_UI_<Name>`
+object, so a new group needs no aggregator change. Without Textual (`TEXTUAL_PRESENT` false), only the groups of
+`TEXTUAL_FREE_GROUPS` run (`Keymap`, `JobsModel`, `ConsoleRunner`, `Coverage`) and `JT_ui_group_skipped` says so.
+Textual is in the `dev` dependency group, so `make tests` runs every group.
+
+| Group           | Tests                                                                                                     |
+|-----------------|-----------------------------------------------------------------------------------------------------------|
+| `Keymap`        | `sources/ui/keymap.py`: no conflict, overrides, a digit per tab, key display, `[ui] keys` parsing         |
+| `JobsModel`     | `sources/ui/jobs.py`: states of exit codes, lock groups, free limit, cancel rules, keys, output, input    |
+| `ConsoleRunner` | `sources/ui/console/runner.py`: `ui` refused, leading `jccs`, groups, child commands, completion, history |
+| `Coverage`      | `sources/ui/controls.py`: every flag of every command has a control or is console-only (ui/00 gate)       |
+| `Shell`         | Disabled tabs, check at start, tab keys and clicks, overlays, console, state file, invalid config, size   |
+| `Check`         | Run settings and their argv, Run panel, presets, persistence, Overview tiles and banners                  |
+| `Findings`      | Filters, sort, groups, marks, summary, File screen, export dialog and parity with `--report`              |
+| `Fixes`         | Fix session decisions, apply, journals, rollback, diff views, Fix all                                     |
+| `Writes`        | Write invariants of plan 17 §9: journal, confirmation, hash guard, lock groups, reported results          |
+| `Live`          | Live stepper, back-off, notifications, hook, exports, session fields, parity with `jccs watch`            |
+| `Rules`         | Change set, validation equal to `rule --set`, save parity and conflicts, custom rules, JSON copies        |
+| `Explain`       | Explain viewer and browser equal to `jccs explain`, example modes, disable through the diff               |
+| `Insights`      | History, stats and score payloads equal to the commands, store states, forget, record a full check        |
+| `Project`       | Projects tab, init wizard equal to `jccs init`, configuration drafts and saves, maintenance, paths        |
+| `System`        | Doctor, update (fake network, child install, restart), self-test, info, shell, logs                       |
+| `Parity`        | Same files and outputs as the command line for check, fix all, rule toggle, init, export, forget, console |
+| `Visual`        | Text snapshots of every tab, overlay and modal at 80x24 and 160x50 in `tests/JT/UI/snapshots/`            |
+
+Helpers (no tests), in `tests/JT/UI/`:
+
+| Helper                                      | Use                                                                          |
+|---------------------------------------------|------------------------------------------------------------------------------|
+| `helpers.py:FakeClock`                      | Monotonic and wall clock moved by the test                                   |
+| `helpers.py:StepExecutor`                   | Executor that runs job bodies when the test says so                          |
+| `helpers.py:FakeChild`, `FakeChildLauncher` | Child processes with scripted output and exit codes                          |
+| `helpers.py:temporary_global`               | Temporary `HOME` and `JCCS_GLOBAL_DIR`, never the real global directory      |
+| `helpers.py:make_project`                   | C project in a temporary directory, with or without `.JCCS/`                 |
+| `helpers.py:make_services`, `make_app`      | `Services` with in-memory streams, a `JccsApp` with the fakes given (UIQ-15) |
+| `helpers.py:run_pilot`                      | `asyncio.run` around `App.run_test` (120x40 by default), animations off      |
+| `helpers.py:screen_text`, `tree_snapshot`   | Text of the screen; file contents of folders for no-write checks             |
+| `fakes_check.py`, `fakes_fixes.py`          | `run_cli` (the command line for parity), reports, refusing fixers            |
+| `fakes_live.py`                             | `FakePoller`, `RecordingNotifier`, `FakeHookRunner`, `live_backend`          |
+| `fakes_system.py`                           | `FakeNetwork`, fake builds and install targets, reporting launchers          |
+
+Run one group with `uv run python -m tests.JT.UI.JT_UI_JCCS_<Name>`, the area with `uv run python -m tests.JT.JT_UI`.
+`JCCS_UPDATE_SNAPSHOTS=1` rewrites the snapshots of `Visual` instead of comparing them.
+
 ## 6. Bridge with jccs test
 
 `sources/subcommands/test/runner.py:jartest_cases` imports `tests.__main__`, walks `JTT_JCCS` and turns each test into
@@ -401,6 +452,9 @@ assertion carries a message that says what broke.
 
 3. Add a row to the table of section 5.
 
+A group of the `UI` area skips step 2: `tests/JT/JT_UI.py` imports every `JT_UI_JCCS_<Name>.py` it finds. Add the
+group to `TEXTUAL_FREE_GROUPS` when it never imports Textual.
+
 ### 8.3 A new area
 
 1. Create `tests/JT/<AREA>/__init__.py` (empty) and its first group (8.2).
@@ -465,6 +519,11 @@ object, only aggregators do.
 INVARIANT: no test records into the real `~/.JCCS-global`: `run_main` passes an empty environment (no `HOME`, so no
 global directory) and the history tests set `JCCS_GLOBAL_DIR` to a temporary directory.
 LIMIT:     tests needing external tools (git, bash, zsh, fish) run only the parts whose tool is installed.
+LIMIT:     without Textual, `JT_UI` runs only `TEXTUAL_FREE_GROUPS`; the pilot, parity and snapshot groups are skipped.
+LIMIT:     `JCCS_UPDATE_SNAPSHOTS=1` makes `JT_UI_JCCS_Visual` write `tests/JT/UI/snapshots/` in the repository; without
+it the group only reads them.
+INVARIANT: UI tests never use the real global directory or a real terminal: `temporary_global`, `make_services` and
+Textual pilots (`run_pilot`).
 LIMIT:     the timeout test of `JT_APPLICATION_JCCS_Test` needs POSIX interval timers and is skipped elsewhere.
 LIMIT:     `JT_APPLICATION_JCCS_Test` runs `jccs test` on filtered subsets only; running the whole suite from inside
 the suite would recurse.

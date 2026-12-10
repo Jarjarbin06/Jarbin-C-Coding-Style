@@ -1,0 +1,109 @@
+/* Overview tab (ui/04 section 4, ui/03 tiles). Colours are theme variables only (UIV-02). */
+
+#tab-overview #overview-body {
+    height: 1fr;
+}
+
+#tab-overview .overview-row {
+    height: auto;
+}
+
+#tab-overview .overview-panel {
+    width: 1fr;
+    height: auto;
+    min-height: 3;
+    padding: 0 1;
+    border: round $jccs-border;
+    background: $surface;
+}
+
+#tab-overview .overview-panel.-wide {
+    width: 100%;
+}
+
+#tab-overview .severity-tile {
+    width: 1fr;
+    height: 4;
+    padding: 0 0 0 1;
+    border: round $jccs-border;
+    background: $surface;
+}
+
+#tab-overview .check-tile:focus {
+    border: heavy $jccs-focus;
+}
+
+#tab-overview .check-tile.-clickable:hover {
+    background: $boost;
+}
+
+#tab-overview .overview-title {
+    text-style: bold;
+    color: $jccs-text-secondary;
+}
+
+#tab-overview #overview-top-rules,
+#tab-overview #overview-top-files {
+    height: auto;
+    max-height: 7;
+    border: none;
+    background: $surface;
+}
+
+#tab-overview #overview-actions {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-overview #overview-actions Button {
+    margin-right: 1;
+    min-width: 10;
+}
+
+#tab-overview #tile-fatal,
+#tab-overview #tile-major {
+    color: $jccs-major;
+}
+
+#tab-overview #tile-minor {
+    color: $jccs-minor;
+}
+
+#tab-overview #tile-info {
+    color: $jccs-info;
+}
+
+#tab-overview #tile-review {
+    color: $jccs-review;
+}
+
+#tab-overview #tile-new {
+    color: $jccs-new;
+}
+
+#tab-overview #tile-fixed {
+    color: $jccs-fixed;
+}
+
+.-mono #tab-overview .check-tile:focus {
+    text-style: reverse;
+}
+
+#tab-overview #overview-setup {
+    height: auto;
+    background: $panel;
+}
+
+#tab-overview #overview-setup-text {
+    width: auto;
+}
+
+#tab-overview .overview-setup-action {
+    width: auto;
+    padding: 0 1;
+    color: $jccs-link;
+}
+
+#tab-overview .overview-setup-action:focus {
+    text-style: bold reverse;
+}

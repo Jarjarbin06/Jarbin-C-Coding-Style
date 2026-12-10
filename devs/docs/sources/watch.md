@@ -1,8 +1,9 @@
 # watch
 
 Code:    sources/watch/
-Plans:   devs/plans/14-watch-and-shell.md, devs/plans/02-cli-specification.md, devs/plans/17-terminal-ui.md
-Checked: 2026-12-09
+Plans:   devs/plans/14-watch-and-shell.md, devs/plans/02-cli-specification.md, devs/plans/17-terminal-ui.md,
+         devs/plans/ui/05-live-mode.md
+Checked: 2026-12-10
 
 The session of `jccs watch`: what is polled, the loop and its debounce, one run, the frames, the JSON lines, the
 report files, the `--on-change` hook and the alternate screen.
@@ -18,16 +19,20 @@ settings and builds the objects of this package; `run_watch` drives them.
   `check_report_view`, `check_render_options`, `write_run_status`) so that a run renders exactly like `check`.
 - It MUST NOT record history or write the snapshot, and MUST NOT apply a fix (plan 14 §2.12).
 - It MUST NOT stop the session on an error of a run: a `JccsError` becomes an error run (WATCH-05).
-- `poller.py` and `loop.py` do not import the engine, so `ui --watch` (plan 17) can reuse them.
+- `poller.py` and `loop.py` do not import the engine. The live mode of `jccs ui` (`sources/ui/backend/live.py`, ui/05
+  UIL-01, UIJ-07) reuses `loop.py:WatchStepper` and the module-level helpers of `session.py` (section 6.1), not
+  `WatchSession` nor `watch_loop`.
 
 ## 2. Files
 
-| File         | Holds                                                                                            |
-|--------------|--------------------------------------------------------------------------------------------------|
-| `poller.py`  | `Stamp`, `Snapshot`, `Poller` (`snapshot`, `_walk`, `_stat`, `_excluded`), `changed_paths`       |
-| `loop.py`    | `Polling`, `Running` (protocols), `Keyboard` (`wait`), `watch_loop`                              |
-| `session.py` | `WatchSettings`, `RunOutcome`, `WatchSession` (`run`, `frame`, `json_line`, `stop`), `FOOTER`    |
-| `screen.py`  | `Screen` (`start`, `draw`, `stop`): alternate screen through `jarbin_toolkit_console`           |
+| File         | Holds                                                                                         |
+|--------------|-----------------------------------------------------------------------------------------------|
+| `poller.py`  | `Stamp`, `Snapshot`, `Poller` (`snapshot`, `_walk`, `_stat`, `_excluded`), `changed_paths`    |
+| `loop.py`    | `Polling`, `Running` (protocols), `Keyboard` (`wait`), `WatchStepper`, `watch_loop`           |
+| `session.py` | `WatchSettings`, `RunOutcome`, `WatchSession` (`run`, `frame`, `json_line`, `stop`), `FOOTER` |
+| `session.py` | Helpers: `fingerprints`, `counted_fingerprints`, `new_and_fixed`, `notification`, `hook_runs` |
+| `session.py` | Helpers: `hook_environment`, `run_json_line`, `stop_json_line`, `write_report_targets`        |
+| `screen.py`  | `Screen` (`start`, `draw`, `stop`): alternate screen through `jarbin_toolkit_console`         |
 
 ## 3. Data flow
 
@@ -37,8 +42,9 @@ subcommands/watch/handler.py:run_watch
   v
 watch/screen.py:Screen.start                      alternate screen (redraw mode only)
 watch/session.py:WatchSession.run                 first run
-watch/loop.py:watch_loop --- snapshot ---> watch/poller.py:Poller.snapshot (os.scandir, stat)
-  |   Keyboard.wait(interval | debounce)  <- stdin (terminal only)
+watch/loop.py:watch_loop
+  |   WatchStepper.step --- snapshot ---> watch/poller.py:Poller.snapshot (os.scandir, stat)
+  |   Keyboard.wait(WatchStepper.delay)  <- stdin (terminal only)
   |   changed_paths(before, after)
   v
 watch/session.py:WatchSession.run(changed)
@@ -76,15 +82,20 @@ sources plus the config inputs that exist.
 
 ## 5. Loop
 
-`watch_loop(poller, session, keyboard, root, interval, debounce, clock)`:
+The states live in `WatchStepper(poller, root, debounce, clock)`, one poll per `step()`; the caller waits
+`delay(interval)` between two steps (`debounce` while `debouncing`, else `interval`):
 
-1. Take the reference snapshot.
-2. IDLE: `keyboard.wait(interval)`, then poll; no change goes back to IDLE.
-3. DEBOUNCE: from `started = clock()`, `keyboard.wait(debounce)` and poll again; accumulate the changed paths. Leave
-   when a poll sees no new change or when `clock() - started >= debounce + WATCH_DEBOUNCE_CAP` (2 s).
-4. RUNNING: take a new reference snapshot, then `session.run(sorted changed paths)`; back to IDLE.
+1. `start()`: take the reference snapshot and drop any debounce (STARTING).
+2. IDLE: `step()` polls and compares with the reference; no change returns None.
+3. DEBOUNCE: the first change records `started = clock()` and the changed paths. Each later `step()` polls again and
+   accumulates the changes; it stays while a poll sees a new change and the time since `started` is below
+   `debounce + WATCH_DEBOUNCE_CAP` (cap 2 s).
+4. RUNNING: `step()` calls `start()` (new reference) and returns the sorted changed paths: a run is due.
 
-Every wait returns `True` when the user asks to quit, and the loop returns.
+`watch_loop(poller, session, keyboard, root, interval, debounce, clock)` drives a stepper:
+`keyboard.wait(stepper.delay(interval))`, then `stepper.step()`, then `session.run(due)` when a run is due. Every wait
+returns `True` when the user asks to quit, and the loop returns. The live mode of `jccs ui` drives its own stepper in
+its worker (`sources/ui/backend/live.py`).
 
 `Keyboard.wait(timeout)`:
 
@@ -112,6 +123,23 @@ Every wait returns `True` when the user asks to quit, and the loop returns.
 - An error run keeps both reference sets and sets `last_error`, so the next successful run compares with the last
   successful one.
 - The session log is one `RunLog` in `.JCCS/logs/` (scope `watch`): one line per run, one at stop.
+
+### 6.1 Shared helpers
+
+The decisions of a run are module-level functions of `session.py`, called by `WatchSession` and by the live mode of
+`jccs ui`, so both behave the same (plan 14 §2.6 to §2.11):
+
+| Function               | Returns                                                                         |
+|------------------------|---------------------------------------------------------------------------------|
+| `fingerprints`         | Fingerprints of the shown diagnostics of a report                               |
+| `counted_fingerprints` | Fingerprints of the diagnostics that count toward failure                       |
+| `new_and_fixed`        | `(new, fixed)` against the previous shown set; `(0, 0)` on the first run        |
+| `notification`         | `(title, body, critical)` of a run, or None when `--notify-on` sends nothing    |
+| `hook_runs`            | Whether `--on-change` runs: after exit `0` or `84` only                         |
+| `hook_environment`     | The base environment plus `JCCS_EXIT`, `JCCS_COUNTED`, `JCCS_NEW`, `JCCS_FIXED` |
+| `run_json_line`        | The `run` or `error` JSON object of a run                                       |
+| `stop_json_line`       | The `stop` JSON object                                                          |
+| `write_report_targets` | Writes every `--report` file; returns `(path, reason)` of each failed write     |
 
 ## 7. Output
 
@@ -169,12 +197,13 @@ version is `WATCH_JSON_SCHEMA_VERSION` (`1`).
 
 ## 8. Extension points
 
-| Change                       | Where                                                                             |
-|------------------------------|-----------------------------------------------------------------------------------|
-| Another polled input         | `sources/subcommands/watch/handler.py:_poller` (`inputs` or `input_directories`)  |
-| Another key in the loop      | `WATCH_QUIT_WORDS`, or a return value of `Keyboard.wait` read by `watch_loop`     |
-| Another JSON line field      | `WatchSession.json_line`; bump `WATCH_JSON_SCHEMA_VERSION` for a breaking change  |
-| Another hook variable        | `WatchSession._hook`                                                              |
+| Change                  | Where                                                                               |
+|-------------------------|-------------------------------------------------------------------------------------|
+| Another polled input    | `sources/subcommands/watch/handler.py:build_poller` (`inputs`, `input_directories`) |
+| Another key in the loop | `WATCH_QUIT_WORDS`, or a return value of `Keyboard.wait` read by `watch_loop`       |
+| Another JSON line field | `WatchSession.json_line`; bump `WATCH_JSON_SCHEMA_VERSION` for a breaking change    |
+| Another hook variable   | `session.py:hook_environment`                                                       |
+| Another run decision    | A helper of `session.py` (section 6.1), called by `WatchSession` and the UI         |
 
 ## 9. Invariants and limits
 
@@ -182,8 +211,10 @@ INVARIANT: an error of a run never stops the session (`WatchSession.run`;
 `JT_APPLICATION_JCCS_Watch:JT_watch_session_runs`).
 INVARIANT: the poller never enters a hidden directory, so writes of watch to `.JCCS/` never start a run
 (`Poller._walk`).
-INVARIANT: a burst of changes gives one run (`watch_loop`; `JT_watch_poller_and_loop`), and a continuous writer
-delays a run by at most `debounce + WATCH_DEBOUNCE_CAP` (`watch_loop`).
+INVARIANT: a burst of changes gives one run (`WatchStepper.step`; `JT_watch_poller_and_loop`), and a continuous
+writer delays a run by at most `debounce + WATCH_DEBOUNCE_CAP` (`WatchStepper.step`).
+INVARIANT: `jccs watch` and the live mode of `jccs ui` share the polling states and the run decisions
+(`WatchStepper`, section 6.1 helpers).
 INVARIANT: with `-f json`, stdout holds JSON lines only; the hook's stdout goes to stderr (`WatchSession._hook`).
 INVARIANT: watch never records history nor writes the snapshot: the session never calls the recording step of
 `check` (`JT_watch_first_run_and_quit` checks that no history file is created).

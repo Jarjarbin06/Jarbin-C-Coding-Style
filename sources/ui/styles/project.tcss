@@ -1,0 +1,325 @@
+/* Project tab (ui/08 sections 3 to 8). Colours are theme variables only (UIV-02). */
+
+#tab-project #project-context-bar {
+    height: 1;
+    background: $surface;
+}
+
+#tab-project #project-context {
+    width: 1fr;
+    padding: 0 1;
+    color: $jccs-text-secondary;
+}
+
+#tab-project #project-switcher {
+    height: 1fr;
+}
+
+#tab-project Button {
+    margin: 0 1;
+}
+
+#tab-project Checkbox {
+    height: 1;
+    border: none;
+    padding: 0 1;
+    background: $background;
+}
+
+/* Configuration (section 4). */
+
+#tab-project #config-banner-bar {
+    height: auto;
+}
+
+#tab-project #config-banner {
+    width: 1fr;
+}
+
+#tab-project #config-toolbar {
+    height: 1;
+    background: $panel;
+}
+
+#tab-project #config-file {
+    width: auto;
+    padding: 0 1;
+}
+
+#tab-project #config-pending {
+    width: 1fr;
+    content-align: right middle;
+    padding: 0 1;
+    color: $jccs-warning;
+}
+
+#tab-project #config-absent {
+    height: auto;
+    padding: 0 1;
+    color: $jccs-text-muted;
+}
+
+#tab-project #config-body {
+    height: 1fr;
+}
+
+#tab-project #config-left {
+    width: 30;
+    border-right: solid $panel;
+}
+
+#tab-project #config-sections {
+    height: 1fr;
+}
+
+#tab-project #config-right {
+    width: 1fr;
+}
+
+#tab-project #config-section-title {
+    height: 1;
+    padding: 0 1;
+    text-style: bold;
+}
+
+#tab-project #config-fields {
+    height: 1fr;
+}
+
+#tab-project #config-description {
+    height: auto;
+    max-height: 5;
+    padding: 0 1;
+    color: $jccs-text-secondary;
+    background: $surface;
+}
+
+#tab-project #config-raw {
+    width: 1fr;
+    height: 1fr;
+}
+
+#tab-project #config-problems {
+    height: auto;
+    max-height: 4;
+    padding: 0 1;
+    background: $panel;
+    color: $jccs-text-muted;
+}
+
+#tab-project #config-problems.-problem {
+    color: $jccs-error;
+    text-style: bold;
+}
+
+/* Init (section 5). */
+
+#tab-project #init-body {
+    height: 1fr;
+}
+
+#tab-project #init-steps {
+    width: 26;
+    border-right: solid $panel;
+}
+
+#tab-project #init-forms {
+    width: 1fr;
+}
+
+#tab-project .init-row {
+    height: auto;
+}
+
+#tab-project .init-help {
+    color: $jccs-text-muted;
+    padding: 0 1;
+}
+
+#tab-project #init-root {
+    width: 1fr;
+}
+
+#tab-project #init-inspection, #tab-project #init-hook-detail, #tab-project #init-completion-detail,
+#tab-project #init-prompt-detail, #tab-project #init-gitignore-detail, #tab-project #init-result {
+    padding: 0 1;
+    height: auto;
+}
+
+#tab-project #init-step-2 {
+    height: 1fr;
+}
+
+#tab-project #init-preset-left {
+    width: 1fr;
+}
+
+#tab-project #init-presets {
+    height: 1fr;
+}
+
+#tab-project #init-config-state {
+    height: auto;
+    padding: 0 1;
+    color: $jccs-warning;
+}
+
+#tab-project #init-preset-right {
+    width: 1fr;
+    border-left: solid $panel;
+    padding: 0 1;
+}
+
+#tab-project #init-review-header {
+    width: 1fr;
+    padding: 0 1;
+    text-style: bold;
+}
+
+#tab-project #init-refusal-bar {
+    height: auto;
+}
+
+#tab-project #init-review-refusal {
+    width: 1fr;
+    padding: 0 1;
+    color: $jccs-error;
+}
+
+#tab-project #init-review-scroll {
+    height: 1fr;
+}
+
+#tab-project #init-review {
+    padding: 0 1;
+}
+
+#tab-project #init-footer {
+    height: 1;
+    background: $panel;
+}
+
+#tab-project #init-command {
+    width: 1fr;
+    padding: 0 1;
+    color: $jccs-accent;
+}
+
+/* Presets (section 6). */
+
+#tab-project #presets-body {
+    height: 1fr;
+}
+
+#tab-project #presets-left {
+    width: 1fr;
+}
+
+#tab-project #presets-table {
+    height: 1fr;
+}
+
+#tab-project #presets-where {
+    height: auto;
+    padding: 0 1;
+    color: $jccs-text-muted;
+}
+
+#tab-project #presets-right {
+    width: 1fr;
+    border-left: solid $panel;
+}
+
+#tab-project #presets-header {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-project #presets-mode {
+    height: 1;
+    padding: 0 1;
+    background: $surface;
+}
+
+#tab-project #presets-detail {
+    padding: 0 1;
+}
+
+#preset-editor .preset-form {
+    height: auto;
+}
+
+#preset-editor .preset-label {
+    width: auto;
+    padding: 1 1 0 0;
+}
+
+#preset-editor Input {
+    width: 1fr;
+}
+
+#preset-editor #preset-panes {
+    height: 1fr;
+}
+
+#preset-editor #preset-body {
+    width: 1fr;
+}
+
+#preset-editor #preset-preview-scroll {
+    width: 1fr;
+    border-left: solid $panel;
+}
+
+#preset-editor #preset-problems {
+    height: auto;
+    max-height: 4;
+}
+
+/* Maintenance (section 7) and Paths (section 8). */
+
+#tab-project .maintenance-bar {
+    height: auto;
+    background: $panel;
+}
+
+#tab-project #maintenance-title, #tab-project #maintenance-backups-title {
+    width: 1fr;
+    padding: 0 1;
+    text-style: bold;
+}
+
+#tab-project #maintenance-entries {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-project #maintenance-backups {
+    height: 1fr;
+}
+
+#tab-project #maintenance-files {
+    height: auto;
+    padding: 0 1;
+    color: $jccs-text-secondary;
+}
+
+#tab-project #paths-banner-bar {
+    height: auto;
+}
+
+#tab-project #paths-banner {
+    width: 1fr;
+}
+
+#tab-project #paths-table {
+    height: 1fr;
+}
+
+.-mono #tab-project #config-problems.-problem {
+    text-style: bold reverse;
+}
+
+.-mono #tab-project #config-pending {
+    text-style: bold;
+}

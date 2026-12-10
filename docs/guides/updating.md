@@ -93,6 +93,11 @@ The notes are downloaded from **GitHub**, whatever the install method. `--notes`
 Without a terminal (CI, scripts), `jccs update` cannot ask and stops with exit code `2`: add `--yes` (`-y`) to skip
 the question. When the installed version is already the latest, `jccs update` says so and changes nothing.
 
+Since 2.2.0, the update keeps the optional `[ui]` extra of [`jccs ui`](ui.md) when **Textual** is installed: a
+**PyPI** installation reinstalls `jarbin-c-coding-style[ui]`, and a git checkout runs `uv sync --extra ui`. From
+**System** > **Update** in `jccs ui`, the UI asks `Restart jccs ui?` after the update, and runs nothing else until it
+restarts.
+
 ## Choose a channel
 
 | Channel  | Installs                                                |

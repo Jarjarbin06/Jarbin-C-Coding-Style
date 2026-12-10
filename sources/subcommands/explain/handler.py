@@ -1,49 +1,19 @@
 import shutil
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.configs.project import (
-    ProjectConfig,
-    find_project_root,
-    load_project_config,
-    load_project_config_file,
-    resolve_config_argument,
-)
-from sources.constants import EXPLAIN_WRAP_WIDTH, PROJECT_DIRECTORY_NAME
+from sources.configs.project import find_project_root, resolve_config_argument
+from sources.constants import EXPLAIN_WRAP_WIDTH
 from sources.enums import ExampleMode, ExitCode
 from sources.errors.base import JccsError
-from sources.errors.config import ConfigError
 from sources.errors.usage import UsageError
-from sources.explain.build import ProjectView, build_explanations, project_view
+from sources.explain.build import ExplainContext, build_explanations, explain_context
 from sources.explain.internal import INTERNAL_CODES
 from sources.explain.render import list_entries, render_json, render_list, render_text
 from sources.explain.resolve import Resolution, resolve_identifier
 from sources.outputs.terminal.style import Style
-from sources.rules.catalog import RuleCatalog
 from sources.services import Services
-
-
-@dataclass(frozen=True, slots=True)
-class ExplainContext:
-    """
-        Rules and project configuration an explanation is computed with (plan 15, section 5).
-        (dataclass)
-
-        Attributes
-        ----------
-        catalog : RuleCatalog
-            Built-in rules, plus the custom rules of the project when they load.
-        view : ProjectView | None
-            Project plan, or None for the built-in values.
-        project : dict[str, Any] | None
-            `root`, `config` and `valid` for the JSON output, or None outside a project.
-    """
-
-    catalog: RuleCatalog
-    view: ProjectView | None
-    project: dict[str, Any] | None
 
 
 def _warn(services: Services, error: JccsError) -> None:
@@ -88,7 +58,6 @@ def _context(flags: CommandArguments, services: Services) -> ExplainContext:
         UsageError
             `-c` names no configuration file (plan 15, E8).
     """
-    builtin: RuleCatalog = RuleCatalog.load()
     root: Path = find_project_root(services.cwd / Path(flags["root"].value))
     config_file: Path | None = None
     if flags["config"].is_called:
@@ -96,25 +65,7 @@ def _context(flags: CommandArguments, services: Services) -> ExplainContext:
             config_file = resolve_config_argument(services.cwd / Path(flags["config"].value))
         except JccsError as error:
             raise UsageError(str(error.args[0]).split("\n", 1)[0], "Give a .jccs.ini file or a directory that holds one.") from None
-    directory: Path = root / PROJECT_DIRECTORY_NAME
-    if config_file is None and not directory.is_dir():
-        return ExplainContext(builtin, None, None)
-    project: dict[str, Any] = {"root": str(root), "config": str(config_file or directory / ".jccs.ini"), "valid": True}
-    try:
-        config: ProjectConfig = load_project_config_file(config_file) if config_file is not None else load_project_config(directory)
-    except JccsError as error:
-        _warn(services, error)
-        return ExplainContext(builtin, None, {**project, "valid": False})
-    catalog: RuleCatalog = builtin
-    custom: Path | None = config.custom_rules_directory
-    try:
-        if custom is not None and custom.is_dir():
-            catalog = RuleCatalog.load([custom])
-        view: ProjectView | None = project_view(catalog, config)
-    except ConfigError as error:
-        _warn(services, error)
-        return ExplainContext(builtin, None, {**project, "valid": False})
-    return ExplainContext(catalog, view, project)
+    return explain_context(root, config_file, lambda error: _warn(services, error))
 
 
 def _columns(services: Services) -> int:
