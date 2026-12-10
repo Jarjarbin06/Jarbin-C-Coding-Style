@@ -1,15 +1,17 @@
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any
 
 from sources.configs.project import PathOverride, ProjectConfig, RuleSettings
 from sources.constants import PROGRAM_VERSION
 from sources.enums import Detection, FileKind, Layer, RuleStatus, SeverityLevel
-from sources.errors.config import ProjectConfigError
-from sources.errors.usage import ValueConversionError
+from sources.errors.base import error_message
+from sources.errors.config import BareRuleIdError, ProjectConfigError
+from sources.errors.usage import UsageError, ValueConversionError
 from sources.rules.arguments import ArgumentSpec
-from sources.rules.catalog import RuleCatalog, SelectedRule
+from sources.rules.catalog import RuleCatalog, SelectedRule, rule_in_scope
+from sources.rules.rulesets import RulesetSelection, parse_ruleset_values
 from sources.rules.definition import CheckDefinition, RuleDefinition
 from sources.rules.loader import bind_parameters
 from sources.rules.primitives.base import Primitive
@@ -135,6 +137,8 @@ class ActivePlan:
             Highest analysis layer needed.
         warnings : tuple[str, ...]
             Non-fatal remarks (skipped rules...).
+        rulesets : RulesetSelection | None
+            Set of each language for the run (None for a plan built by hand).
     """
 
     rules: tuple[BoundRule, ...]
@@ -142,6 +146,7 @@ class ActivePlan:
     overrides: tuple[ResolvedOverride, ...] = ()
     layer: Layer = Layer.REPOSITORY
     warnings: tuple[str, ...] = field(default=())
+    rulesets: RulesetSelection | None = None
 
     def check_enabled_for(self, bound: BoundCheck, path: str, active_by_default: bool) -> bool:
         """
@@ -174,7 +179,94 @@ class ActivePlan:
         return state
 
 
-def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | None) -> set[SelectedRule]:
+def _qualified(rule: RuleDefinition, name: str) -> str:
+    """
+        Qualified ID of a rule named by another rule (`supersedes`, `conflicts_with`): a `<category>/<name>` is a
+        rule of the same set (or of the project, for a custom rule).
+
+        Parameters
+        ----------
+        rule : RuleDefinition
+            The rule that names it.
+        name : str
+            The name as written.
+
+        Returns
+        ----------
+        str
+            The qualified ID.
+    """
+    if ":" in name:
+        return name
+    return rule.id[:-len(rule.local_id)] + name
+
+
+def config_rulesets(catalog: RuleCatalog, config: ProjectConfig) -> RulesetSelection:
+    """
+        The set of each language for a run: `[rulesets]` of the config (where `--ruleset` values were merged by
+        `with_ruleset_flags`), else the default set of the language (plan 22, SET-13).
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Known rules and sets.
+        config : ProjectConfig
+            Project config.
+
+        Returns
+        ----------
+        RulesetSelection
+            The selection.
+
+        Raises
+        ----------
+        ProjectConfigError
+            `[rulesets]` names an unknown set, or a set of another language.
+    """
+    chosen: dict[str, str] = {}
+    for language, value in config.rulesets.items():
+        found, problems = parse_ruleset_values(catalog.rulesets, [f"{language}={value}"])
+        if problems:
+            message, hint = problems[0]
+            raise ProjectConfigError(message.replace(f"'{language}={value}'", f"'{value}' for {language} in [rulesets]"), hint, path=config.source)
+        chosen.update(found)
+    return catalog.selection(chosen)
+
+
+def with_ruleset_flags(config: ProjectConfig, catalog: RuleCatalog, values: Iterable[str]) -> ProjectConfig:
+    """
+        Merge `--ruleset <[language=]set>` values into a config: they win over `[rulesets]` (SET-13).
+
+        Parameters
+        ----------
+        config : ProjectConfig
+            Project config.
+        catalog : RuleCatalog
+            Known rules and sets.
+        values : Iterable[str]
+            The flag values.
+
+        Returns
+        ----------
+        ProjectConfig
+            The config with the qualified sets of the flags.
+
+        Raises
+        ----------
+        UsageError
+            A value names an unknown set or language, or a bare set several languages have.
+    """
+    items: tuple[str, ...] = tuple(values)
+    if not items:
+        return config
+    chosen, problems = parse_ruleset_values(catalog.rulesets, items)
+    if problems:
+        message, hint = problems[0]
+        raise UsageError(f"--ruleset: {message}", hint)
+    return replace(config, rulesets=MappingProxyType({**config.rulesets, **chosen}))
+
+
+def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | None, selection: RulesetSelection | None = None) -> set[SelectedRule]:
     """
         Resolve several selectors.
 
@@ -186,6 +278,8 @@ def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | N
             The selectors.
         source : str | None
             File the selectors come from.
+        selection : RulesetSelection | None
+            Selected sets (`*` and suggestions).
 
         Returns
         ----------
@@ -199,7 +293,7 @@ def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | N
     """
     selected: set[SelectedRule] = set()
     for selector in selectors:
-        selected.update(catalog.resolve(selector, source=source))
+        selected.update(catalog.resolve(selector, source=source, selection=selection))
     return selected
 
 
@@ -319,9 +413,9 @@ def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: M
     )
 
 
-def rule_settings(catalog: RuleCatalog, config: ProjectConfig) -> dict[str, RuleSettings]:
+def rule_settings(catalog: RuleCatalog, config: ProjectConfig, selection: RulesetSelection | None = None) -> dict[str, RuleSettings]:
     """
-        `[rule:<id>]` sections keyed by resolved rule ID (aliases accepted).
+        `[rule:<id>]` sections keyed by resolved rule ID (qualified IDs, codes and aliases accepted).
 
         Parameters
         ----------
@@ -329,6 +423,8 @@ def rule_settings(catalog: RuleCatalog, config: ProjectConfig) -> dict[str, Rule
             Known rules.
         config : ProjectConfig
             Project config.
+        selection : RulesetSelection | None
+            Selected sets (suggestions for 2.x IDs).
 
         Returns
         ----------
@@ -344,7 +440,15 @@ def rule_settings(catalog: RuleCatalog, config: ProjectConfig) -> dict[str, Rule
     """
     settings: dict[str, RuleSettings] = {}
     for written, value in config.rules.items():
-        rule_id: str = catalog.get(written, source=config.source).id
+        try:
+            rule_id: str = catalog.get(written, source=config.source, selection=selection).id
+        except BareRuleIdError as error:
+            suggestion: str | None = catalog.qualified_suggestion(written, selection)
+            section: str | None = f"[rule:{suggestion.split(' ')[0]}]" if suggestion else None
+            raise ProjectConfigError(
+                f"[rule:{written}] names a rule by its 2.x ID" + (f"; write {section}." if section else "."),
+                error.hint, path=config.source,
+            ) from None
         if rule_id in settings:
             raise ProjectConfigError(f"Rule '{rule_id}' is configured twice.", path=config.source)
         settings[rule_id] = value
@@ -383,16 +487,27 @@ def build_plan(
         ----------
         UnknownSelectorError
             A selector matches nothing.
+        BareRuleIdError
+            The config names a rule by its 2.x ID.
+        UsageError
+            `only` or `argument_overrides` (the `--only` and `--override` flags) name a rule by its 2.x ID.
         ProjectConfigError
             A setting is invalid, or two conflicting rules are active.
     """
-    settings: dict[str, RuleSettings] = rule_settings(catalog, config)
-    overrides: dict[str, Mapping[str, str]] = {catalog.get(name).id: values for name, values in (argument_overrides or {}).items()}
-    only_selected: set[SelectedRule] = _resolve_all(catalog, only, None)
-    enabled: set[SelectedRule] = _resolve_all(catalog, config.enable, config.source)
-    disabled: set[SelectedRule] = _resolve_all(catalog, config.disable, config.source)
+    selection: RulesetSelection = config_rulesets(catalog, config)
+    settings: dict[str, RuleSettings] = rule_settings(catalog, config, selection)
+    try:
+        overrides: dict[str, Mapping[str, str]] = {catalog.get(name, selection=selection).id: values for name, values in (argument_overrides or {}).items()}
+    except BareRuleIdError as error:
+        raise UsageError(f"--override: {error_message(error)}", error.hint) from None
+    try:
+        only_selected: set[SelectedRule] = _resolve_all(catalog, only, None, selection)
+    except BareRuleIdError as error:
+        raise UsageError(f"--only: {error_message(error)}", error.hint) from None
+    enabled: set[SelectedRule] = _resolve_all(catalog, config.enable, config.source, selection)
+    disabled: set[SelectedRule] = _resolve_all(catalog, config.disable, config.source, selection)
     resolved_overrides: tuple[ResolvedOverride, ...] = tuple(
-        ResolvedOverride(item.glob, frozenset(_resolve_all(catalog, item.enable, config.source)), frozenset(_resolve_all(catalog, item.disable, config.source)))
+        ResolvedOverride(item.glob, frozenset(_resolve_all(catalog, item.enable, config.source, selection)), frozenset(_resolve_all(catalog, item.disable, config.source, selection)))
         for item in config.overrides
     )
     warnings: list[str] = []
@@ -408,7 +523,7 @@ def build_plan(
             if chosen and all(selected.check_id for selected in chosen):
                 check_filter = {selected.check_id for selected in chosen if selected.check_id}
         else:
-            is_active = rule.status is not RuleStatus.PREVIEW or SelectedRule(rule.id) in enabled
+            is_active = (rule_in_scope(rule, selection) and rule.status is not RuleStatus.PREVIEW) or SelectedRule(rule.id) in enabled
             if SelectedRule(rule.id) in disabled:
                 is_active = False
             if rule.id in settings and settings[rule.id].enabled is not None:
@@ -427,15 +542,15 @@ def build_plan(
         (active if is_active else dormant).append(bound)
     active_ids: set[str] = {bound.rule.id for bound in active}
     for bound in list(active):
-        for superseded in bound.rule.supersedes:
+        for superseded in (_qualified(bound.rule, name) for name in bound.rule.supersedes):
             if superseded in active_ids:
                 warnings.append(f"Rule '{superseded}' is superseded by '{bound.rule.id}'; disabled.")
                 active_ids.discard(superseded)
     active = [bound for bound in active if bound.rule.id in active_ids]
     for bound in active:
-        for conflict in bound.rule.conflicts_with:
+        for conflict in (_qualified(bound.rule, name) for name in bound.rule.conflicts_with):
             if conflict in active_ids:
                 raise ProjectConfigError(f"Rules '{bound.rule.id}' and '{conflict}' cannot be active together.", path=config.source)
     every: list[BoundRule] = active + dormant
     layer: Layer = max((check.primitive.layer for bound in every for check in bound.checks), default=Layer.REPOSITORY)
-    return ActivePlan(tuple(active), tuple(dormant), resolved_overrides, layer, tuple(warnings))
+    return ActivePlan(tuple(active), tuple(dormant), resolved_overrides, layer, tuple(warnings), selection)

@@ -120,7 +120,7 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
    Author: NathanAMARAGGI
    ```
 
-2. Check the environment: Python, the dependencies, the built-in rules and git.
+2. Check the environment: Python, the dependencies, the built-in rulesets and git.
 
    ```bash
    jccs info --check-env
@@ -135,7 +135,7 @@ When you run `sudo make install`, the launcher goes to `/usr/local/bin` instead 
      ok    jarbin-toolkit-time     1.0.0.2
      ok    jarbin-toolkit-log      1.0.1.2
      ok    jarbin-toolkit-console  1.0.0.2
-     ok    builtin_rules           42 rules load
+     ok    builtin_rules           45 built-in rules of 3 rulesets load
      ok    git                     /usr/bin/git
    ...
    Environment: healthy

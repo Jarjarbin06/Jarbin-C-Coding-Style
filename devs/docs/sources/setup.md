@@ -3,7 +3,7 @@
 Code:    sources/setup/
 Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
-         devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md
+         devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md
 Checked: 2026-12-10
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
@@ -56,7 +56,7 @@ results, asks for the confirmation and applies the repairs (`devs/docs/sources/s
 | `shells.py`       | `home_of`, `login_shell`, `completion_candidates`, `rc_file`, `rc_mentions` (read-only)                                                         |
 | `project_init.py` | `InitChoices`, `InitContext`, `config_state`, `initial_preset`, `refuse_edited`, `validated_config`, `plan_init`, `build_actions`, `apply_init` |
 | `project_init.py` | Step builders: `config_actions`, `gitignore_action`, `git_hook_actions`, `pre_commit_actions`, `completion_actions`, `prompt_actions`           |
-| `project_init.py` | `render_presets`, `parent_project`, `global_dir`, `shown`, `prompt_loaded`, `next_step`, `load_rules`                                           |
+| `project_init.py` | `render_presets`, `group_presets`, `parent_project`, `global_dir`, `shown`, `prompt_loaded`, `next_step`, `load_rules`                          |
 | `project_init.py` | UI side: `InitAnswers`, `InitPlan`, `plan_answers`, `StepPreview`, `InitInspection`, `inspect_init`                                             |
 | `info.py`         | `EnvironmentCheck`, `environment_checks`, `info_summary`, `info_value`, `rules_count`, `config_path`, `license_info`                            |
 | `info.py`         | `flatten`, `render_plain`, `INFO_SCHEMA_VERSION`, `REPORT_SCHEMA_VERSIONS`, `QUERY_FLAGS`, `SUMMARY_KEYS`                                       |
@@ -105,7 +105,7 @@ The IDs, groups and order follow plan 16 §4.3. `DOCTOR_HTTP_TIMEOUT`, `CACHE_WA
 |----------------------------|---------------------------------------------------------|------------------------------------|
 | `install.python`           | `error` under `MINIMUM_PYTHON`                          | -                                  |
 | `install.dependencies`     | `error`: a pin missing or at another version            | -                                  |
-| `install.rules`            | `error`: the built-in catalog fails to load             | -                                  |
+| `install.rules`            | `error`: the built-in rulesets or rules fail to load    | -                                  |
 | `install.method`           | `warning`: `detect_install` method `unknown`            | -                                  |
 | `install.path`             | `warning`: no `jccs` on `PATH`, or another one first    | -                                  |
 | `install.update`           | `warning`: newer stable release, or check failed        | -                                  |
@@ -113,7 +113,7 @@ The IDs, groups and order follow plan 16 §4.3. `DOCTOR_HTTP_TIMEOUT`, `CACHE_WA
 | `shell.completion.<shell>` | `warning` stale, foreign or missing; zsh `error` (old)  | `regenerate <path>` (JCCS header)  |
 | `shell.prompt`             | none: `ok` with or without `jccs prompt` in the rc file | -                                  |
 | `project.directory`        | `warning`: no `.JCCS/`; the other project checks skip   | `create <path>`                    |
-| `project.config`           | `error`: `load_project_config` raised                   | -                                  |
+| `project.config`           | `error`: the config, its selectors or rulesets fail     | -                                  |
 | `project.rules`            | `error`: the custom rules fail to load                  | -                                  |
 | `project.cache`            | `warning`: corrupt, or larger than `CACHE_WARNING_SIZE` | `move <path> aside` (corrupt only) |
 | `project.journal`          | `warning`: a `manifest.json` is unreadable              | -                                  |
@@ -139,6 +139,11 @@ Details of the checks:
   `COMPLETION_LOADER`, `warning` for the shell of `$SHELL`, else `skipped`.
 - `project.*` runs when `DoctorContext.root` is set; else every project check is `skipped` (`not inside a project`).
   An invalid configuration skips `project.rules` and `project.cache`.
+- `install.rules` prints the text of `environment.py:builtin_rules_status`, `<n> built-in rules of <m> rulesets load`.
+- `project.config` and `project.rules`: `_custom_rules_check(config)` loads the custom rules with the
+  `[rules] custom_prefix` of the project (an error there is `project.rules`), then runs
+  `sources/engine/plan.py:build_plan` as `check` does, so that a 2.x rule ID, an unknown selector or an unknown set
+  of `[rulesets]` is reported on `project.config` with the hint of the error (plan 22, SET-11).
 - `project.cache` and `global.history` run `PRAGMA quick_check` on a read-only connection (`_sqlite_problem`).
   `global.history` then opens `HistoryStore.open_reader`, which raises `HistoryStoreError` for a newer schema.
 - `project.hooks`: `.pre-commit-config.yaml` holding `PRE_COMMIT_ENTRY` (`id: jccs-check`), else the file of
@@ -184,7 +189,9 @@ longest target when it is longer, so long completion paths keep the detail colum
 `ask_choice` writes `<question> (<answers>) [<default>]: ` on stderr and reads one line of stdin; `ask_yes_no` writes
 `<question> [y/N]: `. Empty input takes the default, `match_answer` accepts an exact answer or a unique prefix, an
 invalid answer prints `Please answer one of: ...` (or `Please answer y or n.`). After `MAXIMUM_ATTEMPTS` (3) invalid
-answers: `UsageError` (exit `2`). End of input raises `KeyboardInterrupt` (exit `130`).
+answers: `UsageError` (exit `2`). End of input raises `KeyboardInterrupt` (exit `130`). Before the preset question,
+the handler prints the presets grouped by `project_init.py:group_presets`: one group per `<language>=<set>` the
+presets select (`[rulesets]`, `Preset.rulesets`), then `Default rulesets`, then `Invalid` (plan 22, SET-10).
 
 ### 6.3 Git hook
 
@@ -259,6 +266,10 @@ stops before the first write when the `signature` differs from the reviewed plan
 - `info_summary(services)` is the object of `info --json`; `info_value(name, services)` one key (`--<key>`,
   `QUERY_FLAGS`). Keys that depend on the project (`rules_count`, `config_path`) are null when the project config or
   a custom rule is invalid, so the summary never fails. The project modules are imported inside those functions.
+- `rules_count(services)` counts the rules of every ruleset plus the custom rules of the project, and `by_ruleset`:
+  rules per qualified set (`RuleDefinition.qualified_set`, custom rules under `PROJECT_PACKAGE`), sorted by name.
+- `REPORT_SCHEMA_VERSIONS` is `(2,)`: the JSON report contract versions this program writes, listed as
+  `report_schema_versions` (plan 22 §7.1).
 - `environment_checks(services, dependencies=)` gives the `EnvironmentCheck` lines of `info --check-env` (plan 08
   §8): Python version, pinned dependencies (`RUNTIME_DEPENDENCIES`) and built-in rule catalog fail (`STATUS_FAIL`);
   git and the project config only warn (`STATUS_WARN`).

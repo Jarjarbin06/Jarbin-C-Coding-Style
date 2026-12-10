@@ -14,6 +14,7 @@ SECTION_TITLES: dict[StatsSection, str] = {
     StatsSection.RULE: "Top rules",
     StatsSection.FILE: "Top files",
     StatsSection.CATEGORY: "Categories",
+    StatsSection.RULESET: "Rulesets",
     StatsSection.DIRECTORY: "Directories",
     StatsSection.SEVERITY: "Severities",
 }
@@ -35,6 +36,7 @@ SECTION_NOUNS: dict[StatsSection, tuple[str, str]] = {
     StatsSection.RULE: ("rule", "rules"),
     StatsSection.FILE: ("file", "files"),
     StatsSection.CATEGORY: ("category", "categories"),
+    StatsSection.RULESET: ("ruleset", "rulesets"),
     StatsSection.DIRECTORY: ("folder", "folders"),
     StatsSection.SEVERITY: ("severity", "severities"),
 }

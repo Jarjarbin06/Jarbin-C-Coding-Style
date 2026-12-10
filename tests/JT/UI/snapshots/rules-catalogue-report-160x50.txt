@@ -3,48 +3,48 @@
  Catalogue  Detail  Editor  Custom  Explain
  writes .JCCS/.jccs.ini
   Search (rule --search)        all categories      ▼  status: all         ▼  origin: all         ▼  state: all          ▼
-  severity: all       ▼  detection: all      ▼  fixable: any        ▼                                                                                  42 rules
-        Code▲   Title                               Sev    Det  Status     Origin  Fix  Hit
-▾ [x] files_organization  C-O (4)  4 hits                                                          │
-├ ▸ [x] C-O1    Contents of the repository          major  auto stable     builtin         0       │
-├ ▸ [x] C-O2    File extension                      major  heu  stable     builtin         0       │
-├ ▸ [x] C-O3    File coherence                      major  auto stable     builtin         2       │
-└ ▸ [x] C-O4    Naming files and folders            minor  auto stable     builtin         2       │
-▾ [x] global_scope  C-G (10)  2 hits                                                               │
-├ ▸ [x] C-G1    File header                         minor  auto stable     builtin         0       │
-├   [x] C-G2    Separation of functions             minor  auto stable     builtin safe    0       │
-├   [x] C-G3    Indentation of preprocessor direct… minor  auto stable     builtin safe    0       │
-├   [x] C-G4    Global variables                    major  auto stable     builtin         0       │
-├   [x] C-G5    include                             major  auto stable     builtin         0       │
-├ ▸ [x] C-G6    Line endings                        minor  auto stable     builtin safe    0       │
-├   [x] C-G7    Trailing spaces                     minor  auto stable     builtin safe    2       │
-├ ▸ [x] C-G8    Leading/trailing lines              minor  auto stable     builtin safe    0       │
-├   [x] C-G9    Constant values                     minor  heu  stable     builtin         0       │
-└   [x] C-G10   Inline assembly                     fatal  auto stable     builtin         0       │
-▾ [x] functions  C-F (8)  4 hits                                                                   │
-├   [x] C-F1    Coherence of functions              minor  man  stable     builtin         2       │
-├ ▸ [x] C-F2    Naming functions                    minor  auto stable     builtin         2       │
-├   [x] C-F3    Number of columns                   major  auto stable     builtin         0       │
-├   [x] C-F4    Number of lines                     major  auto stable     builtin         0       │
-├ ▸ [x] C-F5    Number of parameters                major  auto stable     builtin         0       │
-├   [x] C-F6    Functions without parameters        major  auto stable     builtin         0       │
-├   [x] C-F7    Structures as parameters            major  auto stable     builtin         0       │
-└   [x] C-F8    Comments inside a function          minor  auto stable     builtin         0       │
-▾ [x] layout_inside_a_function_scope  C-L (6)  3 hits                                              │
-├ ▸ [x] C-L1    Code line content                   major  auto stable     builtin         0       │
-├ ▸ [x] C-L2    Indentation                         minor  auto stable     builtin safe    1       │
-├ ▸ [x] C-L3    Spaces                              minor  auto stable     builtin safe    2       │
-├ ▸ [x] C-L4    Curly brackets                      minor  auto stable     builtin safe    0       │
-├ ▸ [x] C-L5    Variable declarations               major  auto stable     builtin         0       │
-└ ▸ [x] C-L6    Blank lines                         minor  auto stable     builtin safe    0     ▅▅│
-▾ [x] variables_and_types  C-V (3)  0 hits                                                         │
-├ ▸ [x] C-V1    Naming identifiers                  minor  auto stable     builtin         0       │
-├   [x] C-V2    Structures                          major  man  stable     builtin         0       │
-└   [x] C-V3    Pointers                            minor  auto stable     builtin safe    0       │
-▾ [x] control_structures  C-C (3)  1 hits                                                          │
-├   [x] C-C1    Conditional branching               major  auto stable     builtin         0       │
-├ ▸ [x] C-C2    Ternary operators                   major  auto stable     builtin         0       │
-└   [x] C-C3    goto                                major  auto stable     builtin         1       │
+  severity: all       ▼  detection: all      ▼  fixable: any        ▼                                                                                  45 rules
+            Code▲   Title                           Sev    Det  Status     Origin  Fix  Hit
+▾ [-] jccs  package (45)  15 hits                                                                  │
+├ ▾ [x] epitech  Epitech C Coding Style  C- (42)  selected  15 hits                                │
+│ ├ ▾ [x] files_organization  C-O (4)  4 hits                                                      │
+│ │ ├ ▸ [x] C-O1    Contents of the repository      major  auto stable     builtin         0       │
+│ │ ├ ▸ [x] C-O2    File extension                  major  heu  stable     builtin         0       │
+│ │ ├ ▸ [x] C-O3    File coherence                  major  auto stable     builtin         2       │
+│ │ └ ▸ [x] C-O4    Naming files and folders        minor  auto stable     builtin         2       │
+│ ├ ▾ [x] global_scope  C-G (10)  2 hits                                                           │
+│ │ ├ ▸ [x] C-G1    File header                     minor  auto stable     builtin         0       │
+│ │ ├   [x] C-G2    Separation of functions         minor  auto stable     builtin safe    0       │
+│ │ ├   [x] C-G3    Indentation of preprocessor di… minor  auto stable     builtin safe    0       │
+│ │ ├   [x] C-G4    Global variables                major  auto stable     builtin         0       │
+│ │ ├   [x] C-G5    include                         major  auto stable     builtin         0       │
+│ │ ├ ▸ [x] C-G6    Line endings                    minor  auto stable     builtin safe    0       │
+│ │ ├   [x] C-G7    Trailing spaces                 minor  auto stable     builtin safe    2       │
+│ │ ├ ▸ [x] C-G8    Leading/trailing lines          minor  auto stable     builtin safe    0       │
+│ │ ├   [x] C-G9    Constant values                 minor  heu  stable     builtin         0       │
+│ │ └   [x] C-G10   Inline assembly                 fatal  auto stable     builtin         0       │
+│ ├ ▾ [x] functions  C-F (8)  4 hits                                                               │
+│ │ ├   [x] C-F1    Coherence of functions          minor  man  stable     builtin         2       │
+│ │ ├ ▸ [x] C-F2    Naming functions                minor  auto stable     builtin         2       │
+│ │ ├   [x] C-F3    Number of columns               major  auto stable     builtin         0       │
+│ │ ├   [x] C-F4    Number of lines                 major  auto stable     builtin         0       │
+│ │ ├ ▸ [x] C-F5    Number of parameters            major  auto stable     builtin         0       │
+│ │ ├   [x] C-F6    Functions without parameters    major  auto stable     builtin         0       │
+│ │ ├   [x] C-F7    Structures as parameters        major  auto stable     builtin         0       │
+│ │ └   [x] C-F8    Comments inside a function      minor  auto stable     builtin         0       │
+│ ├ ▾ [x] layout_inside_a_function_scope  C-L (6)  3 hits                                          │
+│ │ ├ ▸ [x] C-L1    Code line content               major  auto stable     builtin         0       │
+│ │ ├ ▸ [x] C-L2    Indentation                     minor  auto stable     builtin safe    1     ▇▇│
+│ │ ├ ▸ [x] C-L3    Spaces                          minor  auto stable     builtin safe    2       │
+│ │ ├ ▸ [x] C-L4    Curly brackets                  minor  auto stable     builtin safe    0       │
+│ │ ├ ▸ [x] C-L5    Variable declarations           major  auto stable     builtin         0       │
+│ │ └ ▸ [x] C-L6    Blank lines                     minor  auto stable     builtin safe    0       │
+│ ├ ▾ [x] variables_and_types  C-V (3)  0 hits                                                     │
+│ │ ├ ▸ [x] C-V1    Naming identifiers              minor  auto stable     builtin         0       │
+│ │ ├   [x] C-V2    Structures                      major  man  stable     builtin         0       │
+│ │ └   [x] C-V3    Pointers                        minor  auto stable     builtin safe    0       │
+│ ├ ▾ [x] control_structures  C-C (3)  1 hits                                                      │
+│ │ ├   [x] C-C1    Conditional branching           major  auto stable     builtin         0       │
  jccs rule --list   (y copies it)
 
  i Detail  e Explain  f Filters  / Search  Ctrl+S Save the pending changes  d Diff of the pending changes  u Revert the pending changes  n New custo▏^p palette

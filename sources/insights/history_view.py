@@ -85,7 +85,7 @@ def run_payload(run: StoredRun, delta: int | None) -> dict[str, Any]:
         run : StoredRun
             The run.
         delta : int | None
-            Counted findings minus those of the next older listed run, or None.
+            Counted findings minus those of the next older listed run, or None (oldest run, or other rulesets).
 
         Returns
         ----------
@@ -99,14 +99,51 @@ def run_payload(run: StoredRun, delta: int | None) -> dict[str, Any]:
         "info": record.info, "counted": record.counted, "review": record.review, "hidden": record.hidden,
         "score": record.score, "grade": record.grade, "exit_code": record.exit_code, "delta": delta,
         "duration_ms": record.duration_ms, "git": {"branch": record.git_branch, "commit": record.git_commit},
-        "selection": record.selection,
+        "selection": record.selection, "rulesets": record.ruleset_map(),
     }
+
+
+def comparable(first: StoredRun, second: StoredRun) -> bool:
+    """
+        Whether two runs can be compared: they used the same set for each language (plan 22, section 9).
+
+        Parameters
+        ----------
+        first : StoredRun
+            A run.
+        second : StoredRun
+            Another run.
+
+        Returns
+        ----------
+        bool
+            True when their sets match.
+    """
+    return first.record.ruleset_map() == second.record.ruleset_map()
+
+
+def rulesets_text(run: StoredRun) -> str:
+    """
+        Sets of a run as `c=linux` (bare set per language), for the notes of `history`.
+
+        Parameters
+        ----------
+        run : StoredRun
+            The run.
+
+        Returns
+        ----------
+        str
+            The text ("none" for a run without sets).
+    """
+    sets: dict[str, str] = run.record.ruleset_map()
+    return ", ".join(f"{language}={qualified.partition(':')[2] or qualified}" for language, qualified in sorted(sets.items())) or "none"
 
 
 def deltas(runs: Sequence[StoredRun]) -> list[int | None]:
     """
         Delta of each listed run (newest first): its counted findings minus those of the next older listed run; None
-        for the oldest.
+        for the oldest, and when the two runs used other rulesets (plan 22, section 9).
 
         Parameters
         ----------
@@ -118,7 +155,10 @@ def deltas(runs: Sequence[StoredRun]) -> list[int | None]:
         list[int | None]
             The deltas, in the same order.
     """
-    return [run.record.counted - runs[index + 1].record.counted if index + 1 < len(runs) else None for index, run in enumerate(runs)]
+    return [
+        run.record.counted - runs[index + 1].record.counted if index + 1 < len(runs) and comparable(run, runs[index + 1]) else None
+        for index, run in enumerate(runs)
+    ]
 
 
 def load_runs(directory: Path | None, project: str, *, all_scopes: bool, since: str | None, limit: int) -> list[StoredRun]:

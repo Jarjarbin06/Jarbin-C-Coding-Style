@@ -31,6 +31,7 @@ from sources.ui.modals.dialogs import ChoiceModal, InputModal, JccsModal
 from sources.ui.overlays.run_panel_keys import KEYS
 from sources.ui.run_settings import (
     ANALYSIS_FIELDS,
+    ANY_RULE,
     BUILTIN_PRESETS,
     PRESET_STAGED,
     SECTION_FIELDS,
@@ -482,6 +483,13 @@ class RunPanel(JccsModal):
                     yield ValueList(self.draft.exclude, "exclude glob", id="run-exclude")
                     yield PlainText("", id="files-preview")
                 with Collapsible(title="Rules", collapsed="rules" not in open_sections, id="section-rules"):
+                    chosen_sets: dict[str, str] = self._chosen_sets(config)
+                    for language, names in config.ruleset_choices.items():
+                        with Horizontal(classes="run-line"):
+                            yield Label(f"Ruleset {language:<5}")
+                            yield Select([(name, name) for name in names], value=chosen_sets.get(language, names[0]), allow_blank=False, id=f"ruleset-{language}")
+                            yield PlainText("", id=f"source-ruleset-{language}", classes="run-source")
+                            yield Button("reset", id=f"reset-ruleset-{language}", classes="run-reset")
                     yield Checkbox("Only these rules", self.draft.only is not None, id="rules-only")
                     with Horizontal(classes="run-line"):
                         yield Input(placeholder="search code, id, title", id="rules-search")
@@ -612,7 +620,7 @@ class RunPanel(JccsModal):
             ConfigValues
                 The values.
         """
-        return self.jccs.backend.check.config_values(self.jccs.session.analysed, self._global_history())
+        return self.jccs.backend.check.config_values(self.jccs.session.analysed, self._global_history(), self.jccs.session.rulesets)
 
     def _global_history(self) -> bool:
         """
@@ -738,6 +746,11 @@ class RunPanel(JccsModal):
             count.update("")
         self.query_one("#list-count", Static).update(plural(len(self.draft.list_paths), "path") + (f" from {self.draft.list_file}" if self.draft.list_file else ""))
         self.query_one("#files-preview", Static).update(self._files_line)
+        run_languages: set[str] = {language for language, _ in self.draft.rulesets}
+        for language in config.ruleset_choices:
+            source_text: str = f"{config.ruleset_sources.get(language, 'default')}: {config.rulesets.get(language, '')}"
+            self.query_one(f"#source-ruleset-{language}", Static).update(source_text + ("  *" if language in run_languages else ""))
+            self.query_one(f"#reset-ruleset-{language}", Button).disabled = language not in run_languages
         for name in ("fail_on", "strict", "max_errors", "explain"):
             value: Any = getattr(config, name)
             shown: str = str(value).lower() if isinstance(value, bool) else str(value)
@@ -769,7 +782,7 @@ class RunPanel(JccsModal):
         self.query_one("#run-error", Static).update("\n".join(f"{field}: {message}" for field, message in self.errors.items()))
         self.query_one("#run-run", Button).disabled = bool(self.errors)
         root: Any = self.jccs.session.root
-        line: str = self.draft.command_line(None, self.jccs.session.config_file) if root is not None else ""
+        line: str = self.draft.command_line(None, self.jccs.session.config_file, session_rulesets=self.jccs.session.rulesets) if root is not None else ""
         self.query_one("#run-command", Static).update(Text(line + "   y copy", style="bold"))
 
     def _update_preview(self, config: ConfigValues) -> None:
@@ -1069,29 +1082,104 @@ class RunPanel(JccsModal):
 
     # ------------------------------------------------------------------ rules
 
-    def _fill_rules(self) -> None:
+    def _chosen_sets(self, config: ConfigValues | None = None) -> dict[str, str]:
         """
-            Rule selector: one entry per category (`-R <category> '*'`) and per rule, with tags `off`, `preview`,
-            `custom`; `/` filters by code, id and title.
+            Bare set of each language for the draft: its Ruleset fields, else the session and configuration sets.
+
+            Parameters
+            ----------
+            config : ConfigValues | None
+                Configuration values (default: read them).
+
+            Returns
+            ----------
+            dict[str, str]
+                Set per language.
+        """
+        values: ConfigValues = config or self._config()
+        return {**values.rulesets, **dict(self.draft.rulesets)}
+
+    def _qualified_sets(self) -> dict[str, str]:
+        """
+            Qualified set of each language for the draft (the scope of the rule list).
+
+            Returns
+            ----------
+            dict[str, str]
+                `{"c": "jccs:epitech"}`.
+        """
+        report: Any = self.jccs.session.analysed
+        if report is None:
+            return {}
+        sets: dict[str, str] = dict(report.plan.rulesets.sets) if report.plan.rulesets is not None else {}
+        for language, name in self._chosen_sets().items():
+            found: tuple[Any, ...] = report.catalog.rulesets.find(name, language)
+            if found:
+                sets[language] = found[0].qualified
+        return sets
+
+    def _ruleset_chosen(self, language: str, name: str) -> None:
+        """
+            A Ruleset field changed: the run uses `--ruleset <language>=<set>` unless the set is the session one
+            (ui/04 section 3.3); the rule list follows the set.
+
+            Parameters
+            ----------
+            language : str
+                Language of the field.
+            name : str
+                Set chosen.
 
             Returns
             ----------
             None
                 Nothing.
         """
+        pairs: list[tuple[str, str]] = [pair for pair in self.draft.rulesets if pair[0] != language]
+        pairs.append((language, name))
+        self._change(rulesets=tuple(sorted(pairs)))
+        self._loading = True
+        self._fill_rules()
+        self._loading = False
+
+    def _scoped_entries(self) -> list[Any]:
+        """
+            Catalog entries the rule list shows: the rules of the chosen sets and the custom rules in scope, plus the
+            rules of other sets the selection already names (SET-09).
+
+            Returns
+            ----------
+            list[Any]
+                The entries.
+        """
         entries: list[Any] = self.jccs.backend.check.catalog(self.jccs.session.analysed)
+        sets: dict[str, str] = self._qualified_sets()
+        chosen: set[str] = set(self.draft.only or ())
+        return [entry for entry in entries if entry.in_scope(sets) or entry.rule_id in chosen or entry.group in chosen]
+
+    def _fill_rules(self) -> None:
+        """
+            Rule selector: one entry per group (`-R jccs:epitech/functions/*`) and per rule (`-R <qualified id>`),
+            with tags `off`, `preview`, `custom`; `/` filters by code, id and title.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        entries: list[Any] = self._scoped_entries()
         selection: SelectionList[str] = self.query_one("#rules-list", SelectionList)
-        chosen: set[str] = {f"{category}/{rule}" if rule != "*" else f"{category}:*" for category, rule in self.draft.only or ()}
+        chosen: set[str] = set(self.draft.only or ())
         selection.clear_options()
         self._listed_values = set()
         needle: str = self._rule_filter.lower()
-        categories: list[str] = sorted({entry.category for entry in entries})
-        for category in categories:
-            members: list[Any] = [entry for entry in entries if entry.category == category and (not needle or needle in f"{entry.code} {entry.rule_id} {entry.title}".lower())]
+        groups: list[str] = list(dict.fromkeys(entry.group for entry in entries))
+        for group in groups:
+            members: list[Any] = [entry for entry in entries if entry.group == group and (not needle or needle in f"{entry.code} {entry.rule_id} {entry.title}".lower())]
             if needle and not members:
                 continue
-            selection.add_option((Text(f"{category} (every rule)"), f"{category}:*", f"{category}:*" in chosen))
-            self._listed_values.add(f"{category}:*")
+            selection.add_option((Text(f"{group[:-2]} (every rule)"), group, group in chosen))
+            self._listed_values.add(group)
             for entry in members:
                 tags: str = f"  [{', '.join(entry.tags)}]" if entry.tags else ""
                 note: str = "  disabled in the config, runs with --only" if "off" in entry.tags and entry.rule_id in chosen else ""
@@ -1099,6 +1187,23 @@ class RunPanel(JccsModal):
                 self._listed_values.add(entry.rule_id)
         selection.disabled = self.draft.only is None
         self._update_rules_count()
+
+    def _selected_ids(self, entries: list[Any]) -> set[str]:
+        """
+            Rule IDs the `-R` selectors of the draft select.
+
+            Parameters
+            ----------
+            entries : list[Any]
+                Catalog entries.
+
+            Returns
+            ----------
+            set[str]
+                The IDs.
+        """
+        chosen: set[str] = set(self.draft.only or ())
+        return {entry.rule_id for entry in entries if entry.rule_id in chosen or entry.group in chosen}
 
     def _update_rules_count(self) -> None:
         """
@@ -1109,60 +1214,50 @@ class RunPanel(JccsModal):
             None
                 Nothing.
         """
-        entries: list[Any] = self.jccs.backend.check.catalog(self.jccs.session.analysed)
+        entries: list[Any] = self._scoped_entries()
         total: int = len(entries)
         if self.draft.only is None:
             enabled: int = sum(1 for entry in entries if entry.enabled)
             self.query_one("#rules-count", Static).update(f"every enabled rule ({enabled})")
             return
-        selected: set[str] = set()
-        for category, rule in self.draft.only:
-            if rule == "*":
-                selected.update(entry.rule_id for entry in entries if entry.category == category)
-            else:
-                selected.add(f"{category}/{rule}")
-        self.query_one("#rules-count", Static).update(f"{len(selected)} of {total} rules")
+        self.query_one("#rules-count", Static).update(f"{len(self._selected_ids(entries))} of {total} rules")
 
-    def _selection_to_only(self) -> tuple[tuple[str, str], ...]:
+    def _selection_to_only(self) -> tuple[str, ...]:
         """
-            `-R` pairs of the selected entries (a whole category becomes `<category> '*'`).
+            `-R` selectors of the selected entries (a whole group becomes `<group>/*`, its rules are left out).
 
             Returns
             ----------
-            tuple[tuple[str, str], ...]
-                The pairs.
+            tuple[str, ...]
+                The selectors.
         """
         selection: SelectionList[str] = self.query_one("#rules-list", SelectionList)
         values: list[str] = list(selection.selected)
-        kept: set[tuple[str, str]] = {pair for pair in self.draft.only or () if not self._listed(pair)}
-        pairs: list[tuple[str, str]] = sorted(kept)
-        categories: set[str] = {value[:-2] for value in values if value.endswith(":*")}
-        for category in sorted(categories):
-            pairs.append((category, "*"))
+        selectors: list[str] = sorted(selector for selector in self.draft.only or () if not self._listed(selector))
+        groups: set[str] = {value for value in values if value.endswith("/" + ANY_RULE)}
+        selectors.extend(sorted(group for group in groups if group not in selectors))
         for value in values:
-            if value.endswith(":*"):
+            if value in groups:
                 continue
-            category, _, name = value.partition("/")
-            if category not in categories and (category, name) not in pairs:
-                pairs.append((category, name))
-        return tuple(pairs)
+            if value[:-len(value.rpartition("/")[2])] + ANY_RULE not in groups and value not in selectors:
+                selectors.append(value)
+        return tuple(selectors)
 
-    def _listed(self, pair: tuple[str, str]) -> bool:
+    def _listed(self, selector: str) -> bool:
         """
-            Whether a `-R` pair is an entry of the filtered rule list.
+            Whether a `-R` selector is an entry of the filtered rule list.
 
             Parameters
             ----------
-            pair : tuple[str, str]
-                (category, rule).
+            selector : str
+                Qualified ID or group.
 
             Returns
             ----------
             bool
                 True when listed.
         """
-        value: str = f"{pair[0]}:*" if pair[1] == "*" else f"{pair[0]}/{pair[1]}"
-        return value in self._listed_values
+        return selector in self._listed_values
 
     @on(SelectionList.SelectedChanged, "#rules-list")
     def _rules_changed(self, event: SelectionList.SelectedChanged) -> None:
@@ -1298,13 +1393,12 @@ class RunPanel(JccsModal):
         if not rows:
             model: Any = current_model(self.jccs)
             rows = list(model.shown) if model is not None else []
-        pairs: list[tuple[str, str]] = []
+        pairs: list[str] = []
         for row in rows:
             if row.internal or "/" not in row.rule_id:
                 continue
-            category, _, name = row.rule_id.partition("/")
-            if (category, name) not in pairs:
-                pairs.append((category, name))
+            if row.rule_id not in pairs:
+                pairs.append(row.rule_id)
         if not pairs:
             self.jccs.toast("No rule in the shown findings.", "warning")
             return
@@ -1348,9 +1442,7 @@ class RunPanel(JccsModal):
         warnings: list[str] = []
         selected: set[str] | None = None
         if self.draft.only is not None:
-            selected = set()
-            for category, rule in self.draft.only:
-                selected.update(rule_id for rule_id, entry in entries.items() if entry.category == category and (rule == "*" or entry.name == rule))
+            selected = self._selected_ids(list(entries.values()))
         for rule_id, _, _ in self.draft.overrides:
             entry: Any = entries.get(rule_id)
             active: bool = (entry is not None and entry.enabled) if selected is None else rule_id in selected
@@ -1447,6 +1539,9 @@ class RunPanel(JccsModal):
         event.stop()
         value: Any = event.value
         if not isinstance(value, str):
+            return
+        if (event.select.id or "").startswith("ruleset-"):
+            self._ruleset_chosen((event.select.id or "")[len("ruleset-"):], value)
             return
         fields: dict[str, str] = {"fail-on": "fail_on", "min-severity": "min_severity", "group-by": "group_by", "log-format": "log_format", "trace": "trace"}
         name: str | None = fields.get(event.select.id or "")
@@ -1667,7 +1762,7 @@ class RunPanel(JccsModal):
             None
                 Nothing.
         """
-        self.jccs.copy(self.draft.command_line(None, self.jccs.session.config_file), "the command line")
+        self.jccs.copy(self.draft.command_line(None, self.jccs.session.config_file, session_rulesets=self.jccs.session.rulesets), "the command line")
 
     def _reset_field(self, name: str) -> None:
         """
@@ -1683,7 +1778,11 @@ class RunPanel(JccsModal):
             None
                 Nothing.
         """
-        self.draft = self.draft.reset_field(name)
+        if name.startswith("ruleset-"):
+            language: str = name.removeprefix("ruleset-")
+            self.draft = replace(self.draft, rulesets=tuple(pair for pair in self.draft.rulesets if pair[0] != language))
+        else:
+            self.draft = self.draft.reset_field(name)
         self._sync_widgets()
         self._change()
 
@@ -1705,6 +1804,9 @@ class RunPanel(JccsModal):
         }
         widget: Any = focused
         while widget is not None and getattr(widget, "id", None) not in ids and widget is not self:
+            if str(getattr(widget, "id", None) or "").startswith("ruleset-"):
+                self._reset_field(widget.id)
+                return
             widget = widget.parent
         if widget is None or widget is self:
             if focused is not None and getattr(focused, "parent", None) is not None:
@@ -1760,6 +1862,9 @@ class RunPanel(JccsModal):
             self.query_one("#run-include", ValueList).set_values(draft.include)
             self.query_one("#run-exclude", ValueList).set_values(draft.exclude)
             self.query_one("#rules-only", Checkbox).value = draft.only is not None
+            for language, name in self._chosen_sets(config).items():
+                if language in config.ruleset_choices:
+                    self.query_one(f"#ruleset-{language}", Select).value = name
             self.query_one("#fail-on", Select).value = draft.effective_fail_on(config)
             self.query_one("#strict", Checkbox).value = draft.effective_strict(config)
             self.query_one("#max-errors", Input).value = str(draft.effective_max_errors(config))

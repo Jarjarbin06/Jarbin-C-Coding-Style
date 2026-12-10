@@ -1,8 +1,8 @@
 # Add a fixer
 
-Code:    sources/fixers/, sources/constants.py, sources/rules/categories/
+Code:    sources/fixers/, sources/constants.py, sources/rules/sets/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md
-Checked: 2026-12-07
+Checked: 2026-12-10
 
 Recipe for a new fix primitive: code that turns one diagnostic of a check into edits, used by `jccs check --fix`.
 
@@ -38,7 +38,7 @@ one file stays in that file.
 | `sources/fixers/text.py` or `sources/fixers/layout.py` | The `Fixer` subclass               |
 | `sources/constants.py`                                 | Name in `FIX_KINDS`                |
 | `sources/fixers/registry.py`                           | Import and entry in `FIXERS`       |
-| `sources/rules/categories/<category>/<name>.ini`       | `fix` and `fix.kind` on the checks |
+| `sources/rules/sets/<set>/<category>/<name>.ini`       | `fix` and `fix.kind` on the checks |
 | `devs/plans/03-rule-system.md`                         | Row of section 4.1                 |
 
 ## 3. Tests

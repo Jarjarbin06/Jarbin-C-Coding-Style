@@ -11,7 +11,7 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.application import main
 from sources.cli.completion import generate_completion
-from sources.constants import ROOT_COMMAND
+from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND
 from sources.enums import ExitCode, Shell
 from sources.services import Services
 from sources.ui.backend.system import (
@@ -117,7 +117,7 @@ def _corrupt_history(env: dict[str, str]) -> Path:
         Path
             The store.
     """
-    store: Path = Path(env["JCCS_GLOBAL_DIR"]) / "history.sqlite"
+    store: Path = Path(env["JCCS_GLOBAL_DIR"]) / HISTORY_FILE_NAME
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_bytes(b"this is not a database" * 64)
     return store
@@ -1029,7 +1029,7 @@ def JT_system_shell_completion_install() -> None:
 
 def JT_system_shell_prompt_snippet() -> None:
     """
-        The snippet equals `jccs prompt --shell <s> --symbols <y>`; `p` saves it to the path `init --prompt` names
+        The snippet equals `jccs prompt --shell <s> --symbols <y>`; `p` saves it to the path `init --install-prompt` names
         after the path dialog; the current segment is `prompt --status` (ui/09 section 7.3).
 
         Returns

@@ -334,7 +334,7 @@ class RuleEntry:
         Attributes
         ----------
         rule_id : str
-            `<category>/<name>`.
+            Qualified ID (`jccs:epitech/functions/number_of_lines`).
         category : str
             Category.
         name : str
@@ -349,6 +349,12 @@ class RuleEntry:
             `off`, `preview`, `custom`.
         arguments : Mapping[str, str]
             Default text of each argument, by name.
+        language : str
+            Language the rule checks.
+        ruleset : str | None
+            Qualified set of the rule (`jccs:epitech`), None for a custom rule.
+        restricted : tuple[str, ...]
+            `[rule] rulesets` of a custom rule (empty: every set).
     """
 
     rule_id: str
@@ -359,6 +365,42 @@ class RuleEntry:
     enabled: bool
     tags: tuple[str, ...]
     arguments: Mapping[str, str]
+    language: str = "c"
+    ruleset: str | None = None
+    restricted: tuple[str, ...] = ()
+
+    @property
+    def group(self) -> str:
+        """
+            Selector of every rule of the group of this rule (plan 22, section 4.3).
+
+            Returns
+            ----------
+            str
+                `jccs:epitech/functions/*`, or `project:functions/*` for a custom rule.
+        """
+        return self.rule_id[:-len(self.name)] + ANY_RULE
+
+    def in_scope(self, sets: Mapping[str, str]) -> bool:
+        """
+            Whether the rule belongs to a run that uses these sets (`rule_in_scope` on the entry).
+
+            Parameters
+            ----------
+            sets : Mapping[str, str]
+                Qualified set per language.
+
+            Returns
+            ----------
+            bool
+                True for a rule of a selected set, or a custom rule in scope.
+        """
+        if self.ruleset is None:
+            if not self.restricted:
+                return True
+            names: set[str] = set(sets.values()) | {value.partition(":")[2] for value in sets.values()}
+            return any(item in names for item in self.restricted)
+        return sets.get(self.language) == self.ruleset
 
 
 @dataclass(frozen=True, slots=True)
@@ -478,7 +520,7 @@ def _flag_values(arguments: ParsedArguments) -> tuple[list[str], list[str], list
             `--only` selectors, include globs, exclude globs, whether the run is partial.
     """
     flags: Any = arguments.command
-    only: list[str] = [category if rule == ANY_RULE else f"{category}/{rule}" for category, rule in flags["only"].value]
+    only: list[str] = [str(selector) for selector in flags["only"].value]
     include: list[str] = [str(pattern) for pattern in flags["include"].value]
     exclude: list[str] = [Path(pattern).as_posix() for pattern in flags["exclude"].value]
     partial: bool = bool(arguments.operands) or flags["stdin_filelist"].is_called or flags["changed_only"].is_called or bool(only) or bool(include)
@@ -516,6 +558,7 @@ class CheckBackend:
         self.services: Services = services
         self.stdin_source: Callable[[], str | None] | None = None
         self._explanations: dict[tuple[int, str], Explanation] = {}
+        self._configured_sets: dict[int, dict[str, str]] = {}
 
     # ------------------------------------------------------------------ check job
 
@@ -751,7 +794,78 @@ class CheckBackend:
             sum(1 for row in shown if row.index in new_indexes), fixed,
         )
 
-    def config_values(self, report: CheckReport | None, global_history: bool = True) -> ConfigValues:
+    def configured_rulesets(self, report: CheckReport | None) -> dict[str, str]:
+        """
+            `[rulesets]` of the configuration file of a report, as written (the report's own config already holds the
+            `--ruleset` values of its run); read once per report.
+
+            Parameters
+            ----------
+            report : CheckReport | None
+                Report of the last run.
+
+            Returns
+            ----------
+            dict[str, str]
+                Set per language, empty without a file.
+        """
+        from sources.configs.project import load_project_config_file
+        from sources.errors.base import JccsError
+
+        if report is None or not report.config.source:
+            return {}
+        key: int = id(report)
+        if key not in self._configured_sets:
+            if len(self._configured_sets) > 8:
+                self._configured_sets.clear()
+            try:
+                self._configured_sets[key] = dict(load_project_config_file(Path(report.config.source)).rulesets)
+            except (JccsError, OSError):
+                self._configured_sets[key] = dict(report.config.rulesets)
+        return dict(self._configured_sets[key])
+
+    def ruleset_values(self, report: CheckReport | None, session_rulesets: Sequence[str] = ()) -> tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]:
+        """
+            Ruleset of each language without the run's own choice, its source, and the sets of each language
+            (ui/04 section 3.3; plan 22, SET-13: `jccs ui --ruleset`, then `[rulesets]`, then the default set).
+
+            Parameters
+            ----------
+            report : CheckReport | None
+                Report of the last run (its catalog and configuration), None for the built-in sets.
+            session_rulesets : Sequence[str]
+                `jccs ui --ruleset` values.
+
+            Returns
+            ----------
+            tuple[dict[str, str], dict[str, str], dict[str, tuple[str, ...]]]
+                Bare set name per language, source per language, set names per language.
+        """
+        from sources.rules.rulesets import RulesetRegistry, parse_ruleset_values
+
+        registry: Any = report.catalog.rulesets if report is not None else RulesetRegistry.builtin()
+        names: dict[str, str] = {}
+        sources: dict[str, str] = {}
+        choices: dict[str, tuple[str, ...]] = {}
+        for language in registry.languages:
+            sets: tuple[Any, ...] = registry.of_language(language)
+            if len(sets) < 2:
+                continue
+            choices[language] = tuple(ruleset.name for ruleset in sets)
+            default: Any = registry.default(language)
+            if default is not None:
+                names[language], sources[language] = default.name, "default"
+        for language, value in self.configured_rulesets(report).items():
+            found, problems = parse_ruleset_values(registry, [f"{language}={value}"])
+            if not problems and language in found and language in choices:
+                names[language], sources[language] = found[language].partition(":")[2], "config"
+        found, _ = parse_ruleset_values(registry, list(session_rulesets))
+        for language, qualified in found.items():
+            if language in choices:
+                names[language], sources[language] = qualified.partition(":")[2], "ui --ruleset"
+        return names, sources, choices
+
+    def config_values(self, report: CheckReport | None, global_history: bool = True, session_rulesets: Sequence[str] = ()) -> ConfigValues:
         """
             Values the configuration gives to the run fields (ui/04 section 2.3).
 
@@ -761,6 +875,8 @@ class CheckBackend:
                 Report of the last run (its configuration), None for the defaults.
             global_history : bool
                 Whether the global configuration allows history.
+            session_rulesets : Sequence[str]
+                `jccs ui --ruleset` values (the base of the Ruleset fields).
 
             Returns
             ----------
@@ -769,8 +885,10 @@ class CheckBackend:
         """
         from sources.configs.project import ProjectConfig
 
+        sets, set_sources, set_choices = self.ruleset_values(report, session_rulesets)
         if report is None:
-            return ConfigValues(history=global_history)
+            return ConfigValues(history=global_history, rulesets=MappingProxyType(sets), ruleset_sources=MappingProxyType(set_sources),
+                                ruleset_choices=MappingProxyType(set_choices))
         config: Any = report.config
         default: Any = ProjectConfig()
         set_keys: set[str] = set()
@@ -788,7 +906,8 @@ class CheckBackend:
             strict=bool(config.strict_heuristics), max_errors=int(config.max_errors), cache=bool(config.cache),
             cache_dir=Path(config.cache_dir).as_posix(), explain=bool(config.explain), group_by=str(config.group_by),
             history=bool(config.history) and global_history, limits=limits, source=config.source or "defaults",
-            set_keys=frozenset(set_keys),
+            set_keys=frozenset(set_keys), rulesets=MappingProxyType(sets), ruleset_sources=MappingProxyType(set_sources),
+            ruleset_choices=MappingProxyType(set_choices),
         )
 
     def outcome_preview(self, report: CheckReport | None, fail_on: str, max_errors: int, strict: bool) -> tuple[bool, int, str] | None:
@@ -912,10 +1031,14 @@ class CheckBackend:
         if report is None:
             return []
         active: set[str] = {bound.rule.id for bound in report.plan.rules} | {bound.rule.id for bound in report.plan.dormant}
+        run_sets: frozenset[str] = report.plan.rulesets.qualified if report.plan.rulesets is not None else frozenset()
         entries: list[RuleEntry] = []
-        for rule in sorted(report.catalog.rules.values(), key=lambda item: (item.category, item.name)):
+        for rule in sorted(report.catalog.rules.values(), key=lambda item: (item.package, item.ruleset or "", item.category, item.name)):
             tags: list[str] = []
-            if rule.id not in active:
+            enabled: bool = rule.id in active
+            if not rule.custom and rule.qualified_set not in run_sets and rule.id not in active:
+                enabled = rule.status is not RuleStatus.PREVIEW
+            if not enabled:
                 tags.append("off")
             if rule.status is RuleStatus.PREVIEW:
                 tags.append("preview")
@@ -927,7 +1050,8 @@ class CheckBackend:
                     arguments[name] = default_text(spec)
                 except Exception:
                     arguments[name] = str(spec.default)
-            entries.append(RuleEntry(rule.id, rule.category, rule.name, rule.code, rule.title, rule.id in active, tuple(tags), MappingProxyType(arguments)))
+            entries.append(RuleEntry(rule.id, rule.category, rule.name, rule.code, rule.title, enabled, tuple(tags), MappingProxyType(arguments),
+                                     rule.language, rule.qualified_set, tuple(rule.rulesets)))
         return entries
 
     @staticmethod
@@ -951,10 +1075,15 @@ class CheckBackend:
 
         if report is None:
             return None
+        from sources.errors.base import error_message
+        from sources.errors.config import BareRuleIdError
+
         try:
-            report.catalog.resolve(selector)
+            report.catalog.resolve(selector, selection=report.plan.rulesets)
+        except BareRuleIdError as error:
+            return error_message(error)
         except JccsError:
-            known: list[str] = [*report.catalog.rules, *report.catalog.categories, *(rule.code for rule in report.catalog.rules.values())]
+            known: list[str] = [*report.catalog.rules, *(rule.code for rule in report.catalog.rules.values())]
             close: list[str] = difflib.get_close_matches(selector, known, n=1)
             return f"Unknown rule '{selector}'." + (f" Did you mean {close[0]}?" if close else "")
         return None
@@ -984,10 +1113,9 @@ class CheckBackend:
             if rule.code == selector or rule.id == selector:
                 return rule.id
         try:
-            selected: Any = report.catalog.resolve(selector)
+            return report.catalog.get(selector, selection=report.plan.rulesets).id
         except JccsError:
             return None
-        return selected[0].rule_id if len(selected) == 1 else None
 
     @staticmethod
     def override_error(report: CheckReport | None, rule_id: str, argument: str, value: str) -> str | None:

@@ -56,7 +56,7 @@ def _context(flags: CommandArguments, services: Services) -> ExplainContext:
         Raises
         ----------
         UsageError
-            `-c` names no configuration file (plan 15, E8).
+            `-c` names no configuration file (plan 15, E8), or `--ruleset` names an unknown set.
     """
     root: Path = find_project_root(services.cwd / Path(flags["root"].value))
     config_file: Path | None = None
@@ -65,7 +65,7 @@ def _context(flags: CommandArguments, services: Services) -> ExplainContext:
             config_file = resolve_config_argument(services.cwd / Path(flags["config"].value))
         except JccsError as error:
             raise UsageError(str(error.args[0]).split("\n", 1)[0], "Give a .jccs.ini file or a directory that holds one.") from None
-    return explain_context(root, config_file, lambda error: _warn(services, error))
+    return explain_context(root, config_file, lambda error: _warn(services, error), tuple(flags["ruleset"].value))
 
 
 def _columns(services: Services) -> int:
@@ -108,7 +108,8 @@ def run_explain(arguments: ParsedArguments, services: Services) -> ExitCode:
         Raises
         ----------
         UsageError
-            No identifier, several identifiers, an identifier with --list, an unknown identifier, or a bad -c.
+            No identifier, several identifiers, an identifier with --list, an unknown identifier, a 2.x rule ID, a
+            bad -c, or an unknown --ruleset.
     """
     flags: CommandArguments = arguments.command
     codes: tuple[Any, ...] = arguments.operands
@@ -122,10 +123,11 @@ def run_explain(arguments: ParsedArguments, services: Services) -> ExitCode:
         raise UsageError("explain takes one code.", f"Run 'jccs explain {codes[0]}', then the others one by one.")
     context: ExplainContext = _context(flags, services)
     if listing:
-        services.stdout.write(render_list(list_entries(context.catalog, {code: entry.title for code, entry in INTERNAL_CODES.items()}), as_json))
+        internal: dict[str, str] = {code: entry.title for code, entry in INTERNAL_CODES.items()}
+        services.stdout.write(render_list(list_entries(context.catalog, internal, context.selection, selected_only=context.chosen), as_json))
         return ExitCode.OK
     mode: ExampleMode = ExampleMode.ALL if flags["examples"].is_called else ExampleMode.NONE if flags["no_examples"].is_called else ExampleMode.FIRST
-    resolution: Resolution = resolve_identifier(context.catalog, str(codes[0]))
+    resolution: Resolution = resolve_identifier(context.catalog, str(codes[0]), context.selection)
     explanations = build_explanations(context.catalog, resolution, context.view, mode)
     if as_json:
         services.stdout.write(render_json(str(codes[0]), resolution.matched_by, context.project, explanations))

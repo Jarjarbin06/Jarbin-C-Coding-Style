@@ -9,6 +9,7 @@ from sources.constants import (
     PROGRAM_NAME,
     PROGRAM_URL,
     PROGRAM_VERSION,
+    PROJECT_PACKAGE,
     SYNTAX_ERROR_CODE,
 )
 from sources.diagnostics.model import Diagnostic
@@ -76,8 +77,9 @@ def _help_markdown(code: str, short: ShortExplanation) -> str:
 
 def _rule_descriptor(rule: RuleDefinition, short: ShortExplanation | None = None) -> dict[str, Any]:
     """
-        SARIF reporting descriptor of a rule; under `--explain`, `help` gains a Markdown text and `helpUri` falls back
-        to the reference page of the rule.
+        SARIF reporting descriptor of a rule, `id` being its qualified ID and `properties.ruleset` its qualified set
+        (`project` for a custom rule, plan 22, section 7.1); under `--explain`, `help` gains a Markdown text and
+        `helpUri` falls back to the reference page of the rule.
 
         Parameters
         ----------
@@ -106,7 +108,10 @@ def _rule_descriptor(rule: RuleDefinition, short: ShortExplanation | None = None
     elif short is not None and short.doc:
         descriptor["helpUri"] = short.doc
     descriptor["defaultConfiguration"] = {"level": LEVEL_BY_SEVERITY[rule.severity]}
-    descriptor["properties"] = {"tags": list(rule.tags), "category": rule.category, "detection": rule.detection.value}
+    descriptor["properties"] = {
+        "tags": list(rule.tags), "category": rule.category, "detection": rule.detection.value,
+        "ruleset": rule.qualified_set or PROJECT_PACKAGE,
+    }
     return descriptor
 
 
@@ -227,6 +232,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             "fixed": len(report.fixes),
             "severities": view.severity_totals(view.findings),
             "limits": limits_payload(report.outcome.limits),
+            "rulesets": view.rulesets(),
         },
     }
     document: dict[str, Any] = {"$schema": SARIF_SCHEMA, "version": SARIF_VERSION, "runs": [run]}

@@ -7,8 +7,10 @@ from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
 from sources.constants import (
     ALL_BACKUPS,
     BACKUP_ORIGIN_FILE_NAME,
+    BUILTIN_PACKAGE,
     BUILTIN_PRESETS_DIRECTORY,
-    BUILTIN_RULES_DIRECTORY,
+    BUILTIN_RULESETS_DIRECTORY,
+    INTERNAL_CODE_PREFIX,
     GLOBAL_PRESETS_DIRECTORY_NAME,
     NO_PRESET,
     UI_THEME_NAMES,
@@ -16,14 +18,15 @@ from sources.constants import (
     PRESET_NAME_PATTERN,
     PRESET_SECTION,
     PROJECT_BACKUPS_DIRECTORY_NAME,
+    RULESET_FILE_NAME,
     WATCH_SHARED_FLAGS,
 )
 from sources.enums import Shell
 
 
-# Words allowed in generated scripts: tokens, command names, choices, categories and rule names. Anything else is
-# refused, so that no generated script can contain shell syntax coming from the specifications.
-SAFE_WORD_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_.+/-]+")
+# Words allowed in generated scripts: tokens, command names, choices, categories, rule IDs, codes and ruleset names.
+# Anything else is refused, so that no generated script can contain shell syntax coming from the specifications.
+SAFE_WORD_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_.+/:=-]+")
 
 # Value kind of a path argument (completed with file names).
 KIND_PATH: str = "path"
@@ -31,14 +34,23 @@ KIND_PATH: str = "path"
 # Value kind of a directory argument (completed with directory names).
 KIND_DIRECTORY: str = "dir"
 
-# Value kind of a rule category argument.
+# Value kind of a rule category argument (`rule --create`).
 KIND_CATEGORY: str = "category"
 
-# Value kind of a rule name argument (completed with the rules of the category typed just before).
+# Value kind of one rule (completed with the codes and the qualified IDs of the rules of every built-in set).
 KIND_RULE: str = "rule"
 
-# Value kind of a `jccs explain` code (completed with the built-in codes and the internal codes).
+# Value kind of a rule selector (`check -R`): the rules of KIND_RULE and the `<package>:<set>/<category>` groups.
+KIND_SELECTOR: str = "selector"
+
+# Value kind of a `jccs explain` code (completed with the rules of KIND_RULE and the internal codes).
 KIND_CODE: str = "code"
+
+# Value kind of a ruleset (`--ruleset`): the built-in set names, alone or as `<language>=<set>`.
+KIND_RULESET: str = "ruleset"
+
+# Value kinds of the flags whose values are rulesets, by flag name (their metavar, <[language=]set>, is not a kind).
+RULESET_FLAG_KINDS: dict[str, tuple[str, ...]] = {"ruleset": (KIND_RULESET,)}
 
 # Value kind of a shell command (`watch --on-change`): completed with the command names of the shell.
 KIND_COMMAND: str = "command"
@@ -64,6 +76,10 @@ PRESET_FLAG_KINDS: dict[str, tuple[str, ...]] = {"preset": (KIND_PRESET,)}
 # Flags a command reuses from another command, listed in their own group by zsh (`-- check option --`): command
 # name -> (group, names of the reused flags).
 SHARED_FLAG_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {"watch": ("check", WATCH_SHARED_FLAGS)}
+
+# Group of the flags a subcommand inherits from the program (`--no-color`, `--clean`...), listed by zsh after the
+# flags of the command itself (`-- global options --`).
+GLOBAL_FLAG_GROUP: str = "global"
 
 # Prefix of an enumerated value kind, followed by the choices separated by "|".
 KIND_ENUM_PREFIX: str = "enum:"
@@ -95,7 +111,7 @@ class FlagCompletion:
             Values as shown next to the flag ("<path>", "<info|minor|major|fatal>", "<glob>..."), or "".
         group : str
             Group the flag is listed under ("" for the flags of the command itself, "check" for the `check` flags
-            `watch` reuses).
+            `watch` reuses, "global" for the flags inherited from the program).
     """
 
     tokens: tuple[str, ...]
@@ -177,7 +193,7 @@ def _value_kind(value: ValueSpec) -> str:
     choices: tuple[str, ...] | None = value.choices
     if choices:
         return KIND_ENUM_PREFIX + "|".join(_safe(choice) for choice in choices)
-    if value.metavar in (KIND_PATH, KIND_DIRECTORY, KIND_CATEGORY, KIND_RULE, KIND_CODE, KIND_COMMAND):
+    if value.metavar in (KIND_PATH, KIND_DIRECTORY, KIND_CATEGORY, KIND_RULE, KIND_SELECTOR, KIND_CODE, KIND_COMMAND):
         return value.metavar
     return KIND_TEXT
 
@@ -216,7 +232,10 @@ def _flag(flag: FlagSpec) -> FlagCompletion:
     return FlagCompletion(
         tokens=tuple(_safe(token) for token in flag.tokens),
         description=flag.description.rstrip("."),
-        kinds=BACKUP_FLAG_KINDS.get(flag.name) or PRESET_FLAG_KINDS.get(flag.name) or THEME_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values),
+        kinds=(
+            BACKUP_FLAG_KINDS.get(flag.name) or PRESET_FLAG_KINDS.get(flag.name) or THEME_FLAG_KINDS.get(flag.name)
+            or RULESET_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values)
+        ),
         variadic=flag.variadic,
         hint=" ".join(_value_hint(value) for value in flag.values) + ("..." if flag.variadic and flag.values else ""),
     )
@@ -242,7 +261,7 @@ def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
         group, shared = SHARED_FLAG_GROUPS.get(command.name, ("", ()))
         flags: list[FlagCompletion] = [replace(_flag(flag), group=group if flag.name in shared else "") for flag in command.flags]
         for ancestor in chain[:-1]:
-            flags.extend(_flag(flag) for flag in ancestor.flags if flag.inherited and not command.find_flag(flag.tokens[0]))
+            flags.extend(replace(_flag(flag), group=GLOBAL_FLAG_GROUP) for flag in ancestor.flags if flag.inherited and not command.find_flag(flag.tokens[0]))
         commands.append(CommandCompletion(
             name=_safe(command.name),
             description=command.description.rstrip("."),
@@ -256,50 +275,162 @@ def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
     return tuple(commands)
 
 
-def _rule_summary(path: Path) -> str:
+@dataclass(frozen=True, slots=True)
+class RuleCompletion:
     """
-        One-line description of a built-in rule file: Epitech reference and title ("C-L6 Blank lines").
+        What the shells offer for one built-in rule.
+        (dataclass)
+
+        Attributes
+        ----------
+        rule_id : str
+            Qualified ID (`jccs:epitech/functions/number_of_lines`).
+        code : str
+            Code (`C-F4`), or the qualified ID when the rule has no code.
+        title : str
+            One-line title.
+    """
+
+    rule_id: str
+    code: str
+    title: str
+
+    @property
+    def words(self) -> tuple[str, ...]:
+        """
+            Words that select the rule, code first.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The code and the qualified ID (only the ID when the rule has no code).
+        """
+        return (self.rule_id,) if self.code == self.rule_id else (self.code, self.rule_id)
+
+
+def _read_ini(path: Path) -> configparser.ConfigParser | None:
+    """
+        Read an INI file without the configuration code (completion scripts are generated by `--completion`, which
+        must stay light).
 
         Parameters
         ----------
         path : Path
-            The rule file.
+            The file.
 
         Returns
         ----------
-        str
-            The description, or "" when the file cannot be read.
+        configparser.ConfigParser | None
+            The parsed file, or None when it cannot be read.
     """
     parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None)
     try:
         parser.read(path, encoding="utf-8")
-    except (OSError, configparser.Error):
-        return ""
-    reference: str = parser.get("epitech", "ref", fallback="").strip()
-    title: str = parser.get("rule", "title", fallback="").strip()
-    return " ".join(part for part in (reference, title) if part).replace("\t", " ").replace("\n", " ")
+    except (OSError, UnicodeDecodeError, configparser.Error):
+        return None
+    return parser
 
 
-def builtin_rule_details() -> dict[str, tuple[tuple[str, str], ...]]:
+def _set_folders() -> list[Path]:
     """
-        Built-in rules by category, from the rule files: name and one-line description.
+        Folders of the built-in rulesets (`sources/rules/sets/<set>/`).
 
         Returns
         ----------
-        dict[str, tuple[tuple[str, str], ...]]
-            (name, description) pairs by category, sorted by name.
+        list[Path]
+            The folders that hold a ruleset file, sorted by name.
     """
-    details: dict[str, list[tuple[str, str]]] = {}
-    for path in sorted(BUILTIN_RULES_DIRECTORY.glob("*/*.ini")):
-        if SAFE_WORD_PATTERN.fullmatch(path.parent.name) and SAFE_WORD_PATTERN.fullmatch(path.stem):
-            details.setdefault(path.parent.name, []).append((path.stem, _rule_summary(path)))
-    return {category: tuple(rules) for category, rules in details.items()}
+    if not BUILTIN_RULESETS_DIRECTORY.is_dir():
+        return []
+    return sorted(path for path in BUILTIN_RULESETS_DIRECTORY.iterdir() if (path / RULESET_FILE_NAME).is_file() and SAFE_WORD_PATTERN.fullmatch(path.name))
+
+
+def builtin_ruleset_rows() -> list[tuple[str, str, str]]:
+    """
+        Built-in rulesets, from their `ruleset.ini`: name, language and title.
+
+        Returns
+        ----------
+        list[tuple[str, str, str]]
+            (name, language, title) triples, sorted by name; unreadable sets are skipped.
+    """
+    rows: list[tuple[str, str, str]] = []
+    for folder in _set_folders():
+        parser: configparser.ConfigParser | None = _read_ini(folder / RULESET_FILE_NAME)
+        if parser is None:
+            continue
+        language: str = parser.get("ruleset", "language", fallback="").strip()
+        title: str = parser.get("ruleset", "title", fallback="").strip().replace("\t", " ").replace("\n", " ")
+        if SAFE_WORD_PATTERN.fullmatch(language):
+            rows.append((folder.name, language, title or folder.name))
+    return rows
+
+
+def builtin_rule_details() -> tuple[RuleCompletion, ...]:
+    """
+        Rules of every built-in set, from the rule files: qualified ID, code and title, by set then by code in
+        natural order (rules without a code last).
+
+        Returns
+        ----------
+        tuple[RuleCompletion, ...]
+            The rules.
+    """
+    rules: list[tuple[tuple[object, ...], RuleCompletion]] = []
+    for folder in _set_folders():
+        for path in sorted(folder.glob("*/*.ini")):
+            if not (SAFE_WORD_PATTERN.fullmatch(path.parent.name) and SAFE_WORD_PATTERN.fullmatch(path.stem)):
+                continue
+            parser: configparser.ConfigParser | None = _read_ini(path)
+            if parser is None:
+                continue
+            rule_id: str = f"{BUILTIN_PACKAGE}:{folder.name}/{path.parent.name}/{path.stem}"
+            code: str = parser.get("rule", "code", fallback="").strip() or parser.get("epitech", "ref", fallback="").strip() or rule_id
+            title: str = parser.get("rule", "title", fallback="").strip().replace("\t", " ").replace("\n", " ")
+            if not SAFE_WORD_PATTERN.fullmatch(code):
+                code = rule_id
+            match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", code)
+            order: tuple[object, ...] = (folder.name, 1, code, 0) if match is None else (folder.name, 0, match.group(1), int(match.group(2)))
+            rules.append((order, RuleCompletion(rule_id, code, title)))
+    return tuple(rule for _, rule in sorted(rules, key=lambda item: item[0]))
+
+
+def builtin_rule_groups() -> list[tuple[str, int]]:
+    """
+        Group selectors of the built-in rules: `<package>:<set>/<category>`, with their number of rules.
+
+        Returns
+        ----------
+        list[tuple[str, int]]
+            (selector, count) pairs, sorted.
+    """
+    counts: dict[str, int] = {}
+    for rule in builtin_rule_details():
+        group: str = rule.rule_id.rpartition("/")[0]
+        counts[group] = counts.get(group, 0) + 1
+    return sorted(counts.items())
+
+
+def builtin_categories() -> dict[str, int]:
+    """
+        Categories of the built-in rules (every set), with their number of rules, for `rule --create`.
+
+        Returns
+        ----------
+        dict[str, int]
+            Number of rules by category, sorted by category.
+    """
+    counts: dict[str, int] = {}
+    for rule in builtin_rule_details():
+        category: str = rule.rule_id.split("/")[1]
+        counts[category] = counts.get(category, 0) + 1
+    return dict(sorted(counts.items()))
 
 
 def builtin_explain_codes() -> tuple[tuple[str, str], ...]:
     """
-        Codes `jccs explain` completes: every built-in rule code (Epitech code, else rule ID) with its title, in
-        natural order, then the internal codes.
+        Codes `jccs explain` completes: the code of every rule of every built-in set (the qualified ID when it has
+        none) with its title, then the internal codes.
 
         Returns
         ----------
@@ -308,35 +439,24 @@ def builtin_explain_codes() -> tuple[tuple[str, str], ...]:
     """
     from sources.explain.internal import INTERNAL_CODES
 
-    codes: list[tuple[str, str]] = []
-    for path in sorted(BUILTIN_RULES_DIRECTORY.glob("*/*.ini")):
-        parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None)
-        try:
-            parser.read(path, encoding="utf-8")
-        except (OSError, configparser.Error):
-            continue
-        code: str = parser.get("rule", "code", fallback="").strip() or parser.get("epitech", "ref", fallback="").strip() or f"{path.parent.name}/{path.stem}"
-        title: str = parser.get("rule", "title", fallback="").strip().replace("\t", " ").replace("\n", " ")
-        if SAFE_WORD_PATTERN.fullmatch(code):
-            codes.append((code, title))
-
-    def natural(entry: tuple[str, str]) -> tuple[object, ...]:
-        match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", entry[0])
-        return (1, entry[0], 0) if match is None else (0, match.group(1), int(match.group(2)))
-
-    return tuple(sorted(codes, key=natural)) + tuple((code, entry.title) for code, entry in INTERNAL_CODES.items())
+    return tuple((rule.code, rule.title) for rule in builtin_rule_details()) + tuple((code, entry.title) for code, entry in INTERNAL_CODES.items())
 
 
-def builtin_rule_names() -> dict[str, tuple[str, ...]]:
+def _plural(count: int) -> str:
     """
-        Built-in rule names by category, from the rule file names.
+        `<n> rule` or `<n> rules`.
+
+        Parameters
+        ----------
+        count : int
+            Number of rules.
 
         Returns
         ----------
-        dict[str, tuple[str, ...]]
-            Rule names by category, sorted.
+        str
+            The text.
     """
-    return {category: tuple(name for name, _ in rules) for category, rules in builtin_rule_details().items()}
+    return f"{count} rule{'s' if count != 1 else ''}"
 
 
 def _row(words: str, hint: str, description: str) -> str:
@@ -403,9 +523,29 @@ def _flag_cases(commands: tuple[CommandCompletion, ...]) -> list[str]:
     return branches
 
 
-def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], details: dict[str, tuple[tuple[str, str], ...]]) -> list[str]:
+def _ordered_groups(command: CommandCompletion) -> list[str]:
     """
-        Functions printing the description rows of flags, subcommands, categories and rules (bash and zsh).
+        Flag groups of a command other than its own flags, in display order: the groups of reused commands, then the
+        global flags.
+
+        Parameters
+        ----------
+        command : CommandCompletion
+            The command.
+
+        Returns
+        ----------
+        list[str]
+            The groups.
+    """
+    groups: set[str] = {flag.group for flag in command.flags if flag.group}
+    return [*sorted(groups - {GLOBAL_FLAG_GROUP}), *([GLOBAL_FLAG_GROUP] if GLOBAL_FLAG_GROUP in groups else [])]
+
+
+def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...]) -> list[str]:
+    """
+        Functions printing the description rows of flags, subcommands, categories, rules, selectors, explain codes
+        and rulesets (bash and zsh).
 
         Parameters
         ----------
@@ -413,8 +553,8 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], details
             Function name prefix.
         commands : tuple[CommandCompletion, ...]
             The commands.
-        details : dict[str, tuple[tuple[str, str], ...]]
-            Built-in rules by category.
+        rules : tuple[RuleCompletion, ...]
+            Rules of every built-in set.
 
         Returns
         ----------
@@ -425,13 +565,13 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], details
     for command in commands:
         rows: str = " ".join(_row(" ".join(flag.tokens), flag.hint, flag.description) for flag in command.flags)
         lines.append(f"        {command.name}) printf '%s\\n' {rows} ;;")
-        groups: list[str] = sorted({flag.group for flag in command.flags if flag.group})
+        groups: list[str] = _ordered_groups(command)
         for group in ["", *groups] if groups else []:
             rows = " ".join(_row(" ".join(flag.tokens), flag.hint, flag.description) for flag in command.flags if flag.group == group)
             lines.append(f"        {command.name}:{group}) printf '%s\\n' {rows} ;;")
     lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_flag_groups() {{", '    case "$1" in'])
     for command in commands:
-        groups = sorted({flag.group for flag in command.flags if flag.group})
+        groups = _ordered_groups(command)
         if groups:
             lines.append(f"        {command.name}) printf '%s\\n' {_sh_quote(' '.join(groups))} ;;")
     lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_subcommand_rows() {{", '    case "$1" in'])
@@ -440,16 +580,20 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], details
             rows = " ".join(_row(name, "", text) for name, text in zip(command.subcommands, command.subcommand_descriptions))
             lines.append(f"        {command.name}) printf '%s\\n' {rows} ;;")
     lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_category_rows() {{"])
-    rows = " ".join(_row(category, "", f"{len(rules)} rule{'s' if len(rules) != 1 else ''}") for category, rules in details.items())
-    lines.extend([f"    printf '%s\\n' {rows}", "}", "", f"{prefix}_rule_rows() {{", '    case "$1" in'])
-    for category, rules in details.items():
-        rows = " ".join(_row(name, "", summary) for name, summary in rules)
-        lines.append(f"        {category}) printf '%s\\n' {rows} ;;")
-    lines.extend(["        *) ;;", "    esac", "}", ""])
+    rows = " ".join(_row(_safe(category), "", _plural(count)) for category, count in builtin_categories().items())
+    lines.extend([f"    printf '%s\\n' {rows}", "}", ""])
+    rule_rows: str = " ".join(_row(" ".join(_safe(word) for word in rule.words), "", rule.title) for rule in rules)
+    lines.extend([f"{prefix}_rule_rows() {{", f"    printf '%s\\n' {rule_rows}", "}", ""])
+    group_rows: str = " ".join(_row(_safe(group), "", _plural(count)) for group, count in builtin_rule_groups())
+    lines.extend([f"{prefix}_selector_rows() {{", f"    {prefix}_rule_rows", f"    printf '%s\\n' {group_rows}", "}", ""])
+    internal_rows: str = " ".join(_row(_safe(code), "", title) for code, title in builtin_explain_codes() if code.startswith(INTERNAL_CODE_PREFIX))
+    lines.extend([f"{prefix}_code_rows() {{", f"    {prefix}_rule_rows", f"    printf '%s\\n' {internal_rows}", "}", ""])
+    ruleset_rows: str = " ".join(_row(f"{_safe(name)} {_safe(language)}={name}", "", f"{language}: {title}") for name, language, title in builtin_ruleset_rows())
+    lines.extend([f"{prefix}_ruleset_rows() {{", f"    printf '%s\\n' {ruleset_rows or chr(39) + chr(39)}", "}", ""])
     return lines
 
 
-def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: dict[str, tuple[str, ...]]) -> list[str]:
+def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...]) -> list[str]:
     """
         Data functions shared by the bash and zsh scripts.
 
@@ -459,8 +603,6 @@ def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...], rule
             Function name prefix.
         commands : tuple[CommandCompletion, ...]
             The commands.
-        rules : dict[str, tuple[str, ...]]
-            Built-in rule names by category.
 
         Returns
         ----------
@@ -489,13 +631,7 @@ def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...], rule
     for command in commands:
         if command.operands is not None:
             lines.append(f"        {command.name}) printf '%s\\n' {_sh_quote(command.operands)} ;;")
-    lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_categories() {{", f"    printf '%s\\n' {_sh_quote(' '.join(rules))}", "}", "",
-                  f"{prefix}_rules() {{", '    case "$1" in'])
-    for category, names in rules.items():
-        lines.append(f"        {category}) printf '%s\\n' {_sh_quote(' '.join(names))} ;;")
     lines.extend(["        *) ;;", "    esac", "}", ""])
-    rows = " ".join(_row(code, "", title) for code, title in builtin_explain_codes())
-    lines.extend([f"{prefix}_code_rows() {{", f"    printf '%s\\n' {rows}", "}", ""])
     backup_rows: str = (
         BACKUP_ROWS_FUNCTION.replace("_jccs_", f"{prefix}_")
         .replace("__BACKUPS__", _safe(PROJECT_BACKUPS_DIRECTORY_NAME))
@@ -749,8 +885,29 @@ _jccs_reply() {
 }
 
 _jccs() {
-    local current=${COMP_WORDS[COMP_CWORD]} word
-    _jccs_parse "${COMP_WORDS[@]:1:COMP_CWORD-1}"
+    local current word strip index raw=${COMP_WORDS[COMP_CWORD]}
+    local -a joined
+    joined=()
+    for (( index = 0; index <= COMP_CWORD; index++ )); do
+        word=${COMP_WORDS[index]}
+        if [ "${#joined[@]}" -gt 0 ] && { [ "$word" = : ] || [ "$word" = = ] || [ "${joined[${#joined[@]}-1]%[:=]}" != "${joined[${#joined[@]}-1]}" ]; }; then
+            joined[${#joined[@]}-1]+=$word
+        else
+            joined+=("$word")
+        fi
+    done
+    current=${joined[${#joined[@]}-1]}
+    strip=${current%"$raw"}
+    _jccs_complete "$current" "${joined[@]:1:${#joined[@]}-2}"
+    if [ -n "$strip" ]; then
+        for index in "${!COMPREPLY[@]}"; do COMPREPLY[index]=${COMPREPLY[index]#"$strip"}; done
+    fi
+}
+
+_jccs_complete() {
+    local current=$1 word
+    shift
+    _jccs_parse "$@"
     local kind=$_jccs_kind
     if [ "$_jccs_boundary" = 1 ] && [ "${current#-}" != "$current" ]; then kind=; fi
     if [ -z "$kind" ] && [ "${current#-}" = "$current" ]; then
@@ -781,7 +938,9 @@ _jccs() {
         preset) _jccs_offer "$current" _jccs_preset_rows ;;
         code) _jccs_offer "$current" _jccs_code_rows ;;
         backup-or-all) _jccs_offer "$current" _jccs_backup_rows all ;;
-        rule) _jccs_offer "$current" _jccs_rule_rows "$_jccs_before" ;;
+        rule) _jccs_offer "$current" _jccs_rule_rows ;;
+        selector) _jccs_offer "$current" _jccs_selector_rows ;;
+        ruleset) _jccs_offer "$current" _jccs_ruleset_rows ;;
         text) COMPREPLY=() ;;
         *) _jccs_offer "$current" _jccs_flag_rows "$_jccs_cmd" ;;
     esac
@@ -840,6 +999,8 @@ _jccs_default_styles() {
     [[ -z $(zstyle -L "$context" list-colors) ]] || return 0
     [[ -n $(zstyle -L "$context:check-options" list-colors) ]] ||
         zstyle "$context:check-options" list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)( <[^ ]#|)( <[^ ]#|)*=0=1;36=1;36=33=33'
+    [[ -n $(zstyle -L "$context:global-options" list-colors) ]] ||
+        zstyle "$context:global-options" list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)( <[^ ]#|)( <[^ ]#|)*=0=1;36=1;36=33=33'
     [[ -n $(zstyle -L "$context:options" list-colors) ]] ||
         zstyle "$context:options" list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)( <[^ ]#|)( <[^ ]#|)*=0=1;36=1;36=33=33'
     [[ -n $(zstyle -L "$context:commands" list-colors) ]] ||
@@ -851,7 +1012,9 @@ _jccs_default_styles() {
     [[ -n $(zstyle -L "$context:backups" list-colors) ]] ||
         zstyle "$context:backups" list-colors '=(#b)([^ ]#)*=0=1;34'
     [[ -n $(zstyle -L "$context:rules" list-colors) ]] ||
-        zstyle "$context:rules" list-colors '=(#b)([^ ]#)( #)(C-[A-Z]#[0-9]#|)*=0=1;32=0=35'
+        zstyle "$context:rules" list-colors '=(#b)([^ ,]#)(, [^ ]#|)*=0=1;35=1;32'
+    [[ -n $(zstyle -L "$context:rulesets" list-colors) ]] ||
+        zstyle "$context:rulesets" list-colors '=(#b)([^ ,]#)*=0=1;34'
     [[ -n $(zstyle -L "$context:values" list-colors) ]] ||
         zstyle "$context:values" list-colors '=*=1;33'
 }
@@ -880,17 +1043,19 @@ _jccs() {
         (preset) _jccs_offer presets preset _jccs_preset_rows ;;
         (code) _jccs_offer codes code _jccs_code_rows ;;
         (backup-or-all) _jccs_offer backups project _jccs_backup_rows all ;;
-        (rule) _jccs_offer rules rule _jccs_rule_rows "$_jccs_before" ;;
+        (rule) _jccs_offer rules rule _jccs_rule_rows ;;
+        (selector) _jccs_offer rules selector _jccs_selector_rows ;;
+        (ruleset) _jccs_offer rulesets ruleset _jccs_ruleset_rows ;;
         (text) _message -e values value ;;
         (*)
             local group groups=$(_jccs_flag_groups "$_jccs_cmd") ret=1
             if [[ -z $groups ]]; then
-                _jccs_offer options option _jccs_flag_rows "$_jccs_cmd"
+                _jccs_offer options options _jccs_flag_rows "$_jccs_cmd"
                 return
             fi
-            _jccs_offer options option _jccs_flag_rows "$_jccs_cmd" "" && ret=0
+            _jccs_offer options options _jccs_flag_rows "$_jccs_cmd" "" && ret=0
             for group in ${=groups}; do
-                _jccs_offer "$group-options" "$group option" _jccs_flag_rows "$_jccs_cmd" "$group" && ret=0
+                _jccs_offer "$group-options" "$group options" _jccs_flag_rows "$_jccs_cmd" "$group" && ret=0
             done
             return ret
             ;;
@@ -901,25 +1066,7 @@ _jccs_default_styles
 """
 
 
-def _details_or_names(rules: dict[str, tuple[str, ...]]) -> dict[str, tuple[tuple[str, str], ...]]:
-    """
-        Rule details of the given rule names: descriptions of the built-in rules, "" for the others.
-
-        Parameters
-        ----------
-        rules : dict[str, tuple[str, ...]]
-            Rule names by category.
-
-        Returns
-        ----------
-        dict[str, tuple[tuple[str, str], ...]]
-            (name, description) pairs by category.
-    """
-    builtin: dict[str, dict[str, str]] = {category: dict(pairs) for category, pairs in builtin_rule_details().items()}
-    return {category: tuple((name, builtin.get(category, {}).get(name, "")) for name in names) for category, names in rules.items()}
-
-
-def generate_bash(commands: tuple[CommandCompletion, ...], rules: dict[str, tuple[str, ...]]) -> str:
+def generate_bash(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...]) -> str:
     """
         Bash completion script (bash 4+), installed with `source <(jccs --completion bash)`.
 
@@ -927,8 +1074,8 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
         ----------
         commands : tuple[CommandCompletion, ...]
             The commands.
-        rules : dict[str, tuple[str, ...]]
-            Built-in rule names by category.
+        rules : tuple[RuleCompletion, ...]
+            Rules of every built-in set.
 
         Returns
         ----------
@@ -939,8 +1086,8 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
         "# bash completion for jccs (generated by `jccs --completion bash`; do not edit).",
         "# Install: add `source <(jccs --completion bash)` to ~/.bashrc.",
         "",
-        *_shared_functions("_jccs", commands, rules),
-        *_row_functions("_jccs", commands, _details_or_names(rules)),
+        *_shared_functions("_jccs", commands),
+        *_row_functions("_jccs", commands, rules),
         SHARED_PARSER.strip("\n"),
         BASH_FRONTEND.rstrip("\n"),
         "",
@@ -948,7 +1095,7 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
     return "\n".join(lines)
 
 
-def generate_zsh(commands: tuple[CommandCompletion, ...], rules: dict[str, tuple[str, ...]]) -> str:
+def generate_zsh(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...]) -> str:
     """
         Zsh completion script, saved as `_jccs` in a directory of $fpath or loaded with
         `source <(jccs --completion zsh)` after `compinit`. Styles set by the user win over the default colors.
@@ -957,8 +1104,8 @@ def generate_zsh(commands: tuple[CommandCompletion, ...], rules: dict[str, tuple
         ----------
         commands : tuple[CommandCompletion, ...]
             The commands.
-        rules : dict[str, tuple[str, ...]]
-            Built-in rule names by category.
+        rules : tuple[RuleCompletion, ...]
+            Rules of every built-in set.
 
         Returns
         ----------
@@ -971,8 +1118,8 @@ def generate_zsh(commands: tuple[CommandCompletion, ...], rules: dict[str, tuple
         "# Install: save as _jccs in a directory of $fpath, or add `source <(jccs --completion zsh)` to ~/.zshrc after",
         "# `compinit`.",
         "",
-        *_shared_functions("_jccs", commands, rules),
-        *_row_functions("_jccs", commands, _details_or_names(rules)),
+        *_shared_functions("_jccs", commands),
+        *_row_functions("_jccs", commands, rules),
         SHARED_PARSER.strip("\n").replace("    local - 2>/dev/null\n", "    setopt localoptions\n").replace("                    set -f\n", "").replace("                    set +f\n", "").replace("spec=($kinds)", "spec=(${=kinds})").replace(
             "_jccs_kind=$(_jccs_spec_item \"$index\" $(printf '%s ' \"${spec[@]}\"))",
             "_jccs_kind=${spec[$((index + 1))]}",
@@ -1006,7 +1153,7 @@ def _fish_quote(text: str) -> str:
     return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
-def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tuple[str, ...]]) -> str:
+def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...]) -> str:
     """
         Fish completion script, installed with `jccs --completion fish > ~/.config/fish/completions/jccs.fish`.
 
@@ -1014,8 +1161,8 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
         ----------
         commands : tuple[CommandCompletion, ...]
             The commands.
-        rules : dict[str, tuple[str, ...]]
-            Built-in rule names by category.
+        rules : tuple[RuleCompletion, ...]
+            Rules of every built-in set.
 
         Returns
         ----------
@@ -1024,31 +1171,38 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
     """
     root: CommandCompletion = commands[0]
     subcommand_list: str = " ".join(root.subcommands)
-    details: dict[str, tuple[tuple[str, str], ...]] = _details_or_names(rules)
+    rule_rows: list[str] = [f"{rule.code}\t{rule.title}" for rule in rules if rule.code != rule.rule_id]
+    rule_rows.extend(f"{rule.rule_id}\t{rule.code + ' ' if rule.code != rule.rule_id else ''}{rule.title}" for rule in rules)
     lines: list[str] = [
         "# fish completion for jccs (generated by `jccs --completion fish`; do not edit).",
         "# Install: jccs --completion fish > ~/.config/fish/completions/jccs.fish",
         "",
         "complete -c jccs -e",
         "",
+        "# Rules of every built-in set: codes, then qualified IDs.",
         "function __jccs_rules",
-        "    switch $argv[1]",
-    ]
-    for category, pairs in details.items():
-        rows: str = " ".join(_fish_quote(f"{name}\t{summary}" if summary else name) for name, summary in pairs)
-        lines.extend([f"        case {category}", f"            printf '%s\\n' {rows}"])
-    lines.extend([
-        "    end",
+        "    printf '%s\\n' " + " ".join(_fish_quote(row) for row in rule_rows),
+        "end",
+        "",
+        "# Selectors of check -R: the rules, then the <package>:<set>/<category> groups.",
+        "function __jccs_selectors",
+        "    __jccs_rules",
+        "    printf '%s\\n' " + " ".join(_fish_quote(f"{group}\t{_plural(count)}") for group, count in builtin_rule_groups()),
         "end",
         "",
         "function __jccs_categories",
-        "    printf '%s\\n' " + " ".join(
-            _fish_quote(f"{category}\t{len(pairs)} rule{'s' if len(pairs) != 1 else ''}") for category, pairs in details.items()
-        ),
+        "    printf '%s\\n' " + " ".join(_fish_quote(f"{category}\t{_plural(count)}") for category, count in builtin_categories().items()),
         "end",
         "",
+        "# Codes of explain: the rules, then the internal codes.",
         "function __jccs_codes",
-        "    printf '%s\\n' " + " ".join(_fish_quote(f"{code}\t{title}") for code, title in builtin_explain_codes()),
+        "    __jccs_rules",
+        "    printf '%s\\n' " + " ".join(_fish_quote(f"{code}\t{title}") for code, title in builtin_explain_codes() if code.startswith(INTERNAL_CODE_PREFIX)),
+        "end",
+        "",
+        "# Built-in rulesets, alone or as <language>=<set>.",
+        "function __jccs_rulesets",
+        *(f"    printf '%s\\n' {_fish_quote(f'{name}\t{language}: {title}')} {_fish_quote(f'{language}={name}\t{language}: {title}')}" for name, language, title in builtin_ruleset_rows()),
         "end",
         "",
         "# Projects saved by --clean-all (folder name, or full key when two projects share it); 'all' with argument all.",
@@ -1092,19 +1246,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
         f"    printf '%s\\t%s\\n' {NO_PRESET} 'the built-in defaults'",
         "end",
         "",
-        "# True when the token before the cursor is a category given to a flag that takes <category> <rule>.",
-        "function __jccs_expects_rule",
-        "    set -l tokens (commandline -opc)",
-        "    test (count $tokens) -ge 2; or return 1",
-        "    contains -- $tokens[-1] " + " ".join(rules) + "; or return 1",
-        "    contains -- $tokens[-2] " + " ".join(
-            token for command in commands for flag in command.flags if flag.kinds[:2] == (KIND_CATEGORY, KIND_RULE) for token in flag.tokens
-        ),
-        "end",
-        "",
-        "complete -c jccs -n '__jccs_expects_rule' -f -a '(__jccs_rules (commandline -opc)[-1])'",
-        "",
-    ])
+    ]
     for command in commands:
         if command.name == root.name:
             condition: str = "__fish_use_subcommand"
@@ -1134,12 +1276,18 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
                 parts.append("-x -a '(__jccs_backups all)'")
             elif first == KIND_PRESET:
                 parts.append("-x -a '(__jccs_presets)'")
+            elif first == KIND_RULE:
+                parts.append("-x -a '(__jccs_rules)'")
+            elif first == KIND_SELECTOR:
+                parts.append("-x -a '(__jccs_selectors)'")
+            elif first == KIND_RULESET:
+                parts.append("-x -a '(__jccs_rulesets)'")
             parts.append(f"-d {_fish_quote(flag.description)}")
             lines.append(" ".join(parts))
         if command.name != root.name and command.operands == KIND_CODE:
             lines.append(f"complete -c jccs -f -n {_fish_quote(condition)} -a '(__jccs_codes)'")
         if command.name != root.name and command.operands == KIND_PATH:
-            lines.append(f"complete -c jccs -n {_fish_quote(condition + '; and not __jccs_expects_rule')} -F")
+            lines.append(f"complete -c jccs -n {_fish_quote(condition)} -F")
         lines.append("")
     lines.append(f"# Subcommands: {subcommand_list}")
     return "\n".join(lines) + "\n"
@@ -1147,7 +1295,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
 
 def generate_completion(root: CommandSpec, shell: Shell) -> str:
     """
-        Completion script of a shell, generated from the command specifications and the built-in rule names.
+        Completion script of a shell, generated from the command specifications and the rules of the built-in sets.
 
         Parameters
         ----------
@@ -1162,7 +1310,7 @@ def generate_completion(root: CommandSpec, shell: Shell) -> str:
             The script.
     """
     commands: tuple[CommandCompletion, ...] = collect_commands(root)
-    rules: dict[str, tuple[str, ...]] = builtin_rule_names()
+    rules: tuple[RuleCompletion, ...] = builtin_rule_details()
     if shell is Shell.BASH:
         return generate_bash(commands, rules)
     if shell is Shell.ZSH:

@@ -6,7 +6,7 @@ from sources.constants import NO_SNAPSHOT_HINT
 from sources.enums import ExitCode, SeverityLevel, StatsSection
 from sources.errors.environment import HistoryStoreError
 from sources.insights.snapshot import Snapshot, read_snapshot
-from sources.insights.stats import ProjectStats, build_stats
+from sources.insights.stats import ProjectStats, build_stats, default_sections
 from sources.insights.store import global_directory, project_id
 from sources.outputs.terminal.layout import ascii_only, terminal_width
 from sources.outputs.terminal.style import Style
@@ -45,7 +45,7 @@ def run_stats(arguments: ParsedArguments, services: Services) -> ExitCode:
     snapshot: Snapshot | None = read_snapshot(directory, project_id(root))
     if snapshot is None:
         raise HistoryStoreError(f"No recorded check for '{root}'.", NO_SNAPSHOT_HINT)
-    sections: tuple[StatsSection, ...] = tuple(StatsSection(value) for value in flags["by"].value) or tuple(StatsSection)
+    sections: tuple[StatsSection, ...] = tuple(StatsSection(value) for value in flags["by"].value) or default_sections(snapshot)
     stats: ProjectStats = build_stats(
         snapshot,
         sections=sections,

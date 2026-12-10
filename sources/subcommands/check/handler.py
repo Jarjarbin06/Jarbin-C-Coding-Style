@@ -8,7 +8,6 @@ from typing import Any
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import GlobalConfig, find_project_root, history_settings, load_global_config
 from sources.constants import (
-    ANY_RULE,
     GLOBAL_CONFIG_FILE_NAME,
     LATEST_JOURNAL,
     LEVEL_EXTREME_SILENT,
@@ -382,10 +381,10 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
             The options.
     """
     flags: CommandArguments = arguments.command
-    only: list[str] = [category if rule == ANY_RULE else f"{category}/{rule}" for category, rule in flags["only"].value]
+    only: list[str] = list(flags["only"].value)
     overrides: dict[str, dict[str, str]] = {}
-    for category, rule, name, value in flags["override"].value:
-        overrides.setdefault(f"{category}/{rule}", {})[name] = value
+    for rule, name, value in flags["override"].value:
+        overrides.setdefault(rule, {})[name] = value
     config: Any = flags["config"].value
     strict: bool = flags["strict"].is_called
     targets: list[Path] = [services.cwd / Path(operand) for operand in arguments.operands]
@@ -428,6 +427,7 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         strict_heuristics=True if strict else None,
         use_cache=use_cache,
         cache_directory=cache_directory,
+        rulesets=tuple(flags["ruleset"].value),
     )
 
 

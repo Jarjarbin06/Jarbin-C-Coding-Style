@@ -8,7 +8,7 @@ Global (jccs)
 [x] --completion <bash|zsh|fish> - Print a shell completion script to stdout
 [x] --paths - Print the resolved config, rule and log directories in use
 [x] --clean - Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand (2.2.0)
-[x] --clean-all - Back up .JCCS (config, custom rules) to ~/.JCCS-global/backups, then remove it, after a confirmation (2.2.0)
+[x] --clean-all - Back up .JCCS (config, custom rules) to ~/.JCCS-global/backups, then remove it, after a confirmation; alone, never with a command (2.2.0; not inherited since 3.0.0)
 [x] --restore <project> - Restore the latest --clean-all backup of a project into the current .JCCS (2.2.0)
 [x] --clean-backups <project|all> - Delete the --clean-all backups of a project, or of every project, after a confirmation (2.2.0)
 [ ] --no-addons - Load no addon for this run, like JCCS_DISABLE_ADDONS=1; inherited by every subcommand (3.0.0)
@@ -17,8 +17,8 @@ jccs check
 [x] [<path> ...] - Files or directories to check
 [x] -r, --root <path> - Root directory to analyze
 [x] -e, --exclude <path> ... - Exclude one or more paths from scanning
-[x] -R, --only <category> <rule> ... - Restrict this run to specific rule(s)
-[x] -S, --override <category> <rule> <arg> <value> - Override a rule argument for this run only, not persisted
+[x] -R, --only <selector> ... - Restrict this run to specific rule(s): codes, qualified IDs, groups, code patterns (3.0.0 form)
+[x] -S, --override <rule> <arg> <value> - Override a rule argument for this run only, not persisted (3.0.0 form)
 [x] -s, --silent - Minimal output (summaries only)
 [x] --super-silent - Only the final result
 [x] --extreme-silent - No output at all
@@ -60,29 +60,29 @@ jccs check
 [x] --top <n> - Show only the N largest groups of the text report (2.2.0)
 [x] -i, --interactive - With --fix, ask before applying each safe fix (2.2.0)
 [x] --no-history - Do not record this run in the history (2.2.0)
-[ ] --ruleset <[language=]set> - Ruleset of a language for this run, repeatable (epitech, linux, gnu for C) (3.0.0)
-[ ] -R, --only / -S, --override with qualified rule IDs (jccs:epitech/functions/*) or codes; bare 2.x IDs refused (3.0.0)
+[x] --ruleset <[language=]set> - Ruleset of a language for this run, repeatable (epitech, linux, gnu for C) (3.0.0)
+[x] -R, --only / -S, --override with qualified rule IDs (jccs:epitech/functions/*) or codes; bare 2.x IDs refused (3.0.0)
 
 jccs rule
 [x] -l, --list - Show all categories, rules and configurable arguments
 [x] -c, --create <category> <name> - Generate a new custom rule .ini with every available customization field present
-[x] --show <category> <rule> - Display one rule's full config and metadata
-[x] -s, --set <category> <rule> <arg> <value> - Persist an argument value into the rule's .ini
-[x] --enable <category> <rule> - Turn a rule on by default
-[x] --disable <category> <rule> - Turn a rule off by default
-[x] --delete <category> <rule> - Remove a custom rule definition
-[x] --validate <path> - Check a .ini rule file for schema/syntax errors
+[x] --show <rule> - Display one rule's full config and metadata (rule: code or qualified ID, 3.0.0)
+[x] -s, --set <rule> <arg> <value> - Persist an argument value into the project config (3.0.0 form)
+[x] --enable <rule> - Turn a rule on by default; a rule of another ruleset joins the run alone (3.0.0 form)
+[x] --disable <rule> - Turn a rule off by default (3.0.0 form)
+[x] --delete <rule> - Remove a custom rule definition (3.0.0 form)
+[x] --validate <path> - Check everything about a rule file: syntax, schema, location, code prefix, clashes, references, rulesets, project settings, examples; notes for what is probably wrong (3.0.0)
 [x] --category <name> - Scope --list/--search to one category
 [x] --json - Emit rule listing/details as JSON
-[x] --reset <category> <rule> - Restore a rule's .ini to its default template values
-[x] --duplicate <category> <rule> <new-name> - Clone an existing rule under a new name as a starting point
-[x] --export <category> <rule> <path> - Write a rule's current config out to a given path
+[x] --reset <rule> - Restore a custom rule's .ini to its template and remove its settings (3.0.0 form)
+[x] --duplicate <rule> - Copy a rule of any ruleset into the project as project:<category>/<name>, code PRJ-<code>, original code as alias (3.0.0 form)
+[x] --export <rule> <path> - Write a rule's current config out to a given path (3.0.0 form)
 [x] --import <path> - Add a rule from an external .ini file
 [x] --search <keyword> - Find rules by keyword in their name or description
 [ ] --language <name> - With --create: language of the new rule, written as schema 4 `language =` (3.0.0)
-[ ] --ruleset <[language=]set> - Ruleset whose rules are listed, searched and shown (3.0.0)
-[ ] --list-rulesets - List every ruleset of every loaded language: package, language, prefix, default, selected (3.0.0)
-[ ] --show, --set, --enable, --disable, --delete, --reset, --duplicate, --export take a rule ID or a code instead of <category> <rule> (3.0.0)
+[x] --ruleset <[language=]set> - Ruleset whose rules are listed, searched and shown (3.0.0)
+[x] --list-rulesets - List every ruleset of every loaded language: package, language, prefix, default, selected (3.0.0)
+[x] --show, --set, --enable, --disable, --delete, --reset, --duplicate, --export take a rule ID or a code instead of <category> <rule> (3.0.0)
 
 jccs info
 [x] --version - Print program version
@@ -129,21 +129,21 @@ jccs watch
 [x] -f, --format <text|json> - Text screen, or one JSON object per run (2.2.0)
 [x] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
 [x] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
-[ ] --ruleset <[language=]set> - Ruleset of a language for every run, repeatable (3.0.0)
+[x] --ruleset <[language=]set> - Ruleset of a language for every run, repeatable (3.0.0)
 
 jccs explain
-[x] <code> - Epitech code, rule id, alias, check selector or internal code (2.2.0)
+[x] <code> - Rule code, qualified rule ID, alias, check selector or internal code (2.2.0; qualified IDs since 3.0.0)
 [x] --json - Emit the explanation as JSON (2.2.0)
 [x] --examples - Show every example instead of the first bad and good ones (2.2.0)
 [x] --no-examples - Show no example (2.2.0)
 [x] --list - Print every code with its title, one per line (2.2.0)
 [x] -c, --config <path> - Config whose values are shown as the effective arguments (2.2.0)
 [x] -r, --root <path> - Project whose config gives the effective arguments (2.2.0)
-[ ] --ruleset <[language=]set> - Ruleset used to resolve codes and list rules (3.0.0)
+[x] --ruleset <[language=]set> - Ruleset used to resolve codes and list rules (3.0.0)
 
 jccs stats
 [x] -r, --root <path> - Project whose last recorded full check is shown (2.2.0)
-[x] --by <rule|file|category|directory|severity> - Show only this section, repeatable (2.2.0)
+[x] --by <rule|file|category|ruleset|directory|severity> - Show only this section, repeatable (2.2.0; ruleset since 3.0.0)
 [x] --top <n> - Rows per section, default 10 (2.2.0)
 [x] --all-rows - Also list the rules, files, categories and folders without failing findings (2.2.0)
 [x] --graph - Draw each section as horizontal bars (failing findings, then the others) instead of a table (2.2.0)
@@ -151,7 +151,7 @@ jccs stats
 [x] --fail-on <info|minor|major|fatal> - Severity from which a finding is counted, recomputed from the recorded check (2.2.0)
 [x] --min-severity <info|minor|major|fatal> - Lowest severity included in the section tables (2.2.0)
 [ ] --by language - New section value of --by: findings per language (3.0.0)
-[ ] --by ruleset - New section value of --by: findings per ruleset (3.0.0)
+[x] --by ruleset - New section value of --by: findings per ruleset (3.0.0)
 
 jccs score
 [x] -r, --root <path> - Project whose last recorded full check is scored (2.2.0)
@@ -187,8 +187,8 @@ jccs init
 [x] --list-presets - List the available presets and where they come from, then exit (2.2.0)
 [x] --force - Overwrite an existing .jccs.ini or pre-commit hook, after a backup (2.2.0)
 [x] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
-[x] --completion - Install the completion script of the current shell (2.2.0)
-[x] --prompt - Print the shell prompt snippet instructions (2.2.0)
+[x] --install-completion - Install the completion script of the current shell (--completion before 3.0.0)
+[x] --install-prompt - Print the shell prompt snippet instructions (--prompt before 3.0.0)
 [x] --gitignore - Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore, default (2.2.0)
 [x] --no-gitignore - Leave .gitignore unchanged (2.2.0)
 [x] -y, --yes - No wizard: use the flags and the defaults (2.2.0)
@@ -201,7 +201,7 @@ jccs ui
 [x] --theme <name> - Color theme (default jccs-dark) (2.2.0)
 [x] --no-mouse - Disable mouse support (2.2.0)
 [x] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
-[ ] --ruleset <[language=]set> - Ruleset of a language for the session, repeatable (3.0.0)
+[x] --ruleset <[language=]set> - Ruleset of a language for the session, repeatable (3.0.0)
 
 jccs prompt
 [x] --shell <bash|zsh|fish|p10k> - Print the prompt snippet for this shell (2.2.0)

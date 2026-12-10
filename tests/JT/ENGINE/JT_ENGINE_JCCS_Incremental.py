@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import stat
 import tempfile
@@ -8,7 +9,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.cache.codec import encode_diagnostic
 from sources.constants import CACHE_FILE_NAME, CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
 from sources.diagnostics.model import Diagnostic, Location
-from sources.engine.api import CheckOptions, CheckReport, check_project
+from sources.engine.api import CheckOptions, CheckReport, analysis_settings, check_project
 from sources.engine.incremental import CacheStatistics, PlanSigner, _decode, _stable, spans_files
 from sources.enums import SeverityLevel
 from tests.JT.helpers import suite_exit_code
@@ -210,7 +211,7 @@ def JT_incremental_differential() -> None:
         warm: CheckReport = _check(root)
         fresh: CheckReport = _check(root, use_cache=False)
         total: int = len(fresh.result.files_analyzed)
-        Assertion(total == len(PROJECT) and _codes(fresh, "advanced/static") and _codes(fresh, "advanced/constant_pointers"), "sample project lost its findings")
+        Assertion(total == len(PROJECT) and _codes(fresh, "jccs:epitech/advanced/static") and _codes(fresh, "jccs:epitech/advanced/constant_pointers"), "sample project lost its findings")
         _same(cold, fresh, "cold")
         _same(warm, fresh, "warm")
         Assertion.eq((cold.cache.hits, cold.cache.analysed), (0, total), "cold run served files from the cache")
@@ -273,11 +274,11 @@ def JT_incremental_new_caller() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(directory)
         before: CheckReport = _check(root)
-        Assertion(any(path == "src/point.c" for path, _, _ in _codes(before, "advanced/static")), "no static candidate in src/point.c")
+        Assertion(any(path == "src/point.c" for path, _, _ in _codes(before, "jccs:epitech/advanced/static")), "no static candidate in src/point.c")
         (root / "src/main.c").write_text(PROJECT["src/main.c"].replace("point_sum(&point)", "point_sum(&point) + point_twice(1)"), encoding="utf-8")
         after: CheckReport = _check(root)
         _same(after, _check(root, use_cache=False), "new caller")
-        Assertion(not any(path == "src/point.c" for path, _, _ in _codes(after, "advanced/static")), "stale static candidate served from the cache")
+        Assertion(not any(path == "src/point.c" for path, _, _ in _codes(after, "jccs:epitech/advanced/static")), "stale static candidate served from the cache")
 
 
 def JT_incremental_settings_change() -> None:
@@ -292,23 +293,23 @@ def JT_incremental_settings_change() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(directory)
         _check(root)
-        overrides: dict[str, dict[str, str]] = {"advanced/static": {"exempt_names": "main, point_twice"}}
+        overrides: dict[str, dict[str, str]] = {"jccs:epitech/advanced/static": {"exempt_names": "main, point_twice"}}
         overridden: CheckReport = _check(root, argument_overrides=overrides)
         _same(overridden, _check(root, use_cache=False, argument_overrides=overrides), "--override")
-        Assertion(not any(path == "src/point.c" for path, _, _ in _codes(overridden, "advanced/static")), "--override ignored by the cache")
-        _append_config(root, "[rule:advanced/static]\nseverity = major\n")
+        Assertion(not any(path == "src/point.c" for path, _, _ in _codes(overridden, "jccs:epitech/advanced/static")), "--override ignored by the cache")
+        _append_config(root, "[rule:jccs:epitech/advanced/static]\nseverity = major\n")
         configured: CheckReport = _check(root)
         _same(configured, _check(root, use_cache=False), "config change")
-        Assertion(_codes(configured, "advanced/static") and all(level is SeverityLevel.MAJOR for _, _, level in _codes(configured, "advanced/static")), "config change ignored by the cache")
+        Assertion(_codes(configured, "jccs:epitech/advanced/static") and all(level is SeverityLevel.MAJOR for _, _, level in _codes(configured, "jccs:epitech/advanced/static")), "config change ignored by the cache")
         _write(root, {".JCCS/rules/team/no_todo.ini": CUSTOM_RULE.format(severity="major"), "src/todo.c": HEADER + "/* TODO */\n"})
-        _append_config(root, "[rule:team/no_todo]\nenabled = true\n")
+        _append_config(root, "[rule:project:team/no_todo]\nenabled = true\n")
         major: CheckReport = _check(root)
         _same(major, _check(root, use_cache=False), "custom rule")
-        Assertion.eq([level for _, _, level in _codes(major, "team/no_todo")], [SeverityLevel.MAJOR], "custom rule not run")
+        Assertion.eq([level for _, _, level in _codes(major, "project:team/no_todo")], [SeverityLevel.MAJOR], "custom rule not run")
         _write(root, {".JCCS/rules/team/no_todo.ini": CUSTOM_RULE.format(severity="minor")})
         minor: CheckReport = _check(root)
         _same(minor, _check(root, use_cache=False), "custom rule change")
-        Assertion.eq([level for _, _, level in _codes(minor, "team/no_todo")], [SeverityLevel.MINOR], "custom rule change ignored by the cache")
+        Assertion.eq([level for _, _, level in _codes(minor, "project:team/no_todo")], [SeverityLevel.MINOR], "custom rule change ignored by the cache")
 
 
 def JT_incremental_rename() -> None:
@@ -431,6 +432,31 @@ def JT_incremental_read_only_cache() -> None:
         unusable: CheckReport = _check(root, use_cache=True, cache_directory=blocker / "cache")
         Assertion(not unusable.cache.enabled and unusable.cache.problem is not None, f"unusable cache reported as usable: {unusable.cache}")
         _same(unusable, _check(root, use_cache=False), "unusable cache")
+
+
+def JT_incremental_qualified_rule_ids() -> None:
+    """
+        The file signature of the cache depends on the qualified rule IDs (plan 22, section 4.1): the same plan with
+        the bare 2.x IDs gives other signatures, so an entry written by JCCS 2.x is never served; a selected set changes
+        them too.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory)
+        report: CheckReport = _check(root)
+        settings: str = analysis_settings(report.config)
+        signer: PlanSigner = PlanSigner(report.plan, settings)
+        bare_rules = tuple(dataclasses.replace(bound, rule=dataclasses.replace(bound.rule, id=bound.rule.local_id)) for bound in report.plan.rules)
+        bare: PlanSigner = PlanSigner(dataclasses.replace(report.plan, rules=bare_rules), settings)
+        every: tuple[int, ...] = tuple(index for index in range(len(signer.entries)) if index not in signer.fresh)
+        Assertion(every and signer.signature(every) != bare.signature(every), "bare 2.x rule IDs give the same file signature")
+        Assertion(signer.plan_digest() != bare.plan_digest(), "bare 2.x rule IDs give the same plan digest")
+        linux: CheckReport = _check(root, rulesets=("linux",))
+        Assertion(PlanSigner(linux.plan, analysis_settings(linux.config)).plan_digest() != signer.plan_digest(), "the set does not change the digest")
 
 
 def JT_incremental_stable_settings() -> None:

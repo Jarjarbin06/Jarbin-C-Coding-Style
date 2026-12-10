@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) › Reference › Preset format
 
-The exact format of a preset of `jccs init --preset` (format version `1`, since 2.2.0): where **JCCS** looks for
+The exact format of a preset of `jccs init --preset` (format version `2`, since 3.0.0): where **JCCS** looks for
 it, its `[preset]` section, the sections it copies into `.JCCS/.jccs.ini`, `extends`, validation and rendering. For a
 task-oriented introduction, read [Set up a project](../guides/init.md#use-a-preset).
 
@@ -44,24 +44,29 @@ task-oriented introduction, read [Set up a project](../guides/init.md#use-a-pres
 
 The built-in presets live in `<install>/sources/configs/presets/`:
 
-| Name      | `init` default | Extends   | `fail_on` | `max_errors` | `strict_heuristics` | Rules                        | `[limits]` |
-|-----------|----------------|-----------|-----------|-------------:|---------------------|------------------------------|------------|
-| `epitech` | Yes            | -         | `minor`   | `0`          | `true`              | Stable rules                 | Epitech TA |
-| `strict`  | No             | `epitech` | `info`    | `0`          | `true`              | Every rule, preview ones too | Epitech TA |
-| `relaxed` | No             | -         | `major`   | `10`         | `false`             | Stable rules, no `info` rule | None       |
+| Name      | `init` default | `[rulesets]`  | `fail_on` | `max_errors` | `strict_heuristics` | Rules        | `[limits]` |
+|-----------|----------------|---------------|-----------|-------------:|---------------------|--------------|------------|
+| `epitech` | Yes            | `c = epitech` | `minor`   | `0`          | `true`              | Stable rules | Epitech TA |
+| `linux`   | No             | `c = linux`   | `minor`   | `0`          | not set (`false`)   | Stable rules | None       |
+| `gnu`     | No             | `c = gnu`     | `minor`   | `0`          | not set (`false`)   | Stable rules | None       |
 
 - **`epitech`:** the strict **Epitech C Coding Style** gate, with the limits of the Epitech automated tests (TA).
-- **`strict`:** built on `epitech`, so it keeps its `max_errors`, `strict_heuristics` and Epitech TA limits. Every
-  finding fails the run, `info` included, and every rule runs, preview rules included (`enable = *`).
-- **`relaxed`:** for a project that adopts the style step by step. Only `major` and `fatal` findings fail, 10 are
-  tolerated, heuristic checks give review items only, and the rules of severity `info` are disabled. It has no
-  `[limits]`: the run never fails on the thresholds of the TA.
+- **`linux`:** the **Linux** kernel coding style as published. Its guide publishes no rejection threshold, so the
+  preset has no `[limits]`.
+- **`gnu`:** the **GNU Coding Standards** as published, without `[limits]` for the same reason.
+
+Each ruleset ships a preset of the same name. The `strict` and `relaxed` presets of 2.x were removed in 3.0.0:
+`--preset strict` stops with exit code `2` (`Unknown preset 'strict'.`).
 
 ### The epitech preset
 
 The `epitech` preset sets these keys, with their comments; every other key keeps its default:
 
 ```ini
+# Ruleset of the C files: the Epitech C Coding Style.
+[rulesets]
+c = epitech
+
 [jccs]
 # Findings of severity minor and above fail the run; info findings are shown with --min-severity info, never counted.
 fail_on = minor
@@ -92,50 +97,26 @@ info =
 The `major` and `minor` limits come from the usual practice of the **Epitech** automated tests, not from the coding
 style document. See [Compare with grader limits](../guides/limits.md).
 
-### The strict preset
+### The linux preset
 
-The `strict` preset extends `epitech` and sets these keys over it:
-
-```ini
-[preset]
-name = strict
-extends = epitech
-
-[jccs]
-# Every severity fails the run, info included.
-fail_on = info
-
-[rules]
-# Every rule, preview rules included.
-enable = *
-```
-
-Its rendered file says `# Built on: epitech.` and holds the `[limits]` of `epitech` unchanged.
-
-### The relaxed preset
-
-The `relaxed` preset sets these keys, with their comments:
+The `linux` preset sets these keys, with their comments; the `gnu` preset sets the same keys, with `c = gnu`:
 
 ```ini
+# Ruleset of the C files: the Linux kernel coding style.
+[rulesets]
+c = linux
+
 [jccs]
-# Only major and fatal findings fail the run.
-fail_on = major
-# Up to 10 failing findings are tolerated; lower it as the project improves.
-max_errors = 10
-# Heuristic checks give review items that never fail the run.
-strict_heuristics = false
+# Findings of severity minor and above fail the run; info findings never do.
+fail_on = minor
+# No failing finding is tolerated.
+max_errors = 0
 
 [rules]
+# Every stable rule of the set: none is added, none is removed.
 enable =
 disable =
-    C-A1
-    C-A2
-    C-A3
-    C-A4
-    extensions/language_extensions
 ```
-
-The `disable` list holds the built-in rules of severity `info`. Its `[limits]` keys stay empty: no limit.
 
 ## Structure
 
@@ -148,6 +129,7 @@ or `key: value`, values continued on indented lines, full-line comments starting
 | `[jccs]`            | No       | Any key of [`[jccs]`](configuration-file.md#jccs)                    |
 | `[paths]`           | No       | Any key of [`[paths]`](configuration-file.md#paths)                  |
 | `[rules]`           | No       | Any key of [`[rules]`](configuration-file.md#rules)                  |
+| `[rulesets]`        | No       | Any key of [`[rulesets]`](configuration-file.md#rulesets)            |
 | `[history]`         | No       | Any key of [`[history]`](configuration-file.md#history)              |
 | `[limits]`          | No       | Any key of [`[limits]`](configuration-file.md#limits)                |
 | `[rule:<id>]`       | No       | Any key of [`[rule:<id>]`](configuration-file.md#ruleid)             |
@@ -166,13 +148,15 @@ or `key: value`, values continued on indented lines, full-line comments starting
 |--------------------|-----------------------|---------|----------------------------------------------------------------------|
 | `name`             | name                  | -       | Required; the name of `--preset <name>`                              |
 | `description`      | text, several lines   | -       | Required; the first line is shown by `--list-presets` and the wizard |
-| `schema`           | integer, at least `1` | `1`     | Version of the preset format; a version above `1` is refused         |
+| `schema`           | integer, `2`          | `2`     | Version of the preset format; `1` is from 2.x, above `2` is refused  |
 | `extends`          | name or path          | not set | Base preset applied first: see [Extends](#extends)                   |
 | `min_jccs_version` | version, e.g. `2.2.0` | not set | An older **JCCS** refuses the preset                                 |
 
 - **`name`:** lower-case letters, digits, `-` and `_`, starting with a letter or a digit. `none` is reserved. For a
   built-in or global preset it equals the file name without `.ini`; a preset given by path may have any valid name.
 - **`description`:** continuation lines are kept and written in the header of the rendered file.
+- **`schema`:** `1` is the format of **JCCS** 2.x, whose rule IDs changed in 3.0.0: such a preset is refused with
+  exit code `3` and the [migration guide](../guides/migrating-to-3.md). **JCCS** never rewrites it.
 - **`min_jccs_version`:** guards the preset itself. To make an older **JCCS** refuse the project, set
   `[jccs] min_jccs_version` in the preset: it is copied into `.JCCS/.jccs.ini`.
 - Any other key of `[preset]` is refused, with a close spelling when there is one.
@@ -181,14 +165,15 @@ or `key: value`, values continued on indented lines, full-line comments starting
 
 Every section other than `[preset]` is written into `.JCCS/.jccs.ini`:
 
-| Section                                                 | Written as                                                      |
-|---------------------------------------------------------|-----------------------------------------------------------------|
-| `[jccs]`, `[paths]`, `[rules]`, `[history]`, `[limits]` | Each key set by the preset replaces its default, in place       |
-| `[rule:<id>]`                                           | An active section, in place of the commented block of that rule |
-| `[override:<glob>]`                                     | An active section at the end of the file, in the preset order   |
+| Section                                                               | Written as                                                      |
+|-----------------------------------------------------------------------|-----------------------------------------------------------------|
+| `[jccs]`, `[paths]`, `[rules]`, `[rulesets]`, `[history]`, `[limits]` | Each key set by the preset replaces its default, in place       |
+| `[rule:<id>]`                                                         | An active section, in place of the commented block of that rule |
+| `[override:<glob>]`                                                   | An active section at the end of the file, in the preset order   |
 
 Keys that the preset leaves out keep their documented default in the rendered file. The rendered file says
-`version = 2`, so a preset can set `[limits]`; a preset that sets `version = 1` together with `[limits]` is refused.
+`version = 3`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `.jccs.ini`. Rule IDs in
+the preset are the 3.0.0 ones: codes, qualified IDs, groups or code patterns.
 
 ## Extends
 
@@ -218,8 +203,8 @@ A preset is checked when it is loaded, and again once rendered, before `jccs ini
 2. The other sections, with the loader of `.JCCS/.jccs.ini`: unknown sections and keys, value types and ranges,
    duplicate keys. Problems name the preset file, and its line when the loader knows it.
 3. Each preset of the `extends` chain, the same way.
-4. The rendered file, against the rules **JCCS** knows, built-in and custom: unknown rule selectors, unknown rule
-   arguments, unknown checks, a rule configured twice, no active rule left.
+4. The rendered file, against the rules and rulesets **JCCS** knows, built-in and custom: unknown rulesets, 2.x rule
+   IDs, unknown rule selectors, unknown rule arguments, unknown checks, a rule configured twice, no active rule left.
 
 Every problem stops `jccs init` with exit code `3`. Nothing is written.
 
@@ -232,7 +217,7 @@ The rendered `.JCCS/.jccs.ini` is the file that `jccs check` generates, with the
 | Header               | After the 5 generic lines: `# Preset: <name> (jccs init --preset <name>).`                          |
 | Header               | `# Built on: <bases>.` when the preset extends another one                                          |
 | Header               | The description, one comment line per line                                                          |
-| Fixed section header | The comments of the preset section, above `[jccs]`, `[paths]`, `[rules]`, `[history]` or `[limits]` |
+| Fixed section header | The comments of the preset section, above `[jccs]`, `[rulesets]` or another fixed section           |
 | Fixed key            | Generic description, then the preset comments, then the preset value                                |
 | List value           | The layout of the preset: one item per line, indented with 4 spaces                                 |
 | `[rule:<id>]`        | Active, after the per-rule introduction; the commented block of that rule is dropped                |
@@ -243,24 +228,33 @@ uses this to tell a file that was never edited from an edited one.
 
 ## Listing
 
-`jccs init --list-presets` prints the built-in presets, then the global ones, sorted by name in each group:
+`jccs init --list-presets` prints the presets grouped by the ruleset they select, then the presets that select none
+under `Default rulesets`, then the invalid ones under `Invalid`. In each group, built-in presets come first, then the
+global ones, sorted by name:
 
 ```text
 Presets (jccs init --preset <name>):
+c=epitech: Epitech C Coding Style
   epitech  built-in  The Epitech C coding style, strict, with the rejection limits of the Epitech automated tests (TA).
-  relaxed  built-in  For a project that adopts the style step by step: only major and fatal findings fail, 10 tolerated.
-  strict   built-in  Stricter than epitech: every rule, preview ones included, and every finding fails the run.
-                     built on: epitech
-  broken   global    invalid: /home/user/.JCCS-global/presets/broken.ini:6: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+c=gnu: GNU Coding Standards
+  gnu      built-in  The C style of the GNU Coding Standards as published: any minor, major or fatal finding fails.
+c=linux: Linux kernel coding style
+  linux    built-in  The Linux kernel coding style as published: any minor, major or fatal finding fails the run.
+Default rulesets
   school   global    Settings shared by every project of the school.
   team     global    Rules of the team: school settings, shorter functions, no rule on the tests.
                      built on: school
+Invalid
+  broken   global    invalid: /home/user/.JCCS-global/presets/broken.ini:7: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
 none: the built-in defaults.
 Write your own presets in /home/user/.JCCS-global/presets/<name>.ini.
 ```
 
+The questions of `jccs init` group the presets the same way.
+
 | Column or line | Content                                                                    |
 |----------------|----------------------------------------------------------------------------|
+| Group header   | `<language>=<set>: <title>`, `Default rulesets` or `Invalid`               |
 | Name           | File name without `.ini`                                                   |
 | Source         | `built-in` or `global`                                                     |
 | Summary        | First line of `description`, or `invalid:` and the first line of the error |
@@ -283,7 +277,10 @@ starts with its path, and its line when it is known (`<file>:<line>: `):
 | `Invalid preset name '<name>'.`                                                     | `3`       |
 | `The preset is named '<name>' but its file is '<file>'.`                            | `3`       |
 | `Unknown key '<key>' in [preset].`                                                  | `3`       |
-| `This preset uses the preset format <n>; JCCS <version> reads up to 1.`             | `3`       |
+| `This preset uses the preset format <n>; JCCS <version> reads up to 2.`             | `3`       |
+| `preset schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need preset schema 2.`      | `3`       |
+| `'<id>' is not a rule ID in JCCS 3.0.0; did you mean <qualified ID>?`               | `3`       |
+| `Unknown ruleset '<name>' for <language> in [rulesets].`                            | `3`       |
 | `This preset needs JCCS <version> or newer (running <version>).`                    | `3`       |
 | `Unknown preset '<name>' in extends.`                                               | `3`       |
 | `The extends chain loops back to this preset.`                                      | `3`       |
@@ -305,6 +302,20 @@ jccs: error: /home/user/project/bad.ini: Unknown rule selector 'C-Z9'.
 hint: Did you mean 'C-G9'?
 ```
 
+A 2.x rule ID, such as `disable = functions`, gives the qualified form to use:
+
+```text
+jccs: error: /home/user/project/bad.ini: 'functions' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/functions/*?
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
+```
+
+A preset of **JCCS** 2.x names the line of its `schema` key:
+
+```text
+jccs: error: /home/user/.JCCS-global/presets/school.ini:4: preset schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need preset schema 2.
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
+```
+
 ## Full example
 
 A preset that sets keys of every kind of section, built on another preset named `school`:
@@ -313,6 +324,7 @@ A preset that sets keys of every kind of section, built on another preset named 
 [preset]
 name = team
 description = Rules of the team: school settings, shorter functions, no rule on the tests.
+schema = 2
 extends = school
 
 [jccs]
@@ -331,7 +343,7 @@ max_lines = 25
 
 [override:tests/**]
 # No function rules in the tests.
-disable = functions
+disable = C-F*
 ```
 
 `jccs init --preset team` writes, among the generated lines:
@@ -353,7 +365,7 @@ max_lines = 25
 ...
 [override:tests/**]
 # No function rules in the tests.
-disable = functions
+disable = C-F*
 ```
 
 ## See also

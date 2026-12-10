@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.application import main
 from sources.enums import ExitCode
 from sources.insights.snapshot import snapshot_path
-from sources.insights.stats import density, directory_of
+from sources.insights.stats import INTERNAL_RULESET, density, directory_of, rule_category, rule_ruleset
 from sources.insights.store import project_id
 from sources.services import Services
 from tests.JT.helpers import suite_exit_code
@@ -256,6 +257,50 @@ def JT_stats_thresholds_and_refusals() -> None:
         Assertion(code == int(ExitCode.OK) and json.loads(out)["project"]["root"] == str(root), "-r another project")
         code, _, err = _run(["stats"], root, {})
         Assertion(code == int(ExitCode.ENVIRONMENT) and "JCCS_GLOBAL_DIR" in err, f"no global directory: {err!r}")
+
+
+def JT_stats_rulesets() -> None:
+    """
+        `stats --by ruleset` counts the findings of each qualified set (plan 22, section 7); without `--by` the
+        Rulesets section is shown only when the findings come from several sets; categories and sets are read from
+        qualified rule IDs, and the snapshot records the sets of the run.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(
+        [rule_ruleset(item) for item in ("jccs:epitech/functions/number_of_lines", "project:naming/no_foo", "jccs/syntax-error")],
+        ["jccs:epitech", "project", INTERNAL_RULESET], "set of a rule ID",
+    )
+    Assertion.eq(
+        [rule_category(item) for item in ("jccs:linux/global_scope/trailing_whitespace", "project:naming/no_foo", "jccs/syntax-error")],
+        ["global_scope", "naming", "jccs"], "category of a rule ID",
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        root, env = _project(Path(directory))
+        _, out, _ = _run(["stats", "--no-color"], root, env)
+        Assertion("Rulesets" not in out, "Rulesets section with one set")
+        _, out, _ = _run(["stats", "--no-color", "--by", "ruleset"], root, env)
+        Assertion("Rulesets" in out and "\n  jccs:epitech " in out and "Top rules" not in out, out)
+        document = json.loads(_run(["stats", "--json"], root, env)[1])
+        Assertion.eq(document["run"]["rulesets"], {"c": "jccs:epitech"}, "sets of the snapshot")
+        Assertion("ruleset" not in document["sections"], "JSON ruleset section with one set")
+        Assertion(all(row["rule_id"].startswith("jccs:epitech/") for row in document["sections"]["rule"]), "rule IDs not qualified")
+        Assertion("control_structures" in {row["name"] for row in document["sections"]["category"]}, "category not read from the qualified ID")
+        config: Path = root / ".JCCS" / ".jccs.ini"
+        text: str = config.read_text(encoding="utf-8")
+        text = re.sub(r"(\[rules\][^\[]*?\nenable =)[^\n]*", r"\1 C-C3", text, count=1)
+        config.write_text(re.sub(r"(\[rulesets\][^\[]*?\nc =)[^\n]*", r"\1 linux", text, count=1), encoding="utf-8")
+        _run(["check", "-s"], root, env)
+        document = json.loads(_run(["stats", "--json"], root, env)[1])
+        Assertion.eq(document["run"]["rulesets"], {"c": "jccs:linux"}, "sets of the linux snapshot")
+        rows = {row["name"]: (row["counted"], row["total"]) for row in document["sections"]["ruleset"]}
+        Assertion.eq(set(rows), {"jccs:epitech", "jccs:linux"}, "sets of a mixed run")
+        Assertion.eq(rows["jccs:epitech"], (1, 1), "C-C3 counted under jccs:epitech")
+        _, out, _ = _run(["stats", "--no-color"], root, env)
+        Assertion(out.index("Categories") < out.index("Rulesets") < out.index("Directories"), "Rulesets section not shown in order")
 
 
 # ---------------------------------------------------------------------------

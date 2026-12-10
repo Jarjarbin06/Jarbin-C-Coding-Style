@@ -121,11 +121,14 @@ name. Makefiles and other files are read as text only.
 
 ## Rules and checks
 
-A **rule** matches one item of the **Epitech C Coding Style**, such as rule `C-L3`, or an extension. Each rule is an
-`.ini` file made of one or more **checks**; a check names a built-in detection routine and its parameters, so
+A **rule** matches one item of a published guide, such as rule `C-L3` of the **Epitech C Coding Style**, or an
+extension. Rules are grouped in **rulesets**, one per guide: `epitech` (the default), `linux` and `gnu` for C. Each
+run uses one ruleset per language, chosen by `[rulesets]` or `--ruleset`. Each rule is an `.ini` file made of one or
+more **checks**; a check names a built-in detection routine and its parameters, so
 `C-L3:binary_operator` is one check of rule `C-L3`.
 
-The active rules are the stable rules, plus what `[rules] enable` adds, minus what `[rules] disable` removes. `--only`
+The active rules are the stable rules of the selected rulesets, plus what `[rules] enable` adds, minus what
+`[rules] disable` removes. `--only`
 replaces this selection for one run. Custom rules from `.JCCS/rules/` are loaded with the built-in ones and follow the
 same format. `jccs rule --list` prints the rules of your version and whether each is active.
 

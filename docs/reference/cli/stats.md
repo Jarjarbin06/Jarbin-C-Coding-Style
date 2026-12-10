@@ -44,12 +44,12 @@ jccs stats --root src
 
 ## `--by`
 
-| Syntax                                             | Default | Since |
-|----------------------------------------------------|---------|-------|
-| `--by <rule\|file\|category\|directory\|severity>` | none    | 2.2.0 |
+| Syntax                                                      | Default | Since |
+|-------------------------------------------------------------|---------|-------|
+| `--by <rule\|file\|category\|ruleset\|directory\|severity>` | none    | 2.2.0 |
 
 Show only this section (repeatable); the totals are always shown. `<section>` is one of `rule`, `file`, `category`,
-`directory`, `severity`. Can be given several times; the values add up.
+`ruleset`, `directory`, `severity`. Can be given several times; the values add up.
 
 Example:
 
@@ -147,7 +147,7 @@ jccs stats --min-severity minor
 ## Global flags
 
 These flags of `jccs` are also accepted after `stats`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
+[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

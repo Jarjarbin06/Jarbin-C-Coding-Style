@@ -210,13 +210,59 @@ def render_presets(listings: list[PresetListing], context_global: Path | None) -
         return f"No preset is available yet.\nWrite one in {where}, or give the path of a preset file to --preset.\n{NO_PRESET}: the built-in defaults.\n"
     width: int = max(len(listing.name) for listing in listings)
     lines: list[str] = ["Presets (jccs init --preset <name>):"]
-    for listing in listings:
-        text: str = listing.preset.summary if listing.preset is not None else f"invalid: {listing.error}"
-        lines.append(f"  {listing.name:<{width}}  {listing.source.value:<8}  {text}")
-        if listing.preset is not None and len(listing.preset.chain) > 1:
-            lines.append(f"  {'':<{width}}  {'':<8}  built on: {', '.join(listing.preset.chain[:-1])}")
+    for header, group in group_presets(listings):
+        lines.append(header)
+        for listing in group:
+            text: str = listing.preset.summary if listing.preset is not None else f"invalid: {listing.error}"
+            lines.append(f"  {listing.name:<{width}}  {listing.source.value:<8}  {text}")
+            if listing.preset is not None and len(listing.preset.chain) > 1:
+                lines.append(f"  {'':<{width}}  {'':<8}  built on: {', '.join(listing.preset.chain[:-1])}")
     lines.extend([f"{NO_PRESET}: the built-in defaults.", f"Write your own presets in {where}."])
     return "\n".join(lines) + "\n"
+
+
+def group_presets(listings: list[PresetListing]) -> list[tuple[str, list[PresetListing]]]:
+    """
+        Presets grouped by the rulesets they select (plan 22, section 6): one group per `<language>=<set>`
+        selection, sorted, then the presets that select no set (the default sets), then the invalid ones.
+
+        Parameters
+        ----------
+        listings : list[PresetListing]
+            The presets found.
+
+        Returns
+        ----------
+        list[tuple[str, list[PresetListing]]]
+            (header, presets) pairs; a header is `c=epitech: Epitech C Coding Style`, `Default rulesets` or `Invalid`.
+    """
+    from sources.rules.rulesets import RulesetRegistry
+
+    registry: RulesetRegistry = RulesetRegistry.builtin()
+    groups: dict[str, list[PresetListing]] = {}
+    for listing in listings:
+        if listing.preset is None:
+            key: str = "~invalid"
+        elif listing.preset.rulesets:
+            key = ", ".join(f"{language}={name}" for language, name in sorted(listing.preset.rulesets.items()))
+        else:
+            key = "~default"
+        groups.setdefault(key, []).append(listing)
+    result: list[tuple[str, list[PresetListing]]] = []
+    for key in sorted(groups):
+        if key == "~invalid":
+            header: str = "Invalid"
+        elif key == "~default":
+            header = "Default rulesets"
+        else:
+            titles: list[str] = []
+            for item in key.split(", "):
+                language, _, name = item.partition("=")
+                found = registry.find(name, language)
+                titles.append(found[0].title if len(found) == 1 else name)
+            header = f"{key}: {', '.join(titles)}"
+        result.append((header, groups[key]))
+    return result
 
 
 def parent_project(root: Path) -> Path | None:
@@ -268,7 +314,7 @@ def validated_config(text: str, preset: Preset | None, context: InitContext) -> 
     try:
         config: ProjectConfig = load_config_text(text, path, directory)
         custom: Path | None = config.custom_rules_directory
-        build_plan(RuleCatalog.load([custom] if custom is not None and custom.is_dir() else []), config)
+        build_plan(RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix), config)
     except PresetError:
         raise
     except JccsError as error:
@@ -503,7 +549,7 @@ def pre_commit_actions(cache_dir: str, context: InitContext) -> list[Action]:
 
 def completion_actions(context: InitContext, shell: Shell | None = None) -> list[Action]:
     """
-        Steps of `--completion` (plan 16, section 3.7): the script of the shell of `$SHELL` at its user path. rc
+        Steps of `--install-completion` (plan 16, section 3.7): the script of the shell of `$SHELL` at its user path. rc
         files are read, never written (SETUP-35). `jccs ui` passes another shell (ui/09 UIS-14, UIJ-07).
 
         Parameters
@@ -590,7 +636,7 @@ def prompt_loaded(shell: Shell, env: Mapping[str, str]) -> bool:
 
 def prompt_actions(context: InitContext) -> list[Action]:
     """
-        Steps of `--prompt` (plan 16, section 3.8): instructions only, nothing is written.
+        Steps of `--install-prompt` (plan 16, section 3.8): instructions only, nothing is written.
 
         Parameters
         ----------
@@ -853,9 +899,9 @@ class InitAnswers:
         hooks : HookKind
             `--hooks`.
         completion : bool
-            `--completion`.
+            `--install-completion`.
         prompt : bool
-            `--prompt`.
+            `--install-prompt`.
         gitignore : bool
             `--gitignore` (True) or `--no-gitignore` (False).
     """
@@ -887,9 +933,9 @@ class InitAnswers:
             argv += ["--preset", self.preset]
         argv += ["--hooks", self.hooks.value]
         if self.completion:
-            argv.append("--completion")
+            argv.append("--install-completion")
         if self.prompt:
-            argv.append("--prompt")
+            argv.append("--install-prompt")
         argv.append("--gitignore" if self.gitignore else "--no-gitignore")
         if self.force:
             argv.append("--force")
@@ -1056,9 +1102,9 @@ class InitInspection:
         pre_commit : StepPreview
             `--hooks pre-commit`.
         completion : StepPreview
-            `--completion`.
+            `--install-completion`.
         prompt : StepPreview
-            `--prompt`.
+            `--install-prompt`.
         gitignore : StepPreview
             `--gitignore`.
         prompt_loaded : bool

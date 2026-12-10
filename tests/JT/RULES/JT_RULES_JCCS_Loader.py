@@ -69,8 +69,9 @@ def JT_loader_defaults() -> None:
             Nothing.
     """
     rule = _load(RULE_HEADER + SIMPLE_CHECK)
-    Assertion.eq((rule.id, rule.category, rule.name), ("demo/sample", "demo", "sample"), "invalid identity")
-    Assertion.eq(rule.code, "demo/sample", "invalid default code")
+    Assertion.eq((rule.id, rule.category, rule.name), ("project:demo/sample", "demo", "sample"), "invalid identity")
+    Assertion.eq((rule.package, rule.ruleset, rule.local_id, rule.custom), ("project", None, "demo/sample", True), "invalid custom rule identity")
+    Assertion.eq(rule.code, "project:demo/sample", "invalid default code")
     Assertion.eq(rule.applies_to, frozenset({FileKind.C, FileKind.H}), "invalid default applies_to")
     Assertion.eq((rule.detection, rule.status, rule.suppressible), (Detection.AUTOMATIC, RuleStatus.PREVIEW, True), "invalid defaults")
     check = rule.checks[0]
@@ -97,7 +98,7 @@ def JT_loader_full_rule() -> None:
     )
     rule = _load(text)
     Assertion.eq(rule.code, "C-X1", "Epitech ref not used as code")
-    Assertion.eq(rule.selectors, ("demo/sample", "C-X1", "DEMO1"), "invalid selectors")
+    Assertion.eq(rule.selectors, ("project:demo/sample", "C-X1", "DEMO1"), "invalid selectors")
     Assertion(rule.suppressible is False, "fatal rule suppressible")
     Assertion.eq(rule.applies_to, frozenset(FileKind), "'any' not expanded")
     Assertion.eq(rule.arguments["max_lines"].default, 20, "invalid argument default")
@@ -228,7 +229,8 @@ def JT_loader_file_location() -> None:
 
 def JT_loader_rule_schemas() -> None:
     """
-        Schemas 2 and 3 load; schema 3 adds `[rule] advice`, refused in a schema 2 file; another schema is refused.
+        Schemas 2, 3 and 4 load; schema 3 adds `[rule] advice`, schema 4 adds `[rule] rulesets` and `[standard]`, both
+        refused in an older file; another schema is refused.
 
         Returns
         ----------
@@ -241,7 +243,14 @@ def JT_loader_rule_schemas() -> None:
     Assertion.eq(rule.advice, "Do it by hand.", "advice of a schema 3 rule")
     Assertion.eq(_load(RULE_HEADER + SIMPLE_CHECK).advice, "", "no advice in schema 2")
     _error(RULE_HEADER + "advice = Do it by hand.\n" + SIMPLE_CHECK, "needs schema 3")
-    _error(RULE_HEADER.replace("schema = 2", "schema = 4") + SIMPLE_CHECK, "Unsupported schema")
+    header4: str = RULE_HEADER.replace("schema = 2", "schema = 4")
+    rule = _load(header4 + "rulesets = linux, gnu\n" + SIMPLE_CHECK + "[standard]\nname = Guide\nversion = 1\nref = 2.1\n")
+    Assertion.eq(rule.rulesets, ("linux", "gnu"), "rulesets of a schema 4 rule")
+    Assertion.eq((rule.standard.name, rule.standard.version, rule.standard.ref), ("Guide", "1", "2.1"), "[standard] of a schema 4 rule")
+    _error(header3 + "rulesets = linux\n" + SIMPLE_CHECK, "needs schema 4")
+    _error(header3 + SIMPLE_CHECK + "[standard]\nname = Guide\n", "needs schema 4")
+    _error(header4 + SIMPLE_CHECK + "[standard]\nbanana = 1\n", "Unknown key 'banana' in [standard]")
+    _error(RULE_HEADER.replace("schema = 2", "schema = 5") + SIMPLE_CHECK, "Unsupported schema")
 
 
 # ---------------------------------------------------------------------------

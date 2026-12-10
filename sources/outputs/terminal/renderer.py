@@ -395,6 +395,9 @@ def render_text(view: ReportView, options: TextOptions) -> str:
     style: Style = options.style
     report = view.report
     lines: list[str] = []
+    header: str | None = view.rulesets_header()
+    if header is not None and options.level <= LEVEL_SILENT:
+        lines.extend([header, ""])
     if options.level == LEVEL_NORMAL and not options.summary_only:
         lines.extend(_findings_part(view, options))
     if options.level <= LEVEL_SILENT:

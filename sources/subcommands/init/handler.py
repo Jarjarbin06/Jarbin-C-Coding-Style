@@ -24,6 +24,7 @@ from sources.setup.project_init import (
     parent_project,
     prompt_loaded,
     refuse_edited,
+    group_presets,
     render_presets,
     shown,
 )
@@ -68,8 +69,8 @@ def _choose(flags: CommandArguments, context: InitContext, state: str, preset: P
     write_config: bool = state != CONFIG_EDITED or context.force
     preset_chosen: bool = flags["preset"].is_called
     hooks: HookKind | None = HookKind(flags["hooks"].value) if flags["hooks"].is_called else None
-    completion: bool | None = True if flags["completion"].is_called else None
-    prompt: bool | None = True if flags["prompt"].is_called else None
+    completion: bool | None = True if flags["install_completion"].is_called else None
+    prompt: bool | None = True if flags["install_prompt"].is_called else None
     shell: Shell | None = login_shell(services.env)
     interactive: bool = not flags["yes"].is_called and services.is_tty(services.stdin) and services.is_tty(services.stdout)
     if interactive:
@@ -77,7 +78,10 @@ def _choose(flags: CommandArguments, context: InitContext, state: str, preset: P
         if write_config and not preset_chosen:
             valid: list[PresetListing] = [listing for listing in available_presets(gdir) if listing.preset is not None]
             if valid:
-                services.stderr.write("Presets:\n" + "".join(f"  {listing.name}: {listing.preset.summary}\n" for listing in valid if listing.preset is not None))
+                services.stderr.write("Presets:\n" + "".join(
+                    f"{header}\n" + "".join(f"  {listing.name}: {listing.preset.summary}\n" for listing in group if listing.preset is not None)
+                    for header, group in group_presets(valid)
+                ))
                 answer: str = ask_choice(services, "Preset", [NO_PRESET, *(listing.name for listing in valid)], preset.name if preset is not None else NO_PRESET)
                 preset = next((listing.preset for listing in valid if listing.name == answer), None)
         if hooks is None:

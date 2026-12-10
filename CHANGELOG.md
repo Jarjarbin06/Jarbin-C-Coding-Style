@@ -3,6 +3,90 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [Unreleased]
+
+### Removed
+
+- **Breaking:** the built-in presets `strict` and `relaxed`. The built-in presets are `epitech` (default), `linux`
+  and `gnu`; write your own in `~/.JCCS-global/presets/`.
+
+### Changed
+
+- **Breaking:** rule IDs are qualified: `jccs:<set>/<category>/<name>` for the built-in rules
+  (`jccs:epitech/functions/number_of_lines`) and `project:<category>/<name>` for custom rules. The 2.x form
+  (`functions/number_of_lines`, `functions`, `functions/*`) is refused everywhere with the qualified suggestion: exit 3
+  in a configuration file, exit 2 on the command line. Rule codes (`C-F4`) do not change. See
+  `docs/guides/migrating-to-3.md`.
+- **Breaking:** `.jccs.ini` schema 3 (`version = 3`). Files of schema 1 and 2 are refused with exit 3 and the
+  migration guide; JCCS never rewrites them.
+- **Breaking:** `--clean-all` runs alone: it is no longer inherited by the subcommands nor offered by their
+  completion, and `jccs --clean-all <command>` stops with exit code 2 before asking anything. `--clean` still runs
+  before a command.
+- **Breaking:** `jccs init --completion` and `--prompt` are renamed `--install-completion` and `--install-prompt`, so
+  that they no longer share a name with the global `jccs --completion <shell>` (which prints the script) and with
+  `jccs prompt` (which prints the segment).
+- **Breaking:** rule flags take one rule, by code or qualified ID, instead of `<category> <rule>`: `check -R/--only`
+  takes selectors (`C-F4`, `jccs:epitech/functions/*`, `C-F*`), `check -S/--override <rule> <arg> <value>`, and
+  `rule --show`, `--set`, `--enable`, `--disable`, `--delete`, `--reset`, `--export` take `<rule>`.
+- **Breaking:** `rule --duplicate <rule>` copies a rule of any ruleset into the project under the same name, as
+  `project:<category>/<name>` with the code `PRJ-<code>` and the original code as alias; custom rules may reuse the
+  name of a built-in rule.
+- Built-in rule files moved from `sources/rules/categories/` to `sources/rules/sets/<set>/`.
+- Rule file schema 4, written by `rule --create` and used by every built-in rule: `[rule] rulesets` (the rulesets a
+  custom rule runs with) and the `[standard]` section. Schemas 2 and 3 still load.
+- **Breaking:** preset files use `[preset] schema = 2`; 2.x presets (schema 1) are refused with exit 3 and the
+  migration guide. `jccs init --list-presets` and the wizard group the presets by ruleset, and the presets write
+  `[rulesets]`.
+- `explain` accepts the qualified IDs and codes of every ruleset; `explain --list` groups the codes by language and
+  ruleset (`--json` entries gain `language`, `ruleset`, `ruleset_title`, `selected`).
+- Zsh completion lists the global flags of a subcommand (`--help`, `--no-color`, `--clean`...) in their own group,
+  `-- global options --`, after the flags of the subcommand; the group headers are plural (`-- options --`,
+  `-- check options --`). New default style tag `global-options`.
+- Shell completion offers ruleset names after `--ruleset`, and the codes and qualified IDs of every ruleset for the
+  rule flags, `-R`, `-S` and `explain`.
+- `doctor` checks the selectors and rulesets of the project configuration; `--paths` shows `builtin_rules` as
+  `sources/rules/sets`.
+- `rule --list` and `--search` show the rules of every ruleset, grouped by ruleset and category, with the state
+  `not selected`; `rule --list --json` and `--show --json` have `schema_version` 2 (`package`, `ruleset`,
+  `language`, `selected`).
+- The generated rule pages moved to `docs/reference/rules/<set>/`.
+- **Breaking:** JSON report `schema_version` 2: `run.rulesets` (`{language: set}`), and qualified IDs in
+  `diagnostics[].rule`, `summary.by_rule` and `fixes[].rule`. SARIF `rules[].id` is qualified, with
+  `properties.ruleset`; JUnit test suites gain the property `ruleset.<language>`; the HTML report shows the rulesets
+  and filters by ruleset. The text report starts with `Rulesets: c=linux` when a language uses a non-default set.
+- **Breaking:** the history starts again in `~/.JCCS-global/history-3.sqlite` and `projects-3/`; the 2.x files are
+  kept and no longer read, and `jccs history` says so once. Runs record their rulesets: deltas, `score` trends and
+  `history --graph` compare only runs with the same rulesets.
+
+### Added
+
+- Rulesets: each language is checked against one ruleset per run. C has `epitech` (the Epitech C Coding Style,
+  default), `linux` (Linux kernel coding style, codes `LNX-`) and `gnu` (GNU Coding Standards, codes `GNU-`). The
+  `linux` and `gnu` rulesets hold their first rules (`LNX-F1`, `LNX-G1`, `GNU-F1`); their full coverage comes later.
+- `--ruleset <[language=]set>` on `check`, `watch`, `rule`, `explain` and `ui`, and the `[rulesets]` section of
+  `.jccs.ini` (`c = linux`). `[rules] enable` and `--only` may add single rules of a ruleset that is not selected.
+- Built-in presets `linux` and `gnu` for `jccs init` (and its completion), each selecting its ruleset.
+- `jccs ui`: `--ruleset`; a Ruleset field per language in the Run panel; the Rules tab tree groups rules by package,
+  ruleset and category, shows `not selected` rules and turns one of them on with Space; Duplicate copies a rule
+  without asking for a name; Insights > Stats gains the Rulesets section; a 2.x configuration opens the configuration
+  editor with a link to the migration guide (E139), and the file is never rewritten.
+- `rule --validate` checks everything `jccs check` would refuse about a rule, not only its syntax: the file name and
+  folder, the code prefix, clashes of ID, code and selectors with the other rules of the project, `supersedes`,
+  `conflicts_with`, `deprecated_by`, `rulesets`, `requires_jccs`, the binding of every check, and the `[rule:<id>]`
+  settings of the project. It also prints notes that keep the file valid: the rule does not run in the project (and
+  why), an unused argument, no example, no summary, no rationale, a file outside the custom rules directory. `--json`
+  gains `notes`; the UI shows them too.
+- `[rules] custom_prefix` (default `PRJ-`): the prefix of the codes of custom rules.
+- `rule --list-rulesets` (with `--json`): every ruleset, its language, code prefix, number of rules and state.
+- `stats --by ruleset`, shown by default when the findings come from more than one ruleset; `info --rules-count`
+  gains `by_ruleset`.
+- `docs/guides/migrating-to-3.md`: what changed and how to update a 2.x project, with the old and new ID of every rule.
+
+### Fixed
+
+- Shell completion of `jccs watch -f` offers `text` and `json` (it offered nothing), and `jccs watch --help` shows
+  `<text|json>`.
+
 ## [2.2.0] - 2026-12-10
 
 ### Added

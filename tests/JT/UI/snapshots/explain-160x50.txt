@@ -6,7 +6,7 @@
      MAJOR   C-C╔══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╗        yes
      MINOR   C-G║ Explain C-C3                                                                                                                 ║e       yes
      MINOR   C-L║                                                                                                                              ║e       yes
-     MINOR   C-L║ C-C3  goto  (control_structures/goto)                                                                                        ║e       yes
+     MINOR   C-L║ C-C3  goto  (jccs:epitech/control_structures/goto)                                                                           ║e       yes
      MINOR   C-G║ Severity: major   Detection: automatic   Status: stable, enabled in this project                                             ║e       yes
      REVIEW  C-O║                                                                                                                              ║
      REVIEW  C-O║ Why                                                                                                                          ║
@@ -30,8 +30,8 @@
                 ║   2   {                                                                                                                      ║
                 ║   3 >     goto end;                                                                                                          ║
                 ║           ^ goto                                                                                                             ║
-                ║   4   end:                                                                                                                   ║
-                ║   5       return 0;                                                                                                       ▂▂ ║
+                ║   4   end:                                                                                                                ▆▆ ║
+                ║   5       return 0;                                                                                                          ║
                 ║   6   }                                                                                                                      ║
                 ║   good  ok.c                                                                                                                 ║
                 ║   1   int main(void)                                                                                                         ║
@@ -39,7 +39,7 @@
                 ║   3       char const *text = "goto is fine in a string";                                                                     ║
                 ║   4                                                                                                                          ║
                 ║   5       return text[0];                                                                                                    ║
-                ║   6   }                                                                                                                      ║
+                ║                                                                                                                    ▌         ║
                 ║  Open rule editor   Disable in this project   Disable for a glob...                                                          ║
                 ║ Enter open rule editor  v examples  c copy JSON  Y copy text  y copy code  o open link  D duplicate  Escape close            ║
                 ╚══════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════════╝

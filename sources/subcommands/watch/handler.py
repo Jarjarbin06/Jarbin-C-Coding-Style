@@ -16,7 +16,6 @@ from sources.configs.project import (
     resolve_config_argument,
 )
 from sources.constants import (
-    ANY_RULE,
     GLOBAL_CONFIG_FILE_NAME,
     LEVEL_NORMAL,
     LEVEL_SILENT,
@@ -269,7 +268,7 @@ def options_builder(arguments: ParsedArguments, services: Services) -> Callable[
             Builds the options of one run.
     """
     flags: CommandArguments = arguments.command
-    only: tuple[str, ...] = tuple(category if rule == ANY_RULE else f"{category}/{rule}" for category, rule in flags["only"].value)
+    only: tuple[str, ...] = tuple(flags["only"].value)
     strict: bool = flags["strict"].is_called
     config: Any = flags["config"].value
     targets: tuple[Path, ...] = tuple(services.cwd / Path(operand) for operand in arguments.operands)
@@ -307,6 +306,7 @@ def options_builder(arguments: ParsedArguments, services: Services) -> Callable[
             strict_heuristics=True if strict else None,
             use_cache=use_cache,
             cache_directory=cache_directory,
+            rulesets=tuple(flags["ruleset"].value),
         )
 
     return build

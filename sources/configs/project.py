@@ -10,13 +10,14 @@ from jarbin_toolkit_config import Config, ConfigFileNotFoundJError, ConfigRuntim
 from jarbin_toolkit_error import JException
 
 from sources.constants import (
-    BUILTIN_RULES_DIRECTORY,
+    BUILTIN_RULESETS_DIRECTORY,
     CACHE_DISABLED,
     CHECK_KEY_PREFIX,
     CHECK_SETTING_KEYS,
     CONFIG_FILE_NAME,
     CONFIG_SECTION_SCHEMAS,
     DEFAULT_CACHE_DIRECTORY,
+    DEFAULT_CUSTOM_PREFIX,
     DEFAULT_HISTORY_LIMIT,
     FIXED_SECTIONS,
     GLOBAL_SECTIONS,
@@ -27,6 +28,8 @@ from sources.constants import (
     UI_KEYS,
     WATCH_KEYS,
     LOG_DIRECTORY_NAME,
+    MIGRATION_GUIDE,
+    MIN_PROJECT_CONFIG_VERSION,
     OVERRIDE_KEYS,
     OVERRIDE_SECTION_PREFIX,
     PATHS_KEYS,
@@ -36,6 +39,7 @@ from sources.constants import (
     RULE_SECTION_PREFIX,
     RULE_SETTING_KEYS,
     RULES_KEYS,
+    RULESETS_KEYS,
 )
 from sources.enums import SeverityLevel
 from sources.errors.config import ProjectConfigError
@@ -278,6 +282,11 @@ class ProjectConfig:
             Selectors enabled on top of the stable rules.
         disable : tuple[str, ...]
             Selectors disabled.
+        custom_prefix : str
+            Prefix of the codes of custom rules (`[rules] custom_prefix`).
+        rulesets : Mapping[str, str]
+            `[rulesets]` (then `--ruleset`): set per language as written (bare or qualified), validated when the
+            plan is built.
         rules : Mapping[str, RuleSettings]
             Per-rule settings, by rule ID or alias as written.
         overrides : tuple[PathOverride, ...]
@@ -308,6 +317,8 @@ class ProjectConfig:
     rules_dir: str = "rules"
     enable: tuple[str, ...] = ()
     disable: tuple[str, ...] = ()
+    custom_prefix: str = DEFAULT_CUSTOM_PREFIX
+    rulesets: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     rules: Mapping[str, RuleSettings] = field(default_factory=lambda: MappingProxyType({}))
     overrides: tuple[PathOverride, ...] = ()
     limits: SeverityLimits = SeverityLimits()
@@ -525,7 +536,7 @@ def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = 
     lines.extend([
         "# Path-scoped overrides: [override:<glob>] with enable / disable selectors. Example:",
         "# [override:tests/**]",
-        "# disable = functions",
+        "# disable = jccs:epitech/functions/*",
         "",
     ])
     for name, section_value in sections.items():
@@ -1004,6 +1015,11 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
             known: list[str] = [*FIXED_SECTIONS, "rule:<id>", "override:<glob>"]
             raise ProjectConfigError(f"Unknown section [{section}].", "Expected one of: " + ", ".join(f"[{name}]" for name in known) + ".", path=path)
     values: dict[str, Any] = {spec.name: reader.typed("jccs", spec) for spec in JCCS_KEYS}
+    if values["version"] < MIN_PROJECT_CONFIG_VERSION:
+        raise ProjectConfigError(
+            f"configuration schema {values['version']} is from JCCS 2.x; JCCS 3.0.0 and later need schema {MIN_PROJECT_CONFIG_VERSION}.",
+            f"Rule IDs are qualified since 3.0.0. See the migration guide: {MIGRATION_GUIDE}", path=path,
+        )
     for section, schema in CONFIG_SECTION_SCHEMAS.items():
         if reader.parser.has_section(section) and section not in ignored_sections and values["version"] < schema:
             raise ProjectConfigError(
@@ -1045,6 +1061,8 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         rules_dir=reader.typed("paths", PATHS_KEYS[0]),
         enable=reader.typed("rules", RULES_KEYS[0]),
         disable=reader.typed("rules", RULES_KEYS[1]),
+        custom_prefix=reader.typed("rules", RULES_KEYS[2]),
+        rulesets=MappingProxyType({spec.name: value for spec in RULESETS_KEYS if (value := reader.typed("rulesets", spec))}),
         rules=MappingProxyType(rules),
         overrides=tuple(overrides),
         limits=limits,
@@ -1169,7 +1187,7 @@ def project_paths(cwd: Path) -> list[tuple[str, Path | str]]:
         ("jccs_directory", directory),
         ("config", directory / CONFIG_FILE_NAME),
         ("custom_rules", custom),
-        ("builtin_rules", BUILTIN_RULES_DIRECTORY),
+        ("builtin_rules", BUILTIN_RULESETS_DIRECTORY),
         ("logs", directory / LOG_DIRECTORY_NAME),
         ("fix_journal", directory / JOURNAL_DIRECTORY),
         ("cache", config.cache_directory(root) if config.cache else CACHE_DISABLED),

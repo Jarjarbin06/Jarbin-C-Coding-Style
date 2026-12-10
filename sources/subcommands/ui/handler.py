@@ -295,6 +295,15 @@ def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
         raise UsageError(f"Unknown theme '{theme}'.", "Expected one of: " + ", ".join(theme_names()) + ".")
     from sources.ui.options import UiOptions
 
+    rulesets: tuple[str, ...] = tuple(str(value) for value in flags["ruleset"].value)
+    if rulesets:
+        from sources.rules.rulesets import RulesetRegistry, parse_ruleset_values
+
+        _, problems = parse_ruleset_values(RulesetRegistry.builtin(), rulesets)
+        if problems:
+            message, hint = problems[0]
+            raise UsageError(f"--ruleset: {message}", hint)
+
     options: UiOptions = UiOptions(
         root=root,
         config_file=config_file,
@@ -305,6 +314,7 @@ def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
         monochrome=bool(arguments.value("no_color")) or "NO_COLOR" in services.env or "JCCS_NO_COLOR" in services.env,
         config_error=_configuration_error(root, config_file) if root is not None else None,
         pin_warning=pin_warning,
+        rulesets=rulesets,
     )
     try:
         return run_app(options, services)

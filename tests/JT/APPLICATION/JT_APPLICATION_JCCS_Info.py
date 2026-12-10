@@ -44,9 +44,11 @@ def JT_info_queries() -> None:
     Assertion.eq(run_main(["info", "--contact"], REPOSITORY)[1], f"{PROGRAM_CONTACT}\n", "--contact")
     full: dict[str, Any] = json.loads(run_main(["info", "--json"], REPOSITORY)[1])
     expected: list[str] = ["schema_version", "name", "url", "version", "author", "contact", "build", "rules_count", "config_path", "license", "report_schema_versions"]
-    Assertion(list(full) == expected and full["report_schema_versions"] == [1], "full JSON keys wrong")
+    Assertion(list(full) == expected and full["report_schema_versions"] == [2], "full JSON keys wrong")
     Assertion.eq(json.loads(run_main(["info", "--json", "--version"], REPOSITORY)[1]), {"schema_version": 1, "version": PROGRAM_VERSION}, "--json --version")
-    counts: dict[str, int] = json.loads(run_main(["info", "--json", "--rules-count"], REPOSITORY)[1])["rules_count"]
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE})
+        counts: dict[str, int] = json.loads(run_main(["info", "--json", "--rules-count"], root)[1])["rules_count"]
     Assertion(counts["rules"] == counts["builtin"] + counts["custom"] and counts["fixable_checks"] > 0, "rule counts inconsistent")
     plain: list[str] = run_main(["info", "--plain"], REPOSITORY)[1].splitlines()
     Assertion(plain[0] == "schema_version=1" and all("=" in line for line in plain) and "build.runtime.python=" in "\n".join(plain), "--plain records wrong")
@@ -110,10 +112,39 @@ def JT_info_schema_contract() -> None:
     Assertion.eq(json.loads(run_main(["info", "--schema"], REPOSITORY)[1]), schema, "--schema differs from the shipped file")
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE})
-        for argv in (["check", "--no-log", "-f", "json"], ["check", "--no-log", "--ci", "-f", "json", "--fix", "--no-backup"]):
+        for argv in (
+                ["check", "--no-log", "-f", "json"], ["check", "--no-log", "--ruleset", "linux", "-f", "json"],
+                ["check", "--no-log", "--ci", "-f", "json", "--fix", "--no-backup"],
+            ):
             report: Any = json.loads(run_main(argv, root)[1])
             errors: list[str] = schema_errors(schema, report)
             Assertion(not errors, f"{argv}: {errors[:3]}")
+
+
+def JT_info_rules_by_ruleset() -> None:
+    """
+        `--rules-count` counts the rules of each qualified set (`by_ruleset`), custom rules under `project`, in JSON,
+        `--plain` and the human output; the sets add up to the rules.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE})
+        counts: dict[str, Any] = json.loads(run_main(["info", "--json", "--rules-count"], root)[1])["rules_count"]
+        by_ruleset: dict[str, int] = counts["by_ruleset"]
+        Assertion({"jccs:epitech", "jccs:linux", "jccs:gnu"} <= set(by_ruleset) and "project" not in by_ruleset, f"sets: {by_ruleset}")
+        Assertion.eq(list(by_ruleset), sorted(by_ruleset), "sets not sorted")
+        Assertion.eq(sum(by_ruleset.values()), counts["rules"], "sets do not add up to the rules")
+        Assertion.eq(run_main(["rule", "--create", "naming", "no_foo"], root)[0], 0, "custom rule not created")
+        custom: dict[str, Any] = json.loads(run_main(["info", "--json", "--rules-count"], root)[1])["rules_count"]
+        Assertion.eq((custom["by_ruleset"].get("project"), custom["custom"]), (1, 1), "custom rule not counted under project")
+        plain: str = run_main(["info", "--plain", "--rules-count"], root)[1]
+        Assertion(f"rules_count.by_ruleset.jccs:linux={by_ruleset['jccs:linux']}\n" in plain, plain)
+        human: str = run_main(["info", "--rules-count"], root)[1]
+        Assertion(f"ruleset jccs:epitech: {by_ruleset['jccs:epitech']}\n" in human and "ruleset project: 1\n" in human, human)
 
 
 def JT_info_check_env() -> None:

@@ -130,7 +130,7 @@ jccs update --notes
 ## Global flags
 
 These flags of `jccs` are also accepted after `update`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
+[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

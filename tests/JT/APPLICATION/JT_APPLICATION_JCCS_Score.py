@@ -113,6 +113,29 @@ def JT_score_text() -> None:
         Assertion.eq(strict["trend"], None, "trend with --strict")
 
 
+def JT_score_trend_rulesets() -> None:
+    """
+        The trend compares only runs with the same rulesets (plan 22, section 9): after a check with another set the
+        text says why there is no trend and the JSON trend is null; a second run with that set gives a trend again.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root, env = _project(Path(directory))
+        _run(["check", "-s", "--ruleset", "linux"], root, env)
+        _, out, _ = _run(["score", "--no-color"], root, env)
+        trend: list[str] = [line for line in out.splitlines() if line.startswith("Trend")]
+        Assertion(len(trend) == 1 and trend[0].split()[1] == "-" and trend[0].endswith("not compared: the earlier runs used other rulesets"), f"trend: {out!r}")
+        Assertion.eq(json.loads(_run(["score", "--json"], root, env)[1])["trend"], None, "JSON trend across sets")
+        Assertion("other rulesets" not in _run(["score", "--strict", "--no-color"], root, env)[1], "note with --strict")
+        _run(["check", "-s", "--ruleset", "linux"], root, env)
+        _, out, _ = _run(["score", "--no-color"], root, env)
+        Assertion("since " in out and "other rulesets" not in out, f"trend with the same set: {out!r}")
+
+
 def JT_score_outputs() -> None:
     """
         `--json` follows plan 13 section 7.3, `--shields` prints the endpoint object, `--badge` writes the SVG,

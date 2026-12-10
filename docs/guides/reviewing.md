@@ -83,8 +83,8 @@ include/demo.h:1: C-O4:meaning (manual) Is the name of include/demo.h (and of it
 
 ## Review an item by hand
 
-1. Read the rule behind the code: `jccs rule --show <category> <rule>`, or its section in the
-   [rules reference](../reference/rules/README.md#all-rules).
+1. Read the rule behind the code: `jccs rule --show <code>`, or its section in the
+   [rules reference](../reference/rules/epitech/README.md#all-rules).
 2. Open the file at the line given and answer the question of the item (`manual`), or confirm the guess (`heuristic`).
 3. If the code breaks the rule, change it and run `jccs check --min-severity info` again. A fixed heuristic item
    disappears; a manual item stays, because the question is asked every run.

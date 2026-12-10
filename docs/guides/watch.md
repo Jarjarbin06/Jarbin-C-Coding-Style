@@ -289,8 +289,8 @@ Every format of `jccs check` is accepted here, `sarif` and `junit` included. Onl
 
 ## Settings in the configuration
 
-The `[watch]` section sets your defaults. It goes in the project configuration `.JCCS/.jccs.ini` (it needs
-`version = 2`) or in your global configuration `~/.JCCS-global/config.ini`:
+The `[watch]` section sets your defaults. It goes in the project configuration `.JCCS/.jccs.ini` or in your global
+configuration `~/.JCCS-global/config.ini`:
 
 ```ini
 [watch]
@@ -316,7 +316,7 @@ The values are read when `jccs watch` starts; restart it after you change them. 
 ## Flags shared with check
 
 These flags of `jccs check` work the same way and apply to every run: `-r`, `-c`, `-e`, `--include`, `-R`,
-`--cache`, `--no-cache`, `--fail-on`, `--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`,
+`--ruleset`, `--cache`, `--no-cache`, `--fail-on`, `--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`,
 `--summary-only`, `-f text|json`, `--report`, `--changed-only`, `--group-by` and `--top`. The global flag
 `--no-color` works too.
 
@@ -330,21 +330,19 @@ jccs watch --group-by rule --top 2
 A run looks like this:
 
 ```text
-jccs watch  /home/user/project  run #1  14:23:03  0.07 s
+jccs watch  /home/user/demo  run #1  14:31:43  0.07 s
 
-C-L3 layout_inside_a_function_scope/spaces (5)
-  src/main.c:10:18 no space before a comma and one space after it
-  src/main.c:12:20 no space before a comma and one space after it
-  src/main.c:14:12 operator '>' must have one space on both sides
-  src/utils.c:10:14 no space before a comma and one space after it
-  src/utils.c:12:13 operator '+' must have one space on both sides
+C-C1 jccs:epitech/control_structures/conditional_branching (1)
+  src/compute.c:16:13 nested conditional branches with a depth of 3
 
-C-F3 functions/number_of_columns (1)
-  src/utils.c:15:81 line is 81 columns long (max 80)
+C-G7 jccs:epitech/global_scope/trailing_spaces (1)
+  src/compute.c:13:15 trailing space(s)
 
 ... 2 more rules hidden (--top 2)
 ...
 ```
+
+Each group is headed by the code and the qualified ID of its rule.
 
 Without `--group-by`, the `group_by` key of `[jccs]` in `.JCCS/.jccs.ini` decides. Both flags change the text
 layout only: with `-f json` and no text `--report`, they stop with exit code `2`. See

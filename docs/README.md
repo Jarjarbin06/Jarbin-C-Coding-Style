@@ -36,13 +36,14 @@ How-to guides, one task per page.
 | [Set up a project](guides/init.md)                | Create `.JCCS/` from a preset, with hooks and completion    |
 | [Configuration](guides/configuration.md)          | Configure a project with `.JCCS/.jccs.ini`                  |
 | [Grader limits](guides/limits.md)                 | Tell whether the Epitech TA would accept the project        |
-| [Selecting rules](guides/selecting-rules.md)      | Run only some rules, or change their arguments              |
+| [Selecting rules](guides/selecting-rules.md)      | Choose a ruleset, run only some rules, or tune them         |
 | [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
 | [Reports](guides/reports.md)                      | Choose formats and layouts, see what changed, run in CI     |
 | [Fixing](guides/fixing.md)                        | Fix files safely, confirm each fix, and undo a fix run      |
 | [Caching](guides/caching.md)                      | Speed up checks by reusing the results of unchanged files   |
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
 | [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
+| [Migrating to 3](guides/migrating-to-3.md)        | Update a project, its scripts and CI from **JCCS** 2.x      |
 | [Shell completion](guides/shell-completion.md)    | Complete commands and flags in bash, zsh and fish           |
 | [History](guides/history.md)                      | Follow the findings and the score of a project over time    |
 | [Cleaning](guides/cleaning.md)                    | Reset `.JCCS/`, back it up, restore it, delete old backups  |
@@ -89,7 +90,7 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs doctor`](reference/cli/doctor.md)                      | The doctor command (generated)                      |
 | [`jccs init`](reference/cli/init.md)                          | The init command (generated)                        |
 | [`jccs ui`](reference/cli/ui.md)                              | The terminal UI command (generated)                 |
-| [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
+| [Rules](reference/rules/README.md)                            | Every ruleset and its rules (generated)             |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |
 | [Preset format](reference/preset-format.md)                   | The format of the presets of `jccs init`            |

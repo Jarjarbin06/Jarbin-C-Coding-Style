@@ -18,7 +18,7 @@ class ProjectEnvironmentError(JccsError):
 
 class HistoryStoreError(JccsError):
     """
-        The history store of the global directory (`~/.JCCS-global/history.sqlite`) cannot be used: unreadable,
+        The history store of the global directory (`~/.JCCS-global/history-3.sqlite`) cannot be used: unreadable,
         corrupt, locked or written by a newer JCCS (plan 13, section 2.5).
         (JException -> JccsError)
 

@@ -235,6 +235,24 @@ def selection_signature(report: CheckReport, only: Iterable[str], include: Itera
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:SELECTION_SIGNATURE_LENGTH]
 
 
+def run_rulesets(report: CheckReport) -> dict[str, str]:
+    """
+        Qualified set of each language of a run, as the history and the snapshot record it (plan 22, section 9).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+
+        Returns
+        ----------
+        dict[str, str]
+            `{language: qualified set}`, sorted by language (empty for a plan built by hand).
+    """
+    selection = report.plan.rulesets
+    return dict(sorted(selection.sets.items())) if selection is not None else {}
+
+
 def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int, started: float, duration_ms: int, selection: str) -> RunRecord:
     """
         The history row of a check run (plan 13, section 3.1). The severity columns count every diagnostic, counted or
@@ -288,4 +306,5 @@ def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int
         git_branch=branch,
         git_commit=commit,
         selection=selection,
+        rulesets=json.dumps(run_rulesets(report), sort_keys=True, separators=(",", ":")),
     )

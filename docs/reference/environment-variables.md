@@ -79,16 +79,17 @@ The content of the summary and outputs is in [Report formats](report-formats.md#
 Read by `jccs check` (recording), `jccs history`, `jccs stats`, `--clean-all`, `--restore` and `--clean-backups`
 (backups), and by `jccs init` (presets).
 
-| Variable          | Value              | Used for                                                                  | Default              |
-|-------------------|--------------------|---------------------------------------------------------------------------|----------------------|
-| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history.sqlite`, `projects/`, `config.ini`, `backups/`... | `$HOME/.JCCS-global` |
-| `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                           | Home of the user     |
+| Variable          | Value              | Used for                                                                      | Default              |
+|-------------------|--------------------|-------------------------------------------------------------------------------|----------------------|
+| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history-3.sqlite`, `projects-3/`, `config.ini`, `backups/`... | `$HOME/.JCCS-global` |
+| `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                               | Home of the user     |
 
 - A relative `JCCS_GLOBAL_DIR` is refused: `jccs check` prints `jccs: warning: history not recorded: ...` and
   `jccs history` stops with exit code `4`.
 - Without `JCCS_GLOBAL_DIR` and without `HOME`, the history is off: nothing is recorded and `jccs history` prints
   `no history yet`. `jccs stats`, `--clean-all`, `--restore` and `--clean-backups` stop with exit code `4`.
-- `projects/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. See
+- `projects-3/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. The 2.x files
+  `history.sqlite` and `projects/` stay in the folder and are never read since 3.0.0. See
   [Files of the global folder](../guides/history.md#files-of-the-global-folder).
 - `presets/` holds the presets you write for `jccs init --preset <name>`. See
   [Preset format](preset-format.md).
@@ -139,13 +140,13 @@ Read by `jccs init` (since 2.2.0), besides `PATH` for `git`.
 |-------------------|--------------------|------------------------------------------------------------------------------|----------------------|
 | `JCCS_GLOBAL_DIR` | Absolute directory | Your presets, in its `presets/` folder                                       | `$HOME/.JCCS-global` |
 | `HOME`            | Directory          | Global folder, completion paths, start-up files, `~` in the printed paths    | Home of the user     |
-| `SHELL`           | Path of a shell    | Shell of `--completion` and `--prompt`: `bash`, `zsh` or `fish`              | Not set              |
+| `SHELL`           | Path of a shell    | Shell of `init --install-completion` and `--install-prompt`: `bash`, `zsh` or `fish`              | Not set              |
 | `XDG_DATA_HOME`   | Directory          | **Bash** completion file `bash-completion/completions/jccs` under it         | `$HOME/.local/share` |
 | `XDG_CONFIG_HOME` | Directory          | **fish** completion file `fish/completions/jccs.fish` and `fish/config.fish` | `$HOME/.config`      |
 | `ZDOTDIR`         | Directory          | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it                 | `$HOME`              |
 
-- Without a supported `SHELL`, or without `HOME`, `jccs init --completion` stops with exit code `4`; `--prompt` prints
-  the list of shells instead.
+- Without a supported `SHELL`, or without `HOME`, `jccs init --install-completion` stops with exit code `4`;
+  `--install-prompt` prints the list of shells instead.
 - `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It never writes
   it. See [Set up a project](../guides/init.md).
 

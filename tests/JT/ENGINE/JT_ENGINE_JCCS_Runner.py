@@ -84,7 +84,7 @@ def JT_runner_targets_and_kinds() -> None:
             Nothing.
     """
     rule = load_rule_text(RULE_TEXT, "demo", "todo")
-    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/todo",))
+    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",))
     project = build_project_context({"a.c": b"// TODO\n", "b.c": b"// TODO\n", "a.h": b"// TODO\n"})
     everything = run_plan(plan, project)
     Assertion.eq([item.location.path for item in everything.diagnostics], ["a.c", "b.c"], "file kinds ignored")
@@ -103,12 +103,12 @@ def JT_runner_crash_isolation() -> None:
             Nothing.
     """
     rule = load_rule_text(RULE_TEXT, "demo", "todo")
-    good = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/todo",)).rules[0]
+    good = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",)).rules[0]
     crashing = BoundCheck(rule, rule.checks[0], CrashingPrimitive(), MappingProxyType({}), SeverityLevel.MINOR, Detection.AUTOMATIC, frozenset({FileKind.C}))
     plan = ActivePlan((BoundRule(rule, MappingProxyType({}), (crashing,)), good), layer=Layer.TEXT)
     result = run_plan(plan, build_project_context({"a.c": b"TODO\n"}))
     Assertion.eq(result.internal_errors, 1, "crash not counted")
-    Assertion.eq(sorted(item.rule_id for item in result.diagnostics), ["demo/todo", "jccs/internal-error"], "crash not isolated")
+    Assertion.eq(sorted(item.rule_id for item in result.diagnostics), ["jccs/internal-error", "project:demo/todo"], "crash not isolated")
     Assertion(evaluate_outcome(result.diagnostics, fail_on=SeverityLevel.FATAL, max_errors=99, strict_heuristics=False) is ExitCode.INTERNAL, "crash masked")
 
 
@@ -122,7 +122,7 @@ def JT_runner_file_diagnostics() -> None:
             Nothing.
     """
     rule = load_rule_text(RULE_TEXT.replace("text_regex\npattern = TODO", "node_metric\nmeasure = body_lines\nmax = 99"), "demo", "todo")
-    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/todo",))
+    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",))
     project = build_project_context({"bad.c": b"int f(void)\n{\n    x = ;\n}\n", "latin.c": b"int x; // \xe9\n", "big.c": b""}, skipped={"big.c": "too large"})
     codes = sorted((item.location.path, item.rule_id) for item in run_plan(plan, project).diagnostics)
     Assertion.eq(codes, [("bad.c", "jccs/syntax-error"), ("big.c", "jccs/file-skipped"), ("latin.c", "jccs/encoding")], "invalid file diagnostics")
@@ -138,7 +138,7 @@ def JT_runner_sorted_and_unique() -> None:
             Nothing.
     """
     rule = load_rule_text(RULE_TEXT + "[check:again]\nkind = text_regex\npattern = TODO\n", "demo", "todo")
-    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/todo",))
+    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",))
     result = run_plan(plan, build_project_context({"b.c": b"x TODO\n", "a.c": b"TODO\nTODO\n"}))
     keys = [(item.location.path, item.location.line, item.check_id) for item in result.diagnostics]
     Assertion.eq(keys, sorted(keys), "diagnostics not sorted")

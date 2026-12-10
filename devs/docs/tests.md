@@ -3,7 +3,7 @@
 Code:    tests/, sources/subcommands/test/, Makefile
 Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md, devs/plans/08-output-and-reporting.md,
-         devs/plans/ui/11-testing.md
+         devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md
 Checked: 2026-12-10
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
@@ -136,15 +136,36 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.3 JT_RULES
 
-| Group                 | Tests                                                                       |
-|-----------------------|-----------------------------------------------------------------------------|
-| `Ini`                 | Strict INI reader: sections, values, code lines, errors with line numbers   |
-| `Arguments`           | Rule argument types, `@argument` references, conversions                    |
-| `Loader`              | `.ini` rule schema: defaults, full rule, errors and hints, schemas 2 and 3  |
-| `Catalog`             | Built-in rules load, selectors and aliases                                  |
-| `Primitives`          | Check primitives on small sources (text, tokens, layout)                    |
-| `Primitives_Extended` | Structural primitives (`node_forbid` patterns, naming, metrics)             |
-| `Rationales`          | Rationale and advice of every built-in rule (plan 15 §11), `INTERNAL_CODES` |
+| Group                 | Tests                                                                        |
+|-----------------------|------------------------------------------------------------------------------|
+| `Ini`                 | Strict INI reader: sections, values, code lines, errors with line numbers    |
+| `Arguments`           | Rule argument types, `@argument` references, conversions                     |
+| `Loader`              | `.ini` rule schema: defaults, full rule, errors and hints, schemas 2 to 4    |
+| `Catalog`             | Built-in rules load, selectors and aliases                                   |
+| `Rulesets`            | Set files, prefixes, unique codes, default set, one set per language, errors |
+| `Selection`           | `--ruleset`, `[rulesets]`, single rules of other sets, custom rules, groups  |
+| `Linux`               | Identity, examples and a sample project of the `linux` set                   |
+| `Gnu`                 | Identity, examples and a sample project of the `gnu` set                     |
+| `Primitives`          | Check primitives on small sources (text, tokens, layout)                     |
+| `Primitives_Extended` | Structural primitives (`node_forbid` patterns, naming, metrics)              |
+| `Rationales`          | Rationale and advice of every built-in rule (plan 15 §11), `INTERNAL_CODES`  |
+
+The ruleset groups of plan 22 §11:
+
+- `tests/JT/RULES/JT_RULES_JCCS_Rulesets.py` (`JTT_JCCS_RULES_Rulesets`): `JT_builtin_set_files` (the sets `epitech`,
+  `gnu` and `linux`, each a folder of `sources/rules/sets/` with its `ruleset.ini`), `JT_prefixes_enforced` (every
+  code starts with the prefix of its set; two sets of a language cannot share one), `JT_codes_unique_per_language`,
+  `JT_default_set`, `JT_one_set_per_language`, `JT_ruleset_values_errors` (unknown set or language, set of another
+  language, ambiguous bare name) and `JT_ruleset_file_errors` (a broken `ruleset.ini`).
+- `tests/JT/RULES/JT_RULES_JCCS_Selection.py` (`JTT_JCCS_RULES_Selection`): `JT_selection_ruleset_flag` (every form
+  of `--ruleset`, exit `2` on an unknown set), `JT_selection_config_rulesets` (`[rulesets]`, `--ruleset` wins, exit
+  `3`), `JT_selection_single_rules` (a rule of an unselected set through `--only` or `[rules] enable`),
+  `JT_selection_custom_rules` (custom rules always run; `rulesets =` restricts them) and
+  `JT_selection_wildcards_groups_patterns` (`*`, `jccs:linux/*`, `jccs:epitech/functions/*`, `project:*`, `C-F*`).
+- `tests/JT/RULES/JT_RULES_JCCS_Linux.py` (`JTT_JCCS_RULES_Linux`) and `JT_RULES_JCCS_Gnu.py` (`JTT_JCCS_RULES_Gnu`):
+  `JT_linux_rules_identity` and `JT_gnu_rules_identity` (qualified ID, `LNX-` or `GNU-` code, `[standard] ref`,
+  rationale), `JT_linux_rule_examples` and `JT_gnu_rule_examples`, `JT_linux_sample_project` and
+  `JT_gnu_sample_project` (a sample project checked with `--ruleset <set>` gives the expected findings).
 
 ### 5.4 JT_ENGINE
 
@@ -169,20 +190,19 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 Aggregator `tests/JT/JT_SETUP.py` (`JTT_JCCS_SETUP`), imported by `tests/__main__.py` after `JT_FIXERS`. The doctor
 checks are not here: they go through the command line in `JT_APPLICATION_JCCS_Doctor` (SETUP-24).
 
-| Group       | Tests                                                                                                                                           |
-|-------------|-------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Presets`   | Preset reader, any `.jccs.ini` key, default rendering unchanged, `extends`, refusals, listing, built-in presets, `epitech`, `strict`, `relaxed` |
-| `Hooks`     | Git hook script, existing-hook table, backups and atomic writes, step lines, root `.gitignore`, wizard answers                                  |
-| `PreCommit` | `.pre-commit-config.yaml` creation and keep, insertion, refused layouts                                                                         |
+| Group       | Tests                                                                                                                                      |
+|-------------|--------------------------------------------------------------------------------------------------------------------------------------------|
+| `Presets`   | Preset reader, any `.jccs.ini` key, default rendering unchanged, `extends`, refusals, listing, built-in presets, `epitech`, `linux`, `gnu` |
+| `Hooks`     | Git hook script, existing-hook table, backups and atomic writes, step lines, root `.gitignore`, wizard answers                             |
+| `PreCommit` | `.pre-commit-config.yaml` creation and keep, insertion, refused layouts                                                                    |
 
 `tests/JT/SETUP/JT_SETUP_JCCS_Presets.py` (`JTT_JCCS_SETUP_Presets`) has `JT_preset_parse_keeps_layout`,
 `JT_preset_sets_any_key` (every key of every section, `[rule:<id>]` and `[override:<glob>]`: the rendered file loads and
 gives the preset values), `JT_preset_default_rendering_unchanged`, `JT_preset_extends`, `JT_preset_refusals`,
 `JT_preset_listing_and_lookup`, `JT_builtin_presets_load` (every file of `sources/configs/presets/`) and
-`JT_epitech_preset` (the strict settings and the `Epitech TA` limits of the built-in `epitech` preset),
-`JT_strict_preset` (`strict` is built on `epitech`: `fail_on = info`, `enable = *`, the `epitech` limits kept) and
-`JT_relaxed_preset` (`fail_on = major`, `max_errors = 10`, no heuristic counted, no limit, and a `disable` list equal
-to the built-in rules of severity `info`).
+`JT_epitech_preset` (the `epitech` set, the strict settings and the `Epitech TA` limits of the built-in `epitech`
+preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, keeps every stable rule and has no
+`[limits]`; `strict` and `relaxed` are no longer found).
 `JT_preset_sets_any_key` also sets `[limits]`. `JT_SETUP_JCCS_Hooks.py` has `JT_git_hook_script`, `JT_hook_state_table`,
 `JT_backups_and_atomic_writes`, `JT_action_lines` (also the target column widened to a long completion path),
 `JT_root_gitignore_lines` and `JT_wizard_answers`; `JT_SETUP_JCCS_PreCommit.py` has `JT_pre_commit_create_and_keep`,
@@ -212,17 +232,24 @@ to the built-in rules of severity `info`).
 | `Watch`        | `jccs watch`: first run and quit, refusals and start errors, `[watch]` precedence, session runs (new/fixed, error run, reports, hook), poller and loop with fakes, notifications                                |
 | `Ui`           | `jccs ui` start-up: no TTY, `TERM=dumb`, bad PATH, `--screen` without project, unknown flag and theme, Textual missing (exit `4` and hint), lazy import, `install_command`                                      |
 | `Display`      | `check --group-by` layouts and `[jccs] group_by`, `--top` and its refusals (K20, K21, K30), `--since-last` (text, JSON, K22), `--fix --interactive` with a fake terminal (answers, journal, K16, K17, K19)      |
-| `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals), `--restore` (by name, by key, ambiguous), backup retention                             |
+| `Clean`        | `--clean` (generated entries, outside cache, before a subcommand, `-r`), `--clean-all` (backup, confirmation, refusals, alone only), `--restore` (by name, by key, ambiguous), backup retention                             |
 | `Docs`         | `docs/`: generated pages up to date, STYLE.md rules, links and anchors, coverage                                                                                                                                |
+| `Migration`    | 2.x to 3.0.0: `.jccs.ini` schemas 1 and 2 refused, 2.x rule IDs in the config and in flags refused with the suggestion, 2.x presets refused                                                                     |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
+
+`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Migration.py` (`JTT_JCCS_APPLICATION_Migration`) has
+`JT_migration_config_schemas` (schemas 1 and 2 refused with exit `3` by `check`, `rule --list` and `doctor`, the file
+never rewritten), `JT_migration_bare_ids_in_config` (2.x IDs in `[rules]`, `[override:<glob>]`, `[rule:<id>]`, exit
+`3`), `JT_migration_bare_ids_in_flags` (`check --only`, `--override`, every `rule` action, `explain`, exit `2`) and
+`JT_migration_presets` (a preset of schema 1 refused by `init`, nothing written).
 
 `JT_check_limits_outputs` (`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Check.py`) checks the `[limits]` verdict in the
 text `Limits` line (rejected, then accepted), the `--ci` stderr line, JSON `run.limits`, SARIF `properties.limits`,
 the GitHub annotation, job summary and `limits` step output, exit `84` over a limit, and no trace without limits.
-`tests/JT/ENGINE/JT_ENGINE_JCCS_Project.py` has `JT_project_config_limits` (template at schema 2 with an empty
+`tests/JT/ENGINE/JT_ENGINE_JCCS_Project.py` has `JT_project_config_limits` (template at schema 3 with an empty
 `[limits]`, values read), `JT_check_project_limits` (verdict independent of `fail_on`, exit `84` when exceeded) and,
-in `JT_project_config_errors`, `[limits]` in a `version = 1` file and `version = 3`.
+in `JT_project_config_errors`, `version = 1` and `version = 2` (files of JCCS 2.x) and `version = 4`.
 
 The result cache tests of `Check` are `JT_check_cache_config_keys`, `JT_check_cache_flags`,
 `JT_check_cache_directory_resolution`, `JT_check_cache_paths`, `JT_check_cache_runs` and `JT_check_cache_after_fix`
@@ -306,8 +333,9 @@ findings and `New: N  Fixed: M`, JSON `summary.since_last`, exit code unchanged,
 K16, K17, K19).
 `JT_completion_commands` (`JT_APPLICATION_JCCS_Completion.py`) checks that `watch --on-change` completes command
 names in bash (`compgen -c`), zsh (`_cmdstring`) and fish (`__fish_complete_command`). `JT_completion_watch_groups` checks that zsh offers
-the flags `watch` shares with `check` in their own `check option` group, after the flags of `watch`, and that `check`
-keeps one group.
+the flags `watch` shares with `check` in their own `check options` group, after the flags of `watch`, the global flags
+last in the `global` group, and that `check` has only its own and the global groups. `JT_completion_zsh_compsys` checks
+the `-- options --` and `-- global options --` headers of `jccs init --` in a real zsh.
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Init.py` (`JTT_JCCS_APPLICATION_Init`) has `JT_init_creates_and_is_idempotent`
 (steps, next steps, a second run keeps everything, `--dry-run` writes nothing), `JT_init_presets_and_existing_config`
@@ -316,12 +344,14 @@ unknown preset reported before the edited refusal, `.bak` then `.bak.1`, `--pres
 file and the unknown selector, `--list-presets`), `JT_init_git_hook` (also the `jccs: warning:` lines of a nested
 project and of `--hooks pre-commit` outside a work tree), `JT_init_pre_commit`, `JT_init_completion_and_prompt` and
 `JT_init_wizard` (the default preset `epitech` in the steps, the listing and the wizard; the wizard question offers
-`none`, `epitech`, `relaxed`, `strict` and the global presets). Together they cover the
+`none`, `epitech`, `gnu`, `linux` and the global presets, grouped by ruleset, `strict` and `relaxed` absent). Together
+they cover the
 interactions I1 to I10, I12 to I15, I17 and I18 of plan 16 §3.11; I11 and I16 have no assertion of their own. Its
 `_sandbox` builds a temporary `HOME` with `SHELL=/bin/zsh`, a global directory holding a `team` preset, and a project in
 a git work tree; `_run` makes stdin and stdout terminals when answers are given; `_tree` snapshots folders for the
 no-write checks. `JT_completion_presets` (`JT_APPLICATION_JCCS_Completion.py`) checks that `init --preset` completes
-the built-in presets (`epitech`, `relaxed`, `strict`), the valid global preset names and `none` in bash, zsh and fish;
+the built-in presets (`epitech`, `gnu`, `linux`, never `strict` or `relaxed`), the valid global preset names and
+`none` in bash, zsh and fish;
 `JT_completion_themes` checks that `ui --theme` completes `UI_THEME_NAMES` in the three shells.
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Clean.py` (`JTT_JCCS_APPLICATION_Clean`) covers `--clean`, `--clean-all` and

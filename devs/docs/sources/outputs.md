@@ -2,8 +2,9 @@
 
 Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
-         devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md
-Checked: 2026-12-09
+         devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
+         devs/plans/22-rulesets.md
+Checked: 2026-12-10
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -38,7 +39,7 @@ MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 | `terminal/style.py`       | `Style`: the only adapter over `jarbin_toolkit_console`                              |
 | `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)       |
 | `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `JSON_SCHEMA_VERSION`                   |
-| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v1                          |
+| `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v2                          |
 | `junit/renderer.py`       | `render_junit`                                                                       |
 | `sarif/renderer.py`       | `render_sarif` (SARIF 2.1.0)                                                         |
 | `github/renderer.py`      | `render_github`, `escape_data`, `escape_property`                                    |
@@ -86,6 +87,13 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 | `severity_totals` | Counts per severity, most severe first (`SEVERITY_ORDER`)                 |
 | `rule_totals`     | Per rule: code, title, worst severity, count, most findings first         |
 | `explanations`    | `ShortExplanation` by rule ID under `--explain`, else an empty mapping    |
+| `rulesets`        | `{language: qualified set}` of `CheckReport.plan.rulesets`, by language   |
+| `rulesets_header` | `Rulesets: c=linux` when a language uses a non-default set, else None     |
+| `ruleset_of`      | Qualified set of a diagnostic's rule, `project` for a custom rule, `""`   |
+
+`ruleset_of` returns `""` for an internal `jccs/*` code (no catalog entry). Rule IDs in every format are the
+qualified IDs of `Diagnostic.rule_id` (`jccs:epitech/<category>/<name>`, `project:<category>/<name>`); the renderers
+never build or shorten them.
 
 ### 4.1 Explanations
 
@@ -136,6 +144,9 @@ format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.ht
 The totals line is `Files analysed: N  |  Findings: N (<per severity>)  |  To review: N`, followed by
 `  |  Hidden: N below <level>` when `CheckReport.hidden` is not `0`.
 
+At `LEVEL_NORMAL` and `LEVEL_SILENT`, `ReportView.rulesets_header` comes first, followed by a blank line, when it is
+not None (plan 22 §7.1): `Rulesets: <language>=<set>, ...`, the set without its package.
+
 When `CheckReport.outcome.limits` is not None, a line follows the result:
 `Limits (<name>): ACCEPTED|REJECTED - <LimitsVerdict.summary()> (findings/tolerated). <limits_sentence>`, the word
 coloured by `Style.success` or `Style.failure` (engine.md §3.6).
@@ -165,21 +176,23 @@ already holds the new diagnostics only.
 
 ### 6.2 JSON
 
-`sources/outputs/json/renderer.py:json_document` builds the contract v1 object (`schema_version`, `tool`, `run`,
-`summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. Each diagnostic
-gains an `explanation` object (`rationale`, `advice`, `doc`) only when `ReportView.explanations` has its rule
-(section 4.1); `advice` is `""` when the rule has none. The schema declares `explanation` as an optional property
-whose three keys are required, so the contract stays `schema_version` 1. `run.timing` is
+`sources/outputs/json/renderer.py:json_document` builds the contract v2 object (`schema_version`, `tool`, `run`,
+`summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. `JSON_SCHEMA_VERSION`
+is `2` since 3.0.0 (plan 22 §7.1): `diagnostics[].rule`, `summary.by_rule` and `fixes[].rule` hold qualified rule
+IDs, and `run.rulesets` (`ReportView.rulesets`, between `run.limits` and `run.cache`) is required by the schema. Each
+diagnostic gains an `explanation` object (`rationale`, `advice`, `doc`) only when `ReportView.explanations` has its
+rule (section 4.1); `advice` is `""` when the rule has none. The schema declares `explanation` as an optional
+property whose three keys are required. `run.timing` is
 omitted when `include_timing` is false. `run.min_severity` is `CheckReport.min_severity` and `summary.hidden` is
 `CheckReport.hidden`; both are required by the schema. `summary.diagnostics` and `summary.review` count the
 diagnostics that remain after hiding. `run.cache` is `{"enabled": CacheStatistics.enabled, "directory": <cache
 directory or null>}` and `summary.files.cache_hits` is `CacheStatistics.hits` (`CheckReport.cache`); both are
 required by the schema. `run.limits` is `sources/engine/outcome.py:limits_payload(outcome.limits)`: `null` without
-limits, else `{name, status, exceeded, severities}`; the schema declares it as an optional `object|null` property, so
-the contract stays `schema_version` 1. With `CheckReport.since_last` set, `summary.since_last` is
-`{reference_run: SinceLast.reference | null, new, fixed}`; the schema declares it as an optional property (its three
-keys required), so the contract stays `schema_version` 1. `json_data` makes diagnostic payloads JSON-safe
-(non-scalars become text).
+limits, else `{name, status, exceeded, severities}`; the schema declares it as an optional `object|null` property.
+With `CheckReport.since_last` set, `summary.since_last` is `{reference_run: SinceLast.reference | null, new, fixed}`;
+the schema declares it as an optional property (its three keys required). `json_data` makes diagnostic payloads
+JSON-safe (non-scalars become text). `jccs info` lists the written contract versions in `report_schema_versions`
+(`[2]`).
 The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
 and the self-test (`selftest/golden/report_formats`).
 
@@ -187,15 +200,19 @@ and the self-test (`selftest/golden/report_formats`).
 
 `render_junit`: one `testsuite` per analysed file, one `testcase` per diagnostic; counted diagnostics are `failure`
 (`error` for `fatal`), others are recorded in `system-out` and pass; a file without diagnostics gets one passing
-`clean` case. Text is cleaned of characters XML 1.0 forbids (`INVALID_XML_CHARACTERS`).
+`clean` case. Text is cleaned of characters XML 1.0 forbids (`INVALID_XML_CHARACTERS`). Each `testsuite` starts with
+a `<properties>` element holding one `<property name="ruleset.<language>" value="<qualified set>"/>` per entry of
+`ReportView.rulesets` (`RULESET_PROPERTY_PREFIX`); the element is left out when the mapping is empty.
 
 ### 6.4 SARIF
 
 `render_sarif`: one run, `tool.driver.rules` sorted by rule ID (active rules plus rules with results; internal
 `jccs/*` codes from `INTERNAL_RULES`), one result per diagnostic with `partialFingerprints["jccs/v1"]`. Review items
 are `kind: review` with `level: none`, as SARIF requires. No timestamp: the output is deterministic. The run
-`properties` hold `findings`, `review`, `counted`, `fixed`, `severities` and `limits` (`limits_payload`, the object of
-`run.limits`).
+`properties` hold `findings`, `review`, `counted`, `fixed`, `severities`, `limits` (`limits_payload`, the object of
+`run.limits`) and `rulesets` (`ReportView.rulesets`). A rule descriptor's `id` is the qualified rule ID, and its
+`properties` hold `tags`, `category`, `detection` and `ruleset`: `RuleDefinition.qualified_set`, or
+`PROJECT_PACKAGE` (`project`) for a custom rule.
 
 Descriptors come from `_rule_descriptor(rule, short)` and `_internal_descriptor(code, short)`. Without `--explain`
 (`short` is `None`) a rule descriptor has `help.text` (the rationale, when the rule has one) and `helpUri` (the
@@ -234,12 +251,15 @@ embedded in `<script type="application/json" id="jccs-report">` (`<`, `>`, `&` e
 the outcome gives `fail_on`, `max_errors`, `--strict`, the lowest severity shown (`min_severity`) and, when not `0`,
 the hidden count. With limits, a `<p class="outcome passed|failed limits">` paragraph after the result line holds the
 text of the terminal `Limits` line (escaped). With `CheckReport.since_last` set, a `<p class="since-last">` paragraph
-follows it: `New: N  Fixed: M`, plus ` (no previous run)` without a reference run.
+follows it: `New: N  Fixed: M`, plus ` (no previous run)` without a reference run. The header meta line ends with
+`<span class="rulesets">rulesets <language>: <qualified set>, ...</span>` when `ReportView.rulesets` is not empty.
+Each item carries `data-ruleset` (`ReportView.ruleset_of`); a `Ruleset` select is added ("Every ruleset", then
+one option per set, sorted) to the toolbar (`_toolbar`) only when the items come from more than one set.
 
 - Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
-- `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind), regrouping (file, rule, none) by moving
-  the existing articles, expand and collapse, card and rule-code shortcuts, table sorting, copy, theme (kept in
-  `localStorage`, guarded by `try`), JSON download, and opening every dropdown before printing.
+- `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind, ruleset), regrouping (file, rule, none)
+  by moving the existing articles, expand and collapse, card and rule-code shortcuts, table sorting, copy, theme
+  (kept in `localStorage`, guarded by `try`), JSON download, and opening every dropdown before printing.
 - Without JavaScript, the `no-js` class on `<html>` hides the controls (`.js-only`) and the file groups stay open.
 - The output is deterministic: no date, and timing only in the embedded JSON with `include_timing`.
 
@@ -254,7 +274,7 @@ by `jccs rule` and `jccs test` for their `--output` files.
 | Change         | Where                                                                                                                                                                           |
 |----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | New format     | `sources/enums.py:ReportFormat` (and `OutputFormat` for `--format`), `<format>/renderer.py`, `RENDERERS`, extension in `FORMAT_BY_EXTENSION` (see `howto/add-output-format.md`) |
-| New JSON field | `json_document` and `report.schema.json` in the same change; additive changes keep `JSON_SCHEMA_VERSION`                                                                        |
+| New JSON field | `json_document` and `report.schema.json` in the same change; additive changes keep `JSON_SCHEMA_VERSION`, breaking ones raise it (`2` since 3.0.0)                              |
 | New colour     | A method of `terminal/style.py:Style`                                                                                                                                           |
 
 ## 9. Invariants and limits
@@ -268,8 +288,15 @@ LIMIT:     the JSON report of a cold and of a warm cached run differ in `summary
 HTML page that embeds it) carries cache data (`json/renderer.py:json_document`).
 INVARIANT: `jarbin_toolkit_console` is imported only by `terminal/style.py`, which first sets
 `JARBIN_CONSOLE_NO_BANNER=1`.
-LIMIT:     `report.py` imports `sources/engine/api.py:CheckReport` and `sources/engine/outcome.py`, and
-`sarif/renderer.py` imports `sources/rules/definition.py:RuleDefinition`, against the plan 01 dependency rules.
+LIMIT:     `report.py` imports `sources/engine/api.py:CheckReport`, `sources/engine/outcome.py` and
+`sources/rules/rulesets.py:PACKAGE_SEPARATOR`, and `sarif/renderer.py` imports
+`sources/rules/definition.py:RuleDefinition`, against the plan 01 dependency rules.
+INVARIANT: every format except `github` names the set of each language of the run from `CheckReport.plan.rulesets`
+only, through `ReportView.rulesets` (plan 22 §7.1; `JT_APPLICATION_JCCS_Formats:JT_formats_rulesets`).
+LIMIT:     the text `Rulesets` line shows only non-default sets, while JSON, SARIF, JUnit and HTML always list every
+language; `github` and the GitHub job summary carry no set.
+LIMIT:     `ReportView.rulesets` is empty for a plan built without a ruleset selection (tests, self-test fixtures):
+JUnit then has no `<properties>` and the HTML header no `rulesets` span.
 INVARIANT: `outputs` imports `sources/explain/model.py` only (`ShortExplanation` in `report.py` and
 `sarif/renderer.py`), never the rest of `sources/explain/`.
 INVARIANT: without `--explain`, SARIF rule descriptors have no `help.markdown` and the html page has no "Why this

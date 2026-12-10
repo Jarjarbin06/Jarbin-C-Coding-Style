@@ -33,13 +33,16 @@ CLI_MIN_SEVERITY: str = "minor"
 # Git ref of the index (`--changed-only :staged`).
 STAGED_REF: str = ":staged"
 
-# Selector of every rule of a category (`-R <category> '*'`).
+# Suffix of the selector of every rule of a group (`-R jccs:epitech/functions/*`, plan 22 section 4.3).
 ANY_RULE: str = "*"
+
+# Separator of a `--ruleset <language>=<set>` value.
+RULESET_SEPARATOR: str = "="
 
 # Fields whose change marks the report stale (ui/04 UIK-01).
 ANALYSIS_FIELDS: tuple[str, ...] = (
-    "scope", "paths", "changed_ref", "list_paths", "list_nul", "include", "exclude", "only", "overrides", "fail_on",
-    "strict", "max_errors", "cache", "cache_dir", "record_history", "run_log", "log_format", "show_log", "trace",
+    "scope", "paths", "changed_ref", "list_paths", "list_nul", "include", "exclude", "rulesets", "only", "overrides",
+    "fail_on", "strict", "max_errors", "cache", "cache_dir", "record_history", "run_log", "log_format", "show_log", "trace",
 )
 
 # Fields applied to the shown report at once, without a run (ui/04 UIK-01).
@@ -95,6 +98,13 @@ class ConfigValues:
             Configuration key of each field that has one (`fail_on` -> `[jccs] fail_on`), for tooltips.
         set_keys : frozenset[str]
             Fields whose key is set in the configuration (`config:`), the others are built-in defaults (`default:`).
+        rulesets : Mapping[str, str]
+            Ruleset of each language without the run's own choice: `jccs ui --ruleset`, else `[rulesets]`, else the
+            default set of the language (plan 22, SET-13).
+        ruleset_sources : Mapping[str, str]
+            Where each of these sets comes from: `ui --ruleset`, `config` or `default`.
+        ruleset_choices : Mapping[str, tuple[str, ...]]
+            Sets of each language (values of the Ruleset fields, ui/04 section 3.3).
     """
 
     include: tuple[str, ...] = ()
@@ -115,6 +125,9 @@ class ConfigValues:
         "cache_dir": "[jccs] cache_dir", "explain": "[jccs] explain", "group_by": "[jccs] group_by",
     })
     set_keys: frozenset[str] = frozenset()
+    rulesets: Mapping[str, str] = field(default_factory=dict)
+    ruleset_sources: Mapping[str, str] = field(default_factory=dict)
+    ruleset_choices: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
     def source_of(self, name: str) -> str:
         """
@@ -159,10 +172,14 @@ class RunSettings:
             Globs added to `[jccs] include`.
         exclude : tuple[str, ...]
             Globs added to `[jccs] exclude`.
-        only : tuple[tuple[str, str], ...] | None
-            `(category, rule)` pairs of `-R` (`*` for a whole category), None for the configuration.
+        rulesets : tuple[tuple[str, str], ...]
+            `(language, set)` pairs of `--ruleset <language>=<set>`: the sets this run uses instead of the session's
+            (plan 22, SET-13).
+        only : tuple[str, ...] | None
+            Selectors of `-R`: qualified rule IDs or groups (`jccs:epitech/functions/*`), None for the
+            configuration.
         overrides : tuple[tuple[str, str, str], ...]
-            `(rule id, argument, value)` triples of `-S`.
+            `(qualified rule id, argument, value)` triples of `-S`.
         fail_on : str | None
             Failure threshold.
         strict : bool | None
@@ -205,7 +222,8 @@ class RunSettings:
     list_file: str | None = None
     include: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
-    only: tuple[tuple[str, str], ...] | None = None
+    rulesets: tuple[tuple[str, str], ...] = ()
+    only: tuple[str, ...] | None = None
     overrides: tuple[tuple[str, str, str], ...] = ()
     fail_on: str | None = None
     strict: bool | None = None
@@ -462,6 +480,9 @@ class RunSettings:
             values["explain"] = None
         if self.strict is False:
             values["strict"] = None
+        kept: tuple[tuple[str, str], ...] = tuple(pair for pair in self.rulesets if config.rulesets.get(pair[0]) != pair[1])
+        if kept != self.rulesets:
+            values["rulesets"] = kept
         return replace(self, **values) if values else self
 
     def reset_field(self, name: str) -> "RunSettings":
@@ -490,11 +511,12 @@ class RunSettings:
 
     # ------------------------------------------------------------------ command line
 
-    def to_argv(self, root: Path | str | None, config_file: Path | str | None = None) -> tuple[str, ...]:
+    def to_argv(self, root: Path | str | None, config_file: Path | str | None = None, session_rulesets: tuple[str, ...] = ()) -> tuple[str, ...]:
         """
             Equivalent `jccs check` command line (ui/04 section 2.2): `--no-history` unless `record_history`,
             `--no-log` unless `run_log`, and every display flag that differs from the command-line default. In
-            `list` mode the paths are read from stdin (`--stdin-filelist`).
+            `list` mode the paths are read from stdin (`--stdin-filelist`). The `--ruleset` values of `jccs ui` come
+            first, the run's own sets after them (the last one of a language wins).
 
             Parameters
             ----------
@@ -502,6 +524,8 @@ class RunSettings:
                 Project root (`-r`), None to leave it out.
             config_file : Path | str | None
                 Configuration file (`-c`).
+            session_rulesets : tuple[str, ...]
+                `--ruleset` values `jccs ui` was started with.
 
             Returns
             ----------
@@ -524,11 +548,14 @@ class RunSettings:
             argv += ["--include", pattern]
         for pattern in self.exclude:
             argv += ["-e", pattern]
-        for category, rule in self.only or ():
-            argv += ["-R", category, rule]
+        for value in session_rulesets:
+            argv += ["--ruleset", value]
+        for language, name in self.rulesets:
+            argv += ["--ruleset", f"{language}{RULESET_SEPARATOR}{name}"]
+        for selector in self.only or ():
+            argv += ["-R", selector]
         for rule_id, argument, value in self.overrides:
-            category, _, name = rule_id.partition("/")
-            argv += ["-S", category, name, argument, value]
+            argv += ["-S", rule_id, argument, value]
         if self.strict:
             argv.append("--strict")
         elif self.fail_on is not None:
@@ -582,7 +609,7 @@ class RunSettings:
             return None
         return ("\0" if self.list_nul else "\n").join(self.list_paths) + ("" if self.list_nul else "\n")
 
-    def command_line(self, root: Path | str | None, config_file: Path | str | None = None, *, program: str = "jccs") -> str:
+    def command_line(self, root: Path | str | None, config_file: Path | str | None = None, *, program: str = "jccs", session_rulesets: tuple[str, ...] = ()) -> str:
         """
             The command line as shown and copied (shell quoting); in `list` mode it ends with `< <file>` when the
             list came from a file, or the note `(N paths on stdin)` when it was pasted.
@@ -595,13 +622,15 @@ class RunSettings:
                 Configuration file.
             program : str
                 Program name.
+            session_rulesets : tuple[str, ...]
+                `--ruleset` values `jccs ui` was started with.
 
             Returns
             ----------
             str
                 The line.
         """
-        line: str = shlex.join([program, *self.to_argv(root, config_file)])
+        line: str = shlex.join([program, *self.to_argv(root, config_file, session_rulesets)])
         if self.scope == SCOPE_LIST:
             if self.list_file:
                 line += f" < {shlex.quote(self.list_file)}"
@@ -648,8 +677,10 @@ class RunSettings:
             problems["exclude"] = "An empty glob is refused."
         if self.only is not None and not self.only:
             problems["only"] = "No active rule."
+        if any(not language or not name for language, name in self.rulesets):
+            problems["rulesets"] = "Choose a ruleset."
         for rule_id, argument, value in self.overrides:
-            if "/" not in rule_id or not argument or value == "":
+            if not rule_id.strip() or not argument or value == "":
                 problems["overrides"] = f"Incomplete override: {rule_id} {argument}".strip() + "."
                 break
         if self.fail_on is not None and self.fail_on not in SEVERITIES:
@@ -695,7 +726,11 @@ def _coerce(name: str, raw: Any, current: Any) -> Any:
     if name == "only":
         if raw is None:
             return None
-        return tuple((str(category), str(rule)) for category, rule in raw)
+        if not isinstance(raw, (list, tuple)) or any(not isinstance(item, str) for item in raw):
+            raise TypeError(name)
+        return tuple(raw)
+    if name == "rulesets":
+        return tuple((str(language), str(value)) for language, value in raw)
     if name == "overrides":
         return tuple((str(rule), str(argument), str(value)) for rule, argument, value in raw)
     if name in ("paths", "list_paths", "include", "exclude"):
@@ -884,7 +919,7 @@ def store(session: Any, settings: RunSettings) -> None:
 def check_argv(session: Any) -> tuple[str, ...]:
     """
         Command line of every check of the app (`JccsApp.check_argv`, ui/04 section 2.2): `check -r <root>`
-        [`-c <config>`] and the run settings, `--no-history` unless `Record in history` is checked (ui/00 UIC-08).
+        [`-c <config>`], the `--ruleset` values of `jccs ui` and the run settings, `--no-history` unless `Record in history` is checked (ui/00 UIC-08).
 
         Parameters
         ----------
@@ -896,7 +931,7 @@ def check_argv(session: Any) -> tuple[str, ...]:
         tuple[str, ...]
             The arguments.
     """
-    return current(session).to_argv(session.root, session.config_file)
+    return current(session).to_argv(session.root, session.config_file, tuple(getattr(session, "rulesets", ()) or ()))
 
 
 def persistable(settings: RunSettings) -> dict[str, Any]:
@@ -935,7 +970,7 @@ def restore(data: Mapping[str, Any] | None, root: Path, *, git: bool, rules: set
         git : bool
             Whether the project is a git work tree.
         rules : set[str] | None
-            Rule ids and categories of the catalog (None: not checked).
+            Qualified rule ids, group selectors and codes of the catalog (None: not checked).
         arguments : Mapping[str, set[str]] | None
             Argument names by rule id (None: not checked).
 
@@ -966,14 +1001,20 @@ def restore(data: Mapping[str, Any] | None, root: Path, *, git: bool, rules: set
         settings = replace(settings, scope=SCOPE_WHOLE)
     if settings.scope == SCOPE_LIST and not settings.list_paths:
         settings = replace(settings, scope=SCOPE_WHOLE, list_file=None)
-    if rules is not None and settings.only is not None:
-        kept_only: list[tuple[str, str]] = []
-        for category, rule in settings.only:
-            if (rule == ANY_RULE and category in rules) or f"{category}/{rule}" in rules:
-                kept_only.append((category, rule))
+    if settings.only is not None:
+        kept_only: list[str] = []
+        for selector in settings.only:
+            if is_bare_selector(selector):
+                dropped.append(f"rule {selector} uses a 2.x rule ID")
+            elif rules is not None and selector not in rules:
+                dropped.append(f"rule {selector} is not in the catalog")
             else:
-                dropped.append(f"rule {category}/{rule} is not in the catalog")
+                kept_only.append(selector)
         settings = replace(settings, only=tuple(kept_only) or None)
+    bare: list[tuple[str, str, str]] = [item for item in settings.overrides if is_bare_selector(item[0])]
+    if bare:
+        dropped.extend(f"override {rule_id} {argument} uses a 2.x rule ID" for rule_id, argument, _ in bare)
+        settings = replace(settings, overrides=tuple(item for item in settings.overrides if item not in bare))
     if arguments is not None:
         kept_overrides: list[tuple[str, str, str]] = []
         for rule_id, argument, value in settings.overrides:
@@ -983,6 +1024,45 @@ def restore(data: Mapping[str, Any] | None, root: Path, *, git: bool, rules: set
                 dropped.append(f"override {rule_id} {argument} no longer applies")
         settings = replace(settings, overrides=tuple(kept_overrides))
     return settings, dropped
+
+
+def is_bare_selector(selector: str) -> bool:
+    """
+        Whether a rule selector is a 2.x ID (`functions/number_of_lines`, `functions/*`), refused since 3.0.0 (plan 22,
+        SET-04): it has a `/` and no package.
+
+        Parameters
+        ----------
+        selector : str
+            The selector.
+
+        Returns
+        ----------
+        bool
+            True for a 2.x ID.
+    """
+    head: str = selector.partition("/")[0]
+    return "/" in selector and ":" not in head
+
+
+def ruleset_text(settings: RunSettings, config: ConfigValues) -> str:
+    """
+        Sets the run uses, `c=epitech` (the run's choices over the session ones).
+
+        Parameters
+        ----------
+        settings : RunSettings
+            The settings.
+        config : ConfigValues
+            Configuration values.
+
+        Returns
+        ----------
+        str
+            The text, empty without a ruleset.
+    """
+    chosen: dict[str, str] = {**config.rulesets, **dict(settings.rulesets)}
+    return ", ".join(f"{language}={name}" for language, name in sorted(chosen.items()))
 
 
 def summary(settings: RunSettings, section: str, config: ConfigValues | None = None) -> str:
@@ -1016,9 +1096,12 @@ def summary(settings: RunSettings, section: str, config: ConfigValues | None = N
         extra_include: str = f" ({', '.join(settings.include)})" if settings.include else ""
         return f"include +{len(settings.include)}{extra_include}, exclude +{len(settings.exclude)}"
     if section == "rules":
+        shown: bool = bool(settings.rulesets) or any(source != "default" for source in values.ruleset_sources.values())
+        sets: str = ruleset_text(settings, values) if shown else ""
+        prefix: str = f"{sets}, " if sets else ""
         if settings.only is None:
-            return "every enabled rule"
-        return f"only {len(settings.only)} selector{'s' if len(settings.only) != 1 else ''}"
+            return f"{prefix}every enabled rule"
+        return f"{prefix}only {len(settings.only)} selector{'s' if len(settings.only) != 1 else ''}"
     if section == "overrides":
         if not settings.overrides:
             return "none"
@@ -1041,7 +1124,7 @@ def summary(settings: RunSettings, section: str, config: ConfigValues | None = N
 SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     "scope": ("scope", "paths"),
     "files": ("include", "exclude"),
-    "rules": ("only",),
+    "rules": ("rulesets", "only"),
     "overrides": ("overrides",),
     "outcome": ("fail_on", "strict", "max_errors"),
     "display": DISPLAY_FIELDS,

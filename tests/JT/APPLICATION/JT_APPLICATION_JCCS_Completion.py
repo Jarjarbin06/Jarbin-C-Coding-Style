@@ -7,7 +7,7 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.cli.completion import _safe, builtin_rule_details, builtin_rule_names, collect_commands, generate_completion
+from sources.cli.completion import RuleCompletion, _safe, builtin_rule_details, builtin_ruleset_rows, collect_commands, generate_completion
 from sources.constants import BACKUP_ORIGIN_FILE_NAME, PROJECT_BACKUPS_DIRECTORY_NAME, ROOT_COMMAND, UI_THEME_NAMES
 from sources.enums import Shell
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
@@ -105,8 +105,14 @@ def JT_completion_generation() -> None:
     check = next(command for command in commands if command.name == "check")
     Assertion("--no-color" in [token for flag in check.flags for token in flag.tokens], "inherited flag missing")
     Assertion.eq(check.operands, "path", "operands kind")
-    Assertion("number_of_lines" in builtin_rule_names()["functions"], "rule names missing")
-    Assertion(("goto", "C-C3 goto") in builtin_rule_details()["control_structures"], "rule description missing")
+    rules: tuple[RuleCompletion, ...] = builtin_rule_details()
+    Assertion(RuleCompletion("jccs:epitech/functions/number_of_lines", "C-F4", "Number of lines") in rules, "epitech rule missing")
+    Assertion(RuleCompletion("jccs:epitech/control_structures/goto", "C-C3", "goto") in rules, "rule title missing")
+    Assertion(RuleCompletion("jccs:linux/functions/line_length", "LNX-F1", "Line length") in rules, "rule of another set missing")
+    Assertion.eq(RuleCompletion("jccs:epitech/functions/number_of_lines", "C-F4", "x").words, ("C-F4", "jccs:epitech/functions/number_of_lines"), "rule words")
+    no_code = next(rule for rule in rules if rule.rule_id == "jccs:epitech/extensions/language_extensions")
+    Assertion.eq(no_code.words, ("jccs:epitech/extensions/language_extensions",), "rule without a code")
+    Assertion.eq([name for name, _, _ in builtin_ruleset_rows()], ["epitech", "gnu", "linux"], "ruleset names")
     fail_on = next(flag for flag in check.flags if "--fail-on" in flag.tokens)
     Assertion.eq(fail_on.hint, "<info|minor|major|fatal>", "choices hint")
     exclude = next(flag for flag in check.flags if "--exclude" in flag.tokens)
@@ -131,8 +137,8 @@ def JT_completion_safe_words() -> None:
 
 def JT_completion_shells() -> None:
     """
-        Each installed shell completes subcommands, flags, choices, categories, rule names and files, and never
-        runs words typed on the command line.
+        Each installed shell completes subcommands, flags, choices, categories, qualified rule IDs and codes of every
+        set, and files, and never runs words typed on the command line.
 
         Returns
         ----------
@@ -143,11 +149,18 @@ def JT_completion_shells() -> None:
         (["jccs", "ch"], "check"),
         (["jccs", "--completion", ""], "bash fish zsh"),
         (["jccs", "check", "--fail-on", "m"], "major minor"),
-        (["jccs", "rule", "--show", "control_structures", ""], "conditional_branching goto ternary_operators"),
+        (["jccs", "rule", "--show", "jccs:epitech/control_structures/"], "jccs:epitech/control_structures/conditional_branching jccs:epitech/control_structures/goto jccs:epitech/control_structures/ternary_operators"),
+        (["jccs", "rule", "--disable", "LNX"], "LNX-F1 LNX-G1"),
+        (["jccs", "rule", "--create", "head"], "header_files"),
+        (["jccs", "check", "-S", "GNU"], "GNU-F1"),
+        (["jccs", "check", "-R", "jccs:linux/"], "jccs:linux/functions jccs:linux/functions/line_length jccs:linux/global_scope jccs:linux/global_scope/trailing_whitespace"),
+        (["jccs", "check", "--ruleset", "li"], "linux"),
+        (["jccs", "watch", "--ruleset", "c=g"], "c=gnu"),
         (["jccs", "check", "sr"], "src"),
         (["jccs", "check", "--min-severity", ""], "fatal info major minor"),
         (["jccs", "check", "--cache", ""], "src"),
         (["jccs", "check", "--no-"], "--no-backup --no-cache --no-color --no-history --no-log"),
+        (["jccs", "watch", "-f", ""], "json text"),
     ]
     with tempfile.TemporaryDirectory() as directory:
         cwd = Path(directory)
@@ -161,7 +174,7 @@ def JT_completion_shells() -> None:
             for words, expected in cases:
                 result: str = _complete(shell, words, cwd).replace("src/", "src")
                 Assertion.eq(result, expected, f"{shell}: {words}")
-            flags: str = _complete(shell, ["jccs", "check", "-R", "functions", "number_of_lines", "--fa"], cwd)
+            flags: str = _complete(shell, ["jccs", "check", "-R", "C-F4", "jccs:epitech/functions/number_of_lines", "--fa"], cwd)
             Assertion.eq(flags, "--fail-on", f"{shell}: flag after a variadic group")
             _complete(shell, ["jccs", "check", f"$(touch {canary})", ""], cwd)
             Assertion(not canary.exists(), f"{shell}: command line executed")
@@ -212,7 +225,14 @@ def JT_completion_zsh_compsys() -> None:
         Assertion("jccs check src/" in screen, f"file not completed: {screen!r}")
         menu = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs -"], capture_output=True, text=True, check=False, timeout=30)
         plain: str = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", menu.stdout + menu.stderr)
-        Assertion("-- option --" in plain, f"zsh group header missing: {plain!r}")
+        Assertion("-- options --" in plain, f"zsh group header missing: {plain!r}")
+        init = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs init --"], capture_output=True, text=True, check=False, timeout=30)
+        listed: str = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", init.stdout + init.stderr)
+        Assertion("-- options --" in listed and "-- global options --" in listed, f"zsh global group missing: {listed!r}")
+        own_part, _, global_part = listed.partition("-- global options --")
+        Assertion("--preset" in own_part and "--no-color" not in own_part, f"global flag in the options group: {own_part!r}")
+        Assertion("--no-color" in global_part and "--clean" in global_part and "--preset" not in global_part, f"global group: {global_part!r}")
+        Assertion("--clean-all" not in global_part, f"--clean-all offered after a subcommand: {global_part!r}")
         Assertion(re.search(r"-v, --version +Print program name", plain) is not None, f"zsh aliases or description missing: {plain!r}")
         Assertion(re.search(r"--completion <bash\|zsh\|fish> +Print a shell completion script", plain) is not None, f"zsh hint missing: {plain!r}")
         Assertion("\x1b[1;36m--completion" in menu.stdout, "zsh default colors missing")
@@ -220,8 +240,8 @@ def JT_completion_zsh_compsys() -> None:
 
 def JT_completion_descriptions() -> None:
     """
-        Bash shows one described line per candidate when several match, and the bare word when one matches; fish
-        describes rules and categories.
+        Bash shows one described line per candidate when several match, and the bare word when one matches, also
+        when bash splits the word at ':' or '='; fish describes rules, groups, categories and rulesets.
 
         Returns
         ----------
@@ -240,15 +260,27 @@ def JT_completion_descriptions() -> None:
             Assertion(all(len(line) == 79 for line in several), "bash rows not padded to the terminal width")
             single = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "check", "--no-ca"], capture_output=True, text=True, check=False).stdout.splitlines()
             Assertion.eq(single, ["--no-cache"], "bash single candidate")
-            rules = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "rule", "--show", "control_structures", "go"], capture_output=True, text=True, check=False).stdout.splitlines()
-            Assertion.eq(rules, ["goto"], "bash rule")
+            rules = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "rule", "--show", "C-C3"], capture_output=True, text=True, check=False).stdout.splitlines()
+            Assertion.eq(rules, ["C-C3"], "bash rule")
+            split = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "rule", "--show", "jccs", ":", "linux/functions/li"], capture_output=True, text=True, check=False).stdout.splitlines()
+            Assertion.eq(split, ["linux/functions/line_length"], "bash word split at ':'")
+            after_colon = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "explain", "jccs", ":"], capture_output=True, text=True, check=False).stdout.splitlines()
+            Assertion(after_colon and all(line.startswith(":") for line in after_colon), f"bash word right after ':': {after_colon[:2]!r}")
+            assigned = subprocess.run(["bash", "-c", harness, "_", str(script), "jccs", "check", "--ruleset", "c", "=", "l"], capture_output=True, text=True, check=False).stdout.splitlines()
+            Assertion.eq(assigned, ["linux"], "bash word split at '='")
         if shutil.which("fish") is not None:
             assert_fish: Path = cwd / "completion.fish"
             assert_fish.write_text(generate_completion(ROOT_COMMAND, Shell.FISH), encoding="utf-8")
-            command: list[str] = ["fish", "--no-config", "-c", f"source {assert_fish}; complete -C 'jccs rule --show control_structures go'; complete -C 'jccs check -R func'"]
+            command: list[str] = [
+                "fish", "--no-config", "-c",
+                f"source {assert_fish}; complete -C 'jccs rule --show C-C3'; complete -C 'jccs check -R jccs:epitech/func'; complete -C 'jccs rule --create func'; complete -C 'jccs check --ruleset lin'",
+            ]
             output: str = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False, env={"HOME": str(cwd), "PATH": "/usr/bin:/bin"}).stdout
-            Assertion("goto\tC-C3 goto" in output, f"fish rule description: {output!r}")
-            Assertion(re.search(r"functions\t[0-9]+ rules", output) is not None, f"fish category description: {output!r}")
+            Assertion("C-C3\tgoto" in output, f"fish rule description: {output!r}")
+            Assertion("jccs:epitech/functions/number_of_lines\tC-F4 Number of lines" in output, f"fish rule ID description: {output!r}")
+            Assertion(re.search(r"jccs:epitech/functions\t[0-9]+ rules", output) is not None, f"fish group description: {output!r}")
+            Assertion(re.search(r"^functions\t[0-9]+ rules", output, re.MULTILINE) is not None, f"fish category description: {output!r}")
+            Assertion("linux\tc: Linux kernel coding style" in output, f"fish ruleset description: {output!r}")
 
 
 def JT_completion_zsh_aliases() -> None:
@@ -303,8 +335,9 @@ def JT_completion_backups() -> None:
 
 def JT_completion_watch_groups() -> None:
     """
-        In zsh, the flags `watch` reuses from `check` are offered in their own group (`-- check option --`), after the
-        group of its own flags; bash and fish offer them all, unchanged.
+        In zsh, the flags `watch` reuses from `check` are offered in their own group (`-- check options --`), after the
+        group of its own flags, and the global flags last (`-- global options --`); bash and fish offer them all,
+        unchanged.
 
         Returns
         ----------
@@ -322,14 +355,17 @@ def JT_completion_watch_groups() -> None:
                                                '_description() { [[ $1 == -V ]] && shift; set -A $2; print -r -- "group:$3"; }'), encoding="utf-8")
         output: list[str] = subprocess.run(["zsh", "-f", str(harness), str(script), "jccs", "watch", "--"], cwd=cwd, capture_output=True,
                                            text=True, check=False).stdout.split()
-        Assertion("group:option" in output and "group:check" in output and output[output.index("group:check") + 1] == "option", f"groups: {output}")
-        own: list[str] = output[output.index("group:option") + 1:output.index("group:check")]
-        shared: list[str] = output[output.index("option", output.index("group:check")) + 1:]
-        Assertion("--interval" in own and "--fail-on" not in own, f"own group: {own}")
+        Assertion("group:options" in output and "group:check" in output and output[output.index("group:check") + 1] == "options", f"groups: {output}")
+        Assertion("group:global" in output and output.index("group:global") > output.index("group:check"), f"global group not last: {output}")
+        own: list[str] = output[output.index("group:options") + 1:output.index("group:check")]
+        shared: list[str] = output[output.index("options", output.index("group:check")) + 1:output.index("group:global")]
+        common: list[str] = output[output.index("group:global") + 2:]
+        Assertion("--interval" in own and "--fail-on" not in own and "--no-color" not in own, f"own group: {own}")
         Assertion("--fail-on" in shared and "--group-by" in shared and "--interval" not in shared, f"check group: {shared}")
+        Assertion("--no-color" in common and "--interval" not in common, f"global group: {common}")
         check_output: list[str] = subprocess.run(["zsh", "-f", str(harness), str(script), "jccs", "check", "--"], cwd=cwd, capture_output=True,
                                                  text=True, check=False).stdout.split()
-        Assertion("group:check" not in check_output, "check keeps one group")
+        Assertion("group:check" not in check_output and "group:global" in check_output, f"check: own and global groups only: {check_output}")
     Assertion.eq(_complete("bash", ["jccs", "watch", "--fail"], Path(tempfile.gettempdir())), "--fail-on", "bash offers check flags")
 
 
@@ -393,14 +429,17 @@ def JT_completion_presets() -> None:
         for shell in ("bash", "zsh", "fish"):
             if shutil.which(shell) is None:
                 continue
-            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", ""], cwd, env), "epitech none relaxed school strict team", f"{shell} --preset")
+            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", ""], cwd, env), "epitech gnu linux none school team", f"{shell} --preset")
             Assertion.eq(_complete(shell, ["jccs", "init", "--preset", "t"], cwd, env), "team", f"{shell} --preset prefix")
-            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", ""], cwd, {"JCCS_GLOBAL_DIR": str(cwd / "none")}), "epitech none relaxed strict", f"{shell} no global presets")
+            builtin: list[str] = _complete(shell, ["jccs", "init", "--preset", ""], cwd, {"JCCS_GLOBAL_DIR": str(cwd / "none")}).split()
+            Assertion.eq(builtin, ["epitech", "gnu", "linux", "none"], f"{shell} no global presets")
+            Assertion("strict" not in builtin and "relaxed" not in builtin, f"{shell} removed presets offered: {builtin}")
 
 
 def JT_completion_explain_codes() -> None:
     """
-        `jccs explain` completes the built-in codes and the internal codes in bash, zsh and fish.
+        `jccs explain` completes the codes and qualified IDs of every built-in set and the internal codes in bash, zsh
+        and fish.
 
         Returns
         ----------
@@ -414,6 +453,40 @@ def JT_completion_explain_codes() -> None:
                 continue
             Assertion.eq(_complete(shell, ["jccs", "explain", "C-F"], cwd), " ".join(f"C-F{index}" for index in range(1, 9)), f"{shell} codes")
             Assertion.eq(_complete(shell, ["jccs", "explain", "jccs/en"], cwd), "jccs/encoding", f"{shell} internal code")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "LNX-"], cwd), "LNX-F1 LNX-G1", f"{shell} codes of another set")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "jccs:gnu/"], cwd), "jccs:gnu/functions/line_length", f"{shell} qualified IDs")
+
+
+def JT_completion_every_flag() -> None:
+    """
+        In bash, zsh and fish, `<command> -` offers every flag of every command (its own and the global flags it
+        inherits, by at least one of its aliases) and nothing else, and every flag whose value has fixed choices
+        offers all of them.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                Assertion(True, f"{shell} not installed: skipped")
+                continue
+            for chain in ROOT_COMMAND.walk():
+                command = chain[-1]
+                words: list[str] = ["jccs", *(item.name for item in chain[1:])]
+                flags = [*command.flags, *(flag for ancestor in chain[:-1] for flag in ancestor.flags if flag.inherited and not command.find_flag(flag.tokens[0]))]
+                offered: set[str] = set(_complete(shell, [*words, "-"], cwd).split())
+                missing: list[str] = [flag.tokens[-1] for flag in flags if not set(flag.tokens) & offered]
+                unknown: set[str] = offered - {token for flag in flags for token in flag.tokens}
+                Assertion(not missing and not unknown, f"{shell} {' '.join(words)}: missing {missing}, unknown {sorted(unknown)}")
+                for flag in flags:
+                    choices = flag.values[0].choices if flag.values else None
+                    if choices and shell == "bash":
+                        values: set[str] = set(_complete(shell, [*words, flag.tokens[-1], ""], cwd).split())
+                        Assertion(set(choices) <= values, f"{shell} {' '.join(words)} {flag.tokens[-1]}: {sorted(choices)} not all offered ({sorted(values)})")
 
 
 # ---------------------------------------------------------------------------

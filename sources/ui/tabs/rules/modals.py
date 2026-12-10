@@ -119,7 +119,7 @@ class NewRuleModal(JccsModal):
         """
         options: list[tuple[str, str]] = [(category, category) for category in self._model.categories]
         options.append(("New category...", NEW_CATEGORY))
-        first: str = next((category for category in self._model.categories if self._model.prefixes.get(category) == "custom"),
+        first: str = next((category for category in self._model.categories if self._model.prefixes.get(f"project:{category}") == "custom"),
                           self._model.categories[0] if self._model.categories else NEW_CATEGORY)
         with Vertical(classes="dialog -wide", id="rules-new-dialog"):
             yield Label("New custom rule", classes="dialog-title")
@@ -301,6 +301,7 @@ class ImportModal(JccsModal):
             if validation.examples_run:
                 lines.append(f"Examples  {validation.examples_passed} of {validation.examples_total} passed")
             lines.extend(f"Problem   {line}" for line in validation.lines())
+            lines.extend(f"Note      {line[len('note: '):]}" for line in validation.note_lines())
         if check.refusal:
             lines.append("")
             lines.append(f"Refused: {check.refusal}")
@@ -391,6 +392,8 @@ class ValidationModal(JccsModal):
         """
         validation: Validation = self._validation
         text: str = f"{validation.path}: valid" if validation.valid else "\n".join(f"{validation.path}:{line}" for line in validation.lines())
+        if validation.notes:
+            text += "\n" + "\n".join(f"{validation.path}: {line}" for line in validation.note_lines())
         if validation.examples_run:
             text += f"\n\nExamples: {validation.examples_passed} of {validation.examples_total} passed"
         with Vertical(classes="dialog -wide"):

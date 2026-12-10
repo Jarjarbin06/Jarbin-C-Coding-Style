@@ -18,10 +18,13 @@ produced by `jccs` itself; paths in them are examples.
 - [Flags cannot be used together](#flags-cannot-be-used-together)
 - [Group-by needs the text format](#group-by-needs-the-text-format)
 - [Error in .jccs.ini](#error-in-jccsini)
-- [Limits need schema 2](#limits-need-schema-2)
+- [Configuration from JCCS 2.x](#configuration-from-jccs-2x)
+- [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x)
+- [Unknown ruleset](#unknown-ruleset)
 - [Failed within max_errors](#failed-within-max_errors)
 - [No active rule](#no-active-rule)
 - [Unknown rule selector](#unknown-rule-selector)
+- [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix)
 - [Not inside a git work tree](#not-inside-a-git-work-tree)
 - [Unknown git ref](#unknown-git-ref)
 - [Path outside the project root](#path-outside-the-project-root)
@@ -42,6 +45,7 @@ produced by `jccs` itself; paths in them are examples.
 - [Project is already set up](#project-is-already-set-up)
 - [Unknown preset](#unknown-preset)
 - [Invalid preset](#invalid-preset)
+- [Preset from JCCS 2.x](#preset-from-jccs-2x)
 - [Hook not written by jccs](#hook-not-written-by-jccs)
 - [Cannot edit the pre-commit file](#cannot-edit-the-pre-commit-file)
 - [Format not available with watch](#format-not-available-with-watch)
@@ -74,8 +78,8 @@ means and what `--fix` repairs.
 
 | Exit code | Meaning                                   | Entries                                                    |
 |----------:|-------------------------------------------|------------------------------------------------------------|
-| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme) |
-| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Limits need schema 2](#limits-need-schema-2), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Invalid preset](#invalid-preset) |
+| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme) |
+| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x) |
 | `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed) |
 | `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors) |
 | `127`     | The shell found no `jccs` command         | [Command not found](#command-not-found)                    |
@@ -234,20 +238,71 @@ jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fa
 jccs check --summary-only
 ```
 
-## Limits need schema 2
+## Configuration from JCCS 2.x
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini: [limits] needs the configuration schema 2 (this file declares version = 1).
-hint: Set version = 2 in [jccs].
+jccs: error: /home/user/project/.JCCS/.jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
 ```
 
-**Cause:** the file has a [`[limits]`](reference/configuration-file.md#limits) section, added in schema `2`, but its
-`[jccs]` section says `version = 1`. Files written before 2.2.0 say `version = 1`. The command exits with code `3`.
+**Cause:** the `[jccs]` section of `.JCCS/.jccs.ini` says `version = 1` or `version = 2`: the file was written by
+**JCCS** 2.x, whose rule IDs changed in 3.0.0. Every command that reads it stops with exit code `3`. **JCCS** never
+rewrites the file for you.
 
-**Fix:** set `version = 2` in `[jccs]`, then run the check again:
+**Fix:** set `version = 3` in `[jccs]`, replace the 2.x rule IDs as [Migrate to JCCS 3](guides/migrating-to-3.md)
+shows, then run the check again:
 
 ```bash
 jccs check --summary-only
+```
+
+## Rule ID from JCCS 2.x
+
+```text
+jccs: error: --only: 'functions/number_of_lines' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/functions/number_of_lines (C-F4)?
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
+```
+
+**Cause:** a flag or a configuration file names a rule, or a group of rules, in the 2.x form:
+`functions/number_of_lines`, `functions/*` or `functions`. Since 3.0.0, rule IDs name their ruleset. On the command
+line the run stops with exit code `2`; in `.JCCS/.jccs.ini` or a preset, the message starts with the file and the run
+stops with exit code `3`.
+
+A `[rule:<id>]` section named with a 2.x ID gives the section to write instead:
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: [rule:functions/number_of_lines] names a rule by its 2.x ID; write [rule:jccs:epitech/functions/number_of_lines].
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
+```
+
+**Fix:** use the code or the qualified ID the message suggests, or a code pattern for a group:
+
+```bash
+jccs check --only C-F4
+jccs check --only 'C-F*'
+```
+
+The [migration guide](guides/migrating-to-3.md#old-and-new-rule-ids) gives the 3.0.0 ID of every 2.x rule.
+
+## Unknown ruleset
+
+```text
+jccs: error: --ruleset: Unknown ruleset 'kernel'.
+hint: Known rulesets: epitech, gnu, linux.
+```
+
+**Cause:** `--ruleset` names a ruleset that does not exist, and the run stops with exit code `2`. In the `[rulesets]`
+section of `.JCCS/.jccs.ini`, the same mistake stops the run with exit code `3`:
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: Unknown ruleset 'kernel' for c in [rulesets].
+hint: Known rulesets of c: epitech, gnu, linux.
+```
+
+**Fix:** use a name of the hint, or list the rulesets with their language:
+
+```bash
+jccs rule --list-rulesets
 ```
 
 ## Failed within max_errors
@@ -259,7 +314,7 @@ Limits (Epitech TA): REJECTED - fatal 0/0, major 5/0, minor 12/3 (findings/toler
 
 **Cause:** the count is within `max_errors`, but a severity has more findings than its
 [`[limits]`](reference/configuration-file.md#limits). The limits count every severity, whatever `fail_on`, and fail
-the run with exit code `84`. The `epitech` and `strict` presets of `jccs init` set them; `relaxed` does not.
+the run with exit code `84`. The `epitech` preset of `jccs init` sets them; `linux` and `gnu` do not.
 
 **Fix:** correct the findings of the severities named after `would reject this project`. To keep the verdict without
 failing, add `--exit-zero`; to remove it, leave the keys of `[limits]` empty. See
@@ -284,16 +339,38 @@ jccs rule --list
 ## Unknown rule selector
 
 ```text
-jccs: error: Unknown rule selector 'layout/nope'.
+jccs: error: Unknown rule selector 'C-X9'.
+hint: Did you mean 'C-G9'?
 ```
 
-**Cause:** `--only`, `--override` or the `[rules]` section names a category or rule that does not exist.
+**Cause:** `--only`, `--override` or the `[rules]` section names a code, a rule or a group that does not exist. The
+command stops with exit code `3`. A selector in the 2.x form gets another message: see
+[Rule ID from JCCS 2.x](#rule-id-from-jccs-2x).
 
-**Fix:** find the right name. Rule names use the category directory and the rule file name, such as
-`layout_inside_a_function_scope spaces`:
+**Fix:** find the right name. A rule is named by its code (`C-L3`) or its qualified ID
+(`jccs:epitech/layout_inside_a_function_scope/spaces`):
 
 ```bash
 jccs rule --search spaces
+```
+
+## Wrong custom rule code prefix
+
+```text
+jccs: error: /home/user/project/.JCCS/rules/team/no_todo.ini: Code 'TEAM-1' of custom rule 'project:team/no_todo' does not start with 'PRJ-'.
+hint: Custom rule codes start with the [rules] custom_prefix ('PRJ-').
+```
+
+**Cause:** since 3.0.0, the `code` of a custom rule must start with the prefix of `[rules] custom_prefix` in
+`.JCCS/.jccs.ini` (`PRJ-` by default), so that it never takes the code of a built-in rule. Every run stops with exit
+code `3`. `jccs rule --validate` reads the rule file alone and does not check the prefix.
+
+**Fix:** change the `code` of the rule (`code = PRJ-T1`), leave it empty to name the rule by its ID, or set the
+prefix your codes already use:
+
+```ini
+[rules]
+custom_prefix = TEAM-
 ```
 
 ## Not inside a git work tree
@@ -367,13 +444,16 @@ jccs info --config-path
 `preview` rule that is not enabled. `jccs rule --search` shows `off` in its active column, and `jccs rule --show`
 prints `active: no`.
 
-**Fix:** find the rule and its state, then enable it with `jccs rule --enable <category> <rule>` or by removing it
-from the `disable` list:
+**Fix:** find the rule and its state, then enable it with `jccs rule --enable <rule>` or by removing it from the
+`disable` list:
 
 ```bash
 jccs rule --search spaces
-jccs rule --show layout_inside_a_function_scope spaces
+jccs rule --show C-L3
 ```
+
+A rule of a ruleset the project does not use shows `not selected`: choose its ruleset, or add the rule alone with
+`[rules] enable`. See [Select rules](guides/selecting-rules.md#choose-a-ruleset).
 
 ## Review items no longer show
 
@@ -505,7 +585,8 @@ jccs: note: no previous run: every finding is new
 ```
 
 **Cause:** `jccs check --since-last` found no snapshot of a full run of the project: first run, `--forget`, the
-history turned off, only partial or `--ci` runs so far, or no global directory.
+history turned off, only partial or `--ci` runs so far, or no global directory. Since 3.0.0, the snapshots of
+**JCCS** 2.x (`~/.JCCS-global/projects/`) are not read either: the first run after the update has no reference.
 
 **Fix:** run one full check, then use `--since-last`:
 
@@ -633,6 +714,27 @@ stops with exit code `3` before it writes anything.
 **Fix:** correct the line or key named in the message. `jccs init --list-presets` shows each invalid preset of your
 global folder with its error.
 
+## Preset from JCCS 2.x
+
+```text
+jccs: error: /home/user/.JCCS-global/presets/school.ini:4: preset schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need preset schema 2.
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
+```
+
+**Cause:** the `[preset]` section says `schema = 1`: the preset was written for **JCCS** 2.x, whose rule IDs changed
+in 3.0.0. `jccs init` stops with exit code `3` before it writes anything, and `jccs init --list-presets` lists the
+preset under **Invalid**.
+
+**Fix:** set `schema = 2` in `[preset]` and replace its 2.x rule IDs, as for `.JCCS/.jccs.ini` (see
+[Migrate to JCCS 3](guides/migrating-to-3.md#update-custom-rules-and-presets)). Then check that it loads:
+
+```bash
+jccs init --list-presets
+```
+
+The built-in presets `strict` and `relaxed` were removed in 3.0.0: `jccs init --preset strict` gives
+[Unknown preset](#unknown-preset).
+
 ## Hook not written by jccs
 
 ```text
@@ -641,8 +743,8 @@ hint: Use --hooks pre-commit to run JCCS from the pre-commit framework, or --for
 ```
 
 **Cause:** `jccs init --hooks git` found a git hook without the `# jccs-hook:` marker: yours, or one of another tool.
-It never replaces it on its own. A completion file that **JCCS** did not generate stops `--completion` the same way:
-`... exists and was not generated by jccs.`
+It never replaces it on its own. A completion file that **JCCS** did not generate stops
+`jccs init --install-completion` the same way: `... exists and was not generated by jccs.`
 
 **Fix:** move your checks into **pre-commit** with `--hooks pre-commit`, or replace the file after a backup to
 `pre-commit.bak`:

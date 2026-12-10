@@ -50,13 +50,13 @@ def _build_line(build: dict[str, Any]) -> str:
     return f"{origin} ({', '.join(details)}) - {runtime['implementation']} {runtime['python']} on {runtime['platform']}"
 
 
-def _rules_line(counts: dict[str, int] | None) -> str:
+def _rules_line(counts: dict[str, Any] | None) -> str:
     """
         One-line description of the rule catalog.
 
         Parameters
         ----------
-        counts : dict[str, int] | None
+        counts : dict[str, Any] | None
             `rules_count` value.
 
         Returns
@@ -153,6 +153,7 @@ def render_human(query: str | None, value: Any, painter: _Painter) -> str:
         return (
             f"categories: {value['categories']}\nrules: {value['rules']} ({value['builtin']} built-in, {value['custom']} custom)\n"
             f"checks: {value['checks']} ({value['fixable_checks']} fixable)\n"
+            + "".join(f"ruleset {name}: {count}\n" for name, count in value.get("by_ruleset", {}).items())
         )
     if query == "config_path":
         return "".join(f"{name}: {path}\n" for name, path in value.items())

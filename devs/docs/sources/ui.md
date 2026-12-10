@@ -3,7 +3,7 @@
 Code:    sources/ui/, sources/subcommands/ui/
 Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00-coverage.md,
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
-         devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md
+         devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md
 Checked: 2026-12-10
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
@@ -17,7 +17,7 @@ The start-up checks and the crash log are in `sources/subcommands/ui/handler.py`
 
 - `sources/ui/` MUST be imported only by `sources/subcommands/ui/handler.py:run_ui`, after the terminal and Textual
   checks; no other command imports Textual.
-- Calls to JCCS code SHOULD go through `sources/ui/backend/` (one object per area, replaceable by tests). Section 13
+- Calls to JCCS code SHOULD go through `sources/ui/backend/` (one object per area, replaceable by tests). Section 14
   lists the direct imports that exist.
 - Every action that touches files or runs a command MUST be a job of `sources/ui/jobs.py:JobManager`: the UI thread
   never runs JCCS code that reads the project.
@@ -80,7 +80,9 @@ key or click -> TabPane action -> JccsApp.submit(JobSpec) -> JobManager.submit
 ```
 
 A check (`JccsApp.run_check`) builds `check_argv()` from the run settings (`run_settings.py:check_argv`: `check -r
-<root>`, `-c`, the run settings, `--no-history` unless `record_history`), submits a `JobKind.CHECK` job with the key
+<root>`, `-c`, the `jccs ui --ruleset` values of `ProjectSession.rulesets`, then the run's own `--ruleset
+<language>=<set>`, `-R <selector>`, `-S <qualified id> <argument> <value>`, the other run settings, `--no-history`
+unless `record_history`), submits a `JobKind.CHECK` job with the key
 `check:<root>` and `backend/check.py:CheckBackend.check_body`. The body parses the argv with
 `sources/cli/parser.py:ArgumentParser` and calls `sources/subcommands/check/handler.py:run_check(...,
 observe=)`, which hands back the analysed and the shown `CheckReport` of the run. `_check_done` keeps the result only
@@ -95,7 +97,8 @@ when its generation is the newest, then broadcasts `EVENT_REPORT`.
   gives a `PlaceholderPane`.
 - `open_project` resets the session, validates the configuration (`CoreBackend.validate_config`), saves
   `last_project`, broadcasts `EVENT_PROJECT`, then shows the last tab of the project and runs a check. An invalid
-  configuration shows Project > Configuration and runs nothing (UIE-04).
+  configuration shows Project > Configuration and runs nothing (UIE-04). `CoreBackend.validate_config` loads the file,
+  then resolves its selectors with `sources/engine/plan.py:build_plan`, so a bare 2.x rule ID is refused there.
 - `HeaderBar.parts` builds the header; parts are dropped in `HEADER_DROP_ORDER` when the line is too long.
   `TabBar` uses the short titles below `SHORT_TABS_BELOW` (120) columns.
 - `toast` adds a `Notice` to `NoticeCenter`, shows a Textual notification and rings the bell on errors when `[ui]
@@ -215,14 +218,52 @@ looks up by name: `go_back` (`q` and `Escape`), `selected_code` (`E`), and on th
 - `symbols.py:choose_symbols` picks `ASCII` for `[ui] symbols = ascii`, or under `auto` on a non-UTF-8 output or
   `TERM=linux`.
 
-## 11. Tests
+## 11. Rulesets
+
+The rulesets of plan 22 reach the UI at four points:
+
+| Point                   | Code                                                            | Behaviour                                                                    |
+|-------------------------|-----------------------------------------------------------------|------------------------------------------------------------------------------|
+| `jccs ui --ruleset`     | `sources/subcommands/ui/handler.py:run_ui`                      | Checked with `parse_ruleset_values` on the built-in sets; `UsageError` (2)   |
+| Session                 | `UiOptions.rulesets`, `ProjectSession.rulesets`                 | Added to every check argv, the Rules model and the Run panel fields          |
+| Run panel Rules section | `overlays/run_panel.py`, `run_settings.py:RunSettings.rulesets` | One `Select` per language with several sets; `rulesets` is an analysis field |
+| Rules model             | `backend/rules.py:RulesBackend.build_model`, `RulesetInfo`      | Plan built with the session and run sets (`_with_rulesets`)                  |
+
+- Order of the sets (`backend/check.py:CheckBackend.ruleset_values`, SET-13): `jccs ui --ruleset`, then `[rulesets]`
+  of the configuration file as written (`configured_rulesets`), then the default set. The source is shown next to
+  the field as `ui --ruleset: <set>`, `config: <set>` or `default: <set>`.
+- `RunSettings.to_argv` writes the session values first, then the run's `--ruleset <language>=<set>`: the last one of
+  a language wins. `RunSettings.normalized` drops a run set equal to the configured one. `summary("rules")` prefixes
+  `c=<set>` (`ruleset_text`) when a set is not the default.
+- `RunSettings.only` holds selectors (qualified IDs or groups `jccs:epitech/functions/*`); `overrides` holds
+  `(qualified id, argument, value)`. The Run panel lists only the rules of the chosen sets and the custom rules in
+  scope (`RuleEntry.in_scope`), plus the rules the selection already names.
+- `run_settings.py:restore` drops a saved `-R` or `-S` value with a bare 2.x ID (`is_bare_selector`) with the line
+  `rule <selector> uses a 2.x rule ID` (or `override ...`); Overview shows it as `Dropped: ...`.
+- Catalogue tree (`tabs/rules/catalogue.py`): package > ruleset > category (`RuleView.group_keys`); `project` has no
+  set level. Packages are ordered by `package_key`, sets with the selected ones first; a set that is not selected is
+  closed. A rule outside the selected sets has `RuleView.selected` false and the state `NOT_SELECTED`; Space on it
+  records `enabled = true` for that rule (`rule --enable <id>`).
+- `PendingChange.command` and the rule actions (`tabs/rules/actions.py`) give `rule --enable|--disable|--set|--reset|
+  --delete|--export|--duplicate|--show <qualified id>`.
+- Duplicate (`RulesBackend.duplicate_target`, SET-14) has no name to ask: the copy is `project:<category>/<name>`,
+  code `<custom_prefix><code>`, the old code as alias; a custom rule or an existing file is refused with a toast.
+- Rule details show `Ruleset <qualified set>` and the source path under `sources/rules/sets/`. The Explain sub-tab
+  groups built-in codes by `<set>/<category>`.
+- Insights > Stats adds the `ruleset` section (`tabs/insights/model.py:STATS_SECTIONS`); with every section asked,
+  `InsightsBackend` uses `sources/insights/stats.py:default_sections`, which keeps it only for several sets.
+- E139 (`backend/core.py:from_jccs_2`, `MIGRATION_MARKERS`): a loader message of a schema 1 or 2 file or a bare 2.x
+  ID gives the toast `MIGRATION_BANNER`, and `ConfigurationView` shows the raw editor with the banner, the loader
+  message and `Open the migration guide` (`open_migration_guide` opens `MIGRATION_GUIDE`). The file is never written.
+
+## 12. Tests
 
 - `tests/JT/UI/` (`JT_UI` area, `devs/docs/tests.md` §5.8): Textual pilots (`helpers.py:run_pilot`) with fake
   executors, clocks, child launchers and backends; parity groups compare files and outputs with the command line;
   `Visual` compares text snapshots.
 - `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Ui.py`: the start-up checks of `run_ui` through `main`.
 
-## 12. Extension points
+## 13. Extension points
 
 | Change                  | Where                                                                                                                    |
 |-------------------------|--------------------------------------------------------------------------------------------------------------------------|
@@ -233,7 +274,7 @@ looks up by name: `go_back` (`q` and `Escape`), `selected_code` (`E`), and on th
 | New tab                 | `TAB_PACKAGES`, `TAB_INFO`, a package with `pane.py`, `keys.py`, `controls.py`, a style file                             |
 | New theme               | `themes.py:_VALUES` (and `_DARK`), with every role of `_ROLES`                                                           |
 
-## 13. Invariants and limits
+## 14. Invariants and limits
 
 INVARIANT: only `sources/subcommands/ui/handler.py:run_ui` imports `sources.ui`; other commands never import Textual
 (`JT_APPLICATION_JCCS_Ui:JT_ui_lazy_import`).
@@ -257,3 +298,14 @@ LIMIT:     a theme chosen in the palette is kept as the `theme` override of the 
 wins over `[ui] theme` until the file is deleted.
 TODO:      ui/10 E113 (help line about tmux mouse) and E114 (copy toast naming OSC 52, `Show text` fallback) are not
 implemented.
+INVARIANT: a JCCS 2.x configuration (schema 1 or 2, or a bare 2.x ID) is never rewritten by the UI
+(`JT_UI_JCCS_Cases:JT_case_configuration_from_jccs_2`).
+INVARIANT: run settings saved with a bare 2.x rule ID are dropped on restore, never run
+(`JT_UI_JCCS_Check:JT_run_settings_restore_drops`).
+INVARIANT: Space on a rule of a set that is not selected changes `enabled` of that rule only
+(`JT_UI_JCCS_Rules:JT_rules_tree_groups_package_ruleset_category`).
+LIMIT:     `jccs ui --ruleset` is checked against the built-in sets only (`run_ui`), before any project is open.
+TODO:      the `Ruleset` action on a language node of the Catalogue tree (write `[rulesets]` after a diff preview) is
+not implemented (ui/06, plan 22 SET-13).
+TODO:      Project > Configuration shows `U upgrade to schema 3` even when the file is at schema 3
+(`tabs/project/configuration.py:ConfigurationView`, ui/08).

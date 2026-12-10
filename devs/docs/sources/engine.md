@@ -3,7 +3,7 @@
 Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md,
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
-         devs/plans/13-insights.md
+         devs/plans/13-insights.md, devs/plans/22-rulesets.md
 Checked: 2026-12-10
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
@@ -88,6 +88,8 @@ CheckReport
 ### 3.1 Options and report
 
 `CheckOptions` holds what does not come from `.jccs.ini`: `targets` (positional paths), `only`, `argument_overrides`,
+`rulesets` (the `--ruleset` values, merged over `[rulesets]` by `sources/engine/plan.py:with_ruleset_flags` once the
+catalog is loaded),
 `config_file`, `include`/`exclude` (added to the config lists), `fail_on`, `max_errors`, `strict_heuristics`,
 `create_project_directory`, `restrict_to` (files from `--changed-only`), `buffer` (`--stdin` path and bytes),
 `use_cache` (None: the config decides; False: `--no-cache` or `--ci` without `--cache`; True: `--cache`) and
@@ -131,10 +133,20 @@ with a reason and become `jccs/file-skipped` diagnostics. If no file at all can 
 
 ### 3.4 Plan
 
-`sources/engine/plan.py:build_plan` selects and binds rules:
+`sources/engine/plan.py:build_plan` selects and binds rules. `check_project` loads the catalog with every built-in
+set and the custom rules (`RuleCatalog.load(..., custom_prefix=config.custom_prefix)`). First,
+`config_rulesets(catalog, config)` gives the `RulesetSelection`, one set per language: `[rulesets]` (with the
+`--ruleset` values merged), else the default set of the language (plan 22, SET-13). An unknown set raises
+`ProjectConfigError`; `with_ruleset_flags` raises `UsageError` for a bad `--ruleset`. The selection is kept as
+`ActivePlan.rulesets`. Then:
 
-1. Without `only`: every rule whose status is not `preview`, plus `[rules] enable`, minus `[rules] disable`, then the
-   `enabled` key of `[rule:<id>]`. With `only`: exactly the selected rules or checks.
+1. Without `only`: every rule in scope (`sources/rules/catalog.py:rule_in_scope`: a rule of a selected set, or a custom
+   rule whose `[rule] rulesets` allows the selection) whose status is not `preview`, plus `[rules] enable` (which may
+   name single rules of sets that are not selected, SET-09), minus `[rules] disable`, then the `enabled` key of
+   `[rule:<id>]`. With `only`: exactly the selected rules or checks, of any set. Selectors resolve through
+   `sources/rules/catalog.py` with the selection (codes, qualified IDs, groups, code patterns); a 2.x ID raises
+   `BareRuleIdError` (exit `3`) from the configuration, and `UsageError` (exit `2`, `--only: ` or `--override: `) from
+   the command line.
 2. Rules enabled only by a path override (`[override:<glob>]`) are bound as dormant: they run only on matching paths
    (`ActivePlan.check_enabled_for`).
 3. Rules whose `requires_jccs` does not match `PROGRAM_VERSION` are skipped with a warning.
@@ -143,10 +155,12 @@ with a reason and become `jccs/file-skipped` diagnostics. If no file at all can 
    (`sources/rules/loader.py:bind_parameters`), effective severity and detection.
 6. `ActivePlan.layer` is the highest analysis layer used by any check.
 
-`sources/engine/plan.py:rule_settings(catalog, config)` maps the `[rule:<id>]` sections to resolved rule IDs
-(aliases accepted); `build_plan` uses it, and so does `sources/explain/build.py:project_view`, which shows the
-effective values of a project without running the engine (`devs/docs/sources/explain.md` §3.2). An unknown rule
-raises `UnknownSelectorError`, two sections naming one rule raise `ProjectConfigError`.
+`sources/engine/plan.py:rule_settings(catalog, config, selection)` maps the `[rule:<id>]` sections to resolved rule IDs
+(codes, qualified IDs and aliases accepted; a 2.x ID raises `ProjectConfigError`
+`[rule:<id>] names a rule by its 2.x ID; write [rule:<qualified ID>].`); `build_plan` uses it, and so does
+`sources/explain/build.py:project_view`, which shows the effective values of a project without running the engine
+(`devs/docs/sources/explain.md` §3.2). An unknown rule raises `UnknownSelectorError`, two sections naming one rule raise
+`ProjectConfigError`.
 
 ### 3.5 Run
 

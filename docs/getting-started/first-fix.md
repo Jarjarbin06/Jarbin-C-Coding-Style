@@ -167,8 +167,8 @@ The project passes, and `jccs check` exits with exit code `0`. The 12 hidden dia
 | Brace placement                                | Missing file headers and include guards       |
 | Trailing spaces, blank lines, final line break | Review items                                  |
 
-The **Safe fix** column of the [rules reference](../reference/rules/README.md#all-rules) tells which rules have a
-safe fix. **JCCS** checks each fix before writing it and drops any fix that would change the code.
+The **Safe fix** column of the [rules reference](../reference/rules/epitech/README.md#all-rules) tells which rules
+have a safe fix. **JCCS** checks each fix before writing it and drops any fix that would change the code.
 
 ## See also
 

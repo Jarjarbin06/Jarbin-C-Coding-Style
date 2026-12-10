@@ -32,9 +32,9 @@ def _keys(checks: str, files: dict[str, bytes], applies_to: str = "c, h") -> lis
     """
     text: str = f"[rule]\nschema = 2\nid = demo/sample\nseverity = minor\napplies_to = {applies_to}\n{checks}"
     rule = load_rule_text(text, "demo", "sample")
-    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/sample",))
+    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/sample",))
     result = run_plan(plan, build_project_context(files))
-    diagnostics: list[Diagnostic] = [item for item in result.diagnostics if item.rule_id == "demo/sample"]
+    diagnostics: list[Diagnostic] = [item for item in result.diagnostics if item.rule_id == "project:demo/sample"]
     return [f"{item.location.path}:{item.location.line}:{item.location.column}" for item in diagnostics]
 
 

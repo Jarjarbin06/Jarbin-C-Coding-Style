@@ -63,7 +63,7 @@ Every result has one severity, from lowest to highest:
 | `fatal`  | A hard constraint, or code that cannot be checked properly |
 
 A rule has a severity, and each of its checks can have its own: rule `C-O3` is `major`, but its manual question about
-logical entities is `info`. `jccs rule --show <category> <rule>` prints both. You can change them per project in
+logical entities is `info`. `jccs rule --show <rule>` prints both. You can change them per project in
 `.JCCS/.jccs.ini` with the `severity` and `check.<check_id>.severity` keys of a `[rule:<id>]` section.
 
 ## Detection kinds

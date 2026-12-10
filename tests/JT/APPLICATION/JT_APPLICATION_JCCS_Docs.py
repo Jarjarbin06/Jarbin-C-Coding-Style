@@ -356,8 +356,8 @@ def JT_docs_style_and_links() -> None:
 
 def JT_docs_coverage() -> None:
     """
-        Every flag of every command has a section in its command page and a row in flags.md, and every built-in
-        rule is in the rule table.
+        Every flag of every command has a section in its command page and a row in flags.md, every ruleset is in the
+        ruleset table, and every built-in rule is in the rule table of its ruleset.
 
         Returns
         ----------
@@ -375,9 +375,13 @@ def JT_docs_coverage() -> None:
                 token: str = flag.long or flag.short or flag.name
                 Assertion(f"\n## `{token}`\n" in text, f"{name}: no section for {token}")
                 Assertion(f"(cli/{name}.md#{_anchor('`' + token + '`')})" in overview, f"flags.md: no row for {name} {token}")
+        catalog: RuleCatalog = RuleCatalog.load()
         index: str = (root / "rules" / "README.md").read_text(encoding="utf-8")
-        for rule in RuleCatalog.load().rules.values():
-            Assertion(f"[`{rule.code}`]" in index, f"rule table: {rule.code} missing")
+        for ruleset in catalog.rulesets.rulesets.values():
+            Assertion(f"]({ruleset.name}/README.md)" in index and f"`{ruleset.qualified}`" in index, f"ruleset table: {ruleset.qualified} missing")
+        for rule in catalog.rules.values():
+            table: str = (root / "rules" / str(rule.ruleset) / "README.md").read_text(encoding="utf-8")
+            Assertion(f"[`{rule.code}`]" in table, f"rule table of {rule.ruleset}: {rule.code} missing")
 
 
 # ---------------------------------------------------------------------------

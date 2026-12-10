@@ -24,6 +24,8 @@ Manage and inspect rules. Every flag of `jccs rule`, in the order of `jccs rule 
 - [`--export`](#--export)
 - [`--import`](#--import)
 - [`--search`](#--search)
+- [`--list-rulesets`](#--list-rulesets)
+- [`--ruleset`](#--ruleset)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
 - [See also](#see-also)
@@ -43,7 +45,7 @@ jccs rule [FLAGS]
 Show all categories, rules and configurable arguments. Cannot be combined with [`--create`](#--create),
 [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete),
 [`--validate`](#--validate), [`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--export`](#--export),
-[`--import`](#--import), [`--search`](#--search) (one of them per run).
+[`--import`](#--import), [`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
@@ -60,7 +62,8 @@ jccs rule --list
 Generate a new custom rule .ini with every available customization field present. Cannot be combined with
 [`--list`](#--list), [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable),
 [`--delete`](#--delete), [`--validate`](#--validate), [`--reset`](#--reset), [`--duplicate`](#--duplicate),
-[`--export`](#--export), [`--import`](#--import), [`--search`](#--search) (one of them per run).
+[`--export`](#--export), [`--import`](#--import), [`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of
+them per run).
 
 Example:
 
@@ -70,87 +73,87 @@ jccs rule --create functions my_rule
 
 ## `--show`
 
-| Syntax                     | Default | Since |
-|----------------------------|---------|-------|
-| `--show <category> <rule>` | -       | 2.0.0 |
+| Syntax          | Default | Since |
+|-----------------|---------|-------|
+| `--show <rule>` | -       | 2.0.0 |
 
-Display one rule's full config and metadata. Cannot be combined with [`--list`](#--list), [`--create`](#--create),
-[`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete),
+Display one rule's full config and metadata (rule: qualified ID or code). Cannot be combined with [`--list`](#--list),
+[`--create`](#--create), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete),
 [`--validate`](#--validate), [`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--export`](#--export),
-[`--import`](#--import), [`--search`](#--search) (one of them per run).
+[`--import`](#--import), [`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
 ```bash
-jccs rule --show functions number_of_lines
+jccs rule --show C-F4
 ```
 
 ## `--set`
 
-| Syntax                                      | Default | Since |
-|---------------------------------------------|---------|-------|
-| `-s, --set <category> <rule> <arg> <value>` | -       | 2.0.0 |
+| Syntax                           | Default | Since |
+|----------------------------------|---------|-------|
+| `-s, --set <rule> <arg> <value>` | -       | 2.0.0 |
 
 Persist an argument value into the rule's .ini. Cannot be combined with [`--list`](#--list), [`--create`](#--create),
 [`--show`](#--show), [`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete),
 [`--validate`](#--validate), [`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--export`](#--export),
-[`--import`](#--import), [`--search`](#--search) (one of them per run).
+[`--import`](#--import), [`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
 ```bash
-jccs rule --set functions number_of_lines max_lines 25
+jccs rule --set C-F4 max_lines 25
 ```
 
 ## `--enable`
 
-| Syntax                       | Default | Since |
-|------------------------------|---------|-------|
-| `--enable <category> <rule>` | -       | 2.0.0 |
+| Syntax            | Default | Since |
+|-------------------|---------|-------|
+| `--enable <rule>` | -       | 2.0.0 |
 
-Turn a rule on by default. Cannot be combined with [`--list`](#--list), [`--create`](#--create), [`--show`](#--show),
-[`--set`](#--set), [`--disable`](#--disable), [`--delete`](#--delete), [`--validate`](#--validate),
-[`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--export`](#--export), [`--import`](#--import),
-[`--search`](#--search) (one of them per run).
+Turn a rule on by default (a rule of another ruleset joins the run alone). Cannot be combined with [`--list`](#--list),
+[`--create`](#--create), [`--show`](#--show), [`--set`](#--set), [`--disable`](#--disable), [`--delete`](#--delete),
+[`--validate`](#--validate), [`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--export`](#--export),
+[`--import`](#--import), [`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
 ```bash
-jccs rule --enable functions number_of_lines
+jccs rule --enable C-F4
 ```
 
 ## `--disable`
 
-| Syntax                        | Default | Since |
-|-------------------------------|---------|-------|
-| `--disable <category> <rule>` | -       | 2.0.0 |
+| Syntax             | Default | Since |
+|--------------------|---------|-------|
+| `--disable <rule>` | -       | 2.0.0 |
 
 Turn a rule off by default. Cannot be combined with [`--list`](#--list), [`--create`](#--create), [`--show`](#--show),
 [`--set`](#--set), [`--enable`](#--enable), [`--delete`](#--delete), [`--validate`](#--validate), [`--reset`](#--reset),
-[`--duplicate`](#--duplicate), [`--export`](#--export), [`--import`](#--import), [`--search`](#--search) (one of them
-per run).
+[`--duplicate`](#--duplicate), [`--export`](#--export), [`--import`](#--import), [`--search`](#--search),
+[`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
 ```bash
-jccs rule --disable functions number_of_lines
+jccs rule --disable C-F4
 ```
 
 ## `--delete`
 
-| Syntax                       | Default | Since |
-|------------------------------|---------|-------|
-| `--delete <category> <rule>` | -       | 2.0.0 |
+| Syntax            | Default | Since |
+|-------------------|---------|-------|
+| `--delete <rule>` | -       | 2.0.0 |
 
 Remove a custom rule definition. Cannot be combined with [`--list`](#--list), [`--create`](#--create),
 [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable), [`--validate`](#--validate),
 [`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--export`](#--export), [`--import`](#--import),
-[`--search`](#--search) (one of them per run).
+[`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
 ```bash
-jccs rule --delete functions my_rule
+jccs rule --delete project:functions/my_rule
 ```
 
 ## `--validate`
@@ -159,10 +162,12 @@ jccs rule --delete functions my_rule
 |---------------------|---------|-------|
 | `--validate <path>` | -       | 2.0.0 |
 
-Check a .ini rule file for schema/syntax errors. Cannot be combined with [`--list`](#--list), [`--create`](#--create),
-[`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete),
-[`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--export`](#--export), [`--import`](#--import),
-[`--search`](#--search) (one of them per run).
+Check everything about a rule file: syntax, schema, file name and folder, code prefix, clashes with the other rules,
+references, rulesets, the project settings of the rule, and its examples; notes say what is legal but probably wrong.
+Cannot be combined with [`--list`](#--list), [`--create`](#--create), [`--show`](#--show), [`--set`](#--set),
+[`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete), [`--reset`](#--reset),
+[`--duplicate`](#--duplicate), [`--export`](#--export), [`--import`](#--import), [`--search`](#--search),
+[`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
@@ -200,53 +205,54 @@ jccs rule --list --json
 
 ## `--reset`
 
-| Syntax                      | Default | Since |
-|-----------------------------|---------|-------|
-| `--reset <category> <rule>` | -       | 2.0.0 |
+| Syntax           | Default | Since |
+|------------------|---------|-------|
+| `--reset <rule>` | -       | 2.0.0 |
 
 Restore a rule's .ini to its default template values. Cannot be combined with [`--list`](#--list),
 [`--create`](#--create), [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable),
 [`--delete`](#--delete), [`--validate`](#--validate), [`--duplicate`](#--duplicate), [`--export`](#--export),
-[`--import`](#--import), [`--search`](#--search) (one of them per run).
+[`--import`](#--import), [`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
 ```bash
-jccs rule --reset functions number_of_lines
+jccs rule --reset C-F4
 ```
 
 ## `--duplicate`
 
-| Syntax                                     | Default | Since |
-|--------------------------------------------|---------|-------|
-| `--duplicate <category> <rule> <new-name>` | -       | 2.0.0 |
+| Syntax               | Default | Since |
+|----------------------|---------|-------|
+| `--duplicate <rule>` | -       | 2.0.0 |
 
-Clone an existing rule under a new name as a starting point. Cannot be combined with [`--list`](#--list),
-[`--create`](#--create), [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable),
-[`--delete`](#--delete), [`--validate`](#--validate), [`--reset`](#--reset), [`--export`](#--export),
-[`--import`](#--import), [`--search`](#--search) (one of them per run).
+Copy a rule of any ruleset into the project as a custom rule (project:<category>/<name>, code PRJ-..., the original code
+as alias). Cannot be combined with [`--list`](#--list), [`--create`](#--create), [`--show`](#--show), [`--set`](#--set),
+[`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete), [`--validate`](#--validate),
+[`--reset`](#--reset), [`--export`](#--export), [`--import`](#--import), [`--search`](#--search),
+[`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
 ```bash
-jccs rule --duplicate functions number_of_lines long_functions
+jccs rule --duplicate C-F4
 ```
 
 ## `--export`
 
-| Syntax                              | Default | Since |
-|-------------------------------------|---------|-------|
-| `--export <category> <rule> <path>` | -       | 2.0.0 |
+| Syntax                   | Default | Since |
+|--------------------------|---------|-------|
+| `--export <rule> <path>` | -       | 2.0.0 |
 
 Write a rule's current config out to a given path. Cannot be combined with [`--list`](#--list), [`--create`](#--create),
 [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete),
 [`--validate`](#--validate), [`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--import`](#--import),
-[`--search`](#--search) (one of them per run).
+[`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
 ```bash
-jccs rule --export functions number_of_lines number_of_lines.ini
+jccs rule --export C-F4 number_of_lines.ini
 ```
 
 ## `--import`
@@ -258,7 +264,7 @@ jccs rule --export functions number_of_lines number_of_lines.ini
 Add a rule from an external .ini file. Cannot be combined with [`--list`](#--list), [`--create`](#--create),
 [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable), [`--delete`](#--delete),
 [`--validate`](#--validate), [`--reset`](#--reset), [`--duplicate`](#--duplicate), [`--export`](#--export),
-[`--search`](#--search) (one of them per run).
+[`--search`](#--search), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
@@ -275,7 +281,7 @@ jccs rule --import number_of_lines.ini
 Find rules by keyword in their name or description. Cannot be combined with [`--list`](#--list),
 [`--create`](#--create), [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable), [`--disable`](#--disable),
 [`--delete`](#--delete), [`--validate`](#--validate), [`--reset`](#--reset), [`--duplicate`](#--duplicate),
-[`--export`](#--export), [`--import`](#--import) (one of them per run).
+[`--export`](#--export), [`--import`](#--import), [`--list-rulesets`](#--list-rulesets) (one of them per run).
 
 Example:
 
@@ -283,10 +289,43 @@ Example:
 jccs rule --search indent
 ```
 
+## `--list-rulesets`
+
+| Syntax            | Default | Since |
+|-------------------|---------|-------|
+| `--list-rulesets` | off     | 3.0.0 |
+
+List the rulesets of every language (package, language, title, code prefix, default, selected). Cannot be combined with
+[`--list`](#--list), [`--create`](#--create), [`--show`](#--show), [`--set`](#--set), [`--enable`](#--enable),
+[`--disable`](#--disable), [`--delete`](#--delete), [`--validate`](#--validate), [`--reset`](#--reset),
+[`--duplicate`](#--duplicate), [`--export`](#--export), [`--import`](#--import), [`--search`](#--search) (one of them
+per run).
+
+Example:
+
+```bash
+jccs rule --list-rulesets
+```
+
+## `--ruleset`
+
+| Syntax                       | Default | Since |
+|------------------------------|---------|-------|
+| `--ruleset <[language=]set>` | none    | 3.0.0 |
+
+Ruleset of a language for the states shown (repeatable): linux, or c=linux; wins over [rulesets]. Can be given several
+times; the values add up.
+
+Example:
+
+```bash
+jccs rule --ruleset linux
+```
+
 ## Global flags
 
 These flags of `jccs` are also accepted after `rule`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
+[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

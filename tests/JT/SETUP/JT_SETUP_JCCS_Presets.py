@@ -11,6 +11,7 @@ from sources.enums import PresetSource, SeverityLevel
 from sources.errors.base import JccsError
 from sources.errors.config import PresetError
 from sources.errors.usage import UnknownPresetError
+from sources.engine.plan import build_plan
 from sources.rules.catalog import RuleCatalog
 from tests.JT.helpers import suite_exit_code
 
@@ -49,6 +50,10 @@ enable = *
 disable =
     C-A1
     C-A2
+custom_prefix = TEAM-
+
+[rulesets]
+c = linux
 
 [history]
 limit = 50
@@ -59,7 +64,7 @@ exclude = tests/**
 check.function_too_long.enabled = true
 
 [override:tests/**]
-disable = functions
+disable = jccs:epitech/functions/*
 
 [limits]
 name = TA
@@ -168,6 +173,8 @@ def JT_preset_sets_any_key() -> None:
         Assertion.eq((str(config.cache_dir), config.include, config.exclude, config.use_gitignore, config.max_file_size), ("build/jccs-cache", ("src/**",), ("vendor/**",), False, 2048), "paths")
         Assertion.eq(config.group_by, "rule", "group_by")
         Assertion.eq((config.rules_dir, config.enable, config.disable, config.history_limit), ("custom", ("*",), ("C-A1", "C-A2"), 50), "other sections")
+        Assertion.eq((config.custom_prefix, dict(config.rulesets)), ("TEAM-", {"c": "linux"}), "custom_prefix and rulesets")
+        Assertion.eq(preset.rulesets, {"c": "linux"}, "rulesets of the preset")
         Assertion.eq(config.rules["C-F4"].severity, SeverityLevel.MINOR, "rule section")
         Assertion.eq(dict(config.rules["C-F4"].check_enabled), {"function_too_long": True}, "check key")
         Assertion.eq(config.overrides[0].glob, "tests/**", "override section")
@@ -233,7 +240,8 @@ def JT_preset_refusals() -> None:
     """
         Every malformed preset is refused with a located PresetError (exit 3): no `[preset]`, unknown key, missing
         name or description, reserved or invalid name, name and file name that differ, newer format, newer JCCS,
-        and content `.jccs.ini` rejects; an unknown name or path is an UnknownPresetError (exit 2).
+        the format of JCCS 2.x (preset schema 1) and a 2.x configuration schema (plan 22, SET-11), and content
+        `.jccs.ini` rejects; an unknown name or path is an UnknownPresetError (exit 2).
 
         Returns
         ----------
@@ -250,6 +258,9 @@ def JT_preset_refusals() -> None:
             "nodesc": ("[preset]\nname = nodesc\n", "has no description"),
             "renamed": ("[preset]\nname = other\ndescription = R.\n", "its file is 'renamed.ini'"),
             "future": ("[preset]\nname = future\ndescription = F.\nschema = 99\n", "preset format 99"),
+            "old": ("[preset]\nname = old\ndescription = O.\nschema = 1\n", "old.ini:4: preset schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need preset schema 2."),
+            "oldconfig": ("[preset]\nname = oldconfig\ndescription = O.\n\n[jccs]\nversion = 2\n", "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3."),
+            "badruleset": ("[preset]\nname = badruleset\ndescription = B.\n\n[rulesets]\nperl = linux\n", "Unknown key 'perl'"),
             "newer": ("[preset]\nname = newer\ndescription = N.\nmin_jccs_version = 99.0.0\n", "needs JCCS 99.0.0"),
             "badvalue": ("[preset]\nname = badvalue\ndescription = B.\n\n[jccs]\nfail_on = sometimes\n", "Invalid value 'sometimes'"),
             "badkey": ("[preset]\nname = badkey\ndescription = B.\n\n[jccs]\nfail_onn = major\n", "Unknown key 'fail_onn'"),
@@ -260,6 +271,8 @@ def JT_preset_refusals() -> None:
             error = _error(lambda name=name: load_preset(name, gdir, Path(directory)))
             Assertion(isinstance(error, PresetError) and expected in str(error) and str(folder / f"{name}.ini") in str(error), f"{name}: {error}")
             Assertion.eq(int(error.exit_code), 3, f"{name} exit code")  # type: ignore[union-attr]
+        old = _error(lambda: load_preset("old", gdir, Path(directory)))
+        Assertion(old is not None and "migrating-to-3.md" in (old.hint or ""), f"migration guide: {old}")
         badvalue = _error(lambda: load_preset("badvalue", gdir, Path(directory)))
         Assertion(f"badvalue.ini:6:" in str(badvalue), f"value error located: {badvalue}")
         reserved: Path = _write(Path(directory) / "files", "reserved", "[preset]\nname = none\ndescription = R.\n")
@@ -305,26 +318,33 @@ def JT_preset_listing_and_lookup() -> None:
 
 def JT_builtin_presets_load() -> None:
     """
-        Every preset shipped in `sources/configs/presets/` loads and renders into a configuration that loads
-        (none is shipped yet: the test guards the ones to come).
+        The presets shipped in `sources/configs/presets/` are `epitech`, `gnu` and `linux`; each one loads, selects
+        the ruleset of its name for C, and renders into a configuration whose plan builds with that set.
 
         Returns
         ----------
         None
             Nothing.
     """
+    catalog: RuleCatalog = RuleCatalog.load()
+    listings = available_presets(None)
+    Assertion.eq([listing.name for listing in listings], ["epitech", "gnu", "linux"], "built-in presets")
     with tempfile.TemporaryDirectory() as directory:
-        for listing in available_presets(None):
+        for listing in listings:
             Assertion(listing.preset is not None, f"built-in preset {listing.name}: {listing.error}")
             if listing.preset is not None:
-                load_config_text(render_config_template(RULES, listing.preset), listing.name, Path(directory))
+                Assertion.eq(listing.preset.rulesets, {"c": listing.name}, f"{listing.name} selects its set")
+                config = load_config_text(render_config_template(RULES, listing.preset), listing.name, Path(directory))
+                plan = build_plan(catalog, config)
+                Assertion(plan.rulesets is not None and dict(plan.rulesets.sets) == {"c": f"jccs:{listing.name}"}, f"{listing.name} plan set")
+                Assertion(all(bound.rule.ruleset == listing.name for bound in plan.rules), f"{listing.name} runs only its set")
 
 
 def JT_epitech_preset() -> None:
     """
-        The built-in `epitech` preset is strict (minor and above fail, nothing tolerated, heuristic checks count,
-        every stable rule) and limits the findings as the Epitech automated tests do: 0 fatal, 0 major, 3 minor,
-        info unlimited.
+        The built-in `epitech` preset selects the `epitech` set, is strict (minor and above fail, nothing tolerated,
+        heuristic checks count, every stable rule) and limits the findings as the Epitech automated tests do: 0
+        fatal, 0 major, 3 minor, info unlimited.
 
         Returns
         ----------
@@ -335,14 +355,15 @@ def JT_epitech_preset() -> None:
         preset = load_preset("epitech", None, Path(directory))
         Assertion.eq(preset.source, PresetSource.BUILTIN, "built-in")
         config = load_config_text(render_config_template(RULES, preset), "epitech", Path(directory))
+        Assertion.eq(dict(config.rulesets), {"c": "epitech"}, "epitech set")
         Assertion.eq((config.fail_on, config.max_errors, config.strict_heuristics, config.enable, config.disable), (SeverityLevel.MINOR, 0, True, (), ()), "strict settings")
         Assertion.eq((config.limits.name, dict(config.limits.maxima)), ("Epitech TA", {SeverityLevel.FATAL: 0, SeverityLevel.MAJOR: 0, SeverityLevel.MINOR: 3}), "Epitech limits")
 
 
-def JT_strict_preset() -> None:
+def JT_linux_and_gnu_presets() -> None:
     """
-        The built-in `strict` preset extends `epitech`: every severity fails, preview rules are on, nothing is
-        tolerated, heuristic checks count, and the Epitech TA limits stay.
+        The built-in `linux` and `gnu` presets select their set, fail on minor findings, tolerate none, keep every
+        stable rule and have no `[limits]` (plan 22, section 6); `strict` and `relaxed` are no longer shipped.
 
         Returns
         ----------
@@ -350,30 +371,15 @@ def JT_strict_preset() -> None:
             Nothing.
     """
     with tempfile.TemporaryDirectory() as directory:
-        preset = load_preset("strict", None, Path(directory))
-        Assertion.eq(preset.chain, ("epitech", "strict"), "built on epitech")
-        config = load_config_text(render_config_template(RULES, preset), "strict", Path(directory))
-        Assertion.eq((config.fail_on, config.max_errors, config.strict_heuristics, config.enable, config.disable), (SeverityLevel.INFO, 0, True, ("*",), ()), "strict settings")
-        Assertion.eq((config.limits.name, dict(config.limits.maxima)), ("Epitech TA", {SeverityLevel.FATAL: 0, SeverityLevel.MAJOR: 0, SeverityLevel.MINOR: 3}), "Epitech limits inherited")
-
-
-def JT_relaxed_preset() -> None:
-    """
-        The built-in `relaxed` preset fails on major and fatal findings only, tolerates 10, never counts heuristic
-        checks, has no limits, and disables exactly the built-in rules whose severity is info.
-
-        Returns
-        ----------
-        None
-            Nothing.
-    """
-    with tempfile.TemporaryDirectory() as directory:
-        preset = load_preset("relaxed", None, Path(directory))
-        config = load_config_text(render_config_template(RULES, preset), "relaxed", Path(directory))
-        Assertion.eq((config.fail_on, config.max_errors, config.strict_heuristics, config.enable), (SeverityLevel.MAJOR, 10, False, ()), "relaxed settings")
-        Assertion(not config.limits.active, "no limits")
-        info_rules: set[str] = {rule.code for rule in RULES if rule.severity == SeverityLevel.INFO}
-        Assertion.eq(set(config.disable), info_rules, "disables exactly the info-severity rules")
+        for name in ("linux", "gnu"):
+            preset = load_preset(name, None, Path(directory))
+            Assertion.eq((preset.source, preset.chain), (PresetSource.BUILTIN, (name,)), f"{name} built-in")
+            config = load_config_text(render_config_template(RULES, preset), name, Path(directory))
+            Assertion.eq(dict(config.rulesets), {"c": name}, f"{name} set")
+            Assertion.eq((config.fail_on, config.max_errors, config.enable, config.disable), (SeverityLevel.MINOR, 0, (), ()), f"{name} settings")
+            Assertion(not config.limits.active, f"{name} has no limits")
+        for removed in ("strict", "relaxed"):
+            Assertion(isinstance(_error(lambda removed=removed: load_preset(removed, None, Path(directory))), UnknownPresetError), f"{removed} still shipped")
 
 
 # ---------------------------------------------------------------------------

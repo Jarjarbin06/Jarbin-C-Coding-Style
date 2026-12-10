@@ -16,6 +16,7 @@ report files, and make CI runs reproducible.
 - [Group the text report](#group-the-text-report)
 - [Show the largest groups](#show-the-largest-groups)
 - [Show only what changed](#show-only-what-changed)
+- [Read the rulesets of a run](#read-the-rulesets-of-a-run)
 - [Read the limits verdict](#read-the-limits-verdict)
 - [Limit GitHub annotations](#limit-github-annotations)
 - [Keep or drop the run log](#keep-or-drop-the-run-log)
@@ -52,7 +53,7 @@ jccs check --format json --output jccs.json
 The result line goes to standard error, so the console still shows whether the run passed:
 
 ```text
-jccs: 5 finding(s) >= minor exceeded max_errors 0
+jccs: 8 finding(s) >= minor exceeded max_errors 0
 ```
 
 The exit code is the same as without `--output`. Missing parent directories are created.
@@ -140,8 +141,8 @@ counts toward failure, nor an internal `jccs/*` item: with `--fail-on info` or `
 exit code does not change. The summary of a plain `jccs check` counts what was left out:
 
 ```text
-Files analysed: 2  |  Findings: 4 (0 fatal, 0 major, 4 minor, 0 info)  |  To review: 0  |  Hidden: 9 below minor
-Result: FAILED (4 finding(s) >= minor exceeded max_errors 0)
+Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 26 below minor
+Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
 ```
 
 ## Explain each result
@@ -155,9 +156,9 @@ jccs check --explain
 The output looks like this:
 
 ```text
-main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
-    why: Uniform spacing lets the eye separate names, operators and punctuation without effort.
-    see: jccs explain C-L3:comma
+src/helper.c:1:1: minor [C-G1:c_header] missing or invalid standard header
+    why: A standard header makes every file state its project and purpose in the same place.
+    see: jccs explain C-G1:c_header
 ```
 
 - **Text:** two lines under each diagnostic, on the console and in `text` report files.
@@ -184,37 +185,40 @@ jccs check --group-by rule
 The output looks like this:
 
 ```text
-C-L3 layout_inside_a_function_scope/spaces (5)
+C-L3 jccs:epitech/layout_inside_a_function_scope/spaces (5)
   src/main.c:10:18 no space before a comma and one space after it
-  src/main.c:12:20 no space before a comma and one space after it
-  src/main.c:14:12 operator '>' must have one space on both sides
+  src/main.c:12:22 no space before a comma and one space after it
+  src/main.c:14:14 operator '>' must have one space on both sides
   src/utils.c:10:14 no space before a comma and one space after it
   src/utils.c:12:13 operator '+' must have one space on both sides
 
-C-F3 functions/number_of_columns (1)
-  src/utils.c:15:81 line is 81 columns long (max 80)
+C-F3 jccs:epitech/functions/number_of_columns (1)
+  src/utils.c:17:81 line is 89 columns long (max 80)
 
-C-G1 global_scope/file_header (1)
+C-G1 jccs:epitech/global_scope/file_header (1)
   src/helper.c:1:1 missing or invalid standard header
 
-C-L2 layout_inside_a_function_scope/indentation (1)
+C-L2 jccs:epitech/layout_inside_a_function_scope/indentation (1)
   src/main.c:12:1 tabulation used for indentation
 
 Findings by rule:
 ...
 ```
 
-| `--group-by` | Block header              | Order of the blocks           | Line in a block                             |
-|--------------|---------------------------|-------------------------------|---------------------------------------------|
-| `file`       | Path, on a terminal       | Path                          | Same as without `--group-by`                |
-| `rule`       | `<code> <rule> (<count>)` | Most results first, then code | `<path>:<line>:<column> <message>`          |
-| `severity`   | `<severity> (<count>)`    | `fatal` to `info`             | `<path>:<line>:<column> [<code>] <message>` |
+| `--group-by` | Block header                 | Order of the blocks           | Line in a block                             |
+|--------------|------------------------------|-------------------------------|---------------------------------------------|
+| `file`       | Path, on a terminal          | Path                          | Same as without `--group-by`                |
+| `rule`       | `<code> <rule ID> (<count>)` | Most results first, then code | `<path>:<line>:<column> <message>`          |
+| `severity`   | `<severity> (<count>)`       | `fatal` to `info`             | `<path>:<line>:<column> [<code>] <message>` |
+
+Since 3.0.0, the rule ID of a block header is qualified: `jccs:<set>/<category>/<name>` for a built-in rule,
+`project:<category>/<name>` for a custom rule.
 
 With `--group-by severity`, the same project gives:
 
 ```text
 major (1)
-  src/utils.c:15:81 [C-F3] line is 81 columns long (max 80)
+  src/utils.c:17:81 [C-F3] line is 89 columns long (max 80)
 
 minor (7)
   src/helper.c:1:1 [C-G1:c_header] missing or invalid standard header
@@ -254,15 +258,15 @@ jccs check --group-by rule --top 2
 The output looks like this:
 
 ```text
-C-L3 layout_inside_a_function_scope/spaces (5)
+C-L3 jccs:epitech/layout_inside_a_function_scope/spaces (5)
   src/main.c:10:18 no space before a comma and one space after it
-  src/main.c:12:20 no space before a comma and one space after it
-  src/main.c:14:12 operator '>' must have one space on both sides
+  src/main.c:12:22 no space before a comma and one space after it
+  src/main.c:14:14 operator '>' must have one space on both sides
   src/utils.c:10:14 no space before a comma and one space after it
   src/utils.c:12:13 operator '+' must have one space on both sides
 
-C-F3 functions/number_of_columns (1)
-  src/utils.c:15:81 line is 81 columns long (max 80)
+C-F3 jccs:epitech/functions/number_of_columns (1)
+  src/utils.c:17:81 line is 89 columns long (max 80)
 
 ... 2 more rules hidden (--top 2)
 
@@ -272,7 +276,7 @@ Findings by rule:
   C-G1     1  File header
   C-L2     1  Indentation
 
-Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 23 below minor
+Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 26 below minor
 Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -296,12 +300,12 @@ After you fix the `+` operator of `src/utils.c` and add a function with a new co
 this:
 
 ```text
-src/utils.c:20:14: minor [C-L3:comma] no space before a comma and one space after it
+src/utils.c:20:15: minor [C-L3:comma] no space before a comma and one space after it
 
 Findings by rule:
   C-L3     1  Spaces
 
-Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 26 below minor
+Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 30 below minor
 New: 1  Fixed: 1
 Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
 ```
@@ -321,8 +325,8 @@ Without a recorded run, every finding is new. Standard error says so, and the te
 jccs: note: no previous run: every finding is new
 ```
 
-When the reference run selected other rules or files (`--only`, `--include`, `--exclude`, or the same keys of the
-configuration), new and fixed can come from the selection rather than from your changes:
+When the reference run selected other rules, rulesets or files (`--only`, `--ruleset`, `--include`, `--exclude`, or
+the same keys of the configuration), new and fixed can come from the selection rather than from your changes:
 
 ```text
 jccs: note: the previous run used a different rule selection; new and fixed may include rule changes
@@ -331,6 +335,37 @@ jccs: note: the previous run used a different rule selection; new and fixed may 
 The `json` report holds the counts in `summary.since_last`, the `html` report has a `New: <n>  Fixed: <m>`
 paragraph, and the other formats list the new findings only. See [Report formats](../reference/report-formats.md).
 `--since-last` cannot be combined with `--stdin`, `--diff` or `--rollback` (exit code `2`).
+
+## Read the rulesets of a run
+
+Since 3.0.0, each language is checked against one ruleset: `epitech` by default for C, or the one chosen with
+`--ruleset` or `[rulesets]` in `.JCCS/.jccs.ini` (see [Select rules](selecting-rules.md)). The reports say which:
+
+```bash
+jccs check --ruleset linux
+```
+
+The text report starts with a `Rulesets` line when a language uses another ruleset than its default:
+
+```text
+Rulesets: c=linux
+
+src/main.c:14:16: minor [LNX-G1] trailing whitespace
+...
+```
+
+| Report   | Where                                                                                     |
+|----------|-------------------------------------------------------------------------------------------|
+| `text`   | `Rulesets: c=linux` first line, only for a non-default ruleset                            |
+| `json`   | `run.rulesets`, always: `{"c": "jccs:linux"}`; rule IDs in `rule` and `by_rule` qualified |
+| `sarif`  | `runs[0].properties.rulesets`; `ruleset` in the `properties` of each rule descriptor      |
+| `junit`  | `<property name="ruleset.c" value="jccs:linux" />` at the start of each `<testsuite>`     |
+| `html`   | `rulesets c: jccs:linux` in the header; a **Ruleset** filter when items mix rulesets      |
+| `github` | Nothing; the codes (`LNX-G1`) show the ruleset                                            |
+
+Custom rules of the project run with every ruleset, unless their file lists some under `rulesets`. Their ID is
+`project:<category>/<name>`, and the SARIF and HTML reports give them the ruleset `project`. Scripts that read 2.x
+reports need the new IDs: see [Migrate to JCCS 3](migrating-to-3.md).
 
 ## Read the limits verdict
 
@@ -361,10 +396,10 @@ jccs check --format github --max-annotations 2
 The output looks like this:
 
 ```text
-::warning file=src/main.c,line=10,col=22,endLine=10,endColumn=23,title=C-L3%3Acomma::no space before a comma and one space after it
-::warning file=src/main.c,line=12,col=1,title=C-L2%3Atabulation::tabulation used for indentation
-::notice title=jccs::2 more finding(s) not annotated (--max-annotations 2); see the full report (--report)
-jccs: 4 finding(s) (0 fatal, 0 major, 4 minor, 0 info), 0 to review; 4 finding(s) >= minor exceeded max_errors 0
+::error file=src/utils.c,line=17,col=81,endLine=17,endColumn=90,title=C-F3::line is 89 columns long (max 80)
+::warning file=src/helper.c,line=1,col=1,title=C-G1%3Ac_header::missing or invalid standard header
+::notice title=jccs::6 more finding(s) not annotated (--max-annotations 2); see the full report (--report)
+jccs: 8 finding(s) (0 fatal, 1 major, 7 minor, 0 info), 0 to review; 8 finding(s) >= minor exceeded max_errors 0
 ```
 
 The last notice counts what was left out, review items included; results hidden by `--min-severity` are neither

@@ -9,8 +9,9 @@ from sources.enums import ExitCode
 from sources.outputs.report import ReportView
 
 
-# Version of the JSON report contract (plan 08, OUT-08).
-JSON_SCHEMA_VERSION: int = 1
+# Version of the JSON report contract (plan 08, OUT-08); 2 since JCCS 3.0.0: qualified rule IDs, `run.rulesets`
+# (plan 22, section 7.1).
+JSON_SCHEMA_VERSION: int = 2
 
 # `run.status` value of each exit code (plan 08, section 4).
 STATUS_BY_EXIT_CODE: dict[ExitCode, str] = {
@@ -64,7 +65,7 @@ def _diagnostic(view: ReportView, item: Diagnostic) -> dict[str, Any]:
 
 def render_json(view: ReportView, *, include_timing: bool, summary_only: bool) -> str:
     """
-        Render the JSON report, contract v1 (plan 08, section 4).
+        Render the JSON report, contract v2 (plan 08, section 4; plan 22, section 7.1).
 
         Parameters
         ----------
@@ -131,6 +132,7 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
         "max_errors": report.max_errors,
         "min_severity": report.min_severity.value,
         "limits": limits_payload(report.outcome.limits),
+        "rulesets": view.rulesets(),
     }
     run["cache"] = {"enabled": report.cache.enabled, "directory": str(report.cache.directory) if report.cache.directory is not None else None}
     if include_timing:

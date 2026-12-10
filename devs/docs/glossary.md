@@ -4,7 +4,7 @@ Code:    sources/
 Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, devs/plans/06-diagnostic-system.md,
          devs/plans/07-automatic-fixing.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
-         devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md
+         devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/22-rulesets.md
 Checked: 2026-12-10
 
 One line per term used in the code, with the symbol that defines it.
@@ -34,27 +34,35 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 2. Rules
 
-| Term                    | Meaning                                                                        | Defined by                                       |
-|-------------------------|--------------------------------------------------------------------------------|--------------------------------------------------|
-| rule                    | One `.ini` file: identity, arguments, checks, examples                         | `sources/rules/definition.py:RuleDefinition`     |
-| rule ID                 | `<category>/<name>`, immutable once released                                   | `RuleDefinition.id`                              |
-| category                | Folder of a rule (`global_scope`, `functions`...)                              | `RuleDefinition.category`                        |
-| code                    | Display code of a rule, by default the Epitech reference (`C-L3`)              | `RuleDefinition.code`                            |
-| alias                   | Other name a selector may use for a rule (the code)                            | `RuleDefinition.aliases`                         |
-| selector                | Rule ID, alias, category or `*` naming rules in `--only`, config and overrides | `sources/rules/catalog.py:RuleCatalog`           |
-| catalog                 | Built-in plus custom rules, loaded and indexed                                 | `sources/rules/catalog.py:RuleCatalog`           |
-| argument                | User-tunable value of a rule, referenced as `@name` in checks                  | `sources/rules/arguments.py:ArgumentSpec`        |
-| check                   | One `[check:<id>]` section: a primitive and its parameters                     | `sources/rules/definition.py:CheckDefinition`    |
-| primitive               | Reusable check implementation selected by `kind`                               | `sources/rules/primitives/base.py:Primitive`     |
-| selection               | `target` and `where.*` filters of a check                                      | `sources/rules/definition.py:Selection`          |
-| detection               | `automatic`, `heuristic` or `manual`                                           | `sources/enums.py:Detection`                     |
-| rule status             | `preview`, `stable`, `deprecated`                                              | `sources/enums.py:RuleStatus`                    |
-| example                 | `[example:*]` section: files and the findings they must produce                | `sources/rules/definition.py:ExampleDefinition`  |
-| plan                    | Rules bound to the config and arguments of one run                             | `sources/engine/plan.py:ActivePlan`              |
-| bound rule, bound check | A rule or check with its effective arguments, severity and detection           | `sources/engine/plan.py:BoundRule`, `BoundCheck` |
-| dormant rule            | Off by default, enabled by a path override for some files                      | `ActivePlan.dormant`                             |
-| check run               | What a primitive receives: project, files, parameters, selection               | `sources/rules/primitives/base.py:CheckRun`      |
-| finding (primitive)     | Raw result of a primitive, before it becomes a diagnostic                      | `sources/rules/primitives/base.py:Finding`       |
+| Term                    | Meaning                                                                          | Defined by                                          |
+|-------------------------|----------------------------------------------------------------------------------|-----------------------------------------------------|
+| rule                    | One `.ini` file: identity, arguments, checks, examples                           | `sources/rules/definition.py:RuleDefinition`        |
+| rule ID                 | Qualified ID `<package>:<set>/<category>/<name>`, `project:<category>/<name>`    | `RuleDefinition.id`                                 |
+| qualified rule ID       | Same as rule ID; the 2.x bare form `<category>/<name>` is refused                | `sources/errors/config.py:BareRuleIdError`          |
+| local ID                | `<category>/<name>`: the `id` key of a rule file, the ID without package and set | `RuleDefinition.local_id`                           |
+| ruleset                 | Named collection of rules of one language for one guide (`epitech`, `linux`)     | `sources/rules/rulesets.py:Ruleset`                 |
+| package                 | Who provides a ruleset (`jccs`) or a rule (`project` for custom rules)           | `RuleDefinition.package`                            |
+| selected set            | Set a run uses for a language: `--ruleset`, `[rulesets]`, else the default       | `sources/rules/rulesets.py:RulesetSelection`        |
+| default set             | Set of a language when nothing selects one (`epitech` for C)                     | `sources/rules/rulesets.py:RulesetRegistry.default` |
+| code prefix             | Prefix every code of a set starts with (`C-`, `LNX-`, `GNU-`)                    | `Ruleset.code_prefix`                               |
+| custom prefix           | Prefix every code of a custom rule starts with (`PRJ-` by default)               | `ProjectConfig.custom_prefix`                       |
+| category                | Folder of a rule (`global_scope`, `functions`...)                                | `RuleDefinition.category`                           |
+| code                    | Display code of a rule (`C-L3`, `LNX-G1`), else its ID; unique per language      | `RuleDefinition.code`                               |
+| alias                   | Other name a selector may use for a rule (the code)                              | `RuleDefinition.aliases`                            |
+| selector                | Code, alias, qualified ID, group, code pattern or `*` naming rules               | `sources/rules/catalog.py:RuleCatalog`              |
+| catalog                 | Rules of every built-in set plus custom rules, loaded and indexed                | `sources/rules/catalog.py:RuleCatalog`              |
+| argument                | User-tunable value of a rule, referenced as `@name` in checks                    | `sources/rules/arguments.py:ArgumentSpec`           |
+| check                   | One `[check:<id>]` section: a primitive and its parameters                       | `sources/rules/definition.py:CheckDefinition`       |
+| primitive               | Reusable check implementation selected by `kind`                                 | `sources/rules/primitives/base.py:Primitive`        |
+| selection               | `target` and `where.*` filters of a check                                        | `sources/rules/definition.py:Selection`             |
+| detection               | `automatic`, `heuristic` or `manual`                                             | `sources/enums.py:Detection`                        |
+| rule status             | `preview`, `stable`, `deprecated`                                                | `sources/enums.py:RuleStatus`                       |
+| example                 | `[example:*]` section: files and the findings they must produce                  | `sources/rules/definition.py:ExampleDefinition`     |
+| plan                    | Rules bound to the config and arguments of one run                               | `sources/engine/plan.py:ActivePlan`                 |
+| bound rule, bound check | A rule or check with its effective arguments, severity and detection             | `sources/engine/plan.py:BoundRule`, `BoundCheck`    |
+| dormant rule            | Off by default, enabled by a path override for some files                        | `ActivePlan.dormant`                                |
+| check run               | What a primitive receives: project, files, parameters, selection                 | `sources/rules/primitives/base.py:CheckRun`         |
+| finding (primitive)     | Raw result of a primitive, before it becomes a diagnostic                        | `sources/rules/primitives/base.py:Finding`          |
 
 ## 3. Results
 
@@ -133,27 +141,27 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 7. Insights, statistics, history and prompt
 
-| Term                | Meaning                                                                                                                                                       | Defined by                                            |
-|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------|
-| score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                                           | `sources/insights/score.py:compute_score`             |
-| grade               | Letter of a score: A from 90, B 80, C 70, D 60, E 50, else F                                                                                                  | `sources/insights/score.py:grade_of`                  |
-| score density       | Weighted counted findings per kLOC, at least 1 kLOC; 10 halves the score; one decimal in `jccs score`                                                         | `sources/insights/score.py:Score`                     |
-| badge               | Flat SVG of a score: `coding style`, then `<score> <grade>` in the grade colour; byte-identical for the same score (`jccs score --badge`)                     | `sources/insights/badge.py:render_badge`              |
-| shields endpoint    | shields.io endpoint JSON of a score (`schemaVersion`, `label`, `message`, `color`), printed by `jccs score --shields`                                         | `sources/insights/badge.py:shields_payload`           |
-| trend reference     | Run a score is compared with: newest same-selection full run before today, else oldest of today, never the scored run                                         | `sources/insights/score.py:trend_reference`           |
-| lines of code       | Non-blank lines of the analysed files; comment and preprocessor lines count                                                                                   | `sources/insights/score.py:count_code_lines`          |
-| density             | `jccs stats`: failing (counted) findings per 1000 lines of code (kLOC), two decimals; raw, not the weighted density of the score                              | `sources/insights/stats.py:density`                   |
-| stats section       | One table of `jccs stats` (rules, files, categories, directories, severities), chosen by `--by`, cut by `--top`                                               | `sources/enums.py:StatsSection`                       |
-| status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check or watch run                                                            | `sources/insights/recorder.py:RunStatus`              |
-| run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes`                        | `sources/enums.py:RunScope`                           |
-| global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                                          | `sources/insights/store.py:global_directory`          |
-| global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`, `[watch]`)                                                               | `sources/configs/project.py:GlobalConfig`             |
-| history store       | `<global directory>/history.sqlite`: project registry and one row per recorded check run                                                                      | `sources/insights/store.py:HistoryStore`              |
-| snapshot            | `<global directory>/projects/<id>.json`: last recorded full run of a project with its diagnostics, no message, read by `stats`, `score`, `check --since-last` | `sources/insights/snapshot.py:Snapshot`               |
-| project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                                                   | `sources/insights/store.py:project_id`                |
-| run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                                        | `sources/insights/store.py:RunRecord`                 |
-| selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                                          | `sources/insights/recorder.py:selection_signature`    |
-| prompt segment      | Short text a shell prompt shows for the status file of the current project                                                                                    | `sources/integrations/shell/status.py:render_segment` |
+| Term                | Meaning                                                                                                                                                         | Defined by                                            |
+|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------|
+| score               | 0 to 100 from weighted counted diagnostics per thousand lines of code, with a grade                                                                             | `sources/insights/score.py:compute_score`             |
+| grade               | Letter of a score: A from 90, B 80, C 70, D 60, E 50, else F                                                                                                    | `sources/insights/score.py:grade_of`                  |
+| score density       | Weighted counted findings per kLOC, at least 1 kLOC; 10 halves the score; one decimal in `jccs score`                                                           | `sources/insights/score.py:Score`                     |
+| badge               | Flat SVG of a score: `coding style`, then `<score> <grade>` in the grade colour; byte-identical for the same score (`jccs score --badge`)                       | `sources/insights/badge.py:render_badge`              |
+| shields endpoint    | shields.io endpoint JSON of a score (`schemaVersion`, `label`, `message`, `color`), printed by `jccs score --shields`                                           | `sources/insights/badge.py:shields_payload`           |
+| trend reference     | Run a score is compared with: newest same-selection full run before today, else oldest of today, never the scored run                                           | `sources/insights/score.py:trend_reference`           |
+| lines of code       | Non-blank lines of the analysed files; comment and preprocessor lines count                                                                                     | `sources/insights/score.py:count_code_lines`          |
+| density             | `jccs stats`: failing (counted) findings per 1000 lines of code (kLOC), two decimals; raw, not the weighted density of the score                                | `sources/insights/stats.py:density`                   |
+| stats section       | One table of `jccs stats` (rules, files, categories, directories, severities), chosen by `--by`, cut by `--top`                                                 | `sources/enums.py:StatsSection`                       |
+| status file         | `.JCCS/status`: one line with state, counts, score, epoch and scope of the last check or watch run                                                              | `sources/insights/recorder.py:RunStatus`              |
+| run scope           | `full`, or `partial` when paths, changed files, `--only` or `--include` limit the run; `history` lists full runs unless `--all-scopes`                          | `sources/enums.py:RunScope`                           |
+| global directory    | Per-user directory: `JCCS_GLOBAL_DIR` (absolute), else `$HOME/.JCCS-global`, else none (history off)                                                            | `sources/insights/store.py:global_directory`          |
+| global config       | `<global directory>/config.ini`: personal keys (`[jccs] history`, `[history] limit`, `[watch]`)                                                                 | `sources/configs/project.py:GlobalConfig`             |
+| history store       | `<global directory>/history-3.sqlite`: project registry and one row per recorded check run                                                                      | `sources/insights/store.py:HistoryStore`              |
+| snapshot            | `<global directory>/projects-3/<id>.json`: last recorded full run of a project with its diagnostics, no message, read by `stats`, `score`, `check --since-last` | `sources/insights/snapshot.py:Snapshot`               |
+| project id          | First 16 hexadecimal characters of the SHA-256 of the resolved project root                                                                                     | `sources/insights/store.py:project_id`                |
+| run record          | One row of the history: counts, score, exit code, versions, git, selection; no message                                                                          | `sources/insights/store.py:RunRecord`                 |
+| selection signature | Hash of `--only`, include and exclude globs, path overrides and plan digest of a run                                                                            | `sources/insights/recorder.py:selection_signature`    |
+| prompt segment      | Short text a shell prompt shows for the status file of the current project                                                                                      | `sources/integrations/shell/status.py:render_segment` |
 
 ## 8. Watch
 

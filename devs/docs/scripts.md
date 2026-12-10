@@ -2,7 +2,7 @@
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md
-Checked: 2026-12-07
+Checked: 2026-12-10
 
 Maintenance scripts run by maintainers or by the release pipeline, never by `jccs` itself.
 
@@ -109,12 +109,19 @@ message on stderr).
 
 ### 4.3 Pages and sources
 
-| Page                                 | Built from                                                                       |
-|--------------------------------------|----------------------------------------------------------------------------------|
-| `docs/reference/flags.md`            | `sources/constants.py:ROOT_COMMAND` (every `FlagSpec` of every command)          |
-| `docs/reference/cli/<command>.md`    | the same, plus `sources/cli/help.py:render_usage` and `EXIT_CODES`               |
-| `docs/reference/rules/README.md`     | `sources/rules/catalog.py:RuleCatalog.load` (built-in rules)                     |
-| `docs/reference/rules/<category>.md` | each `RuleDefinition`: properties, checks, arguments, first good and bad example |
+| Page                                       | Built from                                                                       |
+|--------------------------------------------|----------------------------------------------------------------------------------|
+| `docs/reference/flags.md`                  | `sources/constants.py:ROOT_COMMAND` (every `FlagSpec` of every command)          |
+| `docs/reference/cli/<command>.md`          | the same, plus `sources/cli/help.py:render_usage` and `EXIT_CODES`               |
+| `docs/reference/rules/README.md`           | `rules_index`: every ruleset of `RuleCatalog.load().rulesets`, by language       |
+| `docs/reference/rules/<set>/README.md`     | `ruleset_index`: the set, its guide, its categories and the table of its rules   |
+| `docs/reference/rules/<set>/<category>.md` | `category_page_content`: each `RuleDefinition` of the category in the set        |
+
+- Rule pages are written per set (`set_categories`, `rules_in`); a category the set has no rule in gets no page.
+  Each rule section shows its properties, checks, arguments and first good and bad example.
+- The breadcrumb of a category page is `Documentation › Reference › Rules › <set> › <category>`; the `Reference`
+  crumb is dropped when the line would pass `LINE_WIDTH` (120), so that the page keeps the width of
+  `docs/STYLE.md`.
 
 - Flag tables: syntax, default, and "Since" from `FlagSpec.since`, or `FIRST_VERSION` (`2.0.0`) when it is empty.
   Rule pages use `RuleDefinition.since` the same way.
@@ -125,10 +132,10 @@ message on stderr).
   with `sources/cli/parser.py:ArgumentParser` (the part after a `|`, before a `<`); a failure stops the generation.
 - Example files: CR characters and trailing whitespace are removed from the block and announced in a sentence
   above it, so the pages keep LF line endings and no trailing spaces.
-- Category page names, rule headings, anchors and rule order come from `sources/explain/links.py`
-  (`category_page`, `rule_heading`, `heading_anchor`, `rule_order`), which `jccs explain` uses for its links, so a
-  link always points to a generated heading. Page names and order come from `sources/constants.py:CATEGORY_PAGES`
-  (Epitech order); a new category gets its kebab-case name.
+- Category page names, rule headings, anchors and rule order come from `sources/explain/links.py` (`category_page`,
+  `rule_heading`, `heading_anchor`, `rule_order`), which `jccs explain` uses for its links
+  (`docs/reference/rules/<set>/<page>.md`), so a link always points to a generated heading. Page names and order come
+  from `sources/constants.py:CATEGORY_PAGES` (Epitech order); a new category gets its kebab-case name.
 
 ### 4.4 Data held by the generator
 
@@ -166,7 +173,8 @@ LIMIT:     `.gitignore` has `!sources/build_info.json`, so a file written in a c
 committed; plan 12 §5.5 still describes it as git-ignored.
 TODO:      no release pipeline calls the script yet (plan 12).
 INVARIANT: generated pages start with `GENERATED_MARKER`; only such files are removed as stale, and only inside
-`docs/reference/cli/` and `docs/reference/rules/`.
+`docs/reference/cli/` and `docs/reference/rules/` (the 2.x pages `docs/reference/rules/<category>.md` were removed
+that way).
 INVARIANT: the output does not depend on the hash seed (sets are sorted before rendering); a second run writes nothing
 (`JT_APPLICATION_JCCS_Docs`).
 LIMIT:     a flag added after `2.0.0` without `since` is shown as `2.0.0`; nothing checks the value.

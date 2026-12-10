@@ -164,8 +164,8 @@ def JT_facts_only_context_diagnostics() -> None:
     """
     plan = build_plan(RuleCatalog.load(), ProjectConfig())
     expected = run_plan(plan, build_project_context(FILES)).diagnostics
-    Assertion(any(diagnostic.rule_id == "advanced/static" for diagnostic in expected), "project has no static finding")
-    Assertion(any(diagnostic.rule_id == "advanced/constant_pointers" for diagnostic in expected), "project has no const finding")
+    Assertion(any(diagnostic.rule_id == "jccs:epitech/advanced/static" for diagnostic in expected), "project has no static finding")
+    Assertion(any(diagnostic.rule_id == "jccs:epitech/advanced/constant_pointers" for diagnostic in expected), "project has no const finding")
     Assertion.eq(run_plan(plan, _cached_context(FILES)).diagnostics, expected, "facts-only context changed the diagnostics")
     cached: ProjectContext = _cached_context(FILES)
     targeted = run_plan(plan, cached, targets=["src/main.c"]).diagnostics

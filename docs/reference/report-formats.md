@@ -22,7 +22,7 @@ write reports in practice, read [Write reports](../guides/reports.md).
 | Format   | [`--format`](cli/check.md#--format) | [`--report`](cli/check.md#--report) | Extension inferred | Content                              |
 |----------|-------------------------------------|-------------------------------------|--------------------|--------------------------------------|
 | `text`   | Yes (default)                       | Yes                                 | `.txt`             | Human-readable lines and totals      |
-| `json`   | Yes                                 | Yes                                 | `.json`            | Contract v1, every field below       |
+| `json`   | Yes                                 | Yes                                 | `.json`            | Contract v2, every field below       |
 | `junit`  | Yes                                 | Yes                                 | `.xml`             | JUnit XML, one test suite per file   |
 | `sarif`  | Yes                                 | Yes                                 | `.sarif`           | SARIF 2.1.0                          |
 | `github` | Yes                                 | Yes                                 | -                  | **GitHub Actions** workflow commands |
@@ -37,6 +37,9 @@ write reports in practice, read [Write reports](../guides/reports.md).
   samples below that show them use `--min-severity info`.
 - Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), every format holds the new findings only; the `text`,
   `json` and `html` formats also give the new and fixed counts.
+- Since 3.0.0, every format except `github` names the [ruleset](../guides/selecting-rules.md) of each checked
+  language, and machine formats identify rules by their qualified ID: `jccs:epitech/global_scope/trailing_spaces` for
+  a built-in rule, `project:<category>/<name>` for a custom rule. Rule codes (`C-G7`) do not change.
 - Paths in reports are relative to the project root, with `/` separators. Lines and columns start at `1`.
 
 ## Text
@@ -59,7 +62,7 @@ src/main.c
             return x+1;
                        ^^^
 
-To review (7):
+To review (10):
 include/demo.h
   1:1      info   C-O3:logical_entity  Does include/demo.h match a single logical entity, grouping only related functions?
 ...
@@ -68,7 +71,7 @@ Findings by rule:
   C-G7     1  Trailing spaces
   C-L3     1  Spaces
 
-Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 7
+Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 10
 Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 ```
 
@@ -84,6 +87,7 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 
 | Part             | Content                                                                     |
 |------------------|-----------------------------------------------------------------------------|
+| Rulesets line    | `Rulesets: c=linux`, only when a language uses a non-default ruleset        |
 | Findings         | One entry per finding, by file, rule or severity (`--group-by`)             |
 | Review items     | Same layout; flat lines end with `(to review)`                              |
 | Hidden groups    | With `--top <n>`: `... <k> more <groups> hidden (--top <n>)`                |
@@ -98,7 +102,23 @@ When diagnostics are hidden by `--min-severity`, the totals line ends with `Hidd
 `<level>` is the lowest severity shown. Without `--min-severity info`, the same project gives:
 
 ```text
-Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 0  |  Hidden: 7 below minor
+Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To review: 0  |  Hidden: 10 below minor
+```
+
+Since 3.0.0, when a language is checked with another ruleset than its default, a `Rulesets` line comes first, also
+with `--summary-only` and `--silent`, but not with `--super-silent`. With `jccs check --ruleset linux`, the same
+project gives:
+
+```text
+Rulesets: c=linux
+
+src/main.c:14:16: minor [LNX-G1] trailing whitespace
+
+Findings by rule:
+  LNX-G1     1  Trailing whitespace
+
+Files analysed: 2  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
+Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
 ```
 
 `<code>` is the rule code, followed by `:<check>` when the rule has several checks. The verbosity flags
@@ -110,18 +130,18 @@ and in flat output alike:
 | Layout     | Block header                                | Line in the block                            |
 |------------|---------------------------------------------|----------------------------------------------|
 | `file`     | The path, on a terminal; none in flat lines | As shown above                               |
-| `rule`     | `<code> <rule ID> (<count>)`                | `<path>:<line>:<column> <message>`, indented |
+| `rule`     | `<code> <qualified rule ID> (<count>)`      | `<path>:<line>:<column> <message>`, indented |
 | `severity` | `<severity> (<count>)`, `fatal` to `info`   | `<path>:<line>:<column> [<code>] <message>`  |
 
 Rule blocks come with the most results first; review items follow in their own `To review (<n>):` part, grouped the
 same way. [`--top <n>`](cli/check.md#--top) keeps the `<n>` groups with the most counted findings, then the most review
-items, then by name. The other parts always count every result:
+items, then by name. The other parts always count every result. With `jccs check --group-by rule --top 1`:
 
 ```text
-C-F3 functions/number_of_columns (1)
-  src/utils.c:15:81 line is 81 columns long (max 80)
+C-G7 jccs:epitech/global_scope/trailing_spaces (1)
+  src/main.c:14:16 trailing space(s)
 
-... 2 more rules hidden (--top 2)
+... 1 more rules hidden (--top 1)
 ```
 
 Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), the findings and the totals describe the new findings
@@ -157,8 +177,12 @@ main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
 
 ## JSON
 
-A single JSON object, contract version `1`, with keys in a fixed order. The JSON Schema (draft 2020-12) is printed by
+A single JSON object, contract version `2`, with keys in a fixed order. The JSON Schema (draft 2020-12) is printed by
 `jccs info --schema`. New fields can be added without changing `schema_version`: ignore keys you do not know.
+
+Since 3.0.0, `schema_version` is `2`: rule IDs in `diagnostics[].rule`, `summary.by_rule` and `fixes[].rule` are
+qualified, and `run.rulesets` is new. **JCCS** 2.x wrote version `1`. `jccs info` lists the versions it writes in
+`report_schema_versions`. See [Migrate to JCCS 3](../guides/migrating-to-3.md).
 
 ```bash
 jccs check --format json --output jccs.json
@@ -168,10 +192,10 @@ A shortened sample:
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "tool": {
     "name": "jccs",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "run": {
 ...
@@ -181,6 +205,10 @@ A shortened sample:
     "fail_on": "minor",
     "max_errors": 0,
     "min_severity": "minor",
+    "limits": null,
+    "rulesets": {
+      "c": "jccs:epitech"
+    },
     "cache": {
       "enabled": true,
       "directory": "/home/user/project/.JCCS/cache"
@@ -201,18 +229,18 @@ A shortened sample:
       "info": 0
     },
     "review": 0,
-    "hidden": 7,
+    "hidden": 10,
     "counted": 2,
     "fixed": 0,
     "by_rule": {
-      "global_scope/trailing_spaces": 1,
-      "layout_inside_a_function_scope/spaces": 1
+      "jccs:epitech/global_scope/trailing_spaces": 1,
+      "jccs:epitech/layout_inside_a_function_scope/spaces": 1
     }
   },
   "diagnostics": [
 ...
     {
-      "rule": "global_scope/trailing_spaces",
+      "rule": "jccs:epitech/global_scope/trailing_spaces",
       "check": "trailing",
       "code": "C-G7",
       "severity": "minor",
@@ -224,7 +252,7 @@ A shortened sample:
       "column": 16,
       "end_line": 14,
       "end_column": 19,
-      "fingerprint": "2ee27e0935f06d2542d8be3a8daad06a",
+      "fingerprint": "c959fe739b517c79ecdee0f9d0e595e5",
       "data": {
         "value": "   "
       },
@@ -244,7 +272,7 @@ A shortened sample:
 
 | Field            | Type    | Content                                   |
 |------------------|---------|-------------------------------------------|
-| `schema_version` | integer | Always `1` for this contract              |
+| `schema_version` | integer | Always `2` for this contract              |
 | `tool`           | object  | `name` (`jccs`) and `version` of **JCCS** |
 | `run`            | object  | How the run went                          |
 | `summary`        | object  | Totals                                    |
@@ -265,6 +293,7 @@ A shortened sample:
 | `max_errors`   | integer        | Tolerated counted findings in effect                                             |
 | `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                  |
 | `limits`       | object or null | Verdict of [`[limits]`](configuration-file.md#limits); `null` without limits     |
+| `rulesets`     | object         | Qualified ruleset of each checked language, `{"c": "jccs:linux"}`; since 3.0.0   |
 | `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0         |
 | `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                      |
 
@@ -305,8 +334,10 @@ Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
 | `exceeded`   | array  | Severities over their limit, most severe first; empty when accepted              |
 | `severities` | object | One entry per limited severity: `findings` (counted) and `tolerated` (the limit) |
 
-`run.limits` is `null` when no severity has a limit. It is not in the `required` list of the schema, and
-`schema_version` stays `1`.
+`run.limits` is `null` when no severity has a limit. It is not in the `required` list of the schema.
+
+`run.rulesets` is always present, even when every language uses its default ruleset. Its keys are languages, its
+values qualified ruleset IDs (`<package>:<set>`).
 
 `run.cache.enabled` is `false` and `run.cache.directory` is `null` when the cache is off (`--no-cache`,
 `cache = false`, or `--ci` without `--cache`). When the cache is on but cannot be opened, `enabled` is `false` and
@@ -326,18 +357,18 @@ Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
 | `hidden`                                         | integer | Diagnostics left out below `run.min_severity`; since 2.1.0      |
 | `counted`                                        | integer | Findings that count toward failure with the threshold in effect |
 | `fixed`                                          | integer | Fixes applied by `--fix`                                        |
-| `by_rule`                                        | object  | Findings per rule ID; rules without findings are left out       |
+| `by_rule`                                        | object  | Findings per qualified rule ID; rules without findings left out |
 | `since_last`                                     | object  | With `--since-last` only; since 2.2.0, see below                |
 
-`summary.since_last` is present with [`--since-last`](cli/check.md#--since-last) only, and optional in the schema
-(`schema_version` stays `1`). The `diagnostics` array and the totals then hold the new findings only:
+`summary.since_last` is present with [`--since-last`](cli/check.md#--since-last) only, and optional in the schema.
+The `diagnostics` array and the totals then hold the new findings only:
 
 ```json
 "since_last": {
   "reference_run": {
-    "id": 2,
-    "started_at": "2026-12-09T13:22:19Z",
-    "version": "2.1.0",
+    "id": 17,
+    "started_at": "2026-12-10T13:06:13Z",
+    "version": "2.2.0",
     "selection_changed": false
   },
   "new": 0,
@@ -351,7 +382,7 @@ Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
 | `reference_run.id`                | integer        | Run ID in the history, as `jccs history` shows it                       |
 | `reference_run.started_at`        | string         | Start time of that run, UTC, ISO 8601                                   |
 | `reference_run.version`           | string         | **JCCS** version of that run                                            |
-| `reference_run.selection_changed` | boolean        | `true` when that run selected other rules or files                      |
+| `reference_run.selection_changed` | boolean        | `true` when that run selected other rules, rulesets or files            |
 | `new`                             | integer        | Findings shown that the reference run did not have                      |
 | `fixed`                           | integer        | Findings of the reference run, at or above `run.min_severity`, now gone |
 
@@ -359,7 +390,7 @@ Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
 
 | Field         | Type            | Content                                                                             |
 |---------------|-----------------|-------------------------------------------------------------------------------------|
-| `rule`        | string          | Rule ID, `<category>/<name>`, or an internal `jccs/*` code                          |
+| `rule`        | string          | Qualified rule ID (`jccs:epitech/<category>/<name>`), or an internal `jccs/*` code  |
 | `check`       | string or null  | Check ID inside the rule                                                            |
 | `code`        | string          | Display code: rule code, plus `:<check>` when the rule has several checks           |
 | `severity`    | string          | `info`, `minor`, `major` or `fatal`                                                 |
@@ -385,16 +416,19 @@ fix a finding by hand (string), and `doc` the URL of its reference page, or `nul
 "explanation": {
   "rationale": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
   "advice": "Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.",
-  "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces"
+  "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
 }
 ```
+
+A built-in rule ID is `<package>:<set>/<category>/<name>`: `jccs:linux/global_scope/trailing_whitespace` for rule
+`LNX-G1`. A custom rule of the project is `project:<category>/<name>`.
 
 ### `fixes[]`
 
 | Field   | Type           | Content                   |
 |---------|----------------|---------------------------|
 | `path`  | string         | Fixed file                |
-| `rule`  | string         | Rule ID                   |
+| `rule`  | string         | Qualified rule ID         |
 | `check` | string or null | Check ID                  |
 | `code`  | string         | Rule code, without check  |
 | `kind`  | string         | Fixer that ran            |
@@ -406,7 +440,7 @@ After `jccs check --fix --format json`, the array looks like this:
   "fixes": [
     {
       "path": "src/main.c",
-      "rule": "global_scope/trailing_spaces",
+      "rule": "jccs:epitech/global_scope/trailing_spaces",
       "check": "trailing",
       "code": "C-G7",
       "kind": "strip_trailing_whitespace",
@@ -430,6 +464,9 @@ JUnit XML for test dashboards. Each analysed file is a `testsuite`; each diagnos
 
 With `--summary-only`, each file has a single case named `summary`, failed when the file has a counted finding.
 
+Since 3.0.0, each `testsuite` starts with a `<properties>` block that names the ruleset of each checked language:
+`<property name="ruleset.<language>" value="<package>:<set>" />`.
+
 ```bash
 jccs check --min-severity info --report junit:jccs.xml
 ```
@@ -438,13 +475,19 @@ A shortened sample:
 
 ```text
 <?xml version='1.0' encoding='utf-8'?>
-<testsuites name="jccs" tests="9" failures="2" errors="0">
+<testsuites name="jccs" tests="12" failures="2" errors="0">
   <testsuite name="include/demo.h" tests="3" failures="0" errors="0" skipped="0">
+    <properties>
+      <property name="ruleset.c" value="jccs:epitech" />
+    </properties>
     <testcase name="C-O3:logical_entity 1:1" classname="include/demo.h">
       <system-out>include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a single logical entity, grouping only related functions? (to review)</system-out>
     </testcase>
 ...
-  <testsuite name="src/main.c" tests="6" failures="2" errors="0" skipped="0">
+  <testsuite name="src/main.c" tests="9" failures="2" errors="0" skipped="0">
+    <properties>
+      <property name="ruleset.c" value="jccs:epitech" />
+    </properties>
 ...
     <testcase name="C-G7 14:16" classname="src/main.c">
       <failure type="C-G7" message="trailing space(s)">src/main.c:14:16: minor [C-G7] trailing space(s)</failure>
@@ -461,7 +504,7 @@ file.
 | Element                         | Content                                                                                     |
 |---------------------------------|---------------------------------------------------------------------------------------------|
 | `tool.driver`                   | `name`, `version`, `informationUri`, and `rules` sorted by rule ID                          |
-| `tool.driver.rules[]`           | `id` (rule ID), `name` (code), descriptions, `help`, `helpUri`, default level, `properties` |
+| `tool.driver.rules[]`           | `id` (qualified rule ID), `name` (code), descriptions, `help`, `helpUri`, `properties`      |
 | `results[].ruleId`, `ruleIndex` | Rule of the result                                                                          |
 | `results[].kind`                | `fail` for a finding, `review` for a review item                                            |
 | `results[].level`               | `note` (`info`), `warning` (`minor`), `error` (`major`, `fatal`); `none` for review items   |
@@ -470,12 +513,15 @@ file.
 | `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                          |
 | `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                        |
 | `invocations[]`                 | `executionSuccessful` (`false` when a check crashed), `exitCode`, `exitCodeDescription`     |
-| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits` (since 2.2.0)              |
+| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits`, `rulesets`                |
 
-`properties.limits` is the same object as [`run.limits`](#run) of the JSON report, or `null`.
+`properties.limits` (since 2.2.0) is the same object as [`run.limits`](#run) of the JSON report, or `null`.
+`properties.rulesets` (since 3.0.0) is the same object as `run.rulesets`, for example `{"c": "jccs:epitech"}`.
 
-`tool.driver.rules` lists the active rules and every rule with a result. Rule `properties` hold `tags`, `category`
-and `detection`; `help` and `helpUri` come from `rationale` and `docs_url` of the [rule file](rule-file-format.md#rule).
+`tool.driver.rules` lists the active rules and every rule with a result; each descriptor also has a default level.
+Rule `properties` hold `tags`, `category`, `detection` and, since 3.0.0, `ruleset`: the qualified ruleset of a
+built-in rule (`jccs:epitech`), or `project` for a custom rule. `help` and `helpUri` come from `rationale` and
+`docs_url` of the [rule file](rule-file-format.md#rule).
 Since 2.2.0, every built-in rule has a rationale, so `help.text` is filled for each of them.
 
 Since 2.2.0, [`--explain`](cli/check.md#--explain) (or `explain = true` in `[jccs]`) adds `help.markdown` to every
@@ -486,20 +532,42 @@ when the rule file has no `docs_url`, and `help.text` holds the rationale as one
 ```json
 "help": {
   "text": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
-  "markdown": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.\n\n**How to fix:** Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.\n\nSee `jccs explain C-L3` or [the reference](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces)."
+  "markdown": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.\n\n**How to fix:** Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.\n\nSee `jccs explain C-L3` or [the reference](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/epitech/layout.md#c-l3-spaces)."
 },
-"helpUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces"
+"helpUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/epitech/layout.md#c-l3-spaces"
 ```
 
 ```bash
 jccs check --report sarif:jccs.sarif
 ```
 
+The descriptor of rule `C-G7`, in `tool.driver.rules`:
+
+```json
+{
+  "id": "jccs:epitech/global_scope/trailing_spaces",
+  "name": "C-G7",
+  "shortDescription": {
+    "text": "Trailing spaces"
+  },
+...
+  "defaultConfiguration": {
+    "level": "warning"
+  },
+  "properties": {
+    "tags": [],
+    "category": "global_scope",
+    "detection": "automatic",
+    "ruleset": "jccs:epitech"
+  }
+}
+```
+
 One result of the report:
 
 ```json
 {
-  "ruleId": "global_scope/trailing_spaces",
+  "ruleId": "jccs:epitech/global_scope/trailing_spaces",
   "ruleIndex": 29,
   "kind": "fail",
   "level": "warning",
@@ -523,7 +591,7 @@ One result of the report:
     }
   ],
   "partialFingerprints": {
-    "jccs/v1": "2ee27e0935f06d2542d8be3a8daad06a"
+    "jccs/v1": "c959fe739b517c79ecdee0f9d0e595e5"
   },
   "properties": {
     "severity": "minor",
@@ -566,7 +634,7 @@ The output looks like this:
 ::warning file=src/main.c,line=14,col=16,endLine=14,endColumn=19,title=C-G7::trailing space(s)
 ::notice file=include/demo.h,line=1,col=1,title=C-O3%3Alogical_entity (to review)::Does include/demo.h match a single logical entity, grouping only related functions?
 ...
-jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 7 to review; 2 finding(s) >= minor exceeded max_errors 0
+jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 10 to review; 2 finding(s) >= minor exceeded max_errors 0
 ```
 
 Since 2.2.0, with limits, the summary line ends with the verdict and an annotation follows it: `::error` when the
@@ -604,12 +672,15 @@ jccs check --report html:jccs.html
 
 | Part        | Content                                                                                          |
 |-------------|--------------------------------------------------------------------------------------------------|
-| Header      | `PASSED` or `FAILED` badge, project root, **JCCS** version, number of files analysed             |
+| Header      | `PASSED` or `FAILED` badge, project root, **JCCS** version, files analysed, rulesets             |
 | Summary     | One card per count (findings, each severity, review items, fixes), a severity bar, the result    |
 | By rule     | Code, title, worst severity and number of findings of each rule; sortable by any column          |
 | Fixes       | With `--fix`: the fixes applied, in one dropdown per file                                        |
 | Items       | Every finding and review item, in one dropdown per file                                          |
 | Data        | The JSON report, embedded in `<script type="application/json" id="jccs-report">`                 |
+
+Since 3.0.0, the header ends with the ruleset of each checked language, `rulesets c: jccs:linux`, and each item
+carries a `data-ruleset` attribute: the qualified ruleset of its rule, or `project` for a custom rule.
 
 Since 2.2.0, with [`[limits]`](configuration-file.md#limits), a second paragraph under the result gives the same
 `Limits (<name>): ACCEPTED` or `REJECTED` text as the text format.
@@ -619,7 +690,7 @@ Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), a paragraph under
 findings only.
 
 Under the result, the thresholds line gives `fail_on`, `max_errors` and, since 2.1.0, the lowest severity shown:
-`Fails on minor and above, 0 tolerated. Shows minor and above, 7 hidden.` The hidden count is left out when nothing
+`Fails on minor and above, 0 tolerated. Shows minor and above, 10 hidden.` The hidden count is left out when nothing
 is hidden.
 
 Each item shows its severity, code, location, message, and whether it is a review item or counts toward failure. Its
@@ -638,6 +709,7 @@ The page works without JavaScript: every file dropdown is open. With JavaScript,
 | Search              | Keeps the items whose path, code, rule title, message or severity contain the text     |
 | Severity            | One check box per severity present in the report                                       |
 | Show                | Findings and review items, findings only, or review items only                         |
+| Ruleset             | Every ruleset, or one; only when the items come from more than one ruleset (3.0.0)     |
 | Group by            | One dropdown per file, one per rule, or a flat list                                    |
 | Expand, Collapse    | Opens or closes every dropdown                                                         |
 | Summary cards       | Show only the items of that card                                                       |
@@ -663,6 +735,7 @@ With `--summary-only`, the page has no item list.
 | [`--no-color`](cli/global.md#--no-color)              | Text format without colour                                                                    |
 | [`--min-severity`](cli/check.md#--min-severity)       | Every format: diagnostics below the level are left out; `run.min_severity`, `summary.hidden`  |
 | [`--explain`](cli/check.md#--explain)                 | Text: `why:`, `see:`; JSON: `explanation`; SARIF: `help.markdown`; HTML: Why this matters     |
+| [`--ruleset`](cli/check.md#--ruleset)                 | Rules and codes of that set; text: `Rulesets` line; `run.rulesets` and its equivalents        |
 
 Under `--ci`, a project with limits also gets one `jccs: limits: status=<accepted|rejected> ...` line on standard
 error, whatever the format: see [Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).

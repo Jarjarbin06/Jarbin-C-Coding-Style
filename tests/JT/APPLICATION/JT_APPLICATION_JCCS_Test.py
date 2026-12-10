@@ -130,7 +130,7 @@ def JT_test_seed() -> None:
         None
             Nothing.
     """
-    argv: list[str] = ["test", "--filter", "selftest/rules/layout_inside_a_function_scope", "-f", "json"]
+    argv: list[str] = ["test", "--filter", "selftest/rules/jccs:epitech/layout_inside_a_function_scope", "-f", "json"]
     declared: list[str] = [item["id"] for item in json.loads(run_main(argv, REPOSITORY)[1])["tests"]]
     first = json.loads(run_main([*argv, "--seed", "7"], REPOSITORY)[1])
     second: list[str] = [item["id"] for item in json.loads(run_main([*argv, "--seed", "7"], REPOSITORY)[1])["tests"]]

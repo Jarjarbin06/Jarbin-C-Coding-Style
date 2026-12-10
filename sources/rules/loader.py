@@ -9,11 +9,14 @@ from typing import Any
 from sources.configs.ini import IniDocument, IniEntry, IniSection, parse_ini
 from sources.constants import (
     ARGUMENT_NAME_PATTERN,
+    BUILTIN_PACKAGE,
     FIX_KINDS,
     IDENTIFIER_PATTERN,
+    PROJECT_PACKAGE,
     RESERVED_KINDS,
     RULE_KEY_SCHEMAS,
     RULE_SCHEMA_VERSION,
+    RULE_SECTION_SCHEMAS,
     STANDARD_PLACEHOLDERS,
     SUPPORTED_RULE_SCHEMAS,
 )
@@ -46,6 +49,7 @@ from sources.rules.definition import (
 )
 from sources.rules.primitives.base import Primitive
 from sources.rules.primitives.registry import PRIMITIVES
+from sources.rules.rulesets import PACKAGE_SEPARATOR, StandardInfo, read_standard
 
 
 # Value meaning "every file kind" in `applies_to`.
@@ -55,7 +59,7 @@ ANY_FILE_KIND: str = "any"
 RULE_KEYS: frozenset[str] = frozenset({
     "schema", "id", "code", "title", "summary", "rationale", "advice", "applies_to", "severity", "detection", "status",
     "since", "deprecated_by", "aliases", "tags", "docs_url", "suppressible", "requires_jccs", "supersedes",
-    "conflicts_with",
+    "conflicts_with", "rulesets",
 })
 
 # Keys of the `[epitech]` section.
@@ -767,9 +771,11 @@ class RuleFileReader:
             examples.append(ExampleDefinition(example_id, kind, section.text("description") or "", expect, tuple(example_files)))
         return examples
 
-    def read(self, category: str, name: str, builtin: bool) -> RuleDefinition:
+    def read(self, category: str, name: str, builtin: bool, package: str = PROJECT_PACKAGE, ruleset: str | None = None, language: str = "c") -> RuleDefinition:
         """
-            Validate the whole file and build the rule.
+            Validate the whole file and build the rule. Its qualified ID comes from where it is loaded from:
+            `<package>:<set>/<category>/<name>` for a rule of a set, `project:<category>/<name>` for a custom rule
+            (plan 22, section 4.1).
 
             Parameters
             ----------
@@ -779,6 +785,12 @@ class RuleFileReader:
                 Rule name expected from the file location.
             builtin : bool
                 Whether the rule ships with JCCS.
+            package : str
+                Package of the rule (`jccs`, `project`).
+            ruleset : str | None
+                Set of the rule (None for a custom rule).
+            language : str
+                Language of the set (custom rules: `c`).
 
             Returns
             ----------
@@ -791,7 +803,7 @@ class RuleFileReader:
                 The content is not a valid rule.
         """
         for section_name, section in self.document.sections.items():
-            if section_name not in ("rule", "epitech") and not section_name.startswith(("argument:", "check:", "example:")):
+            if section_name not in ("rule", "epitech", "standard") and not section_name.startswith(("argument:", "check:", "example:")):
                 raise self._error(f"Unknown section [{section_name}].", section.line)
         rule: IniSection | None = self.document.sections.get("rule")
         if rule is None:
@@ -807,9 +819,20 @@ class RuleFileReader:
         for key, since in RULE_KEY_SCHEMAS.items():
             if key in rule.entries and int(schema) < since:
                 raise self._error(f"The key '{key}' needs schema {since}.", rule.entries[key].line, f"Set 'schema = {RULE_SCHEMA_VERSION}'.")
-        rule_id: str | None = rule.text("id")
-        if rule_id != f"{category}/{name}":
-            raise self._error(f"Rule id '{rule_id}' does not match its location '{category}/{name}'.", rule.entries["id"].line if "id" in rule.entries else rule.line)
+        for section_name, since in RULE_SECTION_SCHEMAS.items():
+            if section_name in self.document.sections and int(schema) < since:
+                raise self._error(f"The section [{section_name}] needs schema {since}.", self.document.sections[section_name].line, f"Set 'schema = {RULE_SCHEMA_VERSION}'.")
+        local_id: str | None = rule.text("id")
+        if local_id != f"{category}/{name}":
+            raise self._error(f"Rule id '{local_id}' does not match its location '{category}/{name}'.", rule.entries["id"].line if "id" in rule.entries else rule.line)
+        restriction: tuple[str, ...] = self._list(rule, "rulesets")
+        if restriction and package != PROJECT_PACKAGE:
+            raise self._error("Only custom rules may restrict themselves with 'rulesets'.", rule.entries["rulesets"].line)
+        for item in restriction:
+            if not IDENTIFIER_PATTERN.fullmatch(item.partition(PACKAGE_SEPARATOR)[2] or item):
+                raise self._error(f"Invalid ruleset name '{item}' in 'rulesets'.", rule.entries["rulesets"].line, "Write set names such as 'linux, gnu'.")
+        rule_id: str = f"{package}{PACKAGE_SEPARATOR}{ruleset}/{local_id}" if ruleset is not None else f"{package}{PACKAGE_SEPARATOR}{local_id}"
+        standard: StandardInfo = read_standard(self.document.sections.get("standard"), self.display)
         severity: SeverityLevel | None = self._enum(rule, "severity", SeverityLevel, None)
         if severity is None:
             raise self._error("The rule has no severity.", rule.line, "Expected one of: info, minor, major, fatal.")
@@ -863,10 +886,15 @@ class RuleFileReader:
             arguments=MappingProxyType(arguments),
             checks=tuple(checks),
             examples=tuple(examples),
+            package=package,
+            ruleset=ruleset,
+            language=language,
+            rulesets=restriction,
+            standard=standard,
         )
 
 
-def load_rule_file(path: Path, categories_root: Path, *, builtin: bool) -> RuleDefinition:
+def load_rule_file(path: Path, categories_root: Path, *, builtin: bool, package: str | None = None, ruleset: str | None = None, language: str = "c") -> RuleDefinition:
     """
         Load one rule file located at `<categories_root>/<category>/<name>.ini`.
 
@@ -875,9 +903,15 @@ def load_rule_file(path: Path, categories_root: Path, *, builtin: bool) -> RuleD
         path : Path
             The rule file.
         categories_root : Path
-            Directory holding the category directories.
+            Directory holding the category directories (a ruleset folder, or a custom rules directory).
         builtin : bool
             Whether the rule ships with JCCS.
+        package : str | None
+            Package of the rule (None: `jccs` for a built-in rule, `project` for a custom one).
+        ruleset : str | None
+            Set of the rule (None for a custom rule).
+        language : str
+            Language of the set.
 
         Returns
         ----------
@@ -903,12 +937,14 @@ def load_rule_file(path: Path, categories_root: Path, *, builtin: bool) -> RuleD
         text: str = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise RuleDefinitionError(f"Cannot read the rule file: {error}.", path=display) from None
-    return RuleFileReader(path, text, display).read(category, name, builtin)
+    owner: str = package or (BUILTIN_PACKAGE if builtin else PROJECT_PACKAGE)
+    return RuleFileReader(path, text, display).read(category, name, builtin, owner, ruleset, language)
 
 
-def load_rule_text(text: str, category: str, name: str, *, base_directory: Path | None = None) -> RuleDefinition:
+def load_rule_text(text: str, category: str, name: str, *, base_directory: Path | None = None, package: str = PROJECT_PACKAGE, ruleset: str | None = None, language: str = "c") -> RuleDefinition:
     """
-        Load a rule from text (used by tests and by `rule --validate` on unsaved content).
+        Load a rule from text, as a custom rule `project:<category>/<name>` (used by tests and by `rule --validate`
+        on unsaved content).
 
         Parameters
         ----------
@@ -920,6 +956,12 @@ def load_rule_text(text: str, category: str, name: str, *, base_directory: Path 
             Name of the rule.
         base_directory : Path | None
             Directory used to resolve fixtures and word files.
+        package : str
+            Package of the rule (`project` by default; `jccs` for a rule of a built-in set).
+        ruleset : str | None
+            Set of the rule (None for a custom rule).
+        language : str
+            Language of the set.
 
         Returns
         ----------
@@ -934,4 +976,4 @@ def load_rule_text(text: str, category: str, name: str, *, base_directory: Path 
             The text breaks the INI dialect.
     """
     path: Path = (base_directory or Path(".")) / category / f"{name}.ini"
-    return RuleFileReader(path, text, f"{category}/{name}.ini").read(category, name, builtin=False)
+    return RuleFileReader(path, text, f"{category}/{name}.ini").read(category, name, ruleset is not None, package, ruleset, language)

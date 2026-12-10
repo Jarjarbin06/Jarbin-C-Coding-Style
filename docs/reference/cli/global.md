@@ -170,10 +170,10 @@ jccs check --clean
 |---------------|---------|-------|
 | `--clean-all` | off     | 2.2.0 |
 
-Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation. Also
-accepted after a subcommand: `jccs check --clean-all`. Cannot be combined with [`--clean`](#--clean), [`-h`](#-h),
-[`--help`](#--help), [`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths),
-[`--restore`](#--restore), [`--clean-backups`](#--clean-backups).
+Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation; alone, never
+with a command. Cannot be combined with [`--clean`](#--clean), [`-h`](#-h), [`--help`](#--help),
+[`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths), [`--restore`](#--restore),
+[`--clean-backups`](#--clean-backups).
 
 Example:
 

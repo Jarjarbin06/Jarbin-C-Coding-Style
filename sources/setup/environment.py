@@ -46,7 +46,7 @@ def dependency_status(dependencies: dict[str, str] = RUNTIME_DEPENDENCIES) -> li
 
 def builtin_rules_status() -> tuple[bool, str, int]:
     """
-        Whether the built-in rules load (`info --check-env`, `doctor` install.rules).
+        Whether the built-in rulesets and their rules load (`info --check-env`, `doctor` install.rules).
 
         Returns
         ----------
@@ -56,7 +56,9 @@ def builtin_rules_status() -> tuple[bool, str, int]:
     try:
         from sources.rules.catalog import RuleCatalog
 
-        count: int = len(RuleCatalog.load().rules)
+        catalog: RuleCatalog = RuleCatalog.load()
+        count: int = len(catalog.rules)
+        sets: int = len(catalog.rulesets.rulesets)
     except Exception as error:  # noqa: BLE001 - any failure to load the built-in rules is the finding
         return False, str(error).splitlines()[0] if str(error) else type(error).__name__, 0
-    return True, f"{count} rules load", count
+    return True, f"{count} built-in rules of {sets} ruleset{'s' if sets != 1 else ''} load", count

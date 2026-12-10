@@ -10,6 +10,7 @@ from textual.widget import Widget
 from textual.widgets import Button, Label, OptionList, Static, TextArea
 from textual.widgets.option_list import Option
 
+from sources.constants import PROJECT_PACKAGE
 from sources.ui.backend.rules import CustomFile, FileOutcome, RulesModel, Validation, project_path, unified_diff
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.modals.dialogs import ChoiceModal, InputModal
@@ -223,17 +224,17 @@ class CustomView(Horizontal):
             Returns
             ----------
             str | None
-                `<category>/<name>`.
+                `project:<category>/<name>`.
         """
         buffer: Buffer | None = self.current_buffer()
         if buffer is not None:
-            return f"{buffer.path.parent.name}/{buffer.path.stem}"
+            return f"{PROJECT_PACKAGE}:{buffer.path.parent.name}/{buffer.path.stem}"
         files: OptionList = self.query_one("#rules-custom-files", OptionList)
         if files.highlighted is not None:
             option: Option = files.get_option_at_index(files.highlighted)
             if option.id and not option.id.startswith("category:"):
                 path: Path = Path(option.id)
-                return f"{path.parent.name}/{path.stem}"
+                return f"{PROJECT_PACKAGE}:{path.parent.name}/{path.stem}"
         return None
 
     def forget_buffers(self) -> None:
@@ -419,6 +420,8 @@ class CustomView(Horizontal):
         text: Text = Text(title + spinner + "\n", style="bold")
         for line in validation.lines():
             text.append(f" {line}\n")
+        for line in validation.note_lines():
+            text.append(f" {line}\n", style=theme_style(self, "jccs-text-muted"))
         help_line: str = self._key_help_line()
         if help_line:
             text.append(help_line, style=theme_style(self, "jccs-text-muted"))
@@ -564,7 +567,7 @@ class CustomView(Horizontal):
                 self.buffers[str(path)] = Buffer(path, job.result, job.result, "builtin", read_only=True)
                 self.current = str(path)
                 self.refresh_view()
-        self.app.submit(JobSpec(JobKind.READ, f"Read {path.name}", ("rule", "--show", view.category, view.name),  # type: ignore[attr-defined]
+        self.app.submit(JobSpec(JobKind.READ, f"Read {path.name}", ("rule", "--show", view.rule_id),  # type: ignore[attr-defined]
                                 self.app.backend.rules.read_file_body(path), cwd=model.root, on_done=loaded))  # type: ignore[attr-defined]
 
     def open_buffer(self, path: Path, text: str, new: bool) -> None:

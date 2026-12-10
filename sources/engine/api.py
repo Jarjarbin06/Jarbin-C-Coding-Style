@@ -18,7 +18,7 @@ from sources.constants import CACHE_FILE_NAME, PROJECT_DIRECTORY_NAME, SEVERITY_
 from sources.diagnostics.model import Diagnostic
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
-from sources.engine.plan import ActivePlan, build_plan
+from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files
 from sources.enums import ExitCode, SeverityLevel
@@ -70,6 +70,8 @@ class CheckOptions:
             (`--no-cache`, or `--ci` without `--cache`), True turns it on (`--cache`) (plan 09, section 6).
         cache_directory : Path | None
             Cache directory replacing the config `cache_dir` (`--cache`), or None.
+        rulesets : tuple[str, ...]
+            `--ruleset` values, merged over `[rulesets]` (plan 22, SET-13).
     """
 
     targets: tuple[Path, ...] = ()
@@ -86,6 +88,7 @@ class CheckOptions:
     buffer: tuple[Path, bytes] | None = None
     use_cache: bool | None = None
     cache_directory: Path | None = None
+    rulesets: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -573,7 +576,8 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     else:
         config = load_project_config(directory)
     custom: Path | None = config.custom_rules_directory
-    catalog: RuleCatalog = RuleCatalog.load([custom]) if custom is not None and custom.is_dir() else builtin
+    catalog: RuleCatalog = RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix)
+    config = with_ruleset_flags(config, catalog, settings.rulesets)
     plan: ActivePlan = build_plan(catalog, config, only=settings.only, argument_overrides=settings.argument_overrides)
     if not plan.rules and not plan.dormant:
         raise ProjectConfigError("No active rule.", "Check the [rules] selection of the config and --only.", path=config.source)

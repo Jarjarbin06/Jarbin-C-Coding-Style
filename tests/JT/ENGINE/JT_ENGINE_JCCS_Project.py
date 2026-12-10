@@ -11,6 +11,7 @@ from sources.engine.scanner import discover_files, load_files
 from sources.enums import ExitCode, SeverityLevel
 from sources.errors.config import ProjectConfigError, UnknownSelectorError
 from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.usage import UsageError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_glob
 from tests.JT.helpers import expect_error, suite_exit_code
@@ -135,7 +136,8 @@ def JT_project_directory_creation() -> None:
         Assertion.eq(created, root / PROJECT_DIRECTORY_NAME, "invalid directory")
         Assertion((created / "rules").is_dir() and (created / ".gitignore").is_file(), "missing parts")
         text = (created / CONFIG_FILE_NAME).read_text(encoding="utf-8")
-        for key in ("fail_on = minor", "max_errors = 0", "rules_dir = rules", "# [rule:functions/number_of_lines]", "# max_lines = 20"):
+        for key in ("fail_on = minor", "max_errors = 0", "rules_dir = rules", "version = 3", "custom_prefix = PRJ-", "\n[rulesets]\n",
+                    "# [rule:jccs:epitech/functions/number_of_lines]", "# [rule:jccs:linux/functions/line_length]", "# max_lines = 20"):
             Assertion(key in text, f"'{key}' missing from the template")
         (created / CONFIG_FILE_NAME).write_text("[jccs]\nmax_errors = 3\n", encoding="utf-8")
         ensure_project_directory(root)
@@ -196,7 +198,8 @@ def JT_project_config_values() -> None:
 
 def JT_project_config_errors() -> None:
     """
-        Unknown sections/keys (with suggestions), invalid values and too-recent requirements are config errors.
+        Unknown sections/keys (with suggestions), invalid values, too-recent requirements and a 2.x schema (1 or 2)
+        are config errors.
 
         Returns
         ----------
@@ -211,8 +214,9 @@ def JT_project_config_errors() -> None:
         "[stuff]\n": "Unknown section",
         "[rule:C-F4]\ncheck.body_lines = 1\n": "check.body_lines",
         "[jccs]\n[jccs]\n": "INI",
-        "[jccs]\nversion = 1\n[limits]\nmajor = 4\n": "needs the configuration schema 2",
-        "[jccs]\nversion = 3\n": "version",
+        "[jccs]\nversion = 1\n[limits]\nmajor = 4\n": "configuration schema 1 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.",
+        "[jccs]\nversion = 2\n": "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.",
+        "[jccs]\nversion = 4\n": "version",
         "[limits]\nmajor = -1\n": "major",
         "[limits]\nmaximum = 4\n": "Unknown key 'maximum'",
     }
@@ -228,7 +232,7 @@ def JT_project_config_errors() -> None:
 
 def JT_project_config_limits() -> None:
     """
-        `[limits]` (schema 2) gives the tolerated findings of each limited severity and its name; an empty value is
+        `[limits]` (schema 2 and later) gives the tolerated findings of each limited severity and its name; an empty value is
         no limit; without the section there is no limit at all.
 
         Returns
@@ -240,7 +244,7 @@ def JT_project_config_limits() -> None:
         created = ensure_project_directory(Path(directory), RuleCatalog.load().rules.values())
         Assertion(not load_project_config(created).limits.active, "no limit by default")
         text: str = (created / CONFIG_FILE_NAME).read_text(encoding="utf-8")
-        Assertion("version = 2" in text and "\n[limits]\n" in text, "template at schema 2 with [limits]")
+        Assertion("version = 3" in text and "\n[limits]\n" in text, "template at schema 3 with [limits]")
         (created / CONFIG_FILE_NAME).write_text(text.replace("\nmajor =\n", "\nmajor = 4\n").replace("\nfatal =\n", "\nfatal = 0\n").replace("[limits]\n# Name", "[limits]\nname = Epitech TA\n# Name", 1).replace("\nname =\n", "\n"), encoding="utf-8")
         limits = load_project_config(created).limits
         Assertion.eq((limits.name, dict(limits.maxima)), ("Epitech TA", {SeverityLevel.FATAL: 0, SeverityLevel.MAJOR: 4}), "limits read")
@@ -315,7 +319,8 @@ def JT_check_project_limits() -> None:
 
 def JT_check_project_custom_rules() -> None:
     """
-        Custom rules of .JCCS/rules run like built-in ones; an unknown selector in the config is an error.
+        Custom rules of .JCCS/rules run like built-in ones under project:<category>/<name>; an unknown selector or a
+        bare 2.x ID in the config is an error.
 
         Returns
         ----------
@@ -327,11 +332,16 @@ def JT_check_project_custom_rules() -> None:
         _write(root, {"a.c": "int main(void)\n{\n    return 0; // TODO\n}\n"})
         ensure_project_directory(root)
         _write(root, {".JCCS/rules/team/no_todo.ini": "[rule]\nschema = 2\nid = team/no_todo\nseverity = major\n[check:todo]\nkind = token_forbid\nkinds = comment\nwhere.name = TODO\n"})
-        report = check_project(root, CheckOptions(only=("team/no_todo",)))
-        Assertion.eq([(item.code, item.location.line) for item in report.result.diagnostics], [("team/no_todo", 3)], "custom rule did not run")
+        report = check_project(root, CheckOptions(only=("project:team/no_todo",)))
+        Assertion.eq([(item.code, item.location.line) for item in report.result.diagnostics], [("project:team/no_todo", 3)], "custom rule did not run")
+        expect_error(UsageError, check_project, root, CheckOptions(only=("team/no_todo",)), message="bare custom rule ID accepted by only")
         expect_error(ProjectEnvironmentError, check_project, root, CheckOptions(targets=(Path("/"),)))
-        _append_config(root, "[rule:team/no_tdo]\nenabled = true\n")
+        _append_config(root, "[rule:project:team/no_tdo]\nenabled = true\n")
         expect_error(UnknownSelectorError, check_project, root)
+        config_path: Path = root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
+        config_path.write_text(config_path.read_text(encoding="utf-8").replace("[rule:project:team/no_tdo]", "[rule:team/no_todo]"), encoding="utf-8")
+        error: ProjectConfigError | None = expect_error(ProjectConfigError, check_project, root, message="bare custom rule ID accepted in the config")
+        Assertion("write [rule:project:team/no_todo]" in str(error), f"no qualified section suggested: {error}")
 
 
 # ---------------------------------------------------------------------------

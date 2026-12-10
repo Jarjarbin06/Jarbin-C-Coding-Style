@@ -3,7 +3,8 @@
 
         docs/reference/flags.md          every flag of every command, one table per command
         docs/reference/cli/<command>.md  one page per command, one section per flag
-        docs/reference/rules/*.md        the rule table and one page per rule category
+        docs/reference/rules/README.md   the rulesets of every language
+        docs/reference/rules/<set>/*.md  per ruleset: the rule table and one page per rule category
 
     Usage (from a checkout):
 
@@ -35,6 +36,7 @@ from sources.explain.links import category_page, heading_anchor as anchor, rule_
 from sources.enums import Detection, ExampleKind, ExitCode, FixApplicability, RepeatPolicy, RuleStatus  # noqa: E402
 from sources.rules.arguments import ArgumentSpec  # noqa: E402
 from sources.rules.catalog import RuleCatalog  # noqa: E402
+from sources.rules.rulesets import Ruleset  # noqa: E402
 from sources.rules.definition import ExampleDefinition, ExampleFile, RuleDefinition  # noqa: E402
 
 
@@ -81,8 +83,8 @@ DEFAULT_TEXTS: dict[tuple[str, str], str] = {
     ("test", "output"): "stdout",
 }
 
-# Rule used by the examples that name a rule: category, rule, argument and a value for it.
-SAMPLE_RULE: tuple[str, str, str, str] = ("functions", "number_of_lines", "max_lines", "25")
+# Rule used by the examples that name a rule: code, qualified ID, argument and a value for it.
+SAMPLE_RULE: tuple[str, str, str, str] = ("C-F4", "jccs:epitech/functions/number_of_lines", "max_lines", "25")
 
 # Sample value of each flag value name, for the examples built automatically.
 SAMPLE_VALUES: dict[str, str] = {
@@ -91,8 +93,10 @@ SAMPLE_VALUES: dict[str, str] = {
     "seconds": "30",
     "git-ref": "origin/main",
     "glob": "'src/*.c'",
-    "category": SAMPLE_RULE[0],
-    "rule": SAMPLE_RULE[1],
+    "category": "functions",
+    "rule": SAMPLE_RULE[0],
+    "selector": SAMPLE_RULE[0],
+    "[language=]set": "linux",
     "arg": SAMPLE_RULE[2],
     "value": SAMPLE_RULE[3],
     "name": "my_rule",
@@ -132,7 +136,7 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("doctor", "only"): "jccs doctor --only shell --only project",
     ("doctor", "yes"): "jccs doctor --fix -y",
     ("watch", "cache"): "jccs watch --cache .JCCS/cache",
-    ("watch", "only"): "jccs watch -R functions function_length",
+    ("watch", "only"): "jccs watch -R C-F4 C-F5",
     ("watch", "format"): "jccs watch -f json",
     ("watch", "report"): "jccs watch --report html:report.html",
     ("watch", "group_by"): "jccs watch --group-by file",
@@ -144,7 +148,7 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("init", "hooks"): "jccs init --hooks git",
     ("init", "force"): "jccs init --preset team --force",
     ("init", "yes"): "jccs init -y --hooks pre-commit",
-    ("init", "dry_run"): "jccs init --hooks git --completion --dry-run",
+    ("init", "dry_run"): "jccs init --hooks git --install-completion --dry-run",
     ("score", "fail_under"): "jccs score --fail-under 80",
     ("stats", "fail_on"): "jccs stats --fail-on major",
     ("stats", "top"): "jccs stats --top 5",
@@ -170,11 +174,11 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("check", "stdin_filename"): "jccs check --stdin --stdin-filename src/main.c < src/main.c",
     ("check", "max_annotations"): "jccs check --format github --max-annotations 50",
     ("rule", "create"): "jccs rule --create functions my_rule",
-    ("rule", "delete"): "jccs rule --delete functions my_rule",
+    ("rule", "delete"): "jccs rule --delete project:functions/my_rule",
     ("rule", "validate"): "jccs rule --validate my_rule.ini",
     ("rule", "category"): "jccs rule --list --category functions",
     ("rule", "json"): "jccs rule --list --json",
-    ("rule", "export"): "jccs rule --export functions number_of_lines number_of_lines.ini",
+    ("rule", "export"): "jccs rule --export C-F4 number_of_lines.ini",
     ("rule", "import_rule"): "jccs rule --import number_of_lines.ini",
     ("update", "json"): "jccs update --check --json",
     ("update", "yes"): "jccs update --yes",
@@ -1152,6 +1156,7 @@ def rule_section(rule: RuleDefinition) -> tuple[str, list[str]]:
         body.extend(["> [!WARNING]", f"> Deprecated rule.{replacement}", ""])
     properties: list[tuple[str, str]] = [
         ("ID", code(rule.id)),
+        ("Code", code(rule.code)),
         ("Severity", code(rule.severity.value)),
         ("Detection", code(rule.detection.value)),
         ("Applies to", ", ".join(code(kind.value) for kind in sorted(rule.applies_to, key=lambda kind: kind.value))),
@@ -1159,6 +1164,8 @@ def rule_section(rule: RuleDefinition) -> tuple[str, list[str]]:
     if rule.epitech.ref:
         version: str = f" (version {rule.epitech.version})" if rule.epitech.version else ""
         properties.append(("Epitech reference", f"{code(rule.epitech.ref)}{version}"))
+    if rule.standard.ref:
+        properties.append(("Guide section", rule.standard.ref))
     properties.append(("Safe fix", "Yes" if fixable(rule) else "No"))
     properties.append(("Since", rule.since or FIRST_VERSION))
     body.extend([*table(("Property", "Value"), properties), ""])
@@ -1188,14 +1195,16 @@ def rule_section(rule: RuleDefinition) -> tuple[str, list[str]]:
     return rule_heading(rule), body
 
 
-def rules_in(catalog: RuleCatalog, category: str) -> list[RuleDefinition]:
+def rules_in(catalog: RuleCatalog, ruleset: Ruleset, category: str) -> list[RuleDefinition]:
     """
-        Built-in rules of a category, in code order.
+        Rules of one category of one ruleset, in code order.
 
         Parameters
         ----------
         catalog : RuleCatalog
             Rule catalog.
+        ruleset : Ruleset
+            The ruleset.
         category : str
             Category directory.
 
@@ -1204,17 +1213,38 @@ def rules_in(catalog: RuleCatalog, category: str) -> list[RuleDefinition]:
         list[RuleDefinition]
             The rules.
     """
-    return sorted((rule for rule in catalog.rules.values() if rule.category == category and rule.builtin), key=rule_order)
+    return sorted((rule for rule in catalog.rules.values() if rule.category == category and rule.qualified_set == ruleset.qualified), key=rule_order)
 
 
-def category_page_content(catalog: RuleCatalog, category: str) -> Page:
+def set_categories(catalog: RuleCatalog, ruleset: Ruleset) -> list[str]:
     """
-        Page of one rule category.
+        Categories that hold at least one rule of a ruleset, the built-in order first.
 
         Parameters
         ----------
         catalog : RuleCatalog
             Rule catalog.
+        ruleset : Ruleset
+            The ruleset.
+
+        Returns
+        ----------
+        list[str]
+            The categories.
+    """
+    return [category for category in ordered_categories(catalog) if rules_in(catalog, ruleset, category)]
+
+
+def category_page_content(catalog: RuleCatalog, ruleset: Ruleset, category: str) -> Page:
+    """
+        Page of one rule category of one ruleset.
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Rule catalog.
+        ruleset : Ruleset
+            The ruleset.
         category : str
             Category directory.
 
@@ -1224,29 +1254,64 @@ def category_page_content(catalog: RuleCatalog, category: str) -> Page:
             The page.
     """
     title: str = category_title(category)
-    rules: list[RuleDefinition] = rules_in(catalog, category)
-    summary: str = (f"The built-in rules of the {code(category)} category: what each one checks, its checks, its "
-                    "arguments and an example of code that follows it and code that breaks it.")
+    rules: list[RuleDefinition] = rules_in(catalog, ruleset, category)
+    summary: str = (f"The rules of the {code(category)} category of the {ruleset.title} ruleset ({code(ruleset.qualified)}): "
+                    "what each one checks, its checks, its arguments and an example of code that follows it and code "
+                    "that breaks it.")
     breadcrumb: list[tuple[str, str | None]] = [
-        ("Documentation", "../../README.md"), ("Reference", None), ("Rules", "README.md"), (title, None),
+        ("Documentation", "../../../README.md"), ("Reference", None), ("Rules", "../README.md"), (ruleset.name, "README.md"),
+        (title, None),
     ]
+    # A long category title would push the breadcrumb past the line width: the "Reference" crumb is dropped then.
+    if len(BREADCRUMB_SEPARATOR.join(f"[{label}]({link})" if link else label for label, link in breadcrumb)) > LINE_WIDTH:
+        breadcrumb = [crumb for crumb in breadcrumb if crumb != ("Reference", None)]
     see_also: list[tuple[str, str, str]] = [
-        ("Rules", "README.md", "every rule in one table"),
-        (code("jccs rule"), "../cli/rule.md", "list, show, enable, disable and tune rules"),
-        (code("jccs check"), "../cli/check.md", "select rules for one run with `--only` and `--override`"),
+        (ruleset.title, "README.md", "every rule of the ruleset in one table"),
+        (code("jccs rule"), "../../cli/rule.md", "list, show, enable, disable and tune rules"),
+        (code("jccs check"), "../../cli/check.md", "select rules for one run with `--only`, `--override` and `--ruleset`"),
     ]
-    return Page(f"reference/rules/{category_page(category)}.md",
+    return Page(f"reference/rules/{ruleset.name}/{category_page(category)}.md",
                 page(title, breadcrumb, summary, [rule_section(rule) for rule in rules], see_also))
 
 
-def rules_index(catalog: RuleCatalog) -> Page:
+def legend_lines() -> list[str]:
     """
-        Index of the rules: categories in reading order, then one table of every rule.
+        Explanation of the severities, detection levels and safe fixes of the rule tables.
+
+        Returns
+        ----------
+        list[str]
+            The lines.
+
+        Raises
+        ----------
+        GenerationError
+            A detection level has no explanation.
+    """
+    missing: list[Detection] = [level for level in Detection if level not in DETECTION_TEXTS]
+    if missing:
+        raise GenerationError("No text for detection level(s): " + ", ".join(level.value for level in missing))
+    return [
+        "Severities, from lowest to highest: `info`, `minor`, `major`, `fatal`. Detection levels:",
+        "",
+        *(f"- **{level.value.capitalize()}:** {DETECTION_TEXTS[level]}." for level in Detection),
+        "",
+        *wrap("A rule with a safe fix has at least one check that `jccs check --fix` can fix without changing what the "
+              "program does."),
+    ]
+
+
+def ruleset_index(catalog: RuleCatalog, ruleset: Ruleset) -> Page:
+    """
+        Index of one ruleset: its guide, its categories in reading order, the categories its guide is silent on, then
+        one table of every rule.
 
         Parameters
         ----------
         catalog : RuleCatalog
             Rule catalog.
+        ruleset : Ruleset
+            The ruleset.
 
         Returns
         ----------
@@ -1258,13 +1323,15 @@ def rules_index(catalog: RuleCatalog) -> Page:
         GenerationError
             A detection level has no explanation.
     """
-    categories: list[str] = ordered_categories(catalog)
+    categories: list[str] = set_categories(catalog, ruleset)
     category_lines: list[str] = [
         f"{index}. [{category_title(category)}]({category_page(category)}.md)" for index, category in enumerate(categories, 1)
     ]
+    if ruleset.silent:
+        category_lines.extend(["", *wrap("Not covered by the guide: " + ", ".join(code(category) for category in ruleset.silent) + ".")])
     rows: list[tuple[str, ...]] = []
     for category in categories:
-        for rule in rules_in(catalog, category):
+        for rule in rules_in(catalog, ruleset, category):
             rows.append((
                 f"[{rule_label(rule)}]({category_page(category)}.md#{anchor(rule_heading(rule))})",
                 rule.title,
@@ -1272,38 +1339,92 @@ def rules_index(catalog: RuleCatalog) -> Page:
                 code(rule.detection.value),
                 "Yes" if fixable(rule) else "No",
             ))
-    missing: list[Detection] = [level for level in Detection if level not in DETECTION_TEXTS]
-    if missing:
-        raise GenerationError("No text for detection level(s): " + ", ".join(level.value for level in missing))
-    legend: list[str] = [
-        "Severities, from lowest to highest: `info`, `minor`, `major`, `fatal`. Detection levels:",
-        "",
-        *(f"- **{level.value.capitalize()}:** {DETECTION_TEXTS[level]}." for level in Detection),
-        "",
-        *wrap("A rule with a safe fix has at least one check that `jccs check --fix` can fix without changing what the "
-              "program does."),
+    guide: str = ruleset.standard.name or ruleset.title
+    if ruleset.standard.url:
+        guide = f"[{guide}]({ruleset.standard.url})"
+    properties: list[tuple[str, str]] = [
+        ("ID", code(ruleset.qualified)),
+        ("Language", code(ruleset.language)),
+        ("Guide", guide + (f" ({ruleset.standard.version})" if ruleset.standard.version else "")),
+        ("Code prefix", code(ruleset.code_prefix)),
+        ("Default", "Yes" if ruleset.default else "No"),
+        ("Rules", str(sum(1 for rule in catalog.rules.values() if rule.qualified_set == ruleset.qualified))),
     ]
-    tuning: list[str] = wrap(
-        "Change an argument for one run with `jccs check --override <category> <rule> <arg> <value>`, or keep the "
-        "change with `jccs rule --set <category> <rule> <arg> <value>`. `<category>` is the directory name shown in "
-        "each rule's ID, before the `/`. `jccs rule --list` prints the rules of the running version, custom rules "
-        "included."
+    selecting: list[str] = wrap(
+        f"Select this ruleset for one run with `jccs check --ruleset {ruleset.name}`, or for the project with "
+        f"`[rulesets] {ruleset.language} = {ruleset.name}` in `.JCCS/.jccs.ini`."
+        + (" It is the default ruleset of its language." if ruleset.default else "")
     )
     sections: list[tuple[str, list[str]]] = [
+        ("Ruleset", [*table(("Property", "Value"), properties), "", *selecting]),
         ("Categories", category_lines),
-        ("All rules", table(("Code", "Rule", "Severity", "Detection", "Safe fix"), rows)),
-        ("Severity and detection", legend),
-        ("Tune a rule", tuning),
+        ("All rules", table(("Code", "Rule", "Severity", "Detection", "Safe fix"), rows) if rows else ["No rule yet."]),
+        ("Severity and detection", legend_lines()),
     ]
-    summary: str = ("Every built-in rule of JCCS, grouped by category in the order of the Epitech C Coding Style. "
-                    "Results are advisory: JCCS is not the official checker.")
+    summary: str = f"Every rule of the {ruleset.title} ruleset ({code(ruleset.qualified)}), grouped by category. {ruleset.summary}"
+    breadcrumb: list[tuple[str, str | None]] = [
+        ("Documentation", "../../../README.md"), ("Reference", None), ("Rules", "../README.md"), (ruleset.title, None),
+    ]
+    see_also: list[tuple[str, str, str]] = [
+        ("Rules", "../README.md", "every ruleset of every language"),
+        ("Selecting rules", "../../../guides/selecting-rules.md", "choose a ruleset, run only some rules, or tune them"),
+        (code("jccs rule"), "../../cli/rule.md", "manage rules from the command line"),
+    ]
+    return Page(f"reference/rules/{ruleset.name}/README.md", page(ruleset.title, breadcrumb, summary, sections, see_also))
+
+
+def rules_index(catalog: RuleCatalog) -> Page:
+    """
+        Index of the rulesets: one row per ruleset of every language, then how rules are named and tuned.
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Rule catalog.
+
+        Returns
+        ----------
+        Page
+            The page.
+    """
+    rows: list[tuple[str, ...]] = []
+    for ruleset in catalog.rulesets.rulesets.values():
+        count: int = sum(1 for rule in catalog.rules.values() if rule.qualified_set == ruleset.qualified)
+        rows.append((
+            f"[{ruleset.title}]({ruleset.name}/README.md)",
+            code(ruleset.qualified),
+            code(ruleset.language),
+            code(ruleset.code_prefix),
+            str(count),
+            "Yes" if ruleset.default else "No",
+        ))
+    naming: list[str] = wrap(
+        "A rule has a qualified ID, `<package>:<set>/<category>/<name>` (`jccs:epitech/functions/number_of_lines`), "
+        "and a code that starts with the prefix of its ruleset (`C-F4`). Reports show the code; selectors accept both, "
+        "plus groups such as `jccs:epitech/functions/*` and code patterns such as `C-F*`. Custom rules of a project are "
+        "`project:<category>/<name>`."
+    )
+    tuning: list[str] = wrap(
+        "Each language uses one ruleset per run: the one of `--ruleset`, else `[rulesets]` of `.JCCS/.jccs.ini`, else "
+        "the default ruleset of the language. Change an argument for one run with "
+        "`jccs check --override <rule> <arg> <value>`, or keep the change with `jccs rule --set <rule> <arg> <value>`, "
+        "where `<rule>` is a code or a qualified ID. `jccs rule --list` prints the rules of the running version, "
+        "custom rules included, and `jccs rule --list-rulesets` the rulesets."
+    )
+    sections: list[tuple[str, list[str]]] = [
+        ("Rulesets", table(("Ruleset", "ID", "Language", "Prefix", "Rules", "Default"), rows, numeric=(4,))),
+        ("Rule IDs and codes", naming),
+        ("Select and tune", tuning),
+    ]
+    summary: str = ("Every ruleset of JCCS: the conventions each language can be checked against. Results are "
+                    "advisory: JCCS is not the official checker of any of them.")
     breadcrumb: list[tuple[str, str | None]] = [("Documentation", "../../README.md"), ("Reference", None), ("Rules", None)]
     see_also: list[tuple[str, str, str]] = [
         (code("jccs rule"), "../cli/rule.md", "manage rules from the command line"),
-        (code("jccs check"), "../cli/check.md", "select rules for one run"),
-        ("Selecting rules", "../../guides/selecting-rules.md", "run only some rules, or change their arguments"),
+        (code("jccs check"), "../cli/check.md", "select a ruleset and rules for one run"),
+        ("Selecting rules", "../../guides/selecting-rules.md", "choose a ruleset, run only some rules, or tune them"),
         ("Custom rules", "../../guides/custom-rules.md", "write your own rules"),
-        ("Rule file format", "../rule-file-format.md", "the schema of rule files"),
+        ("Rule file format", "../rule-file-format.md", "the schema of rule and ruleset files"),
     ]
     return Page("reference/rules/README.md", page("Rules", breadcrumb, summary, sections, see_also))
 
@@ -1331,10 +1452,10 @@ def check_sample_rule(catalog: RuleCatalog) -> None:
         GenerationError
             The rule or its argument does not exist.
     """
-    category, name, argument, _ = SAMPLE_RULE
-    rule: RuleDefinition | None = catalog.rules.get(f"{category}/{name}")
-    if rule is None or argument not in rule.arguments:
-        raise GenerationError(f"SAMPLE_RULE {category}/{name} with argument {argument} does not exist: update it.")
+    rule_code, rule_id, argument, _ = SAMPLE_RULE
+    rule: RuleDefinition | None = catalog.rules.get(rule_id)
+    if rule is None or rule.code != rule_code or argument not in rule.arguments:
+        raise GenerationError(f"SAMPLE_RULE {rule_id} ({rule_code}) with argument {argument} does not exist: update it.")
 
 
 def generate() -> list[Page]:
@@ -1356,7 +1477,9 @@ def generate() -> list[Page]:
     pages: list[Page] = [flags_page()]
     pages.extend(command_page(command) for command in (ROOT_COMMAND, *ROOT_COMMAND.subcommands))
     pages.append(rules_index(catalog))
-    pages.extend(category_page_content(catalog, category) for category in ordered_categories(catalog))
+    for ruleset in catalog.rulesets.rulesets.values():
+        pages.append(ruleset_index(catalog, ruleset))
+        pages.extend(category_page_content(catalog, ruleset, category) for category in set_categories(catalog, ruleset))
     return sorted(pages, key=lambda item: item.path)
 
 
@@ -1379,7 +1502,7 @@ def stale_pages(directory: Path, pages: list[Page]) -> list[Path]:
     produced: set[Path] = {directory / item.path for item in pages}
     stale: list[Path] = []
     for relative in GENERATED_DIRECTORIES:
-        for path in sorted((directory / relative).glob("*.md")):
+        for path in sorted((directory / relative).rglob("*.md") if relative.startswith("reference/rules") else (directory / relative).glob("*.md")):
             if path not in produced and path.read_bytes().startswith(GENERATED_MARKER.encode("utf-8")):
                 stale.append(path)
     return stale

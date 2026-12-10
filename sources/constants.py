@@ -20,6 +20,7 @@ from sources.enums import (
     ArgumentType,
     CodeContext,
     DoctorGroup,
+    FileKind,
     GroupBy,
     HistoryMetric,
     HookKind,
@@ -261,10 +262,14 @@ BADGE_LABEL: str = "coding style"
 # Version of the JSON printed by `jccs score --json` (plan 13, section 7.3).
 SCORE_SCHEMA_VERSION: int = 1
 
-# Folder of the global directory holding the snapshot of the last full run of each project (plan 13, section 4.4).
-SNAPSHOT_DIRECTORY_NAME: str = "projects"
+# Folder of the global directory holding the snapshot of the last full run of each project (plan 13, section 4.4);
+# 3.0.0 starts a new folder, rule IDs changed (plan 22, SET-12).
+SNAPSHOT_DIRECTORY_NAME: str = "projects-3"
 
-# Version of a snapshot file `projects/<id>.json`.
+# Snapshot folder of JCCS 2.x, kept on disk and never read (plan 22, SET-12).
+LEGACY_SNAPSHOT_DIRECTORY_NAME: str = "projects"
+
+# Version of a snapshot file `projects-3/<id>.json`.
 SNAPSHOT_SCHEMA_VERSION: int = 1
 
 # Version of the JSON printed by `jccs stats --json` (plan 13, section 8.3).
@@ -283,14 +288,18 @@ ASCII_STATS_BAR_CHARS: tuple[str, str] = ("#", ".")
 # Width used when the terminal size is unknown (history charts, stats bars).
 DEFAULT_TERMINAL_WIDTH: int = 80
 
-# Rule file schema written by this JCCS (`rule --create`, built-in rules); schema 3 adds `[rule] advice` (plan 03).
-RULE_SCHEMA_VERSION: str = "3"
+# Rule file schema written by this JCCS (`rule --create`); schema 3 adds `[rule] advice`, schema 4 adds
+# `[rule] rulesets` and the `[standard]` section (plan 03, section 6.7).
+RULE_SCHEMA_VERSION: str = "4"
 
 # Rule file schemas this JCCS reads.
-SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", RULE_SCHEMA_VERSION)
+SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", "3", RULE_SCHEMA_VERSION)
 
 # `[rule]` keys added by a schema, with the first schema that accepts them.
-RULE_KEY_SCHEMAS: dict[str, int] = {"advice": 3}
+RULE_KEY_SCHEMAS: dict[str, int] = {"advice": 3, "rulesets": 4}
+
+# Rule file sections added by a schema, with the first schema that accepts them.
+RULE_SECTION_SCHEMAS: dict[str, int] = {"standard": 4}
 
 # Valid argument and parameter name: snake_case words, possibly joined by dots (`placeholders.year`).
 ARGUMENT_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*")
@@ -298,8 +307,32 @@ ARGUMENT_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-
 # Valid category, rule name, check ID and example ID: snake_case.
 IDENTIFIER_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*")
 
-# Directory of the built-in rule files.
-BUILTIN_RULES_DIRECTORY: Path = INSTALL_ROOT / "sources" / "rules" / "categories"
+# Directory of the built-in rulesets, one `<set>/` folder each (plan 22, SET-05).
+BUILTIN_RULESETS_DIRECTORY: Path = INSTALL_ROOT / "sources" / "rules" / "sets"
+
+# Directory of the rule files of the default C ruleset (`epitech`).
+BUILTIN_RULES_DIRECTORY: Path = BUILTIN_RULESETS_DIRECTORY / "epitech"
+
+# File describing a ruleset, at the root of its folder.
+RULESET_FILE_NAME: str = "ruleset.ini"
+
+# Package of the built-in rulesets: rule IDs are `jccs:<set>/<category>/<name>` (plan 22, SET-04).
+BUILTIN_PACKAGE: str = "jccs"
+
+# Package of the custom rules of a project: rule IDs are `project:<category>/<name>` (plan 22, SET-06).
+PROJECT_PACKAGE: str = "project"
+
+# Default code prefix of custom rules (`[rules] custom_prefix`, plan 22, section 4.2).
+DEFAULT_CUSTOM_PREFIX: str = "PRJ-"
+
+# Languages JCCS checks, with the file kinds each one owns (plan 22, section 3). Makefiles stay with C until the
+# language frontends of plan 20 give them their own language.
+LANGUAGE_FILE_KINDS: MappingProxyType[str, frozenset[FileKind]] = MappingProxyType({
+    "c": frozenset({FileKind.C, FileKind.H, FileKind.MAKE, FileKind.OTHER}),
+})
+
+# Migration guide from JCCS 2.x, named by every refusal of a 2.x configuration or rule ID (plan 22, SET-11).
+MIGRATION_GUIDE: str = PROGRAM_URL + "/blob/main/docs/guides/migrating-to-3.md"
 
 # Contexts excluded by default from token checks (plan 03, section 6.2).
 DEFAULT_TOKEN_EXCLUDED_CONTEXTS: frozenset[CodeContext] = frozenset({CodeContext.COMMENT, CodeContext.STRING})
@@ -383,8 +416,13 @@ BACKUP_ORIGIN_FILE_NAME: str = "origin"
 # Value of the cache entry of `project_paths` when the project config turns the cache off.
 CACHE_DISABLED: str = "disabled"
 
-# Schema version of `.jccs.ini` understood by this JCCS (2: `[limits]`).
-PROJECT_CONFIG_VERSION: int = 2
+# Schema version of `.jccs.ini` understood by this JCCS (2: `[limits]`; 3: qualified rule IDs and `[rulesets]`,
+# plan 22).
+PROJECT_CONFIG_VERSION: int = 3
+
+# Oldest `.jccs.ini` schema this JCCS reads: 1 and 2 are from JCCS 2.x and are refused with the migration guide
+# (plan 22, SET-11).
+MIN_PROJECT_CONFIG_VERSION: int = 3
 
 # Default result cache directory, relative to the project root (plan 09, section 6).
 DEFAULT_CACHE_DIRECTORY: str = ".JCCS/cache"
@@ -425,6 +463,14 @@ PATHS_KEYS: tuple[ArgumentSpec, ...] = (
 RULES_KEYS: tuple[ArgumentSpec, ...] = (
     ArgumentSpec("enable", ArgumentType.LIST, default=(), description="Selectors enabled on top of the stable rules (preview rules included)."),
     ArgumentSpec("disable", ArgumentType.LIST, default=(), description="Selectors disabled (a selector may name one check: C-L1:check_id)."),
+    ArgumentSpec("custom_prefix", ArgumentType.STR, default=DEFAULT_CUSTOM_PREFIX, description="Prefix every code of a custom rule starts with."),
+)
+
+# Keys of the `[rulesets]` section: the ruleset of each language (plan 22, section 5.2). No default in the file: an
+# unset language uses its default set.
+RULESETS_KEYS: tuple[ArgumentSpec, ...] = tuple(
+    ArgumentSpec(language, ArgumentType.STR, default=None, description=f"Ruleset of the {language} files (not set: the default set of the language).")
+    for language in LANGUAGE_FILE_KINDS
 )
 
 # Universal keys of a `[rule:<id>]` section, besides the rule arguments and `check.<id>.*` keys.
@@ -481,13 +527,14 @@ FIXED_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyTy
     "jccs": JCCS_KEYS,
     "paths": PATHS_KEYS,
     "rules": RULES_KEYS,
+    "rulesets": RULESETS_KEYS,
     "history": HISTORY_KEYS,
     "limits": LIMITS_KEYS,
     "watch": WATCH_KEYS,
 })
 
 # Sections of `.jccs.ini` added by a schema version, with the first `[jccs] version` that accepts them.
-CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2})
+CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2, "rulesets": 3})
 
 # Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
 GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
@@ -548,8 +595,13 @@ PRESET_FILE_SUFFIX: str = ".ini"
 # Section of a preset file that describes the preset; every other section is copied into `.jccs.ini`.
 PRESET_SECTION: str = "preset"
 
-# Version of the preset format understood by this JCCS (`[preset] schema`).
-PRESET_SCHEMA_VERSION: int = 1
+# Version of the preset format understood by this JCCS (`[preset] schema`; 2: qualified rule IDs and `[rulesets]`,
+# plan 22).
+PRESET_SCHEMA_VERSION: int = 2
+
+# Oldest preset format this JCCS reads: schema 1 is from JCCS 2.x and is refused with the migration guide (plan 22,
+# SET-11).
+MIN_PRESET_SCHEMA_VERSION: int = 2
 
 # Name of a preset: lower-case letters, digits, `-` and `_`, starting with a letter or a digit.
 PRESET_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z0-9][a-z0-9_-]*")
@@ -695,11 +747,18 @@ LEVEL_EXTREME_SILENT: int = 3
 # Global config file, in the global directory (plan 05, section 2).
 GLOBAL_CONFIG_FILE_NAME: str = "config.ini"
 
-# History database, in the global directory (plan 13, section 3).
-HISTORY_FILE_NAME: str = "history.sqlite"
+# History database, in the global directory (plan 13, section 3); 3.0.0 starts a new file, rule IDs changed (plan 22,
+# SET-12).
+HISTORY_FILE_NAME: str = "history-3.sqlite"
 
-# Schema version of the history database this JCCS writes and reads.
-SCHEMA_VERSION: int = 1
+# History database of JCCS 2.x, kept on disk and never read (plan 22, SET-12).
+LEGACY_HISTORY_FILE_NAME: str = "history.sqlite"
+
+# Schema version of the history database this JCCS writes and reads (3: `runs.rulesets`, plan 13, INS-25).
+SCHEMA_VERSION: int = 3
+
+# Note `history` prints while the project has no run in the new store and the 2.x store exists (plan 22, section 9).
+HISTORY_RESTART_NOTE: str = "History starts again with JCCS 3.0.0 (rule IDs changed); 2.x runs are kept in {path}."
 
 
 # ============================================================
@@ -784,8 +843,17 @@ VALUE_PATH: ValueSpec = ValueSpec("path", non_empty_path)
 # A rule category name.
 VALUE_CATEGORY: ValueSpec = ValueSpec("category", non_empty_str)
 
-# A rule name inside a category.
+# A rule name inside a category (`rule --create`).
 VALUE_RULE: ValueSpec = ValueSpec("rule", non_empty_str)
+
+# One rule: its qualified ID (`jccs:epitech/functions/number_of_lines`) or its code (`C-F4`) (plan 22, SET-04).
+VALUE_RULE_ID: ValueSpec = ValueSpec("rule", non_empty_str)
+
+# A rule selector: qualified ID, qualified group, code or code pattern, optionally `:<check>` (plan 22, section 4).
+VALUE_SELECTOR: ValueSpec = ValueSpec("selector", non_empty_str)
+
+# A ruleset, alone or for one language: `linux`, `c=linux`, `c=jccs:linux` (plan 22, section 5.2).
+VALUE_RULESET: ValueSpec = ValueSpec("[language=]set", non_empty_str)
 
 # A rule argument name.
 VALUE_RULE_ARGUMENT: ValueSpec = ValueSpec("arg", non_empty_str)
@@ -857,8 +925,7 @@ GLOBAL_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="clean_all",
         long="--clean-all",
-        description="Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation.",
-        inherited=True,
+        description="Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation; alone, never with a command.",
         conflicts=("clean", "usage", "help", "version", "completion", "paths", "restore", "clean_backups"),
         since="2.2.0",
     ),
@@ -912,26 +979,36 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         repeat=RepeatPolicy.ACCUMULATE,
         default=(),
     ),
-    # Rules selected for this run, as (category, rule) pairs.
+    # Rules selected for this run, as selectors (qualified IDs, groups, codes).
     FlagSpec(
         name="only",
         short="-R",
         long="--only",
-        description="Restrict this run to specific rule(s).",
-        values=(VALUE_CATEGORY, VALUE_RULE),
+        description="Restrict this run to specific rule(s): qualified IDs, groups such as jccs:epitech/functions/*, codes or code patterns such as C-F*.",
+        values=(VALUE_SELECTOR,),
         variadic=True,
         repeat=RepeatPolicy.ACCUMULATE,
         default=(),
     ),
-    # Rule argument overrides, as (category, rule, arg, value) tuples.
+    # Rule argument overrides, as (rule, arg, value) tuples.
     FlagSpec(
         name="override",
         short="-S",
         long="--override",
-        description="Override a rule argument for this run only, not persisted.",
-        values=(VALUE_CATEGORY, VALUE_RULE, VALUE_RULE_ARGUMENT, VALUE_RULE_ARGUMENT_VALUE),
+        description="Override a rule argument for this run only, not persisted (rule: qualified ID or code).",
+        values=(VALUE_RULE_ID, VALUE_RULE_ARGUMENT, VALUE_RULE_ARGUMENT_VALUE),
         repeat=RepeatPolicy.ACCUMULATE,
         default=(),
+    ),
+    # Ruleset of a language for this run.
+    FlagSpec(
+        name="ruleset",
+        long="--ruleset",
+        description="Ruleset of a language for this run (repeatable): linux, or c=linux; wins over [rulesets].",
+        values=(VALUE_RULESET,),
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since="3.0.0",
     ),
     # Console level 1.
     FlagSpec(
@@ -1266,6 +1343,7 @@ CHECK_COMMAND: CommandSpec = CommandSpec(
 WATCH_SHARED_FLAGS: tuple[str, ...] = (
     "root", "config", "exclude", "include", "only", "cache", "no_cache", "fail_on", "strict", "min_severity",
     "max_errors", "explain", "silent", "summary_only", "format", "report", "changed_only", "group_by", "top",
+    "ruleset",
 )
 
 # Report formats `watch -f` accepts (text screen, or JSON lines).
@@ -1297,7 +1375,7 @@ WATCH_FLAGS: tuple[FlagSpec, ...] = (
     *(replace(flag, conflicts=tuple(name for name in flag.conflicts if name in WATCH_SHARED_FLAGS), since=flag.since or "2.2.0")
       if flag.name != "format" else
       replace(flag, description="Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH.",
-              values=(ValueSpec("format", watch_format),), since="2.2.0")
+              values=(ValueSpec("format", watch_format, WATCH_FORMATS),), since="2.2.0")
       for flag in CHECK_FLAGS if flag.name in WATCH_SHARED_FLAGS),
     # Poll interval.
     FlagSpec(
@@ -1381,8 +1459,8 @@ RULE_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="show",
         long="--show",
-        description="Display one rule's full config and metadata.",
-        values=(VALUE_CATEGORY, VALUE_RULE),
+        description="Display one rule's full config and metadata (rule: qualified ID or code).",
+        values=(VALUE_RULE_ID,),
     ),
     # Persist an argument value.
     FlagSpec(
@@ -1390,34 +1468,34 @@ RULE_FLAGS: tuple[FlagSpec, ...] = (
         short="-s",
         long="--set",
         description="Persist an argument value into the rule's .ini.",
-        values=(VALUE_CATEGORY, VALUE_RULE, VALUE_RULE_ARGUMENT, VALUE_RULE_ARGUMENT_VALUE),
+        values=(VALUE_RULE_ID, VALUE_RULE_ARGUMENT, VALUE_RULE_ARGUMENT_VALUE),
     ),
     # Enable a rule.
     FlagSpec(
         name="enable",
         long="--enable",
-        description="Turn a rule on by default.",
-        values=(VALUE_CATEGORY, VALUE_RULE),
+        description="Turn a rule on by default (a rule of another ruleset joins the run alone).",
+        values=(VALUE_RULE_ID,),
     ),
     # Disable a rule.
     FlagSpec(
         name="disable",
         long="--disable",
         description="Turn a rule off by default.",
-        values=(VALUE_CATEGORY, VALUE_RULE),
+        values=(VALUE_RULE_ID,),
     ),
     # Delete a custom rule.
     FlagSpec(
         name="delete",
         long="--delete",
         description="Remove a custom rule definition.",
-        values=(VALUE_CATEGORY, VALUE_RULE),
+        values=(VALUE_RULE_ID,),
     ),
     # Validate a rule file.
     FlagSpec(
         name="validate",
         long="--validate",
-        description="Check a .ini rule file for schema/syntax errors.",
+        description="Check everything about a rule file: syntax, schema, file name and folder, code prefix, clashes with the other rules, references, rulesets, the project settings of the rule, and its examples; notes say what is legal but probably wrong.",
         values=(VALUE_PATH,),
     ),
     # Restrict listing to a category.
@@ -1438,21 +1516,21 @@ RULE_FLAGS: tuple[FlagSpec, ...] = (
         name="reset",
         long="--reset",
         description="Restore a rule's .ini to its default template values.",
-        values=(VALUE_CATEGORY, VALUE_RULE),
+        values=(VALUE_RULE_ID,),
     ),
     # Clone a rule.
     FlagSpec(
         name="duplicate",
         long="--duplicate",
-        description="Clone an existing rule under a new name as a starting point.",
-        values=(VALUE_CATEGORY, VALUE_RULE, ValueSpec("new-name", non_empty_str)),
+        description="Copy a rule of any ruleset into the project as a custom rule (project:<category>/<name>, code PRJ-..., the original code as alias).",
+        values=(VALUE_RULE_ID,),
     ),
     # Export a rule.
     FlagSpec(
         name="export",
         long="--export",
         description="Write a rule's current config out to a given path.",
-        values=(VALUE_CATEGORY, VALUE_RULE, VALUE_PATH),
+        values=(VALUE_RULE_ID, VALUE_PATH),
     ),
     # Import a rule.
     FlagSpec(
@@ -1468,13 +1546,30 @@ RULE_FLAGS: tuple[FlagSpec, ...] = (
         description="Find rules by keyword in their name or description.",
         values=(ValueSpec("keyword", non_empty_str),),
     ),
+    # List the rulesets.
+    FlagSpec(
+        name="list_rulesets",
+        long="--list-rulesets",
+        description="List the rulesets of every language (package, language, title, code prefix, default, selected).",
+        since="3.0.0",
+    ),
+    # Ruleset shown.
+    FlagSpec(
+        name="ruleset",
+        long="--ruleset",
+        description="Ruleset of a language for the states shown (repeatable): linux, or c=linux; wins over [rulesets].",
+        values=(VALUE_RULESET,),
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since="3.0.0",
+    ),
 )
 
 # `rule` flags that select an action, at most one per run.
 RULE_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
     (
         "list", "create", "show", "set", "enable", "disable", "delete",
-        "validate", "reset", "duplicate", "export", "import_rule", "search",
+        "validate", "reset", "duplicate", "export", "import_rule", "search", "list_rulesets",
     ),
 )
 
@@ -1866,6 +1961,16 @@ EXPLAIN_FLAGS: tuple[FlagSpec, ...] = (
         default=Path("."),
         since="2.2.0",
     ),
+    # Ruleset.
+    FlagSpec(
+        name="ruleset",
+        long="--ruleset",
+        description="Ruleset of a language for the effective values shown and for --list (repeatable): linux, or c=linux.",
+        values=(VALUE_RULESET,),
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since="3.0.0",
+    ),
 )
 
 # The `explain` subcommand.
@@ -1874,7 +1979,7 @@ EXPLAIN_COMMAND: CommandSpec = CommandSpec(
     description="Explain why a rule exists, how it is set in the project and how to fix or turn it off.",
     flags=EXPLAIN_FLAGS,
     operands=ValueSpec("code", non_empty_str),
-    operand_help="Code to explain: Epitech code, rule ID, check selector, alias or internal code (not with --list).",
+    operand_help="Code to explain: rule code, qualified rule ID, check selector, alias or internal code (not with --list).",
     single_operand=True,
 )
 
@@ -2125,7 +2230,7 @@ INIT_FLAGS: tuple[FlagSpec, ...] = (
         name="list_presets",
         long="--list-presets",
         description="List the available presets and where they come from, then exit.",
-        conflicts=("preset", "force", "hooks", "completion", "prompt", "gitignore", "no_gitignore", "yes", "dry_run"),
+        conflicts=("preset", "force", "hooks", "install_completion", "install_prompt", "gitignore", "no_gitignore", "yes", "dry_run"),
         since="2.2.0",
     ),
     # Replace.
@@ -2143,19 +2248,19 @@ INIT_FLAGS: tuple[FlagSpec, ...] = (
         values=(ValueSpec("kind", HookKind),),
         since="2.2.0",
     ),
-    # Completion.
+    # Completion installation.
     FlagSpec(
-        name="completion",
-        long="--completion",
-        description="Install the completion script of the shell of $SHELL.",
-        since="2.2.0",
+        name="install_completion",
+        long="--install-completion",
+        description="Install the completion script of the shell of $SHELL (jccs --completion <shell> prints it).",
+        since="3.0.0",
     ),
-    # Prompt.
+    # Prompt installation.
     FlagSpec(
-        name="prompt",
-        long="--prompt",
-        description="Print how to add the JCCS segment to the prompt of the shell of $SHELL.",
-        since="2.2.0",
+        name="install_prompt",
+        long="--install-prompt",
+        description="Print how to add the JCCS segment to the prompt of the shell of $SHELL (jccs prompt prints the segment).",
+        since="3.0.0",
     ),
     # Root .gitignore.
     FlagSpec(
@@ -2288,6 +2393,16 @@ UI_FLAGS: tuple[FlagSpec, ...] = (
         description="Use a specific .ini config file/dir instead of the project one.",
         values=(VALUE_PATH,),
         since="2.2.0",
+    ),
+    # Ruleset.
+    FlagSpec(
+        name="ruleset",
+        long="--ruleset",
+        description="Ruleset of a language for the runs of this session (repeatable): linux, or c=linux; wins over [rulesets].",
+        values=(VALUE_RULESET,),
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since="3.0.0",
     ),
 )
 

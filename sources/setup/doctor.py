@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from sources.cli.completion import generate_completion
-from sources.configs.project import ensure_project_directory, load_global_config, load_project_config
+from sources.configs.project import ProjectConfig, ensure_project_directory, load_global_config, load_project_config
 from sources.constants import (
     CACHE_FILE_NAME,
     CACHE_WARNING_SIZE,
@@ -35,7 +35,7 @@ from sources.constants import (
     SNAPSHOT_DIRECTORY_NAME,
 )
 from sources.enums import DoctorGroup, DoctorStatus, Shell
-from sources.errors.base import JccsError
+from sources.errors.base import JccsError, error_message
 from sources.services import Services
 from sources.setup.environment import builtin_rules_status, dependency_status, python_status
 from sources.setup.repairs import make_private, move_aside, regenerate_completion
@@ -219,9 +219,8 @@ def _install_checks(context: DoctorContext) -> list[CheckResult]:
         "install.dependencies", DoctorStatus.ERROR if broken else DoctorStatus.OK,
         "; ".join(broken) if broken else f"{len(dependencies)} pinned packages", "reinstall JCCS with its installer" if broken else "",
     ))
-    rules_ok, rules_text, count = builtin_rules_status()
-    results.append(_result("install.rules", DoctorStatus.OK if rules_ok else DoctorStatus.ERROR,
-                           f"{count} built-in rules load" if rules_ok else rules_text, "" if rules_ok else "reinstall JCCS"))
+    rules_ok, rules_text, _ = builtin_rules_status()
+    results.append(_result("install.rules", DoctorStatus.OK if rules_ok else DoctorStatus.ERROR, rules_text, "" if rules_ok else "reinstall JCCS"))
     from sources.integrations.update.installers import detect_install
     from sources.utils.build_info import collect_build_info
 
@@ -436,8 +435,12 @@ def _project_checks(context: DoctorContext) -> list[CheckResult]:
         config = None
     else:
         exists: bool = (directory / CONFIG_FILE_NAME).is_file()
-        results.append(_result("project.config", DoctorStatus.OK, f"{PROJECT_DIRECTORY_NAME}/{CONFIG_FILE_NAME} valid" if exists else "no .jccs.ini (built-in defaults)"))
-        results.append(_custom_rules_check(config.custom_rules_directory))
+        rules_result, selection_error = _custom_rules_check(config)
+        if selection_error is not None:
+            results.append(_result("project.config", DoctorStatus.ERROR, error_message(selection_error).splitlines()[0], selection_error.hint or "fix the selector named in the message"))
+        else:
+            results.append(_result("project.config", DoctorStatus.OK, f"{PROJECT_DIRECTORY_NAME}/{CONFIG_FILE_NAME} valid" if exists else "no .jccs.ini (built-in defaults)"))
+        results.append(rules_result)
         results.append(_cache_check(config.cache_directory(root) / CACHE_FILE_NAME, context))
     results.append(_journal_check(directory))
     results.append(_hooks_check(root, context))
@@ -464,31 +467,41 @@ def _ensure(root: Path, catalog_class: Any) -> None:
     ensure_project_directory(root, catalog_class.load().rules.values())
 
 
-def _custom_rules_check(custom: Path | None) -> CheckResult:
+def _custom_rules_check(config: ProjectConfig) -> tuple[CheckResult, JccsError | None]:
     """
-        `project.rules`: the custom rules of the project load.
+        `project.rules`: the custom rules of the project load. With them, the rule selectors and the rulesets of the
+        configuration are resolved as `check` resolves them, so that a 2.x rule ID or an unknown set is reported
+        (plan 22, SET-11).
 
         Parameters
         ----------
-        custom : Path | None
-            Custom rules directory.
+        config : ProjectConfig
+            Project configuration.
 
         Returns
         ----------
-        CheckResult
-            The result.
+        tuple[CheckResult, JccsError | None]
+            The result, and the error of the selectors or rulesets of the configuration (None when they resolve, or
+            when the custom rules do not load).
     """
-    if custom is None or not custom.is_dir():
-        return _result("project.rules", DoctorStatus.OK, "no custom rules")
+    from sources.engine.plan import build_plan
     from sources.rules.catalog import RuleCatalog
 
+    custom: Path | None = config.custom_rules_directory
+    directories: list[Path] = [custom] if custom is not None and custom.is_dir() else []
     try:
-        count: int = sum(1 for rule in RuleCatalog.load([custom]).rules.values() if not rule.builtin)
+        catalog: RuleCatalog = RuleCatalog.load(directories, custom_prefix=config.custom_prefix)
     except JccsError as error:
-        return _result("project.rules", DoctorStatus.ERROR, str(error.args[0]).splitlines()[0], "jccs rule --validate <file>")
+        return _result("project.rules", DoctorStatus.ERROR, str(error.args[0]).splitlines()[0], "jccs rule --validate <file>"), None
+    selection_error: JccsError | None = None
+    try:
+        build_plan(catalog, config)
+    except JccsError as error:
+        selection_error = error
+    count: int = sum(1 for rule in catalog.rules.values() if not rule.builtin)
     if not count:
-        return _result("project.rules", DoctorStatus.OK, "no custom rules", count=0)
-    return _result("project.rules", DoctorStatus.OK, f"{count} custom rule{'s' if count != 1 else ''} valid", count=count)
+        return _result("project.rules", DoctorStatus.OK, "no custom rules", **({} if not directories else {"count": 0})), selection_error
+    return _result("project.rules", DoctorStatus.OK, f"{count} custom rule{'s' if count != 1 else ''} valid", count=count), selection_error
 
 
 def _cache_check(database: Path, context: DoctorContext) -> CheckResult:
@@ -718,7 +731,7 @@ def _history_check(database: Path, context: DoctorContext) -> CheckResult:
         Parameters
         ----------
         database : Path
-            `history.sqlite`.
+            `history-3.sqlite`.
         context : DoctorContext
             Context.
 

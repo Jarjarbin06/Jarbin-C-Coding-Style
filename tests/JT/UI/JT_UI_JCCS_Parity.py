@@ -444,7 +444,7 @@ def JT_parity_rule_toggle_save() -> None:
         pane.select_sub_tab("catalogue")
         await pilot.pause()
         tree: Any = pane.query_one(RuleTree)
-        tree.select_ref(NodeRef("rule", "functions", "functions/comments_inside_a_function"))
+        tree.select_ref(NodeRef("rule", "jccs:epitech/functions", "jccs:epitech/functions/comments_inside_a_function"))
         await pilot.pause()
         tree.focus()
         await pilot.pause()
@@ -546,8 +546,8 @@ def JT_parity_console_commands() -> None:
         None
             Nothing.
     """
-    lines: tuple[str, ...] = ("check --fix --no-log", "rule --disable functions comments_inside_a_function", "explain C-C3 --json",
-                              "check --no-log -f json -o console.json", "rule --enable no/such_rule")
+    lines: tuple[str, ...] = ("check --fix --no-log", "rule --disable jccs:epitech/functions/comments_inside_a_function", "explain C-C3 --json",
+                              "check --no-log -f json -o console.json", "rule --enable jccs:epitech/no/such_rule")
 
     async def scenario(app: Any, pilot: Any, ui: Side) -> None:
         await wait_for(pilot, lambda: app.session.report is not None)

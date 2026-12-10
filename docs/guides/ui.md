@@ -13,6 +13,9 @@ Run every `jccs` command from one full-screen terminal application, with the key
 - [The tabs](#the-tabs)
 - [Keys](#keys)
 - [Run a check](#run-a-check)
+- [Rulesets](#rulesets)
+- [The Rules tab](#the-rules-tab)
+- [Configurations from JCCS 2.x](#configurations-from-jccs-2x)
 - [Fix files](#fix-files)
 - [Live mode](#live-mode)
 - [The command console](#the-command-console)
@@ -59,18 +62,21 @@ jccs ui ../other-project
   Press `i` in **Projects**, or use **Project** > **Init**, to set it up.
 - **An invalid configuration:** the UI still starts, on **Project** > **Configuration**, with the loader message.
   **Overview**, **Findings** and **Fixes** stay disabled until the file is valid.
+- **A configuration from JCCS 2.x:** see [Configurations from JCCS 2.x](#configurations-from-jccs-2x).
 
-The flags choose the first tab, start live mode, set the theme or turn the mouse off:
+The flags choose the first tab, start live mode, set the theme, turn the mouse off or choose a ruleset:
 
 ```bash
 jccs ui --screen findings
 jccs ui --watch
 jccs ui --theme jccs-light
 jccs ui --no-mouse
+jccs ui --ruleset linux
 ```
 
-`--screen history` opens **Insights** > **History**. Every other tab than `projects` needs a project. Every flag is in
-the [`jccs ui` reference](../reference/cli/ui.md).
+`--screen history` opens **Insights** > **History**. Every other tab than `projects` needs a project.
+`--ruleset` (since 3.0.0) is described in [Rulesets](#rulesets). Every flag is in the
+[`jccs ui` reference](../reference/cli/ui.md).
 
 ## The screen
 
@@ -121,14 +127,18 @@ Tabs `1` to `6` are disabled without a project. Each tab is the screen of one or
   <kbd>Enter</kbd> opens the File screen: the source with a gutter, the diagnostics of the file, the fix preview, and
   `o` to open your `$VISUAL` or `$EDITOR` at the line.
 - **Rules:** the settings of `jccs rule`, kept as pending changes until <kbd>Ctrl</kbd>+<kbd>S</kbd> saves them
-  after a diff. The Custom sub-tab edits rule files and validates them as you type.
-- **Insights:** the data of `jccs history`, `jccs stats` and `jccs score`. `!` records a full check.
+  after a diff. The Catalogue groups the rules by package, ruleset and category (see
+  [The Rules tab](#the-rules-tab)). The Custom sub-tab edits rule files and validates them as you type.
+- **Insights:** the data of `jccs history`, `jccs stats` and `jccs score`. `!` records a full check. **Stats** has a
+  **Rulesets** section, shown by default only when the results come from more than one ruleset.
 - **Project:** the configuration editor has a structured view and a raw view (`t`), checks the file with the same
-  loader as `jccs check`, and saves after a diff. `f` switches to the global `config.ini`.
+  loader as `jccs check`, and saves after a diff. `f` switches to the global `config.ini`. The context line shows the
+  schema of the file (`(schema 3)`), and the structured view lists the `[rulesets]` section.
 - **System:** the UI runs `jccs doctor --offline` once per session; a sub-tab that needs attention is marked.
 
 The Explain viewer (<kbd>E</kbd>, or `e` on a row) shows the same text as [`jccs explain`](explaining.md), and can
-disable the rule for the project, a file or a glob.
+disable the rule for the project, a file or a glob. The **Rules** > **Explain** sub-tab groups the codes by
+`<set>/<category>` (`epitech/functions`); custom rules have `project:` IDs.
 
 ## Keys
 
@@ -198,10 +208,77 @@ Overrides, Outcome, Display and Advanced. It shows the equivalent command line, 
 - **Display fields** (minimum severity, since last, group by, top) change the shown result at once, without a run.
 - **Analysis fields** (scope, files, rules, outcome) mark the result `(stale)` until the next run.
 - **Saved per project:** the UI keeps the run settings and presets of each project for the next session.
+- **Rule IDs:** the command line names rules by qualified ID, as `-R jccs:epitech/functions/*` and
+  `-S jccs:epitech/functions/number_of_lines max_lines 30`. A saved setting with a 2.x rule ID is dropped when the
+  project opens, and **Overview** says so: `Dropped: rule functions/number_of_lines uses a 2.x rule ID.`
 
 > [!NOTE]
 > A check of the UI is not recorded in the [history](history.md): it runs with `--no-history`. Tick **Record in
 > history** in the Advanced section for the next runs, or press `!` in **Insights** to record a full check.
+
+## Rulesets
+
+Each language has rulesets: C has `epitech` (the default), `linux` and `gnu`. A check uses one set per language, as
+[Select rules](selecting-rules.md) explains. The UI chooses it in this order:
+
+1. The **Ruleset** field of the Run panel, for the next runs.
+2. `jccs ui --ruleset <[language=]set>`, for every check of the session: the Run panel, live mode, exports and
+   **Insights**. The flag can be repeated; an unknown set stops the UI at start with exit code `2`.
+3. The `[rulesets]` section of `.JCCS/.jccs.ini`, else the default set of the language.
+
+The output of an unknown set looks like this:
+
+```text
+jccs: error: --ruleset: Unknown ruleset 'bsd'.
+hint: Known rulesets: epitech, gnu, linux.
+```
+
+In the Run panel, the Rules section has a **Ruleset** field for each language with several sets. The source of the
+current set is shown next to it (`ui --ruleset: linux`, `config: gnu` or `default: epitech`), with a **reset** button.
+Choosing another set:
+
+- adds `--ruleset c=<set>` to the command line and marks the result `(stale)`;
+- changes the rules that **Only these rules** offers: groups such as `jccs:epitech/functions/*` and qualified IDs;
+- shows `c=<set>` in the summary of the collapsed section when the set is not the default.
+
+The **Rules** tab follows the same choice: the chosen set is `selected`, the others are `not selected`.
+
+## The Rules tab
+
+The **Catalogue** tree has three levels: package, ruleset, category. The `jccs` package holds the built-in sets, the
+selected one first and open, the others closed:
+
+```text
+▾ [-] jccs  package (45)  15 hits
+├ ▾ [x] epitech  Epitech C Coding Style  C- (42)  selected  15 hits
+│ ├ ▾ [x] files_organization  C-O (4)  4 hits
+│ │ ├ ▸ [x] C-O1    Contents of the repository      major  auto stable     builtin         0
+...
+```
+
+- **Custom rules:** the `project` package holds them, by category, without a ruleset level. A custom rule may reuse the
+  name of a rule of a set.
+- **Rules of another set:** they show `not selected`, and the state filter has that value. <kbd>Space</kbd> on such a
+  rule adds `enabled = true` for that rule alone to the pending changes, as `jccs rule --enable <id>` does.
+- **Rule details:** they show the ruleset (`Ruleset  jccs:epitech`) and the rule file under `sources/rules/sets/`.
+- **Duplicate (`D`):** a confirmation names the copy, `project:<category>/<name>`, its code `PRJ-<code>`, and the old
+  code kept as an alias. There is no name to choose. When the copy already exists, a notice says so.
+- **Import:** a rule file that keeps a built-in code (`C-...`) is refused: custom codes start with `PRJ-`.
+- **Equivalent commands:** each action shows its command with the qualified ID, for example
+  `jccs rule --disable jccs:epitech/functions/number_of_lines`. The same holds for `--enable`, `--set`, `--reset`,
+  `--delete`, `--export`, `--duplicate` and `--show`.
+
+## Configurations from JCCS 2.x
+
+A `.jccs.ini` of schema 1 or 2, or one that names a 2.x rule ID such as `functions/number_of_lines`, is refused as by
+`jccs check`. The UI opens **Project** > **Configuration** in the raw view, with this banner and the loader message:
+
+```text
+Configuration from JCCS 2.x: rule IDs changed in 3.0.0. See the migration guide.
+```
+
+The **Open the migration guide** button opens [Migrate to JCCS 3](migrating-to-3.md), and a notice repeats the
+banner. The UI never rewrites the file: edit it, then save.
 
 ## Fix files
 
@@ -346,17 +423,21 @@ Every key is in [Configuration file](../reference/configuration-file.md#ui). The
 - **Run panel:** the Baseline, Parallel workers and Timeout fields are shown but disabled, as the flags are not
   available yet.
 - **One project at a time:** opening another project closes the current one.
+- **Ruleset of the project:** the Rules tab cannot write `[rulesets]` yet. Edit it in **Project** >
+  **Configuration**, or use `--ruleset` and the Run panel for a session.
+- **Schema upgrade:** **Project** > **Configuration** offers `U upgrade to schema 3` even when the file is already at
+  schema 3.
 - **Crash:** the UI restores the terminal, prints `jccs: internal error: the traceback is in <file>`, and exits with
   exit code `1`. The file is `~/.JCCS-global/logs/ui-<time>.log`; **System** > **Logs** lists it.
 
 ## Exit codes
 
-| Exit code | Meaning                                                                                       |
-|----------:|-----------------------------------------------------------------------------------------------|
-| `0`       | You quit the UI                                                                               |
-| `1`       | The UI crashed; the traceback is in the crash log                                             |
-| `2`       | No terminal, `TERM` unset or `dumb`, bad path, `--screen` without a project, unknown theme    |
-| `4`       | **Textual** is missing or cannot be imported, `--config` path without a file                  |
+| Exit code | Meaning                                                                                                 |
+|----------:|---------------------------------------------------------------------------------------------------------|
+| `0`       | You quit the UI                                                                                         |
+| `1`       | The UI crashed; the traceback is in the crash log                                                       |
+| `2`       | No terminal, `TERM` unset or `dumb`, bad path, `--screen` without a project, unknown theme or ruleset   |
+| `4`       | **Textual** is missing or cannot be imported, `--config` path without a file                            |
 
 An invalid project configuration never stops the UI, so it never returns `3`. The messages are in
 [Troubleshooting](../troubleshooting.md#jccs-ui-needs-a-terminal).
@@ -364,7 +445,7 @@ An invalid project configuration never stops the UI, so it never returns `3`. Th
 ## See also
 
 - [`jccs ui`](../reference/cli/ui.md): every flag of the command
-- [Watch a project](watch.md): live mode on the command line
+- [Select rules](selecting-rules.md): rulesets and rule selectors on the command line
 - [Fixing](fixing.md): what a safe fix changes and how to undo it
 - [Configuration file](../reference/configuration-file.md#ui): every key of the `[ui]` section
 - [Troubleshooting](../troubleshooting.md#jccs-ui-needs-a-terminal): start-up messages and their fix

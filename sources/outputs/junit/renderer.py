@@ -13,6 +13,9 @@ CLEAN_CASE: str = "clean"
 # Name of the single test case of a file in a summary-only report.
 SUMMARY_CASE: str = "summary"
 
+# Prefix of the property naming the set of a language (`ruleset.c`, plan 22, section 7.1).
+RULESET_PROPERTY_PREFIX: str = "ruleset."
+
 
 def _text(value: str) -> str:
     """
@@ -88,7 +91,8 @@ def _case(view: ReportView, suite: ElementTree.Element, item: Diagnostic) -> tup
 def render_junit(view: ReportView, *, summary_only: bool) -> str:
     """
         Render the JUnit XML report (plan 08, OUT-07): one test suite per analysed file, one test case per
-        diagnostic, and a passing "clean" case for files without any diagnostic.
+        diagnostic, and a passing "clean" case for files without any diagnostic. Each suite starts with the
+        `ruleset.<language>` properties of the run (plan 22, section 7.1).
 
         Parameters
         ----------
@@ -107,11 +111,16 @@ def render_junit(view: ReportView, *, summary_only: bool) -> str:
         path: list(items) for path, items in groupby(report.result.diagnostics, key=lambda item: item.location.path)
     }
     paths: list[str] = sorted(set(report.result.files_analyzed) | set(by_path))
+    rulesets: dict[str, str] = view.rulesets()
     root: ElementTree.Element = ElementTree.Element("testsuites", {"name": PROGRAM_NAME})
     totals: list[int] = [0, 0, 0]
     for path in paths:
         items: list[Diagnostic] = by_path.get(path, [])
         suite: ElementTree.Element = ElementTree.SubElement(root, "testsuite", {"name": _text(path)})
+        if rulesets:
+            properties: ElementTree.Element = ElementTree.SubElement(suite, "properties")
+            for language, qualified in rulesets.items():
+                ElementTree.SubElement(properties, "property", {"name": f"{RULESET_PROPERTY_PREFIX}{language}", "value": _text(qualified)})
         tests: int
         failures: int = 0
         errors: int = 0

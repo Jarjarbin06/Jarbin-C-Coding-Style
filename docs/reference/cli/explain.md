@@ -17,6 +17,7 @@ the order of `jccs explain --help`.
 - [`--no-examples`](#--no-examples)
 - [`--config`](#--config)
 - [`--root`](#--root)
+- [`--ruleset`](#--ruleset)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
 - [See also](#see-also)
@@ -33,7 +34,7 @@ jccs explain [FLAGS] <code>
 |----------|---------|
 | `<code>` | -       |
 
-Code to explain: Epitech code, rule ID, check selector, alias or internal code (not with --list).
+Code to explain: rule code, qualified rule ID, check selector, alias or internal code (not with --list).
 
 ## `--list`
 
@@ -121,10 +122,25 @@ Example:
 jccs explain C-F4 --root ../other-project
 ```
 
+## `--ruleset`
+
+| Syntax                       | Default | Since |
+|------------------------------|---------|-------|
+| `--ruleset <[language=]set>` | none    | 3.0.0 |
+
+Ruleset of a language for the effective values shown and for --list (repeatable): linux, or c=linux. Can be given
+several times; the values add up.
+
+Example:
+
+```bash
+jccs explain --ruleset linux
+```
+
 ## Global flags
 
 These flags of `jccs` are also accepted after `explain`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
+[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

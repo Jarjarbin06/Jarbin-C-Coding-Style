@@ -2,8 +2,8 @@
 
 [Documentation](../README.md) › Reference › Rule file format
 
-The schema of rule files: every section and key, the value types, the check primitives, and what **JCCS** verifies
-when it loads a rule. Built-in rules and custom rules use the same format. For a walkthrough, read
+The schema of rule files and ruleset files: every section and key, the value types, the check primitives, and what
+**JCCS** verifies when it loads a rule. Built-in rules and custom rules use the same format. For a walkthrough, read
 [Write a custom rule](../guides/custom-rules.md).
 
 ## Contents
@@ -11,6 +11,7 @@ when it loads a rule. Built-in rules and custom rules use the same format. For a
 - [Files and names](#files-and-names)
 - [Syntax](#syntax)
 - [`[rule]`](#rule)
+- [`[standard]`](#standard)
 - [`[epitech]`](#epitech)
 - [`[argument:<name>]`](#argumentname)
 - [`[check:<id>]`](#checkid)
@@ -19,6 +20,7 @@ when it loads a rule. Built-in rules and custom rules use the same format. For a
 - [`[example:<id>]`](#exampleid)
 - [Load-time checks](#load-time-checks)
 - [Complete example](#complete-example)
+- [Ruleset files](#ruleset-files)
 - [See also](#see-also)
 
 ## Files and names
@@ -27,14 +29,19 @@ when it loads a rule. Built-in rules and custom rules use the same format. For a
 |------------------------|-----------------------------------------------------------------------------------------------------------------|
 | Location               | `<directory>/<category>/<name>.ini`, exactly one level of category folders                                      |
 | Custom rules           | `<directory>` is `rules_dir` of the [configuration file](configuration-file.md#paths), `.JCCS/rules` by default |
-| Built-in rules         | `sources/rules/categories/` of the **JCCS** checkout (`jccs --paths` prints it)                                 |
+| Built-in rules         | `sources/rules/sets/<set>/` of the **JCCS** checkout, one folder per [ruleset](#ruleset-files)                  |
 | `<category>`, `<name>` | snake_case: a lowercase letter, then lowercase letters, digits, `_`                                             |
-| Rule ID                | `<category>/<name>`; the `id` key must repeat it                                                                |
+| `id` key               | `<category>/<name>`, as the location                                                                            |
+| Rule ID                | `jccs:<set>/<category>/<name>` for a built-in rule, `project:<category>/<name>` for a custom rule               |
 | Encoding               | UTF-8                                                                                                           |
 
-A custom rule cannot reuse the `<name>` of a built-in rule, even in another category, and no two rules may share an
-ID, an `[epitech] ref` or an alias. `jccs rule --create <category> <name>` writes a valid skeleton with every key
-present.
+- The package and the ruleset of the ID come from the folder the file is loaded from, so moving a rule between
+  rulesets never edits its file.
+- No two rules of a language share a code, and no two rules share an alias, except one case: a custom rule may take
+  the code of a built-in rule as its alias (what `jccs rule --duplicate` writes).
+- The code of a built-in rule starts with the prefix of its ruleset (`C-`, `LNX-`, `GNU-`). The `code` of a custom
+  rule starts with `[rules] custom_prefix` of the configuration (`PRJ-` by default).
+- `jccs rule --create <category> <name>` writes a valid skeleton with every key present.
 
 ## Syntax
 
@@ -62,7 +69,7 @@ Required. Metadata of the rule.
 
 | Key              | Type                               | Default                    | Effect                                                     |
 |------------------|------------------------------------|----------------------------|------------------------------------------------------------|
-| `schema`         | `2` or `3`                         | required                   | Schema version; any other value is refused                 |
+| `schema`         | `2`, `3` or `4`                    | required                   | Schema version; any other value is refused                 |
 | `id`             | `<category>/<name>`                | required                   | Must match the file location                               |
 | `code`           | text                               | `[epitech] ref`, else `id` | Code shown in reports                                      |
 | `title`          | text                               | `<name>`, capitalised      | Short title in lists and reports                           |
@@ -82,10 +89,16 @@ Required. Metadata of the rule.
 | `requires_jccs`  | version constraint, e.g. `>=2.1`   | empty                      | With an older **JCCS**, the rule is skipped with a warning |
 | `supersedes`     | list of rule IDs                   | empty                      | Rules turned off while this one is active                  |
 | `conflicts_with` | list of rule IDs                   | empty                      | Rules that cannot be active together with this one         |
+| `rulesets`       | list of ruleset names              | empty                      | Custom rules only: the rulesets it runs with; schema 4     |
 
 - A rule with `status = stable` needs at least one `good` and one `bad` example.
-- **`schema`:** write `3`, the schema of `jccs rule --create` and of the built-in rules since 2.2.0. Schema `2` files
-  still load; the only difference is `advice`, which a schema 2 file refuses.
+- **`schema`:** write `4`, the schema of `jccs rule --create` since 3.0.0. Schema `2` and `3` files still load: a
+  schema 2 file refuses `advice`, and a schema 2 or 3 file refuses `rulesets` and [`[standard]`](#standard).
+- **`code`:** not set, the rule is named by its ID in reports.
+- **`supersedes`, `conflicts_with`:** a `<category>/<name>` names a rule of the same ruleset (or of the project, for
+  a custom rule); a qualified ID names any rule.
+- **`rulesets`:** a custom rule runs whatever the ruleset of its language, unless `rulesets` lists the ones it runs
+  with (`rulesets = linux, gnu`). A built-in rule refuses the key.
 - **`rationale`:** 1 to 4 sentences on why the rule exists, not what it checks (that is `summary`). Keep the first
   sentence under 100 characters: `jccs check --explain` shows it alone. **JCCS** does not enforce the length. Without
   a rationale, `jccs explain` shows the `summary` under **Why**.
@@ -94,6 +107,16 @@ Required. Metadata of the rule.
   show it too.
 - `deprecated` rules stay active by default.
 - `suppressible` has no effect yet: **JCCS** has no inline suppression nor baseline.
+
+## `[standard]`
+
+Optional, schema 4. The section of the published style guide the rule follows.
+
+| Key   | Type | Default | Effect                                                                       |
+|-------|------|---------|------------------------------------------------------------------------------|
+| `ref` | text | empty   | Section of the guide, e.g. `2) Breaking long lines and strings`; shown by `jccs rule --show` and the rule pages |
+
+The rules of the `linux` and `gnu` rulesets cite their guide here; the rules of `epitech` use [`[epitech]`](#epitech).
 
 ## `[epitech]`
 
@@ -253,12 +276,15 @@ Exactly one of `code` and `fixture` is set.
 ## Load-time checks
 
 **JCCS** refuses a rule file, with its path and line, in these cases. The command stops with exit code `3`.
-`jccs rule --validate` reports the first load problem, or every example whose result differs from `expect`.
+`jccs rule --validate` reports the first load problem; once the file loads, it reports every other problem of the
+table below the first one.
 
 | Problem                                                                         | Example message                                                                      |
 |---------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schemas 2, 3.)`                            |
-| `advice` in a schema 2 file                                                     | `The key 'advice' needs schema 3. (Set 'schema = 3'.)`                               |
+| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schemas 2, 3, 4.)`                         |
+| `advice` in a schema 2 file                                                     | `The key 'advice' needs schema 3. (Set 'schema = 4'.)`                               |
+| `rulesets` or `[standard]` in a schema 2 or 3 file                              | `The section [standard] needs schema 4. (Set 'schema = 4'.)`                         |
+| `code` of a custom rule without the custom prefix                               | `Code 'C-X1' of custom rule 'project:my_rules/no_todo' does not start with 'PRJ-'.`   |
 | `id` different from the location                                                | `the file must be named other.ini to match id my_rules/other`                        |
 | Unknown section or key, with a suggestion                                       | `Unknown key 'mde' for text_regex in [check:forbidden_word]. (Did you mean 'mode'?)` |
 | Invalid enumerated value                                                        | `Invalid severity 'high'. (Expected one of: info, minor, major, fatal.)`             |
@@ -273,6 +299,26 @@ Exactly one of `code` and `fixture` is set.
 | `stable` rule without a good and a bad example                                  | `A stable rule needs at least one good and one bad example.`                         |
 | Example whose result differs from `expect` (`--validate` only)                  | `example '<id>': ...`                                                                |
 
+Once the rule loads, `jccs rule --validate` also checks the rule in its project, as `jccs check` will use it:
+
+| Problem                                                                     | Example message                                                     |
+|-----------------------------------------------------------------------------|---------------------------------------------------------------------|
+| File not in the folder of its category, inside the rules directory          | `the file must be in a folder named team to match id team/lone (it is in misc/)` |
+| ID already defined by another file of the project                           | `the rule id project:team/no_todo is already used by <file>`        |
+| Code or alias already used by another rule                                  | `Code 'PRJ-1' of 'project:team/other' is already used by 'project:team/no_todo'.` |
+| `supersedes`, `conflicts_with` or `deprecated_by` naming an unknown rule    | `'supersedes' names an unknown rule: team/nope`                     |
+| `rulesets` naming an unknown ruleset                                        | `'rulesets' names an unknown ruleset: bsd`                          |
+| Invalid `requires_jccs`                                                     | `invalid requires_jccs '>=abc': ...`                                |
+| A check that cannot run with the default argument values                    | `the rule cannot run: ...`                                          |
+| Invalid value for the rule in `[rule:<id>]` of the project configuration   | `the project configuration sets an invalid value for this rule: ...` |
+| Configuration of the project that does not load                             | `the configuration of the project <root> does not load: ...`         |
+
+It also prints notes, which keep the file valid: the rule does not run in the project (preview, turned off, or
+`rulesets` that the project does not use), an argument no check uses, no example, no summary, no rationale,
+`deprecated_by` without `status = deprecated`, `requires_jccs` that the running **JCCS** does not meet, a file outside
+the custom rules directory (`jccs check` does not load it), or a file outside any project. When a problem is found,
+the examples do not run and a note says so.
+
 Check a file before using it:
 
 ```bash
@@ -281,11 +327,12 @@ jccs rule --validate .JCCS/rules/my_rules/no_todo.ini
 
 ## Complete example
 
-The built-in rule `functions/number_of_lines` (`C-F4`), as shipped in `sources/rules/categories/functions/`:
+The built-in rule `jccs:epitech/functions/number_of_lines` (`C-F4`), as shipped in
+`sources/rules/sets/epitech/functions/`:
 
 ```ini
 [rule]
-schema = 3
+schema = 4
 id = functions/number_of_lines
 title = Number of lines
 summary = The body of a function is as short as possible and does not exceed 20 lines.
@@ -367,10 +414,51 @@ code =
 - `rationale` and `advice` are multi-line values: their lines are joined with a space.
 - `\\n` in a code line is the two characters `\n` of the C string.
 
+## Ruleset files
+
+A ruleset is a folder of rule files with a `ruleset.ini` at its root. The built-in rulesets live in
+`sources/rules/sets/<set>/`; custom rules belong to no ruleset. The file uses the [syntax](#syntax) of rule files.
+
+`[ruleset]`, required:
+
+| Key           | Type                  | Default  | Effect                                                                    |
+|---------------|-----------------------|----------|---------------------------------------------------------------------------|
+| `name`        | snake_case            | required | Name of the ruleset; must match its folder                                |
+| `language`    | `c`                   | required | Language its rules check                                                  |
+| `title`       | text                  | `name`   | Display name                                                              |
+| `summary`     | text                  | empty    | One line, shown by `jccs rule --list-rulesets` and the rule pages         |
+| `code_prefix` | text, e.g. `LNX-`     | required | Every rule code of the ruleset starts with it                             |
+| `default`     | boolean               | `false`  | Whether it is the default ruleset of its language; one per language       |
+| `silent`      | list of categories    | empty    | Categories the guide says nothing about, shown as not covered             |
+
+`[standard]`, optional: `name`, `version` and `url` of the published guide the ruleset follows.
+
+The file of the `linux` ruleset:
+
+```ini
+[ruleset]
+name = linux
+language = c
+title = Linux kernel coding style
+summary = The coding style of the Linux kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
+code_prefix = LNX-
+default = false
+silent =
+
+[standard]
+name = Linux kernel coding style
+version = Documentation/process/coding-style.rst
+url = https://www.kernel.org/doc/html/latest/process/coding-style.html
+```
+
+**JCCS** refuses, with exit code `3`, a `ruleset.ini` with an unknown section or key, a `name` that differs from its
+folder, an unknown language, no `code_prefix`, two rulesets of one language with the same prefix or both marked
+`default`, and a rule whose code does not start with the prefix.
+
 ## See also
 
 - [Write a custom rule](../guides/custom-rules.md): create, validate and enable a rule step by step
 - [`jccs rule`](cli/rule.md): `--create`, `--validate`, `--show` and the other rule commands
 - [Configuration file](configuration-file.md): set rule arguments and severities per project
-- [Rules](rules/README.md): every built-in rule with its checks and arguments
+- [Rules](rules/README.md): every ruleset, and every built-in rule with its checks and arguments
 - [Understand a rule](../guides/explaining.md): how `jccs explain` shows `rationale` and `advice`

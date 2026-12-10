@@ -30,7 +30,7 @@ from tests.JT.helpers import suite_exit_code
 
 
 # Configuration that `[watch]` can be saved to (version 2).
-CONFIG_V2: str = "[jccs]\nversion = 2\n"
+CONFIG_V3: str = "[jccs]\nversion = 3\n"
 
 # Configuration with an invalid value (error runs, ui/10 E71).
 CONFIG_INVALID: str = "[jccs]\nfail_on = mnor\n"
@@ -1034,7 +1034,8 @@ def JT_live_continuous_change_banner() -> None:
 def JT_live_session_fields_and_save() -> None:
     """
         Interval and debounce refuse values out of range and keep the previous one (W1, W2); `Ctrl+W` previews then
-        writes the differing values to `[watch]`; a version 1 file cannot hold `[watch]` (ui/05 section 4.4).
+        writes the differing values to `[watch]`; a JCCS 2.x file (version 1) is refused, so nothing is saved to it (ui/05
+        section 4.4, ui/10 E139).
 
         Returns
         ----------
@@ -1044,7 +1045,7 @@ def JT_live_session_fields_and_save() -> None:
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root: Path = make_project(Path(directory) / "demo")
         config: Path = root / ".JCCS" / ".jccs.ini"
-        config.write_text(CONFIG_V2, encoding="utf-8")
+        config.write_text(CONFIG_V3, encoding="utf-8")
         old: Path = make_project(Path(directory) / "old")
         (old / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 1\n", encoding="utf-8")
         rig: Rig = make_rig(env, root)
@@ -1082,7 +1083,7 @@ def JT_live_session_fields_and_save() -> None:
         Assertion("--interval 1.5 --debounce 0.5" in result["line"], f"line: {result['line']}")
         text: str = config.read_text(encoding="utf-8")
         Assertion("[watch]" in text and "interval = 1.5" in text and "debounce = 0.5" in text, f"saved: {text}")
-        Assertion.eq(run_pilot(other.app, old_scenario), "[watch] needs version = 2 in [jccs] (Project > Configuration)", "version 1 refused")
+        Assertion.eq(run_pilot(other.app, old_scenario), "The configuration is invalid: fix it in Project > Configuration.", "version 1 refused")
 
 
 def JT_live_write_run_and_git_wait() -> None:

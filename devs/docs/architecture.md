@@ -3,7 +3,7 @@
 Code:    sources/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
-         devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md
+         devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md, devs/plans/22-rulesets.md
 Checked: 2026-12-10
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
@@ -152,8 +152,9 @@ argv
       (integrations.git.repository.changed_files)         --changed-only
  -> engine.api.check_project
       configs.project.find_project_root, ensure_project_directory, load_project_config
-      rules.catalog.RuleCatalog.load
-      engine.plan.build_plan                              ActivePlan
+      rules.catalog.RuleCatalog.load                      every built-in ruleset, custom rules
+      engine.plan.with_ruleset_flags                      --ruleset over [rulesets]
+      engine.plan.build_plan                              ActivePlan (one ruleset per language)
       engine.api.resolve_cache_directory                  cache directory or None
       engine.scanner.discover_files, load_files           file contents (cache directory excluded)
       engine.incremental.open_cache                       cache.store.CacheStore or None
@@ -171,7 +172,7 @@ argv
  -> subcommands.check.handler.render_check_report         outputs.registry.render_report or terminal renderer
  -> stdout or --output, then write_report_files (--report), _github_files (--ci in GitHub Actions)
  -> subcommands.check.handler._record_history             insights.store.HistoryStore.record
-      (insights.snapshot.write_snapshot)                  full runs: <global directory>/projects/<id>.json
+      (insights.snapshot.write_snapshot)                  full runs: <global directory>/projects-3/<id>.json
  -> ExitCode returned to application.main
 ```
 
@@ -196,8 +197,8 @@ Every place where JCCS leaves the process:
 | Config edits       | `sources/configs/editor.py:edit_config_file` (`jccs rule`, settings writes of `jccs ui`)                                                                                                         |
 | UI state           | `sources/ui/state.py` (`<global directory>/ui/state.json`), `sources/ui/console/runner.py` (`<global directory>/ui/console-history`)                                                             |
 | Prompt status      | `sources/insights/recorder.py:write_status` (`.JCCS/status`), called by `sources/subcommands/check/handler.py:write_run_status` (`check`, each `watch` run)                                      |
-| History store      | `sources/insights/store.py:HistoryStore` (`<global directory>/history.sqlite`, 0600), written by `sources/subcommands/check/handler.py:_record_history` and `history --forget`                   |
-| Run snapshot       | `sources/insights/snapshot.py:write_snapshot` (`<global directory>/projects/<id>.json`, 0600), called by `_record_history` for full runs; `delete_snapshots` by `history --forget`               |
+| History store      | `sources/insights/store.py:HistoryStore` (`<global directory>/history-3.sqlite`, 0600), written by `sources/subcommands/check/handler.py:_record_history` and `history --forget`                 |
+| Run snapshot       | `sources/insights/snapshot.py:write_snapshot` (`<global directory>/projects-3/<id>.json`, 0600), called by `_record_history` for full runs; `delete_snapshots` by `history --forget`             |
 | User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                                  |
 | CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                           |
 | Doctor repairs     | `sources/setup/repairs.py` and the `Repair` callables of `sources/setup/doctor.py`, run by `sources/subcommands/doctor/handler.py:apply_repairs`; log by `write_repair_log` (`<global>/logs/`)   |

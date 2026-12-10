@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 from collections.abc import Callable
@@ -31,10 +32,13 @@ from tests.JT.helpers import suite_exit_code
 
 
 # Settings written in the configuration of the test projects.
-PROJECT_SETTINGS: str = "[rule:C-F4]\nmax_lines = 25\n\n[override:tests/**]\ndisable = functions, C-F4\n"
+PROJECT_SETTINGS: str = "[rule:C-F4]\nmax_lines = 25\n\n[override:tests/**]\ndisable = jccs:epitech/functions/*, C-F4\n"
 
 # Rule ID used by most tests.
-NUMBER_OF_LINES: str = "functions/number_of_lines"
+NUMBER_OF_LINES: str = "jccs:epitech/functions/number_of_lines"
+
+# Rule of a set that is not selected by default.
+GNU_LINE_LENGTH: str = "jccs:gnu/functions/line_length"
 
 
 def _config(root: Path) -> Path:
@@ -170,7 +174,7 @@ async def _cursor_on(app: Any, pilot: Any, rule_id: str, check_id: str = "") -> 
     await pilot.pause()
     view: Any = pane.query_one(CatalogueView)
     tree: RuleTree = view.query_one(RuleTree)
-    category: str = rule_id.split("/")[0]
+    category: str = rule_id.rpartition("/")[0]
     tree.select_ref(NodeRef("check", category, rule_id, check_id) if check_id else NodeRef("rule", category, rule_id))
     await pilot.pause()
     await pilot.pause()
@@ -197,14 +201,14 @@ def JT_rules_unset_and_override_selectors() -> None:
 
     catalog: RuleCatalog = RuleCatalog.load()
     rule: Any = catalog.rules[NUMBER_OF_LINES]
-    text: str = "# head\n[rule:C-F4]\nmax_lines = 25\n\n[override:tests/**]\ndisable = functions\n"
+    text: str = "# head\n[rule:C-F4]\nmax_lines = 25\n\n[override:tests/**]\ndisable = jccs:epitech/functions/*\n"
     config: Any = load_config_text(text, "test.ini", Path("."))
     editor: IniEditor = IniEditor(text)
     Assertion(rule_settings.unset_setting(editor, config, rule, "max_lines"), "max_lines not removed")
     Assertion("[rule:C-F4]" not in editor.text(), f"empty section kept: {editor.text()!r}")
     Assertion(editor.text().startswith("# head\n"), "comment lost")
     Assertion(rule_settings.add_override_selector(editor, "tests/**", "disable", "C-F4"), "selector not added")
-    Assertion("disable = functions, C-F4" in editor.text(), f"list: {editor.text()!r}")
+    Assertion("disable = jccs:epitech/functions/*, C-F4" in editor.text(), f"list: {editor.text()!r}")
     Assertion(not rule_settings.add_override_selector(editor, "tests/**", "disable", "C-F4"), "duplicate added")
     rule_settings.add_override_selector(editor, "src/gen/**", "enable", "C-F4:body_lines")
     Assertion(editor.text().rstrip().endswith("[override:src/gen/**]\nenable = C-F4:body_lines"), f"new section: {editor.text()!r}")
@@ -263,9 +267,9 @@ def JT_rules_change_set() -> None:
     changes.record(PendingChange(ChangeKind.OVERRIDE_REMOVE, NUMBER_OF_LINES, "C-F4", "disable", None, None, "tests/**", "C-F4"))
     Assertion.eq(len(changes), 0, "override add then remove not cancelled")
     enable: PendingChange = PendingChange(ChangeKind.SET, NUMBER_OF_LINES, "C-F4", "enabled", None, "false")
-    Assertion.eq(enable.command(), ("rule", "--disable", "functions", "number_of_lines"), "disable command")
+    Assertion.eq(enable.command(), ("rule", "--disable", NUMBER_OF_LINES), "disable command")
     check: PendingChange = PendingChange(ChangeKind.SET, NUMBER_OF_LINES, "C-F4", "check.body_lines.enabled", None, "false")
-    Assertion.eq(check.command(), ("rule", "--set", "functions", "number_of_lines", "check.body_lines.enabled", "false"), "check command")
+    Assertion.eq(check.command(), ("rule", "--set", NUMBER_OF_LINES, "check.body_lines.enabled", "false"), "check command")
     unset: PendingChange = PendingChange(ChangeKind.UNSET, NUMBER_OF_LINES, "C-F4", "severity", "minor", None)
     Assertion(unset.command() is None and "no jccs rule command: removes severity from [rule:C-F4]" in unset.command_text("rule:C-F4"), "unset note")
 
@@ -287,8 +291,8 @@ def JT_rules_model_origins() -> None:
         Assertion.eq(view.section, "rule:C-F4", "section written with the alias")
         argument: Any = view.arguments[0]
         Assertion.eq((argument.name, argument.value, argument.origin, argument.default), ("max_lines", "25", "project", "20"), "argument origin")
-        Assertion.eq([(item.selector, item.editable) for item in view.overrides], [("functions", False), ("C-F4", True)], "overrides")
-        comments: Any = model.rules["functions/comments_inside_a_function"]
+        Assertion.eq([(item.selector, item.editable) for item in view.overrides], [("jccs:epitech/functions/*", False), ("C-F4", True)], "overrides")
+        comments: Any = model.rules["jccs:epitech/functions/comments_inside_a_function"]
         Assertion.eq((comments.state, comments.enabled_origin), ("off", "[rules] disable = C-F8"), "[rules] origin")
         Assertion(model.config_error is None and model.read_only_reason is None, "config read-only")
         Assertion.eq(model.categories[0], "files_organization", "category order")
@@ -314,7 +318,7 @@ def JT_rules_validation_equals_rule_set() -> None:
         model: RulesModel = backend.build_model(root, None)
         for key, value in (("max_lines", "0"), ("max_lines", "abc"), ("severity", "huge"), ("check.body_lines.enabled", "maybe")):
             reason: str | None = backend.validate_value(model, NUMBER_OF_LINES, key, value)
-            code, _, err = run_main(["rule", "--set", "functions", "number_of_lines", key, value], root)
+            code, _, err = run_main(["rule", "--set", NUMBER_OF_LINES, key, value], root)
             Assertion(reason is not None and code != 0 and reason in err, f"{key}={value}: UI {reason!r}, CLI {err!r}")
         Assertion(backend.validate_value(model, NUMBER_OF_LINES, "max_lines", "30") is None, "valid value refused")
         Assertion(backend.validate_value(model, NUMBER_OF_LINES, "nope", "1") is not None, "unknown key accepted")
@@ -337,9 +341,9 @@ def JT_rules_save_parity() -> None:
         model: RulesModel = backend.build_model(ui_root, None)
         changes: list[PendingChange] = [
             PendingChange(ChangeKind.SET, NUMBER_OF_LINES, "C-F4", "max_lines", "25", "30"),
-            PendingChange(ChangeKind.SET, "functions/comments_inside_a_function", "C-F8", "enabled", None, "false"),
+            PendingChange(ChangeKind.SET, "jccs:epitech/functions/comments_inside_a_function", "C-F8", "enabled", None, "false"),
             PendingChange(ChangeKind.SET, NUMBER_OF_LINES, "C-F4", "check.body_lines.severity", None, "minor"),
-            PendingChange(ChangeKind.SET, "global_scope/trailing_spaces", "C-G7", "enabled", None, "true"),
+            PendingChange(ChangeKind.SET, "jccs:epitech/global_scope/trailing_spaces", "C-G7", "enabled", None, "true"),
         ]
         result: JobResult = _run(backend.save_body(model, changes), env, ui_root)
         Assertion(getattr(result.result, "written", False), f"not written: {result.result}")
@@ -379,7 +383,7 @@ def JT_rules_save_conflict_and_first_write() -> None:
         empty: RulesModel = backend.build_model(bare, None)
         outcome = _run(backend.save_body(empty, [change]), env, bare).result
         Assertion(outcome.written and outcome.created_directory == bare / ".JCCS", f"first save: {outcome}")
-        Assertion("[rule:functions/number_of_lines]\nmax_lines = 30" in _config(bare).read_text(encoding="utf-8"), "first save content")
+        Assertion("[rule:jccs:epitech/functions/number_of_lines]\nmax_lines = 30" in _config(bare).read_text(encoding="utf-8"), "first save content")
 
 
 # ---------------------------------------------------------------------------
@@ -406,7 +410,7 @@ def JT_rules_toggle_diff_then_save() -> None:
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             pane: Any = await _open_rules(app, pilot)
-            await _cursor_on(app, pilot, "functions/comments_inside_a_function")
+            await _cursor_on(app, pilot, "jccs:epitech/functions/comments_inside_a_function")
             await pilot.press("space")
             await pilot.pause()
             facts: dict[str, Any] = {"pending": len(pane.changes), "unsaved": pane.unsaved_changes(), "after_toggle": _config(root).read_text(encoding="utf-8")}
@@ -437,12 +441,12 @@ def JT_rules_toggle_diff_then_save() -> None:
         Assertion.eq(facts["after_toggle"], before, "toggle wrote the file")
         Assertion("1 unsaved" in facts["screen"], "unsaved count not shown")
         Assertion(facts["preview"], "d did not open a preview with Apply disabled")
-        Assertion("+[rule:functions/comments_inside_a_function]" in facts["preview_text"] or "+enabled = false" in facts["preview_text"], "diff not shown")
+        Assertion("+[rule:jccs:epitech/functions/comments_inside_a_function]" in facts["preview_text"] or "+enabled = false" in facts["preview_text"], "diff not shown")
         Assertion(facts["save_modal"], "Ctrl+S did not open the diff")
         Assertion.eq(facts["during_modal"], before, "written before Apply")
-        Assertion("[rule:functions/comments_inside_a_function]\nenabled = false" in facts["after"], f"not written: {facts['after']!r}")
+        Assertion("[rule:jccs:epitech/functions/comments_inside_a_function]\nenabled = false" in facts["after"], f"not written: {facts['after']!r}")
         Assertion.eq(facts["pending_after"], 0, "change set not cleared")
-        Assertion.eq(facts["argv"], [("rule", "--disable", "functions", "comments_inside_a_function")], "argv")
+        Assertion.eq(facts["argv"], [("rule", "--disable", "jccs:epitech/functions/comments_inside_a_function")], "argv")
         Assertion(facts["checks"] >= 1, "no check after the write")
 
 
@@ -488,6 +492,84 @@ def JT_rules_check_toggle_and_severity() -> None:
         Assertion.eq(seen[4], [("enabled", "false")], "rule toggle")
 
 
+def JT_rules_tree_groups_package_ruleset_category() -> None:
+    """
+        The Catalogue tree groups package > ruleset > category (ui/06 section 2, plan 22): `jccs` holds its sets,
+        the selected one first and open, `project` holds the custom rules without a set level; a rule of a set that
+        is not selected is `not selected`, and Space on it records `enabled = true` for it alone (SET-09).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.tabs.rules.catalogue import CatalogueView
+    from sources.ui.widgets.rule_tree import RuleTree
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, "")
+        run_main(["rule", "--create", "team", "no_todo"], root)
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            pane: Any = await _open_rules(app, pilot)
+            tree: RuleTree = pane.query_one(CatalogueView).query_one(RuleTree)
+            jccs, project = tree.root.children[0], tree.root.children[1]
+            gnu: Any = pane.model.rules[GNU_LINE_LENGTH]
+            facts: dict[str, Any] = {
+                "top": [node.data.category for node in tree.root.children],
+                "sets": [(node.data.category, node.is_expanded) for node in jccs.children],
+                "project": [node.data.category for node in project.children],
+                "labels": [str(node.label) for node in jccs.children],
+                "gnu": (pane.rule_state(gnu), gnu.selected, gnu.active),
+                "epitech": pane.rule_state(pane.model.rules[NUMBER_OF_LINES]),
+            }
+            await _cursor_on(app, pilot, GNU_LINE_LENGTH)
+            await pilot.press("space")
+            await pilot.pause()
+            facts["changes"] = [(change.rule_id, change.key, change.after) for change in pane.changes]
+            facts["command"] = [change.command() for change in pane.changes]
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq(facts["top"], ["jccs", "project"], "packages")
+        Assertion.eq(facts["sets"], [("jccs:epitech", True), ("jccs:gnu", False), ("jccs:linux", False)], "sets: the selected one first and open")
+        Assertion.eq(facts["project"], ["project:team"], "custom rules: no set level")
+        Assertion("selected" in facts["labels"][0] and "not selected" in facts["labels"][1], f"set labels: {facts['labels']}")
+        Assertion.eq(facts["gnu"], ("not selected", False, False), "rule of a set that is not selected")
+        Assertion.eq(facts["epitech"], "on", "rule of the selected set")
+        Assertion.eq(facts["changes"], [(GNU_LINE_LENGTH, "enabled", "true")], "Space adds the rule alone")
+        Assertion.eq(facts["command"], [("rule", "--enable", GNU_LINE_LENGTH)], "command of the change")
+
+
+def JT_rules_session_ruleset() -> None:
+    """
+        `jccs ui --ruleset linux` selects the linux set in the Rules tab: its rules are on, the epitech rules
+        `not selected`, and the tree shows linux first (SET-13).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.options import UiOptions
+    from sources.ui.tabs.rules.catalogue import CatalogueView
+    from sources.ui.widgets.rule_tree import RuleTree
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, "")
+        app: Any = make_app(env, root, options=UiOptions(root=root, rulesets=("linux",)))
+
+        async def scenario(app: Any, pilot: Any) -> tuple[str, str, list[str], dict[str, str]]:
+            pane: Any = await _open_rules(app, pilot)
+            tree: RuleTree = pane.query_one(CatalogueView).query_one(RuleTree)
+            return (pane.rule_state(pane.model.rules["jccs:linux/functions/line_length"]), pane.rule_state(pane.model.rules[NUMBER_OF_LINES]),
+                    [node.data.category for node in tree.root.children[0].children], pane.model.selection)
+        linux, epitech, sets, selection = run_pilot(app, scenario)
+        Assertion.eq((linux, epitech), ("on", "not selected"), "states with --ruleset linux")
+        Assertion.eq(sets[0], "jccs:linux", f"selected set first: {sets}")
+        Assertion.eq(selection, {"c": "jccs:linux"}, "selection of the model")
+
+
 def JT_rules_category_toggle_scope() -> None:
     """
         A category toggle acts only on the rules the filters show (UIR-04) and never writes `[rules]`.
@@ -510,7 +592,7 @@ def JT_rules_category_toggle_scope() -> None:
             view.query_one("#rules-search").value = "lines"
             await pilot.pause(0.4)
             tree: RuleTree = view.query_one(RuleTree)
-            tree.select_ref(NodeRef("category", "functions"))
+            tree.select_ref(NodeRef("category", "jccs:epitech/functions"))
             await pilot.pause()
             tree.focus()
             await pilot.press("space")
@@ -519,7 +601,7 @@ def JT_rules_category_toggle_scope() -> None:
             return sorted(change.rule_id for change in pane.changes), preview
         changed, preview = run_pilot(app, scenario)
         Assertion(NUMBER_OF_LINES in changed, f"rule shown not toggled: {changed}")
-        Assertion("functions/comments_inside_a_function" not in changed, f"hidden rule toggled: {changed}")
+        Assertion("jccs:epitech/functions/comments_inside_a_function" not in changed, f"hidden rule toggled: {changed}")
         Assertion("[rules]" not in preview, "category toggle wrote [rules]")
 
 
@@ -625,7 +707,7 @@ def JT_rules_invalid_save_restores_file() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, int, str]:
             pane: Any = await _open_rules(app, pilot)
-            await _cursor_on(app, pilot, "functions/comments_inside_a_function")
+            await _cursor_on(app, pilot, "jccs:epitech/functions/comments_inside_a_function")
             await pilot.press("space")
             await pilot.press("ctrl+s")
             await pilot.pause()
@@ -661,7 +743,7 @@ def JT_rules_hash_conflict_cancels_save() -> None:
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             pane: Any = await _open_rules(app, pilot)
             pane._watch_timer.stop()
-            await _cursor_on(app, pilot, "functions/comments_inside_a_function")
+            await _cursor_on(app, pilot, "jccs:epitech/functions/comments_inside_a_function")
             await pilot.press("space")
             await pilot.press("ctrl+s")
             await pilot.pause()
@@ -710,7 +792,7 @@ def JT_rules_quit_guard_and_revert() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str, int]:
             pane: Any = await _open_rules(app, pilot)
-            await _cursor_on(app, pilot, "functions/comments_inside_a_function")
+            await _cursor_on(app, pilot, "jccs:epitech/functions/comments_inside_a_function")
             await pilot.press("space")
             await app.action_quit()
             await pilot.pause()
@@ -755,7 +837,7 @@ def JT_rules_read_only_and_invalid_config() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[int, str]:
             pane: Any = await _open_rules(app, pilot)
-            await _cursor_on(app, pilot, "functions/comments_inside_a_function")
+            await _cursor_on(app, pilot, "jccs:epitech/functions/comments_inside_a_function")
             await pilot.press("space")
             await pilot.pause()
             return len(pane.changes), "\n".join(screen_text(app))
@@ -784,8 +866,8 @@ def JT_rules_watcher_reload_and_banner() -> None:
             pane.watch_files()
             await wait_idle(app, pilot)
             await wait_for(pilot, lambda: not pane._loading)
-            severity: str = pane.model.rules["global_scope/trailing_spaces"].severity
-            await _cursor_on(app, pilot, "functions/comments_inside_a_function")
+            severity: str = pane.model.rules["jccs:epitech/global_scope/trailing_spaces"].severity
+            await _cursor_on(app, pilot, "jccs:epitech/functions/comments_inside_a_function")
             await pilot.press("space")
             _config(root).write_text(PROJECT_SETTINGS + "\n[rule:C-G7]\nseverity = fatal\n", encoding="utf-8")
             pane.watch_files()
@@ -794,7 +876,7 @@ def JT_rules_watcher_reload_and_banner() -> None:
             banner: bool = bool(pane.query_one("#rules-disk-banner").display)
             await pilot.click("#rules-disk-reapply")
             await pilot.pause()
-            return severity, banner, pane.model.rules["global_scope/trailing_spaces"].severity + f" {len(pane.changes)}"
+            return severity, banner, pane.model.rules["jccs:epitech/global_scope/trailing_spaces"].severity + f" {len(pane.changes)}"
         severity, banner, after = run_pilot(app, scenario)
         Assertion.eq(severity, "major", "model not reloaded")
         Assertion(banner, "no banner with pending changes")
@@ -807,8 +889,10 @@ def JT_rules_watcher_reload_and_banner() -> None:
 
 def JT_rules_custom_create_duplicate_delete_reset() -> None:
     """
-        New (`rule --create`), Duplicate (`rule --duplicate`), Reset with the diff against the template and Delete
-        with a confirmation (`Enter` cancels) write the same files as the commands.
+        New (`rule --create`, a set rule name may be reused), Duplicate (`rule --duplicate <id>`: a confirmation,
+        no name, the copy is `project:<category>/<name>` with the code `PRJ-<code>` and the original code as alias,
+        SET-14), Reset with the diff against the template and Delete with a confirmation (`Enter` cancels) write the
+        same files as the commands.
 
         Returns
         ----------
@@ -835,12 +919,12 @@ def JT_rules_custom_create_duplicate_delete_reset() -> None:
             app.screen.query_one("#new-category-name").value = "team"
             app.screen.query_one("#new-name").value = "number_of_lines"
             await pilot.pause()
-            facts["builtin_name_refused"] = app.screen.query_one("#confirm").disabled
+            facts["set_name_refused"] = app.screen.query_one("#confirm").disabled
             app.screen.query_one("#new-name").value = "no_todo"
             await pilot.pause()
             await pilot.click("#confirm")
             await wait_idle(app, pilot)
-            await wait_for(pilot, lambda: not pane._loading and "team/no_todo" in pane.model.rules)
+            await wait_for(pilot, lambda: not pane._loading and "project:team/no_todo" in pane.model.rules)
             await wait_idle(app, pilot)
             facts["created"] = (rules / "team" / "no_todo.ini").is_file()
             facts["sub_tab"] = pane.sub_tab
@@ -848,18 +932,25 @@ def JT_rules_custom_create_duplicate_delete_reset() -> None:
             pane.select_sub_tab("detail")
             await pilot.press("D")
             await pilot.pause()
-            facts["duplicate_modal"] = isinstance(app.screen, InputModal)
-            app.screen.query_one("#value").value = "short_functions"
-            await pilot.press("enter")
+            facts["duplicate_modal"] = isinstance(app.screen, ConfirmModal) and not isinstance(app.screen, InputModal)
+            facts["duplicate_text"] = "\n".join(screen_text(app))
+            await pilot.click("#confirm")
             await wait_idle(app, pilot)
-            await wait_for(pilot, lambda: not pane._loading and "functions/short_functions" in pane.model.rules)
-            facts["duplicated"] = (rules / "functions" / "short_functions.ini").is_file()
+            await wait_for(pilot, lambda: not pane._loading and "project:functions/number_of_lines" in pane.model.rules)
+            copy: Any = pane.model.rules.get("project:functions/number_of_lines")
+            facts["duplicated"] = (rules / "functions" / "number_of_lines.ini").is_file()
+            facts["copy"] = (copy.code, copy.aliases, copy.origin) if copy is not None else None
+            pane.duplicate_flow(NUMBER_OF_LINES)
+            await pilot.pause()
+            await pilot.pause()
+            facts["second_duplicate"] = type(app.screen).__name__
+            facts["toasts"] = [notice.text for notice in app.notifications.notices]
             (rules / "team" / "no_todo.ini").write_text((rules / "team" / "no_todo.ini").read_text(encoding="utf-8").replace("title =", "title = Edited"),
                                                         encoding="utf-8")
             pane.load_model()
             await wait_idle(app, pilot)
             await wait_for(pilot, lambda: not pane._loading)
-            pane.select_rule("team/no_todo")
+            pane.select_rule("project:team/no_todo")
             pane.select_sub_tab("detail")
             await pilot.press("U")
             await pilot.pause()
@@ -868,7 +959,7 @@ def JT_rules_custom_create_duplicate_delete_reset() -> None:
             await wait_idle(app, pilot)
             facts["reset"] = "title = Edited" not in (rules / "team" / "no_todo.ini").read_text(encoding="utf-8")
             await wait_for(pilot, lambda: not pane._loading)
-            pane.select_rule("team/no_todo")
+            pane.select_rule("project:team/no_todo")
             await pilot.press("delete")
             await pilot.pause()
             facts["delete_modal"] = isinstance(app.screen, ConfirmModal)
@@ -888,10 +979,13 @@ def JT_rules_custom_create_duplicate_delete_reset() -> None:
             return facts
         facts: dict[str, Any] = run_pilot(app, scenario)
         Assertion(facts["new_modal"], "n did not open the New modal")
-        Assertion(facts["builtin_name_refused"], "built-in name accepted")
+        Assertion(not facts["set_name_refused"], "a custom rule may reuse the name of a set rule (plan 22)")
         Assertion(facts["created"], "rule not created")
         Assertion.eq(facts["sub_tab"], "custom", "new file not opened in the editor")
         Assertion(facts["duplicate_modal"] and facts["duplicated"], "duplicate")
+        Assertion("project:functions/number_of_lines" in facts["duplicate_text"] and "PRJ-C-F4" in facts["duplicate_text"], "confirmation names the copy")
+        Assertion.eq(facts["copy"], ("PRJ-C-F4", ("PRJ-C-F4", "C-F4"), "custom"), "SET-14 code and alias")
+        Assertion(facts["second_duplicate"] != "ConfirmModal" and any("already in the project" in text for text in facts["toasts"]), "second copy offered")
         Assertion(facts["reset_modal"] and facts["reset"], "reset with diff")
         Assertion(facts["delete_modal"] and facts["enter_cancels"], "Enter did not cancel the delete")
         Assertion(facts["deleted"], "custom rule not deleted")
@@ -985,7 +1079,7 @@ def JT_rules_import_export_validate() -> None:
         target: Path = root / "number_of_lines.ini"
         _run(backend.export_body(model, NUMBER_OF_LINES, target), env, root)
         cli_target: Path = root / "cli.ini"
-        run_main(["rule", "--export", "functions", "number_of_lines", str(cli_target)], root)
+        run_main(["rule", "--export", NUMBER_OF_LINES, str(cli_target)], root)
         Assertion.eq(target.read_text(encoding="utf-8"), cli_target.read_text(encoding="utf-8"), "export differs from rule --export")
         try:
             _run(backend.export_body(model, NUMBER_OF_LINES, target), env, root)
@@ -993,7 +1087,7 @@ def JT_rules_import_export_validate() -> None:
         except JccsError as error:
             Assertion("already exists" in str(error), f"message: {error}")
         builtin_check: Any = backend.check_import(model, target)
-        Assertion(builtin_check.refusal is not None and "built-in rule" in builtin_check.refusal, f"built-in name: {builtin_check.refusal}")
+        Assertion(builtin_check.refusal is not None and "PRJ-" in builtin_check.refusal, f"set code kept by an import: {builtin_check.refusal}")
         external: Path = Path(directory) / "ext" / "team" / "no_todo.ini"
         external.parent.mkdir(parents=True)
         run_main(["rule", "--create", "team", "no_todo"], root)
@@ -1002,7 +1096,7 @@ def JT_rules_import_export_validate() -> None:
         created.unlink()
         model = backend.build_model(root, None)
         check: Any = backend.check_import(model, external)
-        Assertion(check.refusal is None and not check.exists and check.rule_id == "team/no_todo", f"valid import: {check.refusal}")
+        Assertion(check.refusal is None and not check.exists and check.rule_id == "project:team/no_todo", f"valid import: {check.refusal}")
         outcome: Any = _run(backend.import_body(model, check, "import"), env, root).result
         Assertion(outcome.path == created and created.is_file(), "import not installed")
         model = backend.build_model(root, None)
@@ -1026,7 +1120,7 @@ def JT_rules_import_export_validate() -> None:
 def JT_rules_json_copies_equal_cli() -> None:
     """
         `c` copies `rule --show --json` of the rule, and `rule --list --json` of the rules shown on a category node
-        (ui/06 section 8.9); the payloads equal the command output.
+        (ui/06 section 8.9); the payloads equal the command output (`--search` lists every set, the node one set).
 
         Returns
         ----------
@@ -1050,16 +1144,18 @@ def JT_rules_json_copies_equal_cli() -> None:
             view.query_one("#rules-search").value = "lines"
             await pilot.pause(0.4)
             tree: RuleTree = view.query_one(RuleTree)
-            tree.select_ref(NodeRef("category", "functions"))
+            tree.select_ref(NodeRef("category", "jccs:epitech/functions"))
             await pilot.pause()
             tree.focus()
             await pilot.press("c")
             await pilot.pause()
         run_pilot(app, scenario)
-        _, show, _ = run_main(["rule", "--show", "functions", "number_of_lines", "--json"], root)
+        _, show, _ = run_main(["rule", "--show", NUMBER_OF_LINES, "--json"], root)
         _, search, _ = run_main(["rule", "--search", "lines", "--category", "functions", "--json"], root)
         Assertion.eq(copies[0], show, "rule --show --json")
-        Assertion.eq(copies[1], search, "rule --list --json of the rules shown")
+        listed: dict[str, Any] = json.loads(search)
+        listed["rules"] = [rule for rule in listed["rules"] if rule["id"].startswith("jccs:epitech/functions/")]
+        Assertion.eq(json.loads(copies[1]), listed, "rule --list --json of the rules shown (the node keeps its set)")
 
 
 def JT_rules_selected_code_and_explain_key() -> None:

@@ -13,6 +13,7 @@ from textual.widget import Widget
 from textual.widgets import Button, DataTable, OptionList, Static
 from textual.widgets.option_list import Option
 
+from sources.ui.backend.core import MIGRATION_BANNER, MIGRATION_GUIDE, from_jccs_2
 from sources.ui.backend.project import (
     DISK_CHANGED,
     DISK_DELETED,
@@ -184,6 +185,7 @@ class ConfigurationView(Vertical):
             yield Button("Compare", id="config-compare", compact=True)
             yield Button("Reload and discard", id="config-reload", compact=True)
             yield Button("Keep editing", id="config-keep", compact=True)
+            yield Button("Open the migration guide", id="config-migration", compact=True)
         with Horizontal(id="config-toolbar"):
             yield Static("", markup=False, id="config-file")
             yield Button("Raw (t)", id="config-raw-button", compact=True)
@@ -557,6 +559,9 @@ class ConfigurationView(Vertical):
         if read_only is not None:
             self.show_banner(read_only, "error")
             return
+        if draft.scope != SCOPE_GLOBAL and from_jccs_2(session.config_error):
+            self.show_banner(f"{MIGRATION_BANNER} {session.config_error}", "error", migration=True)
+            return
         if draft.scope != SCOPE_GLOBAL and session.config_error is not None:
             self.show_banner(f"Configuration invalid: {session.config_error}. Fix it here or in your editor; jccs ui checks again on save.", "error")
             return
@@ -565,7 +570,7 @@ class ConfigurationView(Vertical):
             return
         self.show_banner(None)
 
-    def show_banner(self, text: str | None, severity: str = "warning", actions: bool = False) -> None:
+    def show_banner(self, text: str | None, severity: str = "warning", actions: bool = False, *, migration: bool = False) -> None:
         """
             Show or hide the banner and its buttons.
 
@@ -577,6 +582,8 @@ class ConfigurationView(Vertical):
                 Severity.
             actions : bool
                 Whether Compare, Reload and Keep editing are shown.
+            migration : bool
+                Whether `Open the migration guide` is shown (ui/10 E139).
 
             Returns
             ----------
@@ -586,7 +593,20 @@ class ConfigurationView(Vertical):
         self.query_one("#config-banner", Banner).show_text(text, severity)
         for name in ("#config-compare", "#config-reload", "#config-keep"):
             self.query_one(name, Button).display = actions
+        self.query_one("#config-migration", Button).display = migration
         self.query_one("#config-banner-bar", Horizontal).display = bool(text)
+
+    def open_migration_guide(self) -> None:
+        """
+            `Open the migration guide` of a JCCS 2.x configuration (ui/10 E139): the file is never rewritten.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.jccs.open_url(MIGRATION_GUIDE)
+        self.jccs.toast(f"Opened {MIGRATION_GUIDE}")
 
     def read_only(self) -> str | None:
         """
@@ -736,6 +756,7 @@ class ConfigurationView(Vertical):
             "config-diff-button": self.action_diff, "config-save-button": self.action_save,
             "config-add-rule": self.action_add_rule, "config-add-override": self.action_add_override,
             "config-compare": self.compare_disk, "config-reload": self.reload_discard, "config-keep": self.keep,
+            "config-migration": self.open_migration_guide,
         }
         action: Any = actions.get(event.button.id or "")
         if action is not None:

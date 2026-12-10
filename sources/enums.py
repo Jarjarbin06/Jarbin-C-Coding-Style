@@ -985,8 +985,10 @@ class MatchKind(StrEnum):
             `<rule>:<check>`.
         EPITECH_CODE : str
             An Epitech code (`C-F4`).
+        RULE_CODE : str
+            The code of a rule of another set (`LNX-F1`).
         RULE_ID : str
-            A rule ID (`functions/number_of_lines`).
+            A qualified rule ID (`jccs:epitech/functions/number_of_lines`).
         ALIAS : str
             An alias of a rule.
         CUSTOM_CODE : str
@@ -999,7 +1001,9 @@ class MatchKind(StrEnum):
     CHECK_SELECTOR = "check_selector"
     # An Epitech code (`C-F4`).
     EPITECH_CODE = "epitech_code"
-    # A rule ID (`functions/number_of_lines`).
+    # The code of a rule of another set (`LNX-F1`).
+    RULE_CODE = "rule_code"
+    # A qualified rule ID (`jccs:epitech/functions/number_of_lines`).
     RULE_ID = "rule_id"
     # An alias of a rule.
     ALIAS = "alias"
@@ -1043,6 +1047,8 @@ class StatsSection(StrEnum):
             Top files.
         CATEGORY : str
             Rule categories.
+        RULESET : str
+            Qualified sets of the rules (plan 22, section 7).
         DIRECTORY : str
             First path component.
         SEVERITY : str
@@ -1055,6 +1061,8 @@ class StatsSection(StrEnum):
     FILE = "file"
     # Rule categories.
     CATEGORY = "category"
+    # Qualified sets of the rules (plan 22, section 7).
+    RULESET = "ruleset"
     # First path component.
     DIRECTORY = "directory"
     # fatal, major, minor, info.

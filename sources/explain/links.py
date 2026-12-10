@@ -96,7 +96,8 @@ def repository_link(path: str) -> str:
 def reference_link(rule: RuleDefinition) -> str | None:
     """
         Documentation link of a rule (plan 15, section 4.2): its `docs_url`, else the generated reference page of a
-        built-in rule at the tag of the running version, else None.
+        built-in rule (`docs/reference/rules/<set>/<category>.md`, plan 22 section 10) at the tag of the running
+        version, else None.
 
         Parameters
         ----------
@@ -110,6 +111,6 @@ def reference_link(rule: RuleDefinition) -> str | None:
     """
     if rule.docs_url:
         return rule.docs_url
-    if not rule.builtin:
+    if not rule.builtin or rule.ruleset is None:
         return None
-    return repository_link(f"docs/reference/rules/{category_page(rule.category)}.md") + "#" + heading_anchor(rule_heading(rule))
+    return repository_link(f"docs/reference/rules/{rule.ruleset}/{category_page(rule.category)}.md") + "#" + heading_anchor(rule_heading(rule))

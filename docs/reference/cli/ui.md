@@ -16,6 +16,7 @@ Open the terminal user interface: every jccs command with mouse and keyboard. Ev
 - [`--theme`](#--theme)
 - [`--no-mouse`](#--no-mouse)
 - [`--config`](#--config)
+- [`--ruleset`](#--ruleset)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
 - [See also](#see-also)
@@ -105,10 +106,25 @@ Example:
 jccs ui --config .JCCS/.jccs.ini
 ```
 
+## `--ruleset`
+
+| Syntax                       | Default | Since |
+|------------------------------|---------|-------|
+| `--ruleset <[language=]set>` | none    | 3.0.0 |
+
+Ruleset of a language for the runs of this session (repeatable): linux, or c=linux; wins over [rulesets]. Can be given
+several times; the values add up.
+
+Example:
+
+```bash
+jccs ui --ruleset linux
+```
+
 ## Global flags
 
 These flags of `jccs` are also accepted after `ui`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
+[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

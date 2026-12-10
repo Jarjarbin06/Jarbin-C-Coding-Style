@@ -13,6 +13,8 @@ from sources.constants import (
     PRESET_FILE_SUFFIX,
     PRESET_KEYS,
     PRESET_NAME_PATTERN,
+    MIGRATION_GUIDE,
+    MIN_PRESET_SCHEMA_VERSION,
     PRESET_SCHEMA_VERSION,
     PRESET_SECTION,
     PROGRAM_VERSION,
@@ -133,6 +135,21 @@ class Preset:
                 The line ("" without description).
         """
         return self.description.split("\n", 1)[0]
+
+    @property
+    def rulesets(self) -> dict[str, str]:
+        """
+            Ruleset of each language the preset selects (its `[rulesets]` section, plan 22, SET-10).
+
+            Returns
+            ----------
+            dict[str, str]
+                Set as written, by language (empty when the preset selects none).
+        """
+        section: PresetSection | None = self.sections.get("rulesets")
+        if section is None:
+            return {}
+        return {key: entry.text for key, entry in section.entries.items() if entry.text}
 
 
 @dataclass(frozen=True, slots=True)
@@ -455,6 +472,12 @@ def load_preset_file(path: Path, source: PresetSource, global_directory: Path | 
     schema: int = int(values["schema"])  # type: ignore[call-overload]
     if schema > PRESET_SCHEMA_VERSION:
         raise PresetError(f"This preset uses the preset format {schema}; JCCS {PROGRAM_VERSION} reads up to {PRESET_SCHEMA_VERSION}.", "Update JCCS.", path=text_path)
+    if schema < MIN_PRESET_SCHEMA_VERSION:
+        raise PresetError(
+            f"preset schema {schema} is from JCCS 2.x; JCCS 3.0.0 and later need preset schema {MIN_PRESET_SCHEMA_VERSION}.",
+            f"Rule IDs are qualified since 3.0.0. See the migration guide: {MIGRATION_GUIDE}", path=text_path,
+            line=meta.entries["schema"].line if "schema" in meta.entries else meta.line,
+        )
     minimum: str = str(values["min_jccs_version"])
     if minimum:
         try:

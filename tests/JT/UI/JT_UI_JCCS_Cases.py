@@ -82,7 +82,6 @@ DEFERRED_CASES: dict[str, str] = {
     "E136": "addons: 3.0.0 (plan 18)",
     "E137": "addons: 3.0.0 (plan 18)",
     "E138": "addons: 3.0.0 (plan 18)",
-    "E139": "rulesets and migration: 3.0.0 (plan 22)",
     "E140": "addons: 3.0.0 (plan 18)",
     "E104": "not implemented: no advisory lock <global>/ui/locks/<project id>.lock nor second-instance banner",
     "E130": "not implemented: run_ui installs no SIGTERM/SIGINT handler (UIE-07); needs the pty harness of CasesPilot",
@@ -788,6 +787,77 @@ def JT_case_crash_in_event_loop_and_log() -> None:
     finally:
         if log is not None and log.parent == Path(tempfile.gettempdir()):
             log.unlink()
+
+
+def JT_case_configuration_from_jccs_2() -> None:
+    """
+        A configuration of JCCS 2.x (schema 2, or a bare 2.x rule ID) opens Project > Configuration in raw mode with
+        the migration banner and `Open the migration guide`; the file is never rewritten (ui/10 E139, SET-11).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.constants import MIGRATION_GUIDE
+    from sources.ui.backend.core import MIGRATION_BANNER
+
+    for text in ("[jccs]\nversion = 2\nfail_on = major\n", "[jccs]\nversion = 3\n\n[rules]\ndisable = functions/number_of_lines\n"):
+        with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+            root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": text})
+            app: Any = make_app(env, root)
+            opened: list[str] = []
+            app.open_url = lambda url, **_: opened.append(url)
+
+            async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+                await wait_idle(app, pilot)
+                tab: tuple[str, str | None] = (app.active_tab, app.pane("project").sub_tab)
+                app.show_tab("project", "configuration")
+                view: Any = app.pane("project").configuration
+                await wait_for(pilot, lambda: view.draft is not None and view.draft.validated is not None)
+                await wait_idle(app, pilot)
+                facts: dict[str, Any] = {
+                    "tab": tab, "raw": view.draft.raw_mode,
+                    "banner": str(view.query_one("#config-banner").render()), "button": view.query_one("#config-migration").display,
+                    "toasts": toasts(app),
+                }
+                await pilot.click("#config-migration")
+                await pilot.pause()
+                return facts
+            facts: dict[str, Any] = run_pilot(app, scenario)
+            Assertion.eq(facts["tab"], ("project", "configuration"), f"E139 start tab ({text.splitlines()[1]})")
+            Assertion(facts["raw"], "E139: raw editor not shown")
+            Assertion(MIGRATION_BANNER in facts["banner"], f"E139 banner: {facts['banner']}")
+            Assertion(facts["button"], "E139: no Open the migration guide button")
+            Assertion(MIGRATION_BANNER in facts["toasts"], f"E139 toast: {facts['toasts']}")
+            Assertion.eq(opened, [MIGRATION_GUIDE], "E139: the guide was not opened")
+            Assertion.eq((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), text, "E139: the file was rewritten")
+
+
+def JT_case_invalid_configuration_has_no_migration_button() -> None:
+    """
+        A 3.0.0 configuration with a wrong value keeps the plain E19 banner, without the migration action (ui/10 E19,
+        E139).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": "[jccs]\nversion = 3\nfail_on = bogus\n"})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> tuple[str, bool]:
+            await wait_idle(app, pilot)
+            app.show_tab("project", "configuration")
+            view: Any = app.pane("project").configuration
+            await wait_for(pilot, lambda: view.draft is not None and view.draft.validated is not None)
+            await wait_idle(app, pilot)
+            return str(view.query_one("#config-banner").render()), view.query_one("#config-migration").display
+        banner, button = run_pilot(app, scenario)
+        Assertion("Configuration invalid" in banner, f"E19 banner: {banner}")
+        Assertion(not button, "migration action on a 3.0.0 file")
 
 
 # ---------------------------------------------------------------------------

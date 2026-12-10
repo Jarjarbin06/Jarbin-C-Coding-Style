@@ -599,13 +599,12 @@ class Pane(TabPane):
             None
                 Nothing.
         """
-        pairs: list[tuple[str, str]] = []
+        pairs: list[str] = []
         for row in rows:
             if row.internal or "/" not in row.rule_id:
                 continue
-            category, _, name = row.rule_id.partition("/")
-            if (category, name) not in pairs:
-                pairs.append((category, name))
+            if row.rule_id not in pairs:
+                pairs.append(row.rule_id)
         if not pairs:
             self.jccs.toast("Internal codes are not rules: nothing to select.", "warning")
             return

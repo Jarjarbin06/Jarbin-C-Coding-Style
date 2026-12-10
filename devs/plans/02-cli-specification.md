@@ -38,7 +38,7 @@ The flags of 2.0.0 and 2.1.0 are implemented as described here unless the row sa
 jccs [GLOBAL FLAGS] <command> [COMMAND FLAGS] [OPERAND ...]
 jccs -h | --help | -v | --version | --completion <shell> | --paths | --restore <project> | --clean-backups <project|all>
 jccs --clean | --clean-all
-jccs [--clean | --clean-all] <command> ...
+jccs [--clean] <command> ...
 ```
 
 - Flags are POSIX style: `-x`, `--long`, `--long=value`, `--long value`. `--` ends flag parsing.
@@ -111,7 +111,7 @@ columns below list the proposed names; none of them is read today.
 | `--completion`    | enum `bash\|zsh\|fish` | Completion script on stdout, exit 0                                       |
 | `--paths`         | -                      | Resolved project, config, rule, cache, log directories, exit 0            |
 | `--clean`         | -                      | Remove the generated files of `.JCCS`; inherited (plan 05, 10.1)          |
-| `--clean-all`     | -                      | Back up then remove `.JCCS` after a question; inherited                   |
+| `--clean-all`     | -                      | Back up then remove `.JCCS` after a question; alone, not inherited        |
 | `--restore`       | `<project>`            | Copy the latest `--clean-all` backup into `.JCCS`, exit 0                 |
 | `--clean-backups` | `<project\|all>`       | Delete the `--clean-all` backups of a project or of all, after a question |
 | `--no-addons`     | -                      | Load no addon for this run (3.0.0, section 24.1); inherited               |
@@ -123,8 +123,9 @@ Rules:
 - An unknown command or flag exits 2 with a `Did you mean` hint. `check -v` hints `-V`.
 - `--paths` exits 3 when the project config is invalid.
 - `--restore` and `--clean-backups` join the exclusive group; they never run with a command (exit 2). `--clean` and
-  `--clean-all` conflict with each other and with every action flag; before or after a command, they clean first, then
-  the command runs. `--clean-all` needs a terminal (exit 2); a "no" stops the run (exit 0); file errors exit 4.
+  `--clean-all` conflict with each other and with every action flag. `--clean` before or after a command cleans
+  first, then the command runs. `--clean-all` never runs with a command (3.0.0: exit 2 before it, unknown flag after
+  it), needs a terminal (exit 2); a "no" stops the run (exit 0); file errors exit 4.
 
 ## 4. Command check
 
@@ -699,19 +700,19 @@ or a pre-commit entry, the completion script and the prompt instructions.
 jccs init [FLAGS]
 ```
 
-| Flag             | Value                          | Default   | Repeatable | Config key |
-|------------------|--------------------------------|-----------|------------|------------|
-| `-r`, `--root`   | path (a directory)             | `.`       | no         | -          |
-| `--preset`       | preset name, file path, `none` | `epitech` | no         | -          |
-| `--list-presets` | -                              | off       | no         | -          |
-| `--force`        | -                              | off       | no         | -          |
-| `--hooks`        | enum `none\|git\|pre-commit`   | `none`    | no         | -          |
-| `--completion`   | -                              | off       | no         | -          |
-| `--prompt`       | -                              | off       | no         | -          |
-| `--gitignore`    | -                              | on        | no         | -          |
-| `--no-gitignore` | -                              | off       | no         | -          |
-| `-y`, `--yes`    | -                              | off       | no         | -          |
-| `--dry-run`      | -                              | off       | no         | -          |
+| Flag                   | Value                          | Default   | Repeatable | Config key |
+|------------------------|--------------------------------|-----------|------------|------------|
+| `-r`, `--root`         | path (a directory)             | `.`       | no         | -          |
+| `--preset`             | preset name, file path, `none` | `epitech` | no         | -          |
+| `--list-presets`       | -                              | off       | no         | -          |
+| `--force`              | -                              | off       | no         | -          |
+| `--hooks`              | enum `none\|git\|pre-commit`   | `none`    | no         | -          |
+| `--install-completion` | -                              | off       | no         | -          |
+| `--install-prompt`     | -                              | off       | no         | -          |
+| `--gitignore`          | -                              | on        | no         | -          |
+| `--no-gitignore`       | -                              | off       | no         | -          |
+| `-y`, `--yes`          | -                              | off       | no         | -          |
+| `--dry-run`            | -                              | off       | no         | -          |
 
 - `-r` names the directory set up; there is no upward search.
 - `--preset` takes a name of `--list-presets` (built-in, then `<global>/presets/<name>.ini`), the path of a preset
@@ -727,9 +728,9 @@ jccs init [FLAGS]
 - `--hooks git` writes the hook at `git rev-parse --git-path hooks/pre-commit`, running
   `jccs check --changed-only :staged --ci --cache <cache_dir>` (the cache stays on under `--ci`); `--hooks pre-commit`
   adds the jccs hook to `.pre-commit-config.yaml`.
-- `--completion` installs the completion script for the shell of `$SHELL` at the standard user path and prints the rc
-  line; it reads rc files and never edits them (SETUP-35). It is a switch, unlike the global `--completion <shell>`
-  (F13).
+- `--install-completion` (`--completion` before 3.0.0) installs the completion script for the shell of `$SHELL` at
+  the standard user path and prints the rc line; it reads rc files and never edits them (SETUP-35). The global
+  `--completion <shell>` prints the script (F13).
 - `check` keeps creating `.JCCS` with the built-in defaults when it is absent (SETUP-02).
 - Spec: `sources/constants.py:INIT_FLAGS`; handler: `sources/subcommands/init/handler.py:run_init` (2.2.0).
 
@@ -743,8 +744,8 @@ jccs init [FLAGS]
 | I6  | `--dry-run` with a TTY and without `-y`                  | wizard runs, then the actions are printed                           | implemented |
 | I7  | no TTY and no `-y`                                       | same as `-y`                                                        | implemented |
 | I8  | unknown `--preset` name or file, unknown `--hooks` value | exit 2; an invalid preset file is exit 3                            | implemented |
-| I9  | `--completion` with an unsupported `$SHELL`              | exit 4                                                              | implemented |
-| I10 | `--prompt` with an unsupported `$SHELL`                  | allowed: prints the list of shells                                  | implemented |
+| I9  | `--install-completion` with an unsupported `$SHELL`      | exit 4                                                              | implemented |
+| I10 | `--install-prompt` with an unsupported `$SHELL`          | allowed: prints the list of shells                                  | implemented |
 | I11 | `--force` without an existing file to replace            | allowed, no effect                                                  | implemented |
 | I12 | `-y` with explicit flags                                 | allowed: flags win, defaults fill the rest                          | implemented |
 | I13 | Ctrl-C or end of input in the wizard                     | exit 130, nothing written                                           | implemented |
@@ -968,7 +969,7 @@ Every command exits 1 on an internal error. In 3.0.0, every command that loads t
 | F10 | `update --check` and `info --check-env` read like the `check` command              | Kept; `doctor` (2.2.0) is the human-facing environment check                               | resolved |
 | F11 | `--changed-only <ref>` could not express staged files                              | Special value `:staged`                                                                    | resolved |
 | F12 | `--version` in global and `info`                                                   | Kept; global prints name and author, `info --version` the bare version                     | resolved |
-| F13 | `init --completion` is a switch; global `--completion` takes a shell               | Accepted: different positions on the command line, no parser clash; documented             | open     |
+| F13 | `init --completion` is a switch; global `--completion` takes a shell               | 3.0.0: renamed `init --install-completion` and `init --install-prompt`                     | resolved |
 | F14 | `--top` limits groups in `check`/`watch` and rows per section in `stats`           | Accepted: both limit what is listed; each help line names its unit                         | open     |
 | F15 | `--only` selects rules in `check` and check groups in `doctor`                     | Accepted; `doctor --only` has no short form so `-R` stays rule-only                        | open     |
 | F16 | `--strict` in `score` changes weights; in `check` it changes the threshold         | Accepted: both mean "count review items"; documented in `score --help`                     | open     |

@@ -8,7 +8,7 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
-from sources.constants import ROOT_COMMAND
+from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND
 from sources.services import Services
 from sources.subcommands.check.handler import read_settings
 from sources.ui.controls import all_controls, missing_controls
@@ -116,18 +116,20 @@ def JT_run_settings_every_flag_round_trip() -> None:
     """
     settings: RunSettings = RunSettings(
         scope="changed", paths=("src",), changed_ref="main", include=("src/**",), exclude=("tests",),
-        only=(("layout", "*"), ("functions", "number_of_lines")), overrides=(("functions/number_of_lines", "max_lines", "25"),),
+        rulesets=(("c", "linux"),), only=("jccs:epitech/layout_inside_a_function_scope/*", "jccs:epitech/functions/number_of_lines"),
+        overrides=(("jccs:epitech/functions/number_of_lines", "max_lines", "25"),),
         fail_on="major", max_errors=3, cache="directory", cache_dir="build/cache", record_history=True, run_log=True,
         log_format="json", show_log=True, trace="super", min_severity="major", since_last=True, group_by="rule", top=2, explain=True,
     )
-    parsed: ParsedArguments = _parse(settings.to_argv("/root"))
+    parsed: ParsedArguments = _parse(settings.to_argv("/root", session_rulesets=("gnu",)))
     flags: Any = parsed.command
     Assertion.eq([str(path) for path in parsed.operands], ["src"], "operands")
     Assertion.eq(flags["changed_only"].value, "main", "--changed-only")
     Assertion.eq(tuple(flags["include"].value), ("src/**",), "--include")
     Assertion.eq([str(item) for item in flags["exclude"].value], ["tests"], "-e")
-    Assertion.eq(tuple(flags["only"].value), (("layout", "*"), ("functions", "number_of_lines")), "-R")
-    Assertion.eq(tuple(flags["override"].value), (("functions", "number_of_lines", "max_lines", "25"),), "-S")
+    Assertion.eq(tuple(flags["ruleset"].value), ("gnu", "c=linux"), "--ruleset: the session value, then the run's")
+    Assertion.eq(tuple(flags["only"].value), ("jccs:epitech/layout_inside_a_function_scope/*", "jccs:epitech/functions/number_of_lines"), "-R")
+    Assertion.eq(tuple(flags["override"].value), (("jccs:epitech/functions/number_of_lines", "max_lines", "25"),), "-S")
     Assertion.eq(str(flags["fail_on"].value), "major", "--fail-on")
     Assertion.eq(flags["max_errors"].value, 3, "--max-errors")
     Assertion.eq(str(flags["cache"].value), "build/cache", "--cache")
@@ -240,16 +242,17 @@ def JT_run_settings_json_round_trip() -> None:
         None
             Nothing.
     """
-    settings: RunSettings = RunSettings(only=(("layout", "*"),), overrides=(("a/b", "c", "1"),), top=3, explain=False)
+    settings: RunSettings = RunSettings(rulesets=(("c", "gnu"),), only=("jccs:epitech/layout_inside_a_function_scope/*",),
+                                        overrides=(("project:a/b", "c", "1"),), top=3, explain=False)
     Assertion.eq(RunSettings.from_dict(json.loads(json.dumps(settings.to_dict()))), settings, "round trip")
-    broken: RunSettings = RunSettings.from_dict({"top": "x", "fail_on": "nope", "scope": 4, "paths": "src"})
+    broken: RunSettings = RunSettings.from_dict({"top": "x", "fail_on": "nope", "scope": 4, "paths": "src", "only": [["layout", "*"]]})
     Assertion.eq(broken, RunSettings(), "wrong types accepted")
 
 
 def JT_run_settings_restore_drops() -> None:
     """
         Restored settings drop what no longer applies: missing paths, the changed scope outside git, unknown rules
-        and arguments (ui/04 section 2.4).
+        and arguments, 2.x rule IDs (ui/04 section 2.4, plan 22 SET-04).
 
         Returns
         ----------
@@ -259,15 +262,22 @@ def JT_run_settings_restore_drops() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = Path(directory).resolve()
         (root / "src").mkdir()
-        stored: dict[str, Any] = RunSettings(scope="changed", changed_ref="main", paths=("src", "gone.c"), only=(("layout", "*"), ("x", "y")),
-                                             overrides=(("a/b", "max", "1"),), record_history=True).to_dict()
-        settings, dropped = restore(stored, root, git=False, rules={"layout", "layout/spaces"}, arguments={"a/b": set()})
+        group: str = "jccs:epitech/layout_inside_a_function_scope/*"
+        stored: dict[str, Any] = RunSettings(scope="changed", changed_ref="main", paths=("src", "gone.c"), only=(group, "jccs:x/y/z", "layout/spaces"),
+                                             overrides=(("project:a/b", "max", "1"), ("functions/number_of_lines", "max_lines", "25")),
+                                             record_history=True).to_dict()
+        settings, dropped = restore(stored, root, git=False, rules={group, "layout/spaces"}, arguments={"project:a/b": set()})
         Assertion.eq(settings.scope, "whole", "changed scope kept outside git")
         Assertion.eq(settings.paths, ("src",), "missing path kept")
-        Assertion.eq(settings.only, (("layout", "*"),), "unknown rule kept")
-        Assertion.eq(settings.overrides, (), "unknown argument kept")
+        Assertion.eq(settings.only, (group,), "unknown rule or 2.x ID kept")
+        Assertion.eq(settings.overrides, (), "unknown argument or 2.x ID kept")
         Assertion(not settings.record_history, "record_history restored")
-        Assertion.eq(len(dropped), 4, f"dropped lines: {dropped}")
+        Assertion.eq(len(dropped), 6, f"dropped lines: {dropped}")
+        Assertion(any("2.x rule ID" in line for line in dropped), f"2.x ID not named: {dropped}")
+        old: dict[str, Any] = {"only": [["layout", "*"]], "overrides": [["functions/number_of_lines", "max_lines", "25"]]}
+        migrated, notes = restore(old, root, git=False)
+        Assertion.eq((migrated.only, migrated.overrides), (None, ()), "2.x state kept")
+        Assertion.eq(len(notes), 1, f"2.x override not reported: {notes}")
 
 
 def JT_run_settings_presets() -> None:
@@ -399,7 +409,7 @@ def JT_run_panel_record_history() -> None:
         before, ran = run_pilot(app, scenario)
         Assertion("--no-history" not in before, f"argv: {before}")
         Assertion("--no-history" not in ran, f"job argv: {ran}")
-        Assertion(Path(env["JCCS_GLOBAL_DIR"], "history.sqlite").exists() or any(Path(env["JCCS_GLOBAL_DIR"]).rglob("*.sqlite")), "run not recorded")
+        Assertion(Path(env["JCCS_GLOBAL_DIR"], HISTORY_FILE_NAME).exists() or any(Path(env["JCCS_GLOBAL_DIR"]).rglob("*.sqlite")), "run not recorded")
 
 
 def JT_run_panel_fail_on_stale_and_preview() -> None:
@@ -432,6 +442,82 @@ def JT_run_panel_fail_on_stale_and_preview() -> None:
         Assertion("run settings changed" in reasons, f"stale: {reasons}")
         Assertion("PASSED, 0 counted" in preview, f"preview: {preview}")
         Assertion.eq(started, 0, "a check ran on a settings change")
+
+
+def JT_run_panel_ruleset_field() -> None:
+    """
+        The Rules section has one Ruleset field per language (ui/04 section 3.3): its value is the session or
+        configuration set with its source; a change adds `--ruleset c=<set>`, makes the report stale, and the rule
+        list follows the set; the run uses it; `reset` drops it; the session `--ruleset` of `jccs ui` reaches every
+        check line (SET-13).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.options import UiOptions
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": "[jccs]\nversion = 3\n\n[rulesets]\nc = epitech\n"})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            from sources.ui.tabs.findings.model import stale_reasons
+
+            await _report(app, pilot)
+            await pilot.press("R")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "RunPanel")
+            panel: Any = app.screen
+            panel.query_one("#section-rules").collapsed = False
+            facts: dict[str, Any] = {"value": panel.query_one("#ruleset-c").value, "source": str(panel.query_one("#source-ruleset-c").render())}
+            panel.query_one("#ruleset-c").value = "linux"
+            await pilot.pause()
+            panel.query_one("#rules-only").value = True
+            await pilot.pause()
+            facts["argv"] = app.check_argv()
+            facts["stale"] = stale_reasons(app)
+            facts["listed"] = sorted(panel._listed_values)
+            facts["line"] = str(panel.query_one("#run-command").render())
+            panel.query_one("#rules-only").value = False
+            await pilot.pause()
+            await pilot.press("f5")
+            await wait_for(pilot, lambda: app.session.analysed is not None and app.session.analysed.plan.rulesets.sets.get("c") == "jccs:linux", 30)
+            await wait_idle(app, pilot)
+            facts["codes"] = sorted({bound.rule.code for bound in app.session.analysed.plan.rules})
+            if type(app.screen).__name__ != "RunPanel":
+                await pilot.press("R")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "RunPanel")
+            app.screen.query_one("#section-rules").collapsed = False
+            app.screen.query_one("#reset-ruleset-c").press()
+            await pilot.pause()
+            facts["reset"] = app.check_argv()
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq(facts["value"], "epitech", "field value of the configuration")
+        Assertion("config: epitech" in facts["source"], f"source: {facts['source']}")
+        argv: tuple[str, ...] = facts["argv"]
+        Assertion("--ruleset" in argv and argv[argv.index("--ruleset") + 1] == "c=linux", f"argv: {argv}")
+        Assertion("run settings changed" in facts["stale"], f"stale: {facts['stale']}")
+        Assertion("jccs:linux/functions/*" in facts["listed"] and not any(value.startswith("jccs:epitech/") for value in facts["listed"]),
+                  f"rule list does not follow the set: {facts['listed']}")
+        Assertion("--ruleset c=linux" in facts["line"], f"command line: {facts['line']}")
+        Assertion(facts["codes"] and all(code.startswith("LNX-") for code in facts["codes"]), f"rules of the run: {facts['codes']}")
+        Assertion("--ruleset" not in facts["reset"], f"reset kept the ruleset: {facts['reset']}")
+        session: Any = make_app(env, root, options=UiOptions(root=root, rulesets=("gnu",)))
+
+        async def session_scenario(app: Any, pilot: Any) -> tuple[tuple[str, ...], str, str]:
+            await _report(app, pilot)
+            await pilot.press("R")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "RunPanel")
+            app.screen.query_one("#section-rules").collapsed = False
+            await pilot.pause()
+            return app.check_argv(), app.screen.query_one("#ruleset-c").value, str(app.screen.query_one("#source-ruleset-c").render())
+        argv, value, source = run_pilot(session, session_scenario)
+        Assertion(argv[argv.index("--ruleset") + 1] == "gnu" if "--ruleset" in argv else False, f"session --ruleset: {argv}")
+        Assertion.eq(value, "gnu", "field value of the session")
+        Assertion("ui --ruleset: gnu" in source, f"session source: {source}")
+        Assertion(session.session.analysed is not None and session.session.analysed.plan.rulesets.sets["c"] == "jccs:gnu", "first check without the session set")
 
 
 def JT_run_panel_invalid_blocks_run() -> None:

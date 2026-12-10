@@ -228,7 +228,7 @@ def score_files(diagnostics: Iterable[Diagnostic], texts: Mapping[str, str], *, 
 def trend_reference(directory: Path, project: str, snapshot: "Snapshot") -> StoredRun | None:
     """
         Run the score is compared with (plan 13, section 7.4; not with --strict, whose score the history does not
-        keep): the newest full run with the same selection started
+        keep): the newest full run with the same selection and the same rulesets (plan 22, section 9) started
         before today (local time), else the oldest full run of today with that selection, never the scored run itself.
         A missing or unusable store gives no reference.
 
@@ -256,6 +256,7 @@ def trend_reference(directory: Path, project: str, snapshot: "Snapshot") -> Stor
         runs: list[StoredRun] = [
             run for run in store.runs(project)
             if run.record.selection == snapshot.run.get("selection") and run.id != snapshot.run.get("id")
+            and run.record.ruleset_map() == dict(snapshot.run.get("rulesets", {}))
         ]
     except HistoryStoreError:
         return None
@@ -267,6 +268,40 @@ def trend_reference(directory: Path, project: str, snapshot: "Snapshot") -> Stor
         return older[0]
     same_day: list[StoredRun] = [run for run in runs if local_day(run.record.started_at) == today]
     return same_day[-1] if same_day else None
+
+
+def other_rulesets(directory: Path, project: str, snapshot: "Snapshot") -> bool:
+    """
+        Whether an earlier full run of the project used other rulesets than the scored one: its score is then not
+        compared, and `score` says why (plan 22, section 9).
+
+        Parameters
+        ----------
+        directory : Path
+            Global directory.
+        project : str
+            Project ID.
+        snapshot : Snapshot
+            The scored snapshot.
+
+        Returns
+        ----------
+        bool
+            True when such a run exists (False when the store is missing or unusable).
+    """
+    try:
+        store: HistoryStore | None = HistoryStore.open_reader(directory)
+    except HistoryStoreError:
+        return False
+    if store is None:
+        return False
+    try:
+        current: dict[str, str] = dict(snapshot.run.get("rulesets", {}))
+        return any(run.id != snapshot.run.get("id") and run.record.ruleset_map() != current for run in store.runs(project))
+    except HistoryStoreError:
+        return False
+    finally:
+        store.close()
 
 
 def local_day(started_at: str) -> str:

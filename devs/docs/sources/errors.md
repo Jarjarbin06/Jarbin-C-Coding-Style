@@ -1,7 +1,8 @@
 # errors
 
 Code:    sources/errors/, sources/application.py
-Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md
+Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
+         devs/plans/22-rulesets.md
 Checked: 2026-12-10
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
@@ -59,6 +60,7 @@ JException (jarbin_toolkit_error)
       UnknownRuleError, UnknownPresetError
     ConfigError                     exit 3 (CONFIG), optional path and line
       IniSyntaxError, RuleDefinitionError, ProjectConfigError, PresetError, UnknownSelectorError
+        BareRuleIdError             a 2.x rule ID (functions/number_of_lines) where 3.0.0 needs a qualified one
     ProjectEnvironmentError         exit 4 (ENVIRONMENT)
     HistoryStoreError               exit 4 (ENVIRONMENT), history store, snapshot or global directory unusable
     UiUnavailableError              exit 4 (ENVIRONMENT), jccs ui without a working Textual
@@ -74,7 +76,7 @@ BaseException
 | Base                      | Exit | Raised for                                                                                             |
 |---------------------------|------|--------------------------------------------------------------------------------------------------------|
 | `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature                                             |
-| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector, invalid preset of `jccs init`          |
+| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector, 2.x rule ID or schema, invalid preset  |
 | `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                            |
 | `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global |
 | `UiUnavailableError`      | `4`  | `jccs ui` without Textual, or Textual fails to import (hint: the install command of the `[ui]` extra)  |
@@ -96,6 +98,20 @@ BaseException
 - `PresetError` (exit `3`) is raised by `sources/configs/preset.py` and `sources/setup/project_init.py`; a
   `ConfigError` of the `.jccs.ini` loader, or a binding error of `build_plan`, is re-raised as `PresetError` with the
   preset path (and the same line when known).
+- `BareRuleIdError(selector, suggestion, guide, path=)` (exit `3`, a subclass of `UnknownSelectorError`):
+  `'<selector>' is not a rule ID in JCCS 3.0.0; did you mean <qualified ID> (<code>)?`, with the hint
+  `Rule IDs are qualified since 3.0.0. See the migration guide: <guide>` (`sources/constants.py:MIGRATION_GUIDE`). It
+  is raised by `sources/rules/catalog.py` when a selector resolves; callers that read it from the command line turn
+  it into a `UsageError` (exit `2`): `sources/engine/plan.py:build_plan` (with `--only: ` or `--override: ` before
+  the message), `sources/configs/custom_rules.py:find_rule` (`jccs rule`) and `sources/explain/resolve.py:_refuse_bare`
+  (`jccs explain`). A `[rule:<id>]` section with a 2.x ID becomes a
+  `ProjectConfigError`: `[rule:<id>] names a rule by its 2.x ID; write [rule:<qualified ID>].`
+- 2.x configuration files: `.jccs.ini` of schema 1 or 2 (`ProjectConfigError`) and presets of schema 1
+  (`PresetError`) carry `configuration schema <n> is from JCCS 2.x; ...` or `preset schema 1 is from JCCS 2.x; ...`
+  and the same migration hint (plan 22, SET-11).
+- An unknown set raises `ProjectConfigError` (`Unknown ruleset '<name>' for <language> in [rulesets].`) or, for
+  `--ruleset`, `UsageError` (`--ruleset: Unknown ruleset '<name>'.`), with the known sets as hint. A custom rule code
+  without the `[rules] custom_prefix` raises `RuleDefinitionError` (`sources/rules/catalog.py`).
 - `ValueConversionError(reason, raw)` is turned into `InvalidFlagValueError` by the parser, which adds the flag.
 
 ## 5. Reporting

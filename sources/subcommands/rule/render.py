@@ -13,9 +13,26 @@ __all__: list[str] = [
 ]
 
 
+def _shown_code(rule: RuleDefinition) -> str:
+    """
+        Code column of `rule --list`: the code, or `-` for a rule without code (its ID is the group heading and name).
+
+        Parameters
+        ----------
+        rule : RuleDefinition
+            The rule.
+
+        Returns
+        ----------
+        str
+            The text.
+    """
+    return "-" if rule.code == rule.id else rule.code
+
+
 def render_rules_text(states: list[RuleState], style: Style, with_arguments: bool) -> str:
     """
-        Text listing of rules, grouped by category.
+        Text listing of rules, grouped by ruleset (or `project`) and category.
 
         Parameters
         ----------
@@ -34,19 +51,20 @@ def render_rules_text(states: list[RuleState], style: Style, with_arguments: boo
     if not states:
         return "No rule found.\n"
     lines: list[str] = []
-    code_width: int = min(max(len(state.rule.code) for state in states), MAX_CODE_WIDTH)
+    code_width: int = min(max(len(_shown_code(state.rule)) for state in states), MAX_CODE_WIDTH)
     name_width: int = max(len(state.rule.name) for state in states)
-    category: str | None = None
+    group: str | None = None
     for state in states:
         rule: RuleDefinition = state.rule
-        if rule.category != category:
-            if category is not None:
+        heading: str = f"{rule.qualified_set or rule.package} / {rule.category}"
+        if heading != group:
+            if group is not None:
                 lines.append("")
-            category = rule.category
-            lines.append(style.bold(category))
-        marks: str = ("on " if state.active else "off") + (" custom" if not rule.builtin else "")
+            group = heading
+            lines.append(style.bold(heading))
+        marks: str = ("on " if state.active else "not selected" if not state.selected else "off") + (" custom" if rule.custom else "")
         lines.append(
-            f"  {rule.code:<{code_width}}  {rule.name:<{name_width}}  {style.severity(f'{rule.severity.value:<5}', rule.severity)}  "
+            f"  {_shown_code(rule):<{code_width}}  {rule.name:<{name_width}}  {style.severity(f'{rule.severity.value:<5}', rule.severity)}  "
             f"{rule.status.value:<10} {style.dim(marks)}  {rule.title}"
         )
         if with_arguments:
@@ -55,7 +73,7 @@ def render_rules_text(states: list[RuleState], style: Style, with_arguments: boo
                 origin: str = " (configured)" if name in state.configured else ""
                 lines.append(f"  {'':<{code_width}}    {style.dim('-')} {name} = {value} {style.dim(f'[{spec.type.value}]{origin}')}")
     lines.append("")
-    lines.append(f"{len(states)} rule(s), {sum(1 for state in states if state.active)} active.")
+    lines.append(f"{len(states)} rule(s), {sum(1 for state in states if state.active)} active, {sum(1 for state in states if not state.selected)} not selected.")
     return "\n".join(lines) + "\n"
 
 
@@ -79,12 +97,17 @@ def render_rule_text(state: RuleState, style: Style) -> str:
     lines: list[str] = [
         style.bold(f"{rule.code} - {rule.title}"),
         f"id: {rule.id}",
+        f"ruleset: {rule.qualified_set or 'project (custom rule)'}   language: {rule.language}" + ("" if state.selected else "   not selected"),
         f"source: {rule.source} ({'built-in' if rule.builtin else 'custom'})",
         f"severity: {style.severity(rule.severity.value, rule.severity)}   detection: {rule.detection.value}   status: {rule.status.value}   active: {'yes' if state.active else 'no'}",
         f"applies to: {', '.join(sorted(kind.value for kind in rule.applies_to))}",
     ]
     if rule.selectors[1:]:
         lines.append(f"selectors: {', '.join(rule.selectors[1:])}")
+    if rule.rulesets:
+        lines.append(f"runs with: {', '.join(rule.rulesets)}")
+    if rule.standard.ref:
+        lines.append(f"guide: {rule.standard.ref}")
     if rule.epitech.ref:
         banana: str = rule.epitech.banana.value if rule.epitech.banana else "-"
         lines.append(f"epitech: {rule.epitech.ref} (v{rule.epitech.version}, banana: {banana})")

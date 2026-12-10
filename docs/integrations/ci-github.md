@@ -98,13 +98,13 @@ The annotations map severities to **GitHub** levels: `fatal` and `major` give `e
 
 ```text
 ::warning file=src/add.c,line=12,col=18,endLine=12,endColumn=21,title=C-G7::trailing space(s)
-::warning file=src/main.c,line=12,col=18,endLine=12,endColumn=19,title=C-L3%3Acomma::no space before a comma and one space after it
+::warning file=src/main.c,line=12,col=17,endLine=12,endColumn=18,title=C-L3%3Acomma::no space before a comma and one space after it
 jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 0 to review; 2 finding(s) >= minor exceeded max_errors 0
 ```
 
 Since 2.1.0, diagnostics below `minor` are hidden by default, so `info` findings and most review items give no
 annotation. Add [`--min-severity info`](../reference/cli/check.md#--min-severity) to annotate them; the same project
-then gives 11 review notices. The exit code does not change.
+then gives 12 review notices. The exit code does not change.
 
 **GitHub** displays a limited number of annotations per job. Past that limit, **JCCS** adds a notice that points to
 the log. To emit fewer annotations, most severe first, add
@@ -123,9 +123,11 @@ The job summary is Markdown appended to `$GITHUB_STEP_SUMMARY`:
 
 | Rule | Findings |
 |---|---:|
-| `C-G7` global_scope/trailing_spaces | 1 |
-| `C-L3` layout_inside_a_function_scope/spaces | 1 |
+| `C-G7` jccs:epitech/global_scope/trailing_spaces | 1 |
+| `C-L3` jccs:epitech/layout_inside_a_function_scope/spaces | 1 |
 ```
+
+Since 3.0.0, the rule table names each rule by its qualified ID, with its ruleset (`jccs:epitech`).
 
 The step outputs are `key=value` lines appended to `$GITHUB_OUTPUT`:
 
@@ -200,6 +202,10 @@ See [Compare with grader limits](../guides/limits.md) for what the limits count.
 
 Pull requests from forks get a read-only token, so this upload fails for them. Skip it with the condition the
 **JCCS** action uses: `github.event.pull_request.head.repo.full_name == github.repository`.
+
+Since 3.0.0, the SARIF rule IDs are qualified, such as `jccs:epitech/global_scope/trailing_spaces`, and each rule
+names its ruleset in `properties.ruleset`. Uploads made by **JCCS** 2.x used other rule IDs
+(`global_scope/trailing_spaces`). See [Report formats](../reference/report-formats.md#sarif).
 
 ## Cache results between runs
 

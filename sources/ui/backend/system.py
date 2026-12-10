@@ -1259,7 +1259,7 @@ class SystemBackend:
 
     def prompt_file(self, shell: PromptShell) -> str:
         """
-            File the snippet is saved to, as `init --prompt` names it (plan 16 section 3.8).
+            File the snippet is saved to, as `init --install-prompt` names it (plan 16 section 3.8).
 
             Parameters
             ----------
@@ -1277,7 +1277,7 @@ class SystemBackend:
 
     def prompt_instructions(self, shell: PromptShell, env: Mapping[str, str]) -> list[tuple[str, str]]:
         """
-            Install steps for a shell, as `init --prompt` prints them (plan 16 section 3.8); nothing is written.
+            Install steps for a shell, as `init --install-prompt` prints them (plan 16 section 3.8); nothing is written.
 
             Parameters
             ----------

@@ -4,13 +4,40 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sources.configs.project import GlobalConfig, find_project_root, load_global_config
-from sources.constants import GLOBAL_CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
+from sources.constants import GLOBAL_CONFIG_FILE_NAME, MIGRATION_GUIDE, PROJECT_DIRECTORY_NAME
 from sources.errors.base import JccsError, error_message
 from sources.insights.store import global_directory
 from sources.services import Services
 from sources.ui.children import ChildLauncher
 from sources.ui.jobs import JobContext, JobResult
 from sources.ui.state import CONSOLE_HISTORY_FILE_NAME, STATE_FILE_NAME, UI_DIRECTORY_NAME
+
+
+# Parts of the loader messages that refuse a configuration of JCCS 2.x: an old schema, or a bare 2.x rule ID
+# (ui/10 E139, plan 22 SET-11).
+MIGRATION_MARKERS: tuple[str, ...] = ("is from JCCS 2.x", "is not a rule ID in JCCS 3.0.0")
+
+# Banner of a configuration of JCCS 2.x (ui/10 E139).
+MIGRATION_BANNER: str = "Configuration from JCCS 2.x: rule IDs changed in 3.0.0. See the migration guide."
+
+__all__ = ["MIGRATION_BANNER", "MIGRATION_GUIDE", "MIGRATION_MARKERS", "CoreBackend", "GlobalInfo", "from_jccs_2"]
+
+
+def from_jccs_2(message: str | None) -> bool:
+    """
+        Whether a configuration error is the refusal of a JCCS 2.x configuration (ui/10 E139).
+
+        Parameters
+        ----------
+        message : str | None
+            Loader message of the configuration, None when valid.
+
+        Returns
+        ----------
+        bool
+            True for a schema 1 or 2 file, or a bare 2.x rule ID.
+    """
+    return message is not None and any(marker in message for marker in MIGRATION_MARKERS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,7 +185,8 @@ class CoreBackend:
 
     def validate_config(self, root: Path, config_file: Path | None) -> str | None:
         """
-            Message of an invalid project configuration (ui/10 E19, E20), None when valid.
+            Message of an invalid project configuration (ui/10 E19, E20, E46, E139), None when valid: the file loads,
+            and its rule selectors resolve (a bare 2.x rule ID is refused there).
 
             Parameters
             ----------
@@ -172,14 +200,23 @@ class CoreBackend:
             str | None
                 The message.
         """
-        from sources.configs.project import load_project_config, load_project_config_file
+        from sources.configs.project import ProjectConfig, load_project_config, load_project_config_file
+        from sources.engine.plan import build_plan
+        from sources.errors.config import ProjectConfigError, UnknownSelectorError
+        from sources.rules.catalog import RuleCatalog
 
         try:
-            if config_file is not None:
-                load_project_config_file(config_file)
-            else:
-                load_project_config(root / PROJECT_DIRECTORY_NAME)
+            config: ProjectConfig = load_project_config_file(config_file) if config_file is not None else load_project_config(root / PROJECT_DIRECTORY_NAME)
         except JccsError as error:
+            return error_message(error) + (f" ({error.hint})" if error.hint else "")
+        try:
+            custom: Path = config.custom_rules_directory or root / PROJECT_DIRECTORY_NAME / "rules"
+            catalog: RuleCatalog = RuleCatalog.load([custom] if custom.is_dir() else [], custom_prefix=config.custom_prefix)
+        except JccsError:
+            return None
+        try:
+            build_plan(catalog, config)
+        except (UnknownSelectorError, ProjectConfigError) as error:
             return error_message(error) + (f" ({error.hint})" if error.hint else "")
         return None
 

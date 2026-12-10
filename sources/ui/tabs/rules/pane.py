@@ -364,7 +364,8 @@ class Pane(RulesActions, TabPane):
         except Exception:
             run_settings = None
         spec: JobSpec = JobSpec(JobKind.READ, "Load rules", ("rule", "--list", "--json"),
-                                self.jccs.backend.rules.model_body(root, self.jccs.session.config_file, self.jccs.session.report, run_settings),
+                                self.jccs.backend.rules.model_body(root, self.jccs.session.config_file, self.jccs.session.report, run_settings,
+                                                                  self.jccs.session.rulesets),
                                 cwd=root, on_done=lambda job: self._model_done(job, generation, root))
         if self.jccs.submit(spec) is None:
             self._loading -= 1

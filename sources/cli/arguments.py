@@ -40,10 +40,14 @@ class ValueSpec:
             Name of the value shown in usage and errors, e.g. "path" for "<path>".
         converter : Converter
             Callable converting the raw string; an Enum subclass is accepted and its values become the choices.
+        allowed : tuple[str, ...]
+            Accepted raw values of a converter that is not an Enum (shown in usage and offered by completion);
+            empty when any value may be accepted or the converter is an Enum.
     """
 
     metavar: str
     converter: Converter = str
+    allowed: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -67,7 +71,7 @@ class ValueSpec:
     @property
     def choices(self) -> tuple[str, ...] | None:
         """
-            Accepted raw values when the converter is an Enum subclass.
+            Accepted raw values: the values of an Enum converter, else `allowed`.
 
             Returns
             ----------
@@ -76,7 +80,7 @@ class ValueSpec:
         """
         if isinstance(self.converter, type) and issubclass(self.converter, Enum):
             return tuple(str(member.value) for member in self.converter)
-        return None
+        return self.allowed or None
 
     def display(self) -> str:
         """

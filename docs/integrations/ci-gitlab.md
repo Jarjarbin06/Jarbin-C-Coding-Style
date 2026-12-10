@@ -89,6 +89,9 @@ A failing test case looks like this:
 </testcase>
 ```
 
+Since 3.0.0, each test suite also starts with a `<properties>` block that names the ruleset of each language, such as
+`<property name="ruleset.c" value="jccs:epitech" />`.
+
 **GitLab** shows the failed cases in the test summary of the merge request and in the **Tests** tab of the
 pipeline. With [`--summary-only`](../reference/cli/check.md#--summary-only), the report holds one test case per file
 instead, which keeps the test report short on large projects.

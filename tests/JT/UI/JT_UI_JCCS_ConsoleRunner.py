@@ -61,7 +61,7 @@ def JT_console_groups() -> None:
         "check --fix": (JobKind.FIX, LockGroup.WRITE),
         "check --fix --diff": (JobKind.FIX, LockGroup.FREE),
         "check --rollback latest": (JobKind.ROLLBACK, LockGroup.WRITE),
-        "rule --enable functions number_of_lines": (JobKind.CONFIG_WRITE, LockGroup.WRITE),
+        "rule --enable C-F4": (JobKind.CONFIG_WRITE, LockGroup.WRITE),
         "rule --list": (JobKind.READ, LockGroup.FREE),
         "init --dry-run": (JobKind.READ, LockGroup.FREE),
         "init --preset epitech": (JobKind.CONFIG_WRITE, LockGroup.WRITE),

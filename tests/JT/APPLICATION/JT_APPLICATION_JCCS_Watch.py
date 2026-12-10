@@ -11,7 +11,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.application import main
 from sources.cli.parser import ArgumentParser
 from sources.configs.project import WatchConfig
-from sources.constants import ROOT_COMMAND
+from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND
 from sources.enums import ExitCode, NotifyOn
 from sources.integrations.notify.notifier import (
     BACKEND_GDBUS,
@@ -248,7 +248,7 @@ def JT_watch_first_run_and_quit() -> None:
         Assertion("Result: FAILED" in out and "New: 0  Fixed: 0  (first run)" in out, out)
         Assertion("\x1b[" not in out and "q + Enter" not in out, "no ANSI and no footer off a terminal")
         Assertion((root / ".JCCS" / "status").is_file(), "status file written")
-        Assertion(not (Path(directory) / "global" / "history.sqlite").exists(), "no history")
+        Assertion(not (Path(directory) / "global" / HISTORY_FILE_NAME).exists(), "no history")
         code, out, _ = _run(["watch", "-f", "json"], root, env)
         lines: list[dict] = [json.loads(line) for line in out.splitlines()]
         Assertion.eq([line["kind"] for line in lines], ["run", "stop"], "JSON lines")

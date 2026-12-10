@@ -1,7 +1,7 @@
 ╔══════════════════════════════════════════════════════════════════════════════╗
 ║ Explain C-C3                                                                 ║
 ║                                                                              ║
-║ C-C3  goto  (control_structures/goto)                                        ║
+║ C-C3  goto  (jccs:epitech/control_structures/goto)                           ║
 ║ Severity: major   Detection: automatic   Status: stable, enabled in this p   ║
 ║                                                                              ║
 ║ Why                                                                          ║
@@ -18,7 +18,7 @@
 ║ Fix                                                                          ║
 ║   No safe fix. Replace the jump with a loop, an early return or a call to    ║
 ║   handles the shared cleanup.                                                ║
-║                                              ▍                               ║
+║                                           ▌                                  ║
 ║  Open rule editor   Disable in this project   Disable for a glob...          ║
 ║ Enter open rule editor  v examples  c copy JSON  Y copy text  y copy code  o ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

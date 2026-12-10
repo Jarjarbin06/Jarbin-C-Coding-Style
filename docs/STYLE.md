@@ -57,6 +57,7 @@ docs/
 │   ├── caching.md
 │   ├── reviewing.md
 │   ├── updating.md
+│   ├── migrating-to-3.md
 │   ├── shell-completion.md
 │   ├── history.md
 │   ├── cleaning.md
@@ -97,9 +98,11 @@ docs/
 │   │   ├── doctor.md
 │   │   ├── init.md
 │   │   └── ui.md
-│   ├── rules/                    Generated: one page per category (C-O, C-G, C-F, C-L, C-V, C-C, C-H, C-A, extensions)
-│   │   ├── README.md
-│   │   └── <category>.md
+│   ├── rules/                    Generated: the rulesets, then per ruleset its rules by category
+│   │   ├── README.md             Every ruleset of every language
+│   │   └── <set>/                One folder per ruleset (epitech, linux, gnu)
+│   │       ├── README.md         The ruleset and its rule table
+│   │       └── <category>.md
 │   ├── configuration-file.md
 │   ├── rule-file-format.md
 │   ├── preset-format.md
@@ -121,7 +124,8 @@ Rules for the tree:
 - File and folder names are lowercase **kebab-case**, in English, naming the topic: `git-hooks.md`, not
   `GitHooks.md` or `hooks2.md`.
 - A folder with more than one page and a reading order has a `README.md` listing its pages in that order.
-- Maximum depth: `docs/<type>/<group>/<page>.md`. No deeper.
+- Maximum depth: `docs/<type>/<group>/<page>.md`. No deeper, except the generated rule pages,
+  `docs/reference/rules/<set>/<category>.md`.
 - Every page is linked from `docs/README.md` (directly or through a folder `README.md`). No orphan page.
 - Moving or renaming a page updates every link to it in the same change.
 

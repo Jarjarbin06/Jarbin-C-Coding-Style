@@ -125,7 +125,7 @@ def run_example(rule: RuleDefinition, example: ExampleDefinition) -> ExampleResu
             The outcome.
     """
     project: ProjectContext = build_project_context({file.path: file.content for file in example.files})
-    plan: ActivePlan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=(rule.id,))
+    plan: ActivePlan = build_plan(RuleCatalog([rule], custom_prefix=""), ProjectConfig(), only=(rule.id,))
     result: RunResult = run_plan(plan, project)
     produced: list[Diagnostic] = [diagnostic for diagnostic in result.diagnostics if diagnostic.rule_id == rule.id]
     crashes: list[str] = [diagnostic.message for diagnostic in result.diagnostics if diagnostic.rule_id == "jccs/internal-error"]

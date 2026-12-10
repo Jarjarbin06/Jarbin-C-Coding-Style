@@ -1,17 +1,25 @@
 import difflib
+import fnmatch
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.constants import BUILTIN_RULES_DIRECTORY
-from sources.errors.config import RuleDefinitionError, UnknownSelectorError
+from sources.constants import BUILTIN_RULES_DIRECTORY, DEFAULT_CUSTOM_PREFIX, IDENTIFIER_PATTERN, MIGRATION_GUIDE, PROJECT_PACKAGE
+from sources.errors.config import BareRuleIdError, RuleDefinitionError, UnknownSelectorError
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file
+from sources.rules.rulesets import PACKAGE_SEPARATOR, Ruleset, RulesetRegistry, RulesetSelection, builtin_rulesets
 
 
-# Selector matching every rule.
+# Selector matching every rule of the selected sets, and the custom rules (plan 22, section 4.3).
 ALL_RULES_SELECTOR: str = "*"
+
+# Characters that make a code selector a pattern (`C-F*`).
+CODE_PATTERN_CHARACTERS: frozenset[str] = frozenset("*?[")
+
+__all__ = ["ALL_RULES_SELECTOR", "BUILTIN_RULES_DIRECTORY", "RuleCatalog", "SelectedRule", "matches_keyword", "rule_in_scope"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,7 +31,7 @@ class SelectedRule:
         Attributes
         ----------
         rule_id : str
-            Selected rule.
+            Selected rule (qualified ID).
         check_id : str | None
             Selected check, or None for the whole rule.
     """
@@ -51,18 +59,65 @@ def _rule_files(directory: Path) -> list[Path]:
     return sorted(path for path in directory.glob("*/*.ini") if path.is_file())
 
 
+@lru_cache(maxsize=1)
+def _builtin_rules() -> tuple[tuple[Ruleset, ...], tuple[RuleDefinition, ...]]:
+    """
+        The built-in sets and their rules, loaded once per process (they never change while JCCS runs).
+
+        Returns
+        ----------
+        tuple[tuple[Ruleset, ...], tuple[RuleDefinition, ...]]
+            The sets and the rules.
+    """
+    sets: tuple[Ruleset, ...] = builtin_rulesets()
+    rules: list[RuleDefinition] = []
+    for ruleset in sets:
+        rules.extend(
+            load_rule_file(path, ruleset.directory, builtin=True, package=ruleset.package, ruleset=ruleset.name, language=ruleset.language)
+            for path in _rule_files(ruleset.directory)
+        )
+    return sets, tuple(rules)
+
+
+def rule_in_scope(rule: RuleDefinition, selection: RulesetSelection) -> bool:
+    """
+        Whether a rule belongs to the run by default: a rule of a selected set, or a custom rule whose `rulesets`
+        restriction (if any) names a selected set (plan 22, sections 5.1 and 5.4).
+
+        Parameters
+        ----------
+        rule : RuleDefinition
+            The rule.
+        selection : RulesetSelection
+            The set of each language.
+
+        Returns
+        ----------
+        bool
+            True when in scope.
+    """
+    if rule.custom:
+        if not rule.rulesets:
+            return True
+        names: frozenset[str] = selection.names() | selection.qualified
+        return any(item in names for item in rule.rulesets)
+    return rule.qualified_set in selection.qualified
+
+
 class RuleCatalog:
     """
-        Every known rule (built-in and custom), with selector resolution (plan 03, section 12). Metadata only:
-        nothing here depends on the project configuration.
+        Every known rule (rulesets and custom rules), with selector resolution (plan 03, section 12; plan 22,
+        section 4). Metadata only: nothing here depends on the project configuration.
 
         Attributes
         ----------
         rules : Mapping[str, RuleDefinition]
-            Rules by ID, sorted by ID.
+            Rules by qualified ID, sorted by ID.
+        rulesets : RulesetRegistry
+            Known sets.
     """
 
-    def __init__(self, rules: Iterable[RuleDefinition]) -> None:
+    def __init__(self, rules: Iterable[RuleDefinition], rulesets: RulesetRegistry | None = None, *, custom_prefix: str = DEFAULT_CUSTOM_PREFIX) -> None:
         """
             Index the rules.
 
@@ -70,6 +125,10 @@ class RuleCatalog:
             ----------
             rules : Iterable[RuleDefinition]
                 The rules.
+            rulesets : RulesetRegistry | None
+                Known sets (None: the built-in sets).
+            custom_prefix : str
+                Prefix an explicit code of a custom rule must start with ("" accepts any code).
 
             Returns
             ----------
@@ -79,39 +138,103 @@ class RuleCatalog:
             Raises
             ----------
             RuleDefinitionError
-                Two rules share an ID or a selector, or a custom rule reuses a built-in rule name.
+                Two rules share an ID or a code, a code does not start with the prefix of its set, or a selector is
+                used by two rules.
         """
+        self.rulesets: RulesetRegistry = rulesets if rulesets is not None else RulesetRegistry(_builtin_rules()[0])
         indexed: dict[str, RuleDefinition] = {}
-        builtin_names: set[str] = set()
         for rule in rules:
             if rule.id in indexed:
                 raise RuleDefinitionError(f"Rule '{rule.id}' is defined twice.", path=rule.source)
             indexed[rule.id] = rule
-            if rule.builtin:
-                builtin_names.add(rule.name)
-        for rule in indexed.values():
-            if not rule.builtin and rule.name in builtin_names:
-                raise RuleDefinitionError(f"Custom rule '{rule.id}' reuses the name of a built-in rule.", "Choose another rule name.", path=rule.source)
         self.rules: Mapping[str, RuleDefinition] = MappingProxyType(dict(sorted(indexed.items())))
-        aliases: dict[str, str] = {}
+        owners: dict[str, list[str]] = {}
+        codes: dict[tuple[str, str], str] = {}
+        for rule in self.rules.values():
+            self._check_code(rule, custom_prefix)
+            if rule.code != rule.id:
+                other: str | None = codes.get((rule.language, rule.code))
+                if other is not None:
+                    raise RuleDefinitionError(f"Code '{rule.code}' of '{rule.id}' is already used by '{other}'.", path=rule.source)
+                codes[(rule.language, rule.code)] = rule.id
         for rule in self.rules.values():
             for selector in rule.selectors[1:]:
-                if selector in aliases or selector in self.rules:
+                taken: list[str] = owners.get(selector, [])
+                if selector in self.rules or any(not self._shared_alias(self.rules[owner], rule, selector) for owner in taken):
                     raise RuleDefinitionError(f"Selector '{selector}' of '{rule.id}' is already used.", path=rule.source)
-                aliases[selector] = rule.id
-        self._aliases: Mapping[str, str] = MappingProxyType(aliases)
+                owners.setdefault(selector, []).append(rule.id)
+        self._selectors: Mapping[str, tuple[str, ...]] = MappingProxyType({
+            selector: tuple(sorted(ids, key=lambda rule_id: (self.rules[rule_id].custom, rule_id))) for selector, ids in owners.items()
+        })
+
+    def _check_code(self, rule: RuleDefinition, custom_prefix: str) -> None:
+        """
+            Refuse a code that does not start with the prefix of the rule's set (SET-07) or, for a custom rule with
+            an explicit code, with the custom prefix.
+
+            Parameters
+            ----------
+            rule : RuleDefinition
+                The rule.
+            custom_prefix : str
+                Prefix of custom rule codes ("" accepts any code).
+
+            Returns
+            ----------
+            None
+                Nothing.
+
+            Raises
+            ----------
+            RuleDefinitionError
+                The code has the wrong prefix.
+        """
+        if rule.code == rule.id:
+            return
+        if rule.custom:
+            if custom_prefix and not rule.code.startswith(custom_prefix):
+                raise RuleDefinitionError(f"Code '{rule.code}' of custom rule '{rule.id}' does not start with '{custom_prefix}'.", f"Custom rule codes start with the [rules] custom_prefix ('{custom_prefix}').", path=rule.source)
+            return
+        ruleset: Ruleset | None = self.rulesets.rulesets.get(rule.qualified_set or "")
+        if ruleset is not None and not rule.code.startswith(ruleset.code_prefix):
+            raise RuleDefinitionError(f"Code '{rule.code}' of '{rule.id}' does not start with '{ruleset.code_prefix}', the prefix of '{ruleset.qualified}'.", path=rule.source)
+
+    @staticmethod
+    def _shared_alias(owner: RuleDefinition, rule: RuleDefinition, selector: str) -> bool:
+        """
+            Whether two rules may share a selector: a custom rule may take the code of a set rule as its alias
+            (`rule --duplicate`, SET-14).
+
+            Parameters
+            ----------
+            owner : RuleDefinition
+                The rule already holding the selector.
+            rule : RuleDefinition
+                The rule adding it.
+            selector : str
+                The selector.
+
+            Returns
+            ----------
+            bool
+                True when sharing is allowed.
+        """
+        set_rule, copy = (owner, rule) if rule.custom else (rule, owner)
+        return set_rule.custom is False and copy.custom and selector == set_rule.code and selector in copy.aliases
 
     @classmethod
-    def load(cls, custom_directories: Iterable[Path] = (), *, include_builtin: bool = True) -> "RuleCatalog":
+    def load(cls, custom_directories: Iterable[Path] = (), *, include_builtin: bool = True, custom_prefix: str = DEFAULT_CUSTOM_PREFIX) -> "RuleCatalog":
         """
-            Load the built-in rules and the custom rules of some directories.
+            Load the rules of the built-in sets and the custom rules of some directories.
 
             Parameters
             ----------
             custom_directories : Iterable[Path]
                 Directories holding custom `<category>/<name>.ini` files.
             include_builtin : bool
-                Whether the built-in rules are loaded.
+                Whether the rules of the built-in sets are loaded.
+            custom_prefix : str
+                Prefix of custom rule codes.
 
             Returns
             ----------
@@ -121,21 +244,20 @@ class RuleCatalog:
             Raises
             ----------
             RuleDefinitionError
-                A rule file is invalid.
+                A rule or ruleset file is invalid.
             IniSyntaxError
                 A rule file breaks the INI dialect.
         """
-        rules: list[RuleDefinition] = []
-        if include_builtin:
-            rules.extend(load_rule_file(path, BUILTIN_RULES_DIRECTORY, builtin=True) for path in _rule_files(BUILTIN_RULES_DIRECTORY))
+        sets, builtin = _builtin_rules()
+        rules: list[RuleDefinition] = list(builtin) if include_builtin else []
         for directory in custom_directories:
             rules.extend(load_rule_file(path, directory, builtin=False) for path in _rule_files(directory))
-        return cls(rules)
+        return cls(rules, RulesetRegistry(sets), custom_prefix=custom_prefix)
 
     @property
     def categories(self) -> tuple[str, ...]:
         """
-            Categories that hold at least one rule.
+            Categories that hold at least one rule (bare names, every set).
 
             Returns
             ----------
@@ -144,16 +266,52 @@ class RuleCatalog:
         """
         return tuple(sorted({rule.category for rule in self.rules.values()}))
 
-    def get(self, rule_id: str, *, source: str | None = None) -> RuleDefinition:
+    def selection(self, chosen: Mapping[str, str] | None = None) -> RulesetSelection:
         """
-            Get a rule by ID or alias.
+            Selection of one set per language (the defaults, replaced by the chosen sets).
+
+            Parameters
+            ----------
+            chosen : Mapping[str, str] | None
+                Qualified set per language.
+
+            Returns
+            ----------
+            RulesetSelection
+                The selection.
+        """
+        return self.rulesets.selection(chosen)
+
+    def in_scope(self, selection: RulesetSelection | None = None) -> tuple[RuleDefinition, ...]:
+        """
+            Rules of the selected sets and the custom rules in scope.
+
+            Parameters
+            ----------
+            selection : RulesetSelection | None
+                The selection (None: the default sets).
+
+            Returns
+            ----------
+            tuple[RuleDefinition, ...]
+                The rules, sorted by ID.
+        """
+        chosen: RulesetSelection = selection or self.selection()
+        return tuple(rule for rule in self.rules.values() if rule_in_scope(rule, chosen))
+
+    def get(self, rule_id: str, *, source: str | None = None, selection: RulesetSelection | None = None) -> RuleDefinition:
+        """
+            Get a rule by qualified ID, code or alias. A code shared by a set rule and its copy (SET-14) gives the
+            set rule.
 
             Parameters
             ----------
             rule_id : str
-                Rule ID or alias.
+                Qualified ID, code or alias.
             source : str | None
                 File the name comes from, for error messages.
+            selection : RulesetSelection | None
+                Selected sets, to rank the suggestion of a bare 2.x ID.
 
             Returns
             ----------
@@ -162,13 +320,34 @@ class RuleCatalog:
 
             Raises
             ----------
+            BareRuleIdError
+                The name is a 2.x ID.
             UnknownSelectorError
-                No rule has this ID or alias.
+                No rule has this ID, code or alias.
         """
-        resolved: str = self._aliases.get(rule_id, rule_id)
-        if resolved not in self.rules:
-            raise UnknownSelectorError(rule_id, self._suggestions(rule_id), path=source)
-        return self.rules[resolved]
+        text: str = rule_id.strip()
+        if text in self.rules:
+            return self.rules[text]
+        if text in self._selectors:
+            return self.rules[self._selectors[text][0]]
+        self._refuse_bare(text, source, selection)
+        raise UnknownSelectorError(rule_id, self._suggestions(text), path=source)
+
+    def owners(self, selector: str) -> tuple[str, ...]:
+        """
+            Rules a code or alias selects.
+
+            Parameters
+            ----------
+            selector : str
+                Code or alias.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                Qualified IDs (set rule first), empty when unknown.
+        """
+        return self._selectors.get(selector, ())
 
     def _suggestions(self, selector: str) -> list[str]:
         """
@@ -184,13 +363,114 @@ class RuleCatalog:
             list[str]
                 Up to two suggestions.
         """
-        known: list[str] = [*self.rules, *self._aliases, *self.categories]
+        known: list[str] = [*self.rules, *self._selectors]
         return difflib.get_close_matches(selector, known, n=2)
 
-    def resolve(self, selector: str, *, source: str | None = None) -> tuple[SelectedRule, ...]:
+    def qualified_suggestion(self, text: str, selection: RulesetSelection | None) -> str | None:
         """
-            Resolve a selector: `*`, `<category>`, `<category>/*`, `<category>/<name>`, an alias (`C-L1`), each
-            optionally followed by `:<check_id>` when it names one rule.
+            Qualified form of a 2.x selector, preferring the selected sets.
+
+            Parameters
+            ----------
+            text : str
+                `<category>/<name>[:<check>]`, `<category>` or `<category>/*`.
+            selection : RulesetSelection | None
+                Selected sets.
+
+            Returns
+            ----------
+            str | None
+                `jccs:epitech/functions/number_of_lines (C-F4)`, `jccs:epitech/functions/*`, or None.
+        """
+        chosen: RulesetSelection = selection or self.selection()
+        name, _, check = text.partition(":")
+        category, _, rule_name = name.partition("/")
+        ranked: list[RuleDefinition] = sorted(self.rules.values(), key=lambda rule: (not rule_in_scope(rule, chosen), rule.custom, rule.id))
+        if rule_name in ("", "*"):
+            for rule in ranked:
+                if rule.category == category:
+                    return rule.id[:-len(rule.name)] + "*"
+            return None
+        for rule in ranked:
+            if rule.local_id == name:
+                return f"{rule.id}{':' + check if check else ''} ({rule.code})" if rule.code != rule.id else rule.id
+        return None
+
+    def _refuse_bare(self, text: str, source: str | None, selection: RulesetSelection | None) -> None:
+        """
+            Raise the 3.0.0 error of a 2.x selector (`functions/number_of_lines`, `functions`, `functions/*`).
+
+            Parameters
+            ----------
+            text : str
+                The selector.
+            source : str | None
+                File the selector comes from.
+            selection : RulesetSelection | None
+                Selected sets.
+
+            Returns
+            ----------
+            None
+                Nothing when the selector is not a 2.x form.
+
+            Raises
+            ----------
+            BareRuleIdError
+                The selector is a 2.x form.
+        """
+        if PACKAGE_SEPARATOR in text.partition("/")[0]:
+            return
+        name: str = text.partition(":")[0]
+        category, slash, rest = name.partition("/")
+        if not IDENTIFIER_PATTERN.fullmatch(category) or (slash and rest != "*" and not IDENTIFIER_PATTERN.fullmatch(rest)):
+            return
+        if not slash and category not in self.categories:
+            return
+        suggestion: str | None = self.qualified_suggestion(text, selection)
+        if suggestion is not None or slash:
+            raise BareRuleIdError(text, suggestion, MIGRATION_GUIDE, path=source)
+
+    def _package_rules(self, package: str, rest: str) -> list[RuleDefinition] | None:
+        """
+            Rules of a qualified group selector: `<package>:*`, `<package>:<set>/*`, `<package>:<set>/<category>`,
+            `<package>:<set>/<category>/*` (`project:<category>` and `project:<category>/*` for custom rules).
+
+            Parameters
+            ----------
+            package : str
+                Package part.
+            rest : str
+                Text after `<package>:`.
+
+            Returns
+            ----------
+            list[RuleDefinition] | None
+                The rules, or None when the text is not a group selector.
+        """
+        rules: list[RuleDefinition] = [rule for rule in self.rules.values() if rule.package == package]
+        if rest == ALL_RULES_SELECTOR:
+            return rules
+        parts: list[str] = rest.split("/")
+        wildcard: bool = parts[-1] == ALL_RULES_SELECTOR
+        if wildcard:
+            parts = parts[:-1]
+        if package == PROJECT_PACKAGE:
+            if len(parts) != 1 or ":" in parts[0]:
+                return None
+            return [rule for rule in rules if rule.category == parts[0]]
+        if not 1 <= len(parts) <= 2 or (len(parts) == 1 and not wildcard) or any(":" in part for part in parts):
+            return None
+        if len(parts) == 1:
+            return [rule for rule in rules if rule.ruleset == parts[0]]
+        return [rule for rule in rules if rule.ruleset == parts[0] and rule.category == parts[1]]
+
+    def resolve(self, selector: str, *, source: str | None = None, selection: RulesetSelection | None = None) -> tuple[SelectedRule, ...]:
+        """
+            Resolve a selector (plan 22, section 4): `*` (the selected sets and the custom rules), a qualified ID
+            (`jccs:epitech/functions/number_of_lines`), a qualified group (`jccs:epitech/*`,
+            `jccs:epitech/functions/*`, `project:*`), a code or alias (`C-F4`) or a code pattern (`C-F*`), the ID and
+            the code forms optionally followed by `:<check_id>`. 2.x forms are refused with the qualified suggestion.
 
             Parameters
             ----------
@@ -198,6 +478,8 @@ class RuleCatalog:
                 The selector.
             source : str | None
                 File the selector comes from, for error messages.
+            selection : RulesetSelection | None
+                Selected sets (None: the default sets); used by `*` and by suggestions.
 
             Returns
             ----------
@@ -206,31 +488,73 @@ class RuleCatalog:
 
             Raises
             ----------
+            BareRuleIdError
+                The selector is a 2.x form.
             UnknownSelectorError
                 The selector matches nothing.
         """
         text: str = selector.strip()
         if text == ALL_RULES_SELECTOR:
-            return tuple(SelectedRule(rule_id) for rule_id in self.rules)
-        if text in self.categories:
-            return tuple(SelectedRule(rule.id) for rule in self.rules.values() if rule.category == text)
-        if text.endswith("/*") and text[:-2] in self.categories:
-            return tuple(SelectedRule(rule.id) for rule in self.rules.values() if rule.category == text[:-2])
+            return tuple(SelectedRule(rule.id) for rule in self.in_scope(selection))
+        head, separator, rest = text.partition(PACKAGE_SEPARATOR)
+        if separator and "/" not in head and (head in {rule.package for rule in self.rules.values()} or head == PROJECT_PACKAGE or head in {ruleset.package for ruleset in self.rulesets.rulesets.values()}):
+            group: list[RuleDefinition] | None = self._package_rules(head, rest)
+            if group is not None:
+                if not group:
+                    raise UnknownSelectorError(selector, self._suggestions(text), path=source)
+                return tuple(SelectedRule(rule.id) for rule in group)
+            name, _, check = rest.rpartition(":") if rest.count(":") else (rest, "", "")
+            return self._one(f"{head}{PACKAGE_SEPARATOR}{name}", check, selector, source)
+        if CODE_PATTERN_CHARACTERS & set(text) and ":" not in text:
+            matched: list[str] = sorted({rule_id for code, ids in self._selectors.items() if fnmatch.fnmatchcase(code, text) for rule_id in ids})
+            if matched:
+                return tuple(SelectedRule(rule_id) for rule_id in matched)
         name, _, check = text.partition(":")
-        rule_id: str = self._aliases.get(name, name)
+        if name in self._selectors:
+            if not check:
+                return tuple(SelectedRule(rule_id) for rule_id in self._selectors[name])
+            return self._one(self._selectors[name][0], check, selector, source)
+        self._refuse_bare(text, source, selection)
+        raise UnknownSelectorError(selector, self._suggestions(name), path=source)
+
+    def _one(self, rule_id: str, check: str, selector: str, source: str | None) -> tuple[SelectedRule, ...]:
+        """
+            Selection of one rule, or one of its checks.
+
+            Parameters
+            ----------
+            rule_id : str
+                Qualified ID.
+            check : str
+                Check ID ("" for the whole rule).
+            selector : str
+                The selector as written, for errors.
+            source : str | None
+                File the selector comes from.
+
+            Returns
+            ----------
+            tuple[SelectedRule, ...]
+                The selection.
+
+            Raises
+            ----------
+            UnknownSelectorError
+                No such rule or check.
+        """
         if rule_id not in self.rules:
-            raise UnknownSelectorError(selector, self._suggestions(name), path=source)
+            raise UnknownSelectorError(selector, self._suggestions(rule_id), path=source)
         if not check:
             return (SelectedRule(rule_id),)
         if check not in {item.id for item in self.rules[rule_id].checks}:
-            raise UnknownSelectorError(selector, [f"{name}:{item.id}" for item in self.rules[rule_id].checks][:2], path=source)
+            raise UnknownSelectorError(selector, [f"{rule_id}:{item.id}" for item in self.rules[rule_id].checks][:2], path=source)
         return (SelectedRule(rule_id, check),)
 
 
 def matches_keyword(rule: RuleDefinition, keyword: str) -> bool:
     """
-        Whether a rule matches a `rule --search` keyword: case-insensitive substring of its selectors (ID, Epitech
-        reference, aliases), title, summary and tags.
+        Whether a rule matches a `rule --search` keyword: case-insensitive substring of its selectors (qualified ID,
+        code, Epitech reference, aliases), title, summary and tags.
 
         Parameters
         ----------

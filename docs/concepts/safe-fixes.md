@@ -28,7 +28,7 @@ safe fixes:
 
 Renaming an identifier, splitting a function or adding an include guard changes tokens, and some of them change
 other files. These need a person, so they stay findings for you to fix. Review items are never fixed.
-`jccs rule --show <category> <rule>` prints `fix: <kind>` next to each check that has a fix.
+`jccs rule --show <rule>` prints `fix: <kind>` next to each check that has a fix.
 
 ## How a fix is verified
 

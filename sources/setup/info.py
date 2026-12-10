@@ -25,8 +25,9 @@ from sources.utils.build_info import collect_build_info
 # Version of the `info --json` / `--plain` output contract (plan 02, section 6).
 INFO_SCHEMA_VERSION: int = 1
 
-# Versions of the `check --format json` report contract this program writes (plan 08, section 8).
-REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (1,)
+# Versions of the `check --format json` report contract this program writes (plan 08, section 8); 3.0.0 writes 2 only
+# (plan 22, section 7.1).
+REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (2,)
 
 # License file of the installation.
 LICENSE_FILE: Path = INSTALL_ROOT / "LICENSE"
@@ -63,9 +64,9 @@ class EnvironmentCheck:
     detail: str
 
 
-def rules_count(services: Services) -> dict[str, int]:
+def rules_count(services: Services) -> dict[str, Any]:
     """
-        Counts of the rule catalog of the project (built-in rules plus its custom rules).
+        Counts of the rule catalog of the project (the rules of every ruleset plus its custom rules).
 
         Parameters
         ----------
@@ -74,8 +75,9 @@ def rules_count(services: Services) -> dict[str, int]:
 
         Returns
         ----------
-        dict[str, int]
-            categories, rules, builtin, custom, checks, fixable_checks.
+        dict[str, Any]
+            categories, rules, builtin, custom, checks, fixable_checks, and by_ruleset: the number of rules of each
+            qualified set (`jccs:epitech`), custom rules under `project` (plan 22, section 7).
 
         Raises
         ----------
@@ -83,13 +85,18 @@ def rules_count(services: Services) -> dict[str, int]:
             Invalid project config or custom rule.
     """
     from sources.configs.project import PROJECT_DIRECTORY_NAME, find_project_root, load_project_config
+    from sources.constants import PROJECT_PACKAGE
     from sources.rules.catalog import RuleCatalog
 
     directory: Path = find_project_root(services.cwd) / PROJECT_DIRECTORY_NAME
     config = load_project_config(directory if directory.is_dir() else None)
     custom: Path | None = config.custom_rules_directory
-    catalog = RuleCatalog.load([custom]) if custom is not None and custom.is_dir() else RuleCatalog.load()
+    catalog = RuleCatalog.load([custom] if custom is not None and custom.is_dir() else [], custom_prefix=config.custom_prefix)
     rules = list(catalog.rules.values())
+    by_ruleset: dict[str, int] = {}
+    for rule in rules:
+        key: str = rule.qualified_set or PROJECT_PACKAGE
+        by_ruleset[key] = by_ruleset.get(key, 0) + 1
     return {
         "categories": len({rule.category for rule in rules}),
         "rules": len(rules),
@@ -97,6 +104,7 @@ def rules_count(services: Services) -> dict[str, int]:
         "custom": sum(1 for rule in rules if not rule.builtin),
         "checks": sum(len(rule.checks) for rule in rules),
         "fixable_checks": sum(1 for rule in rules for check in rule.checks if check.fix_kind),
+        "by_ruleset": dict(sorted(by_ruleset.items())),
     }
 
 

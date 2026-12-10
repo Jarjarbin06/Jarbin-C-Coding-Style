@@ -2,11 +2,11 @@
 
 Code:    sources/rules/
 Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md,
-         devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md
+         devs/plans/17-terminal-ui.md, devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md
 Checked: 2026-12-10
 
-Rule definitions: the `.ini` rule format, its loader, the rule catalog, the check primitives that rules run, and the
-JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
+Rule definitions: the rulesets, the `.ini` rule format, its loader, the rule catalog, the check primitives that rules
+run, and the JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
 
 ## 1. Responsibility
 
@@ -24,7 +24,7 @@ Dependencies today:
 | `constants`                | `sources/constants.py` (`BUILTIN_RULES_DIRECTORY`, `FIX_KINDS`, `RESERVED_KINDS`, ...) |
 
 - MUST NOT import `outputs`, `cli`, `subcommands`, `fixers`. Only `validation.py` imports `engine`
-  (`sources/engine/examples.py:run_rule_examples`, section 4.7).
+  (`sources/engine/examples.py:run_rule_examples`, section 4.8).
 - Imports outside the plan 01 table: `sources/configs/ini.py:parse_ini` (rule files use the strict INI reader),
   `sources/configs/custom_rules.py:read_rule_file`, `rule_id_of` (`validation.py`).
   `fix.kind` is validated against `sources/constants.py:FIX_KINDS`, so `rules` does not import `fixers`.
@@ -35,22 +35,25 @@ Dependencies today:
 | File             | Holds                                                                                           |
 |------------------|-------------------------------------------------------------------------------------------------|
 | `arguments.py`   | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers             |
+| `rulesets.py`    | `Ruleset`, `StandardInfo`, `RulesetRegistry`, `RulesetSelection`, `parse_ruleset_values`         |
 | `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`            |
-| `loader.py`      | `RuleFileReader` (schema 2 and 3 reader), `load_rule_file`, `load_rule_text`, `bind_parameters` |
-| `catalog.py`     | `RuleCatalog` (load, ID/alias lookup, selector resolution), `matches_keyword` (`rule --search`) |
+| `loader.py`      | `RuleFileReader` (schema 2 to 4 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`  |
+| `catalog.py`     | `RuleCatalog` (load, ID/code lookup, selector resolution), `rule_in_scope`, `matches_keyword`   |
 | `template.py`    | `RULE_SKELETON`, `render_rule_skeleton` (used by `jccs rule --create`)                          |
 | `payload.py`     | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`            |
 | `validation.py`  | `RuleValidation`, `validate_rule_file`, `validate_rule_text`, `run_validation_examples`         |
-| `data/verbs.txt` | English verbs, word set of `functions/naming_functions` (`C-F2`)                                |
+| `data/verbs.txt` | English verbs, word set of `jccs:epitech/functions/naming_functions` (`C-F2`)                   |
 | `primitives/`    | `Primitive` base class, `CheckRun`, `Finding`, registry and every primitive (section 5)         |
-| `categories/`    | Built-in rule files, one folder per category (section 6)                                        |
+| `sets/<set>/`    | Built-in rulesets: `ruleset.ini` and one folder per category (section 6)                        |
 
 ## 3. Data flow
 
 ```text
-sources/rules/categories/<category>/<name>.ini      (and custom rule directories)
-  -> rules/catalog.py:RuleCatalog.load
-  -> rules/loader.py:load_rule_file -> RuleFileReader.read
+sources/rules/sets/<set>/ruleset.ini
+  -> rules/rulesets.py:load_ruleset               Ruleset (package jccs), RulesetRegistry
+sources/rules/sets/<set>/<category>/<name>.ini      (and custom rule directories, package project)
+  -> rules/catalog.py:RuleCatalog.load            built-in sets loaded once per process (_builtin_rules)
+  -> rules/loader.py:load_rule_file -> RuleFileReader.read     qualified ID from package and set
        configs/ini.py:parse_ini                  strict INI, code lines with "|"
        rules/arguments.py:ArgumentSpec.coerce    argument defaults
        rules/primitives/registry.py:PRIMITIVES   kind, targets, where keys, parameters checked
@@ -58,6 +61,8 @@ sources/rules/categories/<category>/<name>.ini      (and custom rule directories
   -> rules/catalog.py:RuleCatalog                IDs, aliases, selectors
 
 engine/plan.py:build_plan
+  -> engine/plan.py:config_rulesets              [rulesets] (+ --ruleset) -> RulesetSelection
+  -> rules/catalog.py:rule_in_scope              rules of the selected sets, custom rules
   -> rules/loader.py:bind_parameters             literals + @argument references + primitive defaults
   -> engine/runner.py:run_plan
   -> rules/primitives/<file>.py:<Primitive>.run(CheckRun) -> Finding
@@ -67,14 +72,17 @@ engine/plan.py:build_plan
 
 ### 4.1 Rule file schema
 
-The loader reads the schemas of `sources/constants.py:SUPPORTED_RULE_SCHEMAS` (`2` and `3`); new files are written
-with `RULE_SCHEMA_VERSION` (`3`). Schema 3 adds one key, `[rule] advice`: `RULE_KEY_SCHEMAS` maps it to the first
-schema that accepts it, and the loader refuses it in a schema 2 file (`The key 'advice' needs schema 3.`, hint
-`Set 'schema = 3'.`). Any other schema value is refused with the list of readable schemas. Sections:
+The loader reads the schemas of `sources/constants.py:SUPPORTED_RULE_SCHEMAS` (`2`, `3` and `4`); new files are
+written with `RULE_SCHEMA_VERSION` (`4`). Schema 3 adds `[rule] advice`; schema 4 adds `[rule] rulesets` and the
+`[standard]` section. `RULE_KEY_SCHEMAS` and `RULE_SECTION_SCHEMAS` map them to the first schema that accepts them, and
+the loader refuses them in an older file (`The key 'advice' needs schema 3.`, hint `Set 'schema = 4'.`). Any other
+schema value is refused with the list of readable schemas. Every built-in rule file is schema 4
+(`JT_RULES_JCCS_Rationales` requires the current schema). Sections:
 
 | Section                      | Content                                                                                       |
 |------------------------------|-----------------------------------------------------------------------------------------------|
-| `[rule]`                     | `schema`, `id` (= `<category>/<name>` of the path), metadata, severity                        |
+| `[rule]`                     | `schema`, `id` (= `<category>/<name>` of the path), metadata, severity, `rulesets` (custom)   |
+| `[standard]`                 | `ref`: section of the guide of the set (schema 4, `rulesets.py:read_standard`)                |
 | `[epitech]`                  | `ref` (display code, e.g. `C-F4`), `version`, `banana`, `manual_part`                         |
 | `[argument:<name>]`          | Typed, user-tunable values (`type`, `default`, `min`, `max`, ...)                             |
 | `[check:<id>]`               | `kind` (primitive), selection (`target`, `where.*`), parameters, `message`, `fix`, `fix.kind` |
@@ -112,6 +120,7 @@ Authoring rules for built-in rules are in `devs/docs/howto/add-rule.md` §1 and 
 `sources/rules/loader.py:RuleFileReader` refuses, with file and line:
 
 - an `id` that does not match the file location, an unknown section or key, a wrong schema;
+- `rulesets` in a rule that is not a custom rule (`package` other than `project`);
 - an unknown `kind` (or a reserved one: `sources/constants.py:RESERVED_KINDS`);
 - a `target` or `where.*` key the primitive does not accept, an unknown message placeholder
   (`sources/constants.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and the arguments);
@@ -119,51 +128,127 @@ Authoring rules for built-in rules are in `devs/docs/howto/add-rule.md` §1 and 
 - `fix` without `fix.kind`, or a `fix.kind` not in `sources/constants.py:FIX_KINDS` (with a suggestion);
 - a `stable` rule without at least one good and one bad example.
 
-### 4.4 Catalog
+### 4.4 Rulesets and identity
 
-`sources/rules/catalog.py:RuleCatalog.load` loads the built-in rules (`BUILTIN_RULES_DIRECTORY`) and the custom rule
-directories given to it. The constructor refuses a rule ID defined twice, a custom rule that reuses a built-in rule
-name (plan 03, RULE-10), and a selector (alias or code) used by two rules.
+Plan 22. A ruleset (`sources/rules/rulesets.py:Ruleset`) is a folder `sources/rules/sets/<set>/` with a
+`ruleset.ini`: `[ruleset]` `name` (= folder), `language` (a key of `sources/constants.py:LANGUAGE_FILE_KINDS`),
+`title`, `summary`, `code_prefix`, `default`, `silent`, and `[standard]` `name`, `version`, `url`.
+`load_ruleset` refuses an unknown section or key, a name that differs from the folder, an unknown language and a
+missing prefix. `RulesetRegistry` refuses two sets with one qualified name, two sets of a language with one prefix and
+two default sets of a language.
 
-Selectors accepted by `RuleCatalog.resolve`: `*`, `<category>`, `<category>/*`, `<category>/<name>`, an alias such as
-`C-L1`, and `<rule>:<check>` for one check. Unknown selectors raise `UnknownSelectorError` with suggestions.
+| Set       | Prefix | Default | Rules today                    |
+|-----------|--------|---------|--------------------------------|
+| `epitech` | `C-`   | yes     | the 42 rules of 2.2.0          |
+| `linux`   | `LNX-` | no      | `LNX-F1`, `LNX-G1`             |
+| `gnu`     | `GNU-` | no      | `GNU-F1`                       |
+
+A rule's identity comes from where it is loaded (`RuleFileReader.read(category, name, builtin, package, ruleset,
+language)`):
+
+| Field / property | Rule of a set                          | Custom rule                  |
+|------------------|----------------------------------------|------------------------------|
+| `id`             | `jccs:<set>/<category>/<name>`         | `project:<category>/<name>`  |
+| `package`        | `jccs` (`BUILTIN_PACKAGE`)             | `project` (`PROJECT_PACKAGE`) |
+| `ruleset`        | `<set>`                                | None                         |
+| `qualified_set`  | `jccs:<set>`                           | None                         |
+| `local_id`       | `<category>/<name>` (the `id` key)     | `<category>/<name>`          |
+| `custom`         | False                                  | True                         |
+| `code`           | `code`, else `[epitech] ref`, else `id` | same                        |
+
+`RulesetSelection` (`sets`: qualified set per language; `non_default`: the entries that are not the language default)
+is the set of each language for one run, built by `RulesetRegistry.selection(chosen)` from the defaults and the
+chosen sets. `parse_ruleset_values` reads `<set>`, `<language>=<set>` and qualified names (`--ruleset`, `[rulesets]`)
+and returns the problems as (message, hint).
+
+### 4.5 Catalog
+
+`sources/rules/catalog.py:RuleCatalog.load` loads the rules of every built-in set (once per process,
+`_builtin_rules`, `lru_cache`) and the custom rule directories given to it. The constructor refuses:
+
+- a rule ID defined twice;
+- a code of a set rule that does not start with the prefix of its set, an explicit code of a custom rule that does not
+  start with `custom_prefix` (`[rules] custom_prefix`, `PRJ-` by default) (`_check_code`);
+- a code used by two rules of one language;
+- a selector (code, Epitech reference, alias) used by two rules, except a custom rule whose alias is the code of a set
+  rule (`_shared_alias`, the copy of `rule --duplicate`, SET-14): that selector then resolves to both, set rule first.
+
+`rule_in_scope(rule, selection)` is the default activity: a rule of a selected set, or a custom rule whose `rulesets`
+restriction is empty or names a selected set. `in_scope(selection)` lists them.
+
+Selectors accepted by `RuleCatalog.resolve(selector, source=, selection=)` (plan 22 §4):
+
+| Selector                                | Resolves to                                           |
+|-----------------------------------------|-------------------------------------------------------|
+| `*`                                     | `in_scope(selection)`                                 |
+| `<package>:*`, `<package>:<set>/*`      | every rule of the package, of the set                 |
+| `<package>:<set>/<category>[/*]`        | the rules of a category of a set                      |
+| `project:<category>[/*]`                | the custom rules of a category                        |
+| `<package>:<set>/<category>/<name>`     | one rule                                              |
+| code or alias (`C-F4`)                  | its owners (`owners`)                                 |
+| code pattern (`C-F*`, fnmatch)          | every rule with a matching code or alias              |
+| any one-rule form + `:<check>`          | one check                                             |
+
+A 2.x form (`<category>`, `<category>/*`, `<category>/<name>[:check]`) raises
+`sources/errors/config.py:BareRuleIdError` with the qualified suggestion, ranked by `rule_in_scope` (`_refuse_bare`);
+anything else unknown raises `UnknownSelectorError` with close matches. `get(ref, selection=)` returns one rule by
+qualified ID, code or alias (the set rule for a shared code). `categories` stays the sorted bare category names of
+every set.
 
 `sources/rules/catalog.py:matches_keyword(rule, keyword)` is the filter of `rule --search` and of the search of the
-Rules tab of `jccs ui`: a case-insensitive substring of the selectors (ID, Epitech reference, aliases), the title,
-the summary or a tag.
+Rules tab of `jccs ui`: a case-insensitive substring of the selectors (qualified ID, code, Epitech reference,
+aliases), the title, the summary or a tag.
 
-### 4.5 Rule skeleton
+### 4.6 Rule skeleton
 
 `sources/rules/template.py:render_rule_skeleton` returns a complete, valid rule file with every field present and
-`status = preview` (no examples required), at schema `RULE_SCHEMA_VERSION` (3) with empty `rationale` and
-`advice` keys. `jccs rule --create` writes it.
+`status = preview` (no examples required), at schema `RULE_SCHEMA_VERSION` (4) with empty `rationale`, `advice`,
+`rulesets` and `[standard] ref` keys. `jccs rule --create` writes it.
 
-### 4.6 JSON views
+### 4.7 JSON views
 
 `sources/rules/payload.py` holds the JSON documents of `rule --list --json`, `--search --json` and `--show --json`,
 moved out of `sources/subcommands/rule/render.py` so that the UI copies the same bytes (plan ui/06 UIR-18).
 `RuleState` pairs a `RuleDefinition` with its activity in the project and its configured raw values; it is built by
 `sources/configs/rule_settings.py:rule_states`. `rule_object(state, detailed)` gives the object of one rule (checks,
 examples and texts only when `detailed`); `render_rules_json` and `render_rule_json` wrap it with
-`RULE_JSON_SCHEMA_VERSION` (`1`). `argument_text` writes an argument value as an INI file would.
+`RULE_JSON_SCHEMA_VERSION` (`2`: `package`, `ruleset`, `language`, `selected`, and with `detailed` `rulesets` and
+`standard`). `RuleState.selected` is False for a rule outside the selected sets (`rule --list` shows `not selected`). `argument_text` writes an argument value as an INI file would.
 `sources/subcommands/rule/render.py` re-exports these names (`__all__`).
 
-### 4.7 Validation
+### 4.8 Validation
 
 `sources/rules/validation.py` holds `rule --validate` (plan ui/06 §8.5). A `RuleValidation` keeps the path, the loaded
-rule (or None), the problems (`line`, `message`, `hint`, in the order the command prints them) and the example
-counts; `payload()` is the object of `rule --validate --json`.
+rule (or None), the problems (`line`, `message`, `hint`, in the order the command prints them), the notes (remarks
+that never make the rule invalid) and the example counts; `payload()` is the object of `rule --validate --json`
+(`schema_version` 1, `problems` and `notes`).
 
-| Function                                    | Input                                   | Steps                                                                |
-|---------------------------------------------|-----------------------------------------|----------------------------------------------------------------------|
-| `validate_rule_file(path)`                  | A rule file                             | `read_rule_file`, name matches ID, `load_rule_text`, examples        |
-| `validate_rule_text(text, path, examples=)` | An unsaved text to be written at `path` | `rule_id_of`, name matches ID, `load_rule_text`, examples when asked |
-| `run_validation_examples(result)`           | A result whose rule loaded              | Runs the examples once                                               |
+| Function                                    | Input                                   | Steps                                          |
+|---------------------------------------------|-----------------------------------------|------------------------------------------------|
+| `validate_rule_file(path)`                  | A rule file                             | `_validate` with `read_rule_file`, examples    |
+| `validate_rule_text(text, path, examples=)` | An unsaved text to be written at `path` | `_validate` with `rule_id_of`, examples if set |
+| `run_validation_examples(result)`           | A result whose rule loaded              | Runs the examples once                         |
 
-- A load error (`RuleDefinitionError`, `IniSyntaxError`) is one problem with its line; a failing example adds one
-  problem per failing expectation (`sources/engine/examples.py:run_rule_examples`).
+`_validate` runs, in order:
+
+| Step                | Function            | Problems (invalid)                                               | Notes (valid)                                       |
+|---------------------|---------------------|------------------------------------------------------------------|-----------------------------------------------------|
+| Origin              | `_origin`           | the configuration of the project does not load                   | -                                                   |
+| Location            | `_check_location`   | file name, extension; folder when the file is where jccs loads it | outside the rules directory; no project around it   |
+| Load                | `_load`             | every load error (section 4.3); stops here                       | -                                                   |
+| Catalog             | `_catalog`          | code prefix (set or `custom_prefix`), ID used by another file, code or selector clash | another project rule file does not load |
+| References          | `_check_references` | unknown or self `supersedes`, `conflicts_with`, `deprecated_by`; unknown `rulesets`; invalid `requires_jccs` | `deprecated_by` without `deprecated` status; `requires_jccs` not met |
+| Binding             | `_check_binding`    | a check that `build_plan` cannot bind with the default arguments | -                                                   |
+| Project             | `_check_project`    | invalid `[rule:<id>]` value; the project plan fails with the rule | the rule does not run: rulesets, preview, turned off |
+| Contents            | `_check_contents`   | -                                                                | unused argument, no example, no summary, no rationale |
+| Examples            | `_run_examples`     | one per failing expectation; an exception of the runner          | skipped when a problem was found before             |
+
+- The origin decides the identity: a file under `sources/rules/sets/<set>/<category>/` loads as a rule of that set;
+  any other file as a custom rule of the project found by `find_project_root` from its folder.
+- Binding, project and examples run only when no problem was found before, so that one mistake gives one message.
 - The rule editor of `jccs ui` validates its buffer with `validate_rule_text` in a job (`sources/ui/backend/rules.py`);
-  a save checks only that the text loads (`examples=False`) before writing it.
+  a save checks only that the text loads (`examples=False`) before writing it. The UI shows the notes too
+  (`Validation.notes`, `note_lines`).
 - `run_validation_examples` has no caller in `sources/`.
 - An unreadable file raises `ProjectEnvironmentError` from `validate_rule_file`; nothing is written.
 
@@ -206,8 +291,8 @@ Helpers shared by primitives: `sources/rules/primitives/base.py:node_finding`, `
 | `symbol_linkage`    | project    | Non-static symbols used by no other file (heuristic)        | `symbol_kinds`, `exempt`            | `project.py`     |
 | `const_correctness` | project    | Pointer parameters whose data is never modified (heuristic) | -                                   | `semantic.py`    |
 
-The complete parameter list of a primitive is its `parameters` class variable; `jccs rule --show <category> <rule>`
-prints the parameters a rule uses. `node_forbid` patterns and spacing classes are specified in plan 03 §6.4-6.5.
+The complete parameter list of a primitive is its `parameters` class variable; `jccs rule --show <rule>` prints
+the parameters a rule uses. `node_forbid` patterns and spacing classes are specified in plan 03 §6.4-6.5.
 
 ### 5.2 Cross-file reads
 
@@ -225,15 +310,16 @@ primitive that reads another file outside the facts, or a fact the digest does n
 
 ## 6. Built-in rule files
 
-`sources/rules/categories/<category>/<name>.ini`, one file per rule, `<category>` and `<name>` in snake_case
-(`sources/constants.py:IDENTIFIER_PATTERN`). The nine category folders are the sections of the
-Epitech C Coding Style plus `extensions/`. The rule-by-rule matrix (codes, checks, detection, fixes) is maintained
-in devs/plans/03-rule-system.md §4 and §4.1; it is not copied here.
+`sources/rules/sets/<set>/<category>/<name>.ini`, one file per rule, `<category>` and `<name>` in snake_case
+(`sources/constants.py:IDENTIFIER_PATTERN`), next to the `ruleset.ini` of the set (section 4.4). The nine category
+folders of `epitech` are the sections of the Epitech C Coding Style plus `extensions/`; `linux` and `gnu` use the
+same category names (plan 22, SET-15). The rule-by-rule matrix of `epitech` (codes, checks, detection, fixes) is
+maintained in devs/plans/03-rule-system.md §4 and §4.1; it is not copied here.
 
 - Byte-exact example contents (binaries, files without a final line break) are files next to the rule, referenced
-  by `fixture = <relative path>`; today `files_organization/fixtures/program` (an ELF file for `C-O1`).
-- Word lists are shared through `sources/rules/data/` and referenced with `file:../../data/<file>`.
-- Every built-in rule file is schema 3 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
+  by `fixture = <relative path>`; today `epitech/files_organization/fixtures/program` (an ELF file for `C-O1`).
+- Word lists are shared through `sources/rules/data/` and referenced with `file:../../../data/<file>`.
+- Every built-in rule file is schema 4 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
 - Every example of every built-in rule runs in `JT_ENGINE_JCCS_Examples` and in `jccs test`
   (`selftest/rules/...`), including the fix verification of `sources/engine/examples.py:_fix_problems`.
 
@@ -241,14 +327,21 @@ in devs/plans/03-rule-system.md §4 and §4.1; it is not copied here.
 
 | To add           | Where                                                                  | Recipe                             |
 |------------------|------------------------------------------------------------------------|------------------------------------|
-| A rule           | `sources/rules/categories/<category>/<name>.ini`                       | `devs/docs/howto/add-rule.md`      |
+| A rule           | `sources/rules/sets/<set>/<category>/<name>.ini`                       | `devs/docs/howto/add-rule.md`      |
+| A ruleset        | `sources/rules/sets/<set>/ruleset.ini`, a preset `<set>.ini`           | `devs/docs/howto/add-rule.md` §5   |
 | A primitive      | `sources/rules/primitives/<file>.py` and `PRIMITIVES` in `registry.py` | `devs/docs/howto/add-primitive.md` |
 | An argument type | `sources/enums.py:ArgumentType` and `ArgumentSpec._coerce_scalar`      | -                                  |
 | A fix on a check | `fix = safe` and `fix.kind` in the check, fixer in `sources/fixers/`   | `devs/docs/howto/add-fixer.md`     |
 
 ## 8. Invariants and limits
 
-INVARIANT: a rule ID always equals `<category>/<name>` of its file path (`sources/rules/loader.py:RuleFileReader.read`).
+INVARIANT: the `id` key of a rule always equals `<category>/<name>` of its file path, and its ID is
+`<package>:<set>/<category>/<name>` or `project:<category>/<name>` (`sources/rules/loader.py:RuleFileReader.read`).
+INVARIANT: every code of a set rule starts with the prefix of its set, and codes are unique per language
+(`RuleCatalog._check_code`, `JT_RULES_JCCS_Rulesets`).
+INVARIANT: `rule --validate` reports every problem `jccs check` would raise for a rule, and every built-in rule file
+           validates with no problem and no note (`JT_APPLICATION_JCCS_Rule:JT_rule_validate_context`).
+INVARIANT: a 2.x selector is never resolved: it raises `BareRuleIdError` (`JT_APPLICATION_JCCS_Migration`).
 INVARIANT: every `kind` of a loaded check is a key of `PRIMITIVES`
 (`sources/rules/loader.py:RuleFileReader._read_checks`).
 INVARIANT: every `fix.kind` is in `FIX_KINDS`, and `FIX_KINDS` equals the fixer registry (`JT_FIXERS_JCCS_Fixers`).
@@ -259,6 +352,9 @@ INVARIANT: every built-in rule has a rationale and an advice that pass the autho
 (`JT_RULES_JCCS_Rationales`).
 INVARIANT: `advice` is refused in a schema 2 file (`JT_RULES_JCCS_Loader:JT_loader_rule_schemas`).
 LIMIT:     `kind = python` and `kind = plugin` are reserved and refused (`RESERVED_KINDS`); no Python entry points.
+LIMIT:     `extensions/language_extensions` has no code: its code is its ID.
+TODO:      the full `linux` and `gnu` sets (SET-15), and the implicit `jccs:make` set of plan 22 §3.3 (Makefiles are
+           C files of `LANGUAGE_FILE_KINDS` until the language frontends of plan 20).
 LIMIT:     the `layer` of a primitive is declared, not enforced: a primitive can read any part of the project context.
 INVARIANT: a primitive reads files other than those of its `CheckRun` only through `ProjectContext` facts covered by
 `dependency_digest` (`JT_facts_only_context_diagnostics`, `JT_ENGINE_JCCS_Incremental`).

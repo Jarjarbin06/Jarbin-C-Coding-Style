@@ -519,7 +519,7 @@ Code: `sources/configs/cleanup.py` (file operations), `sources/subcommands/clean
 | Flag                             | Scope                                      | Removes                                                    | Combines with a subcommand |
 |----------------------------------|--------------------------------------------|------------------------------------------------------------|----------------------------|
 | `--clean`                        | Project of the cwd, or of the command's -r | `GENERATED_ENTRIES` and the result cache                   | yes, runs first            |
-| `--clean-all`                    | Same                                       | The whole `.JCCS`, after a backup and a confirmation       | yes, runs first            |
+| `--clean-all`                    | Project of the cwd                         | The whole `.JCCS`, after a backup and a confirmation       | no (usage error, 3.0.0)    |
 | `--restore <project>`            | Project of the cwd                         | Nothing: copies the latest backup into `.JCCS`             | no (usage error)           |
 | `--clean-backups <project\|all>` | Global directory                           | The backups of one project, or of every project with `all` | no (usage error)           |
 

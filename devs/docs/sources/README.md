@@ -106,14 +106,15 @@ the example truncation budget (`EXAMPLE_LINE_BUDGET`, `EXAMPLE_HEAD_LINES`, `EXA
 `EXAMPLE_TAIL_LINES`), and the rule file schemas (`RULE_SCHEMA_VERSION`, `SUPPORTED_RULE_SCHEMAS`,
 `RULE_KEY_SCHEMAS`). See `devs/docs/sources/explain.md` and `devs/docs/sources/rules.md` §4.1.
 
-Shared constants of the insights and terminal layout sit there too: `ANY_RULE` (`*` in `--only <category> *`, used
-by `check`), `LINES_PER_KLOC` (score and stats densities), `STORE_TIME_FORMAT` (UTC times of the history store and
-the snapshots) and `LOCAL_TIME_FORMAT` (local times of the `history` tables and the `stats` header),
-`SNAPSHOT_DIRECTORY_NAME` (`projects`) and `SNAPSHOT_SCHEMA_VERSION` (snapshot files), `MAXIMUM_SCORE` (highest score,
-`--fail-under` bound), `BADGE_LABEL` and `SCORE_SCHEMA_VERSION` (`jccs score`), `STATS_SCHEMA_VERSION`,
-`DEFAULT_STATS_TOP`, `STATS_BAR_WIDTH`, `STATS_BAR_CHARS` and `ASCII_STATS_BAR_CHARS` (`stats --graph`), and
-`DEFAULT_TERMINAL_WIDTH` (`sources/outputs/terminal/layout.py:terminal_width`). See
-`devs/docs/sources/insights.md` §3, §6.5 and §7 and `devs/docs/sources/subcommands.md` §12 and §13.
+Shared constants of the insights and terminal layout sit there too: `ANY_RULE` (`*`; since 3.0.0 `check` takes selectors
+and no longer reads it), `LINES_PER_KLOC` (score and stats densities), `STORE_TIME_FORMAT` (UTC times of the history
+store and the snapshots) and `LOCAL_TIME_FORMAT` (local times of the `history` tables and the `stats` header),
+`SNAPSHOT_DIRECTORY_NAME` (`projects-3`; the 2.x `LEGACY_SNAPSHOT_DIRECTORY_NAME`, `projects`, is never read) and
+`SNAPSHOT_SCHEMA_VERSION` (snapshot files), `MAXIMUM_SCORE` (highest score, `--fail-under` bound), `BADGE_LABEL` and
+`SCORE_SCHEMA_VERSION` (`jccs score`), `STATS_SCHEMA_VERSION`, `DEFAULT_STATS_TOP`, `STATS_BAR_WIDTH`, `STATS_BAR_CHARS`
+and `ASCII_STATS_BAR_CHARS` (`stats --graph`), and `DEFAULT_TERMINAL_WIDTH`
+(`sources/outputs/terminal/layout.py:terminal_width`). See `devs/docs/sources/insights.md` §3, §6.5 and §7 and
+`devs/docs/sources/subcommands.md` §12 and §13.
 
 Shared constants of `jccs doctor`: `DOCTOR_HTTP_TIMEOUT` (3 s, update check), `DOCTOR_SCHEMA_VERSION` (`--json`),
 `CACHE_WARNING_SIZE` (512 MiB, `project.cache`), `HOOK_MARKER` (`# jccs-hook:`, `project.hooks`),

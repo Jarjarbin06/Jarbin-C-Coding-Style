@@ -93,7 +93,7 @@ To fix part of the project, name the files or folders, or select rules with `--o
 `--only` reads every value that follows it:
 
 ```bash
-jccs check src/main.c --fix --only global_scope trailing_spaces
+jccs check src/main.c --fix --only C-G7
 ```
 
 ## Confirm each fix
@@ -208,8 +208,9 @@ jccs check --fix --no-backup
 | `C-L4`                   | Moves braces to the expected line                                        |
 | `C-L6`, `C-G2`           | Adds or removes blank lines (after declarations, between functions)      |
 
-The **Safe fix** column of the [rules reference](../reference/rules/README.md#all-rules) is the up-to-date list. For
-one rule, `jccs rule --show <category> <rule>` prints `fix: <kind>` next to each fixable check.
+The **Safe fix** column of the [rules reference](../reference/rules/epitech/README.md#all-rules) is the up-to-date
+list; each ruleset has its own page. For one rule, `jccs rule --show <rule>` prints `fix: <kind>` next to each fixable
+check.
 
 Never fixed: names (variables, functions, files), function length and parameters, headers, include guards,
 anything that changes the code, and review items. Fix them by hand.

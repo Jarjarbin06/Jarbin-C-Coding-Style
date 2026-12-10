@@ -151,3 +151,40 @@ class UnknownSelectorError(ConfigError):
         """
         super().__init__(f"Unknown rule selector '{selector}'.", suggestion_hint(suggestions), path=path)
         self.selector: str = selector
+
+
+class BareRuleIdError(UnknownSelectorError):
+    """
+        A 2.x rule ID (`<category>/<name>`, a bare category) used where JCCS 3.0.0 needs a qualified ID or a code
+        (plan 22, SET-04).
+        (JException -> JccsError -> ConfigError -> UnknownSelectorError)
+
+        Attributes
+        ----------
+        selector : str
+            The selector as written by the user.
+    """
+
+    def __init__(self, selector: str, suggestion: str | None, guide: str, *, path: str | None = None) -> None:
+        """
+            Create the error.
+
+            Parameters
+            ----------
+            selector : str
+                The selector as written by the user.
+            suggestion : str | None
+                The qualified form to use (`jccs:epitech/functions/number_of_lines (C-F4)`), or None.
+            guide : str
+                Link to the migration guide.
+            path : str | None
+                File the selector was found in.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        message: str = f"'{selector}' is not a rule ID in JCCS 3.0.0" + (f"; did you mean {suggestion}?" if suggestion else ".")
+        ConfigError.__init__(self, message, f"Rule IDs are qualified since 3.0.0. See the migration guide: {guide}", path=path)
+        self.selector: str = selector

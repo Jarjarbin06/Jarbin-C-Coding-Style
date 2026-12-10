@@ -2,7 +2,7 @@
 
 Code:    sources/diagnostics/
 Plans:   devs/plans/06-diagnostic-system.md
-Checked: 2026-12-07
+Checked: 2026-12-10
 
 The diagnostic model shared by the engine, the fixers and every output format, and the fingerprints that identify
 a finding across edits.
@@ -33,18 +33,18 @@ The end column is the column just after the span (exclusive), as in SARIF.
 
 `model.py:Diagnostic` (frozen):
 
-| Field                 | Meaning                                                                              |
-|-----------------------|--------------------------------------------------------------------------------------|
-| `rule_id`             | `<category>/<name>`, or an internal `jccs/*` code                                    |
-| `check_id`            | Check of the rule that produced it, or `None`                                        |
-| `code`                | Display code (`C-L3`); `display_code` adds `:<check>`                                |
-| `severity`            | Effective `SeverityLevel`                                                            |
-| `message`, `location` | Rendered message and primary span                                                    |
-| `detection`, `review` | `automatic`/`heuristic`/`manual`; `review` marks items that need a human             |
-| `data`                | Read-only payload (`value`, `limit`, ...) for JSON and SARIF                         |
-| `fix`, `fix_kind`     | Fix applicability of the check and its fixer name (`sources/constants.py:FIX_KINDS`) |
-| `tags`                | Tags of the rule                                                                     |
-| `fingerprint`         | Stable identity; `""` until assigned; excluded from equality                         |
+| Field                 | Meaning                                                                                 |
+|-----------------------|-----------------------------------------------------------------------------------------|
+| `rule_id`             | Qualified rule ID (`jccs:epitech/<category>/<name>`, `project:...`), or a `jccs/*` code |
+| `check_id`            | Check of the rule that produced it, or `None`                                           |
+| `code`                | Display code (`C-L3`); `display_code` adds `:<check>`                                   |
+| `severity`            | Effective `SeverityLevel`                                                               |
+| `message`, `location` | Rendered message and primary span                                                       |
+| `detection`, `review` | `automatic`/`heuristic`/`manual`; `review` marks items that need a human                |
+| `data`                | Read-only payload (`value`, `limit`, ...) for JSON and SARIF                            |
+| `fix`, `fix_kind`     | Fix applicability of the check and its fixer name (`sources/constants.py:FIX_KINDS`)    |
+| `tags`                | Tags of the rule                                                                        |
+| `fingerprint`         | Stable identity; `""` until assigned; excluded from equality                            |
 
 - `Diagnostic.sort_key` is the deterministic order of every report: path, line, column, rule, check, message.
 - `Diagnostic.is_manual` is true for manual checks, which never count toward failure.

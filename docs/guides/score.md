@@ -45,13 +45,13 @@ jccs score
 The output of `jccs score` looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-08 11:36, jccs 2.2.0)
+jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 2.2.0)
 
-Score    59/100 (E)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
-Density  7.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
-Counted  fatal 0  major 1  minor 4  failing findings (fail on minor)
-Lines    39                         non-blank lines of code
-Trend    +25 since 2026-12-08       score then: 34
+Score    56/100 (E)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
+Density  8.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
+Counted  fatal 0  major 2  minor 2  failing findings (fail on minor)
+Lines    51                         non-blank lines of code
+Trend    +27 since 2026-12-10       score then: 29
 ```
 
 The header names the project root, the local time of the scored check and the **JCCS** version that ran it. Each
@@ -63,7 +63,7 @@ line ends with what its value means:
 | `Density` | Weighted failing findings per 1000 lines of code, with 1 decimal                        |
 | `Counted` | Failing findings of each severity; `review` is added with `--strict`                    |
 | `Lines`   | Non-blank lines of the analysed files, at the time of the check                         |
-| `Trend`   | Change since a reference check and the score of that check; shown when one exists       |
+| `Trend`   | Change since a reference check and its score; `-` when earlier runs used other rulesets |
 
 ## How the score is computed
 
@@ -92,8 +92,8 @@ score    = 100 / (1 + density / 10), rounded half up
 - **Density 10 halves the score:** 10 weighted points per 1000 lines give 50. No failing finding gives 100.
 - **Review items:** they weigh 0, unless you add [`--strict`](#count-review-items-with-strict).
 
-In the example, 1 `major` and 4 `minor` findings give `weighted = 3 + 4 = 7`. The 39 lines count as 1 kLOC, so the
-density is 7 and the score is `100 / 1.7 = 58.8`, rounded to `59`: grade `E`.
+In the example, 2 `major` and 2 `minor` findings give `weighted = 6 + 2 = 8`. The 51 lines count as 1 kLOC, so the
+density is 8 and the score is `100 / 1.8 = 55.6`, rounded to `56`: grade `E`.
 
 > [!NOTE]
 > The score follows the project `fail_on`. With `fail_on = major` in `.JCCS/.jccs.ini`, `minor` findings do not
@@ -126,16 +126,15 @@ jccs score --strict
 The output looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-08 11:36, jccs 2.2.0)
+jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 2.2.0)
 
-Score    49/100 (F)                           100 is best; A from 90, B 80, C 70, D 60, E 50, F below
-Density  10.5 per kLOC                        weighted failing findings: fatal 10, major 3, minor 1, review 0.5
-Counted  fatal 0  major 1  minor 4  review 7  strict: every severity and review items count
-Lines    39                                   non-blank lines of code
-Trend    +15 since 2026-12-08                 score then: 34
+Score    42/100 (F)                            100 is best; A from 90, B 80, C 70, D 60, E 50, F below
+Density  14.0 per kLOC                         weighted failing findings: fatal 10, major 3, minor 1, review 0.5
+Counted  fatal 0  major 2  minor 2  review 12  strict: every severity and review items count
+Lines    51                                    non-blank lines of code
 ```
 
-The 7 heuristic review items add `3.5` to the weighted sum: `100 / (1 + 10.5 / 10) = 48.8`, rounded to `49`. No new
+The 12 heuristic review items add `6` to the weighted sum: `100 / (1 + 14 / 10) = 41.7`, rounded to `42`. No new
 check runs: the counts are recomputed from the snapshot.
 
 > [!NOTE]
@@ -147,13 +146,23 @@ check runs: the counts are recomputed from the snapshot.
 The `Trend` line compares the score with a reference check of the same project, chosen in the
 [history](history.md):
 
-1. The newest recorded full check started before today (local time), with the same rule selection.
-2. Otherwise, the oldest recorded full check of today, with the same rule selection.
+1. The newest recorded full check started before today (local time), with the same rule selection and rulesets.
+2. Otherwise, the oldest recorded full check of today, with the same rule selection and rulesets.
 3. Never the scored check itself.
 
 Without such a check, or without a readable history, the `Trend` line is left out. The rule selection is the
 `--only`, `--include`, `--exclude` and `--override` values with the project configuration: a check with another
-selection is never a reference. The delta is signed: `+25`, `-2`, `+0`.
+selection is never a reference. The delta is signed: `+27`, `-2`, `+0`.
+
+Since 3.0.0, a check with other [rulesets](selecting-rules.md) is never a reference either: its rules and codes
+differ. When every earlier check used other rulesets, the `Trend` line says so. After
+`jccs check --ruleset linux`, the demo project gives:
+
+```text
+Trend    -                          not compared: the earlier runs used other rulesets
+```
+
+The JSON output then has `"trend": null`.
 
 ## Add a badge to a README
 
@@ -164,7 +173,7 @@ file is replaced in one step:
 jccs score --badge docs/coding-style.svg
 ```
 
-The badge reads `coding style` on grey, then the score and grade (`59 E`) on the grade colour:
+The badge reads `coding style` on grey, then the score and grade (`56 E`) on the grade colour:
 
 | Grade | Colour    |
 |-------|-----------|
@@ -199,7 +208,7 @@ jccs score --shields > coding-style.json
 The file holds:
 
 ```json
-{"schemaVersion": 1, "label": "coding style", "message": "59 E", "color": "orange"}
+{"schemaVersion": 1, "label": "coding style", "message": "56 E", "color": "orange"}
 ```
 
 The colour names are `brightgreen` (A), `green` (B), `yellowgreen` (C), `yellow` (D), `orange` (E) and `red` (F).
@@ -252,38 +261,41 @@ jccs score --json
 {
   "schema_version": 1,
   "project": {
-    "id": "c1f421994dd078b6",
+    "id": "82b195b472509180",
     "root": "/home/user/demo"
   },
   "source": "last",
   "run": {
-    "id": 8,
-    "started_at": "2026-12-08T10:36:03Z",
+    "id": 3,
+    "started_at": "2026-12-10T13:13:00Z",
     "version": "2.2.0",
     "scope": "full",
-    "selection": "7d9e890c3e462076",
+    "selection": "dfc1a58ed05082d7",
     "fail_on": "minor",
     "strict": false,
     "exit_code": 84,
-    "score": 59,
-    "grade": "E"
+    "score": 56,
+    "grade": "E",
+    "rulesets": {
+      "c": "jccs:epitech"
+    }
   },
-  "score": 59,
+  "score": 56,
   "grade": "E",
-  "weighted": 7.0,
-  "lines": 39,
-  "density": 7.0,
+  "weighted": 8.0,
+  "lines": 51,
+  "density": 8.0,
   "strict": false,
   "counts": {
     "fatal": 0,
-    "major": 1,
-    "minor": 4,
+    "major": 2,
+    "minor": 2,
     "review": 0
   },
   "trend": {
-    "delta": 25,
-    "reference_run": 7,
-    "since": "2026-12-08T10:36:02Z"
+    "delta": 27,
+    "reference_run": 1,
+    "since": "2026-12-10T13:12:59Z"
   },
   "fail_under": null,
   "passed": true
@@ -295,18 +307,19 @@ jccs score --json
 | `schema_version` | Always `1`                                                                                |
 | `project`        | `id` (identifier of the project, as in `jccs history`) and `root`                         |
 | `source`         | Always `last`: the score comes from the last full check                                   |
-| `run`            | The scored check, as in `jccs stats --json`: history `id`, `started_at` (UTC), ...        |
+| `run`            | The scored check, as in `jccs stats --json`: history `id`, `started_at` (UTC), `rulesets` |
 | `score`, `grade` | The score from 0 to 100 and its grade                                                     |
 | `weighted`       | Weighted sum of the failing findings                                                      |
 | `lines`          | Lines of code                                                                             |
 | `density`        | Weighted failing findings per kLOC, with 3 decimals                                       |
 | `strict`         | Whether `--strict` was given                                                              |
 | `counts`         | Failing findings per severity, and `review` (heuristic review items, `0` without strict)  |
-| `trend`          | `delta`, `reference_run` (history id) and `since` (UTC start of the reference); or `null` |
+| `trend`          | `delta`, `reference_run` (history id) and `since` (UTC start of the reference), or `null` |
 | `fail_under`     | The `--fail-under` value, or `null`                                                       |
 | `passed`         | `false` only when `--fail-under` is given and the score is below it                       |
 
-With `--strict`, `run.score` stays the recorded score, while `score` is the strict one.
+With `--strict`, `run.score` stays the recorded score, while `score` is the strict one. `trend` is `null` without a
+reference check, with `--strict`, and when every earlier check used other rulesets.
 
 ## Troubleshooting
 
@@ -324,6 +337,8 @@ With `--strict`, `run.score` stays the recorded score, while `score` is the stri
 | `Unknown flag '--only' for 'score'.`                      | Selection flags belong to `jccs check`                   |
 | `Unknown flag '--last' for 'score'.`                      | Not needed: `jccs score` always scores the last check    |
 | No `Trend` line                                           | No reference check yet, or another rule selection        |
+| `not compared: the earlier runs used other rulesets`      | Expected: earlier checks used other rulesets             |
+| `No recorded check` right after an update to 3.0.0        | 2.x history is not read: run `jccs check` again          |
 
 The global folder, snapshot and badge messages end with exit code `4`, the usage errors with exit code `2`. A missing
 snapshot prints this hint:

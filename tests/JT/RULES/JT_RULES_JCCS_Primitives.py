@@ -32,9 +32,9 @@ def _run(checks: str, files: dict[str, bytes], applies_to: str = "c, h", argumen
     """
     text: str = f"[rule]\nschema = 2\nid = demo/sample\nseverity = minor\napplies_to = {applies_to}\n{arguments}{checks}"
     rule = load_rule_text(text, "demo", "sample")
-    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/sample",))
+    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/sample",))
     result = run_plan(plan, build_project_context(files))
-    return [diagnostic for diagnostic in result.diagnostics if diagnostic.rule_id == "demo/sample"]
+    return [diagnostic for diagnostic in result.diagnostics if diagnostic.rule_id == "project:demo/sample"]
 
 
 def _keys(diagnostics: list[Diagnostic]) -> list[str]:
@@ -186,7 +186,7 @@ def JT_message_rendering() -> None:
     arguments: str = "[argument:limit_name]\ntype = str\ndefault = width\n"
     check: str = "[check:x]\nkind = line_metric\nmax = 3\nmessage = {code}/{check} {path}:{line} {value}>{limit} {limit_name}\n"
     diagnostics = _run(check, {"a.c": b"abcd\n"}, arguments=arguments)
-    Assertion.eq(diagnostics[0].message, "demo/sample/x a.c:1 4>3 width", "invalid message")
+    Assertion.eq(diagnostics[0].message, "project:demo/sample/x a.c:1 4>3 width", "invalid message")
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ def JT_manual_review_items() -> None:
     items = _run(check, {"a.c": b"int f(void)\n{\n    return 0;\n}\n"})
     Assertion.eq(_keys(items), ["a.c:1:1:x"], "invalid review items")
     Assertion(items[0].review and items[0].is_manual, "review item not flagged")
-    Assertion.eq(items[0].message, "demo/sample: Is 'f' fine?", "invalid question")
+    Assertion.eq(items[0].message, "project:demo/sample: Is 'f' fine?", "invalid question")
 
 
 def JT_symbol_linkage_project_context() -> None:

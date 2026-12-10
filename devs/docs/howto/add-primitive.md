@@ -2,7 +2,7 @@
 
 Code:    sources/rules/primitives/, sources/rules/primitives/registry.py, sources/rules/primitives/base.py
 Plans:   devs/plans/03-rule-system.md, devs/plans/09-performance.md
-Checked: 2026-12-07
+Checked: 2026-12-10
 
 Recipe for a new check primitive: Python code that rules configure by data (`kind = <name>` in a `[check:*]`).
 Add one only when no existing primitive can express the check with parameters.
@@ -53,7 +53,7 @@ one file stays in that file.
 |------------------------------------------------------------|-----------------------------------------------------------------------|
 | `sources/rules/primitives/<module>.py`                     | The `Primitive` subclass                                              |
 | `sources/rules/primitives/registry.py`                     | Import and entry in `PRIMITIVES`                                      |
-| `sources/rules/categories/<category>/<name>.ini`           | A rule using it, with examples                                        |
+| `sources/rules/sets/<set>/<category>/<name>.ini`           | A rule using it, with examples                                        |
 | `devs/plans/03-rule-system.md`                             | Catalogue row                                                         |
 | `sources/analysis/facts.py`, `sources/analysis/project.py` | New fact and digest entry, only for a cross-file read not covered yet |
 | `sources/engine/incremental.py`                            | `FILE_SET_CHECKS` entry, only for a check that spans files            |

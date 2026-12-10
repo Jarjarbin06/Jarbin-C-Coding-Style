@@ -17,6 +17,7 @@ from sources.enums import (
     StorageFilter,
 )
 from sources.rules.arguments import ArgumentSpec
+from sources.rules.rulesets import PACKAGE_SEPARATOR, StandardInfo
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,13 +304,14 @@ class ExampleDefinition:
 @dataclass(frozen=True, slots=True)
 class RuleDefinition:
     """
-        A rule loaded from its `.ini` file (schema 2 or 3).
+        A rule loaded from its `.ini` file (schema 2 to 4).
         (dataclass)
 
         Attributes
         ----------
         id : str
-            `<category>/<name>`.
+            Qualified ID: `<package>:<set>/<category>/<name>`, or `project:<category>/<name>` for a custom rule
+            (plan 22, section 4.1).
         category : str
             Category directory.
         name : str
@@ -362,6 +364,16 @@ class RuleDefinition:
             Checks, in file order.
         examples : tuple[ExampleDefinition, ...]
             Executable examples.
+        package : str
+            Package of the rule (`jccs`, `project`).
+        ruleset : str | None
+            Set of the rule (None for a custom rule).
+        language : str
+            Language the rule checks.
+        rulesets : tuple[str, ...]
+            `[rule] rulesets` of a custom rule: the sets it runs with (empty: every set).
+        standard : StandardInfo
+            `[standard]` section: the guide section the rule follows.
     """
 
     id: str
@@ -391,6 +403,47 @@ class RuleDefinition:
     arguments: Mapping[str, ArgumentSpec]
     checks: tuple[CheckDefinition, ...]
     examples: tuple[ExampleDefinition, ...]
+    package: str = "project"
+    ruleset: str | None = None
+    language: str = "c"
+    rulesets: tuple[str, ...] = ()
+    standard: StandardInfo = StandardInfo()
+
+    @property
+    def local_id(self) -> str:
+        """
+            ID of the rule inside its set, as written in its file.
+
+            Returns
+            ----------
+            str
+                `<category>/<name>`.
+        """
+        return f"{self.category}/{self.name}"
+
+    @property
+    def qualified_set(self) -> str | None:
+        """
+            Qualified name of the set of the rule.
+
+            Returns
+            ----------
+            str | None
+                `<package>:<set>`, or None for a custom rule.
+        """
+        return f"{self.package}{PACKAGE_SEPARATOR}{self.ruleset}" if self.ruleset is not None else None
+
+    @property
+    def custom(self) -> bool:
+        """
+            Whether the rule is a custom rule of the project.
+
+            Returns
+            ----------
+            bool
+                True for `project:` rules.
+        """
+        return self.ruleset is None
 
     def check(self, check_id: str) -> CheckDefinition:
         """
@@ -419,7 +472,7 @@ class RuleDefinition:
     @property
     def selectors(self) -> tuple[str, ...]:
         """
-            Every name that selects this rule: ID, Epitech reference and aliases.
+            Every name that selects this rule: qualified ID, code, Epitech reference and aliases.
 
             Returns
             ----------
@@ -427,7 +480,9 @@ class RuleDefinition:
                 The selectors.
         """
         names: list[str] = [self.id]
-        if self.epitech.ref:
+        if self.code != self.id:
+            names.append(self.code)
+        if self.epitech.ref and self.epitech.ref not in names:
             names.append(self.epitech.ref)
         names.extend(alias for alias in self.aliases if alias not in names)
         return tuple(names)

@@ -9,7 +9,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.application import main
 from sources.cli.completion import generate_completion
-from sources.constants import ROOT_COMMAND
+from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND, SNAPSHOT_DIRECTORY_NAME
 from sources.enums import ExitCode, Shell
 from sources.services import Services
 from tests.JT.helpers import suite_exit_code
@@ -195,10 +195,10 @@ def JT_doctor_fix() -> None:
         script.parent.mkdir()
         script.write_text(OLD_ZSH_SCRIPT, encoding="utf-8")
         global_directory: Path = Path(env["JCCS_GLOBAL_DIR"])
-        (global_directory / "projects").mkdir(parents=True)
+        (global_directory / SNAPSHOT_DIRECTORY_NAME).mkdir(parents=True)
         global_directory.chmod(0o755)
-        (global_directory / "history.sqlite").write_bytes(b"garbage" * 200)
-        (global_directory / "projects" / "broken.json").write_text("{not json", encoding="utf-8")
+        (global_directory / HISTORY_FILE_NAME).write_bytes(b"garbage" * 200)
+        (global_directory / SNAPSHOT_DIRECTORY_NAME / "broken.json").write_text("{not json", encoding="utf-8")
         code, _, err = _run(["doctor", "--offline", "--fix"], root, env)
         Assertion(code == int(ExitCode.USAGE) and "needs a terminal" in err and "repair: regenerate ~/.zfunc/_jccs" in err, f"no terminal: {err!r}")
         code, _, err = _run(["doctor", "--offline", "--fix"], root, env, answer="n")
@@ -209,8 +209,8 @@ def JT_doctor_fix() -> None:
         Assertion(all(item["result"] == "done" for item in document["repairs"]) and len(document["repairs"]) == 5, f"repairs: {document['repairs']}")
         Assertion(script.read_text(encoding="utf-8") == generate_completion(ROOT_COMMAND, Shell.ZSH), "completion not regenerated")
         Assertion((root / ".JCCS").is_dir() and (global_directory.stat().st_mode & 0o777) == 0o700, ".JCCS or mode")
-        Assertion(any(path.name.startswith("history.sqlite.corrupt-") for path in global_directory.iterdir()), "history not moved aside")
-        Assertion(any(path.name.startswith("broken.json.corrupt-") for path in (global_directory / "projects").iterdir()), "snapshot not moved aside")
+        Assertion(any(path.name.startswith(f"{HISTORY_FILE_NAME}.corrupt-") for path in global_directory.iterdir()), "history not moved aside")
+        Assertion(any(path.name.startswith("broken.json.corrupt-") for path in (global_directory / SNAPSHOT_DIRECTORY_NAME).iterdir()), "snapshot not moved aside")
         Assertion(any((global_directory / "logs").glob("doctor-*.log")), "no repair log")
         code, _, err = _run(["doctor", "--offline", "--fix", "-y"], root, env)
         Assertion(code == int(ExitCode.OK) and "Nothing to repair" in err, f"nothing to repair: {err!r}")

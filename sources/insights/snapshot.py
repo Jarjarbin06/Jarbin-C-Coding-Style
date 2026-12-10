@@ -87,7 +87,7 @@ class SnapshotDiagnostic:
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     """
-        The last full `check` run of a project, kept in `<global>/projects/<id>.json` (plan 13, section 4.4).
+        The last full `check` run of a project, kept in `<global>/projects-3/<id>.json` (plan 13, section 4.4).
         (dataclass)
 
         Attributes
@@ -97,7 +97,8 @@ class Snapshot:
         root : str
             Project root.
         run : dict[str, Any]
-            The recorded run: id, started_at, version, scope, selection, fail_on, strict, exit_code, score, grade.
+            The recorded run: id, started_at, version, scope, selection, fail_on, strict, exit_code, score, grade,
+            rulesets (qualified set by language, plan 22, section 9).
         files : dict[str, int]
             Lines of code of each analysed file, by path.
         diagnostics : tuple[SnapshotDiagnostic, ...]
@@ -128,7 +129,7 @@ def snapshot_path(global_directory: Path, project: str) -> Path:
         Returns
         ----------
         Path
-            `<global>/projects/<id>.json`.
+            `<global>/projects-3/<id>.json`.
     """
     return global_directory / SNAPSHOT_DIRECTORY_NAME / f"{project}.json"
 
@@ -164,6 +165,7 @@ def build_snapshot(report: CheckReport, project: str, run_id: int, run: RunRecor
         "run": {
             "id": run_id, "started_at": run.started_at, "version": run.version, "scope": run.scope, "selection": selection,
             "fail_on": run.fail_on, "strict": bool(run.strict), "exit_code": run.exit_code, "score": run.score, "grade": run.grade,
+            "rulesets": run.ruleset_map(),
         },
         "totals": {
             "files": run.files, "lines": run.lines, "counted": run.counted, "review": run.review,

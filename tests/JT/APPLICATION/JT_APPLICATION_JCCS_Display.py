@@ -98,8 +98,8 @@ def JT_group_by_layouts() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root, env = _project(Path(directory))
         code, out, _ = _run(["check", "--no-history", "--group-by", "rule"], root, env)
-        Assertion(code == 84 and out.startswith("C-L4 layout_inside_a_function_scope/curly_brackets (6)\n  a.c:1:11 "), out)
-        Assertion("\nC-F6 functions/functions_without_parameters (3)\n" in out, "second block")
+        Assertion(code == 84 and out.startswith("C-L4 jccs:epitech/layout_inside_a_function_scope/curly_brackets (6)\n  a.c:1:11 "), out)
+        Assertion("\nC-F6 jccs:epitech/functions/functions_without_parameters (3)\n" in out, "second block")
         code, out, _ = _run(["check", "--no-history", "--group-by", "severity"], root, env)
         Assertion(out.startswith("major (4)\n  a.c:1:9 [C-F6] ") and "\nminor (" in out and "\ninfo (" not in out, out)
         _, flat, _ = _run(["check", "--no-history"], root, env)
@@ -164,7 +164,7 @@ def JT_since_last() -> None:
         since: dict = document["summary"]["since_last"]
         Assertion(since["new"] == 5 and since["fixed"] == fixed and since["reference_run"]["selection_changed"] is False, f"{since}")
         Assertion.eq(document["summary"]["diagnostics"]["total"], len(document["diagnostics"]), "totals of the shown ones")
-        code, _, err = _run(["check", "--since-last", "--no-history", "-R", "functions", "*"], root, env)
+        code, _, err = _run(["check", "--since-last", "--no-history", "-R", "jccs:epitech/functions/*"], root, env)
         Assertion("different rule selection" in err, f"selection note: {err}")
         for argv in (["--diff", "--fix"], ["--rollback", "latest"], ["--stdin", "--stdin-filename", "a.c"]):
             Assertion.eq(_run(["check", "--since-last", *argv], root, env)[0], int(ExitCode.USAGE), f"{argv}")

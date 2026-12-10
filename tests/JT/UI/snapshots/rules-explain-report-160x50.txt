@@ -2,18 +2,18 @@
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
  Catalogue  Detail  Editor  Custom  Explain
  writes .JCCS/.jccs.ini
-  Search code, title, id, alia  group: category     ▼  kind: all           ▼       47 codes   jccs │ C-A1  Constant pointers
- Code                Title                       Kind       Sev     State                          │ advanced/constant_pointers
- advanced  C-A                                                                                     │ info  heuristic  stable  on
+  Search code, title, id, alia  group: category     ▼  kind: all           ▼       50 codes   jccs │ C-A1  Constant pointers
+ Code                Title                       Kind       Sev     State                          │ jccs:epitech/advanced/constant_pointers
+ epitech/advanced                                                                                  │ info  heuristic  stable  on
    C-A1              Constant pointers           builtin    info    on                             │
    C-A2              Typing                      builtin    info    on                             │ Why
    C-A3              Line break at the end of f  builtin    info    on                             │   Marking read-only data const documents what a function
    C-A4              static                      builtin    info    on                             │ promises not to change.
- control_structures                                                                                │
+ epitech/control_st                                                                                │
    C-C1              Conditional branching       builtin    major   on                             │ Fix
    C-C2              Ternary operators           builtin    major   on                             │   No safe fix. Add const to the pointed type of each
    C-C3              goto                        builtin    major   on                             │ pointer whose data the function only reads, as in char
- functions  C-F                                                                                    │ const *text.
+ epitech/functions                                                                                 │ const *text.
    C-F1              Coherence of functions      builtin    minor   on                             │
    C-F2              Naming functions            builtin    minor   on                             │ Enter full explanation (E)
    C-F3              Number of columns           builtin    major   on                             │
@@ -22,7 +22,7 @@
    C-F6              Functions without paramete  builtin    major   on                             │
    C-F7              Structures as parameters    builtin    major   on                             │
    C-F8              Comments inside a function  builtin    minor   on                             │
- global_scope  C-G                                                                                 │
+ epitech/global_sco                                                                                │
    C-G1              File header                 builtin    minor   on                             │
    C-G2              Separation of functions     builtin    minor   on                             │
    C-G3              Indentation of preprocesso  builtin    minor   on                             │
@@ -33,18 +33,18 @@
    C-G8              Leading/trailing lines      builtin    minor   on                             │
    C-G9              Constant values             builtin    minor   on                             │
    C-G10             Inline assembly             builtin    fatal   on                             │
- header_files  C-H                                                                                 │
+ epitech/header_fil                                                                                │
    C-H1              Content                     builtin    major   on                             │
    C-H2              Include guard               builtin    major   on                             │
    C-H3              Macros                      builtin    major   on                             │
- layout_inside_a_fu                                                                                │
+ epitech/layout_ins                                                                                │
    C-L1              Code line content           builtin    major   on                             │
    C-L2              Indentation                 builtin    minor   on                             │
    C-L3              Spaces                      builtin    minor   on                             │
    C-L4              Curly brackets              builtin    minor   on                             │
    C-L5              Variable declarations       builtin    major   on                             │
    C-L6              Blank lines                 builtin    minor   on                             │
- files_organization                                                                                │
+ epitech/files_orga                                                                                │
    C-O1              Contents of the repository  builtin    major   on                             │
 
  y Copy the code  c Copy explain --list --json  g Cycle the grouping  / Search  Ctrl+S Save the pending changes  d Diff of the pending changes  u Re▏^p palette

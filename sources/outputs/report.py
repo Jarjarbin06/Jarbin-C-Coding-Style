@@ -6,13 +6,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.constants import SEVERITY_ORDER
+from sources.constants import PROJECT_PACKAGE, SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckReport
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
 from sources.errors.environment import ProjectEnvironmentError
 from sources.explain.model import ShortExplanation
+from sources.rules.rulesets import PACKAGE_SEPARATOR
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +173,53 @@ class ReportView:
         """
         counts: Counter[SeverityLevel] = Counter(item.severity for item in diagnostics)
         return {level.value: counts.get(level, 0) for level in SEVERITY_ORDER}
+
+    def rulesets(self) -> dict[str, str]:
+        """
+            Qualified set of each language of the run (plan 22, section 7.1).
+
+            Returns
+            ----------
+            dict[str, str]
+                `{language: qualified set}`, sorted by language (empty for a plan built by hand).
+        """
+        selection = self.report.plan.rulesets
+        return dict(sorted(selection.sets.items())) if selection is not None else {}
+
+    def rulesets_header(self) -> str | None:
+        """
+            Header line of the text report when a language uses a set that is not its default (plan 22, section 7.1).
+
+            Returns
+            ----------
+            str | None
+                e.g. "Rulesets: c=linux", or None when every language uses its default set.
+        """
+        selection = self.report.plan.rulesets
+        if selection is None or not selection.non_default:
+            return None
+        return "Rulesets: " + ", ".join(
+            f"{language}={qualified.partition(PACKAGE_SEPARATOR)[2]}" for language, qualified in sorted(selection.non_default.items())
+        )
+
+    def ruleset_of(self, diagnostic: Diagnostic) -> str:
+        """
+            Set a diagnostic comes from: the qualified set of its rule, `project` for a custom rule.
+
+            Parameters
+            ----------
+            diagnostic : Diagnostic
+                The diagnostic.
+
+            Returns
+            ----------
+            str
+                e.g. "jccs:linux" or "project"; "" for an internal code.
+        """
+        rule = self.report.catalog.rules.get(diagnostic.rule_id)
+        if rule is None:
+            return ""
+        return rule.qualified_set or PROJECT_PACKAGE
 
     def rule_totals(self) -> list[tuple[str, str, SeverityLevel, int]]:
         """
