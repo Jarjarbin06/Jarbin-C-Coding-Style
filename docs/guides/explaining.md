@@ -72,7 +72,7 @@ Turn off
     [override:<glob>]
     disable = C-F4
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/functions.md#c-f4-number-of-lines
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/functions.md#c-f4-number-of-lines
 ```
 
 `jccs explain` takes exactly one code. It only reads: it never creates `.JCCS/` and never changes a file.
@@ -126,7 +126,7 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/troubleshooting.md
 ```
 
 ## See the values of a project
@@ -200,7 +200,7 @@ jccs explain functions/number_of_lines --json
 ```json
 {
   "schema_version": 1,
-  "jccs_version": "2.1.0",
+  "jccs_version": "2.2.0",
   "query": "functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {

@@ -3,7 +3,7 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
-## [Unreleased]
+## [2.2.0] - 2026-12-10
 
 ### Added
 

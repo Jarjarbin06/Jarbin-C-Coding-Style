@@ -57,13 +57,13 @@ jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3
 The job needs **Python** 3.12, **pipx**, `git`, and access to **PyPI**.
 
 ```bash
-pipx install "jarbin-c-coding-style==2.1.0"
+pipx install "jarbin-c-coding-style==2.2.0"
 export PATH="$HOME/.local/bin:$PATH"
 jccs info --check-env
 ```
 
-Replace `2.1.0` with the version you want, and keep it pinned. In a throwaway container with **Python** 3.12, such as
-the `python:3.12` image, `pip install "jarbin-c-coding-style==2.1.0"` works too. `jccs info --check-env` exits with
+Replace `2.2.0` with the version you want, and keep it pinned. In a throwaway container with **Python** 3.12, such as
+the `python:3.12` image, `pip install "jarbin-c-coding-style==2.2.0"` works too. `jccs info --check-env` exits with
 exit code `4` when **Python**, a dependency or `git` is wrong, so a broken install fails the job before the check.
 
 ## Run the check

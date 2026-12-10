@@ -1,6 +1,6 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-2.1.0-1f6feb)
+![Version](https://img.shields.io/badge/version-2.2.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)

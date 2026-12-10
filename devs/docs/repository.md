@@ -28,7 +28,7 @@ integration definitions and version records.
 | Key                                | Value                                            | Kept in sync with                                        |
 |------------------------------------|--------------------------------------------------|----------------------------------------------------------|
 | `project.name`                     | `jarbin-c-coding-style`                          | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `2.1.0`                                          | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.version`                  | `2.2.0`                                          | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
 | `project.authors`                  | name and email                                   | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
 | `project.requires-python`          | `>=3.12`                                         | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
 | `project.license`                  | `GPL-3.0-or-later`                               | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
@@ -109,7 +109,7 @@ contain the section of a version before that version is tagged.
 
 ## 6. VERSION
 
-One line, the version as a tag name (`v2.1.0`). No code, script or test reads it; it records the current version for
+One line, the version as a tag name (`v2.2.0`). No code, script or test reads it; it records the current version for
 people and future release tooling.
 
 ## 7. .gitignore

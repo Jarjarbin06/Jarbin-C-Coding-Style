@@ -40,7 +40,7 @@ jccs doctor
 The output looks like this:
 
 ```text
-jccs doctor  JCCS 2.1.0  /home/user/project
+jccs doctor  JCCS 2.2.0  /home/user/project
 
 install
   ok       python                3.12.16 (>= 3.12 required)
@@ -117,8 +117,8 @@ used by the [JSON output](#use-the-json-output).
 `git ls-remote`, and a failure is a `warning`, never an `error`. Online, its line reads one of:
 
 ```text
-  ok       update                2.1.0 is the latest release
-  warning  update                <version> is available (running 2.1.0)
+  ok       update                2.2.0 is the latest release
+  warning  update                <version> is available (running 2.2.0)
   warning  update                could not check for updates: git ls-remote failed: fatal: Could not read from remote repository
 ```
 
@@ -224,7 +224,7 @@ repair: move ~/project/.JCCS/cache/cache.sqlite aside
 repair: update .JCCS/.gitignore
 repair: chmod 700 ~/.JCCS-global
 Apply 4 repairs? [y/N] y
-jccs doctor  JCCS 2.1.0  /home/user/project
+jccs doctor  JCCS 2.2.0  /home/user/project
 ...
 Summary: 20 ok, 1 warning, 0 error, 2 skipped.
 ```
@@ -304,7 +304,7 @@ jccs doctor --offline --only shell --only project
 Outside a project, the project checks are skipped:
 
 ```text
-jccs doctor  JCCS 2.1.0  (not inside a project)
+jccs doctor  JCCS 2.2.0  (not inside a project)
 
 project
   skipped  directory             not inside a project
@@ -330,7 +330,7 @@ jccs doctor --offline --only global --json
 ```json
 {
   "schema_version": 1,
-  "jccs_version": "2.1.0",
+  "jccs_version": "2.2.0",
   "root": "/home/user/project",
   "offline": true,
   "groups": [

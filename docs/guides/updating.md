@@ -29,7 +29,7 @@ one with `jccs update`.
 
   ```text
   source: git
-  version: 2.1.0
+  version: 2.2.0
   ...
   ```
 
@@ -83,7 +83,7 @@ The notes are downloaded from **GitHub**, whatever the install method. `--notes`
    jccs update
    ```
 
-2. Read the question, for example `Update jccs 2.1.0 (git) to 2.2.0? [y/N]`, and answer `y`.
+2. Read the question, for example `Update jccs 2.2.0 (git) to 2.3.0? [y/N]`, and answer `y`.
 3. Check the new version:
 
    ```bash

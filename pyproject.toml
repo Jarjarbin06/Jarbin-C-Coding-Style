@@ -1,6 +1,6 @@
 [project]
 name = "jarbin-c-coding-style"
-version = "2.1.0"
+version = "2.2.0"
 description = "Check that C sources follow the Epitech C Coding Style (or your own rules), and fix the safe cases."
 readme = "README.md"
 authors = [
