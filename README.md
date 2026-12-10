@@ -145,16 +145,78 @@ Every flag of every command is in the [flag reference](docs/reference/flags.md).
 
 ## Contributing
 
-Work from a checkout installed with `make install`, then:
+Contributions go through your own fork and a pull request; nobody pushes to this repository directly.
 
-```bash
-make tests
-make docs
-```
+1. On **GitHub**, fork `Jarjarbin06/Jarbin-C-Coding-Style` to your account, then clone **your fork** (replace
+   `<you>` with your GitHub user name):
 
-`make tests` runs the **JarTest** suite. `make docs` regenerates the reference pages built from the code; a test fails
-when they are out of date. User pages follow [docs/STYLE.md](docs/STYLE.md) and developer pages follow
-[devs/docs/STYLE.md](devs/docs/STYLE.md).
+   ```bash
+   git clone https://github.com/<you>/Jarbin-C-Coding-Style.git
+   ```
+
+2. Install it for development. `make install` creates `.venv/` with the dependencies, the **JarTest** suite and
+   **Textual** (for `jccs ui`), and puts a `jccs` launcher in `~/.local/bin`:
+
+   ```bash
+   cd Jarbin-C-Coding-Style
+   ```
+
+   ```bash
+   make install
+   ```
+
+3. Link your clone to this repository (`upstream`); a fork made with the default options copies `main` only, and
+   every change starts from the `develop` branch of `upstream`:
+
+   ```bash
+   git remote add upstream https://github.com/Jarjarbin06/Jarbin-C-Coding-Style.git
+   ```
+
+   ```bash
+   git fetch upstream
+   ```
+
+   Then create a branch named after the change (`fix-zsh-completion`, `rule-c-v3`):
+
+   ```bash
+   git switch -c <branch> upstream/develop
+   ```
+
+4. Make the change with its tests and its documentation, in that order
+   ([developer documentation](devs/docs/README.md)):
+   - **Tests:** **JarTest** only (`tests/JT/<GROUP>/JT_<GROUP>_JCCS_<Name>.py`, see
+     [devs/docs/tests.md](devs/docs/tests.md)); never pytest or unittest.
+   - **Documentation:** user pages follow [docs/STYLE.md](docs/STYLE.md), developer pages follow
+     [devs/docs/STYLE.md](devs/docs/STYLE.md); never edit the generated pages of `docs/reference/` by hand.
+   - **Changelog:** one line in the `## [Unreleased]` section at the top of [CHANGELOG.md](CHANGELOG.md) (create it
+     if it is missing), under Added, Changed, Removed or Fixed.
+   - Code, comments, documentation and commit messages are in English.
+
+5. Check that everything passes before you push. `make docs` regenerates the reference pages built from the code (a
+   test fails when they are out of date), `make tests` runs the whole **JarTest** suite, `bin/jccs test --filter "selftest"` runs the
+   self-test of the program:
+
+   ```bash
+   make docs
+   ```
+
+   ```bash
+   make tests
+   ```
+
+   ```bash
+   bin/jccs test --filter "selftest"
+   ```
+
+6. Push the branch to your fork (`git push -u origin <branch>`), then open a pull request from `<you>:<branch>` to
+   `Jarjarbin06/Jarbin-C-Coding-Style:develop` (never to `main`: `main` only receives releases). Describe what changes
+   for users and how you tested it.
+
+7. For the next change, fetch `upstream` again and start a new branch from `upstream/develop` (step 3). If
+   `develop` moved while your pull request was open, update your branch with `git fetch upstream` and
+   `git rebase upstream/develop`, then push it again with `git push --force-with-lease`.
+
+Bug reports and ideas go to the [issues](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues).
 
 ## License
 
