@@ -8,12 +8,14 @@ from types import MappingProxyType
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 import sources.cache.store as store_module
-from sources.cache.codec import CacheCodecError, decode_diagnostic, encode_diagnostic
+from sources.cache.codec import decode_diagnostic, encode_diagnostic
 from sources.cache.fingerprint import engine_fingerprint
-from sources.cache.store import CACHE_FILE_NAME, CACHE_SCHEMA_VERSION, CacheStore
+from sources.cache.store import CacheStore
+from sources.constants import CACHE_FILE_NAME, CACHE_SCHEMA_VERSION
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.api import check_project
 from sources.enums import Detection, FixApplicability, SeverityLevel
+from sources.errors.internal import CacheCodecError
 from tests.JT.helpers import expect_error, suite_exit_code
 
 

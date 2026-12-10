@@ -1,8 +1,9 @@
 # outputs
 
 Code:    sources/outputs/
-Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md
-Checked: 2026-12-04
+Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
+         devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md
+Checked: 2026-12-09
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -17,8 +18,15 @@ Renderers receive the report after `sources/engine/api.py:hide_below`: diagnosti
 already removed, and `CheckReport.min_severity` and `CheckReport.hidden` say what was removed. No renderer filters by
 severity itself.
 
-Dependency rules (plan 01): outputs MAY import `diagnostics`, `utils`, `errors`; they MUST NOT import `engine` or
-`rules`. See section 9 for the current exceptions.
+Renderers never load rule files: under `check --explain` the handler builds the short explanations and passes them
+in the view (section 4.1).
+
+`terminal/layout.py` holds terminal helpers shared by subcommands that print tables and charts (`history`, `stats`):
+`text_table`, `terminal_width`, `ascii_only`. They are not renderers of a check report; `terminal_width` reads
+`COLUMNS` from `Services.env` and the terminal size.
+
+Dependency rules (plan 01): outputs MAY import `diagnostics`, `utils`, `errors` and `sources/explain/model.py`; they
+MUST NOT import `engine` or `rules`. See section 9 for the current exceptions.
 
 ## 2. Files
 
@@ -28,6 +36,7 @@ Dependency rules (plan 01): outputs MAY import `diagnostics`, `utils`, `errors`;
 | `registry.py`             | `RENDERERS`, `render_report`, `RenderOptions`, `ReportTarget`, `parse_report_target` |
 | `terminal/renderer.py`    | `render_text`, `TextOptions`, console levels `LEVEL_*`                               |
 | `terminal/style.py`       | `Style`: the only adapter over `jarbin_toolkit_console`                              |
+| `terminal/layout.py`      | `text_table`, `terminal_width`, `ascii_only` (shared by `history` and `stats`)       |
 | `json/renderer.py`        | `render_json`, `json_document`, `json_data`, `JSON_SCHEMA_VERSION`                   |
 | `json/report.schema.json` | JSON Schema (draft 2020-12) of the JSON report, contract v1                          |
 | `junit/renderer.py`       | `render_junit`                                                                       |
@@ -44,7 +53,8 @@ CheckReport
 engine.api.hide_below                    --min-severity: min_severity, hidden (subcommands.check.handler)
   |
   v
-outputs.report.ReportView.build          findings / review items split, multi-check rules
+outputs.report.ReportView.build          findings / review items split, multi-check rules,
+  |                                      explanations (explain.build.short_explanations, --explain)
   |
   +-- --format text --------------> outputs.terminal.renderer.render_text (TextOptions, Style)
   |
@@ -75,12 +85,36 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 | `fixed_line`      | `Fixed: N fix(es) in M file(s)` after `--fix`, else None                  |
 | `severity_totals` | Counts per severity, most severe first (`SEVERITY_ORDER`)                 |
 | `rule_totals`     | Per rule: code, title, worst severity, count, most findings first         |
+| `explanations`    | `ShortExplanation` by rule ID under `--explain`, else an empty mapping    |
+
+### 4.1 Explanations
+
+`ReportView.build(report, explanations)` takes an optional mapping of rule ID (internal codes are their own rule
+ID) to `sources/explain/model.py:ShortExplanation` (`lead`, `rationale`, `advice`, `doc`). The check handler builds
+it with `sources/explain/build.py:short_explanations` when `check --explain` or `[jccs] explain = true` is set
+(`devs/docs/sources/subcommands.md` §4.4); `ReportView.explanations` stores it read-only (`MappingProxyType`). A
+rule without an entry gets no decoration.
+
+| Format          | Decoration when the rule has an entry                                                           |
+|-----------------|-------------------------------------------------------------------------------------------------|
+| text (terminal) | `terminal/renderer.py:_explanation_lines`: `why: <lead>` and `see: jccs explain <code>`, dim    |
+| text (registry) | Same two lines, no styling (`--report text:<path>`, `--output`)                                 |
+| `json`          | `json/renderer.py:_diagnostic` adds `explanation = {rationale, advice, doc}`                    |
+| `sarif`         | Rule descriptor: `help.text` and `help.markdown`, `helpUri` fallback (section 6.4)              |
+| `html`          | `html/renderer.py:_explanation`: a collapsed "Why this matters" panel per diagnostic (6.6)      |
+| other formats   | Nothing: `junit` and `github` ignore the mapping                                                |
+
+The two text lines are indented by `sources/constants.py:EXPLAIN_INDENT` (4 spaces), under each diagnostic in the
+grouped layout (after its excerpt) and in the flat layout. `<code>` is `ReportView.code`, so a diagnostic of a
+multi-check rule points to its check selector.
 
 ## 5. Registry
 
 `sources/outputs/registry.py:RENDERERS` maps each `sources/enums.py:ReportFormat` to a function
-`(ReportView, RenderOptions) -> str`. `RenderOptions` carries `include_timing` (false under `--ci`), `summary_only`
-and `max_annotations`. Text through the registry is always flat and uncoloured (`--report text:<path>`).
+`(ReportView, RenderOptions) -> str`. `RenderOptions` carries `include_timing` (false under `--ci`), `summary_only`,
+`max_annotations`, `group_by` and `top`. Text through the registry is always flat and uncoloured
+(`--report text:<path>`); it follows `RenderOptions.group_by`, else `CheckReport.config.group_by` (`[jccs] group_by`),
+and `RenderOptions.top`, so a text report file has the console layout.
 
 `parse_report_target` reads `--report [FORMAT:]PATH`: a prefix is a format only when it names one; otherwise the
 format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.html`, `.htm`). Errors are
@@ -92,29 +126,60 @@ format comes from `FORMAT_BY_EXTENSION` (`.txt`, `.json`, `.xml`, `.sarif`, `.ht
 
 `sources/outputs/terminal/renderer.py:render_text`, driven by `TextOptions`:
 
-| Level                  | Prints                                                    |
-|------------------------|-----------------------------------------------------------|
-| `LEVEL_NORMAL`         | Findings, review items, rule summary, totals line, result |
-| `LEVEL_SILENT`         | Rule summary, totals line, result                         |
-| `LEVEL_SUPER_SILENT`   | Result line                                               |
-| `LEVEL_EXTREME_SILENT` | Nothing                                                   |
+| Level                  | Prints                                                            |
+|------------------------|-------------------------------------------------------------------|
+| `LEVEL_NORMAL`         | Findings, review items, rule summary, totals line, result, limits |
+| `LEVEL_SILENT`         | Rule summary, totals line, result, limits                         |
+| `LEVEL_SUPER_SILENT`   | Result line, limits line                                          |
+| `LEVEL_EXTREME_SILENT` | Nothing                                                           |
 
 The totals line is `Files analysed: N  |  Findings: N (<per severity>)  |  To review: N`, followed by
 `  |  Hidden: N below <level>` when `CheckReport.hidden` is not `0`.
+
+When `CheckReport.outcome.limits` is not None, a line follows the result:
+`Limits (<name>): ACCEPTED|REJECTED - <LimitsVerdict.summary()> (findings/tolerated). <limits_sentence>`, the word
+coloured by `Style.success` or `Style.failure` (engine.md §3.6).
 
 `grouped` (terminal, no `--ci`) groups by file with source excerpts and carets; otherwise every finding is one
 stable line `<path>:<line>:<column>: <severity> [<code>] <message>`. Colours come only from
 `terminal/style.py:Style`; a disabled `Style` returns text unchanged.
 
+`TextOptions.group_by` (`sources/enums.py:GroupBy`, plan 08 §4.4) and `TextOptions.top` (§4.5) shape the diagnostics
+part of `LEVEL_NORMAL`, built by `_findings_part`:
+
+| `group_by` | Blocks (`_blocks`, `_block_line`)                             | Order without `top` (`_natural_order`)  |
+|------------|---------------------------------------------------------------|-----------------------------------------|
+| `FILE`     | 2.1.0 layout: by file on a terminal, flat lines otherwise     | Path                                    |
+| `RULE`     | `<code> <rule id> (<count>)`, lines `<path>:<l>:<c> <msg>`    | Count (findings and review items), code |
+| `SEVERITY` | `<severity> (<count>)`, lines `<path>:<l>:<c> [<code>] <msg>` | `SEVERITY_BLOCKS`: fatal to info        |
+
+- Review items keep their own `To review (n):` part, laid out like the findings, with the same group order.
+- `_selected_groups` returns the groups shown and the number hidden. With `top`, `_ranked` orders the groups by
+  counted findings, then review items, then name, and keeps the first `top`; the part ends with
+  `... K more <GROUP_WORDS> hidden (--top N)`.
+- The rule summary, the totals line and the result line always count every diagnostic of the report.
+
+With `CheckReport.since_last` set (`--since-last`, engine.md, plan 13 §5), a line `New: N  Fixed: M` follows the
+fixed line, before the result; it ends with `  (no previous run)` when `SinceLast.reference` is None. The report
+already holds the new diagnostics only.
+
 ### 6.2 JSON
 
 `sources/outputs/json/renderer.py:json_document` builds the contract v1 object (`schema_version`, `tool`, `run`,
-`summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. `run.timing` is
+`summary`, `diagnostics`, `fixes`, `errors`); `render_json` serialises it with fixed key order. Each diagnostic
+gains an `explanation` object (`rationale`, `advice`, `doc`) only when `ReportView.explanations` has its rule
+(section 4.1); `advice` is `""` when the rule has none. The schema declares `explanation` as an optional property
+whose three keys are required, so the contract stays `schema_version` 1. `run.timing` is
 omitted when `include_timing` is false. `run.min_severity` is `CheckReport.min_severity` and `summary.hidden` is
 `CheckReport.hidden`; both are required by the schema. `summary.diagnostics` and `summary.review` count the
 diagnostics that remain after hiding. `run.cache` is `{"enabled": CacheStatistics.enabled, "directory": <cache
 directory or null>}` and `summary.files.cache_hits` is `CacheStatistics.hits` (`CheckReport.cache`); both are
-required by the schema. `json_data` makes diagnostic payloads JSON-safe (non-scalars become text).
+required by the schema. `run.limits` is `sources/engine/outcome.py:limits_payload(outcome.limits)`: `null` without
+limits, else `{name, status, exceeded, severities}`; the schema declares it as an optional `object|null` property, so
+the contract stays `schema_version` 1. With `CheckReport.since_last` set, `summary.since_last` is
+`{reference_run: SinceLast.reference | null, new, fixed}`; the schema declares it as an optional property (its three
+keys required), so the contract stays `schema_version` 1. `json_data` makes diagnostic payloads JSON-safe
+(non-scalars become text).
 The schema file is printed by `jccs info --schema` and checked against real reports by `JT_APPLICATION_JCCS_Info`
 and the self-test (`selftest/golden/report_formats`).
 
@@ -128,12 +193,30 @@ and the self-test (`selftest/golden/report_formats`).
 
 `render_sarif`: one run, `tool.driver.rules` sorted by rule ID (active rules plus rules with results; internal
 `jccs/*` codes from `INTERNAL_RULES`), one result per diagnostic with `partialFingerprints["jccs/v1"]`. Review items
-are `kind: review` with `level: none`, as SARIF requires. No timestamp: the output is deterministic.
+are `kind: review` with `level: none`, as SARIF requires. No timestamp: the output is deterministic. The run
+`properties` hold `findings`, `review`, `counted`, `fixed`, `severities` and `limits` (`limits_payload`, the object of
+`run.limits`).
+
+Descriptors come from `_rule_descriptor(rule, short)` and `_internal_descriptor(code, short)`. Without `--explain`
+(`short` is `None`) a rule descriptor has `help.text` (the rationale, when the rule has one) and `helpUri` (the
+rule's `docs_url`, when set); an internal code has neither. Under `--explain`, for a rule or code with an entry in
+`ReportView.explanations`:
+
+- `help` becomes `{"text": <rationale>, "markdown": _help_markdown(code, short)}`: the rationale, `**How to fix:**`
+  and the advice (when not empty), then ``See `jccs explain <code>` `` and `[the reference](<doc>)` when a link
+  exists, separated by blank lines;
+- `helpUri` stays `docs_url` when the rule has one, else falls back to `short.doc` (the reference page of the rule,
+  or the troubleshooting page for an internal code).
+
+The handler gives explanations for the rules of the active plan too (`devs/docs/sources/subcommands.md` §4.4), so
+every rule descriptor carries its help, with or without a finding.
 
 ### 6.5 GitHub
 
 `render_github`: one workflow command per diagnostic, most severe first (`::error`, `::warning`, `::notice`; review
-items are notices), then one plain summary line. Messages and properties are escaped (`DATA_ESCAPES`,
+items are notices), then one plain summary line, ending with `outcome.reason` (so with the limits verdict). With
+limits, one more command follows: `::error` (rejected) or `::notice` (accepted), `title=<name> limits`, message
+`limits_sentence` plus ` Findings/tolerated: <summary>.` Messages and properties are escaped (`DATA_ESCAPES`,
 `PROPERTY_ESCAPES`). Past `max_annotations`, or past `GITHUB_ANNOTATIONS_PER_JOB` (50) emitted, a `::notice` says
 what GitHub does not show.
 
@@ -143,10 +226,15 @@ what GitHub does not show.
 sortable per-rule table (`_rules_section`), fixes of a `--fix` run (`_fixes_section`), and one `<article class="item">`
 per diagnostic (`_item`) inside one open `<details class="group">` per file (`_file_groups`). Each item has a
 "Source and rule" dropdown: `_excerpt` (`CONTEXT_LINES` around the line, caret under the column, tabs expanded to
-`TAB_SIZE`) and `_about` (rule title, summary, rationale, Epitech reference). The JSON document is embedded in
-`<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped). The thresholds line under the outcome
-gives `fail_on`, `max_errors`, `--strict`, the lowest severity shown (`min_severity`) and, when not `0`, the hidden
-count.
+`TAB_SIZE`) and `_about` (rule title, summary, rationale, Epitech reference). Under `--explain`, `_explanation` adds
+after the dropdown a `<details class="more explain">`, collapsed, whose summary is `Why this matters: <lead>` and
+whose body (`.explain-body`) gives the rationale, `How to fix:` and the advice, the `jccs explain <code>` command
+with a copy button (`.js-only`), and the reference link; `_about` then drops its `Why` entry. The JSON document is
+embedded in `<script type="application/json" id="jccs-report">` (`<`, `>`, `&` escaped). The thresholds line under
+the outcome gives `fail_on`, `max_errors`, `--strict`, the lowest severity shown (`min_severity`) and, when not `0`,
+the hidden count. With limits, a `<p class="outcome passed|failed limits">` paragraph after the result line holds the
+text of the terminal `Limits` line (escaped). With `CheckReport.since_last` set, a `<p class="since-last">` paragraph
+follows it: `New: N  Fixed: M`, plus ` (no previous run)` without a reference run.
 
 - Every project text goes through `html.escape`; the page has exactly two `<script>` elements, both generated.
 - `SCRIPT` reads only `data-*` attributes: filters (search, severity, kind), regrouping (file, rule, none) by moving
@@ -182,6 +270,21 @@ INVARIANT: `jarbin_toolkit_console` is imported only by `terminal/style.py`, whi
 `JARBIN_CONSOLE_NO_BANNER=1`.
 LIMIT:     `report.py` imports `sources/engine/api.py:CheckReport` and `sources/engine/outcome.py`, and
 `sarif/renderer.py` imports `sources/rules/definition.py:RuleDefinition`, against the plan 01 dependency rules.
+INVARIANT: `outputs` imports `sources/explain/model.py` only (`ShortExplanation` in `report.py` and
+`sarif/renderer.py`), never the rest of `sources/explain/`.
+INVARIANT: without `--explain`, SARIF rule descriptors have no `help.markdown` and the html page has no "Why this
+matters" panel (`JT_APPLICATION_JCCS_Explain:JT_check_explain_sarif_html`).
+LIMIT:     `terminal/layout.py` imports `sources/services.py:Services` for `terminal_width`, outside the dependency
+list of section 1.
+INVARIANT: `--explain` changes neither the exit code, the counts nor the order of diagnostics: it only fills
+`ReportView.explanations` (`JT_APPLICATION_JCCS_Explain:JT_check_explain`).
 LIMIT:     HTML and SARIF reports of large projects are built in memory as one string.
+INVARIANT: text, JSON, SARIF and GitHub outputs carry the `[limits]` verdict, read from `Outcome.limits` only
+(`JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
+LIMIT:     JUnit carries no `[limits]` verdict; the HTML paragraph is not covered by a JarTest.
+INVARIANT: `--group-by` and `--top` change the diagnostics part of the text format only; the rule summary, the totals
+and the other formats are unchanged (`JT_APPLICATION_JCCS_Display`).
+LIMIT:     `group_by` and `top` reach only the text renderer; JSON, JUnit, SARIF, GitHub and HTML ignore them.
+LIMIT:     the HTML since-last paragraph appends " (no previous run)" with one space; the text line uses two.
 TODO:      `gitlab`, `checkstyle`, `jsonl` and `markdown` formats are backlog (plan 08, OUT-06).
 TODO:      SARIF `fixes[]` once fixes are exported with their edits (plan 08 §5).

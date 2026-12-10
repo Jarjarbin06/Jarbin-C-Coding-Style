@@ -56,6 +56,9 @@ outputs:
   exit_code:
     description: "Exit code of jccs check."
     value: ${{ steps.check.outputs.exit_code }}
+  limits:
+    description: "Verdict of the [limits] of the project: accepted, rejected, or none without limits."
+    value: ${{ steps.check.outputs.limits }}
 
 runs:
   using: "composite"

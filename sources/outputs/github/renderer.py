@@ -1,4 +1,6 @@
-from sources.diagnostics.model import SEVERITY_RANK, Diagnostic
+from sources.constants import SEVERITY_RANK
+from sources.diagnostics.model import Diagnostic
+from sources.engine.outcome import LimitsVerdict, limits_sentence
 from sources.enums import SeverityLevel
 from sources.outputs.report import ReportView
 
@@ -132,4 +134,8 @@ def render_github(view: ReportView, *, summary_only: bool, max_annotations: int 
     counts: str = ", ".join(f"{count} {name}" for name, count in totals.items())
     fixed: str = f", {len(view.report.fixes)} fixed" if view.report.fixing else ""
     lines.append(f"jccs: {len(view.findings)} finding(s) ({counts}), {len(view.review_items)} to review{fixed}; {view.report.outcome.reason}")
+    limits: LimitsVerdict | None = view.report.outcome.limits
+    if limits is not None:
+        command: str = "notice" if limits.passed else "error"
+        lines.append(f"::{command} title={escape_property(f'{limits.name} limits')}::{escape_data(limits_sentence(limits) + ' Findings/tolerated: ' + limits.summary() + '.')}")
     return "\n".join(lines) + "\n"

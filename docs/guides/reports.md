@@ -12,6 +12,11 @@ report files, and make CI runs reproducible.
 - [Write several reports in one run](#write-several-reports-in-one-run)
 - [Run deterministically in CI](#run-deterministically-in-ci)
 - [Hide low-severity results](#hide-low-severity-results)
+- [Explain each result](#explain-each-result)
+- [Group the text report](#group-the-text-report)
+- [Show the largest groups](#show-the-largest-groups)
+- [Show only what changed](#show-only-what-changed)
+- [Read the limits verdict](#read-the-limits-verdict)
 - [Limit GitHub annotations](#limit-github-annotations)
 - [Keep or drop the run log](#keep-or-drop-the-run-log)
 - [See also](#see-also)
@@ -101,6 +106,7 @@ jccs check --ci --report json:jccs.json
 | Result cache on (since 2.1.0)                     | Cache off, unless `--cache <dir>` names one                |
 | `--format text` by default                        | `--format github` by default in **GitHub Actions**         |
 | No job summary                                    | Job summary and step outputs in **GitHub Actions**         |
+| No limits line on standard error                  | `jccs: limits: status=...` when the project sets limits    |
 
 `--ci` changes neither the rules that run nor the exit code rules. With `--fix`, it prints a notice: files are
 rewritten, and the exit code reflects the findings that remain.
@@ -137,6 +143,211 @@ exit code does not change. The summary of a plain `jccs check` counts what was l
 Files analysed: 2  |  Findings: 4 (0 fatal, 0 major, 4 minor, 0 info)  |  To review: 0  |  Hidden: 9 below minor
 Result: FAILED (4 finding(s) >= minor exceeded max_errors 0)
 ```
+
+## Explain each result
+
+Since 2.2.0, `--explain` adds why each shown result matters, and the command that tells more:
+
+```bash
+jccs check --explain
+```
+
+The output looks like this:
+
+```text
+main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
+    why: Uniform spacing lets the eye separate names, operators and punctuation without effort.
+    see: jccs explain C-L3:comma
+```
+
+- **Text:** two lines under each diagnostic, on the console and in `text` report files.
+- **JSON:** each diagnostic gets an `explanation` object with the full `rationale`, the `advice` and the `doc` URL.
+  Without `--explain`, the key is left out.
+- **SARIF:** each rule gets `help.markdown`: the rationale, how to fix, and the `jccs explain` command with a link
+  to the reference page.
+- **HTML:** each item gets a closed **Why this matters** dropdown with the rationale, how to fix, the
+  `jccs explain` command and its **Copy** button, and a link to the reference page.
+- **JUnit and GitHub:** unchanged.
+
+`--explain` never changes the exit code, the counts nor the order of the results. It is refused with
+`--summary-only`, `--super-silent` and `--extreme-silent` (exit code `2`). To turn it on for every run of a project,
+set `explain = true` in `[jccs]` of `.JCCS/.jccs.ini`. See [Understand a rule](explaining.md).
+
+## Group the text report
+
+Since 2.2.0, `--group-by` chooses the blocks of the text report: `file` (the default), `rule` or `severity`.
+
+```bash
+jccs check --group-by rule
+```
+
+The output looks like this:
+
+```text
+C-L3 layout_inside_a_function_scope/spaces (5)
+  src/main.c:10:18 no space before a comma and one space after it
+  src/main.c:12:20 no space before a comma and one space after it
+  src/main.c:14:12 operator '>' must have one space on both sides
+  src/utils.c:10:14 no space before a comma and one space after it
+  src/utils.c:12:13 operator '+' must have one space on both sides
+
+C-F3 functions/number_of_columns (1)
+  src/utils.c:15:81 line is 81 columns long (max 80)
+
+C-G1 global_scope/file_header (1)
+  src/helper.c:1:1 missing or invalid standard header
+
+C-L2 layout_inside_a_function_scope/indentation (1)
+  src/main.c:12:1 tabulation used for indentation
+
+Findings by rule:
+...
+```
+
+| `--group-by` | Block header              | Order of the blocks           | Line in a block                             |
+|--------------|---------------------------|-------------------------------|---------------------------------------------|
+| `file`       | Path, on a terminal       | Path                          | Same as without `--group-by`                |
+| `rule`       | `<code> <rule> (<count>)` | Most results first, then code | `<path>:<line>:<column> <message>`          |
+| `severity`   | `<severity> (<count>)`    | `fatal` to `info`             | `<path>:<line>:<column> [<code>] <message>` |
+
+With `--group-by severity`, the same project gives:
+
+```text
+major (1)
+  src/utils.c:15:81 [C-F3] line is 81 columns long (max 80)
+
+minor (7)
+  src/helper.c:1:1 [C-G1:c_header] missing or invalid standard header
+  src/main.c:10:18 [C-L3:comma] no space before a comma and one space after it
+...
+```
+
+- Review items keep their own `To review (<count>):` part, grouped the same way.
+- The rule totals, the summary and the exit code do not change.
+- Text files written with `--report text:<path>` use the same layout.
+
+To choose the layout for every run of a project, set `group_by` in `[jccs]` of `.JCCS/.jccs.ini`; `--group-by`
+wins over it. See [Configuration file](../reference/configuration-file.md#jccs).
+
+```ini
+[jccs]
+group_by = rule
+```
+
+`--group-by` changes the text layout only. With another `--format` and no text `--report`, it stops with exit code
+`2`:
+
+```text
+jccs: error: --group-by only changes the text format.
+hint: Use -f text, or add --report text:PATH.
+```
+
+## Show the largest groups
+
+Since 2.2.0, `--top <n>` keeps the `<n>` largest groups of the text report: the groups with the most counted findings,
+then the most review items, then by name. A last line tells how many groups are left out:
+
+```bash
+jccs check --group-by rule --top 2
+```
+
+The output looks like this:
+
+```text
+C-L3 layout_inside_a_function_scope/spaces (5)
+  src/main.c:10:18 no space before a comma and one space after it
+  src/main.c:12:20 no space before a comma and one space after it
+  src/main.c:14:12 operator '>' must have one space on both sides
+  src/utils.c:10:14 no space before a comma and one space after it
+  src/utils.c:12:13 operator '+' must have one space on both sides
+
+C-F3 functions/number_of_columns (1)
+  src/utils.c:15:81 line is 81 columns long (max 80)
+
+... 2 more rules hidden (--top 2)
+
+Findings by rule:
+  C-L3     5  Spaces
+  C-F3     1  Number of columns
+  C-G1     1  File header
+  C-L2     1  Indentation
+
+Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 23 below minor
+Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
+```
+
+The groups follow `--group-by`: files, rules or severities. The rule totals and the summary still count every
+result, and the exit code does not change. `<n>` is at least `1`, and `--top` needs a text output, as `--group-by`
+does.
+
+`--group-by` and `--top` cannot be combined with `--summary-only`, `--super-silent` or `--extreme-silent` (exit code
+`2`).
+
+## Show only what changed
+
+Since 2.2.0, `--since-last` shows only the findings that are new since the last recorded full run of the project,
+and counts the ones fixed since:
+
+```bash
+jccs check --since-last
+```
+
+After you fix the `+` operator of `src/utils.c` and add a function with a new comma problem, the output looks like
+this:
+
+```text
+src/utils.c:20:14: minor [C-L3:comma] no space before a comma and one space after it
+
+Findings by rule:
+  C-L3     1  Spaces
+
+Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 26 below minor
+New: 1  Fixed: 1
+Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
+```
+
+- **Reference:** the last full `jccs check` recorded in the [history](history.md) of the project, read before the
+  analysis. A finding is the same when its fingerprint is the same, even if lines moved.
+- **Counts:** the findings, the rule totals and the summary describe the new findings only. `New` counts them;
+  `Fixed` counts the findings of the reference, at or above `--min-severity`, that are gone.
+- **Exit code:** unchanged. The `Result` line still judges every finding of the run.
+- **Partial runs:** with paths, `--changed-only`, `--only` or `--include`, only the analysed files can count as
+  fixed.
+
+Without a recorded run, every finding is new. Standard error says so, and the text line ends with
+`(no previous run)`:
+
+```text
+jccs: note: no previous run: every finding is new
+```
+
+When the reference run selected other rules or files (`--only`, `--include`, `--exclude`, or the same keys of the
+configuration), new and fixed can come from the selection rather than from your changes:
+
+```text
+jccs: note: the previous run used a different rule selection; new and fixed may include rule changes
+```
+
+The `json` report holds the counts in `summary.since_last`, the `html` report has a `New: <n>  Fixed: <m>`
+paragraph, and the other formats list the new findings only. See [Report formats](../reference/report-formats.md).
+`--since-last` cannot be combined with `--stdin`, `--diff` or `--rollback` (exit code `2`).
+
+## Read the limits verdict
+
+Since 2.2.0, when `.JCCS/.jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), such as the
+`epitech` preset of `jccs init` does, every report carries the verdict:
+
+| Report   | Where                                                                |
+|----------|----------------------------------------------------------------------|
+| `text`   | `Limits (<name>): ACCEPTED` or `REJECTED` line after the result      |
+| `json`   | `run.limits`: `name`, `status`, `exceeded`, `severities`             |
+| `sarif`  | `runs[0].properties.limits`, the same object                         |
+| `github` | `::error` (rejected) or `::notice` (accepted) titled `<name> limits` |
+| `html`   | A `Limits` paragraph under the result                                |
+| `junit`  | Nothing                                                              |
+
+Under `--ci`, standard error also gets one `jccs: limits:` line for scripts. A rejected verdict makes the run exit with
+`84`. [Compare with grader limits](limits.md) explains the verdict and how to read it in CI.
 
 ## Limit GitHub annotations
 
@@ -181,5 +392,6 @@ frequent runs (editor, hooks) or empty the folder from time to time.
 
 - [Report formats](../reference/report-formats.md): the fields of every format
 - [Exit codes](../reference/exit-codes.md): what each exit code means
+- [Understand a rule](explaining.md): what `jccs explain` prints about a code
 - [GitHub Actions](../integrations/ci-github.md): annotations, job summary and code scanning in a workflow
 - [`jccs check`](../reference/cli/check.md#--report): exact syntax of `--report` and the other flags

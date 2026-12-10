@@ -24,6 +24,9 @@ results. Its results are advisory: a project that passes `jccs check` can still 
 checker or from a reviewer, and the reverse.
 
 Use **JCCS** to find and fix style problems early. Treat its review items as questions for you, not as verdicts.
+The same holds for the `Limits (Epitech TA)` line of the `epitech` and `strict` presets: it compares the findings of
+**JCCS** with the usual thresholds of the automated tests, and the official count can differ. See
+[Compare with grader limits](guides/limits.md).
 
 ## Covered version of the coding style
 
@@ -72,7 +75,11 @@ jccs info --license
 | GitHub job summary and outputs              | `--ci` inside **GitHub Actions**                     |
 
 `jccs rule` changes `.JCCS/.jccs.ini` or the rule files of `.JCCS/rules/` when you ask it to (`--set`, `--enable`,
-`--create`...). `jccs check --fix --diff` prints the changes and writes nothing.
+`--create`...). `jccs init` writes `.JCCS/`, the root `.gitignore`, a hook and a completion script, only when you run
+it; `--dry-run` lists them first. `jccs check --fix --diff` prints the changes and writes nothing, and
+`jccs check --fix -i` writes only the fixes you accept. `jccs explain` only reads: it never creates `.JCCS/`.
+`jccs watch` writes what `jccs check` writes at each run, except the history, and never changes your sources: it has
+no `--fix`.
 
 ## What to commit from .JCCS
 
@@ -82,8 +89,10 @@ cache.
 
 ## Offline use
 
-`jccs check`, `jccs rule`, `jccs info` and `jccs test` never use the network. Only `jccs update` contacts the release
-server, so **JCCS** works on a machine without network access once it is installed.
+`jccs check`, `jccs watch`, `jccs rule`, `jccs explain`, `jccs info` and `jccs test` never use the network. Only
+`jccs update` contacts the release server, so **JCCS** works on a machine without network access once it is
+installed. In [`jccs ui`](guides/ui.md), only **System** > **Update** and the update check of **System** > **Doctor**
+(without **Offline**) use the network.
 
 ## Reporting a bug
 

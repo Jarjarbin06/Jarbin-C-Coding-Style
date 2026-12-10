@@ -1,9 +1,10 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-2.1.0-1f6feb)
+![Version](https://img.shields.io/badge/version-2.2.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
+![WakAPI](https://wakapi.dev/api/badge/Jarjarbin06/interval:last_30_days/project:Jarbin-C-Coding-Style)
 
 **JCCS** checks that C sources follow the **Epitech C Coding Style**, or your own rules, explains every finding, and
 fixes the safe cases for you.
@@ -34,12 +35,37 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Findings and review items.** Exact checks fail the run; heuristic and manual checks become review items that a
   person confirms, so a guess never blocks a merge. `info` results stay out of the way until you ask for them with
   `--min-severity info`.
+- **Every rule explained.** `jccs explain C-F4` tells why a rule exists, how the project sets it, how to fix a
+  finding and how to turn the rule off; `jccs check --explain` adds the reason under each finding.
 - **Safe fixes.** `--fix` rewrites whitespace and layout only, verifies every change before writing, keeps a journal,
-  and `--rollback` undoes a run.
+  and `--rollback` undoes a run. Add `-i` to review and accept each fix one by one.
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
   `jccs rule`.
-- **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page.
+- **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page. Group the
+  text report by file, rule or severity, keep the largest groups with `--top`, or show only what changed since the
+  last run with `--since-last`.
 - **Fast reruns.** A result cache reuses the analysis of unchanged files, with the same findings as a full run.
+- **Live results.** `jccs watch` checks the project again after every save, shows the new and fixed findings, and can
+  run a command, rewrite report files or send a desktop notification after each run.
+- **Progress over time.** Each check is recorded in a local history: `jccs history` lists or charts the findings
+  and the score of every run.
+- **Where the findings are.** `jccs stats` counts the findings of the last full check by rule, file, category,
+  directory and severity, with their density per 1000 lines, as tables or bars, without analysing again, and names
+  the commands to run next.
+- **A score and a badge.** `jccs score` turns the last full check into a score from 0 to 100 and a grade from A to
+  F, writes an SVG badge for your README or a shields.io endpoint, and fails a pipeline under a minimum score.
+- **One command to set up.** `jccs init` creates `.JCCS/` from a built-in preset (`epitech`, `strict` or `relaxed`)
+  or a preset of your team, installs a git or pre-commit hook and the shell completion, and completes the
+  `.gitignore`, with a dry run and backups.
+- **Grader limits.** Set the findings a grader tolerates per severity, such as the **Epitech** automated tests, and
+  every run says whether the project would be accepted or rejected, in the terminal, every report and CI.
+- **A health check.** `jccs doctor` checks the installation, the completion scripts, the project and the global
+  folder, says how to fix each problem, and repairs the safe cases with `--fix`.
+- **A terminal UI.** `jccs ui` runs every command from one full-screen application, with the keyboard or the mouse:
+  browse and filter the findings, accept fixes one by one, edit rules and the configuration with a diff before each
+  write, and follow the project live. It needs the optional `[ui]` extra.
+- **In your prompt.** `jccs prompt` shows the last result (`JCCS(✔)`, `JCCS(✘ 12)`) in Bash, Zsh, Powerlevel10k or
+  fish.
 - **Ready for CI.** Deterministic output with `--ci`, `--changed-only` for pull requests, a GitHub Action and
   pre-commit hooks.
 
@@ -82,17 +108,30 @@ jccs check --fix --diff
 
 | Command                                                  | Does                                                    |
 |----------------------------------------------------------|---------------------------------------------------------|
+| `jccs init --hooks git`                                  | Sets up the project and installs a git pre-commit hook  |
 | `jccs check`                                             | Checks the project in the current directory             |
 | `jccs check src/ include/`                               | Reports only on these paths                             |
 | `jccs check --min-severity info`                         | Also shows `info` results, most review items included   |
 | `jccs check --fix`                                       | Applies the safe fixes                                  |
+| `jccs check --fix -i`                                    | Shows each safe fix and asks before applying it         |
+| `jccs check --group-by rule --top 5`                     | Shows the five rules with the most findings             |
+| `jccs check --since-last`                                | Shows only the findings new since the last full check   |
 | `jccs check --report html:../jccs.html`                  | Also writes an interactive HTML report                  |
 | `jccs check --ci --report sarif:jccs.sarif`              | Runs for a pipeline and writes a SARIF report           |
 | `jccs check --changed-only main`                         | Reports only on files changed since `main`              |
 | `jccs check --no-cache`                                  | Analyses every file again, without the result cache     |
+| `jccs watch`                                             | Checks again after every save, until `q` + Enter        |
+| `jccs ui`                                                | Opens the terminal UI on the project                    |
+| `jccs explain C-F4`                                      | Explains a rule: why, settings, fix, examples, opt-out  |
 | `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
 | `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
 | `jccs info`                                              | Prints the version, paths and environment               |
+| `jccs stats --graph`                                     | Draws the findings of the last full check as bars       |
+| `jccs score --badge docs/coding-style.svg`               | Prints the score and writes it as a badge for a README  |
+| `jccs history --graph`                                   | Charts the findings of the recorded runs of the project |
+| `jccs prompt --shell zsh`                                | Prints the snippet showing the last result in a prompt  |
+| `jccs doctor`                                            | Checks the installation, shell files and project        |
+| `jccs check --clean`                                     | Removes the cache, logs and status, then checks again   |
 | `jccs --help`                                            | Lists every command; `jccs <command> --help` every flag |
 
 Every flag of every command is in the [flag reference](docs/reference/flags.md).

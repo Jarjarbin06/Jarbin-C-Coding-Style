@@ -2,12 +2,10 @@ import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.constants import GIT_TIMEOUT
+from sources.errors.environment import ProjectEnvironmentError
 from sources.utils.git import git_run
 
-
-# Longest time given to one git call, in seconds.
-GIT_TIMEOUT: float = 30.0
 
 # `--changed-only` value selecting the files staged in the index (git hooks).
 STAGED_REF: str = ":staged"
@@ -15,7 +13,7 @@ STAGED_REF: str = ":staged"
 # Changes kept: added, copied, modified, renamed (reported under the new path); deletions are not files to check.
 DIFF_FILTER: str = "--diff-filter=ACMR"
 
-def run_git(directory: Path, *arguments: str, environment: Mapping[str, str] | None = None) -> bytes:
+def run_git(directory: Path, *arguments: str, environment: Mapping[str, str] | None = None, timeout: float = GIT_TIMEOUT) -> bytes:
     """
         Run git with an argument list (never through a shell), a timeout and a sanitised environment.
 
@@ -27,6 +25,8 @@ def run_git(directory: Path, *arguments: str, environment: Mapping[str, str] | N
             git arguments.
         environment : Mapping[str, str] | None
             Process environment (default: os.environ).
+        timeout : float
+            Seconds before git is stopped (default GIT_TIMEOUT).
 
         Returns
         ----------
@@ -39,11 +39,11 @@ def run_git(directory: Path, *arguments: str, environment: Mapping[str, str] | N
             git is missing, timed out or failed.
     """
     try:
-        completed: subprocess.CompletedProcess[bytes] = git_run(directory, *arguments, environment=environment, timeout=GIT_TIMEOUT)
+        completed: subprocess.CompletedProcess[bytes] = git_run(directory, *arguments, environment=environment, timeout=timeout)
     except FileNotFoundError:
         raise ProjectEnvironmentError("git is not installed.", "--changed-only needs the git executable.") from None
     except subprocess.TimeoutExpired:
-        raise ProjectEnvironmentError(f"git {arguments[0]} timed out after {GIT_TIMEOUT:g} s.") from None
+        raise ProjectEnvironmentError(f"git {arguments[0]} timed out after {timeout:g} s.") from None
     except OSError as error:
         raise ProjectEnvironmentError(f"Cannot run git: {error.strerror}.") from None
     if completed.returncode != 0:

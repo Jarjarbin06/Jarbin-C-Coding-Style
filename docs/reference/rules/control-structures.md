@@ -11,6 +11,9 @@ of code that follows it and code that breaks it.
 
 Nested conditional branches with a depth of 3 or more are avoided; an else if counts as an if inside an else.
 
+Deeply nested branches multiply the paths a reader must keep in mind at once. Each extra level makes the function harder
+to test and review, and usually means it does more than one thing.
+
 | Property          | Value                                      |
 |-------------------|--------------------------------------------|
 | ID                | `control_structures/conditional_branching` |
@@ -97,6 +100,9 @@ Expected findings: line 7 (`depth`), line 16 (`depth`), line 28 (`depth`).
 Ternary operators are allowed when kept simple and readable: they are never nested or chained, and their value is always
 used.
 
+A ternary is compact, which makes it hard to read once it is nested or chained. Used as a statement on its own, it hides
+an if that discards its value and only runs side effects.
+
 | Property          | Value                                  |
 |-------------------|----------------------------------------|
 | ID                | `control_structures/ternary_operators` |
@@ -144,6 +150,9 @@ Expected findings: line 3 (`nested`), line 4 (`unused_value`), line 5 (`unused_v
 ## C-C3 goto
 
 Using the goto keyword is forbidden.
+
+Jumps with goto break the top-down reading of a function and quickly lead to tangled control flow. Loops, early returns
+and helper functions express the same logic in a form that is easier to follow and to review.
 
 | Property          | Value                     |
 |-------------------|---------------------------|

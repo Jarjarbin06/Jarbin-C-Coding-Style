@@ -1,15 +1,14 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from sources.cli.context import CommandArguments, ParsedArguments
+from sources.constants import JARTEST_SUITE, SELFTEST_SUITE, STATUS_PASSED, STDOUT_PATH
 from sources.enums import ExitCode, SelfTestFormat
-from sources.errors.exceptions import ProjectEnvironmentError, UsageError
+from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.usage import UsageError
 from sources.services import Services
-from sources.subcommands.test.render import render_json, render_junit, render_list, render_text, summary_line
+from sources.subcommands.test.render import render_json, render_junit, render_list, render_text, result_line, summary_line
 from sources.subcommands.test.runner import (
-    JARTEST_SUITE,
-    SELFTEST_SUITE,
-    STATUS_PASSED,
     TestCase,
     TestResult,
     jartest_cases,
@@ -19,10 +18,6 @@ from sources.subcommands.test.runner import (
     run_cases,
     timeout_supported,
 )
-
-
-# Value of `--output` meaning standard output.
-STDOUT_PATH: str = "-"
 
 
 def _targets_only(pattern: str | None, suite: str) -> bool:
@@ -145,14 +140,24 @@ def run_test(arguments: ParsedArguments, services: Services) -> ExitCode:
     if listing:
         text: str = render_list(selected, report_format is SelfTestFormat.JSON, unavailable)
     else:
-        results: list[TestResult] = run_cases(order_cases(selected, seed), timeout=timeout)
+        streamed: bool = report_format is SelfTestFormat.TEXT and output is None
+        stream: TextIO | None = services.stdout if streamed else services.stderr if services.is_tty(services.stderr) else None
+        no_color: bool = bool(arguments.value("no_color"))
+        progress_paint: Any = _paint(services, stream is not None and services.color_enabled(stream, disabled=no_color))
+
+        def show(index: int, total: int, result: TestResult) -> None:
+            assert stream is not None
+            stream.write(result_line(result, index, total, progress_paint) + "\n")
+            stream.flush()
+
+        results: list[TestResult] = run_cases(order_cases(selected, seed), timeout=timeout, on_result=show if stream is not None else None)
         if report_format is SelfTestFormat.JSON:
             text = render_json(results, seed)
         elif report_format is SelfTestFormat.JUNIT:
             text = render_junit(results)
         else:
-            colored: bool = output is None and services.color_enabled(services.stdout, disabled=bool(arguments.value("no_color")))
-            text = render_text(results, seed, _paint(services, colored))
+            colored: bool = output is None and services.color_enabled(services.stdout, disabled=no_color)
+            text = render_text(results, seed, _paint(services, colored), with_lines=not streamed)
     if output is not None:
         from sources.outputs.report import write_atomically
 

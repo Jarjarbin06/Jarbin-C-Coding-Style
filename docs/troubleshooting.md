@@ -7,6 +7,7 @@ produced by `jccs` itself; paths in them are examples.
 
 ## Contents
 
+- [Start with jccs doctor](#start-with-jccs-doctor)
 - [Find the entry by exit code](#find-the-entry-by-exit-code)
 - [Command not found](#command-not-found)
 - [JCCS was not found](#jccs-was-not-found)
@@ -15,7 +16,10 @@ produced by `jccs` itself; paths in them are examples.
 - [Flag is not available yet](#flag-is-not-available-yet)
 - [Unknown flag or command](#unknown-flag-or-command)
 - [Flags cannot be used together](#flags-cannot-be-used-together)
+- [Group-by needs the text format](#group-by-needs-the-text-format)
 - [Error in .jccs.ini](#error-in-jccsini)
+- [Limits need schema 2](#limits-need-schema-2)
+- [Failed within max_errors](#failed-within-max_errors)
 - [No active rule](#no-active-rule)
 - [Unknown rule selector](#unknown-rule-selector)
 - [Not inside a git work tree](#not-inside-a-git-work-tree)
@@ -29,18 +33,51 @@ produced by `jccs` itself; paths in them are examples.
 - [File not analysed or partly parsed](#file-not-analysed-or-partly-parsed)
 - [No fix journal](#no-fix-journal)
 - [Rollback keeps a file](#rollback-keeps-a-file)
+- [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal)
+- [Since-last shows every finding](#since-last-shows-every-finding)
 - [Escape codes in CI logs](#escape-codes-in-ci-logs)
 - [Zsh completion error](#zsh-completion-error)
+- [Unknown code for explain](#unknown-code-for-explain)
+- [Explain shows built-in values](#explain-shows-built-in-values)
+- [Project is already set up](#project-is-already-set-up)
+- [Unknown preset](#unknown-preset)
+- [Invalid preset](#invalid-preset)
+- [Hook not written by jccs](#hook-not-written-by-jccs)
+- [Cannot edit the pre-commit file](#cannot-edit-the-pre-commit-file)
+- [Format not available with watch](#format-not-available-with-watch)
+- [Notify-on needs notify](#notify-on-needs-notify)
+- [Watch notifications are disabled](#watch-notifications-are-disabled)
+- [jccs ui needs a terminal](#jccs-ui-needs-a-terminal)
+- [TERM cannot draw the UI](#term-cannot-draw-the-ui)
+- [Textual is not installed](#textual-is-not-installed)
+- [Screen needs a project](#screen-needs-a-project)
+- [Unknown theme](#unknown-theme)
+- [Terminal too small](#terminal-too-small)
+- [Mouse does nothing in tmux](#mouse-does-nothing-in-tmux)
+- [Copy does not reach the clipboard](#copy-does-not-reach-the-clipboard)
+- [Global configuration ignored](#global-configuration-ignored)
 - [See also](#see-also)
+
+## Start with jccs doctor
+
+Since 2.2.0, `jccs doctor` checks the installation, the completion scripts, the project, the global folder and git in
+one run. Each problem comes with a `fix:` line, and `jccs doctor --fix` repairs the safe cases after a confirmation:
+
+```bash
+jccs doctor
+```
+
+Lines marked `error` make `jccs doctor` exit with exit code `4`. See [Doctor](guides/doctor.md) for what each check
+means and what `--fix` repairs.
 
 ## Find the entry by exit code
 
 | Exit code | Meaning                                   | Entries                                                    |
 |----------:|-------------------------------------------|------------------------------------------------------------|
-| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together) |
-| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector) |
-| `4`       | Environment problem (git, network, files) | Launcher, git, paths, environment check and rollback entries |
-| `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md) |
+| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme) |
+| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Limits need schema 2](#limits-need-schema-2), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Invalid preset](#invalid-preset) |
+| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed) |
+| `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors) |
 | `127`     | The shell found no `jccs` command         | [Command not found](#command-not-found)                    |
 
 ## Command not found
@@ -158,6 +195,25 @@ way, `Flags '--cache', '--no-cache' cannot be used together.` comes from turning
 jccs check --fail-on major
 ```
 
+## Group-by needs the text format
+
+```text
+jccs: error: --group-by only changes the text format.
+hint: Use -f text, or add --report text:PATH.
+```
+
+**Cause:** `--group-by` and `--top` change the layout of the text report only. With `-f json` (or another format) and
+no `text` report file, they would change nothing, so `jccs check` and `jccs watch` stop with exit code `2`. The
+message names `--top` when that flag is the one given.
+
+**Fix:** drop the flag, or add a text report:
+
+```bash
+jccs check -f json --group-by rule --report text:jccs.txt
+```
+
+The `group_by` key of `.JCCS/.jccs.ini` is never refused: other formats ignore it.
+
 ## Error in .jccs.ini
 
 ```text
@@ -177,6 +233,37 @@ jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fa
 ```bash
 jccs check --summary-only
 ```
+
+## Limits need schema 2
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: [limits] needs the configuration schema 2 (this file declares version = 1).
+hint: Set version = 2 in [jccs].
+```
+
+**Cause:** the file has a [`[limits]`](reference/configuration-file.md#limits) section, added in schema `2`, but its
+`[jccs]` section says `version = 1`. Files written before 2.2.0 say `version = 1`. The command exits with code `3`.
+
+**Fix:** set `version = 2` in `[jccs]`, then run the check again:
+
+```bash
+jccs check --summary-only
+```
+
+## Failed within max_errors
+
+```text
+Result: FAILED (0 finding(s) >= fatal within max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3))
+Limits (Epitech TA): REJECTED - fatal 0/0, major 5/0, minor 12/3 (findings/tolerated). Epitech TA would reject this project: major 5/0, minor 12/3.
+```
+
+**Cause:** the count is within `max_errors`, but a severity has more findings than its
+[`[limits]`](reference/configuration-file.md#limits). The limits count every severity, whatever `fail_on`, and fail
+the run with exit code `84`. The `epitech` and `strict` presets of `jccs init` set them; `relaxed` does not.
+
+**Fix:** correct the findings of the severities named after `would reject this project`. To keep the verdict without
+failing, add `--exit-zero`; to remove it, leave the keys of `[limits]` empty. See
+[Compare with grader limits](guides/limits.md).
 
 ## No active rule
 
@@ -393,6 +480,40 @@ jccs: rollback of 20261203T143203Z-039414: 0 restored, 0 already original, 1 kep
 diff .JCCS/fix-journal/20261203T143203Z-039414/originals/src/main.c src/main.c
 ```
 
+## Interactive fix needs a terminal
+
+```text
+jccs: error: --interactive needs a terminal.
+hint: Run it in a terminal, or use --fix without -i.
+```
+
+**Cause:** `jccs check --fix -i` asks a question before each fix, so standard input and standard output must both be
+a terminal. A pipe, a redirection, an editor task or a CI job has none, and the run stops with exit code `2` before
+the analysis.
+
+**Fix:** run the command in a terminal, or apply every safe fix without questions and review them with **git**:
+
+```bash
+jccs check --fix
+git diff
+```
+
+## Since-last shows every finding
+
+```text
+jccs: note: no previous run: every finding is new
+```
+
+**Cause:** `jccs check --since-last` found no snapshot of a full run of the project: first run, `--forget`, the
+history turned off, only partial or `--ci` runs so far, or no global directory.
+
+**Fix:** run one full check, then use `--since-last`:
+
+```bash
+jccs check
+jccs check --since-last
+```
+
 ## Escape codes in CI logs
 
 ```text
@@ -428,6 +549,310 @@ A shell that already completed `jccs` keeps the old script in memory: the error 
 Open a new terminal, or run `exec zsh` in each terminal already open. Reinstalling **JCCS** (`make install`,
 `pipx`) does not change the script.
 
+`jccs doctor` reports the old script as an `error` on `shell.completion.zsh`, and `jccs doctor --fix` writes the new
+one over it when the file is writable (see [Doctor](guides/doctor.md#shell-checks)).
+
+## Unknown code for explain
+
+```text
+jccs: error: Unknown rule or code 'C-F44'.
+hint: Did you mean 'C-F4' or 'C-O4' or 'C-L4'?
+```
+
+**Cause:** `jccs explain` found no rule, check or internal code with that name. A category name (`functions`) and an
+unknown check of a known rule (`C-L3:comas`) are refused the same way, with exit code `2`.
+
+**Fix:** take a code from the hint, or list every code with its title:
+
+```bash
+jccs explain --list
+```
+
+Custom rules are found only inside their project: run the command from the project, or name it with `-r <dir>`.
+
+## Explain shows built-in values
+
+```text
+jccs: warning: Invalid value 'loud' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal; showing built-in values.
+```
+
+**Cause:** `.JCCS/.jccs.ini` or a custom rule file is invalid. `jccs explain` still answers, with the values of the
+built-in rules, and exits with `0`. The status line ends with `(built-in values)`.
+
+**Fix:** correct the key named in the warning. `jccs check` stops on the same problem and gives its line (see
+[Error in .jccs.ini](#error-in-jccsini)):
+
+```bash
+jccs check
+```
+
+## Project is already set up
+
+```text
+jccs: error: /home/user/project is already set up (.JCCS/.jccs.ini was edited).
+hint: Use --force to replace it (a backup is kept).
+```
+
+**Cause:** `jccs init --preset <name>` would replace a `.JCCS/.jccs.ini` that was edited since **JCCS** generated it.
+A file that `jccs check` generated and nobody edited is replaced without this error.
+
+**Fix:** keep your file and drop `--preset` (`jccs init` still installs the hook, the completion and the `.gitignore`
+lines), or replace it after a backup to `.JCCS/.jccs.ini.bak`:
+
+```bash
+jccs init --preset team --force
+```
+
+## Unknown preset
+
+```text
+jccs: error: Unknown preset 'tem'.
+hint: Did you mean 'team'?
+```
+
+**Cause:** `--preset` names no built-in preset and no file of your global `presets/` folder. The preset is looked up
+first, so this error comes before `already set up` on an edited project. A value with a `/` or ending in `.ini` is
+read as a path instead, and a missing file gives `No preset file at './nope.ini'.`
+
+**Fix:** list the presets that exist, then use one of the names:
+
+```bash
+jccs init --list-presets
+```
+
+## Invalid preset
+
+```text
+jccs: error: /home/user/presets/team.ini:6: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+```
+
+**Cause:** the preset breaks the [preset format](reference/preset-format.md): a bad `[preset]` section, a broken
+`extends` chain, or content that `.JCCS/.jccs.ini` would refuse (unknown key, wrong value, unknown rule). The command
+stops with exit code `3` before it writes anything.
+
+**Fix:** correct the line or key named in the message. `jccs init --list-presets` shows each invalid preset of your
+global folder with its error.
+
+## Hook not written by jccs
+
+```text
+jccs: error: /home/user/project/.git/hooks/pre-commit is a pre-commit hook that jccs did not write.
+hint: Use --hooks pre-commit to run JCCS from the pre-commit framework, or --force to replace it (a backup is kept).
+```
+
+**Cause:** `jccs init --hooks git` found a git hook without the `# jccs-hook:` marker: yours, or one of another tool.
+It never replaces it on its own. A completion file that **JCCS** did not generate stops `--completion` the same way:
+`... exists and was not generated by jccs.`
+
+**Fix:** move your checks into **pre-commit** with `--hooks pre-commit`, or replace the file after a backup to
+`pre-commit.bak`:
+
+```bash
+jccs init --hooks git --force
+```
+
+## Cannot edit the pre-commit file
+
+```text
+jccs: error: Cannot edit .pre-commit-config.yaml: its repos list is in flow style ([...]).
+hint: Add this entry under repos: by hand:
+hint:   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
+hint:     rev: v2.2.0
+hint:     hooks:
+hint:       - id: jccs-check
+hint:         args: [--cache, .JCCS/cache]
+```
+
+**Cause:** `jccs init --hooks pre-commit` edits `.pre-commit-config.yaml` line by line and refuses the layouts it
+cannot edit safely: no top-level `repos:` key, a flow-style list, tab indentation, YAML anchors or aliases, several
+documents. `--force` does not change this.
+
+**Fix:** paste the block of the hint under `repos:` yourself, then run:
+
+```bash
+pre-commit install
+```
+
+## Format not available with watch
+
+```text
+jccs: error: -f sarif is not available with watch.
+hint: Use -f text or -f json, and --report FORMAT:PATH for other formats.
+```
+
+**Cause:** `jccs watch` prints its runs as text or as JSON lines only. `-f junit`, `-f sarif` and `-f github` stop
+with exit code `2`.
+
+**Fix:** keep the screen in text, and write the other format to a file that is rewritten after each run:
+
+```bash
+jccs watch --report sarif:jccs.sarif
+```
+
+## Notify-on needs notify
+
+```text
+jccs: error: --notify-on needs --notify.
+hint: Add --notify, or set notify = true in [watch].
+```
+
+**Cause:** `--notify-on` chooses when notifications are sent, but notifications are off: no `--notify` flag and no
+`notify = true` in the `[watch]` section of the project or global configuration.
+
+**Fix:**
+
+```bash
+jccs watch --notify --notify-on new
+```
+
+## Watch notifications are disabled
+
+```text
+jccs: warning: --notify: no D-Bus session bus; notifications disabled
+```
+
+**Cause:** `jccs watch --notify` found no desktop session: `DBUS_SESSION_BUS_ADDRESS` is not set and
+`$XDG_RUNTIME_DIR/bus` does not exist (SSH, container, CI). With `neither notify-send nor gdbus found` as the reason,
+neither program is on your `PATH`. `jccs watch` goes on without notifications.
+
+**Fix:** run `jccs watch --notify` from a terminal of your desktop session, and install `notify-send` (package
+`libnotify-bin` on **Debian** and **Ubuntu**, `libnotify` on **Fedora** and **Arch**). Check that this shows a
+notification:
+
+```bash
+notify-send test
+```
+
+## jccs ui needs a terminal
+
+```text
+jccs: error: jccs ui needs a terminal: stdin or stdout is not a TTY.
+hint: run jccs ui in a terminal; use jccs check in scripts and pipes.
+```
+
+**Cause:** [`jccs ui`](guides/ui.md) draws a full-screen application, so both its input and its output must be a
+terminal. A pipe, a redirection, a CI job or an editor task is not. The command stops with exit code `2`.
+
+**Fix:** run `jccs ui` in a terminal, and `jccs check` in scripts and pipes:
+
+```bash
+jccs check --summary-only
+```
+
+## TERM cannot draw the UI
+
+```text
+jccs: error: jccs ui needs a terminal with cursor control: TERM=dumb.
+hint: set TERM (for example TERM=xterm-256color), or use jccs check.
+```
+
+**Cause:** the terminal type `dumb`, or no `TERM` at all (`TERM=(unset)` in the message), cannot move the cursor. Some
+editor consoles set it. The command stops with exit code `2`.
+
+**Fix:** run it from a full terminal, or set the type for one run:
+
+```bash
+TERM=xterm-256color jccs ui
+```
+
+## Textual is not installed
+
+```text
+jccs: error: jccs ui needs the optional package textual.
+hint: uv sync --extra ui (in /home/user/tools/Jarbin-C-Coding-Style)
+```
+
+**Cause:** **Textual**, the optional `[ui]` extra, is not installed. The hint gives the command for your installation:
+`uv sync --extra ui` in a checkout, `pipx inject jarbin-c-coding-style textual==8.2.8` for **pipx**. The command stops
+with exit code `4`. When **Textual** is installed but fails to load, the error reads
+`jccs: error: cannot load textual: <error>.` and the hint `reinstall it: <command>`.
+
+**Fix:** run the command of the hint, for example:
+
+```bash
+pipx inject jarbin-c-coding-style textual==8.2.8
+```
+
+Another version of **Textual** than `8.2.8` only prints `jccs: warning: Textual <version> is installed: jccs ui is
+tested with 8.2.8.` and the UI starts. See [Install the terminal UI](getting-started/installation.md#install-the-terminal-ui).
+
+## Screen needs a project
+
+```text
+jccs: error: --screen findings needs a project.
+hint: Run it inside a project, or give its directory: jccs ui <project> --screen findings.
+```
+
+**Cause:** no folder above the current one has `.JCCS/` or is a git work tree, and only the **Projects** tab works
+without a project. The command stops with exit code `2`.
+
+**Fix:** give the project directory:
+
+```bash
+jccs ui ~/projects/my-project --screen findings
+```
+
+## Unknown theme
+
+```text
+jccs: error: Unknown theme 'nope'.
+hint: Expected one of: jccs-dark, jccs-light, jccs-high-contrast, jccs-ansi, textual-dark, textual-light, nord, gruvbox, catppuccin-mocha, dracula, tokyo-night, monokai, flexoki, catppuccin-latte, catppuccin-frappe, catppuccin-macchiato, solarized-light, solarized-dark, rose-pine, rose-pine-moon, rose-pine-dawn, atom-one-dark, atom-one-light, ansi-dark, ansi-light.
+```
+
+**Cause:** `--theme` names a theme that does not exist. The command stops with exit code `2`. An unknown `theme` in
+the `[ui]` section does not stop the UI: it shows `[ui] theme ignored: unknown theme '<name>'. The default is used.`
+
+**Fix:** pick a name of the hint:
+
+```bash
+jccs ui --theme jccs-light
+```
+
+## Terminal too small
+
+```text
+Terminal too small: 70x20, need 80x24. Resize the terminal; nothing is lost.
+```
+
+**Cause:** `jccs ui` needs at least 80 columns and 24 lines. It hides the tabs until the terminal is large enough; the
+jobs keep running.
+
+**Fix:** enlarge the window, or make the font smaller. The tabs come back as soon as the size fits.
+
+## Mouse does nothing in tmux
+
+**Cause:** inside **tmux**, the mouse events of `jccs ui` need the mouse mode of **tmux**. The keys work without it.
+
+**Fix:** add this line to `~/.tmux.conf`, then reload it with `tmux source-file ~/.tmux.conf`:
+
+```text
+set -g mouse on
+```
+
+To keep the selection of your terminal instead, start the UI with `jccs ui --no-mouse`, or set `mouse = false` in the
+[`[ui]` section](reference/configuration-file.md#ui).
+
+## Copy does not reach the clipboard
+
+**Cause:** `jccs ui` copies with the OSC 52 escape sequence, which some terminals disable or limit. The UI cannot
+tell, so it shows `Copied` even when the terminal dropped the text.
+
+**Fix:** allow programs to write the clipboard in the settings of your terminal. Until then, select the text with the
+mouse after `jccs ui --no-mouse`, or save it to a file: the export dialog, the console (<kbd>Ctrl</kbd>+<kbd>S</kbd>)
+and the diff views write files.
+
+## Global configuration ignored
+
+```text
+Global configuration ignored: Invalid value 'loud' for 'bell' in [ui]: must be 'true' or 'false'. (/home/user/.JCCS-global/config.ini). Defaults are used; fix the file, then press Ctrl+R.
+```
+
+**Cause:** a value of `~/.JCCS-global/config.ini` is invalid, here in the `[ui]` section. `jccs ui` shows this notice
+at start and uses the defaults for every section; `jccs check` prints `jccs: warning: global config ignored: <reason>`.
+
+**Fix:** correct the value, for example `bell = true`, then press <kbd>Ctrl</kbd>+<kbd>R</kbd> in the UI. The keys are
+in [Configuration file](reference/configuration-file.md#ui).
+
 ## See also
 
 - [FAQ](faq.md): short answers about compatibility, licence and the official checker
@@ -435,4 +860,7 @@ Open a new terminal, or run `exec zsh` in each terminal already open. Reinstalli
 - [Installation](getting-started/installation.md): install **JCCS** from the checkout
 - [Configuration file](reference/configuration-file.md): every key of `.JCCS/.jccs.ini`
 - [Caching](guides/caching.md): what the result cache reuses and how to turn it off
-- [Shell completion](guides/shell-completion.md): install and update the completion scripts
+- [Set up a project](guides/init.md): what `jccs init` writes and when it refuses
+- [History](guides/history.md): history warnings and how to turn the history off
+- [Cleaning](guides/cleaning.md): `--clean`, `--clean-all` and `--restore` messages
+- [Use the terminal UI](guides/ui.md): how `jccs ui` starts, its keys and its limits

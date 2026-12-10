@@ -11,8 +11,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sources.constants import PROGRAM_VERSION  # noqa: E402
-from sources.utils.build_info import BUILD_INFO_FILE, RELEASE_SOURCES, write_build_info  # noqa: E402
+from sources.constants import BUILD_INFO_FILE, PROGRAM_VERSION, RELEASE_SOURCES
+from sources.utils.build_info import write_build_info
 
 
 def main() -> int:

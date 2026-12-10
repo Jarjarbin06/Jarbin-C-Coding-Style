@@ -10,7 +10,12 @@ are described in the [generated reference](flags.md); this page lists only what 
 - [Colour and output](#colour-and-output)
 - [Debugging](#debugging)
 - [GitHub Actions](#github-actions)
+- [History](#history)
 - [Updates](#updates)
+- [Doctor](#doctor)
+- [Init](#init)
+- [Watch](#watch)
+- [Terminal UI](#terminal-ui)
 - [Git and Python](#git-and-python)
 - [See also](#see-also)
 
@@ -56,11 +61,11 @@ the report.
 
 **GitHub Actions** sets these variables in every job. **JCCS** reads them only in `jccs check --ci`.
 
-| Variable              | Value     | Used by           | Default           | Effect                                                                      |
-|-----------------------|-----------|-------------------|-------------------|-----------------------------------------------------------------------------|
-| `GITHUB_ACTIONS`      | `true`    | `jccs check --ci` | Not set           | Default format becomes `github`; job files below are written                |
-| `GITHUB_STEP_SUMMARY` | File path | `jccs check --ci` | Set by **GitHub** | The job summary is appended to this file                                    |
-| `GITHUB_OUTPUT`       | File path | `jccs check --ci` | Set by **GitHub** | Step outputs `findings`, `counted`, `exit_code`, `exit_reason` are appended |
+| Variable              | Value     | Used by           | Default           | Effect                                                                                |
+|-----------------------|-----------|-------------------|-------------------|---------------------------------------------------------------------------------------|
+| `GITHUB_ACTIONS`      | `true`    | `jccs check --ci` | Not set           | Default format becomes `github`; job files below are written                          |
+| `GITHUB_STEP_SUMMARY` | File path | `jccs check --ci` | Set by **GitHub** | The job summary is appended to this file                                              |
+| `GITHUB_OUTPUT`       | File path | `jccs check --ci` | Set by **GitHub** | Step outputs `findings`, `counted`, `exit_code`, `exit_reason`, `limits` are appended |
 
 - An explicit [`--format`](cli/check.md#--format) wins over the `github` default; `--fix --diff` keeps the diff.
 - Without `--ci`, or when `GITHUB_ACTIONS` is not `true`, **JCCS** ignores the three variables.
@@ -68,6 +73,27 @@ the report.
   does not change.
 
 The content of the summary and outputs is in [Report formats](report-formats.md#github).
+
+## History
+
+Read by `jccs check` (recording), `jccs history`, `jccs stats`, `--clean-all`, `--restore` and `--clean-backups`
+(backups), and by `jccs init` (presets).
+
+| Variable          | Value              | Used for                                                                  | Default              |
+|-------------------|--------------------|---------------------------------------------------------------------------|----------------------|
+| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history.sqlite`, `projects/`, `config.ini`, `backups/`... | `$HOME/.JCCS-global` |
+| `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                           | Home of the user     |
+
+- A relative `JCCS_GLOBAL_DIR` is refused: `jccs check` prints `jccs: warning: history not recorded: ...` and
+  `jccs history` stops with exit code `4`.
+- Without `JCCS_GLOBAL_DIR` and without `HOME`, the history is off: nothing is recorded and `jccs history` prints
+  `no history yet`. `jccs stats`, `--clean-all`, `--restore` and `--clean-backups` stop with exit code `4`.
+- `projects/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. See
+  [Files of the global folder](../guides/history.md#files-of-the-global-folder).
+- `presets/` holds the presets you write for `jccs init --preset <name>`. See
+  [Preset format](preset-format.md).
+
+See [Follow your progress with the history](../guides/history.md).
 
 ## Updates
 
@@ -91,15 +117,85 @@ Read by `jccs update` only.
 - A git checkout lists its releases with `git ls-remote` on its `origin` remote, not through these URLs.
 - The proxy variables are read by the **Python** standard library.
 
+## Doctor
+
+Read by `jccs doctor` (since 2.2.0), besides `JCCS_GLOBAL_DIR`, `HOME`, the update variables above and `PATH`.
+
+| Variable          | Value           | Used for                                                             | Default              |
+|-------------------|-----------------|----------------------------------------------------------------------|----------------------|
+| `SHELL`           | Path of a shell | Your shell: a missing completion file is a `warning` for it only     | Not set              |
+| `XDG_DATA_HOME`   | Directory       | **Bash** completion file `bash-completion/completions/jccs` under it | `$HOME/.local/share` |
+| `XDG_CONFIG_HOME` | Directory       | **fish** completion file and `fish/config.fish` under it             | `$HOME/.config`      |
+| `ZDOTDIR`         | Directory       | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it         | `$HOME`              |
+
+- `PATH` tells `install.path` which `jccs` comes first, and `integrations.git` where `git` is.
+- `jccs doctor` only reads these files: it never edits a shell start-up file. See [Doctor](../guides/doctor.md).
+
+## Init
+
+Read by `jccs init` (since 2.2.0), besides `PATH` for `git`.
+
+| Variable          | Value              | Used for                                                                     | Default              |
+|-------------------|--------------------|------------------------------------------------------------------------------|----------------------|
+| `JCCS_GLOBAL_DIR` | Absolute directory | Your presets, in its `presets/` folder                                       | `$HOME/.JCCS-global` |
+| `HOME`            | Directory          | Global folder, completion paths, start-up files, `~` in the printed paths    | Home of the user     |
+| `SHELL`           | Path of a shell    | Shell of `--completion` and `--prompt`: `bash`, `zsh` or `fish`              | Not set              |
+| `XDG_DATA_HOME`   | Directory          | **Bash** completion file `bash-completion/completions/jccs` under it         | `$HOME/.local/share` |
+| `XDG_CONFIG_HOME` | Directory          | **fish** completion file `fish/completions/jccs.fish` and `fish/config.fish` | `$HOME/.config`      |
+| `ZDOTDIR`         | Directory          | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it                 | `$HOME`              |
+
+- Without a supported `SHELL`, or without `HOME`, `jccs init --completion` stops with exit code `4`; `--prompt` prints
+  the list of shells instead.
+- `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It never writes
+  it. See [Set up a project](../guides/init.md).
+
+## Watch
+
+Read by `jccs watch --notify` (since 2.2.0), besides `PATH` to find `notify-send` or `gdbus`, and `JCCS_GLOBAL_DIR`
+and `HOME` for the global `config.ini`.
+
+| Variable                   | Value       | Used for                                                        | Default            |
+|----------------------------|-------------|-----------------------------------------------------------------|--------------------|
+| `DBUS_SESSION_BUS_ADDRESS` | Bus address | The D-Bus session bus of your desktop                           | Set by the desktop |
+| `XDG_RUNTIME_DIR`          | Directory   | Session bus `$XDG_RUNTIME_DIR/bus`, when the address is not set | Set by the system  |
+
+Without both, `jccs watch --notify` prints `jccs: warning: --notify: no D-Bus session bus; notifications disabled`
+and runs without notifications.
+
+Set by `jccs watch` for the command of `--on-change`, which also gets the environment of `jccs watch`:
+
+| Variable       | Value                                                      |
+|----------------|------------------------------------------------------------|
+| `JCCS_EXIT`    | Exit code `jccs check` would give for the run: `0` or `84` |
+| `JCCS_COUNTED` | Findings that count toward failure                         |
+| `JCCS_NEW`     | Shown findings new since the previous run                  |
+| `JCCS_FIXED`   | Shown findings gone since the previous run                 |
+
+See [Run a command after each check](../guides/watch.md#run-a-command-after-each-check).
+
+## Terminal UI
+
+Read by [`jccs ui`](../guides/ui.md) (since 2.2.0), besides the variables of the commands it runs.
+
+| Variable                   | Value              | Used for                                                                   | Default              |
+|----------------------------|--------------------|----------------------------------------------------------------------------|----------------------|
+| `TERM`                     | Terminal type      | Unset or `dumb` stops `jccs ui` with exit code `2`; `linux` draws ASCII symbols | Set by the terminal  |
+| `NO_COLOR`, `JCCS_NO_COLOR` | Any, even empty   | Monochrome UI, no animations                                               | Not set              |
+| `VISUAL`, `EDITOR`         | Editor command     | `o` and `e`: open a file at the line, `VISUAL` first                       | Not set              |
+| `JCCS_GLOBAL_DIR`          | Absolute directory | `config.ini` (`[ui]`), `ui/state.json`, `ui/console-history`, `logs/` for crash logs | `$HOME/.JCCS-global` |
+
+The live hook of the **Live** tab gets the same `JCCS_EXIT`, `JCCS_COUNTED`, `JCCS_NEW` and `JCCS_FIXED` variables as
+the `--on-change` command of [Watch](#watch).
+
 ## Git and Python
 
-| Variable                                    | Effect                                                                                                 |
-|---------------------------------------------|--------------------------------------------------------------------------------------------------------|
-| `PATH`                                      | Where `git` is found, for `use_gitignore`, `--changed-only`, `jccs update` and `jccs info --check-env` |
-| `GIT_*`                                     | Removed from the environment of every git call **JCCS** makes                                          |
-| `LC_ALL`                                    | Forced to `C` for git calls, so messages are stable                                                    |
-| `PYTHONPATH`, `PYTHONHOME`, other `PYTHON*` | Ignored: the `jccs` launcher runs **Python** in isolated mode (`-I`)                                   |
-| `JARBIN_CONSOLE_NO_BANNER`                  | Set to `1` by **JCCS** for its console library; not meant to be changed                                |
+| Variable                                    | Effect                                                                                                                |
+|---------------------------------------------|-----------------------------------------------------------------------------------------------------------------------|
+| `PATH`                                      | Where `git` is found, for `use_gitignore`, `--changed-only`, `jccs update`, `jccs info --check-env` and `jccs doctor` |
+| `GIT_*`                                     | Removed from the environment of every git call **JCCS** makes                                                         |
+| `LC_ALL`                                    | Forced to `C` for git calls, so messages are stable                                                                   |
+| `PYTHONPATH`, `PYTHONHOME`, other `PYTHON*` | Ignored: the `jccs` launcher runs **Python** in isolated mode (`-I`)                                                  |
+| `JARBIN_CONSOLE_NO_BANNER`                  | Set to `1` by **JCCS** for its console library; not meant to be changed                                               |
 
 Git calls also get `GIT_OPTIONAL_LOCKS=0` and `GIT_TERMINAL_PROMPT=0`: **JCCS** never takes optional locks in your
 repository and git never waits for a password.

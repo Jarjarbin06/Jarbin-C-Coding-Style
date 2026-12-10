@@ -5,7 +5,7 @@ from typing import Any
 
 from sources.diagnostics.model import Diagnostic, Location
 from sources.enums import Detection, FixApplicability, SeverityLevel
-from sources.errors.exceptions import InternalError
+from sources.errors.internal import CacheCodecError
 
 
 # Types stored as themselves in JSON (checked with `type(value) in`, so subclasses such as enums are refused).
@@ -27,20 +27,6 @@ PROXY_TAG: str = "m"
 DIAGNOSTIC_FIELDS: tuple[str, ...] = (
     "rule_id", "check_id", "code", "severity", "message", "location", "detection", "review", "data", "fix", "fix_kind", "tags",
 )
-
-
-class CacheCodecError(InternalError):
-    """
-        A diagnostic cannot be encoded for the cache (unsupported value in its data), or a cached entry is not a
-        valid encoded diagnostic. Never shown to the user: the caller skips caching the file, or treats the entry
-        as a miss.
-        (JException -> JccsError -> InternalError)
-
-        Attributes
-        ----------
-        exit_code : ExitCode
-            Always ExitCode.INTERNAL.
-    """
 
 
 def _encode_value(value: Any, where: str) -> Any:

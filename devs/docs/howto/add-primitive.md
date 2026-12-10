@@ -2,7 +2,7 @@
 
 Code:    sources/rules/primitives/, sources/rules/primitives/registry.py, sources/rules/primitives/base.py
 Plans:   devs/plans/03-rule-system.md, devs/plans/09-performance.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 Recipe for a new check primitive: Python code that rules configure by data (`kind = <name>` in a `[check:*]`).
 Add one only when no existing primitive can express the check with parameters.
@@ -42,6 +42,10 @@ Add one only when no existing primitive can express the check with parameters.
 7. Register an instance in `sources/rules/primitives/registry.py:PRIMITIVES` (import it at the top of the module).
 8. Write or update the rule that uses it (`add-rule.md`), and add the primitive to the catalogue of
    `devs/plans/03-rule-system.md` (section 6.3).
+
+A new error class goes in the `sources/errors/` file of its kind (`devs/docs/sources/errors.md` §2). A module-level
+constant used by more than one file goes in `sources/constants.py`, in the section of its domain; a constant used by
+one file stays in that file.
 
 ## 2. Files touched
 

@@ -1,0 +1,215 @@
+import difflib
+import re
+from dataclasses import dataclass
+
+from sources.constants import EXPLAIN_SUGGESTION_COUNT, EXPLAIN_SUGGESTION_CUTOFF, INTERNAL_CODE_PREFIX
+from sources.enums import MatchKind
+from sources.errors.base import suggestion_hint
+from sources.errors.usage import UsageError
+from sources.explain.internal import INTERNAL_CODES
+from sources.rules.catalog import RuleCatalog
+from sources.rules.definition import RuleDefinition
+
+
+# Shape of an Epitech code (`C-F4`, `c-l3`).
+EPITECH_CODE_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z]-[A-Za-z]+[0-9]+")
+
+# Hint of an identifier that matches nothing and resembles nothing.
+LIST_HINT: str = "Run 'jccs explain --list' to see every code."
+
+
+@dataclass(frozen=True, slots=True)
+class Resolution:
+    """
+        What an identifier names (plan 15, section 3).
+        (dataclass)
+
+        Attributes
+        ----------
+        matched_by : MatchKind
+            Resolution step that matched.
+        rules : tuple[RuleDefinition, ...]
+            Matched rules, built-in first, then custom, each group by ID (empty for an internal code).
+        check : str | None
+            Check ID of a check selector.
+        internal : str | None
+            Internal code.
+    """
+
+    matched_by: MatchKind
+    rules: tuple[RuleDefinition, ...] = ()
+    check: str | None = None
+    internal: str | None = None
+
+
+def ordered(rules: list[RuleDefinition]) -> tuple[RuleDefinition, ...]:
+    """
+        Rules in explanation order: built-in first, then custom, each group sorted by ID.
+
+        Parameters
+        ----------
+        rules : list[RuleDefinition]
+            The rules.
+
+        Returns
+        ----------
+        tuple[RuleDefinition, ...]
+            The sorted rules, without duplicates.
+    """
+    unique: dict[str, RuleDefinition] = {rule.id: rule for rule in rules}
+    return tuple(sorted(unique.values(), key=lambda rule: (not rule.builtin, rule.id)))
+
+
+def _case_match(identifier: str, names: dict[str, list[RuleDefinition]]) -> list[RuleDefinition]:
+    """
+        Rules of a name index: exact match first, then a case-insensitive match when exactly one name matches.
+
+        Parameters
+        ----------
+        identifier : str
+            The identifier.
+        names : dict[str, list[RuleDefinition]]
+            Rules by name.
+
+        Returns
+        ----------
+        list[RuleDefinition]
+            The matched rules (empty when none).
+    """
+    if identifier in names:
+        return names[identifier]
+    folded: list[str] = [name for name in names if name.casefold() == identifier.casefold()]
+    return names[folded[0]] if len(folded) == 1 else []
+
+
+def _resolve_rules(catalog: RuleCatalog, identifier: str) -> tuple[MatchKind, list[RuleDefinition]] | None:
+    """
+        Steps 3 to 6 of the resolution: Epitech code, rule ID, alias, custom code.
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Known rules.
+        identifier : str
+            The identifier, stripped.
+
+        Returns
+        ----------
+        tuple[MatchKind, list[RuleDefinition]] | None
+            The step and its rules, or None when nothing matches.
+    """
+    if EPITECH_CODE_PATTERN.fullmatch(identifier):
+        upper: str = identifier.upper()
+        rules: list[RuleDefinition] = [rule for rule in catalog.rules.values() if upper in (rule.epitech.ref, rule.code)]
+        if rules:
+            return MatchKind.EPITECH_CODE, rules
+    if identifier.count("/") == 1 and identifier.lower() in catalog.rules:
+        return MatchKind.RULE_ID, [catalog.rules[identifier.lower()]]
+    aliases: dict[str, list[RuleDefinition]] = {}
+    codes: dict[str, list[RuleDefinition]] = {}
+    for rule in catalog.rules.values():
+        for alias in rule.aliases:
+            aliases.setdefault(alias, []).append(rule)
+        codes.setdefault(rule.code, []).append(rule)
+    matched: list[RuleDefinition] = _case_match(identifier, aliases)
+    if matched:
+        return MatchKind.ALIAS, matched
+    matched = _case_match(identifier, codes)
+    if matched:
+        return MatchKind.CUSTOM_CODE, matched
+    return None
+
+
+def explain_candidates(catalog: RuleCatalog) -> list[str]:
+    """
+        Every identifier `jccs explain` knows: codes, rule IDs, aliases, check selectors and internal codes.
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Known rules.
+
+        Returns
+        ----------
+        list[str]
+            The identifiers, sorted.
+    """
+    names: set[str] = set(INTERNAL_CODES)
+    for rule in catalog.rules.values():
+        names.update((rule.id, rule.code, *rule.aliases))
+        names.update(f"{rule.code}:{check.id}" for check in rule.checks)
+    return sorted(names)
+
+
+def _unknown(catalog: RuleCatalog, identifier: str) -> UsageError:
+    """
+        Error of an identifier that names nothing, with up to 3 close identifiers as a hint.
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Known rules.
+        identifier : str
+            The identifier.
+
+        Returns
+        ----------
+        UsageError
+            The error.
+    """
+    code_like: bool = EPITECH_CODE_PATTERN.fullmatch(identifier.split(":")[0]) is not None
+    normalise = str.upper if code_like else str.lower
+    candidates: dict[str, str] = {normalise(name): name for name in explain_candidates(catalog)}
+    close: list[str] = difflib.get_close_matches(normalise(identifier), list(candidates), n=EXPLAIN_SUGGESTION_COUNT, cutoff=EXPLAIN_SUGGESTION_CUTOFF)
+    return UsageError(f"Unknown rule or code '{identifier}'.", suggestion_hint([candidates[name] for name in close]) or LIST_HINT)
+
+
+def resolve_identifier(catalog: RuleCatalog, raw: str) -> Resolution:
+    """
+        Resolve a `jccs explain` identifier (plan 15, section 3.2): internal code, check selector, Epitech code,
+        rule ID, alias, custom code; the first step that matches wins.
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Known rules (built-in and custom).
+        raw : str
+            The identifier as typed.
+
+        Returns
+        ----------
+        Resolution
+            What it names.
+
+        Raises
+        ----------
+        UsageError
+            Empty identifier, category name, unknown identifier or unknown check of a known rule.
+    """
+    identifier: str = raw.strip()
+    if not identifier:
+        raise UsageError("explain needs a code or --list.", "Example: jccs explain C-F4")
+    if identifier.lower().startswith(INTERNAL_CODE_PREFIX):
+        if identifier.lower() in INTERNAL_CODES:
+            return Resolution(MatchKind.INTERNAL, internal=identifier.lower())
+        raise _unknown(catalog, identifier)
+    if identifier.count(":") == 1:
+        left, check = (part.strip() for part in identifier.split(":"))
+        found: tuple[MatchKind, list[RuleDefinition]] | None = _resolve_rules(catalog, left)
+        if found is None:
+            raise _unknown(catalog, identifier)
+        with_check: list[RuleDefinition] = [rule for rule in found[1] if any(item.id == check.lower() for item in rule.checks)]
+        if not with_check:
+            known: list[str] = [f"{rule.code}:{item.id}" for rule in found[1] for item in rule.checks]
+            close: list[str] = difflib.get_close_matches(f"{found[1][0].code}:{check.lower()}", known, n=EXPLAIN_SUGGESTION_COUNT, cutoff=0.0)
+            raise UsageError(f"Rule '{left}' has no check '{check}'.", suggestion_hint(close))
+        return Resolution(MatchKind.CHECK_SELECTOR, ordered(with_check), check=check.lower())
+    found = _resolve_rules(catalog, identifier)
+    if found is not None:
+        return Resolution(found[0], ordered(found[1]))
+    if identifier.lower() in catalog.categories:
+        raise UsageError(
+            f"'{identifier}' is a category, not a rule.",
+            f"Run 'jccs rule --list --category {identifier.lower()}' or 'jccs explain --list'.",
+        )
+    raise _unknown(catalog, identifier)

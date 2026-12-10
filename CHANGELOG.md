@@ -3,20 +3,226 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
-## [Unreleased]
+## [2.2.0] - 2026-12-10
 
 ### Added
 
+- `jccs ui [PATH]`: a full-screen terminal interface (keyboard and mouse) from which every jccs command can be used,
+  `test` and `update` included. Nine tabs: Projects, Overview, Findings (with the File screen and report exports),
+  Rules (catalogue, editor, custom rules, explanations), Insights (history, stats, score), Fixes (fix session with
+  per-fix choices, journals and rollback), Live (re-check on change, notifications, hook, exports), Project
+  (configuration editor, init wizard, presets, maintenance, paths) and System (doctor, update, self-test, info, shell
+  completion and prompt, logs). A command console (`:`) runs any jccs command line; a jobs panel (`J`) shows every
+  running and finished action. Flags: `--screen`, `--watch`, `--theme`, `--no-mouse`, `-c`. Exit codes 0, 1, 2 and 4;
+  an invalid project configuration opens the configuration editor instead of stopping. Runs made in the UI are not
+  recorded in the history unless asked. See `docs/guides/ui.md`.
+- Optional extra `[ui]` (`textual==8.2.8`): `pipx install "jarbin-c-coding-style[ui]"`, `pipx inject
+  jarbin-c-coding-style textual==8.2.8`, or `uv sync --extra ui` in a checkout. Without it, `jccs ui` exits 4 with the
+  install command and every other command works.
+- Shell completion (bash, zsh, fish) offers the theme names after `jccs ui --theme`.
+- Global configuration section `[ui]`: `theme`, `mouse`, `keys` (custom key bindings), `bell`, `symbols` and
+  `animations`. The UI keeps its own state (last project, tab, run settings, console history) in
+  `~/.JCCS-global/ui/`.
+
+- Zsh completion of `jccs watch` lists the flags it shares with `jccs check` in their own group, `-- check option --`,
+  after its own flags (default `group-name` style for `jccs`).
+
+- Global flag `--clean`: remove the cache, logs, fix journals and status of the project's `.JCCS/`, alone or before a
+  command (`jccs check --clean`). The configuration and the custom rules stay.
+- Global flag `--clean-all`: after a confirmation on a terminal, back up `.JCCS/` (configuration, custom rules) to
+  `~/.JCCS-global/backups/`, then remove it; the last 5 backups of each project are kept.
+- Global flag `--restore <project>`: copy the latest `--clean-all` backup of a project back into `.JCCS/`.
+- Global flag `--clean-backups <project|all>`: after a confirmation, delete the `--clean-all` backups of a project, or
+  of every project; the history and the global configuration stay.
+- Shell completion (bash, zsh, fish) offers the saved projects after `--restore` and `--clean-backups` (plus `all`).
+- `jccs history`: list the recorded `jccs check` runs of a project (counts, score, delta, git commit), draw a chart
+  with `--graph` and `--metric counted|score|severity`, filter with `--limit`, `--since` and `--all-scopes`, list every
+  project with `--projects`, remove runs with `--forget` (`--all`, `-y`), print JSON with `--json`.
+- `jccs check` records a summary of each run in `~/.JCCS-global/history.sqlite` (no source text, no message). Turn it
+  off for one run with `--no-history`, for a project or for every project with `history = false` in `[jccs]`; keep
+  fewer runs with `[history] limit`. `--ci`, `--stdin` and `--fix --diff` runs are not recorded.
+- Global configuration file `~/.JCCS-global/config.ini` (personal keys `[jccs] history` and `[history] limit`), and
+  the environment variable `JCCS_GLOBAL_DIR` to move the global folder.
+- `jccs prompt`: show the result of the last `jccs check` in the shell prompt (`JCCS(✔)`, `JCCS(✘ 12)`, `JCCS(!)`).
+  `--shell bash|zsh|fish|p10k` prints a snippet that reads the result with shell builtins only, `--status` prints the
+  segment of the current directory, `--symbols ascii|unicode|nerd` chooses the characters.
+- `jccs check` writes the result of each run to `.JCCS/status` (state, counted findings, review items, score, time,
+  scope), except with `--ci`, `--stdin` and `--fix --diff`. The file is added to `.JCCS/.gitignore`.
+- Coding-style score from 0 to 100 with a grade from A to F, computed from the counted findings per thousand lines of
+  code and written to `.JCCS/status`.
 - Shell completion shows descriptions. Zsh lists one aligned line per flag (`-v, --version <values>  description`)
   with group headers and default colors that your own `zstyle` settings override. Bash lists each candidate with its
   description when several match. Fish and zsh describe rules (Epitech code and title) and categories.
 - Shell completion offers directory names for `--cache <dir>`.
+- `jccs explain <code>`: explain an Epitech code (`C-F4`, any case), a rule ID, a check selector (`C-L3:comma`), an
+  alias, a custom code or an internal `jccs/*` code. It prints why the rule exists, its summary, its checks with the
+  effective arguments of the project, the safe fix and the manual advice, the first bad and good examples, how to turn
+  it off (and the entries that already do), and a link to its reference page. `--examples` shows every example,
+  `--no-examples` none, `--list` every code with its title, `--json` a JSON object; `-c` and `-r` choose the project.
+  Read-only; an invalid configuration or custom rule prints a warning and shows the built-in values.
+- `jccs check --explain`: under each shown diagnostic, text output adds `why:` (first sentence of the rule rationale)
+  and `see: jccs explain <code>`; JSON adds `diagnostics[].explanation` (`rationale`, `doc`). Exit code, counts and
+  order are unchanged. Refused with `--summary-only`, `--super-silent` and `--extreme-silent`.
+- Project configuration key `[jccs] explain = true|false` (default `false`): turn `--explain` on for every check of
+  the project.
+- Rule file schema 3, with the optional `[rule] advice` key: how to fix a finding by hand, shown by `jccs explain`.
+  Schema 2 files still load; `advice` in a schema 2 file is refused.
+- Every built-in rule has a rationale and a manual fix advice, shown by `jccs explain`, `check --explain` and the
+  generated rule reference.
+- Shell completion (bash, zsh, fish) offers the built-in codes, with their titles, and the internal codes after
+  `jccs explain`; zsh shows them in the `codes` group, in bold magenta by default.
+- `jccs check --explain` in SARIF: every rule descriptor, internal `jccs/*` codes included, gets `help.markdown`
+  (rationale, `**How to fix:**` advice, the `jccs explain <code>` command and a link to the reference page);
+  `helpUri` falls back to the reference page.
+- `jccs check --explain` in HTML: each item gets a closed "Why this matters" dropdown with the rationale, how to fix,
+  the `jccs explain <code>` command with a Copy button, and a link to the reference page; the "Why" entry of the
+  "Source and rule" dropdown is then left out.
+- JSON `diagnostics[].explanation.advice`: how to fix the finding by hand. The report schema requires `rationale`,
+  `advice` and `doc` in every `explanation`. `junit` and `github` ignore `--explain`.
+- `jccs stats`: print the statistics of the last full `jccs check` of the project, without analysing any file.
+  Totals say what each number means: files, lines of code, diagnostics per severity, failing findings (the ones that
+  make `jccs check` fail), findings to review (never fail) and the score of the recorded check; then the density of
+  failing findings per 1000 lines and the diagnostics with a safe fix. The top rules (code and title), files,
+  categories, directories and severities follow, as `failing` and `all` columns, with `per kLOC` for files and
+  directories; rows without any failing finding are summarised in one line, and `--all-rows` lists them. A `Next`
+  block ends the output with the commands to run: `jccs explain` of the top rule, `jccs check` of the top file,
+  `jccs check --fix` and `jccs history --graph`. `--by` chooses the sections, `--top <n>` the rows per section,
+  `--graph` draws them as horizontal bars, `--json` prints a JSON object (`"source": "last"`, the recorded `run`,
+  every row, rule titles); `--fail-on` recomputes what fails from the recorded check and `--min-severity` chooses
+  what is listed; `-r` chooses the project. It takes no path, exits with `0` whatever the findings, writes nothing,
+  and exits with `4` when the project has no recorded full check.
+- `jccs check` writes a snapshot of each recorded full run to `~/.JCCS-global/projects/<id>.json` (private, written
+  atomically), read by `jccs stats`: rule, severity, path, line and status of each diagnostic, the lines of code of
+  each file and the title of each rule found; no source text, no message. Partial runs and unrecorded runs keep the
+  previous snapshot. A failed write prints `jccs: warning: history snapshot not written: <reason>`.
+- `jccs history --forget` also deletes the snapshot of the project, and `--forget --all` every snapshot.
+- `jccs score`: print the score (0 to 100) and grade (A to F) of the last full `jccs check` of the project, without
+  analysing any file, with what each line means: the score, the weighted density of failing findings per 1000 lines
+  (fatal 10, major 3, minor 1), the counted findings, the lines of code and the trend since an earlier recorded
+  check. `--badge <path>` also writes a flat SVG badge (`coding style | 59 E`, colour of the grade, byte-identical for
+  the same score), `--shields` prints the shields.io endpoint JSON instead, `--json` a JSON object (`"source":
+  "last"`, the recorded `run`, counts, trend, `passed`), `--fail-under <n>` exits with `84` under a minimum score,
+  `--strict` scores as `jccs check --strict` (review items weigh 0.5), and `-r` chooses the project. It takes no path
+  and exits with `4` when the project has no recorded full check.
+- `jccs doctor`: check the installation (Python, pinned dependencies, built-in rules, install method, `PATH`, a newer
+  release, the optional UI), the completion files of bash, zsh and fish (stale scripts, the old zsh script), the
+  prompt snippet, the project (`.JCCS/`, configuration, custom rules, cache, fix journals, hooks, ignored local
+  state), the global folder (mode, configuration, history, snapshots) and git. Each line gives a status (`ok`,
+  `warning`, `error`, `skipped`) and a `fix:` hint; only an `error` exits with `4`. `--fix` lists the safe local
+  repairs, asks for a confirmation (`-y` skips it), applies them, checks again and writes
+  `~/.JCCS-global/logs/doctor-<time>.log`: it regenerates stale completion scripts of **JCCS**, creates `.JCCS/`,
+  adds the missing lines to `.JCCS/.gitignore`, sets the global folder to mode `700`, and moves a corrupt cache,
+  history or snapshot aside as `<name>.corrupt-<time>`. It never installs packages, edits shell start-up files,
+  writes hooks or deletes files. `--only <group>` runs some groups, `--offline` skips the update check (3 second
+  timeout otherwise), `--json` prints a JSON object, and `-r` chooses the project. Without `--fix` it writes nothing.
+- `jccs init`: set up a project in one command. It creates `.JCCS/` (configuration, `rules/`, `.gitignore`), adds
+  `.JCCS/cache/`, `.JCCS/logs/` and `.JCCS/status` to the root `.gitignore` (`--no-gitignore` to skip), installs a
+  git pre-commit hook or a `jccs-check` entry in `.pre-commit-config.yaml` (`--hooks git|pre-commit`), the completion
+  script of your shell (`--completion`), and prints the prompt steps (`--prompt`). In a terminal, a wizard asks what
+  the flags leave open (`-y` skips it); `--dry-run` prints the steps and writes nothing; `-r` names the directory. A
+  configuration never edited is replaced, an edited one is kept, and `--force` replaces an edited configuration, a
+  foreign hook or a foreign completion file after a numbered backup (`.bak`, `.bak.1`...). Rc files are read, never
+  written.
+- Presets for `jccs init --preset <name|path|none>`: a `[preset]` section (`name`, `description`, `schema`,
+  `extends`, `min_jccs_version`) followed by any section and key of `.jccs.ini`, validated like `.jccs.ini` itself
+  and rendered with their comments. Write your own in `~/.JCCS-global/presets/<name>.ini` (or under
+  `JCCS_GLOBAL_DIR`); build one on another with `extends`.
+- `jccs init --list-presets`: list the presets, where they come from, and the invalid ones with their error.
+- Shell completion (bash, zsh, fish) offers the presets after `jccs init --preset` (`epitech` included), with `none`.
+- Built-in preset `epitech`: `fail_on = minor`, `max_errors = 0`, `strict_heuristics = true`, every stable rule, and
+  the limits of the Epitech automated tests (TA) in `[limits]`: a project is rejected from 1 `fatal`, 1 `major` or
+  4 `minor` findings. The coding style document only states the `fatal` rule; the `major` and `minor` limits are
+  the thresholds of the TA.
+- Built-in preset `strict`: built on `epitech` (same `max_errors = 0`, `strict_heuristics = true` and Epitech TA
+  limits), plus `fail_on = info` and `[rules] enable = *`: every rule runs, preview rules included, and every finding
+  fails the run.
+- Built-in preset `relaxed`, for a project that adopts the style step by step: `fail_on = major`, `max_errors = 10`,
+  `strict_heuristics = false`, the rules of severity `info` disabled, and no `[limits]`.
+- `jccs init --list-presets`, the preset question of the wizard and the completion of `--preset` offer `epitech`,
+  `relaxed` and `strict`; `epitech` stays the default.
+- Project configuration section `[limits]` (`name`, `fatal`, `major`, `minor`, `info`): findings tolerated per
+  severity by an external grader. Every run compares the findings of each limited severity, whatever `fail_on`, and
+  exits with `84` when one is over its limit, whatever `fail_on` and `max_errors`; `--exit-zero` still gives `0`.
+  An empty value means no limit.
+- Limits verdict in every report: a `Limits (<name>): ACCEPTED|REJECTED - fatal 0/0, major 5/0, ...` line after the
+  result of the text output, `run.limits` in JSON (`name`, `status`, `exceeded`, `severities`; optional in the
+  schema, `schema_version` unchanged), `runs[0].properties.limits` in SARIF, an `::error` or `::notice` annotation
+  titled `<name> limits` in the `github` format, and a paragraph in HTML. JUnit is unchanged.
+- `jccs check --ci` prints one machine-readable line on stderr when the project sets limits:
+  `jccs: limits: status=accepted|rejected name="<name>" <severity>=<findings>/<tolerated> ...`.
+- In GitHub Actions, `jccs check --ci` adds a `**<name> limits: accepted|rejected**` line to the job summary and the
+  step output `limits` (`accepted`, `rejected` or `none`).
+- `jccs watch`: check the project, then check it again after every change of a C source, header, `Makefile`, the
+  project or global configuration, a custom rule or the root `.gitignore`, until `q` + Enter, Ctrl-C or `SIGTERM`
+  (exit code `0`). On a terminal the result is redrawn on the alternate screen and the last one stays on screen at
+  stop; each run shows `New: N  Fixed: M` against the previous run and writes `.JCCS/status`. It takes the selection,
+  threshold and display flags of `jccs check` (`-r`, `-c`, `-e`, `--include`, `-R`, `--cache`, `--no-cache`,
+  `--fail-on`, `--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`, `--summary-only`, `--changed-only`),
+  `-f text|json` (one JSON object per run with `-f json`) and `--report`, rewritten after each run. Runs are never
+  recorded in the history, and an error after the start is shown as a run while watching goes on.
+- `jccs watch` flags `--interval` (0.1 to 10 s, default 0.5), `--debounce` (0 to 5 s, default 0.2), `--no-clear`,
+  and `--on-change <command>`: a shell command run after each run with `JCCS_EXIT`, `JCCS_COUNTED`, `JCCS_NEW` and
+  `JCCS_FIXED` set. `--group-by` and `--top` give every run the same text layout; with `-f json` and no text
+  `--report`, they exit with `2` (`<flag> only changes the text format.`).
+- `jccs check --group-by file|rule|severity`: group the text report by file (the 2.1.0 layout, default), by rule
+  (`<code> <rule id> (<count>)` blocks, most results first) or by severity (`fatal` to `info` blocks); review items
+  keep their own `To review` part. The project key `[jccs] group_by` sets the default. Text report files
+  (`--report text:`) follow the same layout. With another format and no text `--report`, the flag exits with `2`
+  (`--group-by only changes the text format.`); the key is never refused.
+- `jccs check --top <n>`: keep the `<n>` groups of the text report with the most counted findings, then review items,
+  and end with `... <k> more <files|rules|severities> hidden (--top <n>)`. The rule totals, the summary and the exit
+  code still count everything. `--top 0` exits with `2`. `--group-by` and `--top` refuse `--summary-only`,
+  `--super-silent` and `--extreme-silent`.
+- `jccs check --since-last`: show only the findings that are new since the last recorded full run of the project
+  (its snapshot), with a `New: N  Fixed: M` line before the result. JSON gets `summary.since_last`
+  (`reference_run`, `new`, `fixed`; optional in the schema, `schema_version` unchanged), HTML a `New: N  Fixed: M`
+  paragraph, and every format lists the new findings only. Without a previous run, a note says every finding is new;
+  a reference run with another rule selection gives a second note. The exit code does not change. Refused with
+  `--stdin`, `--diff` and `--rollback`.
+- `jccs check --fix -i` (`--interactive`): show each safe fix as a diff and ask
+  `Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help`, file by file. Only the accepted fixes are written and
+  saved in the fix journal. Ctrl-C keeps the files finished before and exits with `130`. It needs a terminal
+  (`--interactive needs a terminal.`, exit `2`) and refuses `--diff`, `--ci`, `--stdin`, `--stdin-filelist`,
+  `--rollback`, `--super-silent` and `--extreme-silent`.
+- Shell completion (bash, zsh, fish) offers the command names of the shell after `jccs watch --on-change`.
+- Desktop notifications: `jccs watch --notify` sends one through `notify-send`, else `gdbus`, and
+  `--notify-on change|new|always` chooses when. At most one every 2 seconds; turned off after 3 failures in a row.
+- Configuration section `[watch]` (`interval`, `debounce`, `clear`, `notify`, `notify_on`) in `.JCCS/.jccs.ini`
+  (schema 2) and in `~/.JCCS-global/config.ini`; the flag wins, then the project, then the global file. Generated
+  configuration files hold an empty `[watch]` section.
+
+### Changed
+
+- `jccs update` keeps the `[ui]` extra when Textual is installed (pipx, uv, pip and checkout installs).
+- Code that `jccs ui` shares with the command line moved out of the command handlers into reusable modules, without
+  any change of behaviour: rule settings and custom rules (`sources/configs/`), rule validation and payloads
+  (`sources/rules/`), explanations, history, stats and score payloads (`sources/insights/`), init and info
+  (`sources/setup/`), watch steps, and the fix session used for per-fix choices (`sources/fixers/session.py`).
+
+- Configuration schema 2: `.JCCS/.jccs.ini` files written by `jccs check` and `jccs init` say `version = 2` and hold
+  empty `[limits]` and `[watch]` sections. Files that say `version = 1` keep working; a `[limits]` or `[watch]`
+  section needs `version = 2` (`[limits] needs the configuration schema 2`, exit code `3`). A **JCCS** older than 2.2.0 refuses a schema 2 file.
+- `jccs init` uses the built-in `epitech` preset when `--preset` is not given (the wizard default too); `--preset
+  none` gives the built-in defaults. `jccs check` still creates `.JCCS/` with the built-in defaults.
+- `jccs doctor`: the fix hint of a missing `.JCCS/` reads `jccs init (or jccs check, which creates it with the
+  defaults)`.
+
+- `jccs test` prints each test as soon as it has run, with its position (`[122/499] PASS  <id>  (1.2 ms)`), instead
+  of printing nothing until the end; a text report file numbers its lines the same way. With `--format json` or
+  `junit` on stdout, the progress goes to stderr when it is a terminal.
+- SARIF `help.text` and the "Why" entry of the HTML report are now filled for every built-in rule, from its new
+  rationale.
+- `jccs rule --create` writes a schema 3 skeleton, with commented `rationale` and `advice` keys.
+- Built-in rule files use schema 3.
 
 ### Fixed
 
+- An invalid value of a flag with fixed choices now says `not one of the accepted values` instead of naming an
+  internal Python type (`'loud' is not a valid SeverityLevel`); the hint still lists the accepted values.
 - Zsh completion of file names (`jccs check <Tab>`) printed `(eval):1: no matches found: *:globbed-files`. Generate
   the script again with `jccs --completion zsh`.
 - The zsh completion script no longer resets the shell options when it is loaded with `source`.
+- Zsh menu selection no longer lists the long or short alias of a flag (`--root  --yes`) on an extra uncoloured line.
 
 ## [2.1.0] - 2026-12-04
 

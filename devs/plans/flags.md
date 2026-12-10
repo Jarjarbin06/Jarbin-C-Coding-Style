@@ -1,8 +1,8 @@
 # Flag inventory
 
 Code:    sources/constants.py
-Plans:   02-cli-specification.md, flags-status.xit
-Checked: 2026-12-04
+Plans:   02-cli-specification.md, 18-addon-system.md, flags-status.xit
+Checked: 2026-12-09
 Status:  partial
 Version: 2.0.0
 Prefix:  -
@@ -17,72 +17,80 @@ config keys, conflicts and exit codes are in `02-cli-specification.md`; the buil
 
 - Rows of 2.0.0 and 2.1.0 match `sources/constants.py:ROOT_COMMAND`; their descriptions are the `FlagSpec`
   descriptions. The `Since` column is `FlagSpec.since`, `2.0.0` when unset.
-- Rows of 2.2.0 come from the 2.2.0 decisions of plan 02 (sections 4.3 and 10 to 18); none is built.
+- Rows of 2.2.0 come from the 2.2.0 decisions of plan 02 (sections 4.3 and 10 to 18). The built ones (`prompt`,
+  `history`, `explain`, `stats`, `doctor`, `check --no-history`, `check --explain`) match
+  `sources/constants.py` and use the `FlagSpec` descriptions.
 - A flag declared but refused is listed with its state in `flags-status.xit` (`--baseline`, `--parallel`,
   `--timeout`).
+- Rows of 2.3.0 come from the addon decisions of plan 02 (section 24) and plan 18; none is built.
 
 ## 2. Global (no command)
 
-| Short | Long           | Arguments           | Name             | Description                                                 | Since |
-|-------|----------------|---------------------|------------------|-------------------------------------------------------------|-------|
-| `-h`  |                |                     | Usage            | Print short usage line and exit                             | 2.0.0 |
-|       | `--help`       |                     | Help             | Print full help documentation and exit                      | 2.0.0 |
-| `-v`  | `--version`    |                     | Version          | Print program name, version, author and exit                | 2.0.0 |
-|       | `--no-color`   |                     | No Color         | Disable ANSI colors globally, inherited by every subcommand | 2.0.0 |
-|       | `--completion` | `<bash\|zsh\|fish>` | Shell Completion | Print a shell completion script to stdout                   | 2.0.0 |
-|       | `--paths`      |                     | Show Paths       | Print the resolved config, rule and log directories in use  | 2.0.0 |
+| Short | Long              | Arguments           | Name             | Description                                                               | Since |
+|-------|-------------------|---------------------|------------------|---------------------------------------------------------------------------|-------|
+| `-h`  |                   |                     | Usage            | Print short usage line and exit                                           | 2.0.0 |
+|       | `--help`          |                     | Help             | Print full help documentation and exit                                    | 2.0.0 |
+| `-v`  | `--version`       |                     | Version          | Print program name, version, author and exit                              | 2.0.0 |
+|       | `--no-color`      |                     | No Color         | Disable ANSI colors globally, inherited by every subcommand               | 2.0.0 |
+|       | `--completion`    | `<bash\|zsh\|fish>` | Shell Completion | Print a shell completion script to stdout                                 | 2.0.0 |
+|       | `--paths`         |                     | Show Paths       | Print the resolved config, rule and log directories in use                | 2.0.0 |
+|       | `--clean`         |                     | Clean            | Remove cache, logs, fix journals and status of `.JCCS`; inherited         | 2.2.0 |
+|       | `--clean-all`     |                     | Clean All        | Back up `.JCCS` to the global folder, then remove it (asks); inherited    | 2.2.0 |
+|       | `--restore`       | `<project>`         | Restore          | Copy the latest `--clean-all` backup of a project into `.JCCS`            | 2.2.0 |
+|       | `--clean-backups` | `<project\|all>`    | Clean Backups    | Delete the `--clean-all` backups of a project, or of every project (asks) | 2.2.0 |
+|       | `--no-addons`     |                     | No Addons        | Load no addon for this run (like `JCCS_DISABLE_ADDONS=1`); inherited      | 2.3.0 |
 
 ## 3. Command check
 
 Operands: `[PATH ...]`, files or directories to check (2.0.0).
 
-| Short | Long                | Arguments                            | Name                  | Description                                                                                    | Since |
-|-------|---------------------|--------------------------------------|-----------------------|------------------------------------------------------------------------------------------------|-------|
-| `-r`  | `--root`            | `<path>`                             | Root                  | Root directory to analyze                                                                      | 2.0.0 |
-| `-e`  | `--exclude`         | `<path> ...`                         | Exclude               | Exclude one or more paths from scanning                                                        | 2.0.0 |
-| `-R`  | `--only`            | `<category> <rule> ...`              | Select Rules          | Restrict this run to specific rule(s)                                                          | 2.0.0 |
-| `-S`  | `--override`        | `<category> <rule> <arg> <value>`    | Override Argument     | Override a rule argument for this run only, not persisted                                      | 2.0.0 |
-| `-s`  | `--silent`          |                                      | Silent                | Minimal output (summaries only)                                                                | 2.0.0 |
-|       | `--super-silent`    |                                      | Super Silent          | Only the final result                                                                          | 2.0.0 |
-|       | `--extreme-silent`  |                                      | Extreme Silent        | No output at all                                                                               | 2.0.0 |
-| `-V`  | `--verbose`         |                                      | Verbose               | Debug-level execution output                                                                   | 2.0.0 |
-|       | `--super-verbose`   |                                      | Super Verbose         | Full execution trace with timings                                                              | 2.0.0 |
-| `-j`  | `--json-log`        |                                      | JSON Log              | Write the run log in JSON instead of JAR-LOG                                                   | 2.0.0 |
-|       | `--no-log`          |                                      | No Log                | Disable log file creation                                                                      | 2.0.0 |
-|       | `--show-log`        |                                      | Show Log              | Print the generated log at termination                                                         | 2.0.0 |
-| `-c`  | `--config`          | `<path>`                             | Config File           | Use a specific .ini rule config file/dir instead of defaults                                   | 2.0.0 |
-| `-f`  | `--format`          | `<text\|json\|junit\|sarif\|github>` | Output Format         | Report format written to stdout or to --output                                                 | 2.0.0 |
-| `-o`  | `--output`          | `<path>`                             | Output File           | Write the report to a file instead of stdout                                                   | 2.0.0 |
-|       | `--report`          | `[<format>:]<path>`                  | Extra Report          | Write an extra report file; without FORMAT the extension decides; repeatable                   | 2.0.0 |
-|       | `--ci`              |                                      | CI Mode               | Bundle: no-color, non-interactive, deterministic exit codes                                    | 2.0.0 |
-|       | `--fail-on`         | `<info\|minor\|major\|fatal>`        | Fail Threshold        | Fail only on findings at or above this severity                                                | 2.0.0 |
-|       | `--min-severity`    | `<info\|minor\|major\|fatal>`        | Minimum Severity      | Hide diagnostics below this severity from the output and the reports (counted stay shown)      | 2.1.0 |
-|       | `--max-errors`      | `<n>`                                | Error Budget          | Allow up to N counted findings before failing (progressive adoption)                           | 2.0.0 |
-|       | `--changed-only`    | `<git-ref\|:staged>`                 | Changed Files Only    | Report only on files changed since a git ref, or `:staged` for the index                       | 2.0.0 |
-|       | `--baseline`        | `<path>`                             | Baseline File         | Ignore known findings listed in a baseline file                                                | 2.0.0 |
-|       | `--summary-only`    |                                      | Summary Only          | Print just the pass/fail summary line                                                          | 2.0.0 |
-|       | `--strict`          |                                      | Strict Mode           | Count heuristic review items toward failure                                                    | 2.0.0 |
-|       | `--include`         | `<glob> ...`                         | Include               | Only scan files matching the given glob(s)                                                     | 2.0.0 |
-| `-p`  | `--parallel`        | `<n\|auto>`                          | Parallel Jobs         | Number of worker threads/processes for scanning large projects                                 | 2.0.0 |
-|       | `--timeout`         | `<seconds>`                          | Timeout               | Abort the scan if it exceeds this time budget (CI pipeline safety)                             | 2.0.0 |
-|       | `--cache`           | `<dir>`                              | Cache Directory       | Reuse the results of unchanged files from this cache directory (turns the cache on under --ci) | 2.1.0 |
-|       | `--no-cache`        |                                      | No Cache              | Analyse every file again, without reading or writing the result cache                          | 2.1.0 |
-|       | `--stdin-filelist`  |                                      | Read Files From Stdin | Read the list of files to scan from stdin (one per line)                                       | 2.0.0 |
-|       | `--null`            |                                      | NUL Separated         | With --stdin-filelist, paths are separated by NUL characters                                   | 2.0.0 |
-|       | `--stdin`           |                                      | Stdin Buffer          | Analyse the content read from stdin as the file named by --stdin-filename                      | 2.0.0 |
-|       | `--stdin-filename`  | `<path>`                             | Stdin File Name       | Path the --stdin content belongs to                                                            | 2.0.0 |
-|       | `--max-annotations` | `<n>`                                | Annotation Cap        | With the github format, emit at most N annotations (most severe first)                         | 2.0.0 |
-|       | `--exit-zero`       |                                      | Force Exit Zero       | Always exit 0, whatever the findings                                                           | 2.0.0 |
-|       | `--fix`             |                                      | Auto-fix              | Apply the safe fixes (whitespace and layout only) and rewrite the files                        | 2.0.0 |
-|       | `--diff`            |                                      | Show Fix Diff         | With --fix, print a unified diff instead of writing changes                                    | 2.0.0 |
-|       | `--no-backup`       |                                      | No Fix Journal        | With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)               | 2.0.0 |
-|       | `--rollback`        | `<id\|latest>`                       | Rollback Fixes        | Restore the files of a fix journal; files edited since the fix are kept                        | 2.0.0 |
-|       | `--explain`         |                                      | Explain               | Print why each shown diagnostic matters and the `jccs explain` command to learn more           | 2.2.0 |
-|       | `--since-last`      |                                      | Since Last Run        | Show only the diagnostics that are new since the last full run, with New and Fixed counts      | 2.2.0 |
-|       | `--group-by`        | `<file\|rule\|severity>`             | Group By              | Group the text report by file, rule or severity                                                | 2.2.0 |
-|       | `--top`             | `<n>`                                | Top Groups            | Show only the N largest groups of the text report                                              | 2.2.0 |
-| `-i`  | `--interactive`     |                                      | Interactive Fix       | With --fix, ask before applying each safe fix                                                  | 2.2.0 |
-|       | `--no-history`      |                                      | No History            | Do not record this run in the history                                                          | 2.2.0 |
+| Short | Long                | Arguments                            | Name                  | Description                                                                                                | Since |
+|-------|---------------------|--------------------------------------|-----------------------|------------------------------------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`            | `<path>`                             | Root                  | Root directory to analyze                                                                                  | 2.0.0 |
+| `-e`  | `--exclude`         | `<path> ...`                         | Exclude               | Exclude one or more paths from scanning                                                                    | 2.0.0 |
+| `-R`  | `--only`            | `<category> <rule> ...`              | Select Rules          | Restrict this run to specific rule(s)                                                                      | 2.0.0 |
+| `-S`  | `--override`        | `<category> <rule> <arg> <value>`    | Override Argument     | Override a rule argument for this run only, not persisted                                                  | 2.0.0 |
+| `-s`  | `--silent`          |                                      | Silent                | Minimal output (summaries only)                                                                            | 2.0.0 |
+|       | `--super-silent`    |                                      | Super Silent          | Only the final result                                                                                      | 2.0.0 |
+|       | `--extreme-silent`  |                                      | Extreme Silent        | No output at all                                                                                           | 2.0.0 |
+| `-V`  | `--verbose`         |                                      | Verbose               | Debug-level execution output                                                                               | 2.0.0 |
+|       | `--super-verbose`   |                                      | Super Verbose         | Full execution trace with timings                                                                          | 2.0.0 |
+| `-j`  | `--json-log`        |                                      | JSON Log              | Write the run log in JSON instead of JAR-LOG                                                               | 2.0.0 |
+|       | `--no-log`          |                                      | No Log                | Disable log file creation                                                                                  | 2.0.0 |
+|       | `--show-log`        |                                      | Show Log              | Print the generated log at termination                                                                     | 2.0.0 |
+| `-c`  | `--config`          | `<path>`                             | Config File           | Use a specific .ini rule config file/dir instead of defaults                                               | 2.0.0 |
+| `-f`  | `--format`          | `<text\|json\|junit\|sarif\|github>` | Output Format         | Report format written to stdout or to --output                                                             | 2.0.0 |
+| `-o`  | `--output`          | `<path>`                             | Output File           | Write the report to a file instead of stdout                                                               | 2.0.0 |
+|       | `--report`          | `[<format>:]<path>`                  | Extra Report          | Write an extra report file; without FORMAT the extension decides; repeatable                               | 2.0.0 |
+|       | `--ci`              |                                      | CI Mode               | Bundle: no-color, non-interactive, deterministic exit codes                                                | 2.0.0 |
+|       | `--fail-on`         | `<info\|minor\|major\|fatal>`        | Fail Threshold        | Fail only on findings at or above this severity                                                            | 2.0.0 |
+|       | `--min-severity`    | `<info\|minor\|major\|fatal>`        | Minimum Severity      | Hide diagnostics below this severity from the output and the reports (counted stay shown)                  | 2.1.0 |
+|       | `--max-errors`      | `<n>`                                | Error Budget          | Allow up to N counted findings before failing (progressive adoption)                                       | 2.0.0 |
+|       | `--changed-only`    | `<git-ref\|:staged>`                 | Changed Files Only    | Report only on files changed since a git ref, or `:staged` for the index                                   | 2.0.0 |
+|       | `--baseline`        | `<path>`                             | Baseline File         | Ignore known findings listed in a baseline file                                                            | 2.0.0 |
+|       | `--summary-only`    |                                      | Summary Only          | Print just the pass/fail summary line                                                                      | 2.0.0 |
+|       | `--strict`          |                                      | Strict Mode           | Count heuristic review items toward failure                                                                | 2.0.0 |
+|       | `--include`         | `<glob> ...`                         | Include               | Only scan files matching the given glob(s)                                                                 | 2.0.0 |
+| `-p`  | `--parallel`        | `<n\|auto>`                          | Parallel Jobs         | Number of worker threads/processes for scanning large projects                                             | 2.0.0 |
+|       | `--timeout`         | `<seconds>`                          | Timeout               | Abort the scan if it exceeds this time budget (CI pipeline safety)                                         | 2.0.0 |
+|       | `--cache`           | `<dir>`                              | Cache Directory       | Reuse the results of unchanged files from this cache directory (turns the cache on under --ci)             | 2.1.0 |
+|       | `--no-cache`        |                                      | No Cache              | Analyse every file again, without reading or writing the result cache                                      | 2.1.0 |
+|       | `--stdin-filelist`  |                                      | Read Files From Stdin | Read the list of files to scan from stdin (one per line)                                                   | 2.0.0 |
+|       | `--null`            |                                      | NUL Separated         | With --stdin-filelist, paths are separated by NUL characters                                               | 2.0.0 |
+|       | `--stdin`           |                                      | Stdin Buffer          | Analyse the content read from stdin as the file named by --stdin-filename                                  | 2.0.0 |
+|       | `--stdin-filename`  | `<path>`                             | Stdin File Name       | Path the --stdin content belongs to                                                                        | 2.0.0 |
+|       | `--max-annotations` | `<n>`                                | Annotation Cap        | With the github format, emit at most N annotations (most severe first)                                     | 2.0.0 |
+|       | `--exit-zero`       |                                      | Force Exit Zero       | Always exit 0, whatever the findings                                                                       | 2.0.0 |
+|       | `--fix`             |                                      | Auto-fix              | Apply the safe fixes (whitespace and layout only) and rewrite the files                                    | 2.0.0 |
+|       | `--diff`            |                                      | Show Fix Diff         | With --fix, print a unified diff instead of writing changes                                                | 2.0.0 |
+|       | `--no-backup`       |                                      | No Fix Journal        | With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)                           | 2.0.0 |
+|       | `--rollback`        | `<id\|latest>`                       | Rollback Fixes        | Restore the files of a fix journal; files edited since the fix are kept                                    | 2.0.0 |
+|       | `--explain`         |                                      | Explain               | Print why each shown diagnostic matters and the jccs explain command to learn more (text and json formats) | 2.2.0 |
+|       | `--since-last`      |                                      | Since Last Run        | Show only the diagnostics that are new since the last full run, with New and Fixed counts                  | 2.2.0 |
+|       | `--group-by`        | `<file\|rule\|severity>`             | Group By              | Group the text report by file, rule or severity                                                            | 2.2.0 |
+|       | `--top`             | `<n>`                                | Top Groups            | Show only the N largest groups of the text report                                                          | 2.2.0 |
+| `-i`  | `--interactive`     |                                      | Interactive Fix       | With --fix, ask before applying each safe fix                                                              | 2.2.0 |
+|       | `--no-history`      |                                      | No History            | Do not record this run in the history of ~/.JCCS-global                                                    | 2.2.0 |
 
 ## 4. Command rule
 
@@ -103,25 +111,27 @@ Operands: `[PATH ...]`, files or directories to check (2.0.0).
 |       | `--export`    | `<category> <rule> <path>`        | Export Rule        | Write a rule's current config out to a given path                                | 2.0.0 |
 |       | `--import`    | `<path>`                          | Import Rule        | Add a rule from an external .ini file                                            | 2.0.0 |
 |       | `--search`    | `<keyword>`                       | Search Rules       | Find rules by keyword in their name or description                               | 2.0.0 |
+|       | `--language`  | `<name>`                          | Rule Language      | With --create: language of the new rule (schema 4 `language =`)                  | 2.3.0 |
 
 The `FlagSpec` description of `--category` says "Scope --list/--show"; the handler accepts it with `--list` and
 `--search` only (plan 02 section 5). The table states the behaviour.
 
 ## 5. Command info
 
-| Short | Long            | Arguments | Name                  | Description                                               | Since |
-|-------|-----------------|-----------|-----------------------|-----------------------------------------------------------|-------|
-|       | `--version`     |           | Version               | Print program version                                     | 2.0.0 |
-|       | `--json`        |           | JSON Output           | Emit version, author, contact, build, rule counts as JSON | 2.0.0 |
-|       | `--author`      |           | Author                | Print author name only                                    | 2.0.0 |
-|       | `--contact`     |           | Contact               | Print contact email only                                  | 2.0.0 |
-|       | `--build`       |           | Build Info            | Print build date, commit hash, compiler/runtime info      | 2.0.0 |
-|       | `--rules-count` |           | Rules Count           | Print number of available categories/rules                | 2.0.0 |
-|       | `--plain`       |           | Plain Text            | Force uncolored single-line output for log scraping       | 2.0.0 |
-|       | `--schema`      |           | Report Schema         | Print the JSON schema used by `check --format json`       | 2.0.0 |
-|       | `--config-path` |           | Config Path           | Print the resolved config/rule path(s) in effect          | 2.0.0 |
-|       | `--check-env`   |           | Environment Preflight | Verify runtime dependencies and environment setup         | 2.0.0 |
-|       | `--license`     |           | License               | Print license information                                 | 2.0.0 |
+| Short | Long            | Arguments | Name                  | Description                                                    | Since |
+|-------|-----------------|-----------|-----------------------|----------------------------------------------------------------|-------|
+|       | `--version`     |           | Version               | Print program version                                          | 2.0.0 |
+|       | `--json`        |           | JSON Output           | Emit version, author, contact, build, rule counts as JSON      | 2.0.0 |
+|       | `--author`      |           | Author                | Print author name only                                         | 2.0.0 |
+|       | `--contact`     |           | Contact               | Print contact email only                                       | 2.0.0 |
+|       | `--build`       |           | Build Info            | Print build date, commit hash, compiler/runtime info           | 2.0.0 |
+|       | `--rules-count` |           | Rules Count           | Print number of available categories/rules                     | 2.0.0 |
+|       | `--plain`       |           | Plain Text            | Force uncolored single-line output for log scraping            | 2.0.0 |
+|       | `--schema`      |           | Report Schema         | Print the JSON schema used by `check --format json`            | 2.0.0 |
+|       | `--config-path` |           | Config Path           | Print the resolved config/rule path(s) in effect               | 2.0.0 |
+|       | `--check-env`   |           | Environment Preflight | Verify runtime dependencies and environment setup              | 2.0.0 |
+|       | `--license`     |           | License               | Print license information                                      | 2.0.0 |
+|       | `--addons`      |           | Addons                | Print one line per installed addon (name, version, state, API) | 2.3.0 |
 
 ## 6. Command update
 
@@ -148,7 +158,13 @@ The `FlagSpec` description of `--category` says "Scope --list/--show"; the handl
 
 ## 8. Command watch
 
-Operands: `[PATH ...]` (2.2.0). Every row is 2.2.0.
+Operands: `[PATH ...]` (2.2.0). Every row is 2.2.0. Implemented in `sources/constants.py:WATCH_FLAGS`, with these
+differences:
+
+- `-f` takes the value set of `check` (`text|json|junit|sarif|github`); the handler refuses the last three (exit 2).
+- `--group-by <key>` and `--top <n>` behave as in `check`, at every run (plan 14, WATCH-21; plan 02, CLI-39).
+- `--on-change` also sets `JCCS_COUNTED`.
+- `--help` lists the shared `check` flags first, in their `check` order, then `--group-by`, `--top` and the own flags.
 
 | Short | Long             | Arguments                     | Name               | Description                                                                | Since |
 |-------|------------------|-------------------------------|--------------------|----------------------------------------------------------------------------|-------|
@@ -180,97 +196,96 @@ Operands: `[PATH ...]` (2.2.0). Every row is 2.2.0.
 
 ## 9. Command explain
 
-Operands: `<code>`, one Epitech code, rule id, alias, check selector or internal code (2.2.0).
+Operands: `<code>`, one Epitech code, rule id, alias, check selector, custom rule code or internal code (2.2.0).
 
-| Short | Long            | Arguments | Name         | Description                                               | Since |
-|-------|-----------------|-----------|--------------|-----------------------------------------------------------|-------|
-|       | `--json`        |           | JSON Output  | Emit the explanation as JSON                              | 2.2.0 |
-|       | `--examples`    |           | All Examples | Show every example instead of the first bad and good ones | 2.2.0 |
-|       | `--no-examples` |           | No Examples  | Show no example                                           | 2.2.0 |
-|       | `--list`        |           | List Codes   | Print every code with its title, one per line             | 2.2.0 |
-| `-c`  | `--config`      | `<path>`  | Config File  | Config whose values are shown as the effective arguments  | 2.2.0 |
-| `-r`  | `--root`        | `<path>`  | Root         | Project whose config gives the effective arguments        | 2.2.0 |
+| Short | Long            | Arguments | Name         | Description                                                                         | Since |
+|-------|-----------------|-----------|--------------|-------------------------------------------------------------------------------------|-------|
+|       | `--list`        |           | List Codes   | Print every code with its title, one per line                                       | 2.2.0 |
+|       | `--json`        |           | JSON Output  | Print the explanation (or the list) as JSON                                         | 2.2.0 |
+|       | `--examples`    |           | All Examples | Show every example of the rule, untruncated, instead of the first bad and good ones | 2.2.0 |
+|       | `--no-examples` |           | No Examples  | Show no example                                                                     | 2.2.0 |
+| `-c`  | `--config`      | `<path>`  | Config File  | Configuration file (or directory) whose values are shown as the effective ones      | 2.2.0 |
+| `-r`  | `--root`        | `<path>`  | Root         | Directory where the project discovery starts (default: the current directory)       | 2.2.0 |
 
 ## 10. Command stats
 
-Operands: `[PATH ...]` (2.2.0).
+No operands: `stats` shows the last full `check` of the project, read from its snapshot; it never analyses
+(plan 13 INS-22).
 
-| Short | Long             | Arguments                                     | Name             | Description                                                    | Since |
-|-------|------------------|-----------------------------------------------|------------------|----------------------------------------------------------------|-------|
-| `-r`  | `--root`         | `<path>`                                      | Root             | Root directory to analyze                                      | 2.2.0 |
-| `-c`  | `--config`       | `<path>`                                      | Config File      | Use a specific .ini config file/dir instead of defaults        | 2.2.0 |
-| `-e`  | `--exclude`      | `<path> ...`                                  | Exclude          | Exclude one or more paths from scanning                        | 2.2.0 |
-|       | `--include`      | `<glob> ...`                                  | Include          | Only scan files matching the given glob(s)                     | 2.2.0 |
-| `-R`  | `--only`         | `<category> <rule> ...`                       | Select Rules     | Restrict the statistics to specific rule(s)                    | 2.2.0 |
-|       | `--cache`        | `<dir>`                                       | Cache Directory  | Reuse the results of unchanged files from this cache directory | 2.2.0 |
-|       | `--no-cache`     |                                               | No Cache         | Analyse every file again                                       | 2.2.0 |
-|       | `--by`           | `<rule\|file\|category\|directory\|severity>` | Section          | Show only this section; repeatable (default every section)     | 2.2.0 |
-|       | `--top`          | `<n>`                                         | Rows             | Rows per section (default 10)                                  | 2.2.0 |
-|       | `--last`         |                                               | Last Run         | Use the last recorded full run instead of analysing            | 2.2.0 |
-|       | `--json`         |                                               | JSON Output      | Emit the statistics as JSON                                    | 2.2.0 |
-|       | `--fail-on`      | `<info\|minor\|major\|fatal>`                 | Fail Threshold   | Severity from which a finding is counted                       | 2.2.0 |
-|       | `--min-severity` | `<info\|minor\|major\|fatal>`                 | Minimum Severity | Lowest severity included in the statistics                     | 2.2.0 |
+| Short | Long             | Arguments                                     | Name             | Description                                                                                      | Since |
+|-------|------------------|-----------------------------------------------|------------------|--------------------------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`         | `<path>`                                      | Root             | Project whose last recorded check is shown                                                       | 2.2.0 |
+|       | `--by`           | `<rule\|file\|category\|directory\|severity>` | Section          | Show only this section (repeatable); the totals are always shown                                 | 2.2.0 |
+|       | `--top`          | `<n>`                                         | Rows             | Rows per section (the severities section is never cut)                                           | 2.2.0 |
+|       | `--all-rows`     |                                               | All Rows         | Also list the rules, files, categories and folders that have no failing finding (always in JSON) | 2.2.0 |
+|       | `--graph`        |                                               | Graph            | Draw each section as horizontal bars (failing findings, then the others) instead of a table      | 2.2.0 |
+|       | `--json`         |                                               | JSON Output      | Print the statistics as JSON                                                                     | 2.2.0 |
+|       | `--fail-on`      | `<info\|minor\|major\|fatal>`                 | Fail Threshold   | Lowest severity of a counted finding (default: the one of the recorded check)                    | 2.2.0 |
+|       | `--min-severity` | `<info\|minor\|major\|fatal>`                 | Minimum Severity | Lowest severity entering the section tables (raised no higher than --fail-on)                    | 2.2.0 |
+
+2.3.0 adds the value `language` to `--by` (findings per language of the recorded check, plan 13 INS-26).
 
 ## 11. Command score
 
-Operands: `[PATH ...]` (2.2.0).
+No operands: `score` scores the last full `check` of the project, read from its snapshot; it never analyses
+(plan 13 INS-24).
 
-| Short | Long           | Arguments               | Name            | Description                                                    | Since |
-|-------|----------------|-------------------------|-----------------|----------------------------------------------------------------|-------|
-| `-r`  | `--root`       | `<path>`                | Root            | Root directory to analyze                                      | 2.2.0 |
-| `-c`  | `--config`     | `<path>`                | Config File     | Use a specific .ini config file/dir instead of defaults        | 2.2.0 |
-| `-e`  | `--exclude`    | `<path> ...`            | Exclude         | Exclude one or more paths from scanning                        | 2.2.0 |
-|       | `--include`    | `<glob> ...`            | Include         | Only scan files matching the given glob(s)                     | 2.2.0 |
-| `-R`  | `--only`       | `<category> <rule> ...` | Select Rules    | Restrict the score to specific rule(s)                         | 2.2.0 |
-|       | `--cache`      | `<dir>`                 | Cache Directory | Reuse the results of unchanged files from this cache directory | 2.2.0 |
-|       | `--no-cache`   |                         | No Cache        | Analyse every file again                                       | 2.2.0 |
-|       | `--last`       |                         | Last Run        | Use the last recorded full run instead of analysing            | 2.2.0 |
-|       | `--json`       |                         | JSON Output     | Emit the score as JSON                                         | 2.2.0 |
-|       | `--badge`      | `<path>`                | Badge           | Write an SVG badge of the score                                | 2.2.0 |
-|       | `--shields`    |                         | Shields JSON    | Print shields.io endpoint JSON on stdout                       | 2.2.0 |
-|       | `--fail-under` | `<n>`                   | Fail Under      | Exit 84 when the score is below N (0 to 100)                   | 2.2.0 |
-|       | `--strict`     |                         | Strict Mode     | Count heuristic review items in the score (weight 0.5)         | 2.2.0 |
+| Short | Long           | Arguments | Name         | Description                                                                 | Since |
+|-------|----------------|-----------|--------------|-----------------------------------------------------------------------------|-------|
+| `-r`  | `--root`       | `<path>`  | Root         | Project whose last recorded full check is scored                            | 2.2.0 |
+|       | `--json`       |           | JSON Output  | Print the score as JSON (conflicts with --shields)                          | 2.2.0 |
+|       | `--badge`      | `<path>`  | Badge        | Also write an SVG badge of the score to this file                           | 2.2.0 |
+|       | `--shields`    |           | Shields JSON | Print the shields.io endpoint JSON instead of the text                      | 2.2.0 |
+|       | `--fail-under` | `<n>`     | Fail Under   | Exit 84 when the score is below N (0 to 100)                                | 2.2.0 |
+|       | `--strict`     |           | Strict Mode  | Score as with check --strict: every severity counts, review items weigh 0.5 | 2.2.0 |
+
+Removed before release (plan 13 INS-24): the project selection set (`[PATH ...]`, `-c`, `-e`, `--include`, `-R`,
+`--cache`, `--no-cache`) and `--last`.
 
 ## 12. Command history
 
-| Short | Long           | Arguments                    | Name         | Description                                         | Since |
-|-------|----------------|------------------------------|--------------|-----------------------------------------------------|-------|
-| `-r`  | `--root`       | `<path>`                     | Root         | Project whose history is shown                      | 2.2.0 |
-|       | `--limit`      | `<n>`                        | Limit        | Number of runs shown (default 20, 0 for all)        | 2.2.0 |
-|       | `--since`      | `<date\|duration>`           | Since        | Runs since a date (2026-11-01) or a duration (7d)   | 2.2.0 |
-|       | `--all-scopes` |                              | All Scopes   | Include partial runs                                | 2.2.0 |
-|       | `--graph`      | `[counted\|score\|severity]` | Graph        | Draw a terminal chart of the runs (default counted) | 2.2.0 |
-|       | `--projects`   |                              | Projects     | List every recorded project                         | 2.2.0 |
-|       | `--forget`     |                              | Forget       | Remove the history of the current project           | 2.2.0 |
-|       | `--all`        |                              | All Projects | With --forget, remove the history of every project  | 2.2.0 |
-| `-y`  | `--yes`        |                              | Assume Yes   | Skip the confirmation of --forget                   | 2.2.0 |
-|       | `--json`       |                              | JSON Output  | Emit the runs as JSON                               | 2.2.0 |
+| Short | Long           | Arguments                    | Name         | Description                                                                                  | Since |
+|-------|----------------|------------------------------|--------------|----------------------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`       | `<path>`                     | Root         | Project whose history is shown                                                               | 2.2.0 |
+|       | `--limit`      | `<n>`                        | Limit        | Number of runs (or projects) shown, 0 for all (default 20; with --graph, the terminal width) | 2.2.0 |
+|       | `--since`      | `<when>`                     | Since        | Show the runs started since a date (2026-11-01) or a duration (30m, 12h, 7d, 2w)             | 2.2.0 |
+|       | `--all-scopes` |                              | All Scopes   | Include partial runs (paths, --changed-only, --only, --include) besides full runs            | 2.2.0 |
+|       | `--graph`      |                              | Graph        | Draw a terminal chart of the runs instead of the table                                       | 2.2.0 |
+|       | `--metric`     | `<counted\|score\|severity>` | Graph Metric | Value drawn by --graph (default counted; requires --graph)                                   | 2.2.0 |
+|       | `--projects`   |                              | Projects     | List every recorded project with its last result                                             | 2.2.0 |
+|       | `--forget`     |                              | Forget       | Remove the history of the project (asks for confirmation)                                    | 2.2.0 |
+|       | `--all`        |                              | All Projects | With --forget, remove the history of every project                                           | 2.2.0 |
+| `-y`  | `--yes`        |                              | Assume Yes   | Do not ask for confirmation before --forget                                                  | 2.2.0 |
+|       | `--json`       |                              | JSON Output  | Print the runs, the projects or the forgotten projects as JSON                               | 2.2.0 |
 
 ## 13. Command doctor
 
-| Short | Long        | Arguments                                         | Name        | Description                                    | Since |
-|-------|-------------|---------------------------------------------------|-------------|------------------------------------------------|-------|
-|       | `--json`    |                                                   | JSON Output | Emit the checks as JSON                        | 2.2.0 |
-|       | `--offline` |                                                   | Offline     | Skip the checks that need the network          | 2.2.0 |
-|       | `--only`    | `<install\|shell\|project\|global\|integrations>` | Only Group  | Run only this group of checks; repeatable      | 2.2.0 |
-|       | `--fix`     |                                                   | Repair      | Apply the safe local repairs, then check again | 2.2.0 |
-| `-y`  | `--yes`     |                                                   | Assume Yes  | Skip the confirmation of --fix                 | 2.2.0 |
-| `-r`  | `--root`    | `<path>`                                          | Root        | Project to check                               | 2.2.0 |
+No operands (plan 16 §4).
+
+| Short | Long        | Arguments                                         | Name        | Description                                                                   | Since |
+|-------|-------------|---------------------------------------------------|-------------|-------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`    | `<path>`                                          | Root        | Directory where the project discovery starts (default: the current directory) | 2.2.0 |
+|       | `--only`    | `<install\|shell\|project\|global\|integrations>` | Only Group  | Run only this group of checks (repeatable)                                    | 2.2.0 |
+|       | `--offline` |                                                   | Offline     | Skip the update check, the only check that uses the network                   | 2.2.0 |
+|       | `--json`    |                                                   | JSON Output | Print the results as JSON                                                     | 2.2.0 |
+|       | `--fix`     |                                                   | Repair      | Apply the safe local repairs (after a confirmation), then check again         | 2.2.0 |
+| `-y`  | `--yes`     |                                                   | Assume Yes  | Do not ask for confirmation before --fix                                      | 2.2.0 |
 
 ## 14. Command init
 
-| Short | Long             | Arguments                    | Name         | Description                                                         | Since |
-|-------|------------------|------------------------------|--------------|---------------------------------------------------------------------|-------|
-| `-r`  | `--root`         | `<path>`                     | Root         | Directory to initialise (default: current directory)                | 2.2.0 |
-|       | `--preset`       | `<epitech\|strict\|relaxed>` | Preset       | Config preset (default epitech)                                     | 2.2.0 |
-|       | `--force`        |                              | Force        | Overwrite an existing .jccs.ini or pre-commit hook, after a backup  | 2.2.0 |
-|       | `--hooks`        | `<git\|pre-commit\|none>`    | Hooks        | Install a git hook or a pre-commit entry (default none)             | 2.2.0 |
-|       | `--completion`   |                              | Completion   | Install the completion script of the current shell                  | 2.2.0 |
-|       | `--prompt`       |                              | Prompt       | Print the shell prompt snippet instructions                         | 2.2.0 |
-|       | `--gitignore`    |                              | Gitignore    | Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore (default) | 2.2.0 |
-|       | `--no-gitignore` |                              | No Gitignore | Leave .gitignore unchanged                                          | 2.2.0 |
-| `-y`  | `--yes`          |                              | Assume Yes   | No wizard: use the flags and the defaults                           | 2.2.0 |
-|       | `--dry-run`      |                              | Dry Run      | Print what would be created, write nothing                          | 2.2.0 |
+| Short | Long             | Arguments                 | Name         | Description                                                                    | Since |
+|-------|------------------|---------------------------|--------------|--------------------------------------------------------------------------------|-------|
+| `-r`  | `--root`         | `<path>`                  | Root         | Directory to set up (default: current directory; no upward search)             | 2.2.0 |
+|       | `--preset`       | `<preset>`                | Preset       | Preset name, preset file path, or none (default none)                          | 2.2.0 |
+|       | `--list-presets` |                           | List Presets | List the available presets and their source, then exit                         | 2.2.0 |
+|       | `--force`        |                           | Force        | Replace an edited .jccs.ini, a foreign hook or completion file, after a backup | 2.2.0 |
+|       | `--hooks`        | `<none\|git\|pre-commit>` | Hooks        | Install a git hook or a pre-commit entry (default none)                        | 2.2.0 |
+|       | `--completion`   |                           | Completion   | Install the completion script of the current shell                             | 2.2.0 |
+|       | `--prompt`       |                           | Prompt       | Print the shell prompt snippet instructions                                    | 2.2.0 |
+|       | `--gitignore`    |                           | Gitignore    | Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore (default)            | 2.2.0 |
+|       | `--no-gitignore` |                           | No Gitignore | Leave .gitignore unchanged                                                     | 2.2.0 |
+| `-y`  | `--yes`          |                           | Assume Yes   | No wizard: use the flags and the defaults                                      | 2.2.0 |
+|       | `--dry-run`      |                           | Dry Run      | Print what would be created, write nothing                                     | 2.2.0 |
 
 ## 15. Command ui
 
@@ -286,8 +301,19 @@ Operands: `[PATH]`, the project root (2.2.0).
 
 ## 16. Command prompt
 
-| Short | Long        | Arguments                           | Name    | Description                                 | Since |
-|-------|-------------|-------------------------------------|---------|---------------------------------------------|-------|
-|       | `--shell`   | `<bash\|zsh\|fish\|starship\|p10k>` | Shell   | Print the prompt snippet for this shell     | 2.2.0 |
-|       | `--status`  |                                     | Status  | Print the segment of the current directory  | 2.2.0 |
-|       | `--symbols` | `<ascii\|unicode\|nerd>`            | Symbols | Symbol set of the segment (default unicode) | 2.2.0 |
+| Short | Long        | Arguments                 | Name    | Description                                 | Since |
+|-------|-------------|---------------------------|---------|---------------------------------------------|-------|
+|       | `--shell`   | `<bash\|zsh\|fish\|p10k>` | Shell   | Print the prompt snippet for this shell     | 2.2.0 |
+|       | `--status`  |                           | Status  | Print the segment of the current directory  | 2.2.0 |
+|       | `--symbols` | `<ascii\|unicode\|nerd>`  | Symbols | Symbol set of the segment (default unicode) | 2.2.0 |
+
+## 17. Command addons
+
+`jccs addons` (2.3.0, plan 18 §6.2, plan 02 §24.2): installed addons and their state for the project; read-only.
+
+| Short | Long      | Arguments  | Name        | Description                                                                         | Since |
+|-------|-----------|------------|-------------|-------------------------------------------------------------------------------------|-------|
+|       | `--list`  |            | List Addons | List every installed addon: name, version, source, API, state (default action)      | 2.3.0 |
+|       | `--show`  | `<name>`   | Show Addon  | Show one addon: languages, primitives, fixers, rules, presets, config keys, install | 2.3.0 |
+|       | `--check` | `[<name>]` | Check Addon | Load every installed addon (or one) fully and report broken ones (exit 3)           | 2.3.0 |
+|       | `--json`  |            | JSON Output | Emit the listing, the addon or the check results as JSON                            | 2.3.0 |

@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Session  Journals
+                                                                                                  The 5 newest journals are kept (jccs check --fix, UI applies)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                        No fix journal. A journal is written each time fixes are applied with Keep a journal on; the 5 newest are kept.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ r Run the check  R Run options  : Command console  J Jobs panel  E Explain a code  ? Help  q Back                                                  ▏^p palette

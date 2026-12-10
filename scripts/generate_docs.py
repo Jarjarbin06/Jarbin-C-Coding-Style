@@ -30,12 +30,12 @@ sys.path.insert(0, str(REPOSITORY))
 from sources.cli.arguments import CommandSpec, FlagSpec  # noqa: E402
 from sources.cli.help import render_usage  # noqa: E402
 from sources.cli.parser import ArgumentParser  # noqa: E402
-from sources.constants import PROGRAM_NAME, ROOT_COMMAND  # noqa: E402
+from sources.constants import CATEGORY_PAGES, PROGRAM_NAME, ROOT_COMMAND, UNAVAILABLE_FLAGS
+from sources.explain.links import category_page, heading_anchor as anchor, rule_heading, rule_order  # noqa: E402
 from sources.enums import Detection, ExampleKind, ExitCode, FixApplicability, RepeatPolicy, RuleStatus  # noqa: E402
 from sources.rules.arguments import ArgumentSpec  # noqa: E402
 from sources.rules.catalog import RuleCatalog  # noqa: E402
 from sources.rules.definition import ExampleDefinition, ExampleFile, RuleDefinition  # noqa: E402
-from sources.subcommands.check.handler import UNAVAILABLE_FLAGS  # noqa: E402
 
 
 # ============================================================
@@ -75,6 +75,7 @@ GLOBAL_PAGE: str = "global"
 DEFAULT_TEXTS: dict[tuple[str, str], str] = {
     ("check", "output"): "stdout",
     ("check", "parallel"): "auto",
+    ("init", "gitignore"): "on",
     ("check", "max_annotations"): "all",
     ("check", "config"): "auto",
     ("test", "output"): "stdout",
@@ -100,13 +101,62 @@ SAMPLE_VALUES: dict[str, str] = {
     "id": "latest",
     "version": "2.0.0",
     "pattern": "selftest",
+    "when": "7d",
+    "project": "my-project",
+    "code": "C-F4",
+    "preset": "team",
 }
 
 # Preferred sample of a flag that takes one of a fixed set of values (else the first non-default choice).
 PREFERRED_CHOICE: str = "json"
 
+# Guide of a command, listed first in the See also of its reference page: (label, link, why).
+COMMAND_GUIDES: dict[str, tuple[str, str, str]] = {
+    "explain": ("Understand a rule", "../../guides/explaining.md", "how to read an explanation and use check --explain"),
+    "stats": ("Statistics", "../../guides/statistics.md", "how to read the statistics and the --graph bars"),
+    "score": ("Score", "../../guides/score.md", "how the score is computed, the badge and the CI gate"),
+    "doctor": ("Doctor", "../../guides/doctor.md", "what each check means and what --fix repairs"),
+    "init": ("Set up a project", "../../guides/init.md", "the wizard, presets, hooks and what init writes"),
+    "watch": ("Watch a project", "../../guides/watch.md", "the screen, the hook, notifications and JSON lines"),
+    "history": ("History", "../../guides/history.md", "how to follow the findings and the score over time"),
+    "ui": ("Use the terminal UI", "../../guides/ui.md", "the tabs, the keys, the console, jobs and live mode"),
+}
+
 # Examples that cannot be built from the flag alone (command, flag name): full command lines.
 EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
+    ("prompt", "symbols"): "jccs prompt --shell bash --symbols ascii",
+    ("jccs", "clean"): "jccs check --clean",
+    ("explain", "examples"): "jccs explain C-F4 --examples",
+    ("stats", "by"): "jccs stats --by rule --by file",
+    ("score", "badge"): "jccs score --badge docs/coding-style.svg",
+    ("doctor", "only"): "jccs doctor --only shell --only project",
+    ("doctor", "yes"): "jccs doctor --fix -y",
+    ("watch", "cache"): "jccs watch --cache .JCCS/cache",
+    ("watch", "only"): "jccs watch -R functions function_length",
+    ("watch", "format"): "jccs watch -f json",
+    ("watch", "report"): "jccs watch --report html:report.html",
+    ("watch", "group_by"): "jccs watch --group-by file",
+    ("watch", "top"): "jccs watch --top 5",
+    ("watch", "interval"): "jccs watch --interval 1",
+    ("watch", "debounce"): "jccs watch --debounce 0.5",
+    ("watch", "notify_on"): "jccs watch --notify --notify-on new",
+    ("watch", "on_change"): "jccs watch --on-change 'make -s'",
+    ("init", "hooks"): "jccs init --hooks git",
+    ("init", "force"): "jccs init --preset team --force",
+    ("init", "yes"): "jccs init -y --hooks pre-commit",
+    ("init", "dry_run"): "jccs init --hooks git --completion --dry-run",
+    ("score", "fail_under"): "jccs score --fail-under 80",
+    ("stats", "fail_on"): "jccs stats --fail-on major",
+    ("stats", "top"): "jccs stats --top 5",
+    ("stats", "graph"): "jccs stats --graph --by rule",
+    ("explain", "no_examples"): "jccs explain C-F4 --no-examples",
+    ("explain", "json"): "jccs explain C-F4 --json",
+    ("explain", "config"): "jccs explain C-F4 --config .JCCS/.jccs.ini",
+    ("explain", "root"): "jccs explain C-F4 --root ../other-project",
+    ("jccs", "clean_backups"): "jccs --clean-backups all",
+    ("history", "metric"): "jccs history --graph --metric score",
+    ("history", "all"): "jccs history --forget --all",
+    ("history", "yes"): "jccs history --forget -y",
     ("check", "exclude"): "jccs check --exclude tests build",
     ("check", "config"): "jccs check --config .JCCS/.jccs.ini",
     ("check", "output"): "jccs check --format json --output jccs.json",
@@ -132,6 +182,9 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("test", "output"): "jccs test --format junit --output jccs-tests.xml",
     ("test", "seed"): "jccs test --seed 42",
     ("test", "timeout"): "jccs test --timeout 10",
+    ("ui", "screen"): "jccs ui --screen findings",
+    ("ui", "theme"): "jccs ui --theme jccs-light",
+    ("ui", "config"): "jccs ui --config .JCCS/.jccs.ini",
 }
 
 # Behaviour checked by the command handlers rather than declared in the specification (command, flag name).
@@ -166,11 +219,26 @@ EXIT_MEANING_OVERRIDES: dict[tuple[str, ExitCode], str] = {
     ("test", ExitCode.OK): "Every test passed",
     ("test", ExitCode.FINDINGS): "At least one test failed",
     ("update", ExitCode.OK): "Up to date, or the update succeeded",
+    ("score", ExitCode.FINDINGS): "The score is below --fail-under",
+    ("doctor", ExitCode.OK): "No check is an error (warnings allowed)",
+    ("doctor", ExitCode.ENVIRONMENT): "At least one check is an error (after the repairs with --fix)",
+    ("watch", ExitCode.OK): "Stopped by the user: q + Enter, Ctrl-C or SIGTERM (the result of each run is in the screen, the JSON lines and JCCS_EXIT)",
+    ("watch", ExitCode.INTERNAL): "Internal error outside a run (an error during a run is shown, watch keeps polling)",
+    ("watch", ExitCode.CONFIG): "The project configuration is invalid at start",
+    ("watch", ExitCode.ENVIRONMENT): "The root is missing at start",
+    ("ui", ExitCode.OK): "You quit the UI",
+    ("ui", ExitCode.INTERNAL): "The UI crashed: the traceback is in the crash log named on standard error",
+    ("ui", ExitCode.USAGE): "No terminal, TERM unset or dumb, bad PATH, --screen without a project, or an unknown theme",
+    ("ui", ExitCode.ENVIRONMENT): "Textual is missing or cannot be imported, or the --config path has no file",
+    ("init", ExitCode.OK): "Set up (also when nothing had to change), or the dry run printed",
+    ("init", ExitCode.USAGE): "Invalid flags, --preset on an edited configuration without --force, or three invalid wizard answers",
+    ("init", ExitCode.CONFIG): "The preset is invalid",
+    ("init", ExitCode.ENVIRONMENT): "No git work tree for --hooks git, a foreign hook or completion file without --force, an unreadable .pre-commit-config.yaml, no supported shell, or a write error",
 }
 
 # Exit codes each command can return, in table order.
 EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
-    GLOBAL_PAGE: (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE),
+    GLOBAL_PAGE: (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
     "check": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT,
               ExitCode.INTERRUPTED),
     "rule": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT,
@@ -180,25 +248,21 @@ EXIT_CODES: dict[str, tuple[ExitCode, ...]] = {
                ExitCode.INTERRUPTED),
     "test": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT,
              ExitCode.INTERRUPTED),
+    "prompt": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE),
+    "ui": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT),
+    "history": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "explain": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.INTERRUPTED),
+    "stats": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "score": (ExitCode.OK, ExitCode.FINDINGS, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "doctor": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "init": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT, ExitCode.INTERRUPTED),
+    "watch": (ExitCode.OK, ExitCode.INTERNAL, ExitCode.USAGE, ExitCode.CONFIG, ExitCode.ENVIRONMENT),
 }
 
 
 # ============================================================
 # RULE PAGES
 # ============================================================
-
-# Page of each built-in category, in the order of the Epitech C Coding Style; other categories follow, kebab-case.
-CATEGORY_PAGES: dict[str, str] = {
-    "files_organization": "files-organization",
-    "global_scope": "global-scope",
-    "functions": "functions",
-    "layout_inside_a_function_scope": "layout",
-    "variables_and_types": "variables-and-types",
-    "control_structures": "control-structures",
-    "header_files": "header-files",
-    "advanced": "advanced",
-    "extensions": "extensions",
-}
 
 # What each detection level means for the reader.
 DETECTION_TEXTS: dict[Detection, str] = {
@@ -355,23 +419,6 @@ def table(header: tuple[str, ...], rows: Iterable[tuple[str, ...]], numeric: tup
         dashes: str = "-" * (width + 2 if aligned else 3)
         separators.append(dashes[:-1] + ":" if index in numeric else dashes)
     return [line(header), "|" + "|".join(separators) + "|", *(line(row) for row in body)]
-
-
-def anchor(heading: str) -> str:
-    """
-        Anchor GitHub generates for a heading.
-
-        Parameters
-        ----------
-        heading : str
-            Heading text, as written.
-
-        Returns
-        ----------
-        str
-            The anchor, without `#`.
-    """
-    return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
 
 
 def fenced(language: str, text: str) -> list[str]:
@@ -831,7 +878,9 @@ def command_page(command: CommandSpec) -> Page:
     title: str = code(PROGRAM_NAME if is_root else f"{PROGRAM_NAME} {command.name}")
     synopsis: str = render_usage(chain_of(command)).removeprefix("Usage: ")
     sections: list[tuple[str, list[str]]] = [("Synopsis", fenced("text", synopsis))]
-    if command.operands is not None:
+    if command.operands is not None and command.single_operand:
+        sections.append(("Arguments", table(("Argument", "Default"), [(code(command.operands.display()), "-")]) + ["", *wrap(command.operand_help)]))
+    elif command.operands is not None:
         sections.append(("Arguments", table(("Argument", "Default"), [
             (code(f"{command.operands.display()} ..."), "the whole project"),
         ]) + ["", *wrap("Files or directories to report on. The whole project stays loaded, so rules that look at "
@@ -863,6 +912,8 @@ def command_page(command: CommandSpec) -> Page:
     if command.name in ("check", "rule"):
         see_also.append(("Rules", "../rules/README.md", "the rules these flags select and tune"))
     see_also.append(("Exit codes", "../exit-codes.md", "what each exit code means"))
+    if command.name in COMMAND_GUIDES:
+        see_also.insert(0, COMMAND_GUIDES[command.name])
     label: str = "Global flags" if is_root else command.name.capitalize()
     breadcrumb: list[tuple[str, str | None]] = [("Documentation", "../../README.md"), ("Reference", None), (label, None)]
     return Page(f"reference/cli/{page_name(command)}.md", page(title, breadcrumb, summary, sections, see_also))
@@ -933,23 +984,6 @@ def category_title(category: str) -> str:
     return words[:1].upper() + words[1:]
 
 
-def category_page(category: str) -> str:
-    """
-        File name (without extension) of the page of a category.
-
-        Parameters
-        ----------
-        category : str
-            Category directory.
-
-        Returns
-        ----------
-        str
-            The name.
-    """
-    return CATEGORY_PAGES.get(category, category.replace("_", "-"))
-
-
 def ordered_categories(catalog: RuleCatalog) -> list[str]:
     """
         Categories of the catalog: the built-in order first, the others sorted.
@@ -966,43 +1000,6 @@ def ordered_categories(catalog: RuleCatalog) -> list[str]:
     """
     known: list[str] = [category for category in CATEGORY_PAGES if category in catalog.categories]
     return known + sorted(category for category in catalog.categories if category not in CATEGORY_PAGES)
-
-
-def rule_order(rule: RuleDefinition) -> tuple[Any, ...]:
-    """
-        Sort key of rules: code letters, then code number, then ID.
-
-        Parameters
-        ----------
-        rule : RuleDefinition
-            A rule.
-
-        Returns
-        ----------
-        tuple[Any, ...]
-            The key.
-    """
-    match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", rule.code)
-    if match is None:
-        return (1, rule.code, 0, rule.id)
-    return (0, match.group(1), int(match.group(2)), rule.id)
-
-
-def rule_heading(rule: RuleDefinition) -> str:
-    """
-        Section heading of a rule: code and title (title only when the rule has no short code).
-
-        Parameters
-        ----------
-        rule : RuleDefinition
-            A rule.
-
-        Returns
-        ----------
-        str
-            The heading text.
-    """
-    return rule.title if rule.code == rule.id else f"{rule.code} {rule.title}"
 
 
 def rule_label(rule: RuleDefinition) -> str:

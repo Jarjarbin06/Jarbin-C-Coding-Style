@@ -2,7 +2,7 @@
 
 Code:    sources/analysis/
 Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
@@ -12,7 +12,9 @@ Reading, tokenising and parsing of the project files, and the in-memory project 
 preprocessor directives, an error-tolerant syntax tree per C/H file, per-file facts as plain data (`FileFacts`), and
 a `ProjectContext` whose cross-file indexes are built from those facts only.
 
-- It MUST depend only on `sources/enums.py` and the standard library. It imports no other JCCS package.
+- It MUST depend only on `sources/enums.py`, `sources/constants.py` (shared constants such as `EOL_PATTERN`,
+  `KEYWORDS`, `UTF8_BOM`), `sources/errors/control.py:ParseError` and the standard library. It imports no other JCCS
+  package.
 - It MUST NOT read the disk: callers pass bytes (`sources/engine/scanner.py:load_files` reads them).
 - It MUST NOT raise on bad input: invalid UTF-8, unterminated literals and unparsable regions become flags, tokens or
   `ERROR` nodes.
@@ -114,8 +116,8 @@ Directives are never expanded or evaluated: both branches of an `#if` are parsed
 - Error recovery (`Parser._recover`): a region it cannot parse becomes an `ERROR` node that ends after a balanced
   `{...}` block or a top-level `;`, and parsing resumes. Errors created inside a region that is retried are discarded
   through `_error_marks`, so only the final `ERROR` nodes remain.
-- `parser.py:parse_tokens` returns the `TRANSLATION_UNIT` node and the `ERROR` nodes. `parser.py:ParseError` is
-  internal and never leaves the parser.
+- `parser.py:parse_tokens` returns the `TRANSLATION_UNIT` node and the `ERROR` nodes. `ParseError`
+  (`sources/errors/control.py`) is internal and never leaves the parser.
 
 ## 8. Units
 

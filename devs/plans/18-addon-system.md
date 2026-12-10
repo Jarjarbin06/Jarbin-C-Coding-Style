@@ -1,0 +1,685 @@
+# 18: Addon system
+
+Code:    sources/addons/, jccs_api/, sources/subcommands/addons/
+Plans:   01-core-architecture.md, 03-rule-system.md, 05-configuration-system.md, 11-testing-and-quality-assurance.md,
+         12-distribution-and-maintenance.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md
+Checked: 2026-12-08
+Status:  accepted
+Version: 2.3.0
+Prefix:  ADD-
+
+How JCCS, a checker of the Epitech C coding style, gains other languages through addons: pip packages named
+`jccs-<language>` that bring a language frontend, primitives, rules, fixers, presets, errors and tests, found
+through Python entry points and enabled explicitly by each project.
+
+## 1. Purpose and scope
+
+JCCS checks C (and the Makefiles of C projects) and nothing else. It MUST stay that way out of the box: no other
+language is built in. Other languages come from addons, the way `pytest-asyncio` extends `pytest`:
+`pip install jccs-python`, then the project enables `python`.
+
+This plan decides the addon model: what an addon is, how it is packaged, found, enabled, versioned, loaded, tested,
+reported and diagnosed, and how it interacts with every command. Three plans hold the details:
+
+| Plan                         | Decides                                                                                |
+|------------------------------|----------------------------------------------------------------------------------------|
+| `19-public-api.md`           | `jccs_api`, the only package an addon imports: surface, stability, errors, test kit    |
+| `20-language-frontends.md`   | The language frontend interface, the generic analysis model, the C and Make frontends  |
+| `21-extension-registries.md` | Qualified names and registries of primitives, rules, fixers and presets; rule schema 4 |
+
+In scope for 2.3.0:
+
+- the addon contract (manifest, entry point, naming, API version);
+- languages, primitives, rule files, fixers, presets, configuration sections, errors, self-test cases;
+- discovery, explicit activation per project, the global kill switch;
+- every command that must know about addons (`check`, `rule`, `explain`, `init`, `test`, `doctor`, `info`,
+  `update`, `stats`, `score`, `history`, completion, reports, cache);
+- the test kit and the test strategy of JCCS and of addons;
+- a sample addon used by the tests of JCCS and as the template of real addons.
+
+Out of scope (ADD-14):
+
+- report formats and subcommands contributed by addons;
+- installing addons from JCCS (`jccs addons install`): users install them with their package manager;
+- any real language addon (`jccs-python`, `jccs-cpp`): they live in their own repositories and follow this plan;
+- per-language `[limits]` (section 10.3, TODO).
+
+## 2. Vocabulary
+
+| Term           | Meaning                                                                                        |
+|----------------|------------------------------------------------------------------------------------------------|
+| vanilla        | What the `jarbin-c-coding-style` distribution ships: the `jccs` package name, C and Make       |
+| addon          | A distribution named `jccs-<name>` that registers an entry point in the group `jccs.addons`    |
+| addon name     | `<name>`: lower-case letters, digits and `-`, never a reserved name (ADD-03)                   |
+| package        | Who provides an item: `jccs` (vanilla) or an addon name; the left part of every qualified name |
+| qualified name | `<package>:<name>` (`python:docstring`); a bare name means the vanilla package (plan 21)       |
+| language       | A set of file kinds analysed by one frontend (`c`, `make`, `python`, `cpp`)                    |
+| frontend       | The object that turns the files of a language into tokens, trees and facts (plan 20)           |
+| manifest       | The `Addon` object the entry point points to: everything an addon contributes (section 4)      |
+| enabled        | Listed in `[addons] enable` of the project: only then is the addon loaded for that project     |
+| installed      | Importable in the Python environment of JCCS (pipx venv, uv tool, `.venv` of a checkout)       |
+
+By convention an addon is named after its main language (`jccs-python` provides the language `python`); an addon
+MAY provide several languages (`jccs-cpp` could provide `cpp` and `cuda`), and a language name MUST be unique
+among the loaded packages.
+
+## 3. Packaging
+
+### 3.1 Distribution and entry point
+
+An addon is a normal Python distribution:
+
+```toml
+[project]
+name = "jccs-python"
+version = "1.0.0"
+dependencies = ["jarbin-c-coding-style>=2.3,<3"]
+
+[project.entry-points."jccs.addons"]
+python = "jccs_python.addon:ADDON"
+```
+
+- The distribution name MUST be `jccs-<name>` and the entry point name MUST be `<name>` (ADD-02). Any other entry
+  point of the group is refused with `AddonLoadError` (section 9).
+- The entry point value MUST name a module attribute holding an `jccs_api.Addon` (section 4).
+- The import package name is free; `jccs_<name>` is RECOMMENDED.
+- The addon depends on `jarbin-c-coding-style`, which ships `jccs_api` (plan 19). It MUST NOT import `sources`.
+- Rule files, preset files and other data are package data of the addon (`importlib.resources`), never paths
+  outside the distribution.
+
+### 3.2 Installation
+
+JCCS never installs an addon. `jccs addons --show <name>` and every "addon missing" message print the command for
+the install method of the running JCCS (`sources/integrations/update/installers.py:detect_install`):
+
+| Install method of JCCS      | Command printed                                                       |
+|-----------------------------|-----------------------------------------------------------------------|
+| pipx                        | `pipx inject jarbin-c-coding-style jccs-<name>`                       |
+| uv tool                     | `uv tool install --with jccs-<name> jarbin-c-coding-style`            |
+| pip in a venv               | `<venv>/bin/python -m pip install jccs-<name>`                        |
+| git checkout (`make install`) | `uv pip install --python <repo>/.venv/bin/python jccs-<name>`       |
+| unknown                     | `pip install jccs-<name>` in the environment that runs `jccs`         |
+
+`jccs update` MUST keep the installed addons (section 11.8, DIST decisions of plan 12).
+
+### 3.3 Development without installing
+
+An addon author runs JCCS on the addon sources without building it: `JCCS_ADDON_PATH` (section 7.4) lists source
+directories whose `pyproject.toml` declares the entry point. Those addons are found as if installed, marked
+`source: path` in listings. This is for development only; `jccs doctor` warns when it is set.
+
+## 4. The manifest
+
+### 4.1 Shape
+
+The entry point loads one object, declared with `jccs_api.Addon` (plan 19, section 4):
+
+```python
+from jccs_api import Addon, ConfigKey, Language, ref
+
+ADDON = Addon(
+    name="python",
+    api=1,
+    title="Python",
+    summary="PEP 8 style checks for Python sources.",
+    homepage="https://github.com/example/jccs-python",
+    issues="https://github.com/example/jccs-python/issues",
+    docs_url="https://example.github.io/jccs-python/rules/{category}.html#{name}",
+    languages=(
+        Language(
+            name="python",
+            kinds={"source": ("*.py",), "stub": ("*.pyi",)},
+            shebangs=("python", "python3"),
+            frontend=ref("jccs_python.frontend:PythonFrontend"),
+        ),
+    ),
+    primitives=ref("jccs_python.primitives:PRIMITIVES"),
+    fixers=ref("jccs_python.fixers:FIXERS"),
+    rules="rules",
+    presets="presets",
+    config=(
+        ConfigKey("line_length", "int", default=79, minimum=40, description="Longest line of a module."),
+    ),
+    errors=ref("jccs_python.errors"),
+    selftest=ref("jccs_python.selftest:cases"),
+)
+```
+
+| Field        | Required | Meaning                                                                                         |
+|--------------|----------|-------------------------------------------------------------------------------------------------|
+| `name`       | yes      | Addon name; MUST equal the entry point name and the distribution suffix                         |
+| `api`        | yes      | Major version of `jccs_api` the addon is written for (section 8)                                |
+| `title`      | yes      | Display name                                                                                    |
+| `summary`    | yes      | One line, shown by `jccs addons` and `--list-presets`                                           |
+| `homepage`   | no       | Project page                                                                                    |
+| `issues`     | no       | Where to report bugs; printed with every internal error of the addon (section 9.3)              |
+| `docs_url`   | no       | Rule documentation template with `{category}`, `{name}`, `{code}`, `{id}` (plan 21)             |
+| `languages`  | no       | Languages it provides (plan 20)                                                                 |
+| `primitives` | no       | Lazy reference to a sequence of primitive instances (plan 21)                                   |
+| `fixers`     | no       | Lazy reference to a sequence of fixer instances (plan 21)                                       |
+| `rules`      | no       | Package-data directory of rule files `<category>/<name>.ini` (plan 21)                          |
+| `presets`    | no       | Package-data directory of preset files `<name>.ini` (plan 21)                                   |
+| `config`     | no       | Keys of the `[addon:<name>]` section of `.jccs.ini` (section 7.3)                               |
+| `errors`     | no       | Lazy reference to the module of the addon errors, for `jccs explain` of their codes (section 9) |
+| `selftest`   | no       | Lazy reference to a function returning self-test cases (section 12.3)                           |
+| `requires`   | no       | Other addons it needs, with version constraints (`("cpp>=1.0",)`); loaded first                 |
+
+### 4.2 Lazy references
+
+The manifest MUST be cheap to import: its module MUST NOT import a lexer, a parser, primitives or fixers at module
+level. Heavy parts are `ref("module:attribute")` strings, imported only when a command needs them (ADD-07). A
+manifest import that takes more than 50 ms is reported by `jccs doctor` (`addons.<name>.startup`).
+
+This keeps the startup rule of plan 01 (P8): `--help`, `--version`, `prompt` and `history` never read entry points;
+commands that list addons read the manifests only; only commands that analyse import frontends and primitives.
+
+### 4.3 Validation
+
+`sources/addons/manifest.py:validate_manifest` checks, at load time, in this order (each failure is an
+`AddonLoadError` naming the addon, its distribution and version):
+
+1. the object is an `Addon`;
+2. `name` matches the entry point name and the distribution `jccs-<name>`, and is not reserved;
+3. `api` is supported by the running `jccs_api` (section 8);
+4. `requires` are installed, enabled and compatible (no cycle);
+5. every language name is new; every file kind pattern is valid;
+6. `rules`, `presets` exist as package-data directories when given;
+7. `config` keys have valid specs and no duplicate.
+
+References (`ref(...)`) are resolved and checked (types, qualified names, collisions) only when first used: a
+broken frontend reference fails the command that needs it, not `jccs addons`, which reports it as `unchecked`
+until `jccs addons --check` (section 6.2).
+
+## 5. Discovery and loading
+
+### 5.1 Lifecycle
+
+```text
+installed distributions --(entry points, group jccs.addons)--> AddonCandidate (name, distribution, version, value)
+        + JCCS_ADDON_PATH directories                         (no import)
+        |
+        v  filtered by: --no-addons / JCCS_DISABLE_ADDONS, [addons] enable of the project, global [addons] disable
+AddonCandidate --(import of the manifest module)--> LoadedAddon (manifest validated)
+        |
+        v  on demand: frontends, primitives, fixers, rule and preset directories
+Registries (plan 21): languages, file kinds, primitives, fixers, rules, presets, config sections, error codes
+```
+
+- `sources/addons/discovery.py:find_candidates(env) -> list[AddonCandidate]` reads entry point metadata only
+  (`importlib.metadata.entry_points(group="jccs.addons")`), plus `JCCS_ADDON_PATH`.
+- `sources/addons/loader.py:load_addons(names, env) -> AddonSet` imports the manifests of the requested names,
+  validates them, orders them by `requires`, and builds the registries lazily (ADD-05).
+- An `AddonSet` is built once per process and passed through `Services` (new field `addons`), so tests inject their
+  own set without touching the real environment (ADD-15).
+
+### 5.2 Which addons a command loads
+
+| Command                         | Addons loaded                                                                              |
+|---------------------------------|--------------------------------------------------------------------------------------------|
+| `check`, `watch`, `ui`          | the ones enabled by the project (and their `requires`)                                     |
+| `rule`, `explain`               | enabled by the project; `explain <package>:<code>` also loads that installed addon         |
+| `stats`, `score`, `history`     | none: they read recorded data; rule titles of addons come from the snapshot (section 11.6) |
+| `init`                          | every installed addon, manifest only, to list presets; the chosen preset's addon fully     |
+| `test`                          | every installed addon (section 12.3), unless `--no-addons`                                 |
+| `doctor`                        | every installed addon (section 11.4)                                                       |
+| `info --addons`, `jccs addons`  | every installed addon, manifest only (full with `--check`)                                 |
+| `--completion`                  | every installed addon, manifest and data directories only (section 11.9)                   |
+| `--help`, `--version`, `prompt` | none                                                                                       |
+| `update`                        | none imported: entry point and distribution metadata only (section 11.8)                   |
+
+An addon that is installed but not enabled is never imported by `check` (ADD-04): installing an addon does not
+change the result of any existing project.
+
+## 6. Commands
+
+### 6.1 Global flag `--no-addons`
+
+`jccs --no-addons <command>` (inherited by every subcommand) loads no addon, like `JCCS_DISABLE_ADDONS=1`. A project
+that enables addons is then checked for its vanilla languages only; every skipped language is reported once:
+
+```text
+jccs: warning: addons are disabled (--no-addons): python files are not checked (12 files)
+```
+
+The run records `addons: disabled` in its reports and is never written to the history (it is not comparable).
+
+### 6.2 `jccs addons`
+
+New subcommand (ADD-09), read-only:
+
+```text
+jccs addons [--list | --show <name> | --check [<name>]] [--json]
+```
+
+| Flag               | Effect                                                                                                                       |
+|--------------------|------------------------------------------------------------------------------------------------------------------------------|
+| `--list`           | Default. Every installed addon: name, version, source (`installed`, `path`), API, state for this project                     |
+| `--show <name>`    | One addon: manifest fields, languages and file kinds, primitives, fixers, rules count, presets, config keys, install command |
+| `--check [<name>]` | Full load of every installed addon (or one): references, rule files, presets, examples; exit 3 on a broken addon             |
+| `--json`           | JSON (schema `ADDONS_SCHEMA_VERSION = 1`)                                                                                    |
+
+```text
+$ jccs addons
+Addons (jccs.addons entry points):
+  cpp     1.2.0  installed  api 1  enabled    C++ (Epitech second-year style)
+  python  1.0.0  installed  api 1  available  PEP 8 style checks for Python sources.
+  broken  0.1.0  installed  api 0  invalid    jccs-broken targets API 0; JCCS 2.3.0 provides API 1
+Vanilla languages: c, make.
+Enable an addon in .JCCS/.jccs.ini: [addons] enable = python
+```
+
+States: `enabled` (listed by the project and loadable), `available` (installed, not enabled), `missing` (enabled,
+not installed), `invalid` (manifest refused), `disabled` (`--no-addons` or global `[addons] disable`).
+
+### 6.3 Changes to existing commands
+
+Every addition of this table and of section 10.6 that changes an output (columns, keys, header lines) appears only
+when at least one addon is installed (listings) or enabled (runs), so that vanilla output stays byte-identical
+(ADD-13). New flags and values are always accepted.
+
+| Command   | Change                                                                                                                                                                                       |
+|-----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `check`   | Checks every language of the project (plan 20); reports name addon versions; new section 11.1                                                                                                |
+| `rule`    | `--list`/`--search`/`--show` include addon rules (origin column); `--create --language <name>`; `--delete`/`--reset`/`--set` refuse addon rules like built-in ones (copy with `--duplicate`) |
+| `explain` | Explains addon rules and addon error codes (`python:E0001`); links follow `docs_url`                                                                                                         |
+| `init`    | Lists addon presets (`python:strict`); writing one enables its addon (section 7.2)                                                                                                           |
+| `test`    | Runs the self-test cases and rule examples of installed addons (section 12.3)                                                                                                                |
+| `doctor`  | New group `addons` (section 11.4)                                                                                                                                                            |
+| `info`    | `--addons`; `--json` and `--rules-count` gain per-package data; `--check-env` lists addons                                                                                                   |
+| `stats`   | `--by language`; rule rows show the qualified id                                                                                                                                             |
+| `update`  | Keeps addons; warns when the new JCCS drops the API of an installed addon (section 11.8)                                                                                                     |
+| global    | `--no-addons`; `--paths` lists the location of each enabled addon                                                                                                                            |
+
+## 7. Configuration
+
+### 7.1 Principle
+
+Enabling is explicit and per project (ADD-04): the project says which addons it needs, the user decides what is
+installed. A repository can never make JCCS run code the user did not install. This replaces the reserved
+`kind = plugin` of plan 03 (RULE-02) and the `[plugins]` section proposed by plan 05: both are superseded by
+ADD-01 and ADD-04.
+
+### 7.2 Project configuration (schema 3)
+
+`.jccs.ini` schema 3 (plan 05, CFG decisions of 2.3.0) adds:
+
+```ini
+[jccs]
+version = 3
+# Languages checked; empty: the vanilla languages (c, make) plus every language of the enabled addons.
+languages =
+
+[addons]
+# Addons this project needs, with optional version constraints. An addon that is not installed stops the run.
+enable =
+    python>=1.0
+    cpp
+
+[addon:python]
+# Keys declared by the manifest of jccs-python (section 7.3).
+line_length = 99
+
+[files]
+# Language (or <language>:<kind>) of the files whose kind is ambiguous or unknown (plan 20, section 3.3).
+*.h = cpp
+scripts/run = python
+```
+
+| Key or section            | Default       | Effect                                                                                       |
+|---------------------------|---------------|----------------------------------------------------------------------------------------------|
+| `[jccs] languages`        | empty (auto)  | Languages whose files are checked; `python` alone checks no C at all                         |
+| `[addons] enable`         | empty         | Addons loaded for this project, `name` or `name<op>version` (PEP 440 specifiers)             |
+| `[addon:<name>]`          | -             | Settings of one enabled addon, validated with the `config` specs of its manifest             |
+| `[files] <glob> = <lang>` | -             | Language (or `<language>:<kind>`) of matching files, overriding detection (plan 20)          |
+
+Rules:
+
+- `[addon:<name>]` for an addon not in `enable` is an error (unknown section, with the hint to enable it).
+- A language in `[jccs] languages` that no loaded package provides is an error naming the addon that provides it
+  when it is installed, else the install hint.
+- An enabled addon that is not installed: exit 4 (`AddonMissingError`, section 9) with the install command.
+- An enabled addon whose version does not match the constraint: exit 4, with installed and required versions.
+- `version = 2` files keep working unchanged (C and Make only); `[addons]`, `[addon:*]`, `[files]` and
+  `[jccs] languages` need `version = 3` (`CONFIG_SECTION_SCHEMAS`, and `CONFIG_KEY_SCHEMAS` for the key, plan 05
+  CFG-21).
+
+### 7.3 Addon settings
+
+The manifest `config` keys use the `ArgumentSpec` types of rule arguments (int, float, bool, str, enum, regex,
+list, glob, path, word_set). They are read by the same reader as every other section (typed values, unknown keys
+with a suggestion, `path:line:` errors) and handed to the frontend and to primitives through
+`CheckRun.addon_settings` (plan 19). The rendered template of a new `.jccs.ini` writes a commented
+`[addon:<name>]` block per enabled addon, like the commented `[rule:<id>]` blocks.
+
+### 7.4 Global configuration and environment
+
+| Setting                                        | Effect                                                                                           |
+|------------------------------------------------|--------------------------------------------------------------------------------------------------|
+| `~/.JCCS-global/config.ini` `[addons] disable` | Addons never loaded on this machine, whatever the projects say (they are reported as `disabled`) |
+| `JCCS_DISABLE_ADDONS=1`                        | Same as `--no-addons` for every command                                                          |
+| `JCCS_ADDON_PATH`                              | `:`-separated source directories of addons in development (section 3.3)                          |
+
+The global configuration MUST NOT enable an addon: enabling stays a decision of the project, so that two machines
+check a project the same way (ADD-04).
+
+### 7.5 Presets
+
+Presets of an addon are named `<addon>:<preset>` (`python:strict`, `cpp:epitech`); vanilla presets keep their bare
+names (`epitech`) and accept the `jccs:` prefix (plan 21, REG decisions). A preset of an addon MAY set any key of
+`.jccs.ini`, including `[jccs] languages = python` and `[rules] disable = jccs:*`: such a preset checks only its
+language and turns the Epitech C coding style off entirely. When `jccs init` writes a preset of an addon, it adds
+the addon to `[addons] enable` (and every addon of its `extends` chain).
+
+## 8. Versions and compatibility
+
+| Version                       | Owner   | Rule                                                                                        |
+|-------------------------------|---------|---------------------------------------------------------------------------------------------|
+| `jccs_api.API_VERSION`        | JCCS    | Major version of the public API; incremented only on a breaking change (plan 19, section 7) |
+| `jccs_api.API_REVISION`       | JCCS    | Incremented on additions; an addon MAY require a minimum revision (`api=(1, 3)`)            |
+| addon distribution version    | addon   | Free (semantic versioning RECOMMENDED); part of the cache key and of every report           |
+| frontend `version`            | addon   | Incremented when the analysis of a language changes (plan 20); part of the cache key        |
+| `[addons] enable` constraints | project | PEP 440 specifiers checked at load                                                          |
+
+- JCCS 2.x supports exactly one API major version at a time; a manifest with another `api` is `invalid`, with a
+  message saying which side to update.
+- JCCS MUST keep an API major version for the whole 2.x series once 2.3.0 is out (ADD-08); API 2 can only come with
+  JCCS 3.0.0.
+- `jccs update` reads the API version of the target release (release notes metadata) and warns before updating when
+  an installed addon would become `invalid`. It never imports an addon: it compares the target version with the
+  `Requires-Dist` constraint of each addon distribution on `jarbin-c-coding-style` (an API major is tied to a JCCS
+  major, ADD-08).
+
+## 9. Errors
+
+### 9.1 Addons define their own errors
+
+An addon MAY define errors; they MUST inherit from the classes of `jccs_api.errors` (plan 19, section 6), which are
+the classes of `sources/errors/` re-exported, so that the application reports them like every JCCS error:
+
+```python
+from jccs_api import ExitCode
+from jccs_api.errors import AddonError
+
+
+class TargetVersionError(AddonError):
+    """The configured target Python version is not supported."""
+
+    code = "python:E0001"
+    exit_code = ExitCode.CONFIG
+    advice = "Set target_version in [addon:python] to 3.8 or newer."
+```
+
+- `AddonError(JccsError)` is the base of addon-defined errors that are not configuration or usage errors. Its
+  exit code defaults to `ENVIRONMENT` (4).
+- An addon MAY also subclass `ConfigError` (exit 3, `path`/`line`), `UsageError` (exit 2) and
+  `ProjectEnvironmentError` (exit 4) directly. It MUST NOT use exit codes `0`, `84`, `10` or `130`, which belong to
+  outcomes; `jccs_api` refuses such a subclass at class creation (`InvalidErrorDefinition`, raised in the addon's
+  own test suite, never at a user's run).
+- Every addon error MAY carry a `code` (`<addon>:<id>`), explained by `jccs explain python:E0001` from the class
+  docstring and the optional `advice` attribute.
+- The application prefixes messages of addon errors with the addon name:
+  `jccs: error: [python] the target version 2.7 is not supported` (ADD-10).
+
+### 9.2 Errors of the addon system itself
+
+New classes in `sources/errors/addons.py`:
+
+| Class                | Base                      | Exit | Raised when                                                                          |
+|----------------------|---------------------------|------|--------------------------------------------------------------------------------------|
+| `AddonLoadError`     | `ConfigError`             | 3    | A manifest, reference, rule file, preset or config key of an addon is invalid        |
+| `AddonMissingError`  | `ProjectEnvironmentError` | 4    | An enabled addon is not installed, or not in the required version range              |
+| `AddonConflictError` | `ConfigError`             | 3    | Two packages provide the same language, file kind claim, qualified name or rule code |
+| `AddonApiError`      | `AddonLoadError`          | 3    | The manifest targets an unsupported API version                                      |
+
+Every message names the addon, its distribution, its version and, for files, `path:line`.
+
+### 9.3 Crashes
+
+- A primitive or fixer of an addon that raises is isolated like a vanilla one: a diagnostic `jccs/internal-error`
+  whose message names the addon and its version, and whose hint is the `issues` URL of the manifest
+  (`sources/explain/internal.py` learns the addon variant).
+- A frontend that raises on a file: diagnostic `jccs/analysis-error` on that file (plan 20, section 6.3); the other
+  files and languages are still checked; the outcome is `INTERNAL` (1), never masked (plan 06, DIAG-14).
+- An unexpected exception elsewhere in addon code (manifest, config reader hooks): `jccs: internal error in addon
+  jccs-python 1.0.0: <type>: <message>`, then the `issues` hint, exit 1. With `JCCS_DEBUG=1`, the traceback.
+
+## 10. Interactions
+
+### 10.1 With the configuration
+
+`load_project_config` becomes two-phase (plan 05): phase 1 reads `[jccs]` and `[addons]`, the addon set is loaded,
+phase 2 validates the whole file with the sections and rule settings the addons declare. `--config`, presets and
+the global config follow the same order.
+
+### 10.2 With rules and selection
+
+Addon rules join the catalog with the origin `addon:<name>` (plan 21). Selectors accept qualified names
+(`python:naming/*`, `python:*`, `jccs:*`); `[rule:python:naming/snake_case]` configures one. Rules of a language
+not in `[jccs] languages` are dormant: never run, never counted, listed by `rule --list` with the state
+`language off`.
+
+### 10.3 With limits, score and outcome
+
+`[limits]`, `fail_on`, `max_errors` and the score count the findings of every checked language together (one
+verdict per run). Per-language limits are not in 2.3.0 (TODO, open question 3).
+
+### 10.4 With the cache
+
+`sources/cache/fingerprint.py:engine_fingerprint` hashes `sources/` today. In 2.3.0 the fingerprint is
+`sha256(vanilla fingerprint, jccs_api fingerprint, for each enabled addon: name, version, hash of its files)`
+(ADD-11). Facts and file keys gain the language and the frontend version (plan 20, section 7); the plan signature
+holds the `[addon:<name>]` values, `[files]` and the checked languages (plan 05, CFG-24). Enabling or
+updating an addon therefore invalidates only what it can change: the fingerprint changes, so every file key changes
+(the cache is coarse by design, plan 09).
+
+### 10.5 With history and insights
+
+- Snapshots and history runs record `addons: {name: version}` and the qualified id of every rule.
+- `stats` shows a note when the addon set or versions differ between two compared runs (`--since-last`, trends).
+- `score` is unchanged (lines of code of every checked language).
+
+### 10.6 With reports
+
+| Format | Addition                                                                                                                                            |
+|--------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| text   | Header line `Addons: python 1.0.0, cpp 1.2.0` when any is enabled; skipped languages with `--no-addons`                                             |
+| JSON   | `tool.addons: [{name, version, api}]`, `run.languages`, `diagnostics[].language`; additive optional keys, `schema_version` stays 1 (OUT-08, OUT-18) |
+| SARIF  | `runs[0].tool.extensions[]` (one per addon: name, version, informationUri, rules of that addon)                                                     |
+| JUnit  | `properties` with one `addon.<name>` per addon                                                                                                      |
+| github | Unchanged annotations; the job summary lists the addons                                                                                             |
+| HTML   | Addons in the header; a language filter beside the severity filter                                                                                  |
+
+### 10.7 With fixes
+
+Fixers of addons go through the same engine, journal and rollback. A safe fix of an addon language is verified by
+that language's frontend (plan 20, section 8); a language without a verifier cannot have safe fixes (its fixers
+are accepted only with `fix = unsafe`).
+
+## 11. Command details
+
+### 11.1 `check`
+
+1. Read `[jccs]` and `[addons]`; build the `AddonSet` (section 5).
+2. Build the registries (plan 21) and the catalog; validate the rest of the configuration.
+3. Discover files; assign each file to a language (plan 20, section 4); keep the files of `[jccs] languages`.
+4. Analyse per language (frontends), run the plan, compute the outcome (one verdict).
+5. Report, record history (with the addon versions), update the cache.
+
+### 11.2 `rule`
+
+- `--list` gains the columns `package` and `language`; `--category` accepts `python:naming`.
+- `--create <category> <name> --language <lang>` writes a schema 4 rule with `language =` set; custom rules of an
+  addon language need the addon enabled.
+- `--validate` loads the enabled addons so that their primitives are known.
+
+### 11.3 `explain`
+
+Resolves `python:N801`, `python:naming/class_name`, `python:E0001` (addon error codes). The rationale, advice and
+examples come from the addon rule file; the link from `docs_url` of the manifest (or the rule's own `docs_url`).
+
+### 11.4 `doctor`
+
+New group `addons` (`DoctorGroup.ADDONS`), checks run for every installed addon:
+
+| ID                         | Checks                                                       | Status on failure |
+|----------------------------|--------------------------------------------------------------|-------------------|
+| `addons.<name>.manifest`   | Manifest loads and validates                                 | error             |
+| `addons.<name>.api`        | API version supported                                        | error             |
+| `addons.<name>.startup`    | Manifest import time under 50 ms                             | warning           |
+| `addons.project`           | Every addon enabled by the project is installed and in range | error             |
+| `addons.path`              | `JCCS_ADDON_PATH` unset (development setting)                | warning           |
+
+`doctor --fix` never installs or removes an addon (SETUP-17 stays true); the hint is the install command.
+
+### 11.5 `info`
+
+`info --addons` prints one line per installed addon (`name version state api`); `info --json` gains `addons`;
+`info --rules-count` gains `by_package`; `info --check-env` prints `check_env.addon.<name>=ok|invalid|missing`.
+
+### 11.6 `stats`, `score`, `history`
+
+They read recorded data and load no addon. The snapshot keeps the title, code and language of every rule, so
+rules of an addon uninstalled since the check are still shown. `stats --by language` is new (plan 13).
+
+### 11.7 `init`
+
+The wizard lists the presets of every installed addon after the vanilla ones
+(`Preset (none, epitech, relaxed, strict, python:pep8, python:strict) [epitech]`). Writing `python:pep8` writes
+`[addons] enable = python` and the preset content. `--list-presets` shows the source `addon:python`.
+
+### 11.8 `update`
+
+- pipx: upgrade with `pipx upgrade` (keeps injected addons) instead of `pipx install --force`.
+- uv tool: reinstall with every `--with jccs-<name>` of the installed addons.
+- pip venv and git checkout: addons stay in the environment; JCCS warns if an installed addon declares
+  `jarbin-c-coding-style<NEW` (dependency conflict).
+- Before updating, the target release is compared with the `Requires-Dist` constraint of every installed addon on
+  `jarbin-c-coding-style` (section 8), from distribution metadata, without importing addon code.
+
+### 11.9 Completion
+
+Completion scripts stay static. `jccs --completion <shell>` embeds the rule names, categories, codes and presets of
+every installed addon at generation time (manifest import and data directories only; no frontend, primitive or
+fixer import), and `jccs doctor`
+reports the script as stale when the installed addons changed (the header gains the list of addons it was made
+with).
+
+## 12. Tests
+
+### 12.1 Tests of JCCS
+
+| Group (new)   | Content                                                                                                                                  |
+|---------------|------------------------------------------------------------------------------------------------------------------------------------------|
+| `API`         | `jccs_api` surface snapshot (every exported name), no `sources` type leaks, error base classes                                           |
+| `ADDONS`      | discovery (fake distributions), manifest validation, activation, `requires`, conflicts, `--no-addons`, global disable, `JCCS_ADDON_PATH` |
+| `LANG`        | frontend contract on C and Make, file assignment, `[files]`, multi-language projects (plan 20)                                           |
+| `APPLICATION` | `jccs addons`, `check` with the sample addon, `init` with addon presets, doctor and info output                                          |
+
+- JCCS tests never use the real environment: they build an `AddonSet` from the fixture addons with
+  `sources/addons/testing.py:fixture_addons(*names)` (ADD-15), or point `JCCS_ADDON_PATH` to
+  `tests/fixtures/addons/`.
+- `tests/fixtures/addons/jccs-sample/` is a complete addon (language `sample`, files `*.smp`, a tiny frontend,
+  two primitives, one fixer, three rules with examples, two presets, one config key, one error, two self-test
+  cases). It is the template of real addons (ADD-12) and is also used by `jccs test`.
+- Every existing test keeps passing without any addon (vanilla behaviour unchanged).
+
+### 12.2 Tests of an addon
+
+An addon has its own JarTest suite in its own repository, with the layout of JCCS (`tests/__main__.py`,
+`tests/JT/JT_<AREA>.py`) and the helpers of `jccs_api.testing` (plan 19, section 8):
+
+| Helper                                        | Checks                                                                                  |
+|-----------------------------------------------|-----------------------------------------------------------------------------------------|
+| `check_manifest(ADDON)`                       | Manifest validation, references import, no `sources` import                             |
+| `check_rules(ADDON)`                          | Every rule file loads; every example passes (good: none, bad: expect)                   |
+| `check_primitives(ADDON)` / `check_fixers`    | Contracts: kinds qualified, parameters valid, purity, fixer idempotence on the examples |
+| `check_frontend(language, samples)`           | Lossless tokens, positions, error tolerance on broken input                             |
+| `run_check(files, config, addons=(ADDON,))`   | In-memory `jccs check`, returns the report (diagnostics, outcome)                       |
+| `JarTest` group `addon_contract_suite(ADDON)` | All of the above, ready to `fetch()` in the addon's `tests/__main__.py`                 |
+
+The addon template (`tests/fixtures/addons/jccs-sample/`) ships such a suite; `jccs_api.testing` is part of the
+API (section 8) so addon suites keep working across JCCS 2.x.
+
+### 12.3 Self-test (`jccs test`)
+
+`jccs test` gains, for every installed addon (unless `--no-addons`):
+
+- `addons/<name>/manifest`: the manifest validates and every reference imports;
+- `addons/<name>/rules/<category>/<rule>/<example>`: the rule examples of the addon;
+- `addons/<name>/selftest/<case>`: the cases returned by the manifest `selftest` function (`SelfTestCase` of
+  `jccs_api.testing`: id, description, callable raising `AssertionError` on failure).
+
+`--filter addons/python/*` selects one addon; `--list` shows them; JSON and JUnit reports carry the ids. A failing
+addon case makes `jccs test` exit 84 like any other case; it never stops the other cases.
+
+## 13. Documentation
+
+| Audience        | Pages                                                                                                                                                                                                                                                                           |
+|-----------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Users           | `docs/guides/addons.md` (install, enable, list, presets, troubleshooting), `docs/reference/configuration-file.md` (`[addons]`, `[addon:*]`, `[files]`, `languages`), `docs/reference/cli/addons.md` (generated)                                                                 |
+| Addon authors   | `docs/addons/README.md`, `docs/addons/writing-an-addon.md` (step by step from the sample), `docs/addons/manifest.md`, `docs/addons/frontend.md`, `docs/addons/primitives-and-fixers.md`, `docs/addons/testing.md`, `docs/reference/api/` (generated from `jccs_api` docstrings) |
+| JCCS developers | `devs/docs/sources/addons.md`, `devs/docs/jccs_api.md`, `devs/docs/howto/add-language-frontend.md`, `devs/docs/tests.md` (groups `API`, `ADDONS`, `LANG`)                                                                                                                       |
+
+Addon rule documentation is published by the addon; `scripts/generate_docs.py` gains a reusable entry
+(`jccs_api.docs.generate_rule_pages(ADDON, output)`) that addons call to produce pages in the JCCS format.
+
+## 14. Delivery
+
+| Step | Content                                                                                    | Plans  | User-visible           |
+|------|--------------------------------------------------------------------------------------------|--------|------------------------|
+| 1    | Language frontend interface; C and Make behind it; open file kinds; generic analysis model | 20     | no                     |
+| 2    | Registries with qualified names (vanilla only); rule schema 4; preset and rule origins     | 21     | rule schema 4 accepted |
+| 3    | `jccs_api` package, errors, test kit                                                       | 19     | API published          |
+| 4    | Discovery, manifest, activation, config schema 3, `--no-addons`, `jccs addons`             | 18, 05 | yes                    |
+| 5    | Interactions: reports, cache, history, doctor, info, update, completion, `init`, `test`    | 18     | yes                    |
+| 6    | Sample addon, addon documentation, `docs/addons/`                                          | 18, 19 | yes                    |
+
+Each step leaves `make tests` and `jccs test` green and the vanilla output byte-identical (ADD-13).
+
+## 15. Decisions
+
+| ID       | Topic               | Decision                                                                                                                                                                        | Status   |
+|----------|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
+| `ADD-01` | Extension mechanism | Addons are pip distributions found through the entry point group `jccs.addons`; supersedes `kind = plugin` (RULE-02) and `[plugins]` (plan 05)                                  | accepted |
+| `ADD-02` | Naming              | Distribution `jccs-<name>`, entry point `<name>`, package prefix `<name>:` in every qualified name                                                                              | accepted |
+| `ADD-03` | Reserved names      | `jccs`, `none`, `all`, `any`, `other`, `language`, `c`, `h`, `make`, and names of vanilla languages, can never be addon names (they are keywords, aliases or selector prefixes) | accepted |
+| `ADD-04` | Activation          | Explicit per project in `[addons] enable`; installed alone changes nothing; global config can only disable                                                                      | accepted |
+| `ADD-05` | Loading             | Entry point metadata first, manifest import second, heavy parts through lazy references; registries built once per process                                                      | accepted |
+| `ADD-06` | Public API          | Addons import only `jccs_api`, a second top-level package of the same distribution (plan 19)                                                                                    | accepted |
+| `ADD-07` | Manifest cost       | The manifest module must import nothing heavy; `doctor` warns over 50 ms                                                                                                        | accepted |
+| `ADD-08` | Compatibility       | One API major version per JCCS major version; additions bump `API_REVISION`                                                                                                     | accepted |
+| `ADD-09` | Inspection command  | `jccs addons` (`--list`, `--show`, `--check`, `--json`), read-only                                                                                                              | accepted |
+| `ADD-10` | Addon errors        | Inherit from `jccs_api.errors` (re-exports of `JccsError` and its families); outcome exit codes forbidden; messages prefixed `[<addon>]`                                        | accepted |
+| `ADD-11` | Cache               | Fingerprint includes `jccs_api` and each enabled addon (name, version, files); keys include language and frontend version                                                       | accepted |
+| `ADD-12` | Sample addon        | `tests/fixtures/addons/jccs-sample/` is both a test fixture and the template of real addons                                                                                     | accepted |
+| `ADD-13` | Vanilla stability   | Without addons, every output, exit code and cache behaviour of 2.2.0 is unchanged                                                                                               | accepted |
+| `ADD-14` | Scope of 2.3.0      | Languages, primitives, rules, fixers, presets, config sections, errors, self-tests; no formats, no subcommands, no installer                                                    | accepted |
+| `ADD-15` | Test isolation      | The `AddonSet` is injected through `Services`; JCCS tests never read the real entry points                                                                                      | accepted |
+| `ADD-16` | Kill switch         | `--no-addons` and `JCCS_DISABLE_ADDONS=1`; skipped languages are warned, the run is not recorded                                                                                | accepted |
+| `ADD-17` | Development         | `JCCS_ADDON_PATH` loads addons from source directories; `doctor` warns when set                                                                                                 | accepted |
+| `ADD-18` | Missing addon       | An enabled addon not installed (or out of range) stops `check` with exit 4 and the install command                                                                              | accepted |
+
+## 16. Invariants and limits
+
+INVARIANT: an addon that is installed but not enabled by the project is never imported by `check`
+           (`JT_ADDONS_JCCS_Activation`).
+INVARIANT: without addons, the outputs of every command are byte-identical to 2.2.0 (`JT_APPLICATION_*` unchanged).
+INVARIANT: no command imports addon code for `--help`, `--version`, `prompt`, `history`, `update`
+           (`JT_info_startup` extended).
+INVARIANT: addon code never runs from repository content alone: enabling needs an installed distribution chosen by
+           the user.
+INVARIANT: every error raised by addon code reaches the user as `jccs: error: [<addon>] ...` or a diagnostic naming
+           the addon; never as a bare traceback.
+LIMIT:     an addon runs with the full rights of the user; JCCS does not sandbox it (like pytest plugins).
+LIMIT:     completion scripts list the addons installed when the script was generated.
+LIMIT:     the cache is invalidated entirely when the addon set or an addon version changes.
+TODO:      per-language `[limits]` (open question 3).
+TODO:      `jccs addons install` (out of scope, ADD-14).
+
+## 17. Open questions
+
+1. Should `[addons] enable` accept a URL or a local path (vendored addon in the repository)? Proposed: no, for the
+   security reason of section 7.1; `JCCS_ADDON_PATH` covers development.
+2. Should the sample addon be published to PyPI as `jccs-sample` to test the real install path in CI?
+3. Per-language limits: `[limits:python]` sections, or a `language` column in one `[limits]`?
+4. Should a vanilla `cpp` ever exist? Proposed: no; `jccs-cpp` stays an addon even if it is maintained here.

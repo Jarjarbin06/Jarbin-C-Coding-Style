@@ -1,0 +1,234 @@
+# Follow your progress with the history
+
+[Documentation](../README.md) › Guides › History
+
+**JCCS** records a summary of each `jccs check` run, so you can see how the findings and the score of a project
+change over time, and list every project you checked.
+
+```text
+jccs history  /home/user/demo  (full runs, newest first)
+
+Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Score  Delta  Commit
+2026-12-07 11:10  2.2.0    full       1      0      1      0     5        1  77 C      -1  3548972
+2026-12-07 11:10  2.2.0    full       1      0      1      1     5        2  71 C       -  3548972
+```
+
+## Contents
+
+- [How it works](#how-it-works)
+- [See the runs of a project](#see-the-runs-of-a-project)
+- [Draw a chart](#draw-a-chart)
+- [List every project](#list-every-project)
+- [Forget a project](#forget-a-project)
+- [See what changed since the last run](#see-what-changed-since-the-last-run)
+- [Files of the global folder](#files-of-the-global-folder)
+- [Turn the history off](#turn-the-history-off)
+- [Use the history in scripts](#use-the-history-in-scripts)
+- [Troubleshooting](#troubleshooting)
+- [See also](#see-also)
+
+## How it works
+
+- Each `jccs check` adds one row to `~/.JCCS-global/history.sqlite`, a file of your home directory shared by every
+  project. The folder is created by the first recorded run, readable by you only.
+- A row holds counts, the score, the **JCCS** version, the time, the duration, and the git branch and commit. It never
+  holds source code nor finding messages.
+- A run is **full** when it checks the whole project, and **partial** when it is limited by paths, `--changed-only`,
+  `--stdin-filelist`, `--only` or `--include`. `jccs history` shows the full runs unless you ask for every run.
+- These runs are not recorded: `--no-history`, `--ci`, `--stdin`, `--fix --diff`, and runs that end with an error.
+- The runs of [`jccs watch`](watch.md) are never recorded, and never replace the snapshot below.
+- Each project keeps its last 500 runs; older ones are removed.
+- A recorded full run also replaces the project's snapshot, `~/.JCCS-global/projects/<id>.json`, which
+  [`jccs stats`](statistics.md) and `jccs check --since-last` read. A partial run keeps the previous snapshot.
+
+> [!NOTE]
+> The history never changes the result of a check. When it cannot be written (full disk, broken file), `jccs check`
+> prints a warning and gives the same exit code.
+
+## See the runs of a project
+
+From any folder of the project:
+
+```bash
+jccs history
+```
+
+| Column  | Meaning                                                                   |
+|---------|---------------------------------------------------------------------------|
+| Date    | Start of the run, local time                                              |
+| Scope   | `full` or `partial`                                                       |
+| Fatal…  | Findings of each severity, shown or hidden by `--min-severity`            |
+| Counted | Findings that count toward failure                                        |
+| Score   | Score from 0 to 100 and its grade, from A (best) to F                     |
+| Delta   | Change of Counted since the previous row; `-1` means one finding less     |
+| Commit  | First 7 characters of the git commit, `-` outside git                     |
+
+Choose the rows:
+
+| Command                            | Shows                                              |
+|------------------------------------|----------------------------------------------------|
+| `jccs history --all-scopes`        | Partial runs too                                   |
+| `jccs history --limit 50`          | The last 50 runs (default 20, `0` for all)         |
+| `jccs history --since 7d`          | The runs of the last 7 days (`30m`, `12h`, `2w`)   |
+| `jccs history --since 2026-11-01`  | The runs since that date, from midnight            |
+| `jccs history -r ~/other-project`  | The runs of another project                        |
+
+## Draw a chart
+
+`--graph` draws one column per run, oldest on the left:
+
+```bash
+jccs history --graph
+```
+
+```text
+counted  2 full runs  max 2  min 1  last 1
+█▁
+2026-12-07
+```
+
+`--metric` chooses what is drawn:
+
+| `--metric`          | Draws                                                 |
+|---------------------|-------------------------------------------------------|
+| `counted` (default) | Findings that count toward failure                    |
+| `score`             | The score                                             |
+| `severity`          | One row per severity, on the same scale               |
+
+```bash
+jccs history --graph --metric severity
+```
+
+```text
+severity  2 full runs  max 5  min 0
+fatal  ▁▁
+major  ▂▂
+minor  ▂▁
+info   ██
+       2026-12-07
+```
+
+The chart is as wide as your terminal: with more runs than columns, it shows the newest ones. When the output is not
+UTF-8, it uses ASCII characters instead of blocks.
+
+## List every project
+
+```bash
+jccs history --projects
+```
+
+```text
+Path             Last run          Result  Score  Runs
+/home/user/demo  2026-12-07 11:10  FAILED  77 C      3
+```
+
+Result and score come from the last full run. A project whose folder no longer exists is marked `(missing)`.
+
+## Forget a project
+
+Remove the runs of the current project:
+
+```bash
+jccs history --forget
+```
+
+**JCCS** asks for a confirmation; answer `y` or `yes`. Add `-y` to skip the question, for example in a script. Use
+`--forget --all` to remove every project. The history file itself stays.
+
+`--forget` also deletes the snapshot of the project, and `--forget --all` every snapshot: `jccs stats` then has
+nothing to show until the next full `jccs check`.
+
+```bash
+jccs history --forget -y
+```
+
+```text
+forgot 4 runs of /home/user/demo
+```
+
+## See what changed since the last run
+
+Since 2.2.0, `jccs check --since-last` compares the run with the snapshot of the last recorded full run, and shows
+only the findings that are new:
+
+```bash
+jccs check --since-last
+```
+
+The summary gets one more line before the result:
+
+```text
+New: 1  Fixed: 1
+```
+
+The snapshot is read before the analysis: the run compares with the previous one, then, when it is a recorded full
+run, becomes the reference of the next one. Without a snapshot (first run, `--forget`, history off), every finding is
+new and the line ends with `(no previous run)`. [Show only what changed](reports.md#show-only-what-changed) describes
+the counts and the reports.
+
+## Files of the global folder
+
+The global folder is `~/.JCCS-global`, or `JCCS_GLOBAL_DIR` when it is set. It is shared by every project and
+readable by you only (folders `0700`, files `0600`):
+
+| Path                 | Content                                              | Written by    |
+|----------------------|------------------------------------------------------|---------------|
+| `history.sqlite`     | One row per recorded run: counts, score, git commit  | `jccs check`  |
+| `projects/<id>.json` | Snapshot of the last full run of each project        | `jccs check`  |
+| `config.ini`         | Settings of every project on your login              | You           |
+| `backups/`           | Copies of `.JCCS/` saved by `jccs --clean-all`       | `--clean-all` |
+
+`<id>` is the project identifier shown by `jccs history --json`. A snapshot holds, for each diagnostic, its
+fingerprint, rule, severity, path and line, whether it counted, and whether it is a review item or has a safe fix,
+plus the lines of code of each file. It never holds source code, finding messages nor columns.
+
+## Turn the history off
+
+| For                         | Do                                                                                    |
+|-----------------------------|---------------------------------------------------------------------------------------|
+| One run                     | `jccs check --no-history`                                                             |
+| One project                 | `history = false` in `[jccs]` of `.JCCS/.jccs.ini`                                    |
+| Every project on your login | `history = false` in `[jccs]` of `~/.JCCS-global/config.ini`; it wins over projects   |
+
+Change the number of runs kept with `limit` in a `[history]` section, in either file (10 to 100000):
+
+```ini
+[history]
+limit = 100
+```
+
+See [Configuration file](../reference/configuration-file.md#history) for both files.
+
+## Use the history in scripts
+
+`--json` prints the runs, or the projects with `--projects`:
+
+```bash
+jccs history --json --limit 1
+```
+
+The object holds `schema_version`, the `project` (`id`, `root`), the `scopes` listed and the `runs`, each with its
+counts, score, `delta` and `git` branch and commit.
+
+Set `JCCS_GLOBAL_DIR` to an absolute path to keep the history somewhere else than `~/.JCCS-global`, for example on a
+machine whose home is read-only.
+
+## Troubleshooting
+
+| Message or problem                              | Cause and fix                                                                         |
+|-------------------------------------------------|---------------------------------------------------------------------------------------|
+| `no history yet`                                | No recorded run in this project: run `jccs check` without `--ci`                      |
+| `warning: history not recorded: ...`            | The history file cannot be written: the reason follows. The check result is unchanged |
+| `warning: history snapshot not written: ...`    | The snapshot cannot be written: `jccs stats` keeps showing the previous full run      |
+| `warning: global config ignored: ...`           | `~/.JCCS-global/config.ini` is invalid: fix the key named in the message              |
+| `History store written by a newer jccs`         | A newer **JCCS** upgraded the file: update **JCCS**                                   |
+| `--forget asks for a confirmation and needs ...`| No terminal to ask: add `-y`                                                          |
+| Runs of a moved project are missing             | A project is identified by its folder: the moved folder starts a new history          |
+
+## See also
+
+- [`jccs history` reference](../reference/cli/history.md): every flag of `jccs history`
+- [Shell prompt](../integrations/shell-prompt.md): show the last result in your prompt
+- [Statistics](statistics.md): see which rules and files held the findings at the last full check
+- [Score](score.md): read the score of the last check, show a badge, gate a pipeline
+- [Environment variables](../reference/environment-variables.md): `JCCS_GLOBAL_DIR`

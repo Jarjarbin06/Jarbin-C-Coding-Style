@@ -1,0 +1,44 @@
+from dataclasses import dataclass
+from pathlib import Path
+
+from sources.enums import UiScreen
+
+
+@dataclass(frozen=True, slots=True)
+class UiOptions:
+    """
+        What `jccs ui` was started with, after the start-up checks of `run_ui` (plan 17 section 10). Pure data:
+        this module never imports Textual (UIQ-02).
+        (dataclass)
+
+        Attributes
+        ----------
+        root : Path | None
+            Project root, or None when no project was found (Projects tab, plan 17 U4).
+        config_file : Path | None
+            Configuration file given with `-c`.
+        screen : UiScreen | None
+            Tab asked with `--screen`, None for the default.
+        watch : bool
+            Live mode from the start (`--watch`).
+        theme : str | None
+            Theme asked with `--theme` (already validated), None for `[ui] theme` or the default.
+        mouse : bool
+            Mouse support (`--no-mouse` turns it off).
+        monochrome : bool
+            Monochrome rendering (`--no-color`, `NO_COLOR`).
+        config_error : str | None
+            Message of an invalid project configuration at start (UIE-04: the UI opens on Project > Configuration).
+        pin_warning : str | None
+            Text of the Textual version warning (E4), shown again as a toast at first paint.
+    """
+
+    root: Path | None = None
+    config_file: Path | None = None
+    screen: UiScreen | None = None
+    watch: bool = False
+    theme: str | None = None
+    mouse: bool = True
+    monochrome: bool = False
+    config_error: str | None = None
+    pin_warning: str | None = None

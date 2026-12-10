@@ -1,16 +1,10 @@
-import re
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
+from sources.constants import EOL_PATTERN, UTF8_BOM
 from sources.enums import FileKind
 
-
-# End of a physical line: CRLF, LF or a lone CR (never `str.splitlines`, which also splits on form feeds).
-EOL_PATTERN: re.Pattern[str] = re.compile(r"\r\n|\n|\r")
-
-# UTF-8 byte order mark.
-UTF8_BOM: bytes = b"\xef\xbb\xbf"
 
 # File names recognised as Makefiles (besides the `.mk` extension).
 MAKEFILE_NAMES: frozenset[str] = frozenset({"Makefile", "makefile", "GNUmakefile"})

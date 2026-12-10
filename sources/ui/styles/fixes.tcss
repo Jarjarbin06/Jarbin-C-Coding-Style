@@ -1,0 +1,165 @@
+/* Fixes tab (ui/04 section 7, ui/03 section 5.21). Scoped under #tab-fixes and the fixes-* ids; theme variables only. */
+
+#tab-fixes #fixes-switcher {
+    height: 1fr;
+}
+
+#tab-fixes #fixes-session,
+#tab-fixes #fixes-journals {
+    height: 1fr;
+}
+
+#tab-fixes #fixes-toolbar {
+    height: 1;
+    padding: 0 1;
+}
+
+#tab-fixes #fixes-totals {
+    width: 1fr;
+    height: 1;
+}
+
+#tab-fixes #fixes-journal {
+    width: auto;
+    height: 1;
+    border: none;
+    padding: 0;
+    margin-right: 2;
+}
+
+#tab-fixes #fixes-apply {
+    width: auto;
+    min-width: 12;
+    height: 1;
+    border: none;
+}
+
+#tab-fixes #fixes-dirty {
+    height: auto;
+    padding: 0 1;
+    color: $jccs-warning;
+}
+
+#tab-fixes #fixes-status {
+    height: auto;
+    padding: 0 1;
+    color: $jccs-text-muted;
+}
+
+#tab-fixes #fixes-body {
+    height: 1fr;
+}
+
+#tab-fixes #fixes-body.-stacked {
+    layout: vertical;
+}
+
+#tab-fixes #fixes-list {
+    width: 1fr;
+    height: 1fr;
+    border: tall $jccs-border;
+}
+
+#tab-fixes #fixes-list:focus {
+    border: tall $jccs-focus;
+}
+
+#tab-fixes #fixes-hunk-pane {
+    width: 1fr;
+    height: 1fr;
+    padding: 0 1;
+    border: tall $jccs-border;
+}
+
+#tab-fixes #fixes-body.-stacked #fixes-list,
+#tab-fixes #fixes-body.-stacked #fixes-hunk-pane {
+    width: 100%;
+}
+
+#tab-fixes #fixes-body.-stacked #fixes-hunk-pane {
+    height: 8;
+}
+
+#tab-fixes #journals-retention {
+    height: 1;
+    padding: 0 1;
+    color: $jccs-text-muted;
+    text-align: right;
+}
+
+#tab-fixes #journals-body {
+    height: 1fr;
+}
+
+#tab-fixes #journals-table {
+    width: 1fr;
+    height: 1fr;
+    border: tall $jccs-border;
+}
+
+#tab-fixes #journal-side {
+    width: 1fr;
+    height: 1fr;
+    padding: 0 1;
+    border: tall $jccs-border;
+}
+
+#tab-fixes #journal-title {
+    height: 1;
+    text-style: bold;
+}
+
+#tab-fixes #journal-files {
+    height: 1fr;
+}
+
+#tab-fixes #journal-summary {
+    height: auto;
+}
+
+#tab-fixes #journal-actions {
+    height: 3;
+}
+
+#tab-fixes #journal-rollback {
+    width: auto;
+}
+
+#tab-fixes #journal-hint {
+    width: 1fr;
+    height: 3;
+    padding: 0 1;
+    content-align: left middle;
+    color: $jccs-text-muted;
+}
+
+#tab-fixes #journal-result {
+    height: auto;
+    padding: 0 1;
+}
+
+/* Diff view (pushed screen, ui/04 section 7.3). */
+
+.fixes-diff-screen #fixes-diff-command {
+    height: auto;
+    color: $jccs-text-muted;
+}
+
+.fixes-diff-screen #fixes-diff-scroll {
+    height: 1fr;
+}
+
+.fixes-diff-screen #fixes-diff-keys {
+    height: 1;
+    color: $jccs-text-muted;
+}
+
+/* Monochrome (ui/03 section 3.6): attributes, never colour only. */
+
+.-mono #tab-fixes #fixes-dirty {
+    text-style: bold;
+}
+
+.-mono #tab-fixes #fixes-list:focus {
+    border: heavy $jccs-focus;
+}

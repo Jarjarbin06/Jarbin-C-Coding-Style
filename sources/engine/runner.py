@@ -8,14 +8,8 @@ from typing import Any
 from sources.analysis.project import ProjectContext
 from sources.analysis.source import SourceFile
 from sources.analysis.unit import CUnit
-from sources.diagnostics.model import (
-    ENCODING_CODE,
-    FILE_SKIPPED_CODE,
-    INTERNAL_ERROR_CODE,
-    SYNTAX_ERROR_CODE,
-    Diagnostic,
-    Location,
-)
+from sources.constants import ENCODING_CODE, FILE_SKIPPED_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE
+from sources.diagnostics.model import Diagnostic, Location
 from sources.diagnostics.fingerprint import assign_fingerprints
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule
 from sources.enums import Detection, Layer, ReportMode, SeverityLevel

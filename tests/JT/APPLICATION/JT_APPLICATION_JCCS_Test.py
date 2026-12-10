@@ -6,18 +6,9 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.constants import STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
 from sources.subcommands.test.render import render_junit, render_text
-from sources.subcommands.test.runner import (
-    STATUS_ERROR,
-    STATUS_FAILED,
-    STATUS_PASSED,
-    TestCase,
-    jartest_cases,
-    matches,
-    plain_call,
-    run_cases,
-    timeout_supported,
-)
+from sources.subcommands.test.runner import TestCase, jartest_cases, matches, plain_call, run_cases, timeout_supported
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
 
@@ -104,6 +95,30 @@ def JT_test_runs_and_formats() -> None:
         code, out, err = run_main(["test", "--filter", "selftest/environment", "-f", "junit", "-o", str(target)], REPOSITORY)
         suites = ElementTree.parse(target).getroot()
         Assertion(code == 0 and out == "" and "Tests:" in err and int(suites.get("tests")) >= 7, "junit file wrong")
+
+
+def JT_test_progress() -> None:
+    """
+        In text to stdout, each test prints `[i/N] STATUS id (ms)` as soon as it has run, in execution order, before
+        the summary; JSON on stdout and a report file keep stdout clean (no progress when stderr is not a terminal),
+        and a text report file numbers its lines the same way.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    code, out, _ = run_main(["--no-color", "test", "--filter", "selftest/golden"], REPOSITORY)
+    lines: list[str] = out.splitlines()
+    Assertion(code == 0 and lines[0].startswith("[1/5] PASS  selftest/golden/"), f"first line: {lines[:1]!r}")
+    Assertion.eq([line.split("]")[0] for line in lines[:5]], [f"[{index}/5" for index in range(1, 6)], "positions")
+    Assertion.eq((lines[5], lines[6].startswith("Tests: 5 passed")), ("", True), "summary after the lines")
+    code, out, err = run_main(["test", "--filter", "selftest/golden", "-f", "json"], REPOSITORY)
+    Assertion(code == 0 and json.loads(out)["summary"]["total"] == 5 and "[1/5]" not in err, "JSON with progress")
+    with tempfile.TemporaryDirectory() as directory:
+        target: Path = Path(directory) / "report.txt"
+        code, out, _ = run_main(["--no-color", "test", "--filter", "selftest/golden", "-o", str(target)], REPOSITORY)
+        Assertion(code == 0 and out == "" and target.read_text(encoding="utf-8").startswith("[1/5] PASS"), "text report file")
 
 
 def JT_test_seed() -> None:

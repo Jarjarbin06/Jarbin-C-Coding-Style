@@ -21,6 +21,9 @@ an example of code that follows it and code that breaks it.
 
 A line corresponds to only one statement; the for loop allows one statement in each of its three parts.
 
+One statement per line makes each action visible and easy to step through in a debugger. Hidden assignments, side
+effects and blended statements are easy to miss in review and a frequent source of bugs.
+
 | Property          | Value                                              |
 |-------------------|----------------------------------------------------|
 | ID                | `layout_inside_a_function_scope/code_line_content` |
@@ -89,6 +92,9 @@ line 8 (`condition_and_statement`), line 9 (`side_effect`), line 10 (`for_part`)
 
 Each indentation level is 4 spaces, no tabulation is used for indentation, and entering a new scope increments the
 level. Block comment bodies are freely indented with spaces.
+
+Regular indentation shows the nesting of the code without counting braces. Spaces display the same in every editor,
+while tabs change width and break alignment from one tool to another.
 
 | Property          | Value                                        |
 |-------------------|----------------------------------------------|
@@ -169,6 +175,9 @@ no space between a function name and its bracket, after a unary operator, before
 semicolon not immediately followed by another one is followed by a space. Binary and ternary operators have a space on
 both sides; else is surrounded by spaces.
 
+Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes
+searching the code easier and avoids diffs that only change whitespace.
+
 | Property          | Value                                   |
 |-------------------|-----------------------------------------|
 | ID                | `layout_inside_a_function_scope/spaces` |
@@ -236,6 +245,9 @@ Expected findings: line 3 (`keyword`), line 4 (`comma`), line 5 (`binary_operato
 Opening curly brackets are at the end of the line, after the content they precede, except for function definitions where
 they are alone on their line. Closing curly brackets are alone on their line, except for else / else if / do while, enum
 declarations and structure declarations. It also applies outside functions and in header files.
+
+Consistent brace placement makes the structure of the code recognisable at a glance. A closing brace alone on its line
+clearly marks where each block ends and keeps diffs focused on content.
 
 | Property          | Value                                           |
 |-------------------|-------------------------------------------------|
@@ -318,6 +330,9 @@ line 19 (`opening`), line 23 (`opening`).
 Variables are declared at the beginning of the function, only one per statement; a for loop may declare a variable in
 its initialization part.
 
+Declarations grouped at the top give a quick inventory of the state a function uses. One variable per statement avoids
+misleading lines where a star or an initialiser applies to only one name.
+
 | Property          | Value                                                  |
 |-------------------|--------------------------------------------------------|
 | ID                | `layout_inside_a_function_scope/variable_declarations` |
@@ -375,6 +390,9 @@ Expected findings: line 3 (`one_per_statement`), line 7 (`beginning_of_function`
 
 A blank line separates the variable declarations from the remainder of the function; no other blank line is present in
 the function.
+
+One blank line after the declarations marks where setup ends and work begins. Other blank lines inside a function
+usually split it into steps that belong in separate functions.
 
 | Property          | Value                                        |
 |-------------------|----------------------------------------------|

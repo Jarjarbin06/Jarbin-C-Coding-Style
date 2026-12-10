@@ -196,3 +196,4 @@ makes every file analysed again. To measure your own project, compare `jccs chec
 - [`jccs check`](../reference/cli/check.md#--cache): exact syntax of `--cache` and `--no-cache`
 - [CI trust model](../integrations/ci-trust.md): why a cache from an untrusted run is a risk
 - [Troubleshooting](../troubleshooting.md#results-look-out-of-date): when results look out of date
+- [Cleaning](cleaning.md): remove the cache with `jccs --clean`

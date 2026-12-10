@@ -286,7 +286,7 @@ jccs rule --search indent
 ## Global flags
 
 These flags of `jccs` are also accepted after `rule`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color).
+[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
 
 ## Exit codes
 

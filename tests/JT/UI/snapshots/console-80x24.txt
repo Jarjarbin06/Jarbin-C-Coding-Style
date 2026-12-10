@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path
+ group: flat  top: -  [ ] new since last
+ Mk  Sev▲    Code            Location                  Message
+     MAJOR   C-C3            src/bad.c:10:5            the goto keyword is
+     MINOR   C-G7            src/bad.c:12:14           trailing space(s)
+     MINOR   C-L3:comma      src/main.c:8:15           no space before a co
+     MINOR   C-L3:binary_op  src/main.c:10:13          operator '+' must ha
+     MINOR   C-G7            src/main.c:10:16          trailing space(s)
+     REVIEW  C-O3:logical_e  src/bad.c:1:1             Does src/bad.c match
+     REVIEW  C-O4:meaning    src/bad.c:1:1             Is the name of src/b
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Console
+
+
+
+
+
+
+
+▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+▊  check --summary-only                                                        ▎
+▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎

@@ -6,11 +6,12 @@ from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.application import main
 from sources.cli.parser import ArgumentParser
-from sources.configs.project import CACHE_DISABLED, ProjectConfig, ensure_project_directory, load_project_config, project_paths
-from sources.constants import ROOT_COMMAND
+from sources.configs.project import ProjectConfig, ensure_project_directory, load_project_config, project_paths
+from sources.constants import CACHE_DISABLED, ROOT_COMMAND
 from sources.engine.api import CheckOptions, resolve_cache_directory
-from sources.errors.exceptions import ProjectConfigError
+from sources.errors.config import ProjectConfigError
 from sources.services import Services
 from sources.subcommands.check.handler import read_options
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
@@ -221,6 +222,50 @@ def JT_check_usage_errors() -> None:
         (root / ".JCCS/.jccs.ini").write_text("[jccs]\nfail_onn = minor\n", encoding="utf-8")
         code, _, err = run_main(["check", "--no-log"], root)
         Assertion(code == 3 and "hint: Did you mean 'fail_on'?" in err, "invalid config not exit 3")
+
+
+def JT_check_limits_outputs() -> None:
+    """
+        `[limits]` shows in every output: the Limits line of the text report (REJECTED, then ACCEPTED), the
+        machine-readable `jccs: limits:` line on stderr under `--ci`, the `limits` object of JSON and SARIF, and the
+        GitHub annotation, job summary and `limits` step output; a run over a limit exits 84.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / ".git").mkdir()
+        (root / ".JCCS").mkdir()
+        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = fatal\n\n[limits]\nname = Epitech TA\nfatal = 0\nmajor = 0\n", encoding="utf-8")
+        (root / "a.c").write_text("int helper(void)\n{\n    goto x;\nx:\n    return 1;\n}\n", encoding="utf-8")
+        code, out, _ = run_main(["check", "--no-history"], root)
+        Assertion(code == 84 and "Limits (Epitech TA): REJECTED - fatal 0/0, major " in out and "Epitech TA would reject this project: major " in out, f"text: {out}")
+        code, _, err = run_main(["check", "--ci", "--no-history"], root)
+        Assertion(code == 84 and 'jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=' in err, f"--ci line: {err}")
+        code, out, _ = run_main(["check", "-f", "json", "--no-history"], root)
+        limits: dict[str, Any] = json.loads(out)["run"]["limits"]
+        Assertion(limits["status"] == "rejected" and limits["exceeded"] == ["major"] and limits["severities"]["fatal"] == {"findings": 0, "tolerated": 0}, f"json: {limits}")
+        code, out, _ = run_main(["check", "-f", "sarif", "--no-history"], root)
+        Assertion.eq(json.loads(out)["runs"][0]["properties"]["limits"]["status"], "rejected", "sarif")
+        run_main(["check", "--report", "html:report.html", "-s", "--no-history"], root)
+        Assertion("limits\">Limits (Epitech TA): REJECTED - fatal 0/0, major " in (root / "report.html").read_text(encoding="utf-8"), "html paragraph")
+        output: Path = root / "github-output"
+        summary: Path = root / "github-summary"
+        services_env: dict[str, str] = {"GITHUB_ACTIONS": "true", "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary)}
+        stdout: io.StringIO = io.StringIO()
+        stderr: io.StringIO = io.StringIO()
+        main(["check", "--ci", "--no-history"], Services(io.StringIO(), stdout, stderr, services_env, root))
+        Assertion("::error title=Epitech TA limits::Epitech TA would reject this project" in stdout.getvalue(), f"annotation: {stdout.getvalue()}")
+        Assertion("limits=rejected" in output.read_text(encoding="utf-8") and "**Epitech TA limits: rejected**" in summary.read_text(encoding="utf-8"), "step output and summary")
+        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = fatal\n\n[limits]\nname = Epitech TA\nmajor = 50\n", encoding="utf-8")
+        code, out, _ = run_main(["check", "--no-history"], root)
+        Assertion(code == 0 and "Limits (Epitech TA): ACCEPTED - major " in out and "Epitech TA would accept this project." in out, f"accepted: {out}")
+        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = fatal\n", encoding="utf-8")
+        code, out, err = run_main(["check", "--ci", "-f", "json", "--no-history"], root)
+        Assertion(json.loads(out)["run"]["limits"] is None and "Limits (" not in out and "limits:" not in err, "no limits")
 
 
 def JT_check_logs() -> None:

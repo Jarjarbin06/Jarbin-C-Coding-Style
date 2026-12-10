@@ -12,6 +12,9 @@ that follows it and code that breaks it.
 When creating a pointer, if the pointed data is not (or should not be) modified by the function, it is marked as
 constant.
 
+Marking read-only data const documents what a function promises not to change. The compiler then rejects accidental
+writes through the pointer, and readers see which arguments are inputs only.
+
 | Property          | Value                        |
 |-------------------|------------------------------|
 | ID                | `advanced/constant_pointers` |
@@ -60,6 +63,9 @@ Expected findings: line 1 (`const_candidate`).
 The most accurate types possible are preferred according to the use of the data (size_t, ptrdiff_t, uint8_t,
 int32_t...).
 
+A type that matches the use of the data states its intent and range without extra comments. Sizes kept in size_t or
+exact-width integers avoid sign mismatches, silent overflows and differences between platforms.
+
 | Property          | Value              |
 |-------------------|--------------------|
 | ID                | `advanced/typing`  |
@@ -106,6 +112,9 @@ Expected findings: line 1 (`size_type`), line 3 (`size_type`).
 
 Files end with a line break.
 
+A text line is only complete when it ends with a line break. Without one, tools such as cat, diff and some compilers
+handle the last line badly, and later edits show a spurious change on it.
+
 | Property          | Value                                |
 |-------------------|--------------------------------------|
 | ID                | `advanced/line_break_at_end_of_file` |
@@ -144,6 +153,9 @@ Expected findings: line 3 (`final_newline`).
 
 Global variables and functions that are not used outside the compilation unit to which they belong are marked with the
 static keyword.
+
+A symbol that is not static is visible to the whole program and can clash with other names. Internal linkage keeps
+helpers private to their file, documents the public interface and lets the compiler warn about unused code.
 
 | Property          | Value              |
 |-------------------|--------------------|

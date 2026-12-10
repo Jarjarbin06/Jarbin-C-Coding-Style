@@ -3,7 +3,7 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.errors.exceptions import RuleDefinitionError, UnknownSelectorError
+from sources.errors.config import RuleDefinitionError, UnknownSelectorError
 from sources.rules.catalog import RuleCatalog, SelectedRule
 from sources.rules.loader import load_rule_text
 from tests.JT.helpers import expect_error, suite_exit_code

@@ -1,0 +1,1116 @@
+import shlex
+from typing import Any, ClassVar
+
+from rich.text import Text
+from textual import events, on
+from textual.binding import BindingType
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.widget import Widget
+from textual.widgets import Input, Select, Static
+from textual.widgets.tree import TreeNode
+
+from sources.ui.backend.rules import DETECTION_SHORT, SEVERITIES, RulesModel, RuleView, natural_key
+from sources.ui.modals.dialogs import ChoiceModal
+from sources.ui.shell.tab import textual_bindings
+from sources.ui.tabs.rules.common import LOADING, box, pad, rules_pane, severity_rank, severity_style, theme_style
+from sources.ui.tabs.rules.keys import KEYS
+from sources.ui.widgets.rule_tree import NodeRef, RuleTree
+
+
+# Seconds between the last keystroke of the search and the filter (plan 17 section 5.3).
+SEARCH_DEBOUNCE: float = 0.15
+
+# Filters of the Catalogue with their values (ui/06 section 4.3); "all" is the default of each.
+FILTERS: dict[str, tuple[str, ...]] = {
+    "status": ("all", "preview", "stable", "deprecated"),
+    "origin": ("all", "builtin", "custom"),
+    "state": ("all", "on", "partly", "off"),
+    "severity": ("all", *SEVERITIES),
+    "detection": ("all", "automatic", "heuristic", "manual"),
+    "fixable": ("any", "safe fix", "no safe fix"),
+}
+
+# Sort keys cycled by `s` (ui/06 section 4.2).
+SORT_KEYS: tuple[str, ...] = ("code", "title", "severity", "detection", "status", "origin", "fix", "hits", "state")
+
+# Columns dropped from the right when narrow, in this order (ui/06 section 2.2).
+DROP_ORDER: tuple[str, ...] = ("origin", "detection", "fix", "status")
+
+# Width of each fixed column.
+COLUMN_WIDTHS: dict[str, int] = {"code": 8, "severity": 7, "detection": 5, "status": 11, "origin": 8, "fix": 5, "hits": 5}
+
+
+class CatalogueView(Vertical):
+    """
+        Catalogue sub-tab (ui/06 section 4): filters, the rule tree with tri-state boxes and columns, the preview pane
+        and the pending line.
+        (Vertical -> CatalogueView)
+    """
+
+    BINDINGS: ClassVar[list[BindingType]] = textual_bindings(tuple(binding for binding in KEYS if binding.scope == "rules.catalogue"))
+
+    def __init__(self, **kwargs: Any) -> None:
+        """
+            Create the view.
+
+            Parameters
+            ----------
+            **kwargs : Any
+                Widget arguments.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__(**kwargs)
+        self.filters: dict[str, str] = {"search": "", "category": "all", **{name: values[0] for name, values in FILTERS.items()}}
+        self.sort_key: str = "code"
+        self.sort_reverse: bool = False
+        self.preview_forced: bool | None = None
+        self._search_timer: Any = None
+        self._shown: list[str] = []
+        self._columns: list[str] = []
+        self._building: bool = False
+
+    def compose(self) -> Any:
+        """
+            Build the view.
+
+            Returns
+            ----------
+            Any
+                The widgets.
+        """
+        with Horizontal(id="rules-filter-row1", classes="rules-filter-row"):
+            yield Input("", placeholder="Search (rule --search)", id="rules-search")
+            yield Select([("all categories", "all")], value="all", allow_blank=False, id="rules-filter-category", compact=True)
+            for name in ("status", "origin", "state"):
+                yield Select([(f"{name}: {value}", value) for value in FILTERS[name]], value=FILTERS[name][0], allow_blank=False,
+                             id=f"rules-filter-{name}", compact=True)
+        with Horizontal(id="rules-filter-row2", classes="rules-filter-row"):
+            for name in ("severity", "detection", "fixable"):
+                yield Select([(f"{name}: {value}", value) for value in FILTERS[name]], value=FILTERS[name][0], allow_blank=False,
+                             id=f"rules-filter-{name}", compact=True)
+            yield Static("", id="rules-filter-summary")
+            yield Static("", id="rules-count")
+        yield Static("", id="rules-tree-header")
+        with Horizontal(id="rules-catalogue-body"):
+            yield RuleTree(id="rules-tree")
+            with VerticalScroll(id="rules-preview"):
+                yield Static("", id="rules-preview-text")
+        yield Static("", id="rules-empty", classes="empty-state")
+        yield Static("", id="rules-pending-line")
+
+    def default_focus(self) -> Widget | None:
+        """
+            The tree.
+
+            Returns
+            ----------
+            Widget | None
+                The widget.
+        """
+        return self.query_one(RuleTree)
+
+    # ------------------------------------------------------------------ data
+
+    def cursor_ref(self) -> NodeRef | None:
+        """
+            Node under the cursor.
+
+            Returns
+            ----------
+            NodeRef | None
+                Its reference.
+        """
+        return self.query_one(RuleTree).cursor_ref
+
+    def shown_rules(self) -> list[str]:
+        """
+            Rule IDs the filters show, in tree order.
+
+            Returns
+            ----------
+            list[str]
+                The IDs.
+        """
+        return list(self._shown)
+
+    def filters_focused(self) -> bool:
+        """
+            Whether the focus is in the filter bar.
+
+            Returns
+            ----------
+            bool
+                True when a filter has the focus.
+        """
+        focused: Widget | None = self.app.focused
+        return focused is not None and any(isinstance(ancestor, Horizontal) and ancestor.has_class("rules-filter-row")
+                                           for ancestor in focused.ancestors_with_self)
+
+    def active_filters(self) -> int:
+        """
+            Number of filters set to another value than their default.
+
+            Returns
+            ----------
+            int
+                The count.
+        """
+        count: int = 1 if self.filters["search"] else 0
+        count += 1 if self.filters["category"] != "all" else 0
+        return count + sum(1 for name, values in FILTERS.items() if self.filters[name] != values[0])
+
+    def _matches(self, view: RuleView, state: str) -> tuple[bool, bool]:
+        """
+            Whether a rule passes the filters, and whether only one of its checks matched the search.
+
+            Parameters
+            ----------
+            view : RuleView
+                The rule.
+            state : str
+                Its tri-state with pending changes.
+
+            Returns
+            ----------
+            tuple[bool, bool]
+                (shown, matched by a check).
+        """
+        filters: dict[str, str] = self.filters
+        if filters["category"] != "all" and view.category != filters["category"]:
+            return False, False
+        if filters["status"] != "all" and view.status != filters["status"]:
+            return False, False
+        if filters["origin"] != "all" and view.origin != filters["origin"]:
+            return False, False
+        if filters["state"] != "all" and state != filters["state"]:
+            return False, False
+        if filters["severity"] != "all" and self._severity(view) != filters["severity"]:
+            return False, False
+        if filters["detection"] != "all" and view.detection != filters["detection"]:
+            return False, False
+        if filters["fixable"] == "safe fix" and not view.safe_fix:
+            return False, False
+        if filters["fixable"] == "no safe fix" and view.safe_fix:
+            return False, False
+        keyword: str = filters["search"].strip().lower()
+        if not keyword:
+            return True, False
+        haystack: str = " ".join((view.rule_id, *view.aliases, view.title, view.summary, *view.tags)).lower()
+        if keyword in haystack:
+            return True, False
+        if any(keyword in check.id.lower() or keyword in check.description.lower() for check in view.checks):
+            return True, True
+        return False, False
+
+    def _severity(self, view: RuleView, check_id: str | None = None) -> str:
+        """
+            Effective severity with the pending changes.
+
+            Parameters
+            ----------
+            view : RuleView
+                The rule.
+            check_id : str | None
+                A check, None for the rule.
+
+            Returns
+            ----------
+            str
+                The severity.
+        """
+        pane: Any = rules_pane(self)
+        if check_id is None:
+            return pane.current_value(view.rule_id, "severity") or view.file_severity
+        check: Any = view.check(check_id)
+        return pane.current_value(view.rule_id, f"check.{check_id}.severity") or pane.current_value(view.rule_id, "severity") or check.file_severity
+
+    def _sort_value(self, view: RuleView) -> Any:
+        """
+            Sort value of a rule for the current sort key.
+
+            Parameters
+            ----------
+            view : RuleView
+                The rule.
+
+            Returns
+            ----------
+            Any
+                The value.
+        """
+        pane: Any = rules_pane(self)
+        key: str = self.sort_key
+        if key == "title":
+            return view.title.lower()
+        if key == "severity":
+            return severity_rank(self._severity(view))
+        if key == "detection":
+            return view.detection
+        if key == "status":
+            return view.status
+        if key == "origin":
+            return view.origin
+        if key == "fix":
+            return not view.safe_fix
+        if key == "hits":
+            return -(view.hits or 0)
+        if key == "state":
+            return ("on", "partly", "off").index(pane.rule_state(view))
+        return natural_key(view.code)
+
+    # ------------------------------------------------------------------ drawing
+
+    def refresh_view(self) -> None:
+        """
+            Rebuild the filters, the tree and the panes from the model and the change set.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        pane: Any = rules_pane(self)
+        model: RulesModel | None = pane.model
+        self._layout()
+        category_select: Select[str] = self.query_one("#rules-filter-category", Select)
+        if model is not None:
+            options: list[tuple[str, str]] = [("all categories", "all"), *((category, category) for category in model.categories)]
+            if [value for _, value in options] != [value for _, value in getattr(self, "_category_options", [])]:
+                self._category_options: list[tuple[str, str]] = options
+                with category_select.prevent(Select.Changed):
+                    category_select.set_options(options)
+                    category_select.value = self.filters["category"] if self.filters["category"] in model.categories else "all"
+        self._rebuild_tree()
+        self._refresh_preview()
+        self.changes_changed()
+
+    def _layout(self) -> None:
+        """
+            Wide (filters on two rows, preview) or narrow (one summary line, preview with `p`) layout.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        narrow: bool = self.app.size.width < 120
+        self.set_class(narrow, "-narrow")
+        for name in ("category", "status", "origin", "state", "severity", "detection", "fixable"):
+            self.query_one(f"#rules-filter-{name}").display = not narrow
+        summary: Static = self.query_one("#rules-filter-summary", Static)
+        summary.display = narrow
+        summary.update(f"filters: {self.active_filters()} active (f)")
+        preview: bool = self.preview_forced if self.preview_forced is not None else not narrow
+        self.query_one("#rules-preview").display = preview
+
+    def _columns_for(self, width: int) -> list[str]:
+        """
+            Columns that fit a width, dropped from the right in DROP_ORDER.
+
+            Parameters
+            ----------
+            width : int
+                Tree width.
+
+            Returns
+            ----------
+            list[str]
+                Column names (besides box, code and title).
+        """
+        columns: list[str] = ["severity", "detection", "status", "origin", "fix", "hits"]
+        for name in DROP_ORDER:
+            needed: int = 4 + COLUMN_WIDTHS["code"] + 20 + sum(COLUMN_WIDTHS[column] for column in columns) + 6
+            if needed <= width:
+                break
+            columns.remove(name)
+        return columns
+
+    def _rebuild_tree(self) -> None:
+        """
+            Fill the tree with the rules the filters show; keeps expanded categories and the cursor.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        pane: Any = rules_pane(self)
+        model: RulesModel | None = pane.model
+        tree: RuleTree = self.query_one(RuleTree)
+        empty: Static = self.query_one("#rules-empty", Static)
+        header: Static = self.query_one("#rules-tree-header", Static)
+        if model is None:
+            tree.clear()
+            for line in range(12):
+                tree.root.add_leaf(Text("  " + "░" * 40, style="dim"))
+            empty.display = False
+            header.update(LOADING)
+            self.query_one("#rules-count", Static).update(LOADING)
+            return
+        expanded: set[str] = {node.data.category if node.data.kind == "category" else node.data.rule_id
+                              for node in self._all_nodes(tree) if node.data is not None and node.is_expanded}
+        first_build: bool = not tree.root.children or any(node.data is None for node in tree.root.children)
+        cursor: NodeRef | None = tree.cursor_ref
+        width: int = max(tree.size.width or (self.app.size.width * 62 // 100), 60)
+        self._columns = self._columns_for(width - 6)
+        self._title_width = max(12, width - 6 - 4 - COLUMN_WIDTHS["code"] - sum(COLUMN_WIDTHS[column] for column in self._columns) - 4)
+        header.update(self._header_text())
+        shown: list[str] = []
+        by_category: dict[str, list[tuple[RuleView, bool]]] = {}
+        for view in model.rules.values():
+            visible, by_check = self._matches(view, pane.rule_state(view))
+            if visible:
+                by_category.setdefault(view.category, []).append((view, by_check))
+        tree.clear()
+        for category in model.categories:
+            items: list[tuple[RuleView, bool]] = by_category.get(category, [])
+            if not items:
+                continue
+            items.sort(key=lambda item: self._sort_value(item[0]), reverse=self.sort_reverse)
+            category_node: TreeNode[NodeRef] = tree.root.add(self._category_label(model, category, [view for view, _ in items]),
+                                                             NodeRef("category", category), expand=first_build or category in expanded or bool(self.filters["search"]))
+            for view, by_check in items:
+                shown.append(view.rule_id)
+                with_checks: bool = len(view.checks) > 1 or any(check.configured_enabled is not None or check.configured_severity is not None
+                                                                for check in view.checks) or by_check
+                ref: NodeRef = NodeRef("rule", category, view.rule_id)
+                if with_checks:
+                    rule_node: TreeNode[NodeRef] = category_node.add(self._rule_label(view, True), ref, expand=view.rule_id in expanded or by_check)
+                    for check in view.checks:
+                        rule_node.add_leaf(self._check_label(view, check.id), NodeRef("check", category, view.rule_id, check.id))
+                else:
+                    category_node.add_leaf(self._rule_label(view, False), ref)
+        self._shown = shown
+        total: int = len(model.rules)
+        filtered: int = total - len(shown)
+        self.query_one("#rules-count", Static).update(f"{total} rules, {len(shown)} shown ({filtered} filtered)" if filtered else f"{total} rules")
+        empty.update("No rule matches the filters. x clears them.")
+        empty.display = not shown
+        tree.display = bool(shown)
+        if cursor is not None:
+            self.call_after_refresh(self._restore_cursor, cursor)
+
+    def _restore_cursor(self, ref: NodeRef) -> None:
+        """
+            Put the cursor back on a node after a rebuild.
+
+            Parameters
+            ----------
+            ref : NodeRef
+                The node.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        tree: RuleTree = self.query_one(RuleTree)
+        if not tree.select_ref(ref) and ref.rule_id:
+            tree.select_ref(NodeRef("rule", ref.category, ref.rule_id))
+
+    def reveal(self, rule_id: str) -> None:
+        """
+            Move the cursor to a rule (its category expanded).
+
+            Parameters
+            ----------
+            rule_id : str
+                The rule.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        tree: RuleTree = self.query_one(RuleTree)
+        model: RulesModel | None = rules_pane(self).model
+        if model is None or rule_id not in model.rules:
+            return
+        self.call_after_refresh(self._restore_cursor, NodeRef("rule", model.rules[rule_id].category, rule_id))
+
+    def _all_nodes(self, tree: RuleTree) -> list[TreeNode[NodeRef]]:
+        """
+            Every node of the tree.
+
+            Parameters
+            ----------
+            tree : RuleTree
+                The tree.
+
+            Returns
+            ----------
+            list[TreeNode[NodeRef]]
+                The nodes.
+        """
+        result: list[TreeNode[NodeRef]] = []
+        stack: list[TreeNode[NodeRef]] = list(tree.root.children)
+        while stack:
+            node: TreeNode[NodeRef] = stack.pop()
+            result.append(node)
+            stack.extend(node.children)
+        return result
+
+    def _header_text(self) -> Text:
+        """
+            Column titles over the tree, with the sort mark.
+
+            Returns
+            ----------
+            Text
+                The text.
+        """
+        symbols: Any = getattr(self.app, "symbols", {})
+        mark: str = symbols.get("sort_descending" if self.sort_reverse else "sort_ascending", "")
+        titles: dict[str, str] = {"code": "Code", "title": "Title", "severity": "Sev", "detection": "Det", "status": "Status",
+                                  "origin": "Origin", "fix": "Fix", "hits": "Hit"}
+
+        def title(name: str, width: int) -> str:
+            return pad(titles[name] + (mark if self.sort_key == name else ""), width)
+        parts: list[str] = ["       " + title("code", COLUMN_WIDTHS["code"]) + title("title", self._title_width)]
+        parts.extend(title(column, COLUMN_WIDTHS[column]) for column in self._columns)
+        return Text("".join(parts), style="bold")
+
+    def _category_label(self, model: RulesModel, category: str, views: list[RuleView]) -> Text:
+        """
+            Label of a category: box, name, prefix, number of rules shown, sum of hits.
+
+            Parameters
+            ----------
+            model : RulesModel
+                The model.
+            category : str
+                The category.
+            views : list[RuleView]
+                Rules shown.
+
+            Returns
+            ----------
+            Text
+                The label.
+        """
+        pane: Any = rules_pane(self)
+        states: list[str] = [pane.rule_state(view) for view in views]
+        state: str = "on" if all(item == "on" for item in states) else "off" if all(item == "off" for item in states) else "partly"
+        hits: list[int] = [view.hits for view in views if view.hits is not None and pane.rule_is_on(view)]
+        text: Text = Text(f"{box(self, state)} ")
+        text.append(category, style="bold")
+        text.append(f"  {model.prefixes.get(category) or 'custom'} ({len(views)})", style=theme_style(self, "jccs-text-muted"))
+        if model.has_report:
+            text.append(f"  {sum(hits)} hits")
+        return text
+
+    def _rule_label(self, view: RuleView, expandable: bool) -> Text:
+        """
+            Label of a rule: box, code, title and the columns.
+
+            Parameters
+            ----------
+            view : RuleView
+                The rule.
+            expandable : bool
+                Whether it has check nodes (an arrow is drawn before it).
+
+            Returns
+            ----------
+            Text
+                The label.
+        """
+        pane: Any = rules_pane(self)
+        symbols: Any = getattr(self.app, "symbols", {})
+        state: str = pane.rule_state(view)
+        severity: str = self._severity(view)
+        pending: bool = bool(pane.changes.of_rule(view.rule_id))
+        text: Text = Text("" if expandable else "  ")
+        text.append(box(self, state))
+        text.append(symbols.get("marked", "*") if pending else " ", style=theme_style(self, "jccs-accent"))
+        text.append(pad(view.code, COLUMN_WIDTHS["code"], symbols.get("ellipsis", "…")), style="bold")
+        text.append(pad(view.title, self._title_width - 1, symbols.get("ellipsis", "…")) + " ")
+        configured_severity: bool = pane.current_value(view.rule_id, "severity") is not None
+        for column in self._columns:
+            width: int = COLUMN_WIDTHS[column]
+            if column == "severity":
+                text.append(pad(severity + ("*" if configured_severity else ""), width), style=severity_style(self, severity))
+            elif column == "detection":
+                text.append(pad(DETECTION_SHORT.get(view.detection, view.detection), width))
+            elif column == "status":
+                text.append(pad(view.status, width))
+            elif column == "origin":
+                text.append(pad(view.origin, width))
+            elif column == "fix":
+                text.append(pad("safe" if view.safe_fix else "", width))
+            elif column == "hits":
+                hits: str = "" if view.hits is None else ("-" if state == "off" else str(view.hits))
+                text.append(hits.rjust(width - 1) + " ")
+        return text
+
+    def _check_label(self, view: RuleView, check_id: str) -> Text:
+        """
+            Label of a check: box, check ID, description, severity, detection, hits.
+
+            Parameters
+            ----------
+            view : RuleView
+                The rule.
+            check_id : str
+                The check.
+
+            Returns
+            ----------
+            Text
+                The label.
+        """
+        pane: Any = rules_pane(self)
+        symbols: Any = getattr(self.app, "symbols", {})
+        check: Any = view.check(check_id)
+        on: bool = pane.check_is_on(view, check_id)
+        severity: str = self._severity(view, check_id)
+        configured: bool = pane.current_value(view.rule_id, f"check.{check_id}.severity") is not None
+        text: Text = Text(f"{box(self, 'on' if on else 'off')} ")
+        width: int = COLUMN_WIDTHS["code"] + self._title_width - 2
+        text.append(pad(f"{check.id}  {check.description}".strip(), width - 1, symbols.get("ellipsis", "…")) + " ")
+        for column in self._columns:
+            column_width: int = COLUMN_WIDTHS[column]
+            if column == "severity":
+                text.append(pad(severity + ("*" if configured else ""), column_width), style=severity_style(self, severity))
+            elif column == "detection":
+                text.append(pad(DETECTION_SHORT.get(check.detection, check.detection), column_width))
+            elif column == "fix":
+                text.append(pad("safe" if check.safe_fix else "", column_width))
+            elif column == "hits":
+                hits: str = "" if check.hits is None else ("-" if not on or not pane.rule_is_on(view) else str(check.hits))
+                text.append(hits.rjust(column_width - 1) + " ")
+            else:
+                text.append(" " * column_width)
+        return text
+
+    def changes_changed(self) -> None:
+        """
+            Redraw the labels and the pending line after a change of the change set.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        pane: Any = rules_pane(self)
+        model: RulesModel | None = pane.model
+        line: Static = self.query_one("#rules-pending-line", Static)
+        count: int = len(pane.changes)
+        if count:
+            items: str = ", ".join(change.describe().replace("  ", " ") for change in list(pane.changes)[:3]) + (", ..." if count > 3 else "")
+            line.update(f"{count} unsaved change{'s' if count != 1 else ''}: {items}   Ctrl+S save  d diff  u revert")
+        else:
+            line.update(self._equivalent_command() or "")
+        if model is None:
+            return
+        tree: RuleTree = self.query_one(RuleTree)
+        for node in self._all_nodes(tree):
+            ref: NodeRef | None = node.data
+            if ref is None:
+                continue
+            if ref.kind == "rule":
+                node.set_label(self._rule_label(model.rules[ref.rule_id], bool(node.children)))
+            elif ref.kind == "check":
+                node.set_label(self._check_label(model.rules[ref.rule_id], ref.check_id))
+            else:
+                views: list[RuleView] = [model.rules[rule_id] for rule_id in self._shown if model.rules[rule_id].category == ref.category]
+                node.set_label(self._category_label(model, ref.category, views))
+        self._refresh_preview()
+
+    def _equivalent_command(self) -> str | None:
+        """
+            `jccs rule --search ... --category ...` when only Search and Category are set (ui/06 section 4.3).
+
+            Returns
+            ----------
+            str | None
+                The command, None when other filters are set or none.
+        """
+        if any(self.filters[name] != values[0] for name, values in FILTERS.items()):
+            return None
+        parts: list[str] = ["jccs", "rule"]
+        if self.filters["search"].strip():
+            parts += ["--search", shlex.quote(self.filters["search"].strip())]
+        else:
+            parts.append("--list")
+        if self.filters["category"] != "all":
+            parts += ["--category", self.filters["category"]]
+        return " ".join(parts) + "   (y copies it)"
+
+    def _refresh_preview(self) -> None:
+        """
+            Preview pane of the cursor node (ui/06 section 4.4).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        pane: Any = rules_pane(self)
+        model: RulesModel | None = pane.model
+        target: Static = self.query_one("#rules-preview-text", Static)
+        ref: NodeRef | None = self.cursor_ref()
+        if model is None or ref is None:
+            target.update("")
+            return
+        if ref.kind == "category":
+            views: list[RuleView] = [model.rules[rule_id] for rule_id in self._shown if model.rules[rule_id].category == ref.category]
+            on: int = sum(1 for view in views if pane.rule_is_on(view))
+            target.update(Text(f"{ref.category}  {model.prefixes.get(ref.category) or 'custom'}\n\n{len(views)} rules shown, {on} on\n\n"
+                               "Space toggles the rules shown\nc copies rule --list --json of them"))
+            return
+        view: RuleView = model.rules[ref.rule_id]
+        text: Text = Text()
+        text.append(f"{view.code}  {view.title}\n", style="bold")
+        text.append(f"{view.rule_id}  {view.origin}\n\n")
+        if ref.kind == "check":
+            check: Any = view.check(ref.check_id)
+            text.append(f"Check     {check.id}\n", style="bold")
+            text.append(f"Enabled   {'on' if pane.check_is_on(view, check.id) else 'off'} ({check.enabled_origin})\n")
+            text.append(f"Severity  {self._severity(view, check.id)} ({check.severity_origin})\n")
+            text.append(f"Detection {check.detection}   Safe fix {'yes' if check.safe_fix else 'no'}\n")
+            if check.arguments:
+                text.append(f"Arguments {', '.join('@' + name for name in check.arguments)}\n")
+            if check.description:
+                text.append(f"\n{check.description}\n")
+        else:
+            state: str = pane.rule_state(view)
+            off: list[str] = [check.id for check in view.checks if not pane.check_is_on(view, check.id)]
+            text.append("Enabled   ")
+            text.append(f"{state}" + (f": {', '.join(off)} off" if state == "partly" else "") + f"\n          {view.enabled_origin}\n")
+            pending_severity: bool = pane.current_value(view.rule_id, "severity") is not None
+            origin: str = ("project" if pending_severity else "rule file") + ("" if not pending_severity else f"; rule file {view.file_severity}")
+            text.append(f"Severity  {self._severity(view)} ({origin})\n")
+            text.append(f"Detection {view.detection}   Status {view.status}\n")
+            if view.arguments:
+                text.append("\nArguments\n", style="bold")
+                for argument in view.arguments:
+                    note: str = f"{argument.origin}" + (f" (default {argument.default})" if argument.origin != "default" else "")
+                    text.append(f"  {argument.name}  {argument.value or '(empty)'}  {note}\n")
+            lead: str = view.rationale or view.summary
+            if lead:
+                end: int = lead.find(". ")
+                text.append("\nWhy\n", style="bold")
+                text.append(f"  {lead if end < 0 else lead[:end + 1]}\n")
+        pending: list[Any] = pane.changes.of_rule(view.rule_id)
+        if pending:
+            text.append("\nPending\n", style="bold")
+            for change in pending:
+                text.append(f"  {change.describe()}\n")
+        text.append("\nEnter edit  i detail  e explain", style=theme_style(self, "jccs-text-muted"))
+        target.update(text)
+
+    # ------------------------------------------------------------------ events
+
+    def on_resize(self, event: events.Resize) -> None:
+        """
+            Follow the width (columns and panes).
+
+            Parameters
+            ----------
+            event : events.Resize
+                The resize.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        if rules_pane(self).model is not None:
+            self.refresh_view()
+
+    @on(RuleTree.NodeHighlighted)
+    def _highlighted(self, event: RuleTree.NodeHighlighted[NodeRef]) -> None:
+        """
+            The cursor moved: select its rule for the whole tab and refresh the preview.
+
+            Parameters
+            ----------
+            event : RuleTree.NodeHighlighted
+                The move.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        ref: NodeRef | None = event.node.data
+        if ref is not None and ref.kind != "category":
+            rules_pane(self).select_rule(ref.rule_id, ref.check_id or None)
+        self._refresh_preview()
+
+    @on(RuleTree.Toggled)
+    def _toggled(self, event: RuleTree.Toggled) -> None:
+        """
+            Toggle a node.
+
+            Parameters
+            ----------
+            event : RuleTree.Toggled
+                The toggle.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        event.stop()
+        rules_pane(self).toggle_node(event.ref, self._shown)
+
+    @on(RuleTree.Opened)
+    def _opened(self, event: RuleTree.Opened) -> None:
+        """
+            Open the Editor of a rule.
+
+            Parameters
+            ----------
+            event : RuleTree.Opened
+                The open.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        event.stop()
+        pane: Any = rules_pane(self)
+        pane.select_rule(event.ref.rule_id, event.ref.check_id or None)
+        pane.select_sub_tab("editor")
+
+    @on(RuleTree.MenuRequested)
+    def _menu(self, event: RuleTree.MenuRequested) -> None:
+        """
+            Context menu of a rule node (ui/06 section 12.1): the entries of plan 01 section 7 plus Copy as JSON,
+            Disable for a glob and Show findings.
+
+            Parameters
+            ----------
+            event : RuleTree.MenuRequested
+                The request.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        from sources.ui.shell.tab import MenuEntry
+
+        event.stop()
+        pane: Any = rules_pane(self)
+        model: RulesModel | None = pane.model
+        ref: NodeRef = event.ref
+        if model is None:
+            return
+        if ref.kind == "category":
+            entries: list[MenuEntry] = [
+                MenuEntry("Toggle the rules shown", lambda: pane.toggle_node(ref, self._shown), key="Space"),
+                MenuEntry("Copy as JSON (rules shown)", pane.action_copy_json, key="c"),
+            ]
+            self.app.open_menu(ref.category, entries, event.at)  # type: ignore[attr-defined]
+            return
+        view: RuleView = model.rules[ref.rule_id]
+        pane.select_rule(ref.rule_id, ref.check_id or None)
+        refusal: str = pane.write_refusal() or ""
+        custom: str = pane._custom_refusal() or ""
+        on: bool = pane.rule_is_on(view)
+
+        def editor_override() -> None:
+            from sources.ui.tabs.rules.editor import EditorView
+
+            pane.query_one(EditorView).stale = True
+            pane.query_one(EditorView).refresh_view()
+            pane.query_one(EditorView).add_override("disable")
+        entries = [
+            MenuEntry("Show", lambda: pane.select_sub_tab("detail"), key="i"),
+            MenuEntry("Explain", self.action_explain_rule, key="e"),
+            MenuEntry("Enable", (lambda: pane.set_rule_on(view, True, "catalogue")) if not on and not refusal else None, refusal or ("already on" if on else "")),
+            MenuEntry("Disable", (lambda: pane.set_rule_on(view, False, "catalogue")) if on and not refusal else None, refusal or ("already off" if not on else "")),
+            MenuEntry("Edit arguments", lambda: pane.select_sub_tab("editor"), key="Enter"),
+            MenuEntry("Duplicate as custom", (lambda: pane.duplicate_flow(view.rule_id)) if not custom else None, custom, key="D"),
+            MenuEntry("Export", pane.action_export_rule, key="O"),
+            MenuEntry("Delete", pane.action_delete_rule if not view.builtin and not custom else None,
+                      "Built-in rules cannot be deleted; Space turns them off" if view.builtin else custom, key="Del"),
+            MenuEntry("Reset", pane.action_reset_rule, key="U"),
+            MenuEntry("Copy as JSON", pane.action_copy_json, key="c"),
+            MenuEntry("Disable for a glob", editor_override if not refusal else None, refusal),
+            MenuEntry("Show findings", pane.show_findings if view.hits is not None else None, "No check has run in this session", key="h"),
+        ]
+        self.app.open_menu(f"{view.code}  {view.title}", entries, event.at)  # type: ignore[attr-defined]
+
+    @on(Input.Changed, "#rules-search")
+    def _search(self, event: Input.Changed) -> None:
+        """
+            Filter after the debounce.
+
+            Parameters
+            ----------
+            event : Input.Changed
+                The change.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        if self._search_timer is not None:
+            self._search_timer.stop()
+        value: str = event.value
+
+        def apply() -> None:
+            self.filters["search"] = value
+            self._rebuild_tree()
+            self._refresh_preview()
+            self.changes_changed()
+            self._layout()
+        self._search_timer = self.set_timer(SEARCH_DEBOUNCE, apply)
+
+    @on(Input.Submitted, "#rules-search")
+    def _search_done(self, event: Input.Submitted) -> None:
+        """
+            `Enter` in the search goes to the tree.
+
+            Parameters
+            ----------
+            event : Input.Submitted
+                The submit.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.query_one(RuleTree).focus()
+
+    @on(Select.Changed)
+    def _filter(self, event: Select.Changed) -> None:
+        """
+            A filter changed.
+
+            Parameters
+            ----------
+            event : Select.Changed
+                The change.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        identifier: str = event.select.id or ""
+        if not identifier.startswith("rules-filter-") or event.value is Select.NULL:
+            return
+        self.filters[identifier.removeprefix("rules-filter-")] = str(event.value)
+        self._rebuild_tree()
+        self.changes_changed()
+        self._layout()
+
+    # ------------------------------------------------------------------ actions
+
+    def action_toggle(self) -> None:
+        """
+            `Space` outside the tree: toggle the cursor node.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        ref: NodeRef | None = self.cursor_ref()
+        if ref is not None:
+            rules_pane(self).toggle_node(ref, self._shown)
+
+    def action_open_editor(self) -> None:
+        """
+            `Enter`: Editor of the cursor rule.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        ref: NodeRef | None = self.cursor_ref()
+        if ref is not None and ref.kind != "category":
+            pane: Any = rules_pane(self)
+            pane.select_rule(ref.rule_id, ref.check_id or None)
+            pane.select_sub_tab("editor")
+
+    def action_show_detail(self) -> None:
+        """
+            `i`: Detail of the cursor rule.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        ref: NodeRef | None = self.cursor_ref()
+        if ref is not None and ref.kind != "category":
+            pane: Any = rules_pane(self)
+            pane.select_rule(ref.rule_id, ref.check_id or None)
+            pane.select_sub_tab("detail")
+
+    def action_explain_rule(self) -> None:
+        """
+            `e`: Explain viewer of the cursor rule (same as `E`).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        code: str | None = rules_pane(self).selected_code()
+        if code is not None:
+            self.app.open_explain(code)  # type: ignore[attr-defined]
+
+    def action_severity_down(self) -> None:
+        """
+            `<`: severity one level down.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        rules_pane(self).shift_severity(self.cursor_ref(), 1)
+
+    def action_severity_up(self) -> None:
+        """
+            `>`: severity one level up.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        rules_pane(self).shift_severity(self.cursor_ref(), -1)
+
+    def action_filters(self) -> None:
+        """
+            `f`: the filters in a ChoiceModal, one group at a time (narrow layout, ui/06 section 4.3).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        model: RulesModel | None = rules_pane(self).model
+        groups: list[tuple[str, str]] = [("category", f"Category: {self.filters['category']}")]
+        groups.extend((name, f"{name.capitalize()}: {self.filters[name]}") for name in FILTERS)
+
+        def group_chosen(name: Any) -> None:
+            if name is None:
+                return
+            values: tuple[str, ...] = ("all", *(model.categories if model is not None else ())) if name == "category" else FILTERS[name]
+
+            def value_chosen(value: Any) -> None:
+                if value is None:
+                    return
+                self.filters[name] = str(value)
+                select: Select[str] = self.query_one(f"#rules-filter-{name}", Select)
+                with select.prevent(Select.Changed):
+                    select.value = str(value)
+                self._rebuild_tree()
+                self.changes_changed()
+                self._layout()
+            self.app.push_screen(ChoiceModal(f"Filter: {name}", [(value, value) for value in values], self.filters[name]), value_chosen)
+        self.app.push_screen(ChoiceModal("Filters", groups), group_chosen)
+
+    def action_toggle_preview(self) -> None:
+        """
+            `p`: show or hide the preview pane.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        shown: bool = bool(self.query_one("#rules-preview").display)
+        self.preview_forced = not shown
+        self._layout()
+        self._refresh_preview()
+
+    def action_show_findings(self) -> None:
+        """
+            `h`: Findings filtered on the rule (shared filter in `session.extra`, ui/04).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        rules_pane(self).show_findings()
+
+    def action_clear_filters(self) -> None:
+        """
+            `x`: clear every filter.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.filters = {"search": "", "category": "all", **{name: values[0] for name, values in FILTERS.items()}}
+        search: Input = self.query_one("#rules-search", Input)
+        with search.prevent(Input.Changed):
+            search.value = ""
+        for name in ("category", *FILTERS):
+            select: Select[str] = self.query_one(f"#rules-filter-{name}", Select)
+            with select.prevent(Select.Changed):
+                select.value = self.filters[name]
+        self._rebuild_tree()
+        self.changes_changed()
+        self._layout()
+
+    def action_focus_search(self) -> None:
+        """
+            `/`: focus the search.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.query_one("#rules-search", Input).focus()
+
+    def action_sort(self) -> None:
+        """
+            `s`: next sort key.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.sort_key = SORT_KEYS[(SORT_KEYS.index(self.sort_key) + 1) % len(SORT_KEYS)]
+        self._rebuild_tree()
+
+    def action_reverse_sort(self) -> None:
+        """
+            `S`: reverse the sort.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.sort_reverse = not self.sort_reverse
+        self._rebuild_tree()
+
+    def action_copy_command(self) -> None:
+        """
+            `y`: copy the equivalent `jccs rule` command of the filters.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        command: str | None = self._equivalent_command()
+        if command is None:
+            self.app.toast("Only Search and Category have a jccs rule equivalent.", "warning")  # type: ignore[attr-defined]
+            return
+        self.app.copy(command.split("   ")[0], "the command")  # type: ignore[attr-defined]

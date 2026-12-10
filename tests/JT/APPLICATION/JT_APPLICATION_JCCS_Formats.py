@@ -12,7 +12,7 @@ from sources.application import main
 from sources.diagnostics.fingerprint import assign_fingerprints, compute_fingerprint, normalize_line_text
 from sources.diagnostics.model import Diagnostic, Location
 from sources.enums import ReportFormat, SeverityLevel
-from sources.errors.exceptions import UsageError
+from sources.errors.usage import UsageError
 from sources.outputs.github.renderer import escape_data, escape_property
 from sources.outputs.registry import parse_report_target
 from sources.services import Services

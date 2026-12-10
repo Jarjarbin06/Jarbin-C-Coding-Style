@@ -8,7 +8,8 @@ from types import MappingProxyType
 from typing import Any
 
 from sources.enums import RepeatPolicy
-from sources.errors.exceptions import FlagDefinitionError, ValueConversionError
+from sources.errors.internal import FlagDefinitionError
+from sources.errors.usage import ValueConversionError
 
 
 # Callable turning one raw command-line string into a typed value; must raise ValueError or TypeError on bad input.
@@ -114,6 +115,8 @@ class ValueSpec:
         try:
             return self.converter(raw)
         except (ValueError, TypeError) as error:
+            if self.choices:
+                raise ValueConversionError("not one of the accepted values", raw) from error
             raise ValueConversionError(str(error), raw) from error
 
 
@@ -305,6 +308,11 @@ class CommandSpec:
         operands : ValueSpec | None
             Positional arguments taken by the command (any number of them, each converted by this spec), or None
             when the command takes none. A command cannot have both operands and subcommands.
+        operand_help : str
+            Description of the operands in help output and in the generated reference.
+        single_operand : bool
+            Whether the command expects one operand (`<code>`) rather than a list (`[<path> ...]`); the handler
+            checks the count.
     """
 
     name: str
@@ -313,6 +321,8 @@ class CommandSpec:
     subcommands: tuple[CommandSpec, ...] = ()
     exclusive_groups: tuple[tuple[str, ...], ...] = ()
     operands: ValueSpec | None = None
+    operand_help: str = "Files or directories to process (default: the whole project)."
+    single_operand: bool = False
     _flags_by_name: Mapping[str, FlagSpec] = field(init=False, repr=False, compare=False)
     _flags_by_token: Mapping[str, FlagSpec] = field(init=False, repr=False, compare=False)
     _subcommands_by_name: Mapping[str, CommandSpec] = field(init=False, repr=False, compare=False)

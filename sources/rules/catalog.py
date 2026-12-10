@@ -4,10 +4,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
-from sources.errors.exceptions import RuleDefinitionError, UnknownSelectorError
+from sources.constants import BUILTIN_RULES_DIRECTORY
+from sources.errors.config import RuleDefinitionError, UnknownSelectorError
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file
-from sources.rules.paths import BUILTIN_RULES_DIRECTORY
 
 
 # Selector matching every rule.
@@ -225,3 +225,24 @@ class RuleCatalog:
         if check not in {item.id for item in self.rules[rule_id].checks}:
             raise UnknownSelectorError(selector, [f"{name}:{item.id}" for item in self.rules[rule_id].checks][:2], path=source)
         return (SelectedRule(rule_id, check),)
+
+
+def matches_keyword(rule: RuleDefinition, keyword: str) -> bool:
+    """
+        Whether a rule matches a `rule --search` keyword: case-insensitive substring of its selectors (ID, Epitech
+        reference, aliases), title, summary and tags.
+
+        Parameters
+        ----------
+        rule : RuleDefinition
+            The rule.
+        keyword : str
+            The keyword.
+
+        Returns
+        ----------
+        bool
+            True when the keyword is found.
+    """
+    haystack: str = " ".join((*rule.selectors, rule.title, rule.summary, *rule.tags)).lower()
+    return keyword.lower() in haystack

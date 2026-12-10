@@ -33,28 +33,39 @@ How-to guides, one task per page.
 
 | Page                                              | Task                                                        |
 |---------------------------------------------------|-------------------------------------------------------------|
+| [Set up a project](guides/init.md)                | Create `.JCCS/` from a preset, with hooks and completion    |
 | [Configuration](guides/configuration.md)          | Configure a project with `.JCCS/.jccs.ini`                  |
+| [Grader limits](guides/limits.md)                 | Tell whether the Epitech TA would accept the project        |
 | [Selecting rules](guides/selecting-rules.md)      | Run only some rules, or change their arguments              |
 | [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
-| [Reports](guides/reports.md)                      | Choose report formats and files, and run the same way in CI |
-| [Fixing](guides/fixing.md)                        | Fix files safely and undo a fix run                         |
+| [Reports](guides/reports.md)                      | Choose formats and layouts, see what changed, run in CI     |
+| [Fixing](guides/fixing.md)                        | Fix files safely, confirm each fix, and undo a fix run      |
 | [Caching](guides/caching.md)                      | Speed up checks by reusing the results of unchanged files   |
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
 | [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
 | [Shell completion](guides/shell-completion.md)    | Complete commands and flags in bash, zsh and fish           |
+| [History](guides/history.md)                      | Follow the findings and the score of a project over time    |
+| [Cleaning](guides/cleaning.md)                    | Reset `.JCCS/`, back it up, restore it, delete old backups  |
+| [Understand a rule](guides/explaining.md)         | Learn why a rule exists, how it is set and how to fix it    |
+| [Statistics](guides/statistics.md)                | See which rules, files and folders have the most findings   |
+| [Score](guides/score.md)                          | Score a project, show a badge and gate a pipeline on it     |
+| [Doctor](guides/doctor.md)                        | Check the installation, shell files and project, and repair |
+| [Watch](guides/watch.md)                          | Check the project again after every change, until you stop  |
+| [Terminal UI](guides/ui.md)                       | Run every command from one full-screen terminal application |
 
 ## Integrations
 
 How-to guides for the tools around your code.
 
-| Page                                              | Tool                                                      |
-|---------------------------------------------------|-----------------------------------------------------------|
-| [GitHub Actions](integrations/ci-github.md)       | Check every push and pull request on GitHub               |
-| [GitLab CI](integrations/ci-gitlab.md)            | Check every pipeline on GitLab                            |
-| [Other CI](integrations/ci-other.md)              | Any other CI service                                      |
-| [CI trust model](integrations/ci-trust.md)        | What a CI run can and cannot be trusted with              |
-| [Git hooks](integrations/git-hooks.md)            | Check staged files before each commit                     |
-| [Editors](integrations/editors/README.md)         | See findings in VS Code, Vim, Neovim, Emacs and CLion     |
+| Page                                         | Tool                                                  |
+|----------------------------------------------|-------------------------------------------------------|
+| [GitHub Actions](integrations/ci-github.md)  | Check every push and pull request on GitHub           |
+| [GitLab CI](integrations/ci-gitlab.md)       | Check every pipeline on GitLab                        |
+| [Other CI](integrations/ci-other.md)         | Any other CI service                                  |
+| [CI trust model](integrations/ci-trust.md)   | What a CI run can and cannot be trusted with          |
+| [Git hooks](integrations/git-hooks.md)       | Check staged files before each commit                 |
+| [Editors](integrations/editors/README.md)    | See findings in VS Code, Vim, Neovim, Emacs and CLion |
+| [Shell prompt](integrations/shell-prompt.md) | Show the last result in your Bash, Zsh or fish prompt |
 
 ## Reference
 
@@ -65,13 +76,23 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [Flags](reference/flags.md)                                   | Every flag of every command (generated)             |
 | [Global flags](reference/cli/global.md)                       | Flags accepted before any subcommand (generated)    |
 | [`jccs check`](reference/cli/check.md)                        | The check command (generated)                       |
+| [`jccs watch`](reference/cli/watch.md)                        | The watch command (generated)                       |
 | [`jccs rule`](reference/cli/rule.md)                          | The rule command (generated)                        |
 | [`jccs info`](reference/cli/info.md)                          | The info command (generated)                        |
 | [`jccs update`](reference/cli/update.md)                      | The update command (generated)                      |
 | [`jccs test`](reference/cli/test.md)                          | The test command (generated)                        |
+| [`jccs history`](reference/cli/history.md)                    | The history command (generated)                     |
+| [`jccs prompt`](reference/cli/prompt.md)                      | The prompt command (generated)                      |
+| [`jccs explain`](reference/cli/explain.md)                    | The explain command (generated)                     |
+| [`jccs stats`](reference/cli/stats.md)                        | The stats command (generated)                       |
+| [`jccs score`](reference/cli/score.md)                        | The score command (generated)                       |
+| [`jccs doctor`](reference/cli/doctor.md)                      | The doctor command (generated)                      |
+| [`jccs init`](reference/cli/init.md)                          | The init command (generated)                        |
+| [`jccs ui`](reference/cli/ui.md)                              | The terminal UI command (generated)                 |
 | [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |
+| [Preset format](reference/preset-format.md)                   | The format of the presets of `jccs init`            |
 | [Report formats](reference/report-formats.md)                 | What each report format contains                    |
 | [Exit codes](reference/exit-codes.md)                         | What each exit code means                           |
 | [Environment variables](reference/environment-variables.md)   | The variables `jccs` reads                          |

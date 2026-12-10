@@ -10,6 +10,7 @@ fix by hand.
 - [Before you start](#before-you-start)
 - [Preview the fixes](#preview-the-fixes)
 - [Apply the fixes](#apply-the-fixes)
+- [Confirm each fix](#confirm-each-fix)
 - [Undo a fix](#undo-a-fix)
 - [Fix without a journal](#fix-without-a-journal)
 - [What is fixed](#what-is-fixed)
@@ -95,6 +96,62 @@ To fix part of the project, name the files or folders, or select rules with `--o
 jccs check src/main.c --fix --only global_scope trailing_spaces
 ```
 
+## Confirm each fix
+
+Since 2.2.0, `--interactive` (`-i`) shows each safe fix and asks before applying it:
+
+```bash
+jccs check --fix -i
+```
+
+The output looks like this:
+
+```text
+src/main.c:10:18 [C-L3] no space before a comma and one space after it
+--- a/src/main.c
++++ b/src/main.c
+@@ -7,7 +7,7 @@
+
+ #include "utils.h"
+
+-int main(int argc,char **argv)
++int main(int argc, char **argv)
+ {
+     int sum = add(argc,2);
+
+Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help
+```
+
+Each question shows the location, the rule and the message, then the change of this fix alone with 3 lines of
+context. The questions go to standard error; the report stays on standard output.
+
+| Answer | Effect                                                         |
+|--------|----------------------------------------------------------------|
+| `y`    | Apply this fix                                                 |
+| `n`    | Skip this fix; its finding stays and it is not asked again     |
+| `a`    | Apply this fix and every remaining fix of this file            |
+| `A`    | Apply this fix and every remaining fix of every file           |
+| `q`    | Stop asking; the fixes accepted so far are written             |
+| `?`    | Print the help of the answers                                  |
+
+- **Order:** files in path order, then fixes in their order in the file. A fix that fails the verification alone is
+  never asked.
+- **New fixes:** after the accepted fixes of a file are applied, the file is checked again, and the fixes that appear
+  are asked too.
+- **Other input:** any other answer, an empty line included, asks again. The end of input counts as `q`.
+- **Journal:** only the accepted fixes are written and saved in the fix journal, so `jccs check --rollback latest`
+  undoes them.
+- **Stop:** <kbd>Ctrl</kbd>+<kbd>C</kbd> leaves the file being asked unchanged, keeps the files finished before, and
+  exits with exit code `130`:
+
+  ```text
+  jccs: interrupted: 1 file(s) fixed before Ctrl-C were kept
+  ```
+
+`--interactive` needs `--fix` and a terminal on both standard input and standard output. It cannot be combined with
+`--diff`, `--ci`, `--stdin`, `--stdin-filelist`, `--rollback`, `--super-silent` or `--extreme-silent` (exit code
+`2`).
+
 ## Undo a fix
 
 Before it rewrites a file, `jccs check --fix` saves the original in a fix journal under `.JCCS/fix-journal/<id>/`.
@@ -175,4 +232,5 @@ anything that changes the code, and review items. Fix them by hand.
 - [Safe fixes](../concepts/safe-fixes.md): why a safe fix never changes what the program does
 - [First fix](../getting-started/first-fix.md): the same steps on a sample project, as a tutorial
 - [Choose a report](reports.md): reports and exit codes after fixing
-- [`jccs check`](../reference/cli/check.md#--fix): exact syntax of `--fix`, `--diff`, `--no-backup`, `--rollback`
+- [`jccs check`](../reference/cli/check.md#--fix): exact syntax of `--fix`, `--diff`, `--interactive`, `--no-backup`,
+  `--rollback`

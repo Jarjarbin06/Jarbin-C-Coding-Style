@@ -2,15 +2,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import PurePath
 
-from sources.enums import ReportFormat
-from sources.errors.exceptions import UsageError
+from sources.constants import LEVEL_NORMAL
+from sources.enums import GroupBy, ReportFormat
+from sources.errors.usage import UsageError
 from sources.outputs.github.renderer import render_github
 from sources.outputs.html.renderer import render_html
 from sources.outputs.json.renderer import render_json
 from sources.outputs.junit.renderer import render_junit
 from sources.outputs.report import ReportView
 from sources.outputs.sarif.renderer import render_sarif
-from sources.outputs.terminal.renderer import LEVEL_NORMAL, TextOptions, render_text
+from sources.outputs.terminal.renderer import TextOptions, render_text
 from sources.outputs.terminal.style import Style
 
 
@@ -42,11 +43,17 @@ class RenderOptions:
             Totals only, no individual findings.
         max_annotations : int | None
             Largest number of GitHub annotations, or None for all.
+        group_by : GroupBy | None
+            Blocks of a text report (`--group-by`), or None for the project config (`[jccs] group_by`).
+        top : int | None
+            Largest groups kept in a text report (`--top`), or None for all.
     """
 
     include_timing: bool
     summary_only: bool
     max_annotations: int | None = None
+    group_by: GroupBy | None = None
+    top: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +76,9 @@ class ReportTarget:
 
 # Renderer of each format (pure functions: view and options in, text out).
 RENDERERS: dict[ReportFormat, Callable[[ReportView, RenderOptions], str]] = {
-    ReportFormat.TEXT: lambda view, options: render_text(view, TextOptions(LEVEL_NORMAL, False, options.summary_only, Style(False))),
+    ReportFormat.TEXT: lambda view, options: render_text(view, TextOptions(
+        LEVEL_NORMAL, False, options.summary_only, Style(False), options.group_by or GroupBy(view.report.config.group_by), options.top,
+    )),
     ReportFormat.JSON: lambda view, options: render_json(view, include_timing=options.include_timing, summary_only=options.summary_only),
     ReportFormat.JUNIT: lambda view, options: render_junit(view, summary_only=options.summary_only),
     ReportFormat.SARIF: lambda view, options: render_sarif(view, summary_only=options.summary_only),

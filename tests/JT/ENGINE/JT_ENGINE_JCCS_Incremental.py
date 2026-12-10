@@ -6,8 +6,7 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.cache.codec import encode_diagnostic
-from sources.cache.store import CACHE_FILE_NAME
-from sources.configs.project import CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
+from sources.constants import CACHE_FILE_NAME, CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.api import CheckOptions, CheckReport, check_project
 from sources.engine.incremental import CacheStatistics, PlanSigner, _decode, _stable, spans_files
@@ -450,7 +449,7 @@ def JT_incremental_stable_settings() -> None:
         _stable(object())
         Assertion(False, "object address accepted in a signature")
     except Exception as error:  # noqa: BLE001 - the private exception class is the expected result
-        Assertion.eq(type(error).__name__, "_Unstable", "invalid error")
+        Assertion.eq(type(error).__name__, "UnstableValueError", "invalid error")
 
 
 # ---------------------------------------------------------------------------

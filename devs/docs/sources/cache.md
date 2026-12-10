@@ -2,7 +2,7 @@
 
 Code:    sources/cache/
 Plans:   devs/plans/09-performance.md
-Checked: 2026-12-04
+Checked: 2026-12-07
 
 Storage of the result cache of `jccs check`: one SQLite file, the engine fingerprint, and the diagnostic codec.
 
@@ -11,8 +11,9 @@ Storage of the result cache of `jccs check`: one SQLite file, the engine fingerp
 `sources/cache/` stores and reads cache entries. It does not decide what a key holds, when an entry is valid or which
 files are analysed: that is `sources/engine/incremental.py` (`devs/docs/sources/engine.md` §3.8).
 
-- `store.py` imports only the standard library. `fingerprint.py` imports `sources/constants.py:PROGRAM_VERSION`.
-  `codec.py` imports `sources/diagnostics/model.py`, `sources/enums.py` and `sources/errors/exceptions.py`.
+- `store.py` imports the standard library and `sources/constants.py` (`CACHE_SCHEMA_VERSION`, `CACHE_FILE_NAME`,
+  `CACHE_ROW_SIZES`). `fingerprint.py` imports `sources/constants.py` (`PROGRAM_VERSION`, `CACHE_SCHEMA_VERSION`).
+  `codec.py` imports `sources/diagnostics/model.py`, `sources/enums.py` and `sources/errors/internal.py`.
 - It MUST NOT import `analysis`, `engine`, `rules`, `configs`, `outputs`, `cli` or `subcommands`.
 - It MUST NOT raise for an unusable cache: `CacheStore.open_with_reason` returns no store or a read-only store with a
   reason, and `CacheStore.close` records a failed write in `CacheStore.problem`.
@@ -22,9 +23,12 @@ files are analysed: that is `sources/engine/incremental.py` (`devs/docs/sources/
 
 | File             | Holds                                                                                         |
 |------------------|-----------------------------------------------------------------------------------------------|
-| `store.py`       | `CacheStore`, `CACHE_SCHEMA_VERSION`, `CACHE_FILE_NAME`, `CACHE_SCHEMA`, busy timeout, limits |
+| `store.py`       | `CacheStore`, `CACHE_SCHEMA`, `CACHE_PRUNE_STATEMENT`, busy timeout                           |
 | `fingerprint.py` | `engine_fingerprint`: hash of the installed `sources/` package                                |
-| `codec.py`       | `encode_diagnostic`, `decode_diagnostic`, `CacheCodecError`                                   |
+| `codec.py`       | `encode_diagnostic`, `decode_diagnostic`                                                      |
+
+`CACHE_SCHEMA_VERSION`, `CACHE_FILE_NAME`, the size limits (`CACHE_MAX_*`) and `CACHE_ROW_SIZES` are in
+`sources/constants.py` (section RESULT CACHE); `CacheCodecError` is in `sources/errors/internal.py`.
 
 ## 3. Data flow
 
@@ -92,8 +96,8 @@ a 5-item list, and `data` with tagged containers (`TUPLE_TAG`, `LIST_TAG`, `DICT
 value is equal and of the same type. Plain values are `str`, `int`, `bool`, `None` and finite `float`
 (`PLAIN_TYPES`, checked by exact type, so enum members are refused).
 
-`CacheCodecError` (an `InternalError`) is never shown to the user: an unencodable diagnostic means the file is not
-stored, an undecodable entry is a miss.
+`CacheCodecError` (an `InternalError`, `sources/errors/internal.py`) is never shown to the user: an unencodable
+diagnostic means the file is not stored, an undecodable entry is a miss.
 
 ### 3.5 Pruning
 
@@ -127,10 +131,10 @@ counts `put_*` calls refused because the data is not JSON-compatible.
 
 | Change                                  | Where                                                                          |
 |-----------------------------------------|--------------------------------------------------------------------------------|
-| Table layout or JSON form of any entry  | Increase `sources/cache/store.py:CACHE_SCHEMA_VERSION` in the same change      |
+| Table layout or JSON form of any entry  | Increase `sources/constants.py:CACHE_SCHEMA_VERSION` in the same change        |
 | Value type allowed in `Diagnostic.data` | `_encode_value` and `_decode_value` in `codec.py`, then `CACHE_SCHEMA_VERSION` |
 | Field of `Diagnostic`                   | `DIAGNOSTIC_FIELDS`, `encode_diagnostic`, `decode_diagnostic`                  |
-| Size limits                             | `CACHE_MAX_*` constants of `store.py`                                          |
+| Size limits                             | `CACHE_MAX_*` constants of `sources/constants.py`                              |
 
 `CACHE_SCHEMA_VERSION` is part of `meta` and of the engine fingerprint: increasing it drops every existing entry on
 the next open. A change of the facts layout increases `sources/analysis/facts.py:FACTS_FORMAT`; a change of the key

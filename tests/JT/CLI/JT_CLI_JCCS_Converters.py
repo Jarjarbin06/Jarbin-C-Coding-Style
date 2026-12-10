@@ -12,7 +12,7 @@ from sources.cli.converters import (
     positive_int,
     positive_int_or_auto,
 )
-from sources.errors.exceptions import ValueConversionError
+from sources.errors.usage import ValueConversionError
 from tests.JT.helpers import expect_error, suite_exit_code
 
 

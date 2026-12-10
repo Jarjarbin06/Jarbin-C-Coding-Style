@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Session  Journals
+ 4 safe fixes in 2 files   0 accepted  0 skipped  4 pending  0 rejected                                                      ▐X▌ Keep a journal    Apply 0  ^S
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+┃ ▾ src/bad.c   1 pend                                                         ┃▊ src/bad.c  fix 1 of 1  C-G7:strip_trailing_whitespace  00:00  pass 1         ▎
+┃    [ ] 00:00      C-G7  trailing space(s)                                    ┃▊ remove trailing whitespace                                                   ▎
+┃ ▾ src/main.c   3 pend                                                        ┃▊                                                                              ▎
+┃    [ ] 8:15       C-L3  no space before a comma and one space after it       ┃▊ @@ -9,5 +9,5 @@                                                              ▎
+┃    [ ] 00:00      C-L3  operator '+' must have one space on both sides       ┃▊  {                                                                           ▎
+┃    [ ] 00:00      C-G7  trailing space(s)                                    ┃▊      goto end;                                                               ▎
+┃                                                                              ┃▊  end:                                                                        ▎
+┃                                                                              ┃▊ -    return 0;                                                               ▎
+┃                                                                              ┃▊ +    return 0;                                                               ▎
+┃                                                                              ┃▊  }                                                                           ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊ Verification: passes alone                                                   ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┃                                                                              ┃▊                                                                              ▎
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+
+ y Accept the fix  n Skip the fix  a Accept the rest of the file  A Accept every pending fix  d Diff of the accepted fixes  D Diff of every safe fix▏^p palette

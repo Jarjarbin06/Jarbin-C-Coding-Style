@@ -1,16 +1,18 @@
 # 14: Watch and shell
 
-Code:    sources/watch/poller.py, sources/watch/loop.py, sources/integrations/notify/, sources/integrations/shell/,
-         sources/insights/recorder.py, sources/subcommands/watch/handler.py, sources/subcommands/prompt/handler.py
+Code:    sources/watch/, sources/integrations/notify/, sources/integrations/shell/, sources/insights/recorder.py,
+         sources/subcommands/watch/, sources/subcommands/prompt/handler.py
 Plans:   01-core-architecture.md, 02-cli-specification.md, 05-configuration-system.md, 08-output-and-reporting.md,
          09-performance.md, 10-integrations.md, 13-insights.md, 17-terminal-ui.md
-Checked: 2026-12-04
-Status:  accepted
+Checked: 2026-12-09
+Status:  partial
 Version: 2.2.0
 Prefix:  WATCH-
 
 How `jccs watch` re-checks a project on file changes, how it notifies the desktop, and how `jccs prompt` shows the
-last result in a shell prompt without running Python.
+last result in a shell prompt without running Python. `watch` (sections 2 to 4) and `prompt` (section 5) are
+implemented, `--group-by` and `--top` included (WATCH-21). The deviations from the first version of this plan are
+WATCH-17 to WATCH-20.
 
 ## 1. Purpose and scope
 
@@ -71,14 +73,15 @@ it (WATCH-05).
 `sources/watch/poller.py:Poller.snapshot` returns a mapping `path -> (st_mtime_ns, st_size)` of:
 
 - Source files: an `os.scandir` walk of the root (or of each positional PATH: a file is stat-ed, a directory is
-  walked) that keeps files with the extensions of discovery (`sources/engine/scanner.py`), prunes hidden directories
-  and directories matching `-e/--exclude` before descending, and does not follow symlinks.
+  walked) that keeps C sources, headers and Makefiles (`sources/analysis/source.py:detect_file_kind` not `OTHER`,
+  WATCH-20), prunes hidden directories and directories matching `-e/--exclude` or `[jccs] exclude` before
+  descending, and does not follow symlinks.
 - Config inputs: the project config (`.JCCS/.jccs.ini` or the `-c` path), every `*.ini` under `.JCCS/rules/`, the
   global `config.ini` (plan 13 §2.2), `<root>/.gitignore`.
 - With `--changed-only`: `.git/HEAD` and `.git/index`, so staging and commits re-run the check.
 
 The walk never enters `.JCCS/` (hidden), so writes to `.JCCS/status`, `.JCCS/cache/` and `.JCCS/logs/` by watch
-itself never trigger a run. A `--report` path inside the root with a polled extension is excluded from the snapshot.
+itself never trigger a run. Report formats never have a polled kind, so `--report` files never trigger a run.
 
 Each poll compares the new snapshot with the previous one. A change is a path added, removed, or with a different
 `(st_mtime_ns, st_size)`. New and deleted files are therefore found by the same walk, on every poll (no separate
@@ -117,7 +120,8 @@ first poll after the run sees it and the loop goes to `DEBOUNCE` at once.
 - A changed config input reloads the project and global config, the rule catalog and the plan before the run.
 - The result cache (plan 09 §6.1) is on unless `--no-cache`; `--cache <dir>` moves it. Unchanged files are served
   from the cache, so a run after one edit parses one file plus its dependents.
-- The display pipeline is the one of `check` (outcome, `--min-severity`, `--group-by`, `--top`, `--explain`).
+- The display pipeline is the one of `check` (outcome, `--min-severity`, `--group-by`, `--top`, `--explain`); the
+  text layout is the same at each run (WATCH-21).
 - `watch` creates `.JCCS/` like `check` when it is absent.
 - The engine run logs go to one log file per session in `.JCCS/logs/`, not one per run.
 
@@ -134,8 +138,11 @@ first poll after the run sees it and the loop goes to `DEBOUNCE` at once.
 
 ### 2.7 Screen
 
-On a TTY, each run clears the screen (`ESC [H ESC [2J`, not the scrollback) unless `--no-clear` or `[watch] clear =
-false`, then prints:
+On a TTY with clearing on (no `--no-clear`, `[watch] clear` not false) and the text format, watch switches to the
+alternate screen at start (`sources/watch/screen.py:Screen`, through `jarbin_toolkit_console`), and after each run
+erases it completely (cursor home, `ESC [2J`) and draws the whole frame (WATCH-17). The scrollback of the user is
+never touched. When watch stops, it restores the normal screen and prints the last frame there, without the footer.
+Otherwise frames are printed one after the other. A frame:
 
 ```text
 jccs watch  /home/user/minishell  run #7  14:03:12  0.41 s
@@ -150,13 +157,14 @@ watching 42 files - q + Enter to quit, Ctrl-C to stop
 ```
 
 - Header: `jccs watch`, root, run number from 1, local time of the run start, duration with two decimals.
-- Body: the text report of `check` with the same flags (`-s`, `--summary-only`, `--group-by`, `--top`, `--explain`).
+- Body: the text report of `check` with the same flags (`-s`, `--summary-only`, `--explain`).
 - `New/Fixed` line, then the footer (TTY only).
 - An error run prints the header, then `error: <message>` (the message of the exception class of `sources/errors`)
   and `waiting for a change...` instead of the report.
 
-Non-TTY stdout (pipe, file, CI log): no clear, no colour, no footer; the header line separates runs. Everything else
-is the same, so `jccs watch | tee watch.log` works.
+Non-TTY stdout (pipe, file, CI log): no alternate screen, no colour, no footer; a blank line and the header line
+separate runs. Everything else is the same, so `jccs watch | tee watch.log` works. `--no-clear` on a TTY appends the
+frames with their footer.
 
 ### 2.8 Keyboard and signals
 
@@ -182,13 +190,14 @@ is the same, so `jccs watch | tee watch.log` works.
 | `JCCS_NEW`     | New shown findings vs the previous run (§2.6)                                |
 | `JCCS_FIXED`   | Fixed shown findings vs the previous run (§2.6)                              |
 
-- Output passes through: stdout and stderr are inherited. With `-f json` the command's stdout is redirected to the
-  stderr of watch, so stdout stays valid JSON lines.
+- Output is captured, then written when the hook exits (WATCH-19): its stdout on the stdout of watch (on the stderr
+  of watch with `-f json`, so stdout stays valid JSON lines), its stderr on the stderr of watch.
 - The hook runs synchronously; polling resumes when it exits. Changes made meanwhile (by the hook too) are seen by the
   next poll.
 - Not run when the run ended with exit 1, 2, 3 or 4 (internal error, config or environment problem).
-- A non-zero exit or a failure to start is reported as `jccs: warning: --on-change exited with <code>` on stderr;
-  watch continues. Ctrl-C reaches the hook through the process group; watch waits for it, then exits 0.
+- A non-zero exit is reported as `jccs: warning: --on-change exited with <code>`, a failure to start as
+  `jccs: warning: --on-change could not start: <reason>`; watch continues. Ctrl-C reaches the hook through the
+  process group; watch waits for it, then exits 0.
 
 ### 2.10 JSON lines
 
@@ -301,15 +310,17 @@ Precedence: flag > project `.jccs.ini` > global `config.ini` > default (plan 05)
 
 Same meaning as `check`, applied at each run: `-r/--root`, `-c/--config`, `-e/--exclude`, `--include`,
 `-R/--only`, `--cache <dir>`, `--no-cache`, `[PATH ...]`, `--fail-on`, `--strict`, `--min-severity`, `--max-errors`,
-`--group-by`, `--top`, `--explain`, `-s`, `--summary-only`, `-f text|json`, `--report [FORMAT:]PATH`,
-`--changed-only <ref>`, `--no-color`.
+`--explain`, `-s`, `--summary-only`, `-f text|json`, `--report [FORMAT:]PATH`, `--changed-only <ref>`, `--group-by`,
+`--top`, `--no-color` (`sources/constants.py:WATCH_SHARED_FLAGS`). Without `--group-by`, `[jccs] group_by` of the
+project decides; `--report text:` follows the same layout (WATCH-21).
 
 ### 4.3 Refused flags
 
-Exit 2 with `<flag> is not available with watch`: `--fix`, `--diff`, `--rollback`, `--interactive`, `--stdin`,
-`--stdin-filelist`, `--ci`, `--exit-zero`, `-o/--output` (hint: use `--report`), `--baseline`, `-f junit`,
-`-f sarif`, `-f github`. Flags that `watch` does not know at all (`--since-last`, `--no-history`) are unknown flags,
-also exit 2.
+`--fix`, `--diff`, `--rollback`, `--interactive`, `--stdin`, `--stdin-filelist`, `--ci`, `--exit-zero`,
+`-o/--output`, `--baseline`, `--since-last` and `--no-history` are not declared by `watch`: the parser reports them as
+unknown flags (`Unknown flag '<flag>' for 'watch'.`, exit 2, WATCH-18). `-f junit`, `-f sarif` and `-f github` exit 2
+with `-f <format> is not available with watch.` and the hint `Use -f text or -f json, and --report FORMAT:PATH for
+other formats.`
 
 ### 4.4 Interaction rules
 
@@ -317,14 +328,14 @@ also exit 2.
 |-----|------------------------------------------------------------------------------------------|------------------------------|
 | W1  | `--interval` outside 0.1 to 10, or not a number                                          | exit 2                       |
 | W2  | `--debounce` outside 0 to 5, or not a number                                             | exit 2                       |
-| W3  | A refused flag of §4.3                                                                   | exit 2                       |
+| W3  | A refused flag of §4.3 (unknown flag, or `-f` other than text and json)                  | exit 2                       |
 | W4  | `--notify-on` given while notifications are off (no `--notify`, `[watch] notify` false)  | exit 2 ("--notify-on needs --notify") |
 | W5  | `--on-change` with an empty command                                                      | exit 2                       |
-| W6  | `--group-by` or `--top` with `-f json` and no text `--report`                            | exit 2 (K20)                 |
+| W6  | `--group-by` or `--top` with `-f json` and no text `--report`                            | exit 2 (same as K20)         |
 | W7  | `--group-by`, `--top` or `--explain` with `--summary-only`                               | exit 2 (K21)                 |
 | W8  | `--cache` with `--no-cache`                                                              | exit 2 (K5)                  |
 | W9  | Two `--report` with the same path                                                        | exit 2 (K9)                  |
-| W10 | `--top` < 1                                                                              | exit 2 (K30)                 |
+| W10 | `--top` < 1                                                                              | exit 2 (converter)           |
 | W11 | `--changed-only` with positional PATHs                                                   | allowed: intersection (K6)   |
 | W12 | `--no-clear` with `-f json` or a non-TTY stdout                                          | allowed: redundant           |
 | W13 | `--notify` with no backend or no session bus                                             | warning, watch continues     |
@@ -614,17 +625,18 @@ Exit codes: 0 printed (also when nothing to print), 2 usage, 1 internal, 130 Ctr
 sources/subcommands/watch/handler.py
    |
    v
-sources/watch/loop.py:WatchLoop ---- poll ----> sources/watch/poller.py:Poller.snapshot (os.scandir)
+sources/watch/loop.py:watch_loop ---- poll ----> sources/watch/poller.py:Poller.snapshot (os.scandir)
    |
    | run
    v
-sources/engine/api.py:check_project <-> .JCCS/cache (plan 09)
+sources/watch/session.py:WatchSession.run -> sources/engine/api.py:check_project <-> .JCCS/cache (plan 09)
    |
    v
-sources/watch/loop.py:render --> stdout (screen or JSON lines), --report files (os.replace)
-   |--> sources/insights/recorder.py:write_status --> <root>/.JCCS/status
-   |--> sources/integrations/notify/ --> notify-send | gdbus --> desktop
-   +--> --on-change: /bin/sh -c <command>
+WatchSession._render --> sources/watch/screen.py:Screen (alternate screen) or JSON lines on stdout
+   |--> sources/subcommands/check/handler.py:write_run_status --> sources/insights/recorder.py:write_status
+   |--> WatchSession._write_reports --> --report files (os.replace)
+   |--> sources/integrations/notify/notifier.py:Notifier.send --> notify-send | gdbus --> desktop
+   +--> WatchSession._hook --> /bin/sh -c <command>
 
 <root>/.JCCS/status --> bash/zsh/fish hook (sources/integrations/shell/ snippets) --> JCCS_PROMPT*
                                                                                       |
@@ -634,29 +646,34 @@ sources/watch/loop.py:render --> stdout (screen or JSON lines), --report files (
 
 ## 7. Decisions
 
-| ID         | Topic                 | Decision                                                                                | Status   |
-|------------|-----------------------|-----------------------------------------------------------------------------------------|----------|
-| `WATCH-01` | Change detection      | Polling with `os.scandir`, `(mtime_ns, size)` per file, whole walk on every poll         | accepted |
-| `WATCH-02` | inotify               | Not used: no new dependency, same code on every file system                             | rejected |
-| `WATCH-03` | Debounce              | Quiet window `--debounce`, capped at `debounce + 2 s`                                    | accepted |
-| `WATCH-04` | Run threading         | Runs in the main thread; changes during a run are seen by the next poll                 | accepted |
-| `WATCH-05` | Errors after start    | Shown as a run result, watch keeps polling                                              | accepted |
-| `WATCH-06` | Stop                  | `q` + Enter, Ctrl-C, SIGTERM all exit 0; 130 never                                      | accepted |
-| `WATCH-07` | New and fixed         | Against the previous iteration, shown set; never history nor snapshot                   | accepted |
-| `WATCH-08` | On-change hook        | `/bin/sh -c`, synchronous, root as cwd, four `JCCS_*` variables, not after exit 1 to 4  | accepted |
-| `WATCH-09` | Notification backends | `notify-send`, else `gdbus`, argument lists, 2 s timeout                                | accepted |
-| `WATCH-10` | Rate limit            | One notification per 2 s; extra ones dropped                                            | accepted |
-| `WATCH-11` | Notification trigger  | Counted fingerprint sets, truth table §3.3                                              | accepted |
-| `WATCH-12` | Status file           | One line, six space-separated fields, atomic replace, extra fields ignored              | accepted |
-| `WATCH-13` | Starship              | `env_var` modules fed by the shell hook; no `custom` module                             | accepted |
-| `WATCH-14` | Prompt staleness      | One hour from the status epoch (fish: file age)                                         | accepted |
-| `WATCH-15` | Report formats        | `--report` accepts every `check` report format                                          | accepted |
-| `WATCH-16` | Force a re-run key    | `r` + Enter to re-run without a change                                                  | proposed |
+| ID         | Topic                 | Decision                                                                                                                                                                                   | Status      |
+|------------|-----------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
+| `WATCH-01` | Change detection      | Polling with `os.scandir`, `(mtime_ns, size)` per file, whole walk on every poll                                                                                                           | implemented |
+| `WATCH-02` | inotify               | Not used: no new dependency, same code on every file system                                                                                                                                | rejected    |
+| `WATCH-03` | Debounce              | Quiet window `--debounce`, capped at `debounce + 2 s`                                                                                                                                      | implemented |
+| `WATCH-04` | Run threading         | Runs in the main thread; changes during a run are seen by the next poll                                                                                                                    | implemented |
+| `WATCH-05` | Errors after start    | Shown as a run result, watch keeps polling                                                                                                                                                 | implemented |
+| `WATCH-06` | Stop                  | `q` + Enter, Ctrl-C, SIGTERM all exit 0; 130 never                                                                                                                                         | implemented |
+| `WATCH-07` | New and fixed         | Against the previous iteration, shown set; never history nor snapshot                                                                                                                      | implemented |
+| `WATCH-08` | On-change hook        | `/bin/sh -c`, synchronous, root as cwd, four `JCCS_*` variables, not after exit 1 to 4                                                                                                     | implemented |
+| `WATCH-09` | Notification backends | `notify-send`, else `gdbus`, argument lists, 2 s timeout                                                                                                                                   | implemented |
+| `WATCH-10` | Rate limit            | One notification per 2 s; extra ones dropped                                                                                                                                               | implemented |
+| `WATCH-11` | Notification trigger  | Counted fingerprint sets, truth table §3.3                                                                                                                                                 | implemented |
+| `WATCH-12` | Status file           | One line, six space-separated fields, atomic replace, extra fields ignored                                                                                                                 | implemented |
+| `WATCH-13` | Starship              | `env_var` modules fed by the shell hook; no `custom` module                                                                                                                                | accepted    |
+| `WATCH-14` | Prompt staleness      | One hour from the status epoch (fish: file age)                                                                                                                                            | implemented |
+| `WATCH-15` | Report formats        | `--report` accepts every `check` report format                                                                                                                                             | implemented |
+| `WATCH-16` | Force a re-run key    | `r` + Enter to re-run without a change                                                                                                                                                     | proposed    |
+| `WATCH-17` | Screen                | Alternate screen through `jarbin_toolkit_console`, erased and redrawn after each run; last frame reprinted on the normal screen at stop (instead of `ESC [H ESC [2J` on the normal screen) | implemented |
+| `WATCH-18` | Refused check flags   | Not declared by `watch`, so reported as unknown flags (instead of a dedicated `not available with watch` message); only `-f` keeps a dedicated message                                     | implemented |
+| `WATCH-19` | Hook output           | Captured, then written when the hook exits (instead of inherited streams)                                                                                                                  | implemented |
+| `WATCH-20` | Polled kinds          | C sources, headers and Makefiles (`detect_file_kind`), not every extension of discovery; `--group-by` and `--top` declared and refused until `check` has them (superseded by `WATCH-21`)   | implemented |
+| `WATCH-21` | Group-by and top      | `--group-by` and `--top` shared with `check`: same layout at each run, W6 refused with the K20 message (`check_text_layout`); supersedes the refusal of `WATCH-20`                         | implemented |
 
 ## 8. Invariants and limits
 
-INVARIANT: watch never records history, never writes `projects/<id>.json` and never applies a fix (JarTest `WATCH`
-           checks the store and the files after a session).
+INVARIANT: watch never records history, never writes `projects/<id>.json` and never applies a fix
+           (`JT_APPLICATION_JCCS_Watch:JT_watch_first_run_and_quit` checks that no history file is created).
 INVARIANT: watch never writes outside `.JCCS/` and the `--report` paths.
 INVARIANT: the exit code of watch never reflects the check result; it is 0 when the user stops it.
 INVARIANT: the prompt hooks never start a process (JarTest `WATCH` scans the generated snippets).
@@ -670,6 +687,10 @@ LIMIT:     symbols are fixed in the snippet at generation time.
 LIMIT:     fish before 3.6 has no `path mtime`: the stale suffix is never shown there.
 LIMIT:     zsh without the `zsh/datetime` module shows no stale suffix.
 LIMIT:     the `--on-change` hook blocks polling while it runs.
+LIMIT:     the `[watch]` settings are read once at start; a change of the config reloads the check config at the
+           next run, not the watch settings.
+LIMIT:     the hook output is shown only when the hook exits.
+LIMIT:     `sources/watch/session.py` imports the public helpers of `sources/subcommands/check/handler.py`.
 TODO:      `ui --watch` reuses `sources/watch/poller.py` (plan 17).
 
 ## 9. Open questions

@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Live   Live mode is off. w starts it.             │
+     Start  w         Pause  p        Run now  r   │ Runs  0 runs
+                                                   │  #  Time  Took  Trigger  Result  Cnt  New  Fix  Hook
+                                                   │
+ Session                                           │
+ Interval  0.5                                     │
+                                                   │
+ Debounce  0.2                                     │
+                                                   │
+ ▐X▌ Auto back-off  effective 0.5 s                │
+  Save to   Ctrl+W                                 │
+                                                   │
+ Notifications                                     │
+ ▐X▌ Desktop notifications                         │
+ When      change    ▼     Send test               │
+                                                   │
+                                                   │
+                                                   │
+ Hook                                              │
+ command run after each live run (make -s test)    │
+ ▐X▌ Run after each run  runs in /bin/sh -c        │
+                                                   │
+                                                   │
+                                                   │
+                                                   │ ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Export each run                                   │ No run yet.
+ ▐X▌ JSON lines  .JCCS/live.jsonl                  │
+                                                   │
+ ▐X▌ Reports  sarif:jccs.sarif json:report.json    │
+                                                   │
+                                                   │
+ Command                                           │
+ jccs watch --min-severity info  Y                 │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+                                                   │
+
+ p Pause or resume live mode  Y Copy the equivalent jccs watch command  Ctrl+W Save the session values to [watch]  r Run the check  R Run options  :▏^p palette

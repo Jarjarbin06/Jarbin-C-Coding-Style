@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ History  Stats  Score
+                                                                                                                                         no recorded full check
+ The current report (run #1, 00:00) is newer and not recorded.
+ By [x] rule [x] file [x] category [x] directory [x] severity (b)   View (•) table ( ) bars (v)   Top [10] (+ -)
+ [ ] All rows (a)   Fail on [recorded: minor] (f)   Min severity [info] (< >)   jccs stats
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                            No recorded full check for this project.
+                                     Reason: no run recorded. Stats and Score read the last full check recorded in history.
+
+                                                                     ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                      Record a full check
+                                                                     ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ b Sections  v Table or bars  a All rows  f Fail on  ! Record a full check  c Copy JSON  Ctrl+S Save JSON  r Run the check  R Run options  : Command▏^p palette

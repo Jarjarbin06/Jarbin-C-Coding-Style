@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Session  Journals
+ 0 safe fixes in 0 files   0 accepted  0 skipped  0 pending  0 rejected                                                      ▐X▌ Keep a journal    Apply 0  ^S
+ No safe fix to apply.
+▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊                                                                                                                                                              ▎
+▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+
+ y Accept the fix  n Skip the fix  a Accept the rest of the file  A Accept every pending fix  d Diff of the accepted fixes  D Diff of every safe fix▏^p palette

@@ -6,7 +6,8 @@ from typing import Any
 from sources.configs.project import PathOverride, ProjectConfig, RuleSettings
 from sources.constants import PROGRAM_VERSION
 from sources.enums import Detection, FileKind, Layer, RuleStatus, SeverityLevel
-from sources.errors.exceptions import ProjectConfigError, ValueConversionError
+from sources.errors.config import ProjectConfigError
+from sources.errors.usage import ValueConversionError
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.catalog import RuleCatalog, SelectedRule
 from sources.rules.definition import CheckDefinition, RuleDefinition
@@ -318,7 +319,7 @@ def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: M
     )
 
 
-def _rule_settings(catalog: RuleCatalog, config: ProjectConfig) -> dict[str, RuleSettings]:
+def rule_settings(catalog: RuleCatalog, config: ProjectConfig) -> dict[str, RuleSettings]:
     """
         `[rule:<id>]` sections keyed by resolved rule ID (aliases accepted).
 
@@ -385,7 +386,7 @@ def build_plan(
         ProjectConfigError
             A setting is invalid, or two conflicting rules are active.
     """
-    settings: dict[str, RuleSettings] = _rule_settings(catalog, config)
+    settings: dict[str, RuleSettings] = rule_settings(catalog, config)
     overrides: dict[str, Mapping[str, str]] = {catalog.get(name).id: values for name, values in (argument_overrides or {}).items()}
     only_selected: set[SelectedRule] = _resolve_all(catalog, only, None)
     enabled: set[SelectedRule] = _resolve_all(catalog, config.enable, config.source)

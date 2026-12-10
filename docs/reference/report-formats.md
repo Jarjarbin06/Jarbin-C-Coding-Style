@@ -35,6 +35,8 @@ write reports in practice, read [Write reports](../guides/reports.md).
 - Since 2.1.0, every format leaves out the diagnostics below [`--min-severity`](cli/check.md#--min-severity) (default
   `minor`), except those that count toward failure and internal `jccs/*` items. Most review items are `info`: the
   samples below that show them use `--min-severity info`.
+- Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), every format holds the new findings only; the `text`,
+  `json` and `html` formats also give the new and fixed counts.
 - Paths in reports are relative to the project root, with `/` separators. Lines and columns start at `1`.
 
 ## Text
@@ -82,12 +84,15 @@ include/demo.h:1:1: info [C-O3:logical_entity] Does include/demo.h match a singl
 
 | Part             | Content                                                                     |
 |------------------|-----------------------------------------------------------------------------|
-| Findings         | One entry per finding, by file                                              |
+| Findings         | One entry per finding, by file, rule or severity (`--group-by`)             |
 | Review items     | Same layout; flat lines end with `(to review)`                              |
+| Hidden groups    | With `--top <n>`: `... <k> more <groups> hidden (--top <n>)`                |
 | Findings by rule | Code, count and title of each rule with findings, most findings first       |
 | Totals line      | Files analysed, findings per severity, review items, hidden diagnostics     |
 | Fixed line       | After `--fix`: `Fixed: <n> fix(es) in <m> file(s)`                          |
+| New line         | With `--since-last`: `New: <n>  Fixed: <m>`                                 |
 | Result line      | `PASSED` or `FAILED`, with the number of counted findings and the threshold |
+| Limits line      | With [`[limits]`](configuration-file.md#limits): `ACCEPTED` or `REJECTED`   |
 
 When diagnostics are hidden by `--min-severity`, the totals line ends with `Hidden: <n> below <level>`, where
 `<level>` is the lowest severity shown. Without `--min-severity info`, the same project gives:
@@ -98,6 +103,57 @@ Files analysed: 2  |  Findings: 2 (0 fatal, 0 major, 2 minor, 0 info)  |  To rev
 
 `<code>` is the rule code, followed by `:<check>` when the rule has several checks. The verbosity flags
 ([`--silent`](cli/check.md#--silent) and the others) remove parts of this output.
+
+Since 2.2.0, [`--group-by`](cli/check.md#--group-by) (or `group_by` in `[jccs]`) chooses the blocks, on a terminal
+and in flat output alike:
+
+| Layout     | Block header                                | Line in the block                            |
+|------------|---------------------------------------------|----------------------------------------------|
+| `file`     | The path, on a terminal; none in flat lines | As shown above                               |
+| `rule`     | `<code> <rule ID> (<count>)`                | `<path>:<line>:<column> <message>`, indented |
+| `severity` | `<severity> (<count>)`, `fatal` to `info`   | `<path>:<line>:<column> [<code>] <message>`  |
+
+Rule blocks come with the most results first; review items follow in their own `To review (<n>):` part, grouped the
+same way. [`--top <n>`](cli/check.md#--top) keeps the `<n>` groups with the most counted findings, then the most review
+items, then by name. The other parts always count every result:
+
+```text
+C-F3 functions/number_of_columns (1)
+  src/utils.c:15:81 line is 81 columns long (max 80)
+
+... 2 more rules hidden (--top 2)
+```
+
+Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), the findings and the totals describe the new findings
+only, and a line before the result counts them and the fixed ones. It ends with `  (no previous run)` when no
+reference run exists:
+
+```text
+New: 1  Fixed: 1
+Result: FAILED (8 finding(s) >= minor exceeded max_errors 0)
+```
+
+Since 2.2.0, when the project sets [`[limits]`](configuration-file.md#limits), the result line ends with the verdict
+and a `Limits` line follows it, also with `--summary-only`, `--silent` and `--super-silent`:
+
+```text
+Result: FAILED (17 finding(s) >= minor exceeded max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3))
+Limits (Epitech TA): REJECTED - fatal 0/0, major 5/0, minor 12/3 (findings/tolerated). Epitech TA would reject this project: major 5/0, minor 12/3.
+```
+
+Each limited severity is written `<severity> <findings>/<tolerated>`, most severe first. Within the limits, the line
+reads `ACCEPTED - ...` and ends with `<name> would accept this project.` See
+[Compare with grader limits](../guides/limits.md).
+
+Since 2.2.0, [`--explain`](cli/check.md#--explain) (or `explain = true` in `[jccs]`) adds two lines under each shown
+diagnostic, indented by 4 spaces: the first sentence of the rule rationale, and the command that explains the code as
+printed:
+
+```text
+main.c:8:14: minor [C-L3:comma] no space before a comma and one space after it
+    why: Uniform spacing lets the eye separate names, operators and punctuation without effort.
+    see: jccs explain C-L3:comma
+```
 
 ## JSON
 
@@ -208,11 +264,49 @@ A shortened sample:
 | `fail_on`      | string         | Threshold in effect: `info`, `minor`, `major` or `fatal`                         |
 | `max_errors`   | integer        | Tolerated counted findings in effect                                             |
 | `min_severity` | string         | Lowest severity shown, after lowering to `fail_on`; since 2.1.0                  |
+| `limits`       | object or null | Verdict of [`[limits]`](configuration-file.md#limits); `null` without limits     |
 | `cache`        | object         | `enabled` (boolean) and `directory` (absolute path or null); since 2.1.0         |
 | `timing`       | object         | `total_ms` and `phases_ms` per phase; left out under `--ci`                      |
 
 `run.exit_code` ignores [`--exit-zero`](cli/check.md#--exit-zero): with that flag, the process exits `0` while the
 report still says `84`.
+
+Since 2.2.0, `run.limits` compares the run with the `[limits]` of the project:
+
+```json
+"limits": {
+  "name": "Epitech TA",
+  "status": "rejected",
+  "exceeded": [
+    "major",
+    "minor"
+  ],
+  "severities": {
+    "fatal": {
+      "findings": 0,
+      "tolerated": 0
+    },
+    "major": {
+      "findings": 5,
+      "tolerated": 0
+    },
+    "minor": {
+      "findings": 12,
+      "tolerated": 3
+    }
+  }
+}
+```
+
+| Field        | Type   | Content                                                                          |
+|--------------|--------|----------------------------------------------------------------------------------|
+| `name`       | string | `name` of `[limits]`, else `limits`                                              |
+| `status`     | string | `accepted` or `rejected`                                                         |
+| `exceeded`   | array  | Severities over their limit, most severe first; empty when accepted              |
+| `severities` | object | One entry per limited severity: `findings` (counted) and `tolerated` (the limit) |
+
+`run.limits` is `null` when no severity has a limit. It is not in the `required` list of the schema, and
+`schema_version` stays `1`.
 
 `run.cache.enabled` is `false` and `run.cache.directory` is `null` when the cache is off (`--no-cache`,
 `cache = false`, or `--ci` without `--cache`). When the cache is on but cannot be opened, `enabled` is `false` and
@@ -233,6 +327,33 @@ report still says `84`.
 | `counted`                                        | integer | Findings that count toward failure with the threshold in effect |
 | `fixed`                                          | integer | Fixes applied by `--fix`                                        |
 | `by_rule`                                        | object  | Findings per rule ID; rules without findings are left out       |
+| `since_last`                                     | object  | With `--since-last` only; since 2.2.0, see below                |
+
+`summary.since_last` is present with [`--since-last`](cli/check.md#--since-last) only, and optional in the schema
+(`schema_version` stays `1`). The `diagnostics` array and the totals then hold the new findings only:
+
+```json
+"since_last": {
+  "reference_run": {
+    "id": 2,
+    "started_at": "2026-12-09T13:22:19Z",
+    "version": "2.1.0",
+    "selection_changed": false
+  },
+  "new": 0,
+  "fixed": 0
+}
+```
+
+| Field                             | Type           | Content                                                                 |
+|-----------------------------------|----------------|-------------------------------------------------------------------------|
+| `reference_run`                   | object or null | Last recorded full run compared with; `null` when there is none         |
+| `reference_run.id`                | integer        | Run ID in the history, as `jccs history` shows it                       |
+| `reference_run.started_at`        | string         | Start time of that run, UTC, ISO 8601                                   |
+| `reference_run.version`           | string         | **JCCS** version of that run                                            |
+| `reference_run.selection_changed` | boolean        | `true` when that run selected other rules or files                      |
+| `new`                             | integer        | Findings shown that the reference run did not have                      |
+| `fixed`                           | integer        | Findings of the reference run, at or above `run.min_severity`, now gone |
 
 ### `diagnostics[]`
 
@@ -254,6 +375,19 @@ report still says `84`.
 | `data`        | object          | Values of the message (`value`, `limit`, `name`, `question`...)                     |
 | `suppressed`  | null            | Reserved; always `null`                                                             |
 | `fix`         | object or null  | `applicability` (`safe`, `unsafe`) and `kind` of the fixer; `null` when not fixable |
+| `explanation` | object          | With `--explain` only: `rationale`, `advice` and `doc`; since 2.2.0                 |
+
+`explanation` is present only with [`--explain`](cli/check.md#--explain) or `explain = true`; without them the key is
+left out. The three keys are always present. `rationale` is the full rationale of the rule (string), `advice` how to
+fix a finding by hand (string), and `doc` the URL of its reference page, or `null` when the rule has none:
+
+```json
+"explanation": {
+  "rationale": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
+  "advice": "Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.",
+  "doc": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces"
+}
+```
 
 ### `fixes[]`
 
@@ -336,10 +470,26 @@ file.
 | `results[].properties`          | `severity`, `code`, `detection`, `counted`, `data`                                          |
 | `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                        |
 | `invocations[]`                 | `executionSuccessful` (`false` when a check crashed), `exitCode`, `exitCodeDescription`     |
-| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`                                      |
+| `properties`                    | `findings`, `review`, `counted`, `fixed`, `severities`, `limits` (since 2.2.0)              |
+
+`properties.limits` is the same object as [`run.limits`](#run) of the JSON report, or `null`.
 
 `tool.driver.rules` lists the active rules and every rule with a result. Rule `properties` hold `tags`, `category`
 and `detection`; `help` and `helpUri` come from `rationale` and `docs_url` of the [rule file](rule-file-format.md#rule).
+Since 2.2.0, every built-in rule has a rationale, so `help.text` is filled for each of them.
+
+Since 2.2.0, [`--explain`](cli/check.md#--explain) (or `explain = true` in `[jccs]`) adds `help.markdown` to every
+rule descriptor, internal `jccs/*` codes included: the rationale, `**How to fix:**` with the advice, and a line that
+names the `jccs explain` command and links to the reference page. `helpUri` then falls back to that reference page
+when the rule file has no `docs_url`, and `help.text` holds the rationale as one paragraph:
+
+```json
+"help": {
+  "text": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.",
+  "markdown": "Uniform spacing lets the eye separate names, operators and punctuation without effort. One consistent form also makes searching the code easier and avoids diffs that only change whitespace.\n\n**How to fix:** Use a single space around binary operators and after commas and keywords, and none before semicolons or after function names.\n\nSee `jccs explain C-L3` or [the reference](https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces)."
+},
+"helpUri": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.1.0/docs/reference/rules/layout.md#c-l3-spaces"
+```
 
 ```bash
 jccs check --report sarif:jccs.sarif
@@ -389,7 +539,8 @@ One result of the report:
 
 ## GitHub
 
-**GitHub Actions** workflow commands: one annotation per diagnostic, most severe first, then one summary line.
+**GitHub Actions** workflow commands: one annotation per diagnostic, most severe first, then one summary line, then
+one limits annotation when the project sets [`[limits]`](configuration-file.md#limits).
 
 | Diagnostic                 | Command     | Title                |
 |----------------------------|-------------|----------------------|
@@ -418,6 +569,14 @@ The output looks like this:
 jccs: 2 finding(s) (0 fatal, 0 major, 2 minor, 0 info), 7 to review; 2 finding(s) >= minor exceeded max_errors 0
 ```
 
+Since 2.2.0, with limits, the summary line ends with the verdict and an annotation follows it: `::error` when the
+project is rejected, `::notice` when it is accepted, titled `<name> limits`:
+
+```text
+jccs: 17 finding(s) (0 fatal, 5 major, 12 minor, 0 info), 0 to review; 17 finding(s) >= minor exceeded max_errors 0; Epitech TA limits exceeded (fatal 0/0, major 5/0, minor 12/3)
+::error title=Epitech TA limits::Epitech TA would reject this project: major 5/0, minor 12/3. Findings/tolerated: fatal 0/0, major 5/0, minor 12/3.
+```
+
 With [`--ci`](cli/check.md#--ci) inside **GitHub Actions** (`GITHUB_ACTIONS=true`), `github` is the default format,
 and **JCCS** also appends a job summary to `$GITHUB_STEP_SUMMARY` and step outputs to `$GITHUB_OUTPUT`:
 
@@ -427,10 +586,12 @@ and **JCCS** also appends a job summary to `$GITHUB_STEP_SUMMARY` and step outpu
 | `counted`     | Findings counted toward failure           |
 | `exit_code`   | Exit code of the analysis                 |
 | `exit_reason` | Text of the result line                   |
+| `limits`      | `accepted`, `rejected` or `none`          |
 
-The job summary is a **Markdown** heading `jccs: passed` or `jccs: failed`, the result text, a totals table, and a
-table of findings per rule. A file that cannot be written gives a warning on standard error; the exit code does not
-change. See [Environment variables](environment-variables.md).
+The job summary is a **Markdown** heading `jccs: passed` or `jccs: failed`, the result text, a totals table, a
+`**<name> limits: accepted**` or `**<name> limits: rejected**` line when the project sets limits, and a table of
+findings per rule. The `limits` output is since 2.2.0. A file that cannot be written gives a warning on standard
+error; the exit code does not change. See [Environment variables](environment-variables.md).
 
 ## HTML
 
@@ -450,13 +611,25 @@ jccs check --report html:jccs.html
 | Items       | Every finding and review item, in one dropdown per file                                          |
 | Data        | The JSON report, embedded in `<script type="application/json" id="jccs-report">`                 |
 
+Since 2.2.0, with [`[limits]`](configuration-file.md#limits), a second paragraph under the result gives the same
+`Limits (<name>): ACCEPTED` or `REJECTED` text as the text format.
+
+Since 2.2.0, with [`--since-last`](cli/check.md#--since-last), a paragraph under the result gives
+`New: <n>  Fixed: <m>`, followed by `(no previous run)` when no reference run exists, and the items are the new
+findings only.
+
 Under the result, the thresholds line gives `fail_on`, `max_errors` and, since 2.1.0, the lowest severity shown:
 `Fails on minor and above, 0 tolerated. Shows minor and above, 7 hidden.` The hidden count is left out when nothing
 is hidden.
 
 Each item shows its severity, code, location, message, and whether it is a review item or counts toward failure. Its
 **Source and rule** dropdown shows the source lines around the location, with a caret under the column, and the
-title, summary and rationale of the rule.
+title, summary and rationale of the rule. Since 2.2.0, every built-in rule has a rationale.
+
+Since 2.2.0, with [`--explain`](cli/check.md#--explain) (or `explain = true` in `[jccs]`), each item also gets a
+closed **Why this matters** dropdown, whose title shows the first sentence of the rationale. It holds the full
+rationale, **How to fix** with the advice, **Learn more** with the `jccs explain <code>` command and a **Copy** button
+for it, and a link to the reference page. The **Source and rule** dropdown then leaves out its **Why** entry.
 
 The page works without JavaScript: every file dropdown is open. With JavaScript, it adds these controls:
 
@@ -469,7 +642,7 @@ The page works without JavaScript: every file dropdown is open. With JavaScript,
 | Expand, Collapse    | Opens or closes every dropdown                                                         |
 | Summary cards       | Show only the items of that card                                                       |
 | Rule codes          | Group by rule and show only the items of that rule                                     |
-| Copy                | Copies the `path:line:column` of an item                                               |
+| Copy                | Copies the `path:line:column` of an item, or its `jccs explain` command                |
 | Theme               | Switches between the system theme, light and dark; the choice is kept in the browser   |
 | Download JSON       | Saves the embedded JSON report as `jccs-report.json`                                   |
 
@@ -489,6 +662,10 @@ With `--summary-only`, the page has no item list.
 | [`--diff`](cli/check.md#--diff)                       | With `--fix`: standard output is the diff; `--report` files describe the files before the fix |
 | [`--no-color`](cli/global.md#--no-color)              | Text format without colour                                                                    |
 | [`--min-severity`](cli/check.md#--min-severity)       | Every format: diagnostics below the level are left out; `run.min_severity`, `summary.hidden`  |
+| [`--explain`](cli/check.md#--explain)                 | Text: `why:`, `see:`; JSON: `explanation`; SARIF: `help.markdown`; HTML: Why this matters     |
+
+Under `--ci`, a project with limits also gets one `jccs: limits: status=<accepted|rejected> ...` line on standard
+error, whatever the format: see [Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).
 
 `jccs test` has its own `text`, `json` and `junit` reports: see [`jccs test`](cli/test.md#--format).
 

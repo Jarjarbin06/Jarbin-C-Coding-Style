@@ -1,7 +1,7 @@
 import re
 
-from sources.analysis.source import EOL_PATTERN
-from sources.analysis.tokens import KEYWORDS, Token
+from sources.analysis.tokens import Token
+from sources.constants import EOL_PATTERN, KEYWORDS
 from sources.enums import TokenKind
 
 

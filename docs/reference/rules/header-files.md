@@ -13,6 +13,10 @@ Header files only contain function prototypes, type declarations, structure and 
 variable/constant declarations, macros and static inline functions; these elements are only found in header files.
 Conditional preprocessor directives should not be used in source files.
 
+Keeping declarations in headers and definitions in sources gives each file one clear role. Shared items are declared
+once and every file sees the same view of them. Conditional directives in sources hide code paths and make the code
+harder to follow.
+
 | Property          | Value                  |
 |-------------------|------------------------|
 | ID                | `header_files/content` |
@@ -100,6 +104,9 @@ Expected findings: `bad.h` line 1 (`header_items`), `bad.h` line 1 (`needed_incl
 
 Headers are protected from double inclusion by the #ifndef, #define and #endif preprocessor directives.
 
+A header included twice redefines its types and macros and breaks the build. A standard guard makes repeated inclusion
+harmless and works with every compiler.
+
 | Property          | Value                        |
 |-------------------|------------------------------|
 | ID                | `header_files/include_guard` |
@@ -150,6 +157,9 @@ Expected findings: `once.h` line 1 (`guard`), `late.h` line 1 (`guard`).
 
 Macros match only one statement and fit on a single line; shortening a long expression is not a valid reason to use a
 macro.
+
+Macros expand as plain text, so complex ones misbehave in ways that are hard to debug. A single-line, single-statement
+macro stays predictable, while hiding an expression behind a short name only obscures the code.
 
 | Property          | Value                 |
 |-------------------|-----------------------|

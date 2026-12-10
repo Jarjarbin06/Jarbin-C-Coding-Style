@@ -15,4 +15,5 @@ ends.
 
 - [Fixing guide](../guides/fixing.md): every option of `jccs check --fix`, once the tutorials are done
 - [Configuration guide](../guides/configuration.md): adapt the checks to your project
+- [Set up a project](../guides/init.md): prepare a project of your own with `jccs init`
 - [Findings and review items](../concepts/findings-and-review-items.md): which results fail the run

@@ -3,11 +3,11 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.configs.project import ProjectConfig
-from sources.errors.exceptions import RuleDefinitionError
+from sources.constants import FIX_KINDS
+from sources.errors.config import RuleDefinitionError
 from sources.rules.loader import load_rule_text
 from sources.engine.plan import ActivePlan, build_plan
 from sources.fixers.engine import FixOutcome, fix_project
-from sources.fixers.kinds import FIX_KINDS
 from sources.fixers.registry import FIXERS
 from sources.fixers.text import expand_tabs, nearest_multiple
 from sources.rules.catalog import RuleCatalog

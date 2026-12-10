@@ -1,52 +1,25 @@
 import json
-import shutil
-import sys
-from collections.abc import Callable
-from dataclasses import dataclass
-from importlib import metadata
-from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.constants import (
-    MINIMUM_PYTHON,
-    PROGRAM_AUTHOR,
-    PROGRAM_CONTACT,
-    PROGRAM_LICENSE,
-    PROGRAM_LICENSE_URL,
-    PROGRAM_NAME,
-    PROGRAM_URL,
-    PROGRAM_VERSION,
-    RUNTIME_DEPENDENCIES,
-)
+from sources.constants import PROGRAM_LICENSE, REPORT_SCHEMA_FILE, STATUS_FAIL
 from sources.enums import ExitCode
-from sources.errors.exceptions import JccsError
 from sources.services import Services
-from sources.utils.build_info import INSTALL_ROOT, collect_build_info
+from sources.setup.info import (
+    INFO_SCHEMA_VERSION,
+    QUERY_FLAGS,
+    STATUS_OK,
+    STATUS_WARN,
+    EnvironmentCheck,
+    environment_checks,
+    info_summary,
+    info_value,
+    render_plain,
+)
 
 
-# Version of the `info --json` / `--plain` output contract (plan 02, section 6).
-INFO_SCHEMA_VERSION: int = 1
-
-# Versions of the `check --format json` report contract this program writes (plan 08, section 8).
-REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (1,)
-
-# JSON Schema of the `check --format json` report (plan 08, section 4).
-REPORT_SCHEMA_FILE: Path = INSTALL_ROOT / "sources" / "outputs" / "json" / "report.schema.json"
-
-# License file of the installation.
-LICENSE_FILE: Path = INSTALL_ROOT / "LICENSE"
-
-# Query flags of `info`, in display order (mutually exclusive).
-QUERY_FLAGS: tuple[str, ...] = ("version", "author", "contact", "build", "rules_count", "schema", "config_path", "check_env", "license")
-
-# Keys of the full `info --json` object, in order.
-SUMMARY_KEYS: tuple[str, ...] = ("version", "author", "contact", "build", "rules_count", "config_path", "license")
-
-# Status of an environment check.
-STATUS_OK: str = "ok"
-STATUS_WARN: str = "warn"
-STATUS_FAIL: str = "fail"
+# Names kept importable from this module after the move of the data logic to sources/setup/info.py (UIJ-07).
+__all__: list[str] = ["REPORT_SCHEMA_FILE", "EnvironmentCheck", "environment_checks", "render_plain", "render_human", "run_info"]
 
 # License notice printed by `info --license`.
 LICENSE_NOTICE: str = (
@@ -54,245 +27,6 @@ LICENSE_NOTICE: str = (
     "Public License as published by the Free Software Foundation, either version 3 of the License, or (at your "
     "option) any later version. It comes with ABSOLUTELY NO WARRANTY."
 )
-
-
-@dataclass(frozen=True, slots=True)
-class EnvironmentCheck:
-    """
-        One line of `info --check-env`.
-        (dataclass)
-
-        Attributes
-        ----------
-        name : str
-            What is checked.
-        status : str
-            "ok", "warn" (does not change the exit code) or "fail" (exit 4).
-        detail : str
-            What was found.
-    """
-
-    name: str
-    status: str
-    detail: str
-
-
-def _rules_count(services: Services) -> dict[str, int]:
-    """
-        Counts of the rule catalog of the project (built-in rules plus its custom rules).
-
-        Parameters
-        ----------
-        services : Services
-            Process seams (working directory).
-
-        Returns
-        ----------
-        dict[str, int]
-            categories, rules, builtin, custom, checks, fixable_checks.
-
-        Raises
-        ----------
-        JccsError
-            Invalid project config or custom rule.
-    """
-    from sources.configs.project import PROJECT_DIRECTORY_NAME, find_project_root, load_project_config
-    from sources.rules.catalog import RuleCatalog
-
-    directory: Path = find_project_root(services.cwd) / PROJECT_DIRECTORY_NAME
-    config = load_project_config(directory if directory.is_dir() else None)
-    custom: Path | None = config.custom_rules_directory
-    catalog = RuleCatalog.load([custom]) if custom is not None and custom.is_dir() else RuleCatalog.load()
-    rules = list(catalog.rules.values())
-    return {
-        "categories": len({rule.category for rule in rules}),
-        "rules": len(rules),
-        "builtin": sum(1 for rule in rules if rule.builtin),
-        "custom": sum(1 for rule in rules if not rule.builtin),
-        "checks": sum(len(rule.checks) for rule in rules),
-        "fixable_checks": sum(1 for rule in rules for check in rule.checks if check.fix_kind),
-    }
-
-
-def _config_path(services: Services) -> dict[str, str]:
-    """
-        Paths JCCS uses for the project of the working directory (same entries as `jccs --paths`).
-
-        Parameters
-        ----------
-        services : Services
-            Process seams.
-
-        Returns
-        ----------
-        dict[str, str]
-            Path by name.
-
-        Raises
-        ----------
-        JccsError
-            Invalid project config.
-    """
-    from sources.configs.project import project_paths
-
-    return {name: str(path) for name, path in project_paths(services.cwd)}
-
-
-def _license() -> dict[str, str | None]:
-    """
-        License information.
-
-        Returns
-        ----------
-        dict[str, str | None]
-            SPDX identifier, URL of the text, local license file.
-    """
-    return {"spdx": PROGRAM_LICENSE, "url": PROGRAM_LICENSE_URL, "file": str(LICENSE_FILE) if LICENSE_FILE.is_file() else None}
-
-
-def _value(name: str, services: Services) -> Any:
-    """
-        Value of one `info` key.
-
-        Parameters
-        ----------
-        name : str
-            Key (a query flag name).
-        services : Services
-            Process seams.
-
-        Returns
-        ----------
-        Any
-            The value (JSON-compatible).
-    """
-    getters: dict[str, Callable[[], Any]] = {
-        "version": lambda: PROGRAM_VERSION,
-        "author": lambda: PROGRAM_AUTHOR,
-        "contact": lambda: PROGRAM_CONTACT,
-        "build": lambda: collect_build_info().as_dict(),
-        "rules_count": lambda: _rules_count(services),
-        "config_path": lambda: _config_path(services),
-        "license": _license,
-    }
-    return getters[name]()
-
-
-def _summary(services: Services) -> dict[str, Any]:
-    """
-        Full `info` object. Keys that depend on the project (rules, paths) are null when the project config or
-        a custom rule is invalid, so the summary always works.
-
-        Parameters
-        ----------
-        services : Services
-            Process seams.
-
-        Returns
-        ----------
-        dict[str, Any]
-            The object (fixed key order).
-    """
-    data: dict[str, Any] = {"schema_version": INFO_SCHEMA_VERSION, "name": PROGRAM_NAME, "url": PROGRAM_URL}
-    for key in SUMMARY_KEYS:
-        try:
-            data[key] = _value(key, services)
-        except JccsError:
-            data[key] = None
-    data["report_schema_versions"] = list(REPORT_SCHEMA_VERSIONS)
-    return data
-
-
-def environment_checks(services: Services, *, dependencies: dict[str, str] = RUNTIME_DEPENDENCIES) -> list[EnvironmentCheck]:
-    """
-        Preflight checks of `info --check-env` (plan 08, section 8): Python version, pinned dependencies and the
-        built-in rule catalog must be right (fail); git and the project config only warn.
-
-        Parameters
-        ----------
-        services : Services
-            Process seams.
-        dependencies : dict[str, str]
-            Distribution name -> required version.
-
-        Returns
-        ----------
-        list[EnvironmentCheck]
-            One entry per check, in a fixed order.
-    """
-    checks: list[EnvironmentCheck] = []
-    current: str = ".".join(str(part) for part in sys.version_info[:3])
-    minimum: str = ".".join(str(part) for part in MINIMUM_PYTHON)
-    checks.append(EnvironmentCheck("python", STATUS_OK if sys.version_info[:2] >= MINIMUM_PYTHON else STATUS_FAIL, f"{current} (>= {minimum} required)"))
-    for name, required in dependencies.items():
-        try:
-            installed: str = metadata.version(name)
-        except metadata.PackageNotFoundError:
-            checks.append(EnvironmentCheck(name, STATUS_FAIL, f"not installed ({required} required)"))
-            continue
-        status: str = STATUS_OK if installed == required else STATUS_FAIL
-        checks.append(EnvironmentCheck(name, status, installed if status == STATUS_OK else f"{installed} installed, {required} required"))
-    try:
-        from sources.rules.catalog import RuleCatalog
-
-        catalog = RuleCatalog.load()
-        checks.append(EnvironmentCheck("builtin_rules", STATUS_OK, f"{len(catalog.rules)} rules load"))
-    except Exception as error:  # noqa: BLE001 - any failure to load the built-in rules is the finding
-        checks.append(EnvironmentCheck("builtin_rules", STATUS_FAIL, str(error).splitlines()[0] if str(error) else type(error).__name__))
-    git: str | None = shutil.which("git", path=services.env.get("PATH"))
-    checks.append(EnvironmentCheck("git", STATUS_OK, git) if git else EnvironmentCheck("git", STATUS_WARN, "not found (.gitignore support and git build info disabled)"))
-    try:
-        counts: dict[str, int] = _rules_count(services)
-        paths: dict[str, str] = _config_path(services)
-        checks.append(EnvironmentCheck("project", STATUS_OK, f"{paths['root']} ({counts['custom']} custom rule(s))"))
-    except JccsError as error:
-        checks.append(EnvironmentCheck("project", STATUS_WARN, str(error.args[0]).splitlines()[0] if error.args else type(error).__name__))
-    return checks
-
-
-def _flatten(prefix: str, value: Any) -> list[tuple[str, str]]:
-    """
-        `key=value` records of a value, nested keys joined with dots.
-
-        Parameters
-        ----------
-        prefix : str
-            Key of the value.
-        value : Any
-            The value.
-
-        Returns
-        ----------
-        list[tuple[str, str]]
-            (key, text) records.
-    """
-    if isinstance(value, dict):
-        records: list[tuple[str, str]] = []
-        for key, item in value.items():
-            records.extend(_flatten(f"{prefix}.{key}" if prefix else str(key), item))
-        return records
-    if isinstance(value, (list, tuple)):
-        return [(prefix, ",".join(str(item) for item in value))]
-    if isinstance(value, bool):
-        return [(prefix, "true" if value else "false")]
-    return [(prefix, "" if value is None else str(value).replace("\n", " "))]
-
-
-def render_plain(data: dict[str, Any]) -> str:
-    """
-        `--plain`: one uncoloured `key=value` record per line.
-
-        Parameters
-        ----------
-        data : dict[str, Any]
-            The values.
-
-        Returns
-        ----------
-        str
-            The records.
-    """
-    return "\n".join(f"{key}={text}" for key, text in _flatten("", data)) + "\n"
 
 
 def _build_line(build: dict[str, Any]) -> str:
@@ -512,10 +246,10 @@ def run_info(arguments: ParsedArguments, services: Services) -> ExitCode:
         return ExitCode.ENVIRONMENT if any(check.status == STATUS_FAIL for check in checks) else ExitCode.OK
     data: dict[str, Any]
     if query is None:
-        data = _summary(services)
+        data = info_summary(services)
         value: Any = data
     else:
-        value = _value(query, services)
+        value = info_value(query, services)
         data = {"schema_version": INFO_SCHEMA_VERSION, query: value}
     if mode == "json":
         services.stdout.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
@@ -524,4 +258,3 @@ def run_info(arguments: ParsedArguments, services: Services) -> ExitCode:
     else:
         services.stdout.write(render_human(query, value, painter))
     return ExitCode.OK
-

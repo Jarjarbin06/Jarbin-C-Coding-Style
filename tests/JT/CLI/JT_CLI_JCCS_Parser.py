@@ -9,10 +9,10 @@ from sources.cli.context import FlagValue, ParsedArguments
 from sources.cli.converters import non_empty_path
 from sources.cli.parser import ArgumentParser, is_flag_token
 from sources.enums import RepeatPolicy, SeverityLevel
-from sources.errors.exceptions import (
+from sources.errors.internal import FlagDefinitionError
+from sources.errors.usage import (
     ConflictingFlagsError,
     DuplicateFlagError,
-    FlagDefinitionError,
     InvalidFlagValueError,
     MissingFlagValueError,
     MissingRequiredFlagError,

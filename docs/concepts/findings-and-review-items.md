@@ -15,6 +15,7 @@ run fail, and which ones it hides. Read it before you tune `--fail-on`, `--max-e
 - [What counts toward failure](#what-counts-toward-failure)
 - [Hidden results](#hidden-results)
 - [Thresholds](#thresholds)
+- [Grader limits](#grader-limits)
 - [See also](#see-also)
 
 ## Two kinds of results
@@ -128,6 +129,10 @@ Hiding is a display choice, never a verdict:
 - internal `jccs/*` items are never hidden;
 - the exit code is the same as without hiding.
 
+Since 2.2.0, `--since-last` also leaves out the results that the last full run already had, counted ones included:
+the `Result` line can say `FAILED` while no finding is listed. The exit code still judges every result. See
+[Show only what changed](../guides/reports.md#show-only-what-changed).
+
 ## Thresholds
 
 Each threshold has a project default in `.JCCS/.jccs.ini` and a flag that overrides it for one run:
@@ -138,6 +143,7 @@ Each threshold has a project default in `.JCCS/.jccs.ini` and a flag that overri
 | `max_errors`        | `--max-errors <n>`  | Number of counted results tolerated before failure         |
 | `strict_heuristics` | `--strict`          | Heuristic review items count like findings                 |
 | -                   | `--exit-zero`       | Exit code `0` instead of `84`; a crash still gives `1`     |
+| `[limits]`          | -                   | Findings tolerated per severity by an external grader      |
 
 The defaults are written, with their comments, in the `.JCCS/.jccs.ini` that **JCCS** creates, and in the
 [`--fail-on`](../reference/cli/check.md#--fail-on) and [`--max-errors`](../reference/cli/check.md#--max-errors)
@@ -146,6 +152,21 @@ reference.
 Most heuristic checks have the severity `info`, so `--strict` also lowers the threshold to `info`, and refuses another
 `--fail-on`. In `.JCCS/.jccs.ini`, set both `strict_heuristics = true` and `fail_on = info` for the same effect.
 `--max-errors` suits progressive adoption: set it to the current count, then lower it as the project improves.
+
+## Grader limits
+
+`fail_on` and `max_errors` describe your own gate: one threshold and one total. A grader such as the **Epitech**
+automated tests judges differently: it tolerates a number of findings for each severity. Since 2.2.0, the `[limits]`
+section of `.JCCS/.jccs.ini` describes that second gate, and every run says whether the grader would accept the
+project.
+
+The limits count the same results as `fail_on`, with the same exclusions: manual review items never count, heuristic
+review items count only with `--strict` or `strict_heuristics`, and internal items never count. Only the threshold
+differs: every severity is counted, so `--fail-on major` does not hide `minor` findings from a `minor` limit.
+
+A rejected verdict fails the run with exit code `84` even when `max_errors` tolerates the findings, because a project
+the grader rejects should not look like a success. The verdict stays advisory: **JCCS** is not the official checker,
+and its counts can differ from the grader's. See [Compare with grader limits](../guides/limits.md).
 
 ## See also
 

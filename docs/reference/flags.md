@@ -10,10 +10,19 @@ Every flag of every `jccs` command, one table per command. Each flag links to it
 
 - [Global flags](#global-flags)
 - [`jccs check`](#jccs-check)
+- [`jccs watch`](#jccs-watch)
 - [`jccs rule`](#jccs-rule)
 - [`jccs info`](#jccs-info)
 - [`jccs update`](#jccs-update)
 - [`jccs test`](#jccs-test)
+- [`jccs explain`](#jccs-explain)
+- [`jccs stats`](#jccs-stats)
+- [`jccs score`](#jccs-score)
+- [`jccs history`](#jccs-history)
+- [`jccs doctor`](#jccs-doctor)
+- [`jccs init`](#jccs-init)
+- [`jccs prompt`](#jccs-prompt)
+- [`jccs ui`](#jccs-ui)
 - [See also](#see-also)
 
 ## Global flags
@@ -28,6 +37,10 @@ Accepted before any subcommand. Details: [`jccs`](cli/global.md).
 | [`--no-color`](cli/global.md#--no-color) | - | off | Disable ANSI colors globally, inherited by every subcommand |
 | [`--completion`](cli/global.md#--completion) | `<bash\|zsh\|fish>` | - | Print a shell completion script to stdout |
 | [`--paths`](cli/global.md#--paths) | - | off | Print the resolved config, rule and log directories in use |
+| [`--clean`](cli/global.md#--clean) | - | off | Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand |
+| [`--clean-all`](cli/global.md#--clean-all) | - | off | Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation |
+| [`--restore`](cli/global.md#--restore) | `<project>` | - | Restore the latest --clean-all backup of a project (folder name) into the .JCCS of the current project |
+| [`--clean-backups`](cli/global.md#--clean-backups) | `<project>` | - | Remove the --clean-all backups of a project (folder name), or of every project with 'all', after a confirmation |
 
 ## `jccs check`
 
@@ -64,6 +77,12 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Not available yet: abort the scan if it exceeds this time budget (CI pipeline safety) |
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
+| [`--explain`](cli/check.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html) |
+| [`--since-last`](cli/check.md#--since-last) | - | off | Show only the findings new since the last recorded full check, with New and Fixed counts |
+| [`--group-by`](cli/check.md#--group-by) | `<file\|rule\|severity>` | - | Group the text report by file, rule or severity (default: [jccs] group_by, file) |
+| [`--top`](cli/check.md#--top) | `<n>` | - | Show only the N largest groups of the text report (counted findings first) |
+| [`-i`, `--interactive`](cli/check.md#--interactive) | - | off | With --fix, show each safe fix and ask before applying it |
+| [`--no-history`](cli/check.md#--no-history) | - | off | Do not record this run in the history of ~/.JCCS-global |
 | [`--stdin-filelist`](cli/check.md#--stdin-filelist) | - | off | Read the list of files to scan from stdin (one per line) |
 | [`--null`](cli/check.md#--null) | - | off | With --stdin-filelist, paths are separated by NUL characters (git -z, find -print0) |
 | [`--stdin`](cli/check.md#--stdin) | - | off | Analyse the content read from stdin as the file named by --stdin-filename (unsaved editor buffer) |
@@ -74,6 +93,39 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--diff`](cli/check.md#--diff) | - | off | With --fix, print a unified diff instead of writing changes |
 | [`--no-backup`](cli/check.md#--no-backup) | - | off | With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/) |
 | [`--rollback`](cli/check.md#--rollback) | `<id>` | - | Restore the files of a fix journal (an ID, or 'latest'); files edited since the fix are kept |
+
+## `jccs watch`
+
+Check the project, then check it again after every file change, until q + Enter or Ctrl-C. Details: [`jccs
+watch`](cli/watch.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/watch.md#--root) | `<path>` | `.` | Root directory to analyze |
+| [`-e`, `--exclude`](cli/watch.md#--exclude) | `<path>` | none | Exclude one or more paths from scanning |
+| [`-R`, `--only`](cli/watch.md#--only) | `<category>` `<rule>` | none | Restrict this run to specific rule(s) |
+| [`-s`, `--silent`](cli/watch.md#--silent) | - | off | Minimal output (summaries only) |
+| [`-c`, `--config`](cli/watch.md#--config) | `<path>` | - | Use a specific .ini rule config file/dir instead of defaults |
+| [`-f`, `--format`](cli/watch.md#--format) | `<format>` | `text` | Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH |
+| [`--report`](cli/watch.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html) |
+| [`--fail-on`](cli/watch.md#--fail-on) | `<info\|minor\|major\|fatal>` | `minor` | Fail only on findings at or above this severity |
+| [`--min-severity`](cli/watch.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (counted findings stay shown) |
+| [`--max-errors`](cli/watch.md#--max-errors) | `<n>` | `0` | Allow up to N counted findings before failing (progressive adoption) |
+| [`--changed-only`](cli/watch.md#--changed-only) | `<git-ref>` | - | Report only on files changed since a git ref, or ':staged' for the index (fast PR checks) |
+| [`--summary-only`](cli/watch.md#--summary-only) | - | off | Print just the pass/fail summary line |
+| [`--strict`](cli/watch.md#--strict) | - | off | Count heuristic review items toward failure |
+| [`--include`](cli/watch.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
+| [`--cache`](cli/watch.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
+| [`--no-cache`](cli/watch.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
+| [`--explain`](cli/watch.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html) |
+| [`--group-by`](cli/watch.md#--group-by) | `<file\|rule\|severity>` | - | Group the text report by file, rule or severity (default: [jccs] group_by, file) |
+| [`--top`](cli/watch.md#--top) | `<n>` | - | Show only the N largest groups of the text report (counted findings first) |
+| [`--interval`](cli/watch.md#--interval) | `<seconds>` | - | Seconds between two scans for changes, 0.1 to 10 (default: [watch] interval, else 0.5) |
+| [`--debounce`](cli/watch.md#--debounce) | `<seconds>` | - | Quiet seconds after a change before the check runs, 0 to 5 (default: [watch] debounce, else 0.2) |
+| [`--no-clear`](cli/watch.md#--no-clear) | - | off | Print each run below the previous one instead of redrawing the screen |
+| [`--notify`](cli/watch.md#--notify) | - | off | Send a desktop notification after a run (notify-send or gdbus) |
+| [`--notify-on`](cli/watch.md#--notify-on) | `<change\|new\|always>` | - | When to notify: change (counted findings changed, or an error appeared or went away), new (new counted findings) or always |
+| [`--on-change`](cli/watch.md#--on-change) | `<command>` | - | Shell command run after each check, with JCCS_EXIT, JCCS_COUNTED, JCCS_NEW and JCCS_FIXED set |
 
 ## `jccs rule`
 
@@ -136,11 +188,127 @@ Run **JCCS**'s own internal test suite. Details: [`jccs test`](cli/test.md).
 | Flag | Value | Default | Effect |
 |---|---|---|---|
 | [`--filter`](cli/test.md#--filter) | `<pattern>` | - | Run only tests matching a name pattern |
-| [`-f`, `--format`](cli/test.md#--format) | `<text\|json\|junit>` | `text` | Choose test report format for CI dashboards |
+| [`-f`, `--format`](cli/test.md#--format) | `<text\|json\|junit>` | `text` | Report format: text (each test printed as soon as it has run, as [i/N], then a summary), json or junit for CI dashboards |
 | [`-o`, `--output`](cli/test.md#--output) | `<path>` | stdout | Write the test report to a file |
 | [`--list`](cli/test.md#--list) | - | off | List available internal test suites without running them |
 | [`--seed`](cli/test.md#--seed) | `<n>` | - | Seed for reproducible randomized test ordering |
 | [`--timeout`](cli/test.md#--timeout) | `<seconds>` | - | Fail a test if it exceeds this duration |
+
+## `jccs explain`
+
+Explain why a rule exists, how it is set in the project and how to fix or turn it off. Details: [`jccs
+explain`](cli/explain.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`--list`](cli/explain.md#--list) | - | off | Print every code with its title, one per line |
+| [`--json`](cli/explain.md#--json) | - | off | Print the explanation (or the list) as JSON |
+| [`--examples`](cli/explain.md#--examples) | - | off | Show every example of the rule, untruncated, instead of the first bad and good ones |
+| [`--no-examples`](cli/explain.md#--no-examples) | - | off | Show no example |
+| [`-c`, `--config`](cli/explain.md#--config) | `<path>` | - | Configuration file (or directory) whose values are shown as the effective ones |
+| [`-r`, `--root`](cli/explain.md#--root) | `<path>` | `.` | Directory where the project discovery starts (default: the current directory) |
+
+## `jccs stats`
+
+Show statistics of the last full check of the project: totals, density, and the rules, files and directories with most
+findings. Details: [`jccs stats`](cli/stats.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/stats.md#--root) | `<path>` | `.` | Project whose last recorded check is shown |
+| [`--by`](cli/stats.md#--by) | `<rule\|file\|category\|directory\|severity>` | none | Show only this section (repeatable); the totals are always shown |
+| [`--top`](cli/stats.md#--top) | `<n>` | `10` | Rows per section (the severities section is never cut) |
+| [`--all-rows`](cli/stats.md#--all-rows) | - | off | Also list the rules, files, categories and folders that have no failing finding (always in JSON) |
+| [`--graph`](cli/stats.md#--graph) | - | off | Draw each section as horizontal bars (failing findings, then the others) instead of a table |
+| [`--json`](cli/stats.md#--json) | - | off | Print the statistics as JSON |
+| [`--fail-on`](cli/stats.md#--fail-on) | `<info\|minor\|major\|fatal>` | - | Lowest severity of a counted finding (default: the one of the recorded check) |
+| [`--min-severity`](cli/stats.md#--min-severity) | `<info\|minor\|major\|fatal>` | `info` | Lowest severity entering the section tables (raised no higher than --fail-on) |
+
+## `jccs score`
+
+Show the score (0 to 100, A to F) of the last full check of the project, with a badge for READMEs. Details: [`jccs
+score`](cli/score.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/score.md#--root) | `<path>` | `.` | Project whose last recorded full check is scored |
+| [`--json`](cli/score.md#--json) | - | off | Print the score as JSON |
+| [`--badge`](cli/score.md#--badge) | `<path>` | - | Also write an SVG badge of the score to this file |
+| [`--shields`](cli/score.md#--shields) | - | off | Print the shields.io endpoint JSON instead of the text |
+| [`--fail-under`](cli/score.md#--fail-under) | `<n>` | - | Exit 84 when the score is below N (0 to 100) |
+| [`--strict`](cli/score.md#--strict) | - | off | Score as with check --strict: every severity counts and review items weigh 0.5 |
+
+## `jccs history`
+
+Show the recorded check runs of the project. Details: [`jccs history`](cli/history.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/history.md#--root) | `<path>` | `.` | Project whose history is shown |
+| [`--limit`](cli/history.md#--limit) | `<n>` | - | Number of runs (or projects) shown, 0 for all (default 20; with --graph, the terminal width) |
+| [`--since`](cli/history.md#--since) | `<when>` | - | Show the runs started since a date (2026-11-01) or a duration (30m, 12h, 7d, 2w) |
+| [`--all-scopes`](cli/history.md#--all-scopes) | - | off | Include partial runs (paths, --changed-only, --only, --include) besides full runs |
+| [`--graph`](cli/history.md#--graph) | - | off | Draw a terminal chart of the runs instead of the table |
+| [`--metric`](cli/history.md#--metric) | `<counted\|score\|severity>` | `counted` | Value drawn by --graph |
+| [`--projects`](cli/history.md#--projects) | - | off | List every recorded project with its last result |
+| [`--forget`](cli/history.md#--forget) | - | off | Remove the history of the project (asks for confirmation) |
+| [`--all`](cli/history.md#--all) | - | off | With --forget, remove the history of every project |
+| [`-y`, `--yes`](cli/history.md#--yes) | - | off | Do not ask for confirmation before --forget |
+| [`--json`](cli/history.md#--json) | - | off | Print the runs, the projects or the forgotten projects as JSON |
+
+## `jccs doctor`
+
+Check the installation, the shell files, the project and the global folder, and repair what is safe. Details: [`jccs
+doctor`](cli/doctor.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/doctor.md#--root) | `<path>` | `.` | Directory where the project discovery starts (default: the current directory) |
+| [`--only`](cli/doctor.md#--only) | `<install\|shell\|project\|global\|integrations>` | none | Run only this group of checks (repeatable) |
+| [`--offline`](cli/doctor.md#--offline) | - | off | Skip the update check, the only check that uses the network |
+| [`--json`](cli/doctor.md#--json) | - | off | Print the results as JSON |
+| [`--fix`](cli/doctor.md#--fix) | - | off | Apply the safe local repairs (after a confirmation), then check again |
+| [`-y`, `--yes`](cli/doctor.md#--yes) | - | off | Do not ask for confirmation before --fix |
+
+## `jccs init`
+
+Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore. Details: [`jccs init`](cli/init.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`-r`, `--root`](cli/init.md#--root) | `<path>` | `.` | Directory to set up (default: the current directory; no upward search) |
+| [`--preset`](cli/init.md#--preset) | `<preset>` | - | Preset written into .JCCS/.jccs.ini: a name from --list-presets (default: epitech), the path of a preset file, or none for the built-in defaults |
+| [`--list-presets`](cli/init.md#--list-presets) | - | off | List the available presets and where they come from, then exit |
+| [`--force`](cli/init.md#--force) | - | off | Replace an edited .jccs.ini, a foreign git hook or a foreign completion file, after a backup |
+| [`--hooks`](cli/init.md#--hooks) | `<none\|git\|pre-commit>` | - | Install a git pre-commit hook, a pre-commit framework entry, or none |
+| [`--completion`](cli/init.md#--completion) | - | off | Install the completion script of the shell of $SHELL |
+| [`--prompt`](cli/init.md#--prompt) | - | off | Print how to add the **JCCS** segment to the prompt of the shell of $SHELL |
+| [`--gitignore`](cli/init.md#--gitignore) | - | on | Add .JCCS/cache/, .JCCS/logs/ and .JCCS/status to the root .gitignore (default) |
+| [`--no-gitignore`](cli/init.md#--no-gitignore) | - | off | Leave the root .gitignore unchanged |
+| [`-y`, `--yes`](cli/init.md#--yes) | - | off | Ask no question: use the flags and the defaults |
+| [`--dry-run`](cli/init.md#--dry-run) | - | off | Print what would be done, write nothing |
+
+## `jccs prompt`
+
+Show the last check result in the shell prompt. Details: [`jccs prompt`](cli/prompt.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`--shell`](cli/prompt.md#--shell) | `<bash\|zsh\|fish\|p10k>` | - | Print the prompt snippet of a shell, to source from its startup file |
+| [`--status`](cli/prompt.md#--status) | - | off | Print the prompt segment of the project of the current directory |
+| [`--symbols`](cli/prompt.md#--symbols) | `<ascii\|unicode\|nerd>` | `unicode` | Symbols of the segment: ascii, unicode or nerd (Nerd Font icons) |
+
+## `jccs ui`
+
+Open the terminal user interface: every jccs command with mouse and keyboard. Details: [`jccs ui`](cli/ui.md).
+
+| Flag | Value | Default | Effect |
+|---|---|---|---|
+| [`--screen`](cli/ui.md#--screen) | `<projects\|overview\|findings\|rules\|insights\|history\|fixes\|live\|project\|system>` | - | Tab shown at start (history is an alias of insights) |
+| [`--watch`](cli/ui.md#--watch) | - | off | Start in live mode: check again after every file change |
+| [`--theme`](cli/ui.md#--theme) | `<name>` | - | Colour theme (default: [ui] theme, else jccs-dark); any Textual theme name is accepted |
+| [`--no-mouse`](cli/ui.md#--no-mouse) | - | off | Disable mouse support (the terminal keeps its own text selection) |
+| [`-c`, `--config`](cli/ui.md#--config) | `<path>` | - | Use a specific .ini config file/dir instead of the project one |
 
 ## See also
 

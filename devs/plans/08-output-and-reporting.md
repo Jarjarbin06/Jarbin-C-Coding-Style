@@ -2,9 +2,10 @@
 
 Code:    sources/outputs/, sources/subcommands/check/handler.py, sources/engine/api.py,
          sources/integrations/ci/github.py
-Plans:   02-cli-specification.md, 06-diagnostic-system.md, 09-performance.md, 10-integrations.md, 13-insights.md,
-         15-explanations.md, 16-project-setup.md
-Checked: 2026-12-04
+Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 09-performance.md,
+         10-integrations.md, 13-insights.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md,
+         20-language-frontends.md
+Checked: 2026-12-09
 Status:  partial
 Version: 2.2.0
 Prefix:  OUT-
@@ -35,7 +36,7 @@ Three channels, never mixed:
 
 ## 2. Console verbosity
 
-The levels map the legacy semantics (`sources/outputs/terminal/renderer.py:LEVEL_NORMAL` to `LEVEL_EXTREME_SILENT`).
+The levels map the legacy semantics (`sources/constants.py:LEVEL_NORMAL` to `LEVEL_EXTREME_SILENT`).
 
 | Flag               | Console level | What is printed                                           |
 |--------------------|---------------|-----------------------------------------------------------|
@@ -150,6 +151,12 @@ engine.outcome.describe_outcome -> --min-severity -> --since-last -> --group-by 
   `reference_run` is `null`, `fixed` is 0.
 - Refused with `--stdin`, `--diff`, `--rollback` (K22); allowed with `--no-history`, `--baseline`, `--fix` (K23, K24,
   K26).
+- A reference whose selection signature differs gives a second notice on stderr: `the previous run used a different
+  rule selection; new and fixed may include rule changes`.
+
+Built in 2.2.0 (OUT-12): `sources/insights/since_last.py:compare_since_last`, `CheckReport.since_last`
+(`sources/engine/api.py:SinceLast`), the text line, `summary.since_last` (optional in `report.schema.json`) and the
+html paragraph `<p class="since-last">`.
 
 ### 4.4 Group by (2.2.0)
 
@@ -189,6 +196,10 @@ minor (1)
   `-f` and no text `--report` is a usage error (exit 2, `--group-by only changes the text format`, K20).
 - At silent level 1 no block is printed, so `--group-by` has no visible effect there.
 
+Built in 2.2.0 (OUT-13): `sources/outputs/terminal/renderer.py:_findings_part`, `_blocks`, `_natural_order`;
+`RenderOptions.group_by` carries the layout to `--report text:`. The `rule` order counts findings and review items
+together, so it can differ from the per-rule summary, which counts findings only.
+
 ### 4.5 Top (2.2.0)
 
 `--top <n>` (integer, at least 1, K30) keeps the `n` largest groups of the current `--group-by`.
@@ -197,6 +208,7 @@ minor (1)
 - After the kept blocks, one line names what is left out: `... <k> more <files|rules|severities> hidden (--top <n>)`.
 - The summary lines still count every shown diagnostic, hidden groups included.
 - Same refusal as `--group-by` for non-text formats (K20). Independent of `--max-annotations` (K27).
+- Built in 2.2.0 (OUT-14): `_selected_groups`, `_ranked`, `GROUP_WORDS`.
 
 ```text
 C-F4 functions/number_of_lines (12)
@@ -213,19 +225,26 @@ C-L3 layout_inside_a_function_scope/spaces (7)
 `--explain` (config `[jccs] explain`) decorates each shown diagnostic with the reason of its rule. The text comes from
 the rule rationale, or the rule summary when the rationale is empty; internal `jccs/*` codes use the table of plan 15.
 
-| Format | Decoration                                                                                    |
-|--------|-----------------------------------------------------------------------------------------------|
-| text   | Under each diagnostic, dim lines `why: <rationale>` and `see: jccs explain <code>`            |
-| json   | `diagnostics[].explanation = {rationale, doc}`; `doc` is the rule documentation URL or `null` |
-| sarif  | `tool.driver.rules[].help.markdown` built from the rationale and the `jccs explain` hint      |
-| html   | The expanded row shows the `jccs explain <code>` hint under the rationale                     |
-| junit  | Ignored (no place for it)                                                                     |
-| github | Ignored (annotation size and line breaks)                                                     |
+| Format | Decoration                                                                                     |
+|--------|------------------------------------------------------------------------------------------------|
+| text   | Under each diagnostic, dim lines `why: <lead>` and `see: jccs explain <code>`                  |
+| json   | `diagnostics[].explanation = {rationale, advice, doc}`; `doc` is the documentation URL or null |
+| sarif  | `tool.driver.rules[].help.markdown`: rationale, advice, `jccs explain` hint, reference link    |
+| html   | A collapsed "Why this matters" panel per diagnostic: rationale, advice, command, link          |
+| junit  | Ignored (no place for it)                                                                      |
+| github | Ignored (annotation size and line breaks)                                                      |
 
 - The rationale is written on one line: runs of whitespace become one space.
 - `--explain` with `--summary-only`, `--super-silent` or `--extreme-silent` is a usage error (K21); with `--fix --diff`
   the explanations follow the remaining diagnostics (K28).
-- SARIF `help.text` and the HTML rule dropdown already carry the rationale without `--explain` (2.1.0).
+- SARIF `help.text` and the HTML rule dropdown already carry the rationale without `--explain` (2.1.0); without
+  `--explain` both outputs stay as before. Details of the SARIF Markdown and the html panel: plan 15 §9.2.
+- `<lead>` is the first sentence of the rationale (plan 15 §4.1); JSON carries the full rationale.
+- Built: text (stdout, `--output`, `--report text`), json, sarif and html, through `ReportView.explanations`
+  (`sources/outputs/report.py`), filled by `sources/subcommands/check/handler.py:check_report_view` with
+  `sources/explain/build.py:short_explanations` for the rules of the shown diagnostics and of the active plan;
+  `report.schema.json` declares `diagnostics[].explanation` as optional, with `rationale` (string), `advice`
+  (string, empty when the rule has none) and `doc` (string or `null`) required inside it.
 
 ## 5. JSON report
 
@@ -280,6 +299,9 @@ the rule rationale, or the rule summary when the rationale is empty; internal `j
 - `run.status` is one of `ok`, `findings`, `error`, `timeout`, `interrupted`
   (`json/renderer.py:STATUS_BY_EXIT_CODE`; any other exit code gives `error`).
 - `run.exit_code` ignores `--exit-zero`.
+- `run.limits` (2.2.0, OUT-17) is `null` without `[limits]`, else `{name, status, exceeded, severities}` with
+  `status` `accepted` or `rejected` and, per limited severity, `findings` and `tolerated`. It is an optional
+  property of the schema: `schema_version` stays `1` (OUT-08).
 - Every non-deterministic value lives under `run.timing`; `--ci` omits it so two runs on identical input are
   byte-identical (OUT-03). `summary.files.cache_hits` varies with the cache, which `--ci` turns off by default.
 - `summary.diagnostics` and `by_rule` count shown findings; `summary.counted` is the outcome count of every
@@ -294,6 +316,24 @@ the rule rationale, or the rule summary when the rationale is empty; internal `j
 - The 2.2.0 additions are additive and optional: `summary.since_last` (with `--since-last`) and
   `diagnostics[].explanation` (with `--explain`). Contract stays `schema_version` 1; the schema file declares both
   keys as optional properties.
+
+### 5.3 Addons and languages (2.3.0)
+
+18-addon-system.md §10.6 lists the additions; in every format they appear only when at least one addon is enabled
+for the run, or when `--no-addons` skipped languages, so that a vanilla report stays byte-identical (ADD-13, OUT-18):
+
+| Format | Addition                                                                                                                                                                       |
+|--------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| text   | Header line `Addons: python 1.0.0, cpp 1.2.0`; with `--no-addons`, one line per skipped language                                                                               |
+| JSON   | `tool.addons: [{name, version, api}]`, `run.languages`, `diagnostics[].language` (null for `other` files); with `--no-addons`, `run.addons: "disabled"`                        |
+| SARIF  | `runs[0].tool.extensions[]`: one per addon (`name`, `version`, `informationUri`, the `rules[]` of that addon); results of addon rules point to it through `rule.toolComponent` |
+| JUnit  | `<properties>` with one `addon.<name>` property per addon (value: version)                                                                                                     |
+| github | Annotations unchanged; the job summary lists the addons                                                                                                                        |
+| HTML   | Addons in the header; a language filter beside the severity filter                                                                                                             |
+
+- The JSON additions are optional properties of `report.schema.json`: `schema_version` stays `1` (OUT-08). The
+  rule IDs of addon rules are qualified (`python:naming/class_name`, REG-02).
+- `--group-by` accepts no new value; `stats --by language` covers the per-language view (plan 13).
 
 ## 6. SARIF
 
@@ -355,20 +395,22 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
 `report.schema.json` in `sources/outputs/json/`. JSON goes to stdout; messages go to stderr. `info --schema <name>`
 (proposed, plan 02) prints a schema by name; today `info --schema` prints the report schema.
 
-| Command and flag      | Schema file                | `schema_version`                    | Top-level keys after the envelope                                                                                 | Content owner |
-|-----------------------|----------------------------|-------------------------------------|-------------------------------------------------------------------------------------------------------------------|---------------|
-| `check --format json` | `report.schema.json`       | 1                                   | `run`, `summary`, `diagnostics`, `fixes`, `errors`                                                                | this plan     |
-| `watch -f json`       | `report.schema.json`       | 1                                   | One compact report per line (NDJSON), one line per run                                                            | plan 14       |
-| `info --json`         | none yet                   | 1                                   | Version, build, rule counts, `report_schema_versions`                                                             | plan 02       |
-| `stats --json`        | `stats.schema.json`        | 1                                   | `project`, `source` (`analysis` or `last`), `totals`, `density`, `fixable`, `sections`                            | plan 13       |
-| `score --json`        | `score.schema.json`        | 1                                   | `project`, `score`, `grade`, `density`, `weights`, `trend`                                                        | plan 13       |
-| `history --json`      | `history.schema.json`      | 1                                   | `project`, `runs[]`; with `--projects`: `projects[]`                                                              | plan 13       |
-| `doctor --json`       | `doctor.schema.json`       | 1                                   | `checks[]` (`group`, `name`, `status`, `message`, `hint`), `errors`, `warnings`                                   | plan 16       |
-| `explain --json`      | `explain.schema.json`      | 1                                   | `entries[]` (code, rule, title, severity, detection, status, rationale, summary, checks, fix, examples, turn_off) | plan 15       |
-| `score --shields`     | shields.io endpoint schema | (`schemaVersion` 1, shields format) | `label`, `message`, `color`                                                                                       | plan 13       |
+| Command and flag      | Schema file                | `schema_version`                    | Top-level keys after the envelope                                                                               | Content owner |
+|-----------------------|----------------------------|-------------------------------------|-----------------------------------------------------------------------------------------------------------------|---------------|
+| `check --format json` | `report.schema.json`       | 1                                   | `run`, `summary`, `diagnostics`, `fixes`, `errors`                                                              | this plan     |
+| `watch -f json`       | `report.schema.json`       | 1                                   | One compact report per line (NDJSON), one line per run                                                          | plan 14       |
+| `info --json`         | none yet                   | 1                                   | Version, build, rule counts, `report_schema_versions`                                                           | plan 02       |
+| `addons --json`       | `addons.schema.json`       | 1 (`ADDONS_SCHEMA_VERSION`, 2.3.0)  | `addons[]` (`name`, `version`, `source`, `api`, `state`, `languages`); `--show`: `addon`; `--check`: `checks[]` | plan 18       |
+| `stats --json`        | `stats.schema.json`        | 1                                   | `project`, `source`, `run`, `fail_on`, `totals`, `density`, `fixable`, `sections`, `truncated`                  | plan 13       |
+| `score --json`        | `score.schema.json`        | 1                                   | `project`, `score`, `grade`, `density`, `weights`, `trend`                                                      | plan 13       |
+| `history --json`      | `history.schema.json`      | 1                                   | `project`, `runs[]`; with `--projects`: `projects[]`                                                            | plan 13       |
+| `doctor --json`       | `doctor.schema.json`       | 1                                   | `checks[]` (`group`, `name`, `status`, `message`, `hint`), `errors`, `warnings`                                 | plan 16       |
+| `explain --json`      | `explain.schema.json`      | 1                                   | `explanations[]` (plan 15 §7); `--list --json`: `codes[]` (plan 15 §8); schema file not written yet             | plan 15       |
+| `score --shields`     | shields.io endpoint schema | (`schemaVersion` 1, shields format) | `label`, `message`, `color`                                                                                     | plan 13       |
 
-- `history` and `stats --last` read the global store; when it does not exist, `history --json` prints an empty
-  `runs` array, exit 0.
+- `history` reads the global store; when it does not exist, `history --json` prints an empty `runs` array, exit 0.
+- `stats` reads the snapshot of the last full `check` (plan 13 §4.4, INS-22); without it, it exits 4. `stats --json`
+  has `source` `last` and `run` set to the recorded run.
 - `score --shields` follows the external shields.io endpoint format; it carries no `tool` block, and `--json` with
   `--shields` is a usage error (plan 13 §7.7, SC1).
 - `doctor --json` `status` values are `ok`, `warning`, `error`; the exit code follows plan 16.
@@ -383,18 +425,36 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
   junit, totals only in text and github.
 - Project statistics (density, top files, categories) belong to `jccs stats` (plan 13), not to `check`.
 
+### 9.1 Limits verdict (2.2.0)
+
+When the project sets `[limits]` (plan 05 §4.6), every output except JUnit MUST show the verdict (OUT-17):
+
+| Output       | Form                                                                                                       |
+|--------------|------------------------------------------------------------------------------------------------------------|
+| text         | `Limits (<name>): ACCEPTED\|REJECTED - fatal 0/0, major 5/0 (findings/tolerated). <name> would reject ...` |
+| JSON         | `run.limits` (section 5.1)                                                                                 |
+| SARIF        | `runs[0].properties.limits`, same object                                                                   |
+| GitHub       | After the summary line: `::error` (rejected) or `::notice` (accepted), `title=<name> limits`               |
+| GitHub files | Job summary line `**<name> limits: <status>**`; step output `limits` (`accepted`, `rejected`, `none`)      |
+| HTML         | `<p class="outcome ... limits">` with the text line                                                        |
+| `--ci`       | One `jccs: limits:` line on stderr (section 10)                                                            |
+
+The text line is printed at every verbosity that prints the result line. The result reason carries the verdict too
+(plan 06 §9).
+
 ## 10. Machine-readable interfaces for CI
 
-| Interface                                | Output                                                                                       | Notes                                                       |
-|------------------------------------------|----------------------------------------------------------------------------------------------|-------------------------------------------------------------|
-| `check --format json/sarif/junit/github` | Report                                                                                       | Plus repeatable `--report` for several artifacts            |
-| `check` exit code                        | 0, 84, 1 to 4, 130                                                                           | Table in plan 02                                            |
-| `info --json`                            | Version, build, rule counts, report `schema_version`s supported                              | Preflight                                                   |
-| `info --schema`                          | JSON Schema of the report                                                                    | Validate and parse reports                                  |
-| `rule --list --json`                     | Rule catalog                                                                                 | Rules and arguments                                         |
-| `info --check-env`                       | Exit 0 or 4, one line per check                                                              | Pipeline preflight                                          |
-| CI environment extras                    | `$GITHUB_OUTPUT` (`findings`, `counted`, `exit_code`, `exit_reason`), `$GITHUB_STEP_SUMMARY` | Written by `integrations/ci` under `--ci` in GitHub Actions |
-| 2.2.0 commands                           | `stats`, `score`, `history`, `doctor`, `explain` with `--json`                               | Section 8                                                   |
+| Interface                                | Output                                                                                                 | Notes                                                       |
+|------------------------------------------|--------------------------------------------------------------------------------------------------------|-------------------------------------------------------------|
+| `check --format json/sarif/junit/github` | Report                                                                                                 | Plus repeatable `--report` for several artifacts            |
+| `check` exit code                        | 0, 84, 1 to 4, 130                                                                                     | Table in plan 02                                            |
+| `info --json`                            | Version, build, rule counts, report `schema_version`s supported                                        | Preflight                                                   |
+| `info --schema`                          | JSON Schema of the report                                                                              | Validate and parse reports                                  |
+| `rule --list --json`                     | Rule catalog                                                                                           | Rules and arguments                                         |
+| `info --check-env`                       | Exit 0 or 4, one line per check                                                                        | Pipeline preflight                                          |
+| CI environment extras                    | `$GITHUB_OUTPUT` (`findings`, `counted`, `exit_code`, `exit_reason`, `limits`), `$GITHUB_STEP_SUMMARY` | Written by `integrations/ci` under `--ci` in GitHub Actions |
+| `check --ci` limits line                 | `jccs: limits: status=<accepted\|rejected> name="<name>" <sev>=<n>/<max> ...` on stderr                | Only with `[limits]`, whatever the format (OUT-17)          |
+| 2.2.0 commands                           | `stats`, `score`, `history`, `doctor`, `explain` with `--json`                                         | Section 8                                                   |
 
 ## 11. Output writing rules
 
@@ -445,12 +505,16 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
 | `OUT-08` | Contract versioning  | Explicit `schema_version`, additive changes keep it                                           | implemented |
 | `OUT-09` | Minimum severity     | Display filter after the outcome; counted and `jccs/*` never hidden; hidden count shown       | implemented |
 | `OUT-10` | HTML report          | Self-contained page of section 7.1 with embedded JSON                                         | implemented |
-| `OUT-11` | Display pipeline     | Outcome, `--min-severity`, `--since-last`, `--group-by`, `--top`, `--explain`, render         | accepted    |
-| `OUT-12` | Since-last rendering | Only new diagnostics shown; `New: N  Fixed: M`; JSON `summary.since_last`                     | accepted    |
-| `OUT-13` | Group by             | Text only, `file`, `rule`, `severity`; explicit flag with non-text output is exit 2           | accepted    |
-| `OUT-14` | Top groups           | Text only, ranked groups, hidden groups line                                                  | accepted    |
-| `OUT-15` | Explain decoration   | text, json, sarif, html decorated; junit and github ignore it                                 | accepted    |
+| `OUT-11` | Display pipeline     | Outcome, `--min-severity`, `--since-last`, `--group-by`, `--top`, `--explain`, render         | implemented |
+| `OUT-12` | Since-last rendering | Only new diagnostics shown; `New: N  Fixed: M`; JSON `summary.since_last`                     | implemented |
+| `OUT-13` | Group by             | Text only, `file`, `rule`, `severity`; explicit flag with non-text output is exit 2           | implemented |
+| `OUT-14` | Top groups           | Text only, ranked groups, hidden groups line                                                  | implemented |
+| `OUT-15` | Explain decoration   | text, json, sarif, html decorated; junit and github ignore it                                 | implemented |
 | `OUT-16` | JSON of new commands | One schema file per output in `sources/outputs/json/`, `schema_version` 1 each                | accepted    |
+| `OUT-17` | Limits verdict       | text line, JSON `run.limits`, SARIF `properties.limits`, GitHub annotation, HTML; not JUnit   | implemented |
+| `OUT-18` | Addons in reports    | Section 5.3 additions, only when addons are enabled; JSON keys additive, `schema_version` 1   | accepted    |
+| `OUT-19` | SARIF extensions     | One `tool.extensions[]` component per addon, holding its rules                                | accepted    |
+| `OUT-20` | `addons --json`      | `addons.schema.json`, `ADDONS_SCHEMA_VERSION = 1` (plan 18 §6.2)                              | accepted    |
 
 ## 15. Risks
 
@@ -471,14 +535,19 @@ INVARIANT: two `--ci` runs on identical input give byte-identical reports (`json
 INVARIANT: every JSON output carries `schema_version` and has a schema file in `sources/outputs/json/` (contract tests).
 INVARIANT: renderers do no I/O and read no clock (`outputs/registry.py:RENDERERS`).
 INVARIANT: the default flat text line keeps the format `<path>:<line>:<column>: <severity> [<code>] <message>`.
+INVARIANT: without an enabled addon, every report is byte-identical to 2.2.0 (OUT-18, ADD-13).
+INVARIANT: the `[limits]` verdict is rendered from `Outcome.limits` only (`engine/outcome.py:limits_payload`,
+`limits_record`, `limits_sentence`; `JT_APPLICATION_JCCS_Check:JT_check_limits_outputs`).
+LIMIT:     JUnit carries no limits verdict.
 LIMIT:     `--group-by` and `--top` change only the text format; other formats ignore the config key.
 LIMIT:     `--since-last` compares with the last full run; a partial run counts only analysed files as fixed.
+LIMIT:     the html since-last paragraph appends " (no previous run)" with one space; the text line uses two.
 LIMIT:     `errors` and `diagnostics[].suppressed` are reserved and always empty or `null`.
 LIMIT:     `--super-verbose` shows per-phase time and per-rule counts, not per-rule time.
 TODO:      ASCII glyph fallback and a `--color auto|always|never` flag (OUT-04, plan 02 gap list).
 TODO:      progress counter on stderr for terminals.
 TODO:      SARIF `suppressions[]` and `fixes[]` once suppressions, baselines and fix edit ranges exist (plans 06, 07).
-TODO:      display pipeline, `since_last`, `explanation` and the five new schema files (OUT-11 to OUT-16, 2.2.0).
+TODO:      the five new schema files of the other commands (OUT-16, 2.2.0).
 TODO:      decide which deferred formats (OUT-06) earn a slot, after a concrete CI request.
 
 ## 17. Open questions

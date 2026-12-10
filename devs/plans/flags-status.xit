@@ -7,6 +7,11 @@ Global (jccs)
 [x] --no-color - Disable ANSI colors globally, inherited by every subcommand
 [x] --completion <bash|zsh|fish> - Print a shell completion script to stdout
 [x] --paths - Print the resolved config, rule and log directories in use
+[x] --clean - Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand (2.2.0)
+[x] --clean-all - Back up .JCCS (config, custom rules) to ~/.JCCS-global/backups, then remove it, after a confirmation (2.2.0)
+[x] --restore <project> - Restore the latest --clean-all backup of a project into the current .JCCS (2.2.0)
+[x] --clean-backups <project|all> - Delete the --clean-all backups of a project, or of every project, after a confirmation (2.2.0)
+[ ] --no-addons - Load no addon for this run, like JCCS_DISABLE_ADDONS=1; inherited by every subcommand (2.3.0)
 
 jccs check
 [x] [<path> ...] - Files or directories to check
@@ -49,12 +54,12 @@ jccs check
 [x] --diff - With --fix, print a unified diff instead of writing changes
 [x] --no-backup - With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)
 [x] --rollback <id|latest> - Restore the files of a fix journal; files edited since the fix are kept
-[ ] --explain - Print why each shown diagnostic matters and the jccs explain command (2.2.0)
-[ ] --since-last - Show only the diagnostics new since the last full run, with New and Fixed counts (2.2.0)
-[ ] --group-by <file|rule|severity> - Group the text report by file, rule or severity (2.2.0)
-[ ] --top <n> - Show only the N largest groups of the text report (2.2.0)
-[ ] -i, --interactive - With --fix, ask before applying each safe fix (2.2.0)
-[ ] --no-history - Do not record this run in the history (2.2.0)
+[x] --explain - Print why each shown diagnostic matters and the jccs explain command (2.2.0)
+[x] --since-last - Show only the diagnostics new since the last full run, with New and Fixed counts (2.2.0)
+[x] --group-by <file|rule|severity> - Group the text report by file, rule or severity (2.2.0)
+[x] --top <n> - Show only the N largest groups of the text report (2.2.0)
+[x] -i, --interactive - With --fix, ask before applying each safe fix (2.2.0)
+[x] --no-history - Do not record this run in the history (2.2.0)
 
 jccs rule
 [x] -l, --list - Show all categories, rules and configurable arguments
@@ -72,6 +77,7 @@ jccs rule
 [x] --export <category> <rule> <path> - Write a rule's current config out to a given path
 [x] --import <path> - Add a rule from an external .ini file
 [x] --search <keyword> - Find rules by keyword in their name or description
+[ ] --language <name> - With --create: language of the new rule, written as schema 4 `language =` (2.3.0)
 
 jccs info
 [x] --version - Print program version
@@ -85,6 +91,7 @@ jccs info
 [x] --config-path - Print the resolved config/rule path(s) in effect
 [x] --check-env - Verify runtime dependencies and environment setup
 [x] --license - Print license information
+[ ] --addons - Print one line per installed addon: name, version, state, API (2.3.0)
 
 jccs update
 [x] --check - Check for an available update without installing
@@ -104,90 +111,96 @@ jccs test
 [x] --timeout <seconds> - Fail a test if it exceeds this duration
 
 jccs watch
-[ ] [<path> ...] - Files or directories to check on every change (2.2.0)
-[ ] --interval <seconds> - Seconds between two scans for changes, 0.1 to 10 (2.2.0)
-[ ] --debounce <seconds> - Seconds of quiet before a re-run, 0 to 5 (2.2.0)
-[ ] --no-clear - Do not clear the screen before each run (2.2.0)
-[ ] --notify - Send a desktop notification after a run (2.2.0)
-[ ] --notify-on <change|new|always> - When to notify (2.2.0)
-[ ] --on-change <command> - Run a shell command after each check (2.2.0)
-[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
-[ ] --fail-on, --strict, --min-severity, --max-errors - Outcome flags of check, applied to each run (2.2.0)
-[ ] --group-by, --top, --explain, -s, --summary-only - Display flags of check, applied to each run (2.2.0)
-[ ] -f, --format <text|json> - Text screen, or one JSON object per run (2.2.0)
-[ ] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
-[ ] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
+[x] [<path> ...] - Files or directories to check on every change (2.2.0)
+[x] --interval <seconds> - Seconds between two scans for changes, 0.1 to 10 (2.2.0)
+[x] --debounce <seconds> - Seconds of quiet before a re-run, 0 to 5 (2.2.0)
+[x] --no-clear - Do not clear the screen before each run (2.2.0)
+[x] --notify - Send a desktop notification after a run (2.2.0)
+[x] --notify-on <change|new|always> - When to notify (2.2.0)
+[x] --on-change <command> - Run a shell command after each check (2.2.0)
+[x] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
+[x] --fail-on, --strict, --min-severity, --max-errors - Outcome flags of check, applied to each run (2.2.0)
+[x] --group-by, --top, --explain, -s, --summary-only - Display flags of check, applied to each run (2.2.0)
+[x] -f, --format <text|json> - Text screen, or one JSON object per run (2.2.0)
+[x] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
+[x] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
 
 jccs explain
-[ ] <code> - Epitech code, rule id, alias, check selector or internal code (2.2.0)
-[ ] --json - Emit the explanation as JSON (2.2.0)
-[ ] --examples - Show every example instead of the first bad and good ones (2.2.0)
-[ ] --no-examples - Show no example (2.2.0)
-[ ] --list - Print every code with its title, one per line (2.2.0)
-[ ] -c, --config <path> - Config whose values are shown as the effective arguments (2.2.0)
-[ ] -r, --root <path> - Project whose config gives the effective arguments (2.2.0)
+[x] <code> - Epitech code, rule id, alias, check selector or internal code (2.2.0)
+[x] --json - Emit the explanation as JSON (2.2.0)
+[x] --examples - Show every example instead of the first bad and good ones (2.2.0)
+[x] --no-examples - Show no example (2.2.0)
+[x] --list - Print every code with its title, one per line (2.2.0)
+[x] -c, --config <path> - Config whose values are shown as the effective arguments (2.2.0)
+[x] -r, --root <path> - Project whose config gives the effective arguments (2.2.0)
 
 jccs stats
-[ ] [<path> ...] - Files or directories to analyse (2.2.0)
-[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
-[ ] --by <rule|file|category|directory|severity> - Show only this section, repeatable (2.2.0)
-[ ] --top <n> - Rows per section, default 10 (2.2.0)
-[ ] --last - Use the last recorded full run instead of analysing (2.2.0)
-[ ] --json - Emit the statistics as JSON (2.2.0)
-[ ] --fail-on <info|minor|major|fatal> - Severity from which a finding is counted (2.2.0)
-[ ] --min-severity <info|minor|major|fatal> - Lowest severity included in the statistics (2.2.0)
+[x] -r, --root <path> - Project whose last recorded full check is shown (2.2.0)
+[x] --by <rule|file|category|directory|severity> - Show only this section, repeatable (2.2.0)
+[x] --top <n> - Rows per section, default 10 (2.2.0)
+[x] --all-rows - Also list the rules, files, categories and folders without failing findings (2.2.0)
+[x] --graph - Draw each section as horizontal bars (failing findings, then the others) instead of a table (2.2.0)
+[x] --json - Emit the statistics as JSON (2.2.0)
+[x] --fail-on <info|minor|major|fatal> - Severity from which a finding is counted, recomputed from the recorded check (2.2.0)
+[x] --min-severity <info|minor|major|fatal> - Lowest severity included in the section tables (2.2.0)
+[ ] --by language - New section value of --by: findings per language (2.3.0)
 
 jccs score
-[ ] [<path> ...] - Files or directories to analyse (2.2.0)
-[ ] -r, -c, -e, --include, -R, --cache, --no-cache - Project selection flags of check (2.2.0)
-[ ] --last - Use the last recorded full run instead of analysing (2.2.0)
-[ ] --json - Emit the score as JSON (2.2.0)
-[ ] --badge <path> - Write an SVG badge of the score (2.2.0)
-[ ] --shields - Print shields.io endpoint JSON on stdout (2.2.0)
-[ ] --fail-under <n> - Exit 84 when the score is below N, 0 to 100 (2.2.0)
-[ ] --strict - Count heuristic review items in the score, weight 0.5 (2.2.0)
+[x] -r, --root <path> - Project whose last recorded full check is scored (2.2.0)
+[x] --json - Emit the score as JSON (2.2.0)
+[x] --badge <path> - Also write an SVG badge of the score (2.2.0)
+[x] --shields - Print shields.io endpoint JSON on stdout (2.2.0)
+[x] --fail-under <n> - Exit 84 when the score is below N, 0 to 100 (2.2.0)
+[x] --strict - Score as with check --strict: every severity counts, review items weigh 0.5 (2.2.0)
 
 jccs history
-[ ] -r, --root <path> - Project whose history is shown (2.2.0)
-[ ] --limit <n> - Number of runs shown, default 20, 0 for all (2.2.0)
-[ ] --since <date|duration> - Runs since a date (2026-11-01) or a duration (7d) (2.2.0)
-[ ] --all-scopes - Include partial runs (2.2.0)
-[ ] --graph [counted|score|severity] - Draw a terminal chart of the runs (2.2.0)
-[ ] --projects - List every recorded project (2.2.0)
-[ ] --forget - Remove the history of the current project (2.2.0)
-[ ] --all - With --forget, remove the history of every project (2.2.0)
-[ ] -y, --yes - Skip the confirmation of --forget (2.2.0)
-[ ] --json - Emit the runs as JSON (2.2.0)
+[x] -r, --root <path> - Project whose history is shown (2.2.0)
+[x] --limit <n> - Number of runs shown, default 20, 0 for all (2.2.0)
+[x] --since <date|duration> - Runs since a date (2026-11-01) or a duration (7d) (2.2.0)
+[x] --all-scopes - Include partial runs (2.2.0)
+[x] --graph [counted|score|severity] - Draw a terminal chart of the runs (2.2.0)
+[x] --projects - List every recorded project (2.2.0)
+[x] --forget - Remove the history of the current project (2.2.0)
+[x] --all - With --forget, remove the history of every project (2.2.0)
+[x] -y, --yes - Skip the confirmation of --forget (2.2.0)
+[x] --json - Emit the runs as JSON (2.2.0)
 
 jccs doctor
-[ ] --json - Emit the checks as JSON (2.2.0)
-[ ] --offline - Skip the checks that need the network (2.2.0)
-[ ] --only <install|shell|project|global|integrations> - Run only this group of checks, repeatable (2.2.0)
-[ ] --fix - Apply the safe local repairs, then check again (2.2.0)
-[ ] -y, --yes - Skip the confirmation of --fix (2.2.0)
-[ ] -r, --root <path> - Project to check (2.2.0)
+[x] -r, --root <path> - Directory where the project discovery starts (2.2.0)
+[x] --only <install|shell|project|global|integrations> - Run only this group of checks, repeatable (2.2.0)
+[x] --offline - Skip the update check, the only check that uses the network (2.2.0)
+[x] --json - Emit the checks as JSON (2.2.0)
+[x] --fix - Apply the safe local repairs after a confirmation, then check again (2.2.0)
+[x] -y, --yes - Skip the confirmation of --fix (2.2.0)
 
 jccs init
-[ ] -r, --root <path> - Directory to initialise (2.2.0)
-[ ] --preset <epitech|strict|relaxed> - Config preset, default epitech (2.2.0)
-[ ] --force - Overwrite an existing .jccs.ini or pre-commit hook, after a backup (2.2.0)
-[ ] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
-[ ] --completion - Install the completion script of the current shell (2.2.0)
-[ ] --prompt - Print the shell prompt snippet instructions (2.2.0)
-[ ] --gitignore - Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore, default (2.2.0)
-[ ] --no-gitignore - Leave .gitignore unchanged (2.2.0)
-[ ] -y, --yes - No wizard: use the flags and the defaults (2.2.0)
-[ ] --dry-run - Print what would be created, write nothing (2.2.0)
+[x] -r, --root <path> - Directory to initialise (2.2.0)
+[x] --preset <preset> - Preset of .jccs.ini: a built-in or global preset name, a preset file path, or none; default epitech (2.2.0)
+[x] --list-presets - List the available presets and where they come from, then exit (2.2.0)
+[x] --force - Overwrite an existing .jccs.ini or pre-commit hook, after a backup (2.2.0)
+[x] --hooks <git|pre-commit|none> - Install a git hook or a pre-commit entry (2.2.0)
+[x] --completion - Install the completion script of the current shell (2.2.0)
+[x] --prompt - Print the shell prompt snippet instructions (2.2.0)
+[x] --gitignore - Add .JCCS/cache/, .JCCS/logs/, .JCCS/status to .gitignore, default (2.2.0)
+[x] --no-gitignore - Leave .gitignore unchanged (2.2.0)
+[x] -y, --yes - No wizard: use the flags and the defaults (2.2.0)
+[x] --dry-run - Print what would be created, write nothing (2.2.0)
 
 jccs ui
-[ ] [<path>] - Project root (2.2.0)
-[ ] --screen <projects|overview|findings|rules|history> - Screen shown at start (2.2.0)
-[ ] --watch - Re-check on file changes and update the screens in place (2.2.0)
-[ ] --theme <name> - Color theme (default jccs-dark) (2.2.0)
-[ ] --no-mouse - Disable mouse support (2.2.0)
-[ ] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
+[x] [<path>] - Project root (2.2.0)
+[x] --screen <projects|overview|findings|rules|history> - Screen shown at start (2.2.0)
+[x] --watch - Re-check on file changes and update the screens in place (2.2.0)
+[x] --theme <name> - Color theme (default jccs-dark) (2.2.0)
+[x] --no-mouse - Disable mouse support (2.2.0)
+[x] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
 
 jccs prompt
-[ ] --shell <bash|zsh|fish|starship|p10k> - Print the prompt snippet for this shell (2.2.0)
-[ ] --status - Print the segment of the current directory (2.2.0)
-[ ] --symbols <ascii|unicode|nerd> - Symbol set of the segment, default unicode (2.2.0)
+[x] --shell <bash|zsh|fish|p10k> - Print the prompt snippet for this shell (2.2.0)
+[x] --status - Print the segment of the current directory (2.2.0)
+[x] --symbols <ascii|unicode|nerd> - Symbol set of the segment, default unicode (2.2.0)
+
+jccs addons
+[ ] --list - List every installed addon: name, version, source, API, state for the project (default action) (2.3.0)
+[ ] --show <name> - Show one addon: languages, primitives, fixers, rules, presets, config keys, install command (2.3.0)
+[ ] --check [<name>] - Load every installed addon, or one, fully and report broken ones (exit 3) (2.3.0)
+[ ] --json - Emit the listing, the addon or the check results as JSON (2.3.0)

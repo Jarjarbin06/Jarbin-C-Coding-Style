@@ -2,7 +2,7 @@
 
 Code:    sources/outputs/, sources/enums.py, sources/subcommands/check/handler.py
 Plans:   devs/plans/08-output-and-reporting.md
-Checked: 2026-12-03
+Checked: 2026-12-07
 
 Recipe for a new report format of `jccs check`, usable with `--format` and/or `--report [FORMAT:]PATH`.
 
@@ -18,9 +18,13 @@ Recipe for a new report format of `jccs check`, usable with `--format` and/or `-
 3. Register it in `sources/outputs/registry.py:RENDERERS`, mapping `RenderOptions` to its keyword arguments
    (`summary_only`, `include_timing`, `max_annotations`).
 4. When the format has a usual extension, add it to `sources/outputs/registry.py:FORMAT_BY_EXTENSION`.
-5. No handler change: `sources/subcommands/check/handler.py:_render` sends every non-text `--format` to
-   `sources/outputs/registry.py:render_report`, and `_write_reports` does the same for `--report`.
+5. No handler change: `sources/subcommands/check/handler.py:render_check_report` sends every non-text `--format` to
+   `sources/outputs/registry.py:render_report`, and `write_report_files` does the same for `--report`.
 6. Document the contract in `devs/plans/08-output-and-reporting.md` (section 6) and in the user reference.
+
+A new error class goes in the `sources/errors/` file of its kind (`devs/docs/sources/errors.md` §2). A module-level
+constant used by more than one file goes in `sources/constants.py`, in the section of its domain; a constant used by
+one file stays in that file.
 
 ## 2. Files touched
 

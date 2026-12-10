@@ -13,19 +13,9 @@ from pathlib import Path
 from types import FrameType
 from typing import Any
 
-from sources.utils.build_info import INSTALL_ROOT
+from sources.constants import INSTALL_ROOT, JARTEST_SUITE, STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
+from sources.errors.control import TestTimeout
 
-
-# Suite of the self-test shipped with the program (plan 11, section 8).
-SELFTEST_SUITE: str = "selftest"
-
-# Suite of the development JarTest suite (tests/, checkout only).
-JARTEST_SUITE: str = "jartest"
-
-# Test statuses.
-STATUS_PASSED: str = "passed"
-STATUS_FAILED: str = "failed"
-STATUS_ERROR: str = "error"
 
 # Prefix of the JarTest group names, removed from test IDs.
 JARTEST_ROOT_NAME: str = "JTT_JCCS"
@@ -35,14 +25,6 @@ JARTEST_TEST_PREFIX: str = "JT_"
 
 # Characters that make a --filter pattern a glob.
 GLOB_CHARACTERS: frozenset[str] = frozenset("*?[")
-
-
-class TestTimeout(BaseException):
-    """
-        Raised in a test that exceeds `--timeout` (a BaseException so that test code catching Exception, and
-        JarTest's own benchmark, let it through).
-        (BaseException)
-    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -403,10 +385,17 @@ def order_cases(cases: list[TestCase], seed: int | None) -> list[TestCase]:
     return ordered
 
 
-def run_cases(cases: list[TestCase], *, timeout: float | None = None, working_directory: Path = INSTALL_ROOT) -> list[TestResult]:
+def run_cases(
+        cases: list[TestCase],
+        *,
+        timeout: float | None = None,
+        working_directory: Path = INSTALL_ROOT,
+        on_result: Callable[[int, int, TestResult], None] | None = None,
+    ) -> list[TestResult]:
     """
         Run tests one after the other, from the JCCS installation root (the JarTest suite relies on it); the
-        previous working directory is restored afterwards.
+        previous working directory is restored afterwards. `on_result` is called after each test, so that progress
+        can be shown while the suite runs.
 
         Parameters
         ----------
@@ -416,6 +405,8 @@ def run_cases(cases: list[TestCase], *, timeout: float | None = None, working_di
             Per-test time budget, or None.
         working_directory : Path
             Directory the tests run in.
+        on_result : Callable[[int, int, TestResult], None] | None
+            Called with (1-based position, number of tests, result) after each test, or None.
 
         Returns
         ----------
@@ -424,7 +415,13 @@ def run_cases(cases: list[TestCase], *, timeout: float | None = None, working_di
     """
     previous: str = os.getcwd()
     os.chdir(working_directory)
+    results: list[TestResult] = []
     try:
-        return [run_case(case, timeout) for case in cases]
+        for index, case in enumerate(cases, start=1):
+            result: TestResult = run_case(case, timeout)
+            results.append(result)
+            if on_result is not None:
+                on_result(index, len(cases), result)
+        return results
     finally:
         os.chdir(previous)

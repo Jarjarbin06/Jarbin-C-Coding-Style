@@ -6,7 +6,7 @@ from typing import Any
 from jarbin_toolkit_error import JException
 from jarbin_toolkit_log import Log, LogLevel, LogType
 
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.errors.environment import ProjectEnvironmentError
 
 
 # Base name of JCCS log files.

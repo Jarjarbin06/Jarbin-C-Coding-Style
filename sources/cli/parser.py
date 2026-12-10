@@ -9,7 +9,7 @@ from typing import Any
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec, resolve_flag_name, validate_command_tree
 from sources.cli.context import CommandArguments, FlagValue, ParsedArguments
 from sources.enums import RepeatPolicy
-from sources.errors.exceptions import (
+from sources.errors.usage import (
     ConflictingFlagsError,
     DuplicateFlagError,
     InvalidFlagValueError,
@@ -215,7 +215,7 @@ class _ParseSession:
             Raises
             ----------
             UsageError
-                The command line is invalid (any subclass, see sources.errors.exceptions).
+                The command line is invalid (any subclass, see sources/errors/usage.py).
         """
         while self._index < len(self._tokens):
             token: str = self._next()
@@ -638,7 +638,7 @@ class ArgumentParser:
             Raises
             ----------
             UsageError
-                The command line is invalid (any subclass, see sources.errors.exceptions).
+                The command line is invalid (any subclass, see sources/errors/usage.py).
         """
         return _ParseSession(self._root, argv).run()
 
@@ -654,6 +654,6 @@ class ArgumentParser:
             Raises
             ----------
             UsageError
-                The command line is invalid (any subclass, see sources.errors.exceptions).
+                The command line is invalid (any subclass, see sources/errors/usage.py).
         """
         return self.parse(sys.argv[1:])

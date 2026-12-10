@@ -1,0 +1,345 @@
+/* Rules tab (ui/06): every rule is scoped under #tab-rules; colours are theme variables only (UIV-02). */
+
+#tab-rules #rules-status {
+    height: 1;
+    padding: 0 1;
+    background: $surface;
+}
+
+#tab-rules #rules-status-text {
+    width: 1fr;
+    color: $jccs-text-muted;
+}
+
+#tab-rules #rules-unsaved {
+    width: auto;
+    color: $jccs-warning;
+    text-style: bold;
+}
+
+#tab-rules #rules-disk-banner {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-rules #rules-disk-banner Static {
+    width: 1fr;
+}
+
+#tab-rules #rules-disk-banner Button {
+    margin-left: 1;
+}
+
+#tab-rules #rules-switcher {
+    height: 1fr;
+}
+
+#tab-rules CatalogueView,
+#tab-rules DetailView,
+#tab-rules EditorView,
+#tab-rules CustomView,
+#tab-rules ExplainBrowser {
+    height: 1fr;
+}
+
+/* Catalogue (ui/06 section 4). */
+
+#tab-rules .rules-filter-row {
+    height: 1;
+    padding: 0 1;
+}
+
+#tab-rules #rules-search {
+    width: 30;
+    height: 1;
+    border: none;
+    padding: 0 1;
+    background: $boost;
+}
+
+#tab-rules .rules-filter-row Select {
+    width: 22;
+    margin-left: 1;
+}
+
+#tab-rules #rules-filter-summary {
+    width: auto;
+    padding: 0 1;
+    color: $jccs-text-muted;
+}
+
+#tab-rules #rules-count {
+    width: 1fr;
+    content-align: right middle;
+    color: $jccs-text-muted;
+}
+
+#tab-rules #rules-tree-header {
+    height: 1;
+    padding: 0 1;
+    color: $jccs-text-secondary;
+}
+
+#tab-rules #rules-catalogue-body {
+    height: 1fr;
+}
+
+#tab-rules #rules-tree {
+    width: 62%;
+    height: 1fr;
+}
+
+#tab-rules CatalogueView.-narrow #rules-tree {
+    width: 1fr;
+}
+
+#tab-rules #rules-preview {
+    width: 1fr;
+    height: 1fr;
+    padding: 0 1;
+    border-left: solid $jccs-border;
+}
+
+#tab-rules #rules-empty {
+    height: 1fr;
+}
+
+#tab-rules #rules-pending-line {
+    height: 1;
+    padding: 0 1;
+    background: $surface;
+    color: $jccs-warning;
+}
+
+/* Detail (ui/06 section 5). */
+
+#tab-rules #rules-detail-left {
+    width: 1fr;
+    padding: 0 1;
+}
+
+#tab-rules #rules-detail-right {
+    width: 1fr;
+    padding: 0 1;
+    border-left: solid $jccs-border;
+}
+
+#tab-rules DetailView.-narrow {
+    layout: vertical;
+    overflow-y: auto;
+}
+
+#tab-rules DetailView.-narrow #rules-detail-left,
+#tab-rules DetailView.-narrow #rules-detail-right {
+    width: 1fr;
+    height: auto;
+    border-left: none;
+}
+
+#tab-rules #rules-detail-disabled-by {
+    height: auto;
+}
+
+/* Editor (ui/06 section 6). */
+
+#tab-rules #rules-editor-main {
+    width: 62%;
+}
+
+#tab-rules #rules-editor-title {
+    height: 1;
+    padding: 0 1;
+}
+
+#tab-rules #rules-editor-form {
+    height: 1fr;
+    padding: 0 1;
+}
+
+#tab-rules #rules-editor-help {
+    height: auto;
+    padding: 0 1;
+    color: $jccs-text-muted;
+    background: $surface;
+}
+
+#tab-rules #rules-editor-pending {
+    width: 1fr;
+    padding: 0 1;
+    border-left: solid $jccs-border;
+}
+
+#tab-rules #rules-pending-list {
+    height: 1fr;
+    min-height: 4;
+}
+
+#tab-rules #rules-pending-commands,
+#tab-rules #rules-pending-validation {
+    height: auto;
+    max-height: 12;
+}
+
+#tab-rules .rules-pane-title,
+#tab-rules #rules-pending-title {
+    text-style: bold;
+    margin-top: 1;
+}
+
+#tab-rules #rules-pending-buttons {
+    height: auto;
+    margin-top: 1;
+}
+
+#tab-rules #rules-pending-buttons Button {
+    margin-right: 1;
+}
+
+#tab-rules .rules-group {
+    margin-top: 1;
+}
+
+#tab-rules .rules-field-row {
+    height: auto;
+}
+
+#tab-rules .rules-field-label {
+    width: 22;
+}
+
+#tab-rules .rules-field-row Input {
+    width: 1fr;
+    max-width: 50;
+}
+
+#tab-rules .rules-field-row Select {
+    width: 30;
+    margin-right: 1;
+}
+
+#tab-rules .rules-field-row Button {
+    margin-left: 1;
+}
+
+#tab-rules .rules-field-note {
+    color: $jccs-text-muted;
+    padding-left: 2;
+}
+
+#tab-rules .rules-override-text {
+    width: 1fr;
+}
+
+#tab-rules RadioSet {
+    height: auto;
+    width: 1fr;
+}
+
+/* Custom (ui/06 section 8). */
+
+#tab-rules #rules-custom-list {
+    width: 25%;
+    min-width: 28;
+    padding: 0 1;
+    border-right: solid $jccs-border;
+}
+
+#tab-rules #rules-custom-files {
+    height: 1fr;
+}
+
+#tab-rules #rules-custom-buttons {
+    height: auto;
+    layout: vertical;
+}
+
+#tab-rules #rules-custom-buttons Button {
+    width: 1fr;
+}
+
+#tab-rules #rules-custom-builtin-help,
+#tab-rules #rules-custom-directory {
+    color: $jccs-text-muted;
+}
+
+#tab-rules #rules-custom-editor {
+    width: 1fr;
+}
+
+#tab-rules #rules-custom-header {
+    height: 1;
+    padding: 0 1;
+}
+
+#tab-rules #rules-custom-disk {
+    height: auto;
+}
+
+#tab-rules #rules-custom-disk Static {
+    width: 1fr;
+}
+
+#tab-rules #rules-custom-area {
+    height: 1fr;
+}
+
+#tab-rules #rules-custom-validation {
+    height: auto;
+    max-height: 10;
+    padding: 0 1;
+    border-top: solid $jccs-border;
+}
+
+#tab-rules #rules-custom-help {
+    height: 1;
+    padding: 0 1;
+    color: $jccs-text-muted;
+    background: $surface;
+}
+
+/* Explain browser (ui/06 section 9). */
+
+#tab-rules #rules-explain-main {
+    width: 62%;
+}
+
+#tab-rules #rules-explain-bar {
+    height: 1;
+    padding: 0 1;
+}
+
+#tab-rules #rules-explain-search {
+    width: 30;
+    height: 1;
+    border: none;
+    padding: 0 1;
+    background: $boost;
+}
+
+#tab-rules #rules-explain-bar Select {
+    width: 22;
+    margin-left: 1;
+}
+
+#tab-rules #rules-explain-count {
+    width: 1fr;
+    content-align: right middle;
+    color: $jccs-text-muted;
+}
+
+#tab-rules #rules-explain-table {
+    height: 1fr;
+}
+
+#tab-rules #rules-explain-preview {
+    width: 1fr;
+    padding: 0 1;
+    border-left: solid $jccs-border;
+}
+
+/* Monochrome (ui/03 section 3.6). */
+
+.-mono #tab-rules #rules-unsaved,
+.-mono #tab-rules #rules-pending-line {
+    text-style: bold reverse;
+}

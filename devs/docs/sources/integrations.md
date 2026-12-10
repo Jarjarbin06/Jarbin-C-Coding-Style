@@ -2,24 +2,27 @@
 
 Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
-         devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-03
+         devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
+         devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md
+Checked: 2026-12-10
 
-Adapters to the world outside the project: the git executable, the CI environment, and the release services used by
-`jccs update`.
+Adapters to the world outside the project: the git executable, the CI environment, the release services used by
+`jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
 
 ## 1. Responsibility
 
 `sources/integrations/` talks to external programs, files and services, and turns them into plain Python values or
 `ProjectEnvironmentError` (exit `4`).
 
-- It MUST NOT depend on `engine` (plan 01). Today it imports only `sources/errors/exceptions.py`,
-  `sources/utils/git.py` (git runner), `sources/constants.py` (program name and version for the HTTP user agent)
-  and its own modules.
+- It MUST NOT depend on `engine` (plan 01). Today it imports only `sources/errors/environment.py`,
+  `sources/utils/git.py` (git runner), `sources/constants.py` (shared constants: program name and version, git
+  timeout, symbol sets, release names, notification limits), `sources/enums.py` (`shell/`, `notify/`) and its own
+  modules.
+- `sources/constants.py` imports `shell/symbols.py`: `symbols.py` MUST NOT import `sources/constants.py`.
 - It never reads `os.environ` implicitly when an environment mapping is passed: callers pass
   `sources/services.py:Services.env`.
-- Network access exists only in `update/` and is reached only from `jccs update` (plan 01: network confined to this
-  command).
+- Network access exists only in `update/` and is reached only from `jccs update` and from the `install.update` check
+  of `jccs doctor` (plan 01 confines the network to `update`; plan 16 §4.6 adds the doctor check, 3 s timeout).
 - Every external process runs with an argument list (never a shell) and a timeout.
 
 | Sub-package | Used by                                                                                           |
@@ -27,27 +30,39 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `git/`      | `check --changed-only` (`subcommands/check/handler.py:read_options`), `update` on a git checkout  |
 | `ci/`       | `check --ci` under GitHub Actions (`subcommands/check/handler.py:_github_files`, `read_settings`) |
 | `update/`   | `jccs update` (`subcommands/update/handler.py`)                                                   |
+| `shell/`    | `jccs prompt` (`subcommands/prompt/handler.py:run_prompt`)                                        |
+| `notify/`   | `jccs watch --notify` (`subcommands/watch/handler.py:build_session`, `watch/session.py:_notify`)  |
 | `editors/`  | Nothing: empty package reserved for editor integrations (plan 10 §9)                              |
+
+`sources/ui/backend/` (the `jccs ui` backend) also calls `git/` (Findings scope), `update/` (System tab), `shell/`
+(snippets and segment preview) and `notify/` (live mode).
 
 ## 2. Files
 
-| File                   | Holds                                                                           |
-|------------------------|---------------------------------------------------------------------------------|
-| `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`, `STAGED_REF`       |
-| `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`       |
-| `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes   |
-| `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state` |
-| `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`   |
-| `editors/__init__.py`  | Empty                                                                           |
+| File                   | Holds                                                                                                                                |
+|------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
+| `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`, `STAGED_REF`                                                            |
+| `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`                                                            |
+| `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes                                                        |
+| `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state`                                                      |
+| `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`, `manual_command`, `ui_extra_installed`, `requirement` |
+| `shell/symbols.py`     | `SymbolSet` (marks of one prompt symbol set); no imports from `sources/`                                                             |
+| `shell/status.py`      | `find_status`, `parse_status`, `render_segment`, `read_segment`                                                                      |
+| `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`                                                            |
+| `shell/snippets.py`    | `render_snippet`, `_checked`                                                                                                         |
+| `notify/notifier.py`   | `select_backend`, `notification_command`, `gvariant_string`, `should_notify`                                                         |
+| `notify/notifier.py`   | `Notifier` (rate limit, failure count), `BACKEND_NOTIFY_SEND`, `BACKEND_GDBUS`                                                       |
+| `editors/__init__.py`  | Empty                                                                                                                                |
 
 ## 3. git
 
 ### 3.1 run_git
 
-`git/repository.py:run_git(directory, *arguments, environment)` is the entry point to git in this package. It runs
-`sources/utils/git.py:git_run`, the single call site of git for all of JCCS:
+`git/repository.py:run_git(directory, *arguments, environment, timeout)` is the entry point to git in this package. It
+runs `sources/utils/git.py:git_run`, the single call site of git for all of JCCS:
 
-- `git -C <directory> <arguments>` as an argument list, timeout `GIT_TIMEOUT` (30 s).
+- `git -C <directory> <arguments>` as an argument list, timeout `sources/constants.py:GIT_TIMEOUT` (30 s) unless the
+  caller gives `timeout` (`jccs doctor` gives `DOCTOR_HTTP_TIMEOUT`, 3 s, through `available_releases`).
 - Environment: the given mapping (or `os.environ` when `None`) without any `GIT_*` variable (`GIT_DIR` or
   `GIT_WORK_TREE` could point git at another repository), plus `GIT_ENVIRONMENT` (`LC_ALL=C`, no optional locks, no
   prompt). Built by `sources/utils/git.py:git_environment`.
@@ -74,9 +89,11 @@ only these files are analysed.
 `ci/github.py:write_github_files(environment, report, codes)` does nothing outside GitHub Actions
 (`GITHUB_ACTIONS=true`). Inside, it appends:
 
-- `step_summary` to `$GITHUB_STEP_SUMMARY`: result, totals table, findings by rule (at most `SUMMARY_RULE_LIMIT`
-  rows). Cells are escaped by `_cell`.
-- `step_outputs` to `$GITHUB_OUTPUT`: `findings`, `counted`, `exit_code`, `exit_reason`, one line each (`_one_line`).
+- `step_summary` to `$GITHUB_STEP_SUMMARY`: result, totals table, a `**<name> limits: <status>** (<sev> <n>/<max>,
+  ..., findings/tolerated)` line when `run.limits` is set, findings by rule (at most `SUMMARY_RULE_LIMIT` rows).
+  Cells and the limits name are escaped by `_cell`.
+- `step_outputs` to `$GITHUB_OUTPUT`: `findings`, `counted`, `exit_code`, `exit_reason`, and `limits`
+  (`run.limits.status`, or `none` when `run.limits` is null), one line each (`_one_line`).
 
 Input is the JSON report object (`sources/outputs/json/renderer.py:json_document`), not a `CheckReport`, so the
 package does not depend on the engine. Write problems are returned as strings; the caller prints them as warnings.
@@ -106,8 +123,9 @@ subcommands.update.handler.run_update
 - `parse_release_version` accepts `X.Y.Z` with an optional pre-release (`-beta.1`, `-rc.2`, PEP 440 `b1`, `rc2`,
   `a1`); `Version` orders pre-releases before the final release (`PRERELEASE_RANK`, `FINAL_RANK`).
 - `select_latest(releases, beta=...)` is the channel rule: stable excludes pre-releases.
-- `http_fetcher(environment)` returns the production `Fetcher` (`Callable[[str], bytes]`): standard library,
-  TLS verification, proxies from the environment, `HTTP_TIMEOUT`, `MAX_RESPONSE_SIZE`, `ALLOWED_SCHEMES` only.
+- `http_fetcher(environment, timeout)` returns the production `Fetcher` (`Callable[[str], bytes]`): standard library,
+  TLS verification, proxies from the environment, `timeout` (default `HTTP_TIMEOUT`; `jccs doctor` gives
+  `DOCTOR_HTTP_TIMEOUT`), `MAX_RESPONSE_SIZE`, `ALLOWED_SCHEMES` only.
   `GITHUB_TOKEN` is sent to the GitHub API host only.
 - `service_url` lets `JCCS_PYPI_URL`, `JCCS_GITHUB_API_URL`, `JCCS_GITHUB_RAW_URL` replace the services (mirrors,
   `file://` in tests).
@@ -129,9 +147,139 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
 
 - `detect_install` sets `InstallTarget.problem` for installations JCCS refuses to modify (system Python, a non-binary
   release, unknown origin); `install` and `restore` then raise with `manual_command` as hint.
+- The optional `[ui]` extra (`UI_EXTRA`, Textual) is kept by an update (plan 12 §3.4): `ui_extra_installed` tells
+  whether `UI_EXTRA_MODULE` (`textual`) can be imported, and `requirement(version, ui_extra)` gives
+  `jarbin-c-coding-style[ui]==<version>` when it is, else `jarbin-c-coding-style==<version>`. `_install_pypi` installs
+  that requirement with `pipx install --force`, `uv tool install --force` or `pip install` (`pipx install --force`
+  drops the extra otherwise); `_sync_dependencies` runs `uv sync --extra ui` on a git checkout;
+  `manual_command` quotes the requirement (`pipx install --force 'jarbin-c-coding-style[ui]==<version>'`). Each takes
+  an optional `ui_extra` that overrides the detection (tests).
 - Commands run through a `CommandRunner` (`run_command` in production, a fake in tests), with `INSTALL_TIMEOUT`.
 
-## 6. Extension points
+## 6. shell
+
+### 6.1 Segment
+
+`shell/status.py` reads the status file written by `sources/insights/recorder.py:write_status`
+(`devs/docs/sources/insights.md` §4) and computes the prompt segment the same way as the snippets. It is used by
+`jccs prompt --status` and by the tests that compare it with the snippets.
+
+- `find_status(start)`: the first `.JCCS/status` from `start` up to `/` (`STATUS_RELATIVE_PATH`).
+- `parse_status(line)`: state, counted findings and epoch; fields after the sixth are ignored; an unknown state or an
+  empty line gives `None`, so the prompt shows nothing.
+- `render_segment(status, symbols, now)`: `passed`, `failed` followed by a space and the counted findings, or
+  `error` from the `SymbolSet` of `sources/constants.py:SYMBOL_SETS`; the `stale` suffix is added when the run is
+  older than `sources/constants.py:STALE_AFTER_SECONDS` (3600 s).
+- `read_segment(start, symbols, now)`: the three steps above; `None` without a readable, valid status file.
+
+| Symbols   | Pass  | Fail mark | Error | Stale |
+|-----------|-------|-----------|-------|-------|
+| `unicode` | `✔`   | `✘`       | `!`   | `~`   |
+| `ascii`   | `+`   | `x`       | `!`   | `~`   |
+| `nerd`    | glyph | glyph     | glyph | glyph |
+
+The segment is `SEGMENT_LABEL(<mark><stale>)`, e.g. `JCCS(✘ 12)` or `JCCS(✔~)`
+(`sources/integrations/shell/status.py:render_segment`, label `sources/constants.py:SEGMENT_LABEL`; the snippets
+build the same text).
+
+The `nerd` glyphs are the Nerd Fonts check, times, warning and clock icons; the pass and error glyphs are followed by
+a space and `jccs`, like the other sets.
+
+### 6.2 Snippets
+
+`shell/snippets.py:render_snippet(shell, symbols, version)` returns `HEADER` plus the body of `SNIPPETS[shell]`, with
+the `@@...@@` placeholders replaced: `@@VERSION@@`, `@@SHELL@@`, `@@SYMBOLS@@`, `@@PASS@@`, `@@FAIL@@`, `@@ERROR@@`,
+`@@STALE@@` and `@@STALE_AFTER@@`. Placeholders are plain text replacements, not `str.format`, because the bodies are
+full of shell braces. Each symbol text goes through `_checked`, which raises `ValueError` on a quote, a backslash, a
+dollar, a backquote or a line feed (`UNSAFE_SYMBOL_CHARACTERS`), since the texts are written inside quoted shell
+strings.
+
+Design common to every snippet (plan 14 §5.3 to §5.9):
+
+- The hook runs before every prompt and uses shell builtins only: no subprocess, no `jccs` call. It walks up from
+  `$PWD` with `${d%/*}` (bash, zsh) or `string replace` (fish) until it finds a readable `.JCCS/status`.
+- It reads the first line with `read`, builds the segment, appends the stale suffix, and exports `JCCS_PROMPT` and
+  one of `JCCS_PROMPT_PASS`, `JCCS_PROMPT_FAIL`, `JCCS_PROMPT_ERROR`, after unsetting all four. Outside a project
+  every variable is unset.
+- Sourcing a snippet twice installs the hook and the prompt change once: each change is guarded by a test on the
+  current `PROMPT_COMMAND`, `PS1`, `PROMPT` or function.
+
+| Shell  | Constant       | Hook installed by the snippet                     |
+|--------|----------------|---------------------------------------------------|
+| `bash` | `BASH_SNIPPET` | `_jccs_prompt` prepended to `PROMPT_COMMAND`      |
+| `zsh`  | `ZSH_SNIPPET`  | `ZSH_HOOK`, `add-zsh-hook precmd _jccs_prompt`    |
+| `p10k` | `P10K_SNIPPET` | `ZSH_HOOK`, `prompt_jccs`, `instant_prompt_jccs`  |
+| `fish` | `FISH_SNIPPET` | `function _jccs_prompt --on-event fish_prompt`    |
+
+- bash: the hook saves `$?` in `last` first and returns it on every path, so the rest of the prompt still sees the
+  exit status of the user's last command. The time comes from `printf -v now '%(%s)T' -1`.
+  `${JCCS_PROMPT:+[$JCCS_PROMPT] }` is prepended to `PS1`.
+- zsh: the hook runs under `emulate -L zsh` and also stores the segment in `psvar[9]`; `%(9V.[%9v] .)` is prepended
+  to `PROMPT` unless a `p10k` function exists. The time comes from `EPOCHSECONDS` (`zmodload -F zsh/datetime`).
+- p10k: `prompt_jccs` calls the hook, then `p10k segment -f <colour> -t "$JCCS_PROMPT"` (2 green for pass, 1 red for
+  fail, 3 yellow for error). `instant_prompt_jccs` calls `prompt_jccs`, so the segment also shows in the instant
+  prompt. The user adds `jccs` to `POWERLEVEL9K_LEFT_PROMPT_ELEMENTS` or `POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS`.
+- fish: the handler runs on the `fish_prompt` event, before the prompt functions. The age comes from
+  `path mtime --relative` of the status file, not from its epoch field. `fish_right_prompt` is defined only when
+  none exists.
+
+The bash and zsh hooks compare the epoch field of the line with the clock; the fish hook uses the age of the file,
+which is the same value because the file is replaced at the end of each run.
+
+## 7. notify
+
+Desktop notifications of `jccs watch --notify` (plan 14 §3). `build_session` selects the backend once;
+`sources/watch/session.py:WatchSession._notify` decides and sends after each run.
+
+### 7.1 Backend
+
+`select_backend(env, which)` returns `(backend, reason)`:
+
+1. No session bus: `DBUS_SESSION_BUS_ADDRESS` empty and `$XDG_RUNTIME_DIR/bus` absent gives
+   `(None, "no D-Bus session bus")`.
+2. `notify-send` on `PATH`, else `gdbus`, through `shutil.which`.
+3. Neither: `(None, "neither notify-send nor gdbus found")`.
+
+Without a backend the handler prints `jccs: warning: --notify: <reason>; notifications disabled` and the session has
+no `Notifier`.
+
+### 7.2 Command lines
+
+`notification_command(backend, title, body, critical)` builds an argument list:
+
+| Backend       | Arguments                                                                                                 |
+|---------------|-----------------------------------------------------------------------------------------------------------|
+| `notify-send` | `--app-name=jccs`, `--urgency=normal or critical`, `--expire-time=5000`, `--`, title, body                |
+| `gdbus`       | `call --session`, `org.freedesktop.Notifications.Notify`, GVariant strings, `{'urgency': <byte 1 or 2>}` |
+
+`gvariant_string` quotes a text for `gdbus` (`\` and `'` escaped). The expiry is `NOTIFY_EXPIRE_MS`.
+
+### 7.3 Trigger
+
+`should_notify(mode, first, before, after, was_error, is_error)` compares the counted fingerprint sets of the
+previous successful run (`before`) and of this run (`after`, `None` for an error run):
+
+| `mode`   | Notifies                                                                                   |
+|----------|--------------------------------------------------------------------------------------------|
+| `always` | Every run                                                                                  |
+| `new`    | Not the first run; `after` has fingerprints not in `before`                                |
+| `change` | Not the first run; entering the error state, leaving it, or fingerprints added or removed |
+
+The texts are built by `WatchSession._notify`: title `JCCS: <root name>`, body `<n> new, <m> fixed - <c> findings
+(PASSED|FAILED)`, `Clean - PASSED` or `Error - <first line>`; critical when the previous successful run passed and
+this one fails.
+
+### 7.4 Notifier
+
+`Notifier.send(title, body, critical)` returns the warnings to print and never raises:
+
+- Rate limit: a call within `NOTIFY_MIN_GAP` (2 s, monotonic clock) of the last sent one is dropped.
+- The command runs with stdin and stdout `DEVNULL`, stderr captured, timeout `NOTIFY_TIMEOUT` (2 s).
+- A non-zero exit, a timeout or an `OSError` gives `notification failed: <first stderr line>`; after
+  `NOTIFY_MAX_FAILURES` (3) failures in a row, `enabled` turns false and a second warning says so. A success resets
+  the count.
+
+## 8. Extension points
 
 | Change                   | Where                                                                                |
 |--------------------------|--------------------------------------------------------------------------------------|
@@ -139,21 +287,40 @@ missing or invalid file; `save_state` writes through a temporary file and `os.re
 | Another CI provider      | A module in `ci/` with the same shape as `github.py`, called from `check/handler.py` |
 | Another release source   | A `<source>_releases` function in `update/releases.py`, a method in `installers.py`  |
 | Editor integration (LSP) | `editors/` (plan 10 §9, v2)                                                          |
+| Another shell or theme   | A `PromptShell` member, a body in `shell/snippets.py:SNIPPETS`, a case in the tests  |
+| Another symbol set       | A `PromptSymbols` member and a `SymbolSet` in `sources/constants.py:SYMBOL_SETS`     |
+| Another notify backend   | A `BACKEND_*` name, a case in `select_backend` and `notification_command`            |
 
-## 7. Invariants and limits
+## 9. Invariants and limits
 
 INVARIANT: no `GIT_*` variable of the caller reaches git (`sources/utils/git.py:git_environment`; tested by
 `JT_APPLICATION_JCCS_Integrations`).
 INVARIANT: a ref given to `--changed-only` cannot become a git option (`verify_ref`, `--end-of-options`).
 INVARIANT: a release binary is replaced only when its SHA-256 matches the release's `.sha256` file
 (`installers.py:_install_release`; tested by `JT_APPLICATION_JCCS_Update`).
+INVARIANT: an update of an installation with the `[ui]` extra installs the new version with the extra
+(`JT_APPLICATION_JCCS_Update:JT_update_keeps_ui_extra`).
+LIMIT:     `ui_extra_installed` checks only that `textual` is importable, not its version; a `textual` installed
+outside the extra also keeps it.
 INVARIANT: nothing in this package writes outside the project, the JCCS installation, the state directory or the
 GitHub files named by the environment.
+INVARIANT: the prompt snippets start no process: no command substitution, no backquote, no `date`, `cat`, `stat`
+or `jccs` call (`JT_APPLICATION_JCCS_Prompt:JT_prompt_snippets_builtins_only`).
+INVARIANT: in the real shells, the snippets show the segment of `shell/status.py:render_segment`, keep `$?` in bash
+and install the hook and the prompt prefix once (`JT_prompt_snippets_in_shells`, `JT_prompt_snippet_p10k`).
+INVARIANT: 1000 hook runs take under 1 s in bash and zsh (`JT_prompt_snippet_budget`); measured, one hook costs
+about 0.05 to 0.15 ms (1000 runs: bash 0.10 s, zsh 0.05 s, fish 0.15 s).
+LIMIT:     the shell tests are skipped for a shell that is not installed.
 LIMIT:     read-only git queries also run outside this package (`sources/engine/scanner.py`,
 `sources/subcommands/check/fixing.py:dirty_files`, `sources/utils/build_info.py:_git`), through the same
 `sources/utils/git.py:git_run`.
-LIMIT:     `update/releases.py` imports `sources/constants.py`, outside the `utils`/`errors` dependencies allowed by
-plan 01.
+LIMIT:     `git/repository.py`, `update/releases.py`, `update/installers.py`, `shell/status.py` and `shell/snippets.py`
+import `sources/constants.py`, outside the `utils`/`errors` dependencies allowed by plan 01.
 LIMIT:     `ci/` only knows GitHub Actions; GitLab and Jenkins rely on report formats (plan 10 §6).
 LIMIT:     the update of a git checkout uses the `origin` remote and `v*` tags; a checkout without them has no release.
+LIMIT:     there is no starship snippet: a starship `custom` module spawns a shell for each prompt (plan 14 §5.8).
+LIMIT:     a symbol text with a quote, backslash, dollar, backquote or line feed cannot be used (`_checked`).
+INVARIANT: a notification never stops `jccs watch`: `Notifier.send` catches the timeout and `OSError`
+(`JT_APPLICATION_JCCS_Watch:JT_watch_notifications`).
+LIMIT:     a notification dropped by the rate limit is not logged, and the backend is not checked again after start.
 TODO:      `editors/` is empty: `--stdin` and the stable text format are the only editor support (plan 10 §9).

@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ [╔══════════════════════════════════════════════════════════════════════════╗h
+ g║                                                                          ║
+ M║  Apply 2 fixes to src/main.c?                                            ║
+  ║                                                                          ║
+  ║  ▶ [accepted] C-L3 comma, line 8                                         ║
+  ║  @@ -8 +8 @@                                                             ║
+  ║  -int add(int a , int b)                                                 ║
+  ║  +int add(int a, int b)                                                  ║
+  ║                                                                          ║
+  ║                                                                          ║
+  ║    [accepted] C-G7 trailing space, line 10                           ▂▂  ║
+  ║  @@ -10 +10 @@                                                           ║
+  ║  -    return a+b;                                                        ║
+  ║  2 of 2 accepted   y accept  n skip  a accept all                        ║
+  ║                                                                          ║
+  ║                                      ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  ║
+  ║                                           Cancel            Apply        ║▇▇
+  ║                                      ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁  ║ed
+ w║                                                                          ║d
+ t╚══════════════════════════════════════════════════════════════════════════╝y
+
+ e Explain the selected code  n New since the last full run  b Cycle▏^p palette

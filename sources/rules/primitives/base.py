@@ -9,16 +9,10 @@ from sources.analysis.source import SourceFile
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import DEFAULT_TOKEN_EXCLUDED_CONTEXTS
 from sources.enums import CodeContext, Layer
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition, RuleDefinition, Selection
-
-
-# Contexts excluded by default from token checks (plan 03, section 6.2).
-DEFAULT_TOKEN_EXCLUDED_CONTEXTS: frozenset[CodeContext] = frozenset({CodeContext.COMMENT, CodeContext.STRING})
-
-# Message placeholders every check may use (plan 03, section 5.2).
-STANDARD_PLACEHOLDERS: frozenset[str] = frozenset({"code", "check", "path", "line", "column", "name", "value", "limit"})
 
 
 @dataclass(frozen=True, slots=True)

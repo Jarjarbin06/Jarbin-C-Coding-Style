@@ -1,8 +1,9 @@
 import re
 
-from sources.analysis.source import UTF8_BOM, SourceFile
+from sources.analysis.source import SourceFile
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import UTF8_BOM
 from sources.enums import TokenKind
 
 

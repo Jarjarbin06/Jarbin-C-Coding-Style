@@ -6,23 +6,22 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.constants import (
+    DEFAULT_GITHUB_API_URL,
+    DEFAULT_GITHUB_RAW_URL,
+    DEFAULT_PYPI_URL,
+    DISTRIBUTION_NAME,
+    GITHUB_REPOSITORY,
+    PROGRAM_NAME,
+    PROGRAM_VERSION,
+)
+from sources.errors.environment import ProjectEnvironmentError
 
-
-# PyPI distribution of JCCS (plan 12, DIST-02).
-DISTRIBUTION_NAME: str = "jarbin-c-coding-style"
-
-# GitHub repository of JCCS (owner/name).
-GITHUB_REPOSITORY: str = "Jarjarbin06/Jarbin-C-Coding-Style"
 
 # Default service URLs; each can be replaced by an environment variable (mirrors, offline tests with file://).
 PYPI_URL_VARIABLE: str = "JCCS_PYPI_URL"
 GITHUB_API_URL_VARIABLE: str = "JCCS_GITHUB_API_URL"
 GITHUB_RAW_URL_VARIABLE: str = "JCCS_GITHUB_RAW_URL"
-DEFAULT_PYPI_URL: str = "https://pypi.org/pypi"
-DEFAULT_GITHUB_API_URL: str = "https://api.github.com"
-DEFAULT_GITHUB_RAW_URL: str = "https://raw.githubusercontent.com"
 
 # Optional token for the GitHub API rate limit (sent to the GitHub API host only, never printed).
 GITHUB_TOKEN_VARIABLE: str = "GITHUB_TOKEN"
@@ -156,7 +155,7 @@ def service_url(environment: Mapping[str, str], variable: str, default: str) -> 
     return url.rstrip("/")
 
 
-def http_fetcher(environment: Mapping[str, str]) -> Fetcher:
+def http_fetcher(environment: Mapping[str, str], timeout: float = HTTP_TIMEOUT) -> Fetcher:
     """
         Fetcher using the standard library (proxies from the environment, TLS verification on, timeout, size
         cap). The GitHub token, when set, is sent to the GitHub API host only.
@@ -165,6 +164,8 @@ def http_fetcher(environment: Mapping[str, str]) -> Fetcher:
         ----------
         environment : Mapping[str, str]
             Process environment.
+        timeout : float
+            Seconds before a request gives up (HTTP_TIMEOUT; `doctor` uses DOCTOR_HTTP_TIMEOUT).
 
         Returns
         ----------
@@ -182,7 +183,7 @@ def http_fetcher(environment: Mapping[str, str]) -> Fetcher:
             headers["Authorization"] = f"Bearer {token}"
         request: urllib.request.Request = urllib.request.Request(url, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=HTTP_TIMEOUT) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 body: bytes = response.read(MAX_RESPONSE_SIZE + 1)
         except urllib.error.HTTPError as error:
             raise ProjectEnvironmentError(f"Cannot download {url.split('?')[0]}: HTTP {error.code}.") from None

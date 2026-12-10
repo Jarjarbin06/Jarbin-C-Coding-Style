@@ -5,18 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sources.constants import PROGRAM_VERSION
+from sources.constants import BUILD_INFO_FILE, INSTALL_ROOT, PROGRAM_VERSION, RELEASE_SOURCES
 from sources.utils.git import git_run
 
-
-# Root of the JCCS installation (the directory that holds `sources/`).
-INSTALL_ROOT: Path = Path(__file__).resolve().parents[2]
-
-# File written by the release pipeline for installs without git (PyPI, GitHub release).
-BUILD_INFO_FILE: Path = INSTALL_ROOT / "sources" / "build_info.json"
-
-# Release sources a build_info.json may declare.
-RELEASE_SOURCES: frozenset[str] = frozenset({"pypi", "github-release"})
 
 # Value used for what cannot be determined.
 UNKNOWN: str = "unknown"

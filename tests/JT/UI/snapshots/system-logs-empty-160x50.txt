@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Doctor  Update  Self-test  Info  Shell  Logs
+▼ project  ~/demo/.JCCS/logs                                   │                                                               ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+└── No run log. check writes one per run unless --no-log; jccs │                                                               ▊  search                    ▎
+▼ global  ~/.JCCS-global/logs                                  │                                                               ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+└── No global log.                                             │ ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                                               │ ▊                                                                                            ▎
+                                ▏                              │ ▊                                                                                            ▎
+                                                               │ ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔                                      │  ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▎▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Clean project logs (c)                                       │  ▊ ▐X▌ follow  ▎ Open in $EDITOR (e)
+ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁                                      │  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▎▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+ / Search  n Next match  p Previous match  f Follow  t Table or raw  e Open in $EDITOR  c Clean project logs  r Run the check  R Run options  : Comm▏^p palette

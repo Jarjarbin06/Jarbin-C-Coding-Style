@@ -1,0 +1,181 @@
+import os
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from sources.analysis.source import detect_file_kind
+from sources.enums import FileKind
+from sources.utils.globs import match_any_glob
+
+
+# Stat of one polled file: modification time in nanoseconds and size in bytes.
+Stamp = tuple[int, int]
+
+# Snapshot of a poll: stamp of each polled path (absolute, as text).
+Snapshot = Mapping[str, Stamp]
+
+
+@dataclass(frozen=True, slots=True)
+class Poller:
+    """
+        What `jccs watch` polls (plan 14, section 2.2): the source files of the project (or of the given paths), and the
+        config inputs. Hidden directories (`.git`, `.JCCS`) are never walked, so writes of watch itself never trigger a
+        run; symlinks are not followed.
+        (dataclass)
+
+        Attributes
+        ----------
+        root : Path
+            Project root.
+        targets : tuple[Path, ...]
+            Positional paths (files are stat-ed, directories walked); empty: the root.
+        exclude : tuple[str, ...]
+            `-e/--exclude` globs, relative to the root; matching directories are pruned before descending.
+        inputs : tuple[Path, ...]
+            Config inputs stat-ed on every poll (absent ones too: their creation is a change).
+        input_directories : tuple[Path, ...]
+            Directories whose `*.ini` files are config inputs (custom rules).
+    """
+
+    root: Path
+    targets: tuple[Path, ...] = ()
+    exclude: tuple[str, ...] = ()
+    inputs: tuple[Path, ...] = ()
+    input_directories: tuple[Path, ...] = field(default_factory=tuple)
+
+    def _excluded(self, path: Path) -> bool:
+        """
+            Whether a path matches an `--exclude` glob.
+
+            Parameters
+            ----------
+            path : Path
+                Absolute path.
+
+            Returns
+            ----------
+            bool
+                True when excluded.
+        """
+        if not self.exclude:
+            return False
+        try:
+            relative: str = path.relative_to(self.root).as_posix()
+        except ValueError:
+            return False
+        return match_any_glob(relative, self.exclude) or any(relative.startswith(pattern.rstrip("/") + "/") for pattern in self.exclude)
+
+    def _walk(self, directory: Path, stamps: dict[str, Stamp]) -> None:
+        """
+            Stat every source file under a directory.
+
+            Parameters
+            ----------
+            directory : Path
+                The directory.
+            stamps : dict[str, Stamp]
+                Snapshot being filled.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        pending: list[Path] = [directory]
+        while pending:
+            current: Path = pending.pop()
+            try:
+                entries = list(os.scandir(current))
+            except OSError:
+                continue
+            for entry in entries:
+                if entry.name.startswith("."):
+                    continue
+                path: Path = Path(entry.path)
+                try:
+                    if entry.is_dir(follow_symlinks=False):
+                        if not self._excluded(path):
+                            pending.append(path)
+                        continue
+                    if not entry.is_file(follow_symlinks=False) or detect_file_kind(entry.name) is FileKind.OTHER or self._excluded(path):
+                        continue
+                    info: os.stat_result = entry.stat(follow_symlinks=False)
+                except OSError:
+                    continue
+                stamps[entry.path] = (info.st_mtime_ns, info.st_size)
+
+    @staticmethod
+    def _stat(path: Path, stamps: dict[str, Stamp]) -> None:
+        """
+            Stat one file; an absent file is recorded as absent (`(-1, -1)`).
+
+            Parameters
+            ----------
+            path : Path
+                The file.
+            stamps : dict[str, Stamp]
+                Snapshot being filled.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        try:
+            info: os.stat_result = path.stat()
+        except OSError:
+            stamps[str(path)] = (-1, -1)
+            return
+        stamps[str(path)] = (info.st_mtime_ns, info.st_size)
+
+    def snapshot(self) -> dict[str, Stamp]:
+        """
+            Poll once: stamp of every polled path.
+
+            Returns
+            ----------
+            dict[str, Stamp]
+                The snapshot.
+        """
+        stamps: dict[str, Stamp] = {}
+        for target in self.targets or (self.root,):
+            if target.is_dir():
+                self._walk(target, stamps)
+            else:
+                self._stat(target, stamps)
+        for path in self.inputs:
+            self._stat(path, stamps)
+        for directory in self.input_directories:
+            if directory.is_dir():
+                for path in sorted(directory.rglob("*.ini")):
+                    self._stat(path, stamps)
+        return stamps
+
+
+def changed_paths(before: Snapshot, after: Snapshot, root: Path) -> list[str]:
+    """
+        Paths added, removed or modified between two snapshots, relative to the root when inside it, sorted.
+
+        Parameters
+        ----------
+        before : Snapshot
+            Previous snapshot.
+        after : Snapshot
+            New snapshot.
+        root : Path
+            Project root.
+
+        Returns
+        ----------
+        list[str]
+            The changed paths.
+    """
+    keys: set[str] = set(before) | set(after)
+    changed: Iterable[str] = (key for key in keys if before.get(key) != after.get(key))
+    shown: list[str] = []
+    for key in changed:
+        try:
+            shown.append(Path(key).relative_to(root).as_posix())
+        except ValueError:
+            shown.append(key)
+    return sorted(shown)

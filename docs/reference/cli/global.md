@@ -17,24 +17,37 @@ before any subcommand.
 - [`--no-color`](#--no-color)
 - [`--completion`](#--completion)
 - [`--paths`](#--paths)
+- [`--clean`](#--clean)
+- [`--clean-all`](#--clean-all)
+- [`--restore`](#--restore)
+- [`--clean-backups`](#--clean-backups)
 - [Exit codes](#exit-codes)
 - [See also](#see-also)
 
 ## Synopsis
 
 ```text
-jccs [FLAGS] <check|rule|info|update|test> [...]
+jccs [FLAGS] <check|watch|rule|info|update|test|explain|stats|score|history|doctor|init|prompt|ui> [...]
 ```
 
 ## Commands
 
-| Command                    | Effect                                     |
-|----------------------------|--------------------------------------------|
-| [`jccs check`](check.md)   | Scan the project against rules             |
-| [`jccs rule`](rule.md)     | Manage and inspect rules                   |
-| [`jccs info`](info.md)     | Program and environment info (CI-friendly) |
-| [`jccs update`](update.md) | Update **JCCS** itself                     |
-| [`jccs test`](test.md)     | Run **JCCS**'s own internal test suite     |
+| Command | Effect |
+|---|---|
+| [`jccs check`](check.md) | Scan the project against rules |
+| [`jccs watch`](watch.md) | Check the project, then check it again after every file change, until q + Enter or Ctrl-C |
+| [`jccs rule`](rule.md) | Manage and inspect rules |
+| [`jccs info`](info.md) | Program and environment info (CI-friendly) |
+| [`jccs update`](update.md) | Update **JCCS** itself |
+| [`jccs test`](test.md) | Run **JCCS**'s own internal test suite |
+| [`jccs explain`](explain.md) | Explain why a rule exists, how it is set in the project and how to fix or turn it off |
+| [`jccs stats`](stats.md) | Show statistics of the last full check of the project: totals, density, and the rules, files and directories with most findings |
+| [`jccs score`](score.md) | Show the score (0 to 100, A to F) of the last full check of the project, with a badge for READMEs |
+| [`jccs history`](history.md) | Show the recorded check runs of the project |
+| [`jccs doctor`](doctor.md) | Check the installation, the shell files, the project and the global folder, and repair what is safe |
+| [`jccs init`](init.md) | Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore |
+| [`jccs prompt`](prompt.md) | Show the last check result in the shell prompt |
+| [`jccs ui`](ui.md) | Open the terminal user interface: every jccs command with mouse and keyboard |
 
 ## `-h`
 
@@ -43,8 +56,9 @@ jccs [FLAGS] <check|rule|info|update|test> [...]
 | `-h`   | off     | 2.0.0 |
 
 Print short usage line and exit. Also accepted after a subcommand: `jccs check -h`. Cannot be combined with
-[`--help`](#--help), [`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths) (one of them per
-run).
+[`--clean`](#--clean), [`--clean-all`](#--clean-all). Cannot be combined with [`--help`](#--help),
+[`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths), [`--restore`](#--restore),
+[`--clean-backups`](#--clean-backups) (one of them per run).
 
 Example:
 
@@ -59,7 +73,9 @@ jccs -h
 | `--help` | off     | 2.0.0 |
 
 Print full help documentation and exit. Also accepted after a subcommand: `jccs check --help`. Cannot be combined with
-[`-h`](#-h), [`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths) (one of them per run).
+[`--clean`](#--clean), [`--clean-all`](#--clean-all). Cannot be combined with [`-h`](#-h), [`--version`](#--version),
+[`--completion`](#--completion), [`--paths`](#--paths), [`--restore`](#--restore), [`--clean-backups`](#--clean-backups)
+(one of them per run).
 
 Example:
 
@@ -73,8 +89,10 @@ jccs --help
 |-----------------|---------|-------|
 | `-v, --version` | off     | 2.0.0 |
 
-Print program name, version, author and exit. Cannot be combined with [`-h`](#-h), [`--help`](#--help),
-[`--completion`](#--completion), [`--paths`](#--paths) (one of them per run).
+Print program name, version, author and exit. Cannot be combined with [`--clean`](#--clean),
+[`--clean-all`](#--clean-all). Cannot be combined with [`-h`](#-h), [`--help`](#--help),
+[`--completion`](#--completion), [`--paths`](#--paths), [`--restore`](#--restore), [`--clean-backups`](#--clean-backups)
+(one of them per run).
 
 Example:
 
@@ -103,7 +121,9 @@ jccs --no-color
 | `--completion <bash\|zsh\|fish>` | -       | 2.0.0 |
 
 Print a shell completion script to stdout. `<shell>` is one of `bash`, `zsh`, `fish`. Cannot be combined with
-[`-h`](#-h), [`--help`](#--help), [`--version`](#--version), [`--paths`](#--paths) (one of them per run).
+[`--clean`](#--clean), [`--clean-all`](#--clean-all). Cannot be combined with [`-h`](#-h), [`--help`](#--help),
+[`--version`](#--version), [`--paths`](#--paths), [`--restore`](#--restore), [`--clean-backups`](#--clean-backups) (one
+of them per run).
 
 Example:
 
@@ -117,8 +137,9 @@ jccs --completion bash
 |-----------|---------|-------|
 | `--paths` | off     | 2.0.0 |
 
-Print the resolved config, rule and log directories in use. Cannot be combined with [`-h`](#-h), [`--help`](#--help),
-[`--version`](#--version), [`--completion`](#--completion) (one of them per run).
+Print the resolved config, rule and log directories in use. Cannot be combined with [`--clean`](#--clean),
+[`--clean-all`](#--clean-all). Cannot be combined with [`-h`](#-h), [`--help`](#--help), [`--version`](#--version),
+[`--completion`](#--completion), [`--restore`](#--restore), [`--clean-backups`](#--clean-backups) (one of them per run).
 
 Example:
 
@@ -126,13 +147,83 @@ Example:
 jccs --paths
 ```
 
+## `--clean`
+
+| Syntax    | Default | Since |
+|-----------|---------|-------|
+| `--clean` | off     | 2.2.0 |
+
+Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand. Also accepted
+after a subcommand: `jccs check --clean`. Cannot be combined with [`--clean-all`](#--clean-all), [`-h`](#-h),
+[`--help`](#--help), [`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths),
+[`--restore`](#--restore), [`--clean-backups`](#--clean-backups).
+
+Example:
+
+```bash
+jccs check --clean
+```
+
+## `--clean-all`
+
+| Syntax        | Default | Since |
+|---------------|---------|-------|
+| `--clean-all` | off     | 2.2.0 |
+
+Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation. Also
+accepted after a subcommand: `jccs check --clean-all`. Cannot be combined with [`--clean`](#--clean), [`-h`](#-h),
+[`--help`](#--help), [`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths),
+[`--restore`](#--restore), [`--clean-backups`](#--clean-backups).
+
+Example:
+
+```bash
+jccs --clean-all
+```
+
+## `--restore`
+
+| Syntax                | Default | Since |
+|-----------------------|---------|-------|
+| `--restore <project>` | -       | 2.2.0 |
+
+Restore the latest --clean-all backup of a project (folder name) into the .JCCS of the current project. Cannot be
+combined with [`--clean`](#--clean), [`--clean-all`](#--clean-all). Cannot be combined with [`-h`](#-h),
+[`--help`](#--help), [`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths),
+[`--clean-backups`](#--clean-backups) (one of them per run).
+
+Example:
+
+```bash
+jccs --restore my-project
+```
+
+## `--clean-backups`
+
+| Syntax                      | Default | Since |
+|-----------------------------|---------|-------|
+| `--clean-backups <project>` | -       | 2.2.0 |
+
+Remove the --clean-all backups of a project (folder name), or of every project with 'all', after a confirmation. Cannot
+be combined with [`--clean`](#--clean), [`--clean-all`](#--clean-all). Cannot be combined with [`-h`](#-h),
+[`--help`](#--help), [`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths),
+[`--restore`](#--restore) (one of them per run).
+
+Example:
+
+```bash
+jccs --clean-backups all
+```
+
 ## Exit codes
 
-| Exit code | Meaning                    |
-|----------:|----------------------------|
-| `0`       | Success                    |
-| `1`       | Internal error in **JCCS** |
-| `2`       | Bad command line           |
+| Exit code | Meaning                                    |
+|----------:|--------------------------------------------|
+| `0`       | Success                                    |
+| `1`       | Internal error in **JCCS**                 |
+| `2`       | Bad command line                           |
+| `4`       | Environment problem (git, network, files)  |
+| `130`     | Interrupted (<kbd>Ctrl</kbd>+<kbd>C</kbd>) |
 
 ## See also
 

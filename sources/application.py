@@ -6,7 +6,7 @@ from typing import NoReturn
 from sources.cli.parser import ArgumentParser
 from sources.constants import PROGRAM_NAME, ROOT_COMMAND
 from sources.enums import ExitCode
-from sources.errors.exceptions import JccsError
+from sources.errors.base import JccsError, error_message
 from sources.services import Services
 
 
@@ -28,10 +28,8 @@ def _error_parts(error: JccsError) -> tuple[str, str | None]:
         tuple[str, str | None]
             The description and the hint.
     """
-    message: str = str(getattr(error, "message", "") or (error.args[0] if error.args else ""))
+    message: str = error_message(error)
     hint: str | None = error.hint
-    if hint and message.endswith("\n" + hint):
-        message = message[:-len(hint) - 1]
     return message, hint
 
 

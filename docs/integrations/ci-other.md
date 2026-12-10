@@ -11,6 +11,7 @@ shell commands and reads JUnit reports.
 - [Install JCCS in the job](#install-jccs-in-the-job)
 - [Run the check](#run-the-check)
 - [Cache results between jobs](#cache-results-between-jobs)
+- [Gate on the score](#gate-on-the-score)
 - [Jenkins](#jenkins)
 - [Other services](#other-services)
 - [See also](#see-also)
@@ -40,18 +41,29 @@ files and configuration, the reports of two `--ci` runs are byte-identical.
 [`--exit-zero`](../reference/cli/check.md#--exit-zero) turns exit code `84` into `0` for report-only stages. It never
 hides the other exit codes.
 
+Since 2.2.0, `84` also means that the project is over its [`[limits]`](../reference/configuration-file.md#limits),
+the findings tolerated per severity by a grader such as the **Epitech** automated tests. Under `--ci`, the verdict is
+one line on standard error, whatever the format:
+
+```text
+jccs: limits: status=rejected name="Epitech TA" fatal=0/0 major=5/0 minor=12/3
+```
+
+`status` is `accepted` or `rejected`; the line is absent without limits. A script can search it, or read
+`run.limits` of the JSON report: see [Compare with grader limits](../guides/limits.md#detect-the-verdict-in-ci).
+
 ## Install JCCS in the job
 
 The job needs **Python** 3.12, **pipx**, `git`, and access to **PyPI**.
 
 ```bash
-pipx install "jarbin-c-coding-style==2.1.0"
+pipx install "jarbin-c-coding-style==2.2.0"
 export PATH="$HOME/.local/bin:$PATH"
 jccs info --check-env
 ```
 
-Replace `2.1.0` with the version you want, and keep it pinned. In a throwaway container with **Python** 3.12, such as
-the `python:3.12` image, `pip install "jarbin-c-coding-style==2.1.0"` works too. `jccs info --check-env` exits with
+Replace `2.2.0` with the version you want, and keep it pinned. In a throwaway container with **Python** 3.12, such as
+the `python:3.12` image, `pip install "jarbin-c-coding-style==2.2.0"` works too. `jccs info --check-env` exits with
 exit code `4` when **Python**, a dependency or `git` is wrong, so a broken install fails the job before the check.
 
 ## Run the check
@@ -94,6 +106,20 @@ workspace that is not wiped). Follow these rules:
   run with an empty cache and a run with a full one. The other reports and the exit code do not change.
 - **No version in the key:** a cache from another **JCCS** version is cleared on the first run.
 
+## Gate on the score
+
+Since 2.2.0, a job can fail under a minimum score instead of on every finding. `jccs score` reads the last recorded
+check, and `--ci` runs are never recorded, so record the check with `--exit-zero` first:
+
+```bash
+jccs check --exit-zero --no-color --report json:jccs.json
+jccs score --fail-under 80 --badge coding-style.svg
+```
+
+The job fails with exit code `84` when the score is below `80`; a crash or a broken configuration still fails it at
+the first command. Keep `coding-style.svg` as an artifact to show the badge. See
+[Gate a pipeline on the score](../guides/score.md#gate-a-pipeline-on-the-score).
+
 ## Jenkins
 
 Publish the JUnit report with the **JUnit** plugin. This stage never fails on findings and lets the plugin mark the
@@ -121,10 +147,10 @@ The **Warnings Next Generation** plugin can also read `jccs.sarif` with `recordI
 [Install JCCS in the job](#install-jccs-in-the-job), run the check, then publish `jccs-junit.xml` with the JUnit
 task or setting of the service.
 
-| Service                 | Publishes the JUnit report with                          |
-|-------------------------|----------------------------------------------------------|
-| **Azure DevOps**        | The `PublishTestResults@2` task                          |
-| **CircleCI**            | The `store_test_results` step                            |
+| Service                 | Publishes the JUnit report with                           |
+|-------------------------|-----------------------------------------------------------|
+| **Azure DevOps**        | The `PublishTestResults@2` task                           |
+| **CircleCI**            | The `store_test_results` step                             |
 | **Bitbucket Pipelines** | Automatic detection of `test-results/` or `test-reports/` |
 
 On **Bitbucket Pipelines**, write the report into one of those directories:

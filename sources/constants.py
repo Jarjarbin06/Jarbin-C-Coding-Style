@@ -1,4 +1,8 @@
+import re
+from dataclasses import replace
+from collections.abc import Mapping
 from pathlib import Path
+from types import MappingProxyType
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
 from sources.cli.converters import (
@@ -6,9 +10,35 @@ from sources.cli.converters import (
     non_empty_str,
     non_negative_int,
     positive_float,
+    positive_int,
     positive_int_or_auto,
+    watch_debounce,
+    watch_format,
+    watch_interval,
 )
-from sources.enums import OutputFormat, RepeatPolicy, SelfTestFormat, SeverityLevel, Shell, UpdateChannel
+from sources.enums import (
+    ArgumentType,
+    CodeContext,
+    DoctorGroup,
+    GroupBy,
+    HistoryMetric,
+    HookKind,
+    NotifyOn,
+    NodeKind,
+    OutputFormat,
+    PromptShell,
+    PromptSymbols,
+    RepeatPolicy,
+    SelfTestFormat,
+    SeverityLevel,
+    Shell,
+    StatsSection,
+    TokenKind,
+    UiScreen,
+    UpdateChannel,
+)
+from sources.integrations.shell.symbols import SymbolSet
+from sources.rules.arguments import ArgumentSpec
 
 
 # ============================================================
@@ -22,7 +52,7 @@ PROGRAM_NAME: str = "jccs"
 PROGRAM_DESCRIPTION: str = "Check that C sources follow the Epitech C Coding Style (or your own rules)."
 
 # Version of JCCS (keep in sync with pyproject.toml); used by `requires_jccs` and `min_jccs_version`.
-PROGRAM_VERSION: str = "2.1.0"
+PROGRAM_VERSION: str = "2.2.0"
 
 # Author of JCCS, shown by `--version` (keep in sync with pyproject.toml).
 PROGRAM_AUTHOR: str = "NathanAMARAGGI"
@@ -50,6 +80,698 @@ RUNTIME_DEPENDENCIES: dict[str, str] = {
     "jarbin-toolkit-log": "1.0.1.2",
     "jarbin-toolkit-console": "1.0.0.2",
 }
+
+# Optional packages of the `[ui]` extra and their exact pins (plan 12 section 3.4, plan 17 section 10).
+UI_DEPENDENCIES: dict[str, str] = {
+    "textual": "8.2.8",
+}
+
+
+# ============================================================
+# ANALYSIS (lexer, source text)
+# ============================================================
+
+
+# End of a physical line: CRLF, LF or a lone CR (never `str.splitlines`, which also splits on form feeds).
+EOL_PATTERN: re.Pattern[str] = re.compile(r"\r\n|\n|\r")
+
+# UTF-8 byte order mark.
+UTF8_BOM: bytes = b"\xef\xbb\xbf"
+
+# C keywords (C11, plus the C23 spellings of the most common ones).
+KEYWORDS: frozenset[str] = frozenset({
+    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
+    "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return",
+    "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
+    "volatile", "while", "_Alignas", "_Alignof", "_Atomic", "_Bool", "_Complex", "_Generic",
+    "_Imaginary", "_Noreturn", "_Static_assert", "_Thread_local", "bool", "true", "false",
+    "alignas", "alignof", "static_assert", "thread_local", "nullptr", "typeof", "typeof_unqual",
+})
+
+
+# ============================================================
+# DIAGNOSTICS
+# ============================================================
+
+
+# Order of severities, from least to most severe.
+SEVERITY_RANK: Mapping[SeverityLevel, int] = MappingProxyType({
+    SeverityLevel.INFO: 0,
+    SeverityLevel.MINOR: 1,
+    SeverityLevel.MAJOR: 2,
+    SeverityLevel.FATAL: 3,
+})
+
+# Code of the diagnostic emitted when a check or an analysis step crashes.
+INTERNAL_ERROR_CODE: str = "jccs/internal-error"
+
+# Code of the diagnostic emitted once per file that could only be partially parsed.
+SYNTAX_ERROR_CODE: str = "jccs/syntax-error"
+
+# Code of the diagnostic emitted for files that are not valid UTF-8.
+ENCODING_CODE: str = "jccs/encoding"
+
+# Code of the diagnostic emitted for files whose content was not loaded.
+FILE_SKIPPED_CODE: str = "jccs/file-skipped"
+
+# Code of the diagnostic emitted for a fix the verification rejected (plan 07, section 4).
+FIX_REJECTED_CODE: str = "jccs/fix-rejected"
+
+# Internal codes that never count toward failure, whatever the threshold (plan 06, section 4).
+NEVER_COUNTED_CODES: frozenset[str] = frozenset({FILE_SKIPPED_CODE, FIX_REJECTED_CODE})
+
+
+# ============================================================
+# INSTALLATION AND BUILD
+# ============================================================
+
+
+# Root of the JCCS installation (the directory that holds `sources/`).
+INSTALL_ROOT: Path = Path(__file__).resolve().parents[1]
+
+# File written by the release pipeline for installs without git (PyPI, GitHub release).
+BUILD_INFO_FILE: Path = INSTALL_ROOT / "sources" / "build_info.json"
+
+# Release sources a build_info.json may declare.
+RELEASE_SOURCES: frozenset[str] = frozenset({"pypi", "github-release"})
+
+
+# ============================================================
+# RULES AND PRIMITIVES
+# ============================================================
+
+
+# Reference page of each built-in category (docs/reference/rules/<page>.md), in the order of the Epitech C Coding
+# Style; other categories use their name in kebab-case.
+CATEGORY_PAGES: dict[str, str] = {
+    "files_organization": "files-organization",
+    "global_scope": "global-scope",
+    "functions": "functions",
+    "layout_inside_a_function_scope": "layout",
+    "variables_and_types": "variables-and-types",
+    "control_structures": "control-structures",
+    "header_files": "header-files",
+    "advanced": "advanced",
+    "extensions": "extensions",
+}
+
+# Repository page of a file at a release tag: format with `version` and `path` (`jccs explain` links).
+REPOSITORY_FILE_URL: str = PROGRAM_URL + "/blob/v{version}/{path}"
+
+# Prefix of the internal diagnostic codes (`jccs/syntax-error`).
+INTERNAL_CODE_PREFIX: str = "jccs/"
+
+# Suggestions given for an unknown `jccs explain` identifier, and their `difflib` similarity cutoff (plan 15, 3.4).
+EXPLAIN_SUGGESTION_COUNT: int = 3
+EXPLAIN_SUGGESTION_CUTOFF: float = 0.6
+
+# Indent of the `why:` and `see:` lines that `check --explain` prints under a diagnostic.
+EXPLAIN_INDENT: str = " " * 4
+
+# Version of the JSON printed by `jccs explain --json` (plan 15, section 7).
+EXPLAIN_SCHEMA_VERSION: int = 1
+
+# Widest line of a wrapped `jccs explain` paragraph.
+EXPLAIN_WRAP_WIDTH: int = 100
+
+# Line between two explanations of one `jccs explain` run.
+EXPLAIN_SEPARATOR: str = "-" * 40
+
+# Example truncation of `jccs explain` (plan 15, section 6.6): a file longer than the budget keeps its first lines,
+# every marked line with this many lines of context around it, and its last lines.
+EXAMPLE_LINE_BUDGET: int = 12
+EXAMPLE_HEAD_LINES: int = 5
+EXAMPLE_CONTEXT_LINES: int = 2
+EXAMPLE_TAIL_LINES: int = 4
+
+# Rule name meaning "every rule of the category" in `--only <category> <rule>`.
+ANY_RULE: str = "*"
+
+# Lines of code of one kLOC, the unit of the score and stats densities (plan 13, section 7.1).
+LINES_PER_KLOC: int = 1000
+
+# Format of a UTC time in the history store and the snapshots.
+STORE_TIME_FORMAT: str = "%Y-%m-%dT%H:%M:%SZ"
+
+# Format of a local time shown to the user (history tables, stats header).
+LOCAL_TIME_FORMAT: str = "%Y-%m-%d %H:%M"
+
+# Highest score.
+MAXIMUM_SCORE: int = 100
+
+# Hint of `stats` and `score` for a project without a recorded full check.
+NO_SNAPSHOT_HINT: str = "Run 'jccs check' on the whole project first (runs with --no-history, --ci or paths are not kept)."
+
+# Seconds before the update check of `jccs doctor` gives up (plan 16, section 4.6).
+DOCTOR_HTTP_TIMEOUT: float = 3.0
+
+# Version of the JSON printed by `jccs doctor --json` (plan 16, section 4.5).
+DOCTOR_SCHEMA_VERSION: int = 1
+
+# Size above which `jccs doctor` warns about the result cache, in bytes (plan 16, section 4.3).
+CACHE_WARNING_SIZE: int = 512 * 1024 * 1024
+
+# Marker of the git hook written by `jccs init --hooks git` (plan 16, section 3.5).
+HOOK_MARKER: str = "# jccs-hook:"
+
+# Text of the header of every completion script JCCS generates.
+COMPLETION_HEADER: str = "(generated by `jccs --completion"
+
+# Text an rc file holds when it loads the completion at start-up.
+COMPLETION_LOADER: str = "jccs --completion"
+
+# Text an rc file holds when it loads the prompt snippet (`jccs prompt --shell` output or a file made from it).
+PROMPT_LOADER: str = "jccs prompt"
+
+# Entry of the pre-commit configuration written by `jccs init --hooks pre-commit`.
+PRE_COMMIT_ENTRY: str = "id: jccs-check"
+
+# Pre-commit configuration file at the project root.
+PRE_COMMIT_FILE: str = ".pre-commit-config.yaml"
+
+# Mode of the global directory (owner only), checked and restored by `jccs doctor`.
+DIRECTORY_PRIVATE_MODE: int = 0o700
+
+# UTC time stamp of the files `jccs doctor --fix` writes: corrupt files moved aside (`<name>.corrupt-<stamp>`), logs.
+UTC_STAMP_FORMAT: str = "%Y%m%dT%H%M%SZ"
+
+# Label of the score badge and of the shields.io endpoint (plan 13, sections 7.5 and 7.6).
+BADGE_LABEL: str = "coding style"
+
+# Version of the JSON printed by `jccs score --json` (plan 13, section 7.3).
+SCORE_SCHEMA_VERSION: int = 1
+
+# Folder of the global directory holding the snapshot of the last full run of each project (plan 13, section 4.4).
+SNAPSHOT_DIRECTORY_NAME: str = "projects"
+
+# Version of a snapshot file `projects/<id>.json`.
+SNAPSHOT_SCHEMA_VERSION: int = 1
+
+# Version of the JSON printed by `jccs stats --json` (plan 13, section 8.3).
+STATS_SCHEMA_VERSION: int = 1
+
+# Rows kept per `jccs stats` section when `--top` is not given.
+DEFAULT_STATS_TOP: int = 10
+
+# Widest bar of `jccs stats --graph`, in characters.
+STATS_BAR_WIDTH: int = 40
+
+# Characters of a `stats --graph` bar: the counted part, then the rest of the total; and their ASCII fallback.
+STATS_BAR_CHARS: tuple[str, str] = ("█", "░")
+ASCII_STATS_BAR_CHARS: tuple[str, str] = ("#", ".")
+
+# Width used when the terminal size is unknown (history charts, stats bars).
+DEFAULT_TERMINAL_WIDTH: int = 80
+
+# Rule file schema written by this JCCS (`rule --create`, built-in rules); schema 3 adds `[rule] advice` (plan 03).
+RULE_SCHEMA_VERSION: str = "3"
+
+# Rule file schemas this JCCS reads.
+SUPPORTED_RULE_SCHEMAS: tuple[str, ...] = ("2", RULE_SCHEMA_VERSION)
+
+# `[rule]` keys added by a schema, with the first schema that accepts them.
+RULE_KEY_SCHEMAS: dict[str, int] = {"advice": 3}
+
+# Valid argument and parameter name: snake_case words, possibly joined by dots (`placeholders.year`).
+ARGUMENT_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*")
+
+# Valid category, rule name, check ID and example ID: snake_case.
+IDENTIFIER_PATTERN: re.Pattern[str] = re.compile(r"[a-z][a-z0-9_]*")
+
+# Directory of the built-in rule files.
+BUILTIN_RULES_DIRECTORY: Path = INSTALL_ROOT / "sources" / "rules" / "categories"
+
+# Contexts excluded by default from token checks (plan 03, section 6.2).
+DEFAULT_TOKEN_EXCLUDED_CONTEXTS: frozenset[CodeContext] = frozenset({CodeContext.COMMENT, CodeContext.STRING})
+
+# Message placeholders every check may use (plan 03, section 5.2).
+STANDARD_PLACEHOLDERS: frozenset[str] = frozenset({"code", "check", "path", "line", "column", "name", "value", "limit"})
+
+# Parents whose compound body opens with a brace at the end of the header line.
+BLOCK_OWNERS: frozenset[NodeKind] = frozenset({
+    NodeKind.IF_STATEMENT, NodeKind.WHILE_STATEMENT, NodeKind.FOR_STATEMENT, NodeKind.DO_STATEMENT,
+    NodeKind.SWITCH_STATEMENT, NodeKind.CASE_STATEMENT, NodeKind.LABELED_STATEMENT,
+})
+
+# Node kinds of structure, union and enumeration specifiers.
+RECORD_KINDS: tuple[NodeKind, ...] = (NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER, NodeKind.ENUM_SPECIFIER)
+
+# Marker returned when a token is the first code of its line (only indentation before it).
+LINE_START: str = "<line start>"
+
+# Marker returned when a token is the last thing on its line (only trailing whitespace after it).
+LINE_END: str = "<line end>"
+
+# Marker returned when the neighbour of a token is a comment (separated by the given whitespace).
+BEFORE_COMMENT: str = "<comment>"
+
+# Token kinds that end a physical line.
+LINE_BREAK_KINDS: frozenset[TokenKind] = frozenset({TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
+
+# Check kinds reserved for Python code (plan 03, section 7.3); not supported yet.
+RESERVED_KINDS: frozenset[str] = frozenset({"python", "plugin"})
+
+# Node kinds that are declarations inside a function body.
+DECLARATION_KINDS: tuple[NodeKind, ...] = (NodeKind.DECLARATION, NodeKind.TYPE_DEFINITION)
+
+
+# ============================================================
+# PROJECT AND GLOBAL CONFIGURATION
+# ============================================================
+
+
+# Name of the JCCS directory at the project root (config, custom rules, state).
+PROJECT_DIRECTORY_NAME: str = ".JCCS"
+
+# Name of the project config file inside the JCCS directory, without its `.ini` extension.
+CONFIG_FILE_STEM: str = ".jccs"
+
+# Full name of the project config file.
+CONFIG_FILE_NAME: str = f"{CONFIG_FILE_STEM}.ini"
+
+# Content of the `.gitignore` created in the JCCS directory (state that must not be committed).
+PROJECT_GITIGNORE: str = "# Generated by JCCS: local state, never committed.\ncache/\nlogs/\nfix-journal/\nstatus\n"
+
+# Name of the status file in the JCCS directory of a project, read by the shell prompt (plan 14, section 5.1).
+STATUS_FILE_NAME: str = "status"
+
+# Folder of the run logs, inside the JCCS directory.
+LOG_DIRECTORY_NAME: str = "logs"
+
+# Folder of the fix journals, inside the JCCS directory (plan 07, section 6).
+JOURNAL_DIRECTORY: str = "fix-journal"
+
+# Entries of the JCCS directory that JCCS recreates on its own, removed by `--clean` (plan 05, section 10); the
+# result cache is removed separately, wherever `cache_dir` puts it.
+GENERATED_ENTRIES: tuple[str, ...] = (LOG_DIRECTORY_NAME, JOURNAL_DIRECTORY, STATUS_FILE_NAME)
+
+# Answers that confirm a destructive action (`history --forget`, `--clean-all`), compared in lower case.
+CONFIRMATIONS: frozenset[str] = frozenset({"y", "yes"})
+
+# Folder of the global directory that holds the project backups made by `--clean-all` (plan 05, section 10).
+PROJECT_BACKUPS_DIRECTORY_NAME: str = "backups"
+
+# Backups kept per project by `--clean-all`; older ones are removed.
+PROJECT_BACKUP_RETENTION: int = 5
+
+# Value of `--clean-backups` that removes the backups of every project.
+ALL_BACKUPS: str = "all"
+
+# File of a backup that holds the absolute root of the project it was made from.
+BACKUP_ORIGIN_FILE_NAME: str = "origin"
+
+# Value of the cache entry of `project_paths` when the project config turns the cache off.
+CACHE_DISABLED: str = "disabled"
+
+# Schema version of `.jccs.ini` understood by this JCCS (2: `[limits]`).
+PROJECT_CONFIG_VERSION: int = 2
+
+# Default result cache directory, relative to the project root (plan 09, section 6).
+DEFAULT_CACHE_DIRECTORY: str = ".JCCS/cache"
+
+# Keys of the `[jccs]` section (run settings).
+JCCS_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("version", ArgumentType.INT, default=PROJECT_CONFIG_VERSION, minimum=1, maximum=PROJECT_CONFIG_VERSION, description="Schema version of this file."),
+    ArgumentSpec("min_jccs_version", ArgumentType.STR, default="", description="Oldest JCCS version able to check this project, e.g. 2.0.0."),
+    ArgumentSpec("include", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Only analyse files matching these globs (every file stays in the project context)."),
+    ArgumentSpec("exclude", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Files removed from the project entirely (vendored code, build output...)."),
+    ArgumentSpec("max_file_size", ArgumentType.INT, default=1048576, minimum=1, description="Files larger than this many bytes are listed but not loaded."),
+    ArgumentSpec("use_gitignore", ArgumentType.BOOL, default=True, description="In a git repository, only consider files git does not ignore."),
+    ArgumentSpec("fail_on", ArgumentType.ENUM, default=SeverityLevel.MINOR.value, choices=tuple(level.value for level in SeverityLevel), description="Lowest severity that makes the run fail."),
+    ArgumentSpec("max_errors", ArgumentType.INT, default=0, minimum=0, description="Number of failing findings tolerated before the run fails."),
+    ArgumentSpec("strict_heuristics", ArgumentType.BOOL, default=False, description="Let heuristic checks fail the run (manual checks never do)."),
+    ArgumentSpec("cache", ArgumentType.BOOL, default=True, description="Reuse the results of unchanged files between runs (always off under --ci unless --cache is given)."),
+    ArgumentSpec("cache_dir", ArgumentType.STR, default=DEFAULT_CACHE_DIRECTORY, description="Directory of the result cache, relative to the project root."),
+    ArgumentSpec("history", ArgumentType.BOOL, default=True, description="Record each check run in the history of ~/.JCCS-global (false in either the project or the global config turns it off)."),
+    ArgumentSpec("explain", ArgumentType.BOOL, default=False, description="Print why each shown diagnostic matters, as with check --explain."),
+    ArgumentSpec("group_by", ArgumentType.ENUM, default=GroupBy.FILE.value, choices=tuple(item.value for item in GroupBy), description="Blocks of the text report: one per file, rule or severity (check --group-by)."),
+)
+
+# Runs kept per project in the history when no config sets `[history] limit` (plan 13, section 3.4).
+DEFAULT_HISTORY_LIMIT: int = 500
+
+# Keys of the `[history]` section (history store). The limit has no default in the file, so that an unset project
+# value lets the global config decide.
+HISTORY_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("limit", ArgumentType.INT, default=None, minimum=10, maximum=100000, description=f"Runs kept per project in the history, oldest removed first (not set: the global config, else {DEFAULT_HISTORY_LIMIT})."),
+)
+
+# Keys of the `[paths]` section (relative to the .JCCS directory).
+PATHS_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("rules_dir", ArgumentType.STR, default="rules", description="Directory of custom rules (<category>/<name>.ini)."),
+)
+
+# Keys of the `[rules]` section (rule selection).
+RULES_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enable", ArgumentType.LIST, default=(), description="Selectors enabled on top of the stable rules (preview rules included)."),
+    ArgumentSpec("disable", ArgumentType.LIST, default=(), description="Selectors disabled (a selector may name one check: C-L1:check_id)."),
+)
+
+# Universal keys of a `[rule:<id>]` section, besides the rule arguments and `check.<id>.*` keys.
+RULE_SETTING_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enabled", ArgumentType.BOOL, description="Force the rule on or off."),
+    ArgumentSpec("severity", ArgumentType.ENUM, choices=tuple(level.value for level in SeverityLevel), description="Severity of the rule."),
+    ArgumentSpec("include", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Only check files matching these globs."),
+    ArgumentSpec("exclude", ArgumentType.LIST, default=(), item_type=ArgumentType.GLOB, description="Never check files matching these globs."),
+)
+
+# Keys of a `check.<check_id>.<key>` entry of a `[rule:<id>]` section.
+CHECK_SETTING_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enabled", ArgumentType.BOOL, description="Turn one check on or off."),
+    ArgumentSpec("severity", ArgumentType.ENUM, choices=tuple(level.value for level in SeverityLevel), description="Severity of one check."),
+)
+
+# Keys of an `[override:<glob>]` section.
+OVERRIDE_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("enable", ArgumentType.LIST, default=(), description="Selectors enabled for matching files."),
+    ArgumentSpec("disable", ArgumentType.LIST, default=(), description="Selectors disabled for matching files."),
+)
+
+# Keys of the `[limits]` section: tolerated findings per severity, past which an external grader (the Epitech
+# automated tests) rejects the project (plan 05, section 4.6). An empty value means no limit.
+LIMITS_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("name", ArgumentType.STR, default="", description="Name of the grader the limits come from, shown in the verdict (e.g. Epitech TA)."),
+    ArgumentSpec("fatal", ArgumentType.INT, default=None, minimum=0, description="Fatal findings tolerated (not set: no limit)."),
+    ArgumentSpec("major", ArgumentType.INT, default=None, minimum=0, description="Major findings tolerated (not set: no limit)."),
+    ArgumentSpec("minor", ArgumentType.INT, default=None, minimum=0, description="Minor findings tolerated (not set: no limit)."),
+    ArgumentSpec("info", ArgumentType.INT, default=None, minimum=0, description="Info findings tolerated (not set: no limit)."),
+)
+
+# Default seconds between two polls of `jccs watch` (plan 14, section 4.1).
+WATCH_DEFAULT_INTERVAL: float = 0.5
+
+# Default quiet seconds before `jccs watch` re-runs after a change (plan 14, section 2.4).
+WATCH_DEFAULT_DEBOUNCE: float = 0.2
+
+# Keys of the `[watch]` section (plan 05, section 4.7), in the project and the global config. No default in the file,
+# so that an unset project value lets the global config decide; `--on-change` has no key (values are never executed).
+WATCH_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("interval", ArgumentType.FLOAT, default=None, minimum=0.1, maximum=10, description=f"Seconds between two polls of jccs watch (not set: {WATCH_DEFAULT_INTERVAL})."),
+    ArgumentSpec("debounce", ArgumentType.FLOAT, default=None, minimum=0, maximum=5, description=f"Quiet seconds before jccs watch re-runs after a change (not set: {WATCH_DEFAULT_DEBOUNCE})."),
+    ArgumentSpec("clear", ArgumentType.BOOL, default=None, description="Whether jccs watch clears the screen before each run (not set: true)."),
+    ArgumentSpec("notify", ArgumentType.BOOL, default=None, description="Whether jccs watch sends desktop notifications (not set: false)."),
+    ArgumentSpec("notify_on", ArgumentType.ENUM, default=None, choices=tuple(item.value for item in NotifyOn), description="When jccs watch notifies (not set: change)."),
+)
+
+# Name of the limits in the verdict when `[limits] name` is not set.
+DEFAULT_LIMITS_NAME: str = "limits"
+
+# Fixed sections and their keys.
+FIXED_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyType({
+    "jccs": JCCS_KEYS,
+    "paths": PATHS_KEYS,
+    "rules": RULES_KEYS,
+    "history": HISTORY_KEYS,
+    "limits": LIMITS_KEYS,
+    "watch": WATCH_KEYS,
+})
+
+# Sections of `.jccs.ini` added by a schema version, with the first `[jccs] version` that accepts them.
+CONFIG_SECTION_SCHEMAS: MappingProxyType[str, int] = MappingProxyType({"limits": 2, "watch": 2})
+
+# Keys of the `[jccs]` section of the global config (personal keys only: verdict keys stay project-only, plan 05).
+GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if spec.name == "history")
+
+# Theme of `jccs ui` when neither `--theme` nor `[ui] theme` names one (plan 17 section 8.1).
+UI_DEFAULT_THEME: str = "jccs-dark"
+
+# Themes `jccs ui --theme` accepts (plan 17 section 8.1): the JCCS themes, then the built-in themes of the pinned
+# Textual (UI_DEPENDENCIES). Shell completion offers them without importing Textual; a JarTest keeps the list equal to
+# the themes the UI registers.
+UI_THEME_NAMES: tuple[str, ...] = (
+    "jccs-dark", "jccs-light", "jccs-high-contrast", "jccs-ansi",
+    "textual-dark", "textual-light", "nord", "gruvbox", "catppuccin-mocha", "dracula", "tokyo-night", "monokai",
+    "flexoki", "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "solarized-light", "solarized-dark",
+    "rose-pine", "rose-pine-moon", "rose-pine-dawn", "atom-one-dark", "atom-one-light", "ansi-dark", "ansi-light",
+)
+
+# Symbol sets of `jccs ui` (`[ui] symbols`, ui/03 section 3.10): auto picks ascii on non-UTF-8 terminals.
+UI_SYMBOL_SETS: tuple[str, ...] = ("auto", "unicode", "ascii")
+
+# Keys of the `[ui]` section of the global config (plan 05 section 12.2, ui/01 and ui/03). No default in the file:
+# an unset key keeps the built-in behaviour.
+UI_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("theme", ArgumentType.STR, default=None, description=f"Colour theme of jccs ui (not set: {UI_DEFAULT_THEME})."),
+    ArgumentSpec("mouse", ArgumentType.BOOL, default=None, description="Whether jccs ui uses the mouse (not set: true)."),
+    ArgumentSpec("keys", ArgumentType.STR, default=None, description="Custom key bindings of jccs ui, as action:key pairs separated by commas."),
+    ArgumentSpec("bell", ArgumentType.BOOL, default=None, description="Whether jccs ui rings the bell on job failures and PASSED to FAILED (not set: false)."),
+    ArgumentSpec("symbols", ArgumentType.ENUM, default=None, choices=UI_SYMBOL_SETS, description="Symbol set of jccs ui (not set: auto)."),
+    ArgumentSpec("animations", ArgumentType.BOOL, default=None, description="Whether jccs ui animates drawers and scrolling (not set: true)."),
+)
+
+# Sections and keys of the global config `~/.JCCS-global/config.ini` (plan 05, section 2).
+GLOBAL_SECTIONS: MappingProxyType[str, tuple[ArgumentSpec, ...]] = MappingProxyType({
+    "jccs": GLOBAL_JCCS_KEYS,
+    "history": HISTORY_KEYS,
+    "watch": WATCH_KEYS,
+    "ui": UI_KEYS,
+})
+
+# Prefix of per-rule sections.
+RULE_SECTION_PREFIX: str = "rule:"
+
+# Prefix of path-scoped override sections.
+OVERRIDE_SECTION_PREFIX: str = "override:"
+
+# Prefix of per-check keys inside a `[rule:<id>]` section.
+CHECK_KEY_PREFIX: str = "check."
+
+# Built-in presets of `jccs init --preset` (plan 16, section 2): one `<name>.ini` file each.
+BUILTIN_PRESETS_DIRECTORY: Path = INSTALL_ROOT / "sources" / "configs" / "presets"
+
+# Folder of the global directory holding the presets written by the user (plan 16, section 2.4).
+GLOBAL_PRESETS_DIRECTORY_NAME: str = "presets"
+
+# Extension of a preset file.
+PRESET_FILE_SUFFIX: str = ".ini"
+
+# Section of a preset file that describes the preset; every other section is copied into `.jccs.ini`.
+PRESET_SECTION: str = "preset"
+
+# Version of the preset format understood by this JCCS (`[preset] schema`).
+PRESET_SCHEMA_VERSION: int = 1
+
+# Name of a preset: lower-case letters, digits, `-` and `_`, starting with a letter or a digit.
+PRESET_NAME_PATTERN: re.Pattern[str] = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+# Value of `--preset` (and wizard answer) that means the built-in defaults, without any preset; no preset may use it.
+NO_PRESET: str = "none"
+
+# Built-in preset of `jccs init` when `--preset` is not given (plan 16, SETUP-38).
+DEFAULT_PRESET: str = "epitech"
+
+# Longest `extends` chain of a preset (the preset itself included); a longer chain is refused as a likely cycle.
+PRESET_EXTENDS_DEPTH: int = 8
+
+# Keys of the `[preset]` section of a preset file (plan 16, section 2.1).
+PRESET_KEYS: tuple[ArgumentSpec, ...] = (
+    ArgumentSpec("name", ArgumentType.STR, default="", description="Name of the preset; equals the file name without .ini."),
+    ArgumentSpec("description", ArgumentType.STR, default="", description="What the preset is for, shown by --list-presets and the wizard."),
+    ArgumentSpec("schema", ArgumentType.INT, default=PRESET_SCHEMA_VERSION, minimum=1, description="Version of the preset format."),
+    ArgumentSpec("extends", ArgumentType.STR, default="", description="Preset applied first; this preset's values win over it."),
+    ArgumentSpec("min_jccs_version", ArgumentType.STR, default="", description="Oldest JCCS version able to use the preset."),
+)
+
+
+# ============================================================
+# RESULT CACHE
+# ============================================================
+
+
+# Version of the database layout and of the encoded entries; any change of either must increase it.
+CACHE_SCHEMA_VERSION: int = 1
+
+# Name of the database file inside the cache directory.
+CACHE_FILE_NAME: str = "cache.sqlite"
+
+# Most `facts` entries kept by the LRU pruning (two per file version: lexical names and file facts).
+CACHE_MAX_FACT_ENTRIES: int = 50_000
+
+# Most bytes of `facts` keys and data kept by the LRU pruning.
+CACHE_MAX_FACT_BYTES: int = 64 * 1024 * 1024
+
+# Most `files` entries kept by the LRU pruning (one per path, so deleted files are the ones that go).
+CACHE_MAX_FILE_ENTRIES: int = 20_000
+
+# Most bytes of `files` paths, keys and data kept by the LRU pruning.
+CACHE_MAX_FILE_BYTES: int = 32 * 1024 * 1024
+
+# Byte size of one row, by table, used by the pruning.
+CACHE_ROW_SIZES: tuple[tuple[str, str, int, int], ...] = (
+    ("facts", "length(CAST(key AS BLOB)) + length(CAST(data AS BLOB))", CACHE_MAX_FACT_ENTRIES, CACHE_MAX_FACT_BYTES),
+    ("files", "length(CAST(path AS BLOB)) + length(CAST(key AS BLOB)) + length(CAST(data AS BLOB))", CACHE_MAX_FILE_ENTRIES, CACHE_MAX_FILE_BYTES),
+)
+
+
+# ============================================================
+# FIXERS
+# ============================================================
+
+
+# Spaces per indentation level, and columns between two tab stops (rule decision: tab width of 4 columns).
+INDENT_WIDTH: int = 4
+
+# Token kinds that end a physical line.
+BREAK_KINDS: frozenset[TokenKind] = frozenset({TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
+
+# Marker git prints after a line that has no end of line.
+NO_NEWLINE_MARKER: str = "\\ No newline at end of file\n"
+
+# Number of journals kept; older ones are deleted when a new one is created (plan 07, FIX-05).
+JOURNAL_RETENTION: int = 5
+
+# `--rollback` value meaning the most recent journal.
+LATEST_JOURNAL: str = "latest"
+
+# Fix primitives a rule check may name in `fix.kind` (plan 07, section 10). Kept free of imports so the rule
+# loader can validate `fix.kind` without loading the fixers; tests check it matches the fixer registry.
+FIX_KINDS: frozenset[str] = frozenset({
+    # C-G7: trailing spaces and tabs.
+    "strip_trailing_whitespace",
+    # C-G8: empty lines at the start of a file.
+    "remove_leading_blank_lines",
+    # C-G8: empty lines at the end of a file beyond the tolerated number.
+    "trim_trailing_blank_lines",
+    # C-A3: missing line break at the end of a file.
+    "ensure_final_newline",
+    # C-G6: carriage returns in line endings.
+    "normalize_line_endings",
+    # C-L2: tabulations in the indentation.
+    "indent_with_spaces",
+    # C-L2: indentation that is not a whole number of levels.
+    "round_indentation",
+    # C-G3: indentation of preprocessor directives.
+    "indent_directive",
+    # C-L3 / C-V3: spaces around tokens.
+    "fix_spacing",
+    # C-L4: position of curly brackets.
+    "place_braces",
+    # C-G2: exactly one empty line between function implementations.
+    "separate_functions",
+    # C-L6: exactly one blank line after the variable declarations.
+    "blank_after_declarations",
+    # C-L6: blank line inside a function.
+    "remove_blank_line",
+})
+
+
+# ============================================================
+# ENGINE
+# ============================================================
+
+
+# Longest time given to git to list the files of a repository, in seconds.
+GIT_TIMEOUT: float = 30.0
+
+
+# ============================================================
+# OUTPUTS
+# ============================================================
+
+
+# Characters XML 1.0 cannot contain, even escaped (replaced by U+FFFD).
+INVALID_XML_CHARACTERS: re.Pattern[str] = re.compile("[^\t\n\r -퟿-�\U00010000-\U0010ffff]")
+
+# Severity names, from the most to the least severe (report order of the totals).
+SEVERITY_ORDER: tuple[SeverityLevel, ...] = (SeverityLevel.FATAL, SeverityLevel.MAJOR, SeverityLevel.MINOR, SeverityLevel.INFO)
+
+# Console level: per-file findings, review items, per-rule summary and result.
+LEVEL_NORMAL: int = 0
+
+# Console level (`-s`): per-rule summary and result.
+LEVEL_SILENT: int = 1
+
+# Console level (`--super-silent`): result line only.
+LEVEL_SUPER_SILENT: int = 2
+
+# Console level (`--extreme-silent`): nothing.
+LEVEL_EXTREME_SILENT: int = 3
+
+
+# ============================================================
+# INSIGHTS (status, history)
+# ============================================================
+
+# Global config file, in the global directory (plan 05, section 2).
+GLOBAL_CONFIG_FILE_NAME: str = "config.ini"
+
+# History database, in the global directory (plan 13, section 3).
+HISTORY_FILE_NAME: str = "history.sqlite"
+
+# Schema version of the history database this JCCS writes and reads.
+SCHEMA_VERSION: int = 1
+
+
+# ============================================================
+# INTEGRATIONS (git, shell prompt, update)
+# ============================================================
+
+
+# Seconds after which the prompt marks a status as stale (plan 14, section 5.2).
+STALE_AFTER_SECONDS: int = 3600
+
+# Name around the mark of the segment, so the segment says it comes from JCCS: `JCCS(✘ 12)`.
+SEGMENT_LABEL: str = "JCCS"
+
+# Segment texts of each symbol set. Nerd glyphs are Font Awesome code points of Nerd Fonts (check, times, warning,
+# clock).
+SYMBOL_SETS: MappingProxyType[PromptSymbols, SymbolSet] = MappingProxyType({
+    PromptSymbols.UNICODE: SymbolSet("✔", "✘", "!", "~"),
+    PromptSymbols.ASCII: SymbolSet("+", "x", "!", "~"),
+    PromptSymbols.NERD: SymbolSet("\uf00c", "\uf00d", "\uf071", " \uf017"),
+})
+
+# Install methods (build_info sources, plan 12).
+METHOD_GIT: str = "git"
+
+METHOD_RELEASE: str = "github-release"
+
+# PyPI distribution of JCCS (plan 12, DIST-02).
+DISTRIBUTION_NAME: str = "jarbin-c-coding-style"
+
+# GitHub repository of JCCS (owner/name).
+GITHUB_REPOSITORY: str = "Jarjarbin06/Jarbin-C-Coding-Style"
+
+DEFAULT_PYPI_URL: str = "https://pypi.org/pypi"
+
+DEFAULT_GITHUB_API_URL: str = "https://api.github.com"
+
+DEFAULT_GITHUB_RAW_URL: str = "https://raw.githubusercontent.com"
+
+# Directory of the binaries kept for `--rollback` (GitHub release installs).
+BACKUP_DIRECTORY_NAME: str = "backups"
+
+
+# ============================================================
+# SUBCOMMANDS
+# ============================================================
+
+
+# `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
+UNAVAILABLE_FLAGS: tuple[str, ...] = (
+    "baseline", "parallel", "timeout",
+)
+
+# Value of `--output` / `--report` meaning standard output.
+STDOUT_PATH: str = "-"
+
+# JSON Schema of the `check --format json` report (plan 08, section 4).
+REPORT_SCHEMA_FILE: Path = INSTALL_ROOT / "sources" / "outputs" / "json" / "report.schema.json"
+
+STATUS_FAIL: str = "fail"
+
+# Suite of the self-test shipped with the program (plan 11, section 8).
+SELFTEST_SUITE: str = "selftest"
+
+# Suite of the development JarTest suite (tests/, checkout only).
+JARTEST_SUITE: str = "jartest"
+
+# Test statuses.
+STATUS_PASSED: str = "passed"
+
+STATUS_FAILED: str = "failed"
+
+STATUS_ERROR: str = "error"
 
 
 # ============================================================
@@ -122,11 +844,45 @@ GLOBAL_FLAGS: tuple[FlagSpec, ...] = (
         long="--paths",
         description="Print the resolved config, rule and log directories in use."
     ),
+    # Remove the generated files of the project (plan 05, section 10).
+    FlagSpec(
+        name="clean",
+        long="--clean",
+        description="Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand.",
+        inherited=True,
+        conflicts=("clean_all", "usage", "help", "version", "completion", "paths", "restore", "clean_backups"),
+        since="2.2.0",
+    ),
+    # Remove the whole project directory, after a backup (plan 05, section 10).
+    FlagSpec(
+        name="clean_all",
+        long="--clean-all",
+        description="Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation.",
+        inherited=True,
+        conflicts=("clean", "usage", "help", "version", "completion", "paths", "restore", "clean_backups"),
+        since="2.2.0",
+    ),
+    # Restore a backup made by --clean-all (plan 05, section 10).
+    FlagSpec(
+        name="restore",
+        long="--restore",
+        description="Restore the latest --clean-all backup of a project (folder name) into the .JCCS of the current project.",
+        values=(ValueSpec("project", non_empty_str),),
+        since="2.2.0",
+    ),
+    # Remove backups made by --clean-all (plan 05, section 10).
+    FlagSpec(
+        name="clean_backups",
+        long="--clean-backups",
+        description="Remove the --clean-all backups of a project (folder name), or of every project with 'all', after a confirmation.",
+        values=(ValueSpec("project", non_empty_str),),
+        since="2.2.0",
+    ),
 )
 
 # Global flags that select an action, at most one per run.
 GLOBAL_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("usage", "help", "version", "completion", "paths"),
+    ("usage", "help", "version", "completion", "paths", "restore", "clean_backups"),
 )
 
 
@@ -363,6 +1119,57 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         conflicts=("cache",),
         since="2.1.0",
     ),
+    # Explain the shown diagnostics (plan 15, section 9).
+    FlagSpec(
+        name="explain",
+        long="--explain",
+        description="Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html).",
+        conflicts=("summary_only", "super_silent", "extreme_silent"),
+        since="2.2.0",
+    ),
+    # Only what changed since the last full run (plan 13, section 5).
+    FlagSpec(
+        name="since_last",
+        long="--since-last",
+        description="Show only the findings new since the last recorded full check, with New and Fixed counts.",
+        conflicts=("stdin", "diff", "rollback"),
+        since="2.2.0",
+    ),
+    # Blocks of the text report (plan 08, section 4.4).
+    FlagSpec(
+        name="group_by",
+        long="--group-by",
+        description="Group the text report by file, rule or severity (default: [jccs] group_by, file).",
+        values=(ValueSpec("key", GroupBy),),
+        conflicts=("summary_only", "super_silent", "extreme_silent"),
+        since="2.2.0",
+    ),
+    # Largest groups only (plan 08, section 4.5).
+    FlagSpec(
+        name="top",
+        long="--top",
+        description="Show only the N largest groups of the text report (counted findings first).",
+        values=(ValueSpec("n", positive_int),),
+        conflicts=("summary_only", "super_silent", "extreme_silent"),
+        since="2.2.0",
+    ),
+    # Ask before each fix (plan 07, section 12).
+    FlagSpec(
+        name="interactive",
+        short="-i",
+        long="--interactive",
+        description="With --fix, show each safe fix and ask before applying it.",
+        requires=("fix",),
+        conflicts=("diff", "ci", "stdin", "stdin_filelist", "rollback", "super_silent", "extreme_silent"),
+        since="2.2.0",
+    ),
+    # Run not recorded in the history (plan 13, section 4.1).
+    FlagSpec(
+        name="no_history",
+        long="--no-history",
+        description="Do not record this run in the history of ~/.JCCS-global.",
+        since="2.2.0",
+    ),
     # File list from stdin.
     FlagSpec(
         name="stdin_filelist",
@@ -447,6 +1254,104 @@ CHECK_COMMAND: CommandSpec = CommandSpec(
     description="Scan the project against rules.",
     flags=CHECK_FLAGS,
     exclusive_groups=CHECK_EXCLUSIVE_GROUPS,
+    operands=VALUE_PATH,
+)
+
+
+# ============================================================
+# `watch` — re-check on file changes
+# ============================================================
+
+# `check` flags that `watch` accepts with the same meaning, applied to every run (plan 14, section 4.2).
+WATCH_SHARED_FLAGS: tuple[str, ...] = (
+    "root", "config", "exclude", "include", "only", "cache", "no_cache", "fail_on", "strict", "min_severity",
+    "max_errors", "explain", "silent", "summary_only", "format", "report", "changed_only", "group_by", "top",
+)
+
+# Report formats `watch -f` accepts (text screen, or JSON lines).
+WATCH_FORMATS: tuple[str, ...] = ("text", "json")
+
+# Seconds after the debounce start past which a run starts even if files keep changing (plan 14, section 2.4).
+WATCH_DEBOUNCE_CAP: float = 2.0
+
+# Lines read on stdin that stop `watch` (stripped, lower case).
+WATCH_QUIT_WORDS: frozenset[str] = frozenset({"q", "quit"})
+
+# Version of the JSON lines of `watch -f json` (plan 14, section 2.10).
+WATCH_JSON_SCHEMA_VERSION: int = 1
+
+# Shortest time between two desktop notifications, in seconds; one inside the window is dropped (WATCH-10).
+NOTIFY_MIN_GAP: float = 2.0
+
+# Seconds before a notification command is stopped.
+NOTIFY_TIMEOUT: float = 2.0
+
+# Milliseconds a notification stays on screen.
+NOTIFY_EXPIRE_MS: int = 5000
+
+# Consecutive notification failures after which notifications are turned off for the session.
+NOTIFY_MAX_FAILURES: int = 3
+
+# Flags of the `watch` subcommand (plan 14, section 4; plan 02, section 10).
+WATCH_FLAGS: tuple[FlagSpec, ...] = (
+    *(replace(flag, conflicts=tuple(name for name in flag.conflicts if name in WATCH_SHARED_FLAGS), since=flag.since or "2.2.0")
+      if flag.name != "format" else
+      replace(flag, description="Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH.",
+              values=(ValueSpec("format", watch_format),), since="2.2.0")
+      for flag in CHECK_FLAGS if flag.name in WATCH_SHARED_FLAGS),
+    # Poll interval.
+    FlagSpec(
+        name="interval",
+        long="--interval",
+        description=f"Seconds between two scans for changes, 0.1 to 10 (default: [watch] interval, else {WATCH_DEFAULT_INTERVAL}).",
+        values=(ValueSpec("seconds", watch_interval),),
+        since="2.2.0",
+    ),
+    # Debounce.
+    FlagSpec(
+        name="debounce",
+        long="--debounce",
+        description=f"Quiet seconds after a change before the check runs, 0 to 5 (default: [watch] debounce, else {WATCH_DEFAULT_DEBOUNCE}).",
+        values=(ValueSpec("seconds", watch_debounce),),
+        since="2.2.0",
+    ),
+    # No screen clearing.
+    FlagSpec(
+        name="no_clear",
+        long="--no-clear",
+        description="Print each run below the previous one instead of redrawing the screen.",
+        since="2.2.0",
+    ),
+    # Desktop notifications.
+    FlagSpec(
+        name="notify",
+        long="--notify",
+        description="Send a desktop notification after a run (notify-send or gdbus).",
+        since="2.2.0",
+    ),
+    # When to notify.
+    FlagSpec(
+        name="notify_on",
+        long="--notify-on",
+        description="When to notify: change (counted findings changed, or an error appeared or went away), new (new counted findings) or always.",
+        values=(ValueSpec("when", NotifyOn),),
+        since="2.2.0",
+    ),
+    # Hook.
+    FlagSpec(
+        name="on_change",
+        long="--on-change",
+        description="Shell command run after each check, with JCCS_EXIT, JCCS_COUNTED, JCCS_NEW and JCCS_FIXED set.",
+        values=(ValueSpec("command", str),),
+        since="2.2.0",
+    ),
+)
+
+# The `watch` subcommand.
+WATCH_COMMAND: CommandSpec = CommandSpec(
+    name="watch",
+    description="Check the project, then check it again after every file change, until q + Enter or Ctrl-C.",
+    flags=WATCH_FLAGS,
     operands=VALUE_PATH,
 )
 
@@ -756,7 +1661,7 @@ TEST_FLAGS: tuple[FlagSpec, ...] = (
         name="format",
         short="-f",
         long="--format",
-        description="Choose test report format for CI dashboards.",
+        description="Report format: text (each test printed as soon as it has run, as [i/N], then a summary), json or junit for CI dashboards.",
         values=(ValueSpec("format", SelfTestFormat),),
         default=SelfTestFormat.TEXT,
     ),
@@ -800,6 +1705,604 @@ TEST_COMMAND: CommandSpec = CommandSpec(
 
 
 # ============================================================
+# `history` — recorded check runs
+# ============================================================
+
+# Flags of the `history` subcommand (plan 13, section 9).
+HISTORY_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Project whose history is shown.",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # Number of rows.
+    FlagSpec(
+        name="limit",
+        long="--limit",
+        description="Number of runs (or projects) shown, 0 for all (default 20; with --graph, the terminal width).",
+        values=(ValueSpec("n", non_negative_int),),
+        since="2.2.0",
+    ),
+    # Oldest run shown.
+    FlagSpec(
+        name="since",
+        long="--since",
+        description="Show the runs started since a date (2026-11-01) or a duration (30m, 12h, 7d, 2w).",
+        values=(ValueSpec("when", non_empty_str),),
+        since="2.2.0",
+    ),
+    # Partial runs too.
+    FlagSpec(
+        name="all_scopes",
+        long="--all-scopes",
+        description="Include partial runs (paths, --changed-only, --only, --include) besides full runs.",
+        since="2.2.0",
+    ),
+    # Chart instead of the table.
+    FlagSpec(
+        name="graph",
+        long="--graph",
+        description="Draw a terminal chart of the runs instead of the table.",
+        conflicts=("json",),
+        since="2.2.0",
+    ),
+    # Value drawn by the chart.
+    FlagSpec(
+        name="metric",
+        long="--metric",
+        description="Value drawn by --graph.",
+        values=(ValueSpec("metric", HistoryMetric),),
+        default=HistoryMetric.COUNTED,
+        requires=("graph",),
+        since="2.2.0",
+    ),
+    # Registry of the projects.
+    FlagSpec(
+        name="projects",
+        long="--projects",
+        description="List every recorded project with its last result.",
+        conflicts=("graph", "since", "all_scopes"),
+        since="2.2.0",
+    ),
+    # Remove recorded runs.
+    FlagSpec(
+        name="forget",
+        long="--forget",
+        description="Remove the history of the project (asks for confirmation).",
+        conflicts=("graph", "projects", "limit", "since", "all_scopes"),
+        since="2.2.0",
+    ),
+    # Every project.
+    FlagSpec(
+        name="all",
+        long="--all",
+        description="With --forget, remove the history of every project.",
+        requires=("forget",),
+        since="2.2.0",
+    ),
+    # No confirmation.
+    FlagSpec(
+        name="yes",
+        short="-y",
+        long="--yes",
+        description="Do not ask for confirmation before --forget.",
+        requires=("forget",),
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the runs, the projects or the forgotten projects as JSON.",
+        since="2.2.0",
+    ),
+)
+
+# The `history` subcommand.
+HISTORY_COMMAND: CommandSpec = CommandSpec(
+    name="history",
+    description="Show the recorded check runs of the project.",
+    flags=HISTORY_FLAGS,
+)
+
+
+# ============================================================
+# `explain` — why a rule exists
+# ============================================================
+
+# Flags of the `explain` subcommand (plan 15, section 2).
+EXPLAIN_FLAGS: tuple[FlagSpec, ...] = (
+    # Every known code.
+    FlagSpec(
+        name="list",
+        long="--list",
+        description="Print every code with its title, one per line.",
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the explanation (or the list) as JSON.",
+        since="2.2.0",
+    ),
+    # Every example.
+    FlagSpec(
+        name="examples",
+        long="--examples",
+        description="Show every example of the rule, untruncated, instead of the first bad and good ones.",
+        conflicts=("no_examples", "list"),
+        since="2.2.0",
+    ),
+    # No example.
+    FlagSpec(
+        name="no_examples",
+        long="--no-examples",
+        description="Show no example.",
+        conflicts=("examples", "list"),
+        since="2.2.0",
+    ),
+    # Configuration file.
+    FlagSpec(
+        name="config",
+        short="-c",
+        long="--config",
+        description="Configuration file (or directory) whose values are shown as the effective ones.",
+        values=(VALUE_PATH,),
+        since="2.2.0",
+    ),
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Directory where the project discovery starts (default: the current directory).",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+)
+
+# The `explain` subcommand.
+EXPLAIN_COMMAND: CommandSpec = CommandSpec(
+    name="explain",
+    description="Explain why a rule exists, how it is set in the project and how to fix or turn it off.",
+    flags=EXPLAIN_FLAGS,
+    operands=ValueSpec("code", non_empty_str),
+    operand_help="Code to explain: Epitech code, rule ID, check selector, alias or internal code (not with --list).",
+    single_operand=True,
+)
+
+
+# ============================================================
+# `stats` — statistics of the project
+# ============================================================
+
+# Flags of the `stats` subcommand (plan 13, section 8.4). `stats` never analyses: it reads the snapshot of the last
+# full `check` run of the project.
+STATS_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Project whose last recorded check is shown.",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # Sections shown.
+    FlagSpec(
+        name="by",
+        long="--by",
+        description="Show only this section (repeatable); the totals are always shown.",
+        values=(ValueSpec("section", StatsSection),),
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since="2.2.0",
+    ),
+    # Rows per section.
+    FlagSpec(
+        name="top",
+        long="--top",
+        description="Rows per section (the severities section is never cut).",
+        values=(ValueSpec("n", positive_int),),
+        default=DEFAULT_STATS_TOP,
+        since="2.2.0",
+    ),
+    # Rows without failing findings.
+    FlagSpec(
+        name="all_rows",
+        long="--all-rows",
+        description="Also list the rules, files, categories and folders that have no failing finding (always in JSON).",
+        since="2.2.0",
+    ),
+    # Chart instead of the tables.
+    FlagSpec(
+        name="graph",
+        long="--graph",
+        description="Draw each section as horizontal bars (failing findings, then the others) instead of a table.",
+        conflicts=("json",),
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the statistics as JSON.",
+        since="2.2.0",
+    ),
+    # Failure threshold.
+    FlagSpec(
+        name="fail_on",
+        long="--fail-on",
+        description="Lowest severity of a counted finding (default: the one of the recorded check).",
+        values=(ValueSpec("level", SeverityLevel),),
+        since="2.2.0",
+    ),
+    # Lowest severity in the tables.
+    FlagSpec(
+        name="min_severity",
+        long="--min-severity",
+        description="Lowest severity entering the section tables (raised no higher than --fail-on).",
+        values=(ValueSpec("level", SeverityLevel),),
+        default=SeverityLevel.INFO,
+        since="2.2.0",
+    ),
+)
+
+# The `stats` subcommand.
+STATS_COMMAND: CommandSpec = CommandSpec(
+    name="stats",
+    description="Show statistics of the last full check of the project: totals, density, and the rules, files and directories with most findings.",
+    flags=STATS_FLAGS,
+)
+
+
+# ============================================================
+# `score` — score of the last check
+# ============================================================
+
+# Flags of the `score` subcommand (plan 13, section 7.7). `score` never analyses: it reads the snapshot of the last
+# full `check` run of the project.
+SCORE_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Project whose last recorded full check is scored.",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the score as JSON.",
+        conflicts=("shields",),
+        since="2.2.0",
+    ),
+    # SVG badge.
+    FlagSpec(
+        name="badge",
+        long="--badge",
+        description="Also write an SVG badge of the score to this file.",
+        values=(VALUE_PATH,),
+        since="2.2.0",
+    ),
+    # shields.io endpoint.
+    FlagSpec(
+        name="shields",
+        long="--shields",
+        description="Print the shields.io endpoint JSON instead of the text.",
+        conflicts=("json",),
+        since="2.2.0",
+    ),
+    # Minimum score.
+    FlagSpec(
+        name="fail_under",
+        long="--fail-under",
+        description="Exit 84 when the score is below N (0 to 100).",
+        values=(ValueSpec("n", non_negative_int),),
+        since="2.2.0",
+    ),
+    # Strict score.
+    FlagSpec(
+        name="strict",
+        long="--strict",
+        description="Score as with check --strict: every severity counts and review items weigh 0.5.",
+        since="2.2.0",
+    ),
+)
+
+# The `score` subcommand.
+SCORE_COMMAND: CommandSpec = CommandSpec(
+    name="score",
+    description="Show the score (0 to 100, A to F) of the last full check of the project, with a badge for READMEs.",
+    flags=SCORE_FLAGS,
+)
+
+
+# ============================================================
+# `doctor` — health of the installation and the project
+# ============================================================
+
+# Flags of the `doctor` subcommand (plan 16, section 4.1).
+DOCTOR_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Directory where the project discovery starts (default: the current directory).",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # Groups.
+    FlagSpec(
+        name="only",
+        long="--only",
+        description="Run only this group of checks (repeatable).",
+        values=(ValueSpec("group", DoctorGroup),),
+        repeat=RepeatPolicy.ACCUMULATE,
+        default=(),
+        since="2.2.0",
+    ),
+    # No network.
+    FlagSpec(
+        name="offline",
+        long="--offline",
+        description="Skip the update check, the only check that uses the network.",
+        since="2.2.0",
+    ),
+    # JSON output.
+    FlagSpec(
+        name="json",
+        long="--json",
+        description="Print the results as JSON.",
+        since="2.2.0",
+    ),
+    # Repairs.
+    FlagSpec(
+        name="fix",
+        long="--fix",
+        description="Apply the safe local repairs (after a confirmation), then check again.",
+        since="2.2.0",
+    ),
+    # No confirmation.
+    FlagSpec(
+        name="yes",
+        short="-y",
+        long="--yes",
+        description="Do not ask for confirmation before --fix.",
+        requires=("fix",),
+        since="2.2.0",
+    ),
+)
+
+# The `doctor` subcommand.
+DOCTOR_COMMAND: CommandSpec = CommandSpec(
+    name="doctor",
+    description="Check the installation, the shell files, the project and the global folder, and repair what is safe.",
+    flags=DOCTOR_FLAGS,
+)
+
+
+# ============================================================
+# `init` — set up a project
+# ============================================================
+
+# Flags of the `init` subcommand (plan 16, section 3.1).
+INIT_FLAGS: tuple[FlagSpec, ...] = (
+    # Project.
+    FlagSpec(
+        name="root",
+        short="-r",
+        long="--root",
+        description="Directory to set up (default: the current directory; no upward search).",
+        values=(VALUE_PATH,),
+        default=Path("."),
+        since="2.2.0",
+    ),
+    # Preset.
+    FlagSpec(
+        name="preset",
+        long="--preset",
+        description="Preset written into .JCCS/.jccs.ini: a name from --list-presets (default: epitech), the path of a preset file, or none for the built-in defaults.",
+        values=(ValueSpec("preset", non_empty_str),),
+        since="2.2.0",
+    ),
+    # Preset list.
+    FlagSpec(
+        name="list_presets",
+        long="--list-presets",
+        description="List the available presets and where they come from, then exit.",
+        conflicts=("preset", "force", "hooks", "completion", "prompt", "gitignore", "no_gitignore", "yes", "dry_run"),
+        since="2.2.0",
+    ),
+    # Replace.
+    FlagSpec(
+        name="force",
+        long="--force",
+        description="Replace an edited .jccs.ini, a foreign git hook or a foreign completion file, after a backup.",
+        since="2.2.0",
+    ),
+    # Git hook.
+    FlagSpec(
+        name="hooks",
+        long="--hooks",
+        description="Install a git pre-commit hook, a pre-commit framework entry, or none.",
+        values=(ValueSpec("kind", HookKind),),
+        since="2.2.0",
+    ),
+    # Completion.
+    FlagSpec(
+        name="completion",
+        long="--completion",
+        description="Install the completion script of the shell of $SHELL.",
+        since="2.2.0",
+    ),
+    # Prompt.
+    FlagSpec(
+        name="prompt",
+        long="--prompt",
+        description="Print how to add the JCCS segment to the prompt of the shell of $SHELL.",
+        since="2.2.0",
+    ),
+    # Root .gitignore.
+    FlagSpec(
+        name="gitignore",
+        long="--gitignore",
+        description="Add .JCCS/cache/, .JCCS/logs/ and .JCCS/status to the root .gitignore (default).",
+        conflicts=("no_gitignore",),
+        since="2.2.0",
+    ),
+    # No root .gitignore.
+    FlagSpec(
+        name="no_gitignore",
+        long="--no-gitignore",
+        description="Leave the root .gitignore unchanged.",
+        conflicts=("gitignore",),
+        since="2.2.0",
+    ),
+    # No wizard.
+    FlagSpec(
+        name="yes",
+        short="-y",
+        long="--yes",
+        description="Ask no question: use the flags and the defaults.",
+        since="2.2.0",
+    ),
+    # Dry run.
+    FlagSpec(
+        name="dry_run",
+        long="--dry-run",
+        description="Print what would be done, write nothing.",
+        since="2.2.0",
+    ),
+)
+
+# The `init` subcommand.
+INIT_COMMAND: CommandSpec = CommandSpec(
+    name="init",
+    description="Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore.",
+    flags=INIT_FLAGS,
+)
+
+
+# ============================================================
+# `prompt` — shell prompt segment
+# ============================================================
+
+# Flags of the `prompt` subcommand (plan 14, section 5.11).
+PROMPT_FLAGS: tuple[FlagSpec, ...] = (
+    # Snippet of a shell.
+    FlagSpec(
+        name="shell",
+        long="--shell",
+        description="Print the prompt snippet of a shell, to source from its startup file.",
+        values=(ValueSpec("shell", PromptShell),),
+        since="2.2.0",
+    ),
+    # Segment of the current directory.
+    FlagSpec(
+        name="status",
+        long="--status",
+        description="Print the prompt segment of the project of the current directory.",
+        since="2.2.0",
+    ),
+    # Symbol set.
+    FlagSpec(
+        name="symbols",
+        long="--symbols",
+        description="Symbols of the segment: ascii, unicode or nerd (Nerd Font icons).",
+        values=(ValueSpec("symbols", PromptSymbols),),
+        default=PromptSymbols.UNICODE,
+        since="2.2.0",
+    ),
+)
+
+# `prompt` flags that select an action, at most one per run.
+PROMPT_EXCLUSIVE_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("shell", "status"),
+)
+
+# The `prompt` subcommand.
+PROMPT_COMMAND: CommandSpec = CommandSpec(
+    name="prompt",
+    description="Show the last check result in the shell prompt.",
+    flags=PROMPT_FLAGS,
+    exclusive_groups=PROMPT_EXCLUSIVE_GROUPS,
+)
+
+
+# ============================================================
+# `ui` — terminal user interface
+# ============================================================
+
+# Flags of the `ui` subcommand (plan 17 section 2, ui/01 UIN-13).
+UI_FLAGS: tuple[FlagSpec, ...] = (
+    # First tab.
+    FlagSpec(
+        name="screen",
+        long="--screen",
+        description="Tab shown at start (history is an alias of insights).",
+        values=(ValueSpec("screen", UiScreen),),
+        since="2.2.0",
+    ),
+    # Live mode from the start.
+    FlagSpec(
+        name="watch",
+        long="--watch",
+        description="Start in live mode: check again after every file change.",
+        since="2.2.0",
+    ),
+    # Colour theme.
+    FlagSpec(
+        name="theme",
+        long="--theme",
+        description="Colour theme (default: [ui] theme, else jccs-dark); any Textual theme name is accepted.",
+        values=(ValueSpec("name", non_empty_str),),
+        since="2.2.0",
+    ),
+    # Mouse support off.
+    FlagSpec(
+        name="no_mouse",
+        long="--no-mouse",
+        description="Disable mouse support (the terminal keeps its own text selection).",
+        since="2.2.0",
+    ),
+    # Configuration file.
+    FlagSpec(
+        name="config",
+        short="-c",
+        long="--config",
+        description="Use a specific .ini config file/dir instead of the project one.",
+        values=(VALUE_PATH,),
+        since="2.2.0",
+    ),
+)
+
+# The `ui` subcommand.
+UI_COMMAND: CommandSpec = CommandSpec(
+    name="ui",
+    description="Open the terminal user interface: every jccs command with mouse and keyboard.",
+    flags=UI_FLAGS,
+    operands=VALUE_PATH,
+    operand_help="Project directory (default: the project of the current directory, else the Projects tab).",
+    single_operand=True,
+)
+
+
+# ============================================================
 # COMMAND TREE
 # ============================================================
 
@@ -808,6 +2311,6 @@ ROOT_COMMAND: CommandSpec = CommandSpec(
     name=PROGRAM_NAME,
     description=PROGRAM_DESCRIPTION,
     flags=GLOBAL_FLAGS,
-    subcommands=(CHECK_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND),
+    subcommands=(CHECK_COMMAND, WATCH_COMMAND, RULE_COMMAND, INFO_COMMAND, UPDATE_COMMAND, TEST_COMMAND, EXPLAIN_COMMAND, STATS_COMMAND, SCORE_COMMAND, HISTORY_COMMAND, DOCTOR_COMMAND, INIT_COMMAND, PROMPT_COMMAND, UI_COMMAND),
     exclusive_groups=GLOBAL_EXCLUSIVE_GROUPS,
 )

@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                 [?]
+ 0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Doctor  Update  Self-test  Info  Shell  Logs
+▼ project  ~/demo/.JCCS/logs   │               ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+└── No run log. check writes on│               ▊  search                    ▎
+▼ global  ~/.JCCS-global/logs  │               ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+└── No global log.             │ ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+                               │ ▊                                            ▎
+       ▊                       │ ▊                                            ▎
+                               │ ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔      │  ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▎▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Clean project logs (c)       │  ▊ ▐X▌ follow  ▎ Open in $EDITOR (e)
+ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁      │  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▎▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+ / Search  n Next match  p Previous match  f Follow  t Table or raw ▏^p palette

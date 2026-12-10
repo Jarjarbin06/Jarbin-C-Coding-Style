@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ No file to check: jccs found no C file, header or Makefile under ~/demo. Check include and exclude in Project > Configuration.
+╭───────────────────────────────────────────────────╮╭───────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮
+│ ✔ PASSED                                          ││ Score 100 / 100  A                                ││ No limits set                                      │
+│ 0 finding(s) >= minor within max_errors 0         ││ [█████████████████████████]                       ││ Edit in Project > Configuration                    │
+│ No finding: the project passes.                   ││ density 0.0 per kLOC                              │╰────────────────────────────────────────────────────╯
+╰───────────────────────────────────────────────────╯╰───────────────────────────────────────────────────╯
+╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮╭──────────────────╮
+│ FATAL 0          ││ MAJOR 0          ││ MINOR 0          ││ INFO 0           ││ REVIEW 0         ││ HIDDEN 0         ││ NEW -            ││ FIXED -          │
+│ counted          ││ counted          ││ counted          ││ shown            ││ manual 0         ││ below info       ││ no ref           ││ no ref           │
+╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯╰──────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Counted over the last 30 runs                                                                                                                                │
+│ No recorded full run yet: jccs check records one.                                                                                                            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮╭──────────────────────────────────────────────────────────────────────────────╮
+│ Top rules (counted)                                                          ││ Top files (counted)                                                          │
+│  Nothing to fix.                                                             ││  Nothing to fix.                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────╯
+╭──────────────────────────────────────────────────────────────────────────────╮╭──────────────────────────────────────────────────────────────────────────────╮
+│ Last run                                                                     ││ Scope and settings                                                           │
+│  run #1   0000-00-00 00:00   0 s                                             ││  whole project, 0 files analysed, 0 skipped                                  │
+│  cache: 0/0 file(s) from cache                                               ││  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│ (xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ││ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx │
+│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ││ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/demo/.JCCS/.jccs.ini, 42   │
+│ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/demo/.JCCS/cache)          ││ active rules                                                                 │
+│  not recorded in history                                                     ││  0 run settings differ from the config (R)                                   │
+│  no previous full run to compare with                                        ││  min severity info, since-last off                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────────────╯
+ ▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔▔
+   r Run     R Options   X Export    w Live    E Explain
+ ▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁▁
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ f Fix all safe fixes  X Export the report  r Run the check  R Run options  : Command console  J Jobs panel  E Explain a code  ? Help  q Back       ▏^p palette

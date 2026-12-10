@@ -11,9 +11,13 @@ every team member uses the same settings.
 - [Create the configuration file](#create-the-configuration-file)
 - [Choose the files to check](#choose-the-files-to-check)
 - [Set the failure threshold](#set-the-failure-threshold)
+- [Set grader limits](#set-grader-limits)
 - [Change rule arguments](#change-rule-arguments)
 - [Turn rules on and off](#turn-rules-on-and-off)
 - [Set up the result cache](#set-up-the-result-cache)
+- [Choose the report layout](#choose-the-report-layout)
+- [Set watch defaults](#set-watch-defaults)
+- [Set your UI preferences](#set-your-ui-preferences)
 - [Check the resolved configuration](#check-the-resolved-configuration)
 - [Combine with command-line flags](#combine-with-command-line-flags)
 - [See also](#see-also)
@@ -36,14 +40,23 @@ The directory then holds:
 
 ```text
 .JCCS/
-├── .gitignore      Local state never committed: cache/, logs/, fix-journal/
+├── .gitignore      Local state never committed: cache/, logs/, fix-journal/, status
 ├── .jccs.ini       Project configuration
 └── rules/          Custom rules, <category>/<name>.ini
 ```
 
-The generated `.jccs.ini` lists every key of `[jccs]`, `[paths]` and `[rules]` with its default value, then one
+The generated `.jccs.ini` lists every key of `[jccs]`, `[paths]`, `[rules]`, `[history]` and `[limits]` with its
+default value, then one
 commented `[rule:<id>]` block per built-in rule with its arguments and defaults. Uncomment and edit what you need.
 Commit `.JCCS/.jccs.ini` and `.JCCS/rules/` with your code.
+
+Since 2.2.0, `jccs init` creates the same directory on purpose, from the built-in `epitech` preset unless you name
+another one with `--preset <name>`: the built-in `strict` (every rule, every severity fails) or `relaxed` (only
+`major` and `fatal` fail, no limit), or one of your own. A preset is a set of values and comments, built-in or
+written by your team, for any key of the file. The file is then edited like any other. See [Set up a project](init.md#use-a-preset).
+
+Files written since 2.2.0 say `version = 2` in `[jccs]`. An older file that says `version = 1` keeps working; raise it
+to `2` before you add a `[limits]` section.
 
 **JCCS** looks for the project root from the working directory upwards: the first directory that holds `.JCCS/` or
 `.git` is the root. The search stops at the root of the git repository, so a `.JCCS/` above it is never used.
@@ -89,6 +102,25 @@ max_errors = 10
 - **`max_errors`:** the number of counted findings tolerated before the run fails. Raise it while you adopt
   **JCCS** on an existing project, then lower it.
 - **`strict_heuristics`:** `true` lets heuristic findings count. Manual review items never count.
+
+## Set grader limits
+
+Since 2.2.0, the `[limits]` section tells whether a grader that tolerates some findings per severity would accept the
+project. The built-in `epitech` and `strict` presets set the limits of the **Epitech** automated tests:
+
+```ini
+[limits]
+name = Epitech TA
+fatal = 0
+major = 0
+minor = 3
+info =
+```
+
+Each value is the number of findings of that severity tolerated; an empty value means no limit. A severity over its
+limit makes `jccs check` exit with `84`, whatever `fail_on` and `max_errors`, and the output ends with a
+`Limits (Epitech TA): ACCEPTED` or `REJECTED` line. [Compare with grader limits](limits.md) covers the verdict, the
+reports and CI.
 
 ## Change rule arguments
 
@@ -157,6 +189,53 @@ cache_dir = .JCCS/cache
 
 [Speed up checks with the cache](caching.md) explains what invalidates the cache and how to use it in CI.
 
+## Choose the report layout
+
+Since 2.2.0, `group_by` in `[jccs]` sets the blocks of the text report of `jccs check` and `jccs watch`: one per
+`file` (the default), `rule` or `severity`:
+
+```ini
+[jccs]
+group_by = rule
+```
+
+`--group-by` replaces it for one run. The `json`, `junit`, `sarif`, `github` and `html` formats ignore it.
+[Group the text report](reports.md#group-the-text-report) shows each layout.
+
+## Set watch defaults
+
+Since 2.2.0, the `[watch]` section sets the defaults of [`jccs watch`](watch.md) for the project. It needs
+`version = 2` in `[jccs]`:
+
+```ini
+[watch]
+interval = 1
+notify = true
+```
+
+- **Keys:** `interval`, `debounce`, `clear`, `notify` and `notify_on`. An empty key keeps the default.
+- **Personal defaults:** put the same section in `~/.JCCS-global/config.ini` to use it in every project. A key set in
+  the project file wins over the global file, and a flag wins over both.
+- **Restart:** `jccs watch` reads the section when it starts.
+
+The keys are described in [Configuration file](../reference/configuration-file.md#watch).
+
+## Set your UI preferences
+
+Since 2.2.0, the `[ui]` section of `~/.JCCS-global/config.ini` holds your settings of [`jccs ui`](ui.md): theme,
+mouse, keys, bell, symbols and animations. It belongs to the global file only: in `.JCCS/.jccs.ini`, `[ui]` is an
+unknown section and stops the command with exit code `3`.
+
+```ini
+[ui]
+theme = jccs-light
+bell = true
+```
+
+The UI reads the file when it starts, and again on <kbd>Ctrl</kbd>+<kbd>R</kbd>. You can also edit it from
+`jccs ui`, in **Project** > **Configuration** (`f` switches to the global file). The keys are described in
+[Configuration file](../reference/configuration-file.md#ui).
+
 ## Check the resolved configuration
 
 `jccs --paths` prints the locations **JCCS** uses for the project of the working directory. `jccs info --config-path`
@@ -219,6 +298,7 @@ Command-line flags apply to one run and never change the file. The configuration
 | `--only <category> <rule> ...`               | Replaces the rule set of `[rules]` and `enabled`               |
 | `--cache <dir>`                              | Turns the cache on in `<dir>`, even under `--ci`               |
 | `--no-cache`                                 | Turns the cache off: no read, no write                         |
+| `--group-by <key>`                           | Replaces `group_by`                                            |
 
 For example, this run keeps the project settings but ignores the `tests` directory and fails only on `major`
 findings:
@@ -236,4 +316,5 @@ file is resolved from the directory of the file. See [`--config`](../reference/c
 - [Select rules](selecting-rules.md): run a subset of the rules, per run or per path
 - [Custom rules](custom-rules.md): add your own rules in `.JCCS/rules/`
 - [Caching](caching.md): what the result cache keeps and when it is used
+- [Set up a project](init.md): create the file from a preset with `jccs init`
 - [`jccs check`](../reference/cli/check.md): every flag that overrides a key for one run

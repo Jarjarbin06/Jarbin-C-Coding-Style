@@ -47,7 +47,9 @@ docs/
 │   ├── first-check.md
 │   └── first-fix.md
 ├── guides/                       How-to guides: one task per page
+│   ├── init.md
 │   ├── configuration.md
+│   ├── limits.md
 │   ├── selecting-rules.md
 │   ├── custom-rules.md
 │   ├── reports.md
@@ -55,13 +57,22 @@ docs/
 │   ├── caching.md
 │   ├── reviewing.md
 │   ├── updating.md
-│   └── shell-completion.md
+│   ├── shell-completion.md
+│   ├── history.md
+│   ├── cleaning.md
+│   ├── explaining.md
+│   ├── statistics.md
+│   ├── score.md
+│   ├── doctor.md
+│   ├── watch.md
+│   └── ui.md
 ├── integrations/                 How-to guides for external tools
 │   ├── ci-github.md
 │   ├── ci-gitlab.md
 │   ├── ci-other.md
 │   ├── ci-trust.md
 │   ├── git-hooks.md
+│   ├── shell-prompt.md
 │   └── editors/                  One page per editor
 │       ├── README.md             What every setup relies on, editor list, common problems
 │       ├── vscode.md
@@ -73,15 +84,25 @@ docs/
 │   ├── cli/                      Generated: one page per command
 │   │   ├── global.md
 │   │   ├── check.md
+│   │   ├── watch.md
 │   │   ├── rule.md
 │   │   ├── info.md
 │   │   ├── update.md
-│   │   └── test.md
+│   │   ├── test.md
+│   │   ├── history.md
+│   │   ├── prompt.md
+│   │   ├── explain.md
+│   │   ├── stats.md
+│   │   ├── score.md
+│   │   ├── doctor.md
+│   │   ├── init.md
+│   │   └── ui.md
 │   ├── rules/                    Generated: one page per category (C-O, C-G, C-F, C-L, C-V, C-C, C-H, C-A, extensions)
 │   │   ├── README.md
 │   │   └── <category>.md
 │   ├── configuration-file.md
 │   ├── rule-file-format.md
+│   ├── preset-format.md
 │   ├── report-formats.md
 │   ├── exit-codes.md
 │   └── environment-variables.md

@@ -2,7 +2,7 @@
 
 Code:    sources/selftest/
 Plans:   devs/plans/11-testing-and-quality-assurance.md
-Checked: 2026-12-03
+Checked: 2026-12-10
 
 The self-test shipped with the program: the tests `jccs test` runs in every installation, including releases that
 do not contain `tests/`.
@@ -57,7 +57,7 @@ jccs test
   -> subcommands.test.handler._cases
        -> selftest.cases.selftest_cases(services)            (id, function) pairs
        -> subcommands.test.runner.plain_call(function)       TestCase(id="selftest/<id>", suite="selftest")
-  -> subcommands.test.runner.run_cases                       captured output, --timeout budget
+  -> subcommands.test.runner.run_cases                       captured output, --timeout budget, on_result progress
   -> subcommands.test.render                                 text / json / junit
 ```
 
@@ -65,11 +65,11 @@ jccs test
 
 ## 6. Extension points
 
-| Change                | Where                                                                                                  |
-|-----------------------|--------------------------------------------------------------------------------------------------------|
-| New golden test       | A function in `cases.py` and an entry in `GOLDEN_CASES`                                                |
-| New environment check | `sources/subcommands/info/handler.py:environment_checks`; add its name to the list in `selftest_cases` |
-| New rule example      | An `[example:*]` section in the rule `.ini`: picked up automatically                                   |
+| Change                | Where                                                                                    |
+|-----------------------|------------------------------------------------------------------------------------------|
+| New golden test       | A function in `cases.py` and an entry in `GOLDEN_CASES`                                  |
+| New environment check | `sources/setup/info.py:environment_checks`; add its name to the list in `selftest_cases` |
+| New rule example      | An `[example:*]` section in the rule `.ini`: picked up automatically                     |
 
 A change of the rule set or of the report format can change `SAMPLE_EXPECTED` or the golden results: update them in
 the same change.
@@ -81,7 +81,8 @@ examples fail.
 INVARIANT: the JSON report produced by the pipeline validates against the shipped schema
 (`sources/utils/schema.py:schema_errors`).
 LIMIT:     `cases.py` imports `environment_checks` and `REPORT_SCHEMA_FILE` from `sources/subcommands/info/handler.py`,
-so the self-test depends on a subcommand module.
+which re-exports them from `sources/setup/info.py` and `sources/constants.py`, so the self-test depends on a
+subcommand module.
 LIMIT:     environment check names are listed by hand in `selftest_cases` (`python`, `RUNTIME_DEPENDENCIES`,
 `builtin_rules`); a new check of `environment_checks` is not tested until it is added there.
 LIMIT:     when the built-in rules fail to load, the `rules/...` cases are omitted and only

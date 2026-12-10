@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                 [?]
+ 0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Live   Live mode is off. w starts it.             │
+     Start  w         Pause  p        Run now  r   │ Runs  0 runs
+                                                   │  #  Time  Took  Trigger  R
+                                                   │
+ Session                                           │
+ Interval  0.5                                     │
+                                                   │
+ Debounce  0.2                                     │
+                                                   │
+ ▐X▌ Auto back-off  effective 0.5 s                │
+  Save to   Ctrl+W                                 │             ▍
+                                                   │ ──────────────────────────
+ Notifications                                  ▇▇ │ No run yet.
+ ▐X▌ Desktop notifications                         │
+ When      change    ▼     Send test               │
+                                                   │
+                                                   │
+                                                   │
+ Hook                                              │
+ command run after each live run (make -s test)    │
+
+ p Pause or resume live mode  Y Copy the equivalent jccs watch comma▏^p palette

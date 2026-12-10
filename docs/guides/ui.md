@@ -1,0 +1,370 @@
+# Use the terminal UI
+
+[Documentation](../README.md) › Guides › Terminal UI
+
+Run every `jccs` command from one full-screen terminal application, with the keyboard or the mouse, with `jccs ui`
+(since 2.2.0). Use it to browse findings, review fixes, edit rules and the configuration, and follow a project live.
+
+## Contents
+
+- [Before you start](#before-you-start)
+- [Start the UI](#start-the-ui)
+- [The screen](#the-screen)
+- [The tabs](#the-tabs)
+- [Keys](#keys)
+- [Run a check](#run-a-check)
+- [Fix files](#fix-files)
+- [Live mode](#live-mode)
+- [The command console](#the-command-console)
+- [Jobs](#jobs)
+- [Writes and confirmations](#writes-and-confirmations)
+- [Themes and symbols](#themes-and-symbols)
+- [Settings](#settings)
+- [Limits](#limits)
+- [Exit codes](#exit-codes)
+- [See also](#see-also)
+
+## Before you start
+
+- **The `[ui]` extra:** `jccs ui` needs the **Textual** package, which the default installation does not include.
+  Install it with **pipx**, or from a checkout, as [Installation](../getting-started/installation.md#install-the-terminal-ui)
+  explains:
+
+  ```bash
+  pipx inject jarbin-c-coding-style textual==8.2.8
+  ```
+
+- **A terminal:** both standard input and standard output must be a terminal, with `TERM` set to a type that moves
+  the cursor (not `dumb`). The screen needs at least 80 columns and 24 lines.
+- **Scripts and pipes:** use `jccs check` there. `jccs ui` refuses to start without a terminal.
+
+## Start the UI
+
+From any folder of a project:
+
+```bash
+jccs ui
+```
+
+**JCCS** finds the project as `jccs check` does: the nearest parent folder with `.JCCS/` or a git work tree. Give a
+directory to open another project:
+
+```bash
+jccs ui ../other-project
+```
+
+- **With a project:** the UI opens the project on its last tab (else **Overview**) and starts a check.
+- **Without a project:** the UI opens the last project you used, else the **Projects** tab.
+- **A folder without `.JCCS/`:** **Overview** shows `Not set up: <root> has no .JCCS directory.` and no check runs.
+  Press `i` in **Projects**, or use **Project** > **Init**, to set it up.
+- **An invalid configuration:** the UI still starts, on **Project** > **Configuration**, with the loader message.
+  **Overview**, **Findings** and **Fixes** stay disabled until the file is valid.
+
+The flags choose the first tab, start live mode, set the theme or turn the mouse off:
+
+```bash
+jccs ui --screen findings
+jccs ui --watch
+jccs ui --theme jccs-light
+jccs ui --no-mouse
+```
+
+`--screen history` opens **Insights** > **History**. Every other tab than `projects` needs a project. Every flag is in
+the [`jccs ui` reference](../reference/cli/ui.md).
+
+## The screen
+
+From top to bottom:
+
+| Part              | Shows                                                                                            |
+|-------------------|--------------------------------------------------------------------------------------------------|
+| Header            | Version, project, run number, time and duration, verdict, limits, live mark, jobs, unread notices |
+| Tab bar           | The nine tabs, numbered `0` to `8`; short labels below 120 columns                               |
+| Sub-tab bar       | The sub-tabs of the current tab, when it has some                                                |
+| Tab content       | Tables, forms and views of the tab                                                               |
+| Notification line | The last notice                                                                                  |
+| Footer            | The main keys of the focused screen                                                              |
+
+- **Verdict:** `PASSED <n>`, `FAILED <n>` or `ERROR`, with `(stale)` when the files or the run settings changed
+  since the run. `<n>` is the number of findings that count toward failure.
+- **Clicks:** a click on the verdict opens **Overview**, on the live mark toggles live mode, on the jobs opens the
+  jobs panel, on the project opens **Projects**.
+- **Narrow terminals:** the header drops the jobs, the live mark, the duration, the time and the run number, in that
+  order, when the line is too long.
+- **Notices:** every message also goes to the notifications drawer (<kbd>N</kbd>). Opening it marks them read.
+
+Below 80 columns or 24 lines, the UI shows `Terminal too small: <width>x<height>, need 80x24. Resize the terminal;
+nothing is lost.` until you resize the terminal.
+
+## The tabs
+
+| Key | Tab      | Sub-tabs                                              | You use it to                                                       |
+|----:|----------|-------------------------------------------------------|---------------------------------------------------------------------|
+| `0` | Projects | -                                                     | Open, create, set up and forget projects                            |
+| `1` | Overview | -                                                     | See the verdict, score, limits, severity tiles, trend, top rules    |
+| `2` | Findings | -                                                     | Filter, group and sort the findings, open a file, export a report   |
+| `3` | Rules    | Catalogue, Detail, Editor, Custom, Explain            | Turn rules on and off, change their settings, write custom rules    |
+| `4` | Insights | History, Stats, Score                                 | Follow the recorded runs, the statistics, the score and the badge   |
+| `5` | Fixes    | Session, Journals                                     | Accept or skip each safe fix, apply them, roll back a fix run       |
+| `6` | Live     | -                                                     | Check again after every change, with a hook, notifications, exports |
+| `7` | Project  | Configuration, Init, Presets, Maintenance, Paths      | Edit `.jccs.ini` and `config.ini`, set up, clean, restore backups   |
+| `8` | System   | Doctor, Update, Self-test, Info, Shell, Logs          | Check and repair the installation, update, read the logs            |
+
+Tabs `1` to `6` are disabled without a project. Each tab is the screen of one or more commands:
+
+- **Projects:** the projects of the [history](history.md) and the projects you opened recently. `a` opens a
+  directory, `n` creates a project, `i` sets up the selected one, `d` forgets its history, and `D` forgets every
+  project after you type `all`.
+- **Overview:** the tiles `fatal`, `major`, `minor`, `info`, `review`, `hidden`, `new` and `fixed` open
+  **Findings** filtered on them. `f` fixes every safe fix, `X` exports the report.
+- **Findings:** the table of `jccs check`, with the line `<n> of <m> shown  <h> hidden below <level>  <k> filtered`.
+  <kbd>Enter</kbd> opens the File screen: the source with a gutter, the diagnostics of the file, the fix preview, and
+  `o` to open your `$VISUAL` or `$EDITOR` at the line.
+- **Rules:** the settings of `jccs rule`, kept as pending changes until <kbd>Ctrl</kbd>+<kbd>S</kbd> saves them
+  after a diff. The Custom sub-tab edits rule files and validates them as you type.
+- **Insights:** the data of `jccs history`, `jccs stats` and `jccs score`. `!` records a full check.
+- **Project:** the configuration editor has a structured view and a raw view (`t`), checks the file with the same
+  loader as `jccs check`, and saves after a diff. `f` switches to the global `config.ini`.
+- **System:** the UI runs `jccs doctor --offline` once per session; a sub-tab that needs attention is marked.
+
+The Explain viewer (<kbd>E</kbd>, or `e` on a row) shows the same text as [`jccs explain`](explaining.md), and can
+disable the rule for the project, a file or a glob.
+
+## Keys
+
+Press <kbd>?</kbd> or <kbd>F1</kbd> on any screen for its keys, the list keys and the global keys. The help is
+built from the key map, so it always matches. These keys work on every screen:
+
+| Key                                                         | Does                                                   |
+|-------------------------------------------------------------|--------------------------------------------------------|
+| <kbd>0</kbd> to <kbd>8</kbd>                                | Go to a tab                                            |
+| <kbd>[</kbd>, <kbd>]</kbd>                                  | Previous and next sub-tab                              |
+| <kbd>Ctrl</kbd>+<kbd>Tab</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> | Next and previous tab              |
+| <kbd>r</kbd>, <kbd>F5</kbd>                                 | Run the check                                          |
+| <kbd>R</kbd>                                                | Run panel: the options of the next runs                |
+| <kbd>w</kbd>                                                | Toggle live mode                                       |
+| <kbd>:</kbd>                                                | Command console                                        |
+| <kbd>J</kbd>                                                | Jobs panel                                             |
+| <kbd>N</kbd>                                                | Notifications                                          |
+| <kbd>E</kbd>                                                | Explain the selected code, or ask for one              |
+| <kbd>Ctrl</kbd>+<kbd>P</kbd>                                | Command palette: tabs, actions, themes, recent lines   |
+| <kbd>?</kbd>, <kbd>F1</kbd>                                 | Help                                                   |
+| <kbd>q</kbd>, <kbd>Esc</kbd>                                | Back: close the overlay, leave the view, or quit       |
+| <kbd>Ctrl</kbd>+<kbd>Q</kbd>                                | Quit                                                   |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd>                                | Copy the selected text, or quit without a selection    |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd>                                | Suspend to the shell; `fg` comes back                  |
+| <kbd>Ctrl</kbd>+<kbd>L</kbd>                                | Redraw                                                 |
+| <kbd>Ctrl</kbd>+<kbd>R</kbd>                                | Reload the project and the global configuration        |
+
+Every table and list takes the same keys:
+
+| Key                                                        | Does                          |
+|------------------------------------------------------------|-------------------------------|
+| <kbd>j</kbd>, <kbd>k</kbd> or the arrows                   | Move down and up              |
+| <kbd>g</kbd>, <kbd>G</kbd> or <kbd>Home</kbd>, <kbd>End</kbd> | First and last row         |
+| <kbd>Ctrl</kbd>+<kbd>D</kbd>, <kbd>Ctrl</kbd>+<kbd>U</kbd> | Half a page down and up       |
+| <kbd>Enter</kbd>                                           | Open the row                  |
+| <kbd>/</kbd>                                               | Search                        |
+| <kbd>s</kbd>, <kbd>S</kbd>                                 | Sort, reverse the sort        |
+| <kbd>m</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd>                 | Mark the row, mark every row  |
+| <kbd>y</kbd>, <kbd>Y</kbd>                                 | Copy the value, copy the row  |
+| <kbd>.</kbd>, <kbd>Shift</kbd>+<kbd>F10</kbd>              | Menu of the row               |
+| <kbd>x</kbd>                                               | Clear the filters             |
+
+In **Findings**, `F`, `M`, `W`, `i` and `v` show or hide the `fatal`, `major`, `minor` and `info` findings and the
+review items. `<` and `>` lower and raise the minimum severity, `b` cycles the grouping, `f` fixes the selection.
+
+With the mouse, click a tab, a button, a row or a header part. Drag over text to select it, then press
+<kbd>Ctrl</kbd>+<kbd>C</kbd> to copy it. `--no-mouse` leaves the mouse to the terminal, for its own selection.
+
+## Run a check
+
+<kbd>r</kbd> runs `jccs check` on the project with the current run settings. A new check replaces the result of the
+previous one, and every tab follows the new result.
+
+<kbd>R</kbd> opens the Run panel, a drawer with the options of `jccs check` in sections: Scope, Files, Rules,
+Overrides, Outcome, Display and Advanced. It shows the equivalent command line, and its keys are:
+
+| Key                          | Does                                                      |
+|------------------------------|-----------------------------------------------------------|
+| <kbd>F5</kbd>                | Run with these settings                                   |
+| <kbd>F2</kbd>                | Presets: `Configuration`, `Staged files`, yours           |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the settings as a preset                             |
+| <kbd>F8</kbd>, <kbd>F9</kbd> | Reset the focused field, reset every field                |
+| <kbd>Ctrl</kbd>+<kbd>W</kbd> | Write the chosen fields to the project configuration      |
+| <kbd>y</kbd>                 | Copy the command line                                     |
+| <kbd>R</kbd>                 | Close the panel                                           |
+
+- **Display fields** (minimum severity, since last, group by, top) change the shown result at once, without a run.
+- **Analysis fields** (scope, files, rules, outcome) mark the result `(stale)` until the next run.
+- **Saved per project:** the UI keeps the run settings and presets of each project for the next session.
+
+> [!NOTE]
+> A check of the UI is not recorded in the [history](history.md): it runs with `--no-history`. Tick **Record in
+> history** in the Advanced section for the next runs, or press `!` in **Insights** to record a full check.
+
+## Fix files
+
+**Fixes** > **Session** lists every safe fix of the last result, file by file, as `jccs check --fix -i` does:
+
+| Key                                    | Does                                              |
+|----------------------------------------|---------------------------------------------------|
+| <kbd>y</kbd>, <kbd>Space</kbd>         | Accept the fix                                    |
+| <kbd>n</kbd>                           | Skip the fix                                      |
+| <kbd>a</kbd>, <kbd>A</kbd>             | Accept the rest of the file, every pending fix    |
+| <kbd>z</kbd>, <kbd>Z</kbd>             | Skip the rest of the file, every pending fix      |
+| <kbd>d</kbd>, <kbd>D</kbd>             | Diff of the accepted fixes, of every safe fix     |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd>           | Apply the accepted fixes                          |
+
+Applying asks `Write <n> fixes to <m> files? A journal is kept (jccs check --rollback).`, then reports
+`<n> fixes written to <m> files (journal <id>)` and runs a check. **Fixes** > **Journals** lists the fix journals:
+`u` rolls one back, as `jccs check --rollback` does, and keeps a file edited since the fix.
+
+The `f` key of **Overview** writes every safe fix after the same question, with a **Review first** button that
+opens the session instead. In **Findings**, `f` fixes the selected or marked rows. See [Fixing](fixing.md) for what a
+safe fix changes.
+
+## Live mode
+
+<kbd>w</kbd> starts or stops live mode, as [`jccs watch`](watch.md) does: the UI checks the project again after
+every change of a source file or of the configuration. `--watch` starts it with the UI.
+
+The **Live** tab holds the session: **Start**, **Pause** (`p`), **Run now** (<kbd>r</kbd>), the interval (`0.1` to
+`10` seconds) and the debounce (`0` to `5` seconds), desktop notifications, a hook command, JSON lines
+(`.JCCS/live.jsonl` by default) and report files, and the log of the runs. <kbd>Ctrl</kbd>+<kbd>W</kbd> writes the
+session values that differ from the `[watch]` section to the project configuration, after a preview.
+
+- **No record, no fix:** live runs never record the history and never fix a file.
+- **Hook:** the command runs with `/bin/sh -c` in the project after each run. The UI asks
+  `Run this command after each live run?` in each session and whenever the text changes, and never stores it.
+
+## The command console
+
+<kbd>:</kbd> opens the console. Type any `jccs` command line, with or without `jccs` in front, and press
+<kbd>Enter</kbd>:
+
+```text
+check --summary-only
+```
+
+- **Output:** the console shows the output with its colours and the exit code. A `check` of the open project also
+  updates the tabs.
+- **Questions:** a command that asks a question, such as `jccs check --fix -i`, reads the answer from the same field.
+- **Keys:** <kbd>Tab</kbd> completes, <kbd>Up</kbd> and <kbd>Down</kbd> walk the history of the last 200 lines,
+  <kbd>Ctrl</kbd>+<kbd>C</kbd> cancels the running command, <kbd>Ctrl</kbd>+<kbd>D</kbd> ends its input,
+  <kbd>Ctrl</kbd>+<kbd>S</kbd> saves the output to a file, <kbd>Ctrl</kbd>+<kbd>F</kbd> searches it.
+- **Refused:** `jccs ui` inside the console prints `jccs ui cannot run inside jccs ui.`
+
+`jccs test` and `jccs update` run in a separate **Python** process; every other command runs inside the UI.
+
+## Jobs
+
+Each action of the UI is a job: a check, a write, an export, a console command. <kbd>J</kbd> opens the jobs panel,
+with the columns `#`, `State`, `Kind`, `Title`, `Started`, `Time` and `Result`, and the output of the selected job:
+
+| Key              | Does                         |
+|------------------|------------------------------|
+| <kbd>Enter</kbd> | Show the output of the job   |
+| <kbd>c</kbd>     | Cancel the job               |
+| <kbd>t</kbd>     | Run the job again            |
+| <kbd>y</kbd>     | Copy its command line        |
+| <kbd>D</kbd>     | Clear the finished jobs      |
+
+Jobs run side by side, with these rules:
+
+- **Checks** read the files together. A new check of the project cancels the running one.
+- **Writes** (fixes, rollbacks, configuration and rule files, `init`, clean and restore) run one at a time, never
+  during a check. A write cannot be cancelled once it has started.
+- **Read-only jobs** (listings, exports, doctor, self-test) run four at a time; the others wait in the queue.
+- **An update** runs alone: every new job is refused with `Update in progress: wait for it to end.`
+
+The header shows the number of running jobs. A failed job shows a notice; <kbd>J</kbd> shows its output.
+
+## Writes and confirmations
+
+Every action that writes a file shows what it changes first, then asks:
+
+- **Configuration and rule files:** a diff of the whole file, then **Apply**. When the file changed on disk since the
+  UI read it, choose **Reapply**, **Discard** or **Cancel**.
+- **Destructive actions:** forgetting histories, deleting backups and similar actions name what they remove.
+  <kbd>Enter</kbd> cancels them: click the confirm button, or move the focus to it first.
+- **Typed confirmations:** forgetting every project and deleting every backup need the word `all`. Removing `.JCCS/`
+  needs the name of the project folder.
+- **Quit:** with unsaved changes, the UI asks `Discard <n> unsaved changes and quit?` (`Discard <n> accepted fixes and
+  quit?` for a fix session). A running write or update ends first: the UI shows `Finishing a write...` and quits after.
+
+After an update from **System** > **Update** or the console, the UI asks `Restart jccs ui?`. Until it restarts, every
+new action is refused with `JCCS was updated: restart jccs ui before running anything else (System > Update).`, and
+the header shows `restart needed`.
+
+## Themes and symbols
+
+| Theme                | Use                                                |
+|----------------------|----------------------------------------------------|
+| `jccs-dark`          | Default                                            |
+| `jccs-light`         | Light terminal background                          |
+| `jccs-high-contrast` | Strong contrast                                    |
+| `jccs-ansi`          | The 16 colours of your terminal palette            |
+
+Every **Textual** theme name is accepted too: the error of an unknown name lists them, and the shell completion offers
+every name after `jccs ui --theme` (see [Shell completion](shell-completion.md)). The theme comes from
+`--theme`, else `theme` in the `[ui]` section, else `jccs-dark`. The command palette (<kbd>Ctrl</kbd>+<kbd>P</kbd>)
+changes it for the session.
+
+`--no-color`, `NO_COLOR` or `JCCS_NO_COLOR` turn the UI monochrome and stop the animations. On a terminal that is not
+UTF-8, or with `TERM=linux`, the UI draws ASCII symbols.
+
+## Settings
+
+The `[ui]` section of the global configuration file `~/.JCCS-global/config.ini` holds your settings of `jccs ui`:
+
+```ini
+[ui]
+theme = jccs-light
+mouse = true
+keys = run:f6, quit:ctrl+x
+bell = true
+symbols = auto
+animations = false
+```
+
+- **`keys`:** `action:key` pairs, separated by commas, change the global keys. The action names are in the help
+  screen (`run`, `run_panel`, `console`, `jobs`, `quit`...). A key of a screen, or a key already used, is refused.
+- **Warnings:** an unknown theme or a refused key is a notice at start, and the default stays. An invalid value
+  ignores the whole file: the UI starts with the defaults and says `Global configuration ignored: <reason>`.
+- **Reload:** <kbd>Ctrl</kbd>+<kbd>R</kbd> reads the file again.
+
+Every key is in [Configuration file](../reference/configuration-file.md#ui). The UI also keeps its own state in
+`~/.JCCS-global/ui/`: the last project, the tab and run settings of each project, the recent projects
+(`state.json`), and the console history (`console-history`). A broken `state.json` is ignored.
+
+## Limits
+
+- **Clipboard:** copies use the OSC 52 escape sequence. Some terminals disable it: the UI cannot tell, and the
+  notice says `Copied` anyway. Large rule payloads (over 64 KiB) are saved to a file instead.
+- **tmux:** inside **tmux**, the mouse needs `set -g mouse on` in your `~/.tmux.conf`. The keys work without it.
+- **Run panel:** the Baseline, Parallel workers and Timeout fields are shown but disabled, as the flags are not
+  available yet.
+- **One project at a time:** opening another project closes the current one.
+- **Crash:** the UI restores the terminal, prints `jccs: internal error: the traceback is in <file>`, and exits with
+  exit code `1`. The file is `~/.JCCS-global/logs/ui-<time>.log`; **System** > **Logs** lists it.
+
+## Exit codes
+
+| Exit code | Meaning                                                                                       |
+|----------:|-----------------------------------------------------------------------------------------------|
+| `0`       | You quit the UI                                                                               |
+| `1`       | The UI crashed; the traceback is in the crash log                                             |
+| `2`       | No terminal, `TERM` unset or `dumb`, bad path, `--screen` without a project, unknown theme    |
+| `4`       | **Textual** is missing or cannot be imported, `--config` path without a file                  |
+
+An invalid project configuration never stops the UI, so it never returns `3`. The messages are in
+[Troubleshooting](../troubleshooting.md#jccs-ui-needs-a-terminal).
+
+## See also
+
+- [`jccs ui`](../reference/cli/ui.md): every flag of the command
+- [Watch a project](watch.md): live mode on the command line
+- [Fixing](fixing.md): what a safe fix changes and how to undo it
+- [Configuration file](../reference/configuration-file.md#ui): every key of the `[ui]` section
+- [Troubleshooting](../troubleshooting.md#jccs-ui-needs-a-terminal): start-up messages and their fix

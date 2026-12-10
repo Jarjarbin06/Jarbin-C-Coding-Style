@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                 [?]
+ 0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Session  Journals
+                  The 5 newest journals are kept (jccs check --fix, UI applies)
+
+
+
+
+
+
+
+  No fix journal. A journal is written each time fixes are applied with Keep a
+  journal on; the 5 newest are kept.
+
+
+
+
+
+
+
+
+
+
+ y Accept the fix  n Skip the fix  a Accept the rest of the file  A ▏^p palette

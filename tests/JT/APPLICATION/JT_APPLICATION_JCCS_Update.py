@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -10,21 +11,28 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.cli.parser import ArgumentParser
-from sources.constants import ROOT_COMMAND
-from sources.enums import ExitCode
-from sources.errors.exceptions import ProjectEnvironmentError, UsageError
-from sources.integrations.update.installers import InstallTarget, asset_name, detect_install
-from sources.integrations.update.releases import (
+from sources.constants import (
     DEFAULT_GITHUB_API_URL,
     DEFAULT_GITHUB_RAW_URL,
     DEFAULT_PYPI_URL,
     DISTRIBUTION_NAME,
     GITHUB_REPOSITORY,
-    Release,
-    changelog_section,
-    parse_release_version,
-    select_latest,
+    ROOT_COMMAND,
 )
+from sources.enums import ExitCode
+from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.usage import UsageError
+from sources.integrations.update.installers import (
+    InstallTarget,
+    _install_pypi,
+    _sync_dependencies,
+    asset_name,
+    detect_install,
+    manual_command,
+    requirement,
+    ui_extra_installed,
+)
+from sources.integrations.update.releases import Release, changelog_section, parse_release_version, select_latest
 from sources.integrations.update.state import load_state
 from sources.services import Services
 from sources.subcommands.update.handler import run_update
@@ -223,7 +231,7 @@ def JT_update_pypi() -> None:
             Assertion(False, "updated without a terminal and without --yes")
         code, out = _update(["--yes"], state_home, **options)
         Assertion(code == ExitCode.OK and "from 2.0.0 to 2.1.0" in out, "update result")
-        Assertion(runner.commands[-1][1:] == ["-m", "pip", "install", f"{DISTRIBUTION_NAME}==2.1.0"], f"install command {runner.commands[-1]}")
+        Assertion(runner.commands[-1][1:] == ["-m", "pip", "install", requirement("2.1.0", ui_extra_installed())], f"install command {runner.commands[-1]}")
         state = load_state(Path(state_home) / "jccs")
         Assertion(state.previous is not None and state.previous.version == "2.0.0", "previous install not recorded")
         options["build"] = _build("pypi", "2.1.0")
@@ -243,7 +251,7 @@ def JT_update_pypi() -> None:
             Assertion(False, "unknown pin accepted")
         options["build"] = _build("pypi", "2.2.0b1")
         code, out = _update(["--rollback", "--yes"], state_home, **options)
-        Assertion("to 2.1.0" in out and runner.commands[-1][-1] == f"{DISTRIBUTION_NAME}==2.1.0", "rollback")
+        Assertion("to 2.1.0" in out and runner.commands[-1][-1] == requirement("2.1.0", ui_extra_installed()), "rollback")
         code, out = _update(["--notes", "--channel", "stable"], state_home, **options)
         Assertion(out.startswith("## [2.1.0]") and "New rules" in out, "notes")
         try:
@@ -252,6 +260,40 @@ def JT_update_pypi() -> None:
             Assertion("Nothing to roll back" in str(error), "empty rollback message")
         else:
             Assertion(False, "rollback without history accepted")
+
+
+def JT_update_keeps_ui_extra() -> None:
+    """
+        The `[ui]` extra is kept by every installer when it is installed, and only then (plan 12 section 3.4).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        for installer, head in (("pipx", ["pipx", "install", "--force"]), ("uv", ["uv", "tool", "install", "--force"])):
+            runner: _Runner = _Runner()
+            target: InstallTarget = InstallTarget("pypi", installer, Path(directory))
+            for keep in (True, False):
+                try:
+                    _install_pypi(target, "2.1.0", runner, keep)
+                except ProjectEnvironmentError:
+                    continue
+                Assertion.eq(runner.commands[-1], [*head, requirement("2.1.0", keep)], f"{installer} command")
+        runner = _Runner()
+        _install_pypi(InstallTarget("pypi", "pip", Path(directory)), "2.1.0", runner, True)
+        Assertion.eq(runner.commands[-1][-1], f"{DISTRIBUTION_NAME}[ui]==2.1.0", "pip keeps the extra")
+        _install_pypi(InstallTarget("pypi", "pip", Path(directory)), "2.1.0", runner, False)
+        Assertion.eq(runner.commands[-1][-1], f"{DISTRIBUTION_NAME}==2.1.0", "pip without the extra")
+        if shutil.which("uv") is not None:
+            _sync_dependencies(Path(directory), runner, True)
+            Assertion.eq(runner.commands[-1], ["uv", "sync", "--extra", "ui"], "checkout keeps the extra")
+            _sync_dependencies(Path(directory), runner, False)
+            Assertion.eq(runner.commands[-1], ["uv", "sync"], "checkout without the extra")
+        target = InstallTarget("pypi", "pipx", Path(directory))
+        Assertion.eq(manual_command(target, "2.1.0", True), f"pipx install --force '{DISTRIBUTION_NAME}[ui]==2.1.0'", "manual command with the extra")
+        Assertion.eq(manual_command(target, "2.1.0", False), f"pipx install --force {DISTRIBUTION_NAME}==2.1.0", "manual command")
 
 
 def JT_update_release_binary() -> None:

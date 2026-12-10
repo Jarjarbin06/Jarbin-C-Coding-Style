@@ -51,7 +51,7 @@ def render_usage(chain: tuple[CommandSpec, ...]) -> str:
         parts.append("<" + "|".join(command.subcommand_names) + ">")
         parts.append("[...]")
     if command.operands is not None:
-        parts.append(f"[{command.operands.display()} ...]")
+        parts.append(command.operands.display() if command.single_operand else f"[{command.operands.display()} ...]")
     return " ".join(parts)
 
 
@@ -116,7 +116,8 @@ def render_help(chain: tuple[CommandSpec, ...]) -> str:
     lines: list[str] = [f"{_program_line(chain)} - {command.description}", "", render_usage(chain)]
     if command.operands is not None:
         lines.extend(["", "Arguments:"])
-        lines.extend(_table([(f"{command.operands.display()} ...", "Files or directories to process (default: the whole project).")]))
+        display: str = command.operands.display() if command.single_operand else f"{command.operands.display()} ..."
+        lines.extend(_table([(display, command.operand_help)]))
     if command.subcommands:
         lines.extend(["", "Commands:"])
         lines.extend(_table([(subcommand.name, subcommand.description) for subcommand in command.subcommands]))

@@ -1,18 +1,18 @@
 import os
 import tempfile
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 
+from sources.constants import SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckReport
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
-from sources.errors.exceptions import ProjectEnvironmentError
-
-
-# Severity names, from the most to the least severe (report order of the totals).
-SEVERITY_ORDER: tuple[SeverityLevel, ...] = (SeverityLevel.FATAL, SeverityLevel.MAJOR, SeverityLevel.MINOR, SeverityLevel.INFO)
+from sources.errors.environment import ProjectEnvironmentError
+from sources.explain.model import ShortExplanation
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,15 +32,18 @@ class ReportView:
             Heuristic findings and manual review items, sorted.
         multi_check_rules : frozenset[str]
             Rules that have several checks (their display code includes the check ID).
+        explanations : Mapping[str, ShortExplanation]
+            What `--explain` prints under the diagnostics, by rule ID (empty without `--explain`, plan 15, 9.1).
     """
 
     report: CheckReport
     findings: tuple[Diagnostic, ...]
     review_items: tuple[Diagnostic, ...]
     multi_check_rules: frozenset[str]
+    explanations: Mapping[str, ShortExplanation] = field(default_factory=lambda: MappingProxyType({}))
 
     @classmethod
-    def build(cls, report: CheckReport) -> "ReportView":
+    def build(cls, report: CheckReport, explanations: Mapping[str, ShortExplanation] | None = None) -> "ReportView":
         """
             Build the view of a report.
 
@@ -48,6 +51,8 @@ class ReportView:
             ----------
             report : CheckReport
                 The report.
+            explanations : Mapping[str, ShortExplanation] | None
+                Short explanations by rule ID (`--explain`), or None.
 
             Returns
             ----------
@@ -60,6 +65,7 @@ class ReportView:
             findings=tuple(item for item in diagnostics if not item.review),
             review_items=tuple(item for item in diagnostics if item.review),
             multi_check_rules=frozenset(rule.id for rule in report.catalog.rules.values() if len(rule.checks) > 1),
+            explanations=MappingProxyType(dict(explanations or {})),
         )
 
     def code(self, diagnostic: Diagnostic) -> str:

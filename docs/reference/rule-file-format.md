@@ -62,12 +62,13 @@ Required. Metadata of the rule.
 
 | Key              | Type                               | Default                    | Effect                                                     |
 |------------------|------------------------------------|----------------------------|------------------------------------------------------------|
-| `schema`         | `2`                                | required                   | Schema version; any other value is refused                 |
+| `schema`         | `2` or `3`                         | required                   | Schema version; any other value is refused                 |
 | `id`             | `<category>/<name>`                | required                   | Must match the file location                               |
 | `code`           | text                               | `[epitech] ref`, else `id` | Code shown in reports                                      |
 | `title`          | text                               | `<name>`, capitalised      | Short title in lists and reports                           |
 | `summary`        | text                               | empty                      | One-paragraph description                                  |
-| `rationale`      | text                               | empty                      | Why the rule exists; SARIF `help`                          |
+| `rationale`      | text                               | empty                      | Why the rule exists; SARIF `help`, `jccs explain`          |
+| `advice`         | text                               | empty                      | How to fix a finding by hand; schema 3, since 2.2.0        |
 | `applies_to`     | list of [file kinds](#value-lists) | `c, h`                     | Files the checks run on                                    |
 | `severity`       | `info`, `minor`, `major`, `fatal`  | required                   | Severity of every check that does not set its own          |
 | `detection`      | `automatic`, `heuristic`, `manual` | `automatic`                | Default detection of the checks                            |
@@ -76,13 +77,21 @@ Required. Metadata of the rule.
 | `deprecated_by`  | text                               | empty                      | Rule that replaces this one                                |
 | `aliases`        | list                               | empty                      | Extra selectors, e.g. an older code                        |
 | `tags`           | list                               | empty                      | Keywords for `jccs rule --search` and SARIF                |
-| `docs_url`       | text                               | empty                      | SARIF `helpUri`                                            |
+| `docs_url`       | text                               | empty                      | SARIF `helpUri`; `--explain` falls back to the reference   |
 | `suppressible`   | boolean                            | `true`                     | Recorded; forced to `false` for `fatal` rules              |
 | `requires_jccs`  | version constraint, e.g. `>=2.1`   | empty                      | With an older **JCCS**, the rule is skipped with a warning |
 | `supersedes`     | list of rule IDs                   | empty                      | Rules turned off while this one is active                  |
 | `conflicts_with` | list of rule IDs                   | empty                      | Rules that cannot be active together with this one         |
 
 - A rule with `status = stable` needs at least one `good` and one `bad` example.
+- **`schema`:** write `3`, the schema of `jccs rule --create` and of the built-in rules since 2.2.0. Schema `2` files
+  still load; the only difference is `advice`, which a schema 2 file refuses.
+- **`rationale`:** 1 to 4 sentences on why the rule exists, not what it checks (that is `summary`). Keep the first
+  sentence under 100 characters: `jccs check --explain` shows it alone. **JCCS** does not enforce the length. Without
+  a rationale, `jccs explain` shows the `summary` under **Why**.
+- **`advice`:** what to change in the code by hand, in one or two sentences. `jccs explain` prints it in its **Fix**
+  section, after the safe fix if there is one. With `jccs check --explain`, the `json`, `sarif` and `html` reports
+  show it too.
 - `deprecated` rules stay active by default.
 - `suppressible` has no effect yet: **JCCS** has no inline suppression nor baseline.
 
@@ -248,7 +257,8 @@ Exactly one of `code` and `fixture` is set.
 
 | Problem                                                                         | Example message                                                                      |
 |---------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schema 2.)`                                |
+| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schemas 2, 3.)`                            |
+| `advice` in a schema 2 file                                                     | `The key 'advice' needs schema 3. (Set 'schema = 3'.)`                               |
 | `id` different from the location                                                | `the file must be named other.ini to match id my_rules/other`                        |
 | Unknown section or key, with a suggestion                                       | `Unknown key 'mde' for text_regex in [check:forbidden_word]. (Did you mean 'mode'?)` |
 | Invalid enumerated value                                                        | `Invalid severity 'high'. (Expected one of: info, minor, major, fatal.)`             |
@@ -275,10 +285,15 @@ The built-in rule `functions/number_of_lines` (`C-F4`), as shipped in `sources/r
 
 ```ini
 [rule]
-schema = 2
+schema = 3
 id = functions/number_of_lines
 title = Number of lines
 summary = The body of a function is as short as possible and does not exceed 20 lines.
+rationale =
+    A short function fits on one screen and can be understood in a single read.
+    Long bodies usually mix several tasks, which makes them harder to test, review and reuse.
+advice =
+    Move coherent groups of statements into helper functions with descriptive names.
 applies_to = c, h
 severity = major
 detection = automatic
@@ -349,6 +364,7 @@ code =
 - `max = @max_lines` feeds the argument to the `node_metric` primitive, so `max_lines = 25` in
   `[rule:C-F4]` of `.jccs.ini` changes the limit.
 - `{code}`, `{name}`, `{value}` and `{limit}` are filled for each finding.
+- `rationale` and `advice` are multi-line values: their lines are joined with a space.
 - `\\n` in a code line is the two characters `\n` of the C string.
 
 ## See also
@@ -357,3 +373,4 @@ code =
 - [`jccs rule`](cli/rule.md): `--create`, `--validate`, `--show` and the other rule commands
 - [Configuration file](configuration-file.md): set rule arguments and severities per project
 - [Rules](rules/README.md): every built-in rule with its checks and arguments
+- [Understand a rule](../guides/explaining.md): how `jccs explain` shows `rationale` and `advice`

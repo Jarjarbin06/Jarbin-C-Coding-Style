@@ -2,13 +2,12 @@ from jarbin_toolkit_error import JErrorValue, JException
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.enums import ExitCode
-from sources.errors.exceptions import (
+from sources.errors.base import JccsError
+from sources.errors.internal import FlagDefinitionError, InternalError
+from sources.errors.usage import (
     ConflictingFlagsError,
     DuplicateFlagError,
-    FlagDefinitionError,
-    InternalError,
     InvalidFlagValueError,
-    JccsError,
     MissingFlagValueError,
     MissingRequiredFlagError,
     UnexpectedArgumentError,
@@ -324,7 +323,7 @@ def JT_missing_required_flag() -> None:
 # Run
 # ---------------------------------------------------------------------------
 
-# Test group of sources/errors/exceptions.py.
+# Test group of sources/errors/.
 JTT_JCCS_Errors: JarTest = JarTest()
 JTT_JCCS_Errors.fetch()
 

@@ -13,7 +13,8 @@ from sources.cli.arguments import (
 )
 from sources.cli.converters import non_empty_path, positive_int
 from sources.enums import RepeatPolicy, SeverityLevel
-from sources.errors.exceptions import FlagDefinitionError, ValueConversionError
+from sources.errors.internal import FlagDefinitionError
+from sources.errors.usage import ValueConversionError
 from tests.JT.helpers import expect_error, suite_exit_code
 
 

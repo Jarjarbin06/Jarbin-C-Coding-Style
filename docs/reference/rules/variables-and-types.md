@@ -12,6 +12,9 @@ of code that follows it and code that breaks it.
 Identifiers are in English, in snake_case; typedef type names end with _t; macros, global constants and enum contents
 are in UPPER_SNAKE_CASE.
 
+A consistent naming scheme tells the kind of an identifier from its spelling alone. Lowercase variables, suffixed type
+names and uppercase constants and macros prevent confusion and name clashes.
+
 | Property          | Value                                    |
 |-------------------|------------------------------------------|
 | ID                | `variables_and_types/naming_identifiers` |
@@ -65,6 +68,9 @@ line 6 (`upper_snake_case`), line 7 (`snake_case`).
 Variables are grouped into a structure if and only if they form a coherent entity; structures are kept as small as
 possible.
 
+A structure that groups only related fields models one clear concept. Catch-all structures hide dependencies, give
+functions more data than they need and are hard to evolve.
+
 | Property          | Value                            |
 |-------------------|----------------------------------|
 | ID                | `variables_and_types/structures` |
@@ -111,6 +117,9 @@ Expected findings: line 1 (`coherent_entity`).
 
 In pointer context, the asterisk is attached to the identifier on its right, and preceded by a space unless it follows
 an opening parenthesis or another asterisk; in a cast it has a space on its left but not on its right.
+
+Attaching the asterisk to the name reflects how C parses declarations. When a declaration lists several names, only
+those with an asterisk are pointers, so an asterisk placed next to the type misleads readers.
 
 | Property          | Value                          |
 |-------------------|--------------------------------|

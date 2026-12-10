@@ -836,3 +836,516 @@ class ExampleKind(StrEnum):
     GOOD = "good"
     # Must produce exactly the `expect` list.
     BAD = "bad"
+
+
+class PromptShell(StrEnum):
+    """
+        Shells and prompt frameworks `jccs prompt --shell` writes a snippet for (plan 14, section 5).
+        (StrEnum)
+
+        Attributes
+        ----------
+        BASH : str
+            GNU Bash (`PROMPT_COMMAND` hook).
+        ZSH : str
+            Z shell (`precmd_functions` hook).
+        FISH : str
+            Fish shell (`fish_prompt` event handler).
+        P10K : str
+            Powerlevel10k theme of zsh (custom segment).
+    """
+
+    # GNU Bash.
+    BASH = "bash"
+    # Z shell.
+    ZSH = "zsh"
+    # Fish shell.
+    FISH = "fish"
+    # Powerlevel10k.
+    P10K = "p10k"
+
+
+class PromptSymbols(StrEnum):
+    """
+        Symbol sets of the prompt segment (plan 14, section 5.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        ASCII : str
+            Plain ASCII characters.
+        UNICODE : str
+            Unicode check and cross marks.
+        NERD : str
+            Nerd Font icons.
+    """
+
+    # Plain ASCII.
+    ASCII = "ascii"
+    # Unicode marks.
+    UNICODE = "unicode"
+    # Nerd Font icons.
+    NERD = "nerd"
+
+
+class RunState(StrEnum):
+    """
+        Result of the last `jccs check` of a project, as written in `.JCCS/status` (plan 14, section 5.1).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PASS : str
+            Outcome 0.
+        FAIL : str
+            Outcome 84 (findings over the limit).
+        ERROR : str
+            The run ended with exit 1, 3 or 4.
+    """
+
+    # Passed.
+    PASS = "pass"
+    # Failed on findings.
+    FAIL = "fail"
+    # Ended with an error.
+    ERROR = "error"
+
+
+class RunScope(StrEnum):
+    """
+        Part of the project a run analysed (plan 13, section 4.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        FULL : str
+            Every file of the project, every active rule.
+        PARTIAL : str
+            A selection: paths, --changed-only, --stdin-filelist, --only or --include.
+    """
+
+    # Whole project.
+    FULL = "full"
+    # A selection.
+    PARTIAL = "partial"
+
+
+class HistoryMetric(StrEnum):
+    """
+        Value drawn by `jccs history --graph` (plan 13, section 9.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        COUNTED : str
+            Findings that count toward failure.
+        SCORE : str
+            Score from 0 to 100.
+        SEVERITY : str
+            Diagnostics of each severity, one row per severity.
+    """
+
+    # Counted findings.
+    COUNTED = "counted"
+    # Score.
+    SCORE = "score"
+    # One row per severity.
+    SEVERITY = "severity"
+
+
+class ExplanationKind(StrEnum):
+    """
+        What `jccs explain` explains (plan 15, section 4).
+        (StrEnum)
+
+        Attributes
+        ----------
+        RULE : str
+            A rule of the catalog.
+        INTERNAL : str
+            An internal `jccs/` diagnostic code.
+    """
+
+    # A rule of the catalog.
+    RULE = "rule"
+    # An internal `jccs/` diagnostic code.
+    INTERNAL = "internal"
+
+
+class MatchKind(StrEnum):
+    """
+        Resolution step that matched a `jccs explain` identifier (plan 15, section 3.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        INTERNAL : str
+            An internal `jccs/` code.
+        CHECK_SELECTOR : str
+            `<rule>:<check>`.
+        EPITECH_CODE : str
+            An Epitech code (`C-F4`).
+        RULE_ID : str
+            A rule ID (`functions/number_of_lines`).
+        ALIAS : str
+            An alias of a rule.
+        CUSTOM_CODE : str
+            The `code` of a custom rule.
+    """
+
+    # An internal `jccs/` code.
+    INTERNAL = "internal"
+    # `<rule>:<check>`.
+    CHECK_SELECTOR = "check_selector"
+    # An Epitech code (`C-F4`).
+    EPITECH_CODE = "epitech_code"
+    # A rule ID (`functions/number_of_lines`).
+    RULE_ID = "rule_id"
+    # An alias of a rule.
+    ALIAS = "alias"
+    # The `code` of a custom rule.
+    CUSTOM_CODE = "custom_code"
+
+
+class ExampleMode(StrEnum):
+    """
+        Examples `jccs explain` shows (plan 15, section 6.6).
+        (StrEnum)
+
+        Attributes
+        ----------
+        FIRST : str
+            The first bad example, then the first good one, truncated in text.
+        ALL : str
+            Every example, untruncated (`--examples`).
+        NONE : str
+            No example (`--no-examples`).
+    """
+
+    # The first bad example, then the first good one, truncated in text.
+    FIRST = "first"
+    # Every example, untruncated (`--examples`).
+    ALL = "all"
+    # No example (`--no-examples`).
+    NONE = "none"
+
+
+class StatsSection(StrEnum):
+    """
+        Sections of `jccs stats` that `--by` selects (plan 13, section 8.1), in display order.
+        (StrEnum)
+
+        Attributes
+        ----------
+        RULE : str
+            Top rules.
+        FILE : str
+            Top files.
+        CATEGORY : str
+            Rule categories.
+        DIRECTORY : str
+            First path component.
+        SEVERITY : str
+            fatal, major, minor, info.
+    """
+
+    # Top rules.
+    RULE = "rule"
+    # Top files.
+    FILE = "file"
+    # Rule categories.
+    CATEGORY = "category"
+    # First path component.
+    DIRECTORY = "directory"
+    # fatal, major, minor, info.
+    SEVERITY = "severity"
+
+
+class DoctorGroup(StrEnum):
+    """
+        Groups of `jccs doctor` checks, in run order (plan 16, section 4.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        INSTALL : str
+            The JCCS installation.
+        SHELL : str
+            Completion and prompt files.
+        PROJECT : str
+            The project of the current directory.
+        GLOBAL : str
+            The global directory.
+        INTEGRATIONS : str
+            External tools.
+    """
+
+    # The JCCS installation.
+    INSTALL = "install"
+    # Completion and prompt files.
+    SHELL = "shell"
+    # The project of the current directory.
+    PROJECT = "project"
+    # The global directory.
+    GLOBAL = "global"
+    # External tools.
+    INTEGRATIONS = "integrations"
+
+
+class DoctorStatus(StrEnum):
+    """
+        Result of one `jccs doctor` check (plan 16, section 4.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        OK : str
+            Nothing to do.
+        WARNING : str
+            Worth a look; never changes the exit code.
+        ERROR : str
+            Broken; exit code 4.
+        SKIPPED : str
+            Does not apply here.
+    """
+
+    # Nothing to do.
+    OK = "ok"
+    # Worth a look; never changes the exit code.
+    WARNING = "warning"
+    # Broken; exit code 4.
+    ERROR = "error"
+    # Does not apply here.
+    SKIPPED = "skipped"
+
+
+class PresetSource(StrEnum):
+    """
+        Where a preset of `jccs init --preset` was found (plan 16, section 2.4).
+        (StrEnum)
+
+        Attributes
+        ----------
+        BUILTIN : str
+            Shipped with JCCS (`sources/configs/presets/`).
+        GLOBAL : str
+            Written by the user in `~/.JCCS-global/presets/`.
+        FILE : str
+            Named by its path on the command line.
+    """
+
+    # Shipped with JCCS.
+    BUILTIN = "built-in"
+    # Written by the user in the global directory.
+    GLOBAL = "global"
+    # Named by its path.
+    FILE = "file"
+
+
+class HookKind(StrEnum):
+    """
+        Git hook installed by `jccs init --hooks` (plan 16, sections 3.5 and 3.6).
+        (StrEnum)
+
+        Attributes
+        ----------
+        NONE : str
+            No hook.
+        GIT : str
+            A `pre-commit` script in the git hooks directory.
+        PRE_COMMIT : str
+            A `jccs-check` entry in `.pre-commit-config.yaml`.
+    """
+
+    # No hook.
+    NONE = "none"
+    # A git pre-commit script.
+    GIT = "git"
+    # A pre-commit framework entry.
+    PRE_COMMIT = "pre-commit"
+
+
+class InitAction(StrEnum):
+    """
+        Kind of one action of `jccs init` (plan 16, section 3.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        CREATE : str
+            New file or directory.
+        BACKUP : str
+            Copy of an existing file before it is replaced.
+        REPLACE : str
+            Write over an existing file.
+        APPEND : str
+            Lines added at the end of an existing file.
+        INSERT : str
+            Block added inside an existing file.
+        KEEP : str
+            Already as wanted, nothing to do.
+        PRINT : str
+            Instructions only, for the user to follow.
+    """
+
+    # New file or directory.
+    CREATE = "create"
+    # Copy of an existing file before it is replaced.
+    BACKUP = "backup"
+    # Write over an existing file.
+    REPLACE = "replace"
+    # Lines added at the end of an existing file.
+    APPEND = "append"
+    # Block added inside an existing file.
+    INSERT = "insert"
+    # Already as wanted.
+    KEEP = "keep"
+    # Instructions only.
+    PRINT = "print"
+
+
+class NotifyOn(StrEnum):
+    """
+        When `jccs watch --notify` sends a desktop notification (plan 14, section 3.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        CHANGE : str
+            When the counted findings or the verdict change.
+        NEW : str
+            When new counted findings appear.
+        ALWAYS : str
+            After every run.
+    """
+
+    # When the counted findings or the verdict change.
+    CHANGE = "change"
+    # When new counted findings appear.
+    NEW = "new"
+    # After every run.
+    ALWAYS = "always"
+
+
+class GroupBy(StrEnum):
+    """
+        Blocks of the text report (`--group-by`, `[jccs] group_by`; plan 08, section 4.4).
+        (StrEnum)
+
+        Attributes
+        ----------
+        FILE : str
+            One block per file (the 2.1.0 layout).
+        RULE : str
+            One block per rule.
+        SEVERITY : str
+            One block per severity, fatal first.
+    """
+
+    # One block per file.
+    FILE = "file"
+    # One block per rule.
+    RULE = "rule"
+    # One block per severity.
+    SEVERITY = "severity"
+
+
+class UiScreen(StrEnum):
+    """
+        Tabs `jccs ui --screen` can open first (plan 17 section 2, ui/01 UIN-13).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PROJECTS : str
+            Registry of projects (tab 0).
+        OVERVIEW : str
+            Verdict, score and top lists (tab 1).
+        FINDINGS : str
+            Table of diagnostics (tab 2).
+        RULES : str
+            Rule catalogue and explanations (tab 3).
+        INSIGHTS : str
+            History, stats and score (tab 4).
+        HISTORY : str
+            Alias of INSIGHTS, kept from plan 17.
+        FIXES : str
+            Fix session and journals (tab 5).
+        LIVE : str
+            Live mode (tab 6).
+        PROJECT : str
+            Configuration, init, presets, maintenance, paths (tab 7).
+        SYSTEM : str
+            Doctor, update, self-test, info, shell, logs (tab 8).
+    """
+
+    # Registry of projects.
+    PROJECTS = "projects"
+    # Verdict, score and top lists.
+    OVERVIEW = "overview"
+    # Table of diagnostics.
+    FINDINGS = "findings"
+    # Rule catalogue and explanations.
+    RULES = "rules"
+    # History, stats and score.
+    INSIGHTS = "insights"
+    # Alias of INSIGHTS.
+    HISTORY = "history"
+    # Fix session and journals.
+    FIXES = "fixes"
+    # Live mode.
+    LIVE = "live"
+    # Configuration and setup of the project.
+    PROJECT = "project"
+    # Installation and environment.
+    SYSTEM = "system"
+
+
+class FixDecision(StrEnum):
+    """
+        Decision of the user on one fix of a fix session (plan 07 section 12.6, ui/04 UIK-20).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PENDING : str
+            Not decided; not written.
+        ACCEPTED : str
+            Written when the session is applied.
+        SKIPPED : str
+            Not written, never offered again in a later pass.
+    """
+
+    # Not decided.
+    PENDING = "pending"
+    # Written at apply time.
+    ACCEPTED = "accepted"
+    # Not written.
+    SKIPPED = "skipped"
+
+
+class FixItemState(StrEnum):
+    """
+        State of one item of a fix session (ui/04 section 7.1, UIK-20).
+        (StrEnum)
+
+        Attributes
+        ----------
+        PENDING : str
+            Not decided; not written.
+        ACCEPTED : str
+            Accepted and applied with the other accepted fixes of its file.
+        SKIPPED : str
+            Skipped by the user.
+        REJECTED : str
+            Refused by the verification, alone or with the accepted fixes of its file, or left out by a conflict.
+    """
+
+    # Not decided.
+    PENDING = "pending"
+    # Accepted.
+    ACCEPTED = "accepted"
+    # Skipped.
+    SKIPPED = "skipped"
+    # Refused by verification.
+    REJECTED = "rejected"

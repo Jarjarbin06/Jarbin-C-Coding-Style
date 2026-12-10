@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ History  Stats  Score
+                                                                                                                                         no recorded full check
+ 0 recorded runs, 0 shown. Checks run in this UI are not recorded.   Record a full check  jccs history --limit 20
+ Range [last 20, full runs] (l)   [ ] Partial runs (a)   Metric (•) counted  ( ) score  ( ) severity (M)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                  No history yet. Each recorded jccs check run is listed here.
+                                                          Record a full check (!) adds the first run.
+
+                                                                     ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                      Record a full check
+                                                                     ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ l Range  a Partial runs  M Next metric  F Forget this project  ! Record a full check  c Copy JSON  Ctrl+S Save JSON  r Run the check  R Run options▏^p palette

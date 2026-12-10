@@ -1,6 +1,7 @@
 from sources.analysis.source import Line
 from sources.analysis.tokens import Token
-from sources.fixers.base import INDENT_WIDTH, Fixer, delete_line, leading_whitespace
+from sources.constants import INDENT_WIDTH
+from sources.fixers.base import Fixer, delete_line, leading_whitespace
 from sources.fixers.model import Edit, FixContext
 from sources.rules.primitives.indentation import _Layout
 from sources.rules.primitives.layout import first_code_of_line

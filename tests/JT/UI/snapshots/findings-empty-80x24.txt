@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                 [?]
+ 0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path
+ group: flat  top: -  [ ] new since last
+
+
+
+
+
+
+
+          No file analysed. Check the scope and the include globs (R).
+
+
+
+
+
+
+
+                                   0 of 0 shown  0 hidden below info  0 filtered
+
+
+
+ e Explain the selected code  n New since the last full run  b Cycle▏^p palette

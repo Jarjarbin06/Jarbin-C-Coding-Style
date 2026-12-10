@@ -1,0 +1,65 @@
+/* Projects tab (ui/08 section 2). Colours are theme variables only (UIV-02). */
+
+#tab-projects #projects-banner-bar {
+    height: auto;
+}
+
+#tab-projects #projects-banner {
+    width: 1fr;
+}
+
+#tab-projects #projects-bar {
+    height: 1;
+    background: $surface;
+}
+
+#tab-projects #projects-count {
+    width: 1fr;
+    padding: 0 1;
+    text-style: bold;
+}
+
+#tab-projects #projects-filter {
+    width: 30;
+    height: 1;
+    border: none;
+    padding: 0 1;
+    background: $boost;
+}
+
+#tab-projects Checkbox {
+    height: 1;
+    border: none;
+    padding: 0 1;
+    background: $surface;
+}
+
+#tab-projects #projects-table {
+    height: 1fr;
+}
+
+#tab-projects #projects-empty {
+    height: 1fr;
+    align: center middle;
+}
+
+#tab-projects #projects-empty-text {
+    width: auto;
+    color: $jccs-text-muted;
+}
+
+#tab-projects #projects-empty-buttons {
+    height: auto;
+    width: auto;
+}
+
+#tab-projects #projects-detail {
+    height: 1;
+    padding: 0 1;
+    background: $panel;
+    color: $jccs-text-secondary;
+}
+
+.-mono #tab-projects #projects-count {
+    text-style: bold underline;
+}

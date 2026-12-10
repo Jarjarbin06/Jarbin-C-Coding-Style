@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Catalogue  Detail  Editor  Custom  Explain
+ writes .JCCS/.jccs.ini
+ Custom rules (0)                      │
+ .JCCS/rules/                          │
+ ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │                       No custom rule yet. n creates one, I imports a file, D duplicates a rule.
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊                                   ▎ │
+ ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎ │
+                 + New                 │
+                Import                 │
+          Validate a file...           │
+ Built-in (read-only)                  │────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Duplicate one with D                │
+   from the Catalogue.                 │ Ctrl+S save (validates)  F9 validate now  Ctrl+Z undo  Ctrl+F find  Ctrl+Space complete  Escape file list
+
+ F9 Validate now  l Toggle the file list  Ctrl+F Find  Ctrl+Space Complete  Ctrl+S Save the pending changes  d Diff of the pending changes  u Revert▏^p palette

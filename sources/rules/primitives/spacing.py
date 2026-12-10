@@ -3,10 +3,11 @@ from collections.abc import Iterator
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import BEFORE_COMMENT, LINE_BREAK_KINDS, LINE_END, LINE_START
 from sources.enums import ArgumentType, Layer, NodeKind, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.primitives.base import CheckRun, Finding, Primitive
-from sources.rules.primitives.layout import BEFORE_COMMENT, LINE_BREAK_KINDS, LINE_END, LINE_START, gap_after, gap_before, next_code
+from sources.rules.primitives.layout import gap_after, gap_before, next_code
 
 
 # Token classes checked by `spacing` (plan 03, section 6.4).

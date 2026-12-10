@@ -5,6 +5,7 @@ from typing import Any
 from sources.analysis.source import Line, SourceFile, visual_overflow_index, visual_width
 from sources.analysis.syntax import Node
 from sources.analysis.unit import CUnit
+from sources.constants import DECLARATION_KINDS
 from sources.enums import ArgumentType, Layer, NodeKind, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
@@ -19,9 +20,6 @@ AFTER_DECLARATIONS_REGION: str = "after:declarations"
 
 # Region value of `blank_lines` for every other line of a function body (one finding per blank line).
 FUNCTION_BODY_REGION: str = "function_body"
-
-# Node kinds that are declarations inside a function body.
-DECLARATION_KINDS: tuple[NodeKind, ...] = (NodeKind.DECLARATION, NodeKind.TYPE_DEFINITION)
 
 
 def _text_files(run: CheckRun) -> Iterator[SourceFile]:

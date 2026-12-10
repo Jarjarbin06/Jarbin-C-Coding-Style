@@ -9,7 +9,7 @@ from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
 from sources.constants import PROGRAM_NAME, ROOT_COMMAND
 from sources.enums import OutputFormat, SelfTestFormat, SeverityLevel, UpdateChannel
-from sources.errors.exceptions import (
+from sources.errors.usage import (
     ConflictingFlagsError,
     InvalidFlagValueError,
     MissingRequiredFlagError,
@@ -50,7 +50,7 @@ def _parse(*argv: str) -> ParsedArguments:
 
 def JT_tree_root() -> None:
     """
-        The root command is the program and owns the five documented subcommands.
+        The root command is the program and owns the fourteen documented subcommands.
 
         Returns
         ----------
@@ -61,7 +61,7 @@ def JT_tree_root() -> None:
     Assertion.eq(PROGRAM_NAME, "jccs", "invalid program name")
     Assertion.eq(
         ROOT_COMMAND.subcommand_names,
-        ("check", "rule", "info", "update", "test"),
+        ("check", "watch", "rule", "info", "update", "test", "explain", "stats", "score", "history", "doctor", "init", "prompt", "ui"),
         "invalid subcommands"
     )
 

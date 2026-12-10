@@ -3,15 +3,9 @@ from abc import ABC, abstractmethod
 from sources.analysis.source import Line
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import BREAK_KINDS
 from sources.enums import TokenKind
 from sources.fixers.model import Edit, FixContext
-
-
-# Spaces per indentation level, and columns between two tab stops (rule decision: tab width of 4 columns).
-INDENT_WIDTH: int = 4
-
-# Token kinds that end a physical line.
-BREAK_KINDS: frozenset[TokenKind] = frozenset({TokenKind.NEWLINE, TokenKind.LINE_SPLICE})
 
 
 class Fixer(ABC):

@@ -11,16 +11,6 @@ TRIVIA_KINDS: frozenset[TokenKind] = frozenset({
     TokenKind.LINE_SPLICE,
 })
 
-# C keywords (C11, plus the C23 spellings of the most common ones).
-KEYWORDS: frozenset[str] = frozenset({
-    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
-    "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return",
-    "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
-    "volatile", "while", "_Alignas", "_Alignof", "_Atomic", "_Bool", "_Complex", "_Generic",
-    "_Imaginary", "_Noreturn", "_Static_assert", "_Thread_local", "bool", "true", "false",
-    "alignas", "alignof", "static_assert", "thread_local", "nullptr", "typeof", "typeof_unqual",
-})
-
 
 @dataclass(frozen=True, slots=True)
 class Token:

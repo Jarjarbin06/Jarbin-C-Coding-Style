@@ -1,9 +1,10 @@
 # engine
 
 Code:    sources/engine/
-Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/06-diagnostic-system.md,
-         devs/plans/09-performance.md
-Checked: 2026-12-04
+Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md,
+         devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
+         devs/plans/13-insights.md
+Checked: 2026-12-10
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -23,15 +24,15 @@ Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, 
 
 ## 2. Files
 
-| File             | Holds                                                                                                                                                              |
-|------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
-| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`, `FILE_SET_CHECKS`           |
-| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files                                                                                   |
-| `plan.py`        | `build_plan`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                                          |
-| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`: running checks, building diagnostics                                              |
-| `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`                                                                                         |
-| `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                               |
+| File             | Holds                                                                                                                                                                              |
+|------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run`    |
+| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`, `FILE_SET_CHECKS`                           |
+| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files                                                                                                   |
+| `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                                         |
+| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`: running checks, building diagnostics                                                              |
+| `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence` |
+| `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                               |
 
 ## 3. Data flow
 
@@ -96,6 +97,9 @@ CheckReport
 `cache` (`sources/engine/incremental.py:CacheStatistics`, section 3.8).
 `fixing` and `fixes` are set only by `sources/subcommands/check/fixing.py:_fixed_report` after `--fix`.
 `min_severity` (default `info`) and `hidden` (default `0`) are set only by `hide_below` (section 3.7).
+`since_last` (default None) is a `SinceLast` (`reference`, `new`, `fixed`) set only by
+`sources/insights/since_last.py:compare_since_last` for `check --since-last`, after `hide_below`; the renderers read it
+(`devs/docs/sources/insights.md` §6.6, `outputs.md` §6.1).
 
 ### 3.2 Context versus analysed files
 
@@ -139,6 +143,11 @@ with a reason and become `jccs/file-skipped` diagnostics. If no file at all can 
    (`sources/rules/loader.py:bind_parameters`), effective severity and detection.
 6. `ActivePlan.layer` is the highest analysis layer used by any check.
 
+`sources/engine/plan.py:rule_settings(catalog, config)` maps the `[rule:<id>]` sections to resolved rule IDs
+(aliases accepted); `build_plan` uses it, and so does `sources/explain/build.py:project_view`, which shows the
+effective values of a project without running the engine (`devs/docs/sources/explain.md` §3.2). An unknown rule
+raises `UnknownSelectorError`, two sections naming one rule raise `ProjectConfigError`.
+
 ### 3.5 Run
 
 `sources/engine/runner.py:run_plan` is `execute_plan` (steps 1 to 5, raw diagnostics and counters) followed by
@@ -164,6 +173,28 @@ uses both to run part of the plan.
 `describe_outcome` returns exit code `1` when any `jccs/internal-error` exists, `84` when more than `max_errors`
 diagnostics count, else `0`, with a reason such as `3 finding(s) >= minor exceeded max_errors 0`. When heuristic
 review items are counted, the reason adds `(including N heuristic review item(s))` after the threshold.
+
+`describe_outcome(..., limits=config.limits)` also compares the run with `[limits]` (plan 05 §4.6, configs.md §6.9):
+
+1. `judge_limits(diagnostics, limits, strict_heuristics)` returns None when `SeverityLimits.active` is false. Else it
+   counts, per severity, the diagnostics for which `counts_toward_failure(diagnostic, SeverityLevel.INFO,
+   strict_heuristics)` holds: every severity, with the exclusions of `fail_on` (manual, `NEVER_COUNTED_CODES`,
+   heuristic without `strict_heuristics`).
+2. `LimitsVerdict` holds `name` (`DEFAULT_LIMITS_NAME` when empty), `counts` and `maxima`; `exceeded` lists the
+   severities over their maximum, most severe first; `passed` is true when none is.
+3. The reason gets `; <name> limits exceeded (<summary>)` or `; <name> limits respected (<summary>)`, where
+   `LimitsVerdict.summary()` is `fatal 0/0, major 5/0, minor 12/3` (findings/tolerated, most severe first).
+4. The exit code is `84` when the count exceeds `max_errors` or the verdict did not pass; a crash still gives `1`.
+   `Outcome.limits` keeps the verdict for the outputs.
+
+Helpers shared by the outputs (outputs.md §6) and `check` (subcommands.md §4.1):
+
+| Helper            | Returns                                                                                 |
+|-------------------|-----------------------------------------------------------------------------------------|
+| `limits_status`   | `LIMITS_ACCEPTED` (`accepted`) or `LIMITS_REJECTED` (`rejected`)                        |
+| `limits_payload`  | `{name, status, exceeded, severities: {<sev>: {findings, tolerated}}}`, or None         |
+| `limits_record`   | `jccs: limits: status=<status> name="<name>" <sev>=<n>/<max> ...` (`"` and `\` escaped) |
+| `limits_sentence` | `<name> would reject this project: major 5/0, minor 12/3.` or `<name> would accept ...` |
 
 ### 3.7 Hiding low severities
 
@@ -242,6 +273,10 @@ Fresh checks are never cached and run on every analysed file at every run (`Plan
 (`naming` on `path_component` reports each directory once, on the first analysed file inside it), and the checks
 without a stable text.
 
+`PlanSigner.plan_digest` is the SHA-256 of the analysis settings and the text of every check of the plan, a fresh
+check without a stable text standing as `fresh:<rule ID>:<position>`. It does not depend on a file; the history uses
+it in `sources/insights/recorder.py:selection_signature` (`devs/docs/sources/insights.md` §6.3).
+
 Never stored:
 
 - the files of a run where a check crashed (`internal_errors` non-zero), and entries holding `jccs/internal-error`
@@ -270,7 +305,8 @@ rule with default arguments, and compares the produced `path:line:column:check` 
 must report no non-review finding. When the rule produced fixable findings, `_fix_problems` also fixes the example
 and requires a fixpoint without rejected fix, and an idempotent second run.
 
-Used by `jccs rule --validate` and `--export` (`sources/subcommands/rule/handler.py`), the self-test
+Used by `jccs rule --validate` (`sources/rules/validation.py`) and `--export`
+(`sources/configs/custom_rules.py:export_text`), the rule editor of `jccs ui`, the self-test
 (`selftest/rules/...`) and `JT_ENGINE_JCCS_Examples`.
 
 ## 5. Extension points
@@ -295,7 +331,7 @@ Rules and primitives are added in `sources/rules/` without touching the engine (
 | `1`  | `describe_outcome`: a check crashed                                                  |
 | `3`  | `ProjectConfigError` from config loading or `build_plan`                             |
 | `4`  | `ProjectEnvironmentError`: missing start directory, unreadable project, outside root |
-| `84` | `describe_outcome`: counted diagnostics above `max_errors`                           |
+| `84` | `describe_outcome`: counted diagnostics above `max_errors`, or a `[limits]` exceeded |
 
 ## 7. Invariants and limits
 
@@ -313,6 +349,10 @@ INVARIANT: the project context holds every discovered file even when only some a
 INVARIANT: internal codes in `NEVER_COUNTED_CODES` never count toward failure (`outcome.py:counts_toward_failure`).
 INVARIANT: `hide_below` never removes a counted or `jccs/` diagnostic and never changes `outcome`, so the exit code
 does not depend on `--min-severity` (`api.py:hide_below`, `JT_check_min_severity`).
+INVARIANT: the `[limits]` verdict does not depend on `fail_on` or `max_errors`, and an exceeded verdict gives `84`
+(`JT_ENGINE_JCCS_Project:JT_check_project_limits`).
+LIMIT:     the limits are compared with the analysed files only: positional paths and `--changed-only` give a verdict
+on part of the project (`outcome.py:judge_limits` receives the diagnostics of the run).
 LIMIT:     `check_project` always loads every project file, also for `--changed-only` and positional paths; the cache
 saves parsing and checking, not reading.
 LIMIT:     a typedef name added or removed anywhere changes the type hash, so it invalidates every file of the project

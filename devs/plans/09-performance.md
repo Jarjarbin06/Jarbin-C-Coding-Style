@@ -3,8 +3,9 @@
 Code:    sources/cache/, sources/engine/incremental.py, sources/engine/api.py, sources/engine/scanner.py,
          sources/analysis/facts.py, sources/analysis/lexer.py
 Plans:   01-core-architecture.md, 04-c-source-analysis.md, 05-configuration-system.md, 06-diagnostic-system.md,
-         10-integrations.md, 11-testing-and-quality-assurance.md, 14-watch-and-shell.md
-Checked: 2026-12-04
+         10-integrations.md, 11-testing-and-quality-assurance.md, 14-watch-and-shell.md, 18-addon-system.md,
+         20-language-frontends.md
+Checked: 2026-12-08
 Status:  partial
 Version: 2.1.0
 Prefix:  PERF-
@@ -71,7 +72,7 @@ both phases for unchanged files. This finding is the reason parallelism is defer
 |--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Discovery                            | Inside a git work tree with `use_gitignore = true`: `git ls-files -z --cached --others --exclude-standard` (`engine/scanner.py:_git_files`); else a sorted directory walk that prunes ignored directories (`scanner.py:_walk_files`) |
 | Include and exclude                  | Globs from config and flags, compiled once                                                                                                                                                                                           |
-| Languages                            | `.c`, `.h` and the other kinds of `sources/analysis/source.py:detect_file_kind`                                                                                                                                                      |
+| Languages                            | `.c`, `.h` and the other kinds of `sources/analysis/source.py:detect_file_kind`; 2.3.0: the languages of `[jccs] languages`, assigned by `sources/languages/assign.py:assign_language` (plan 20 §3.3)                                |
 | Size                                 | Files over `max_file_size` are listed without content (`scanner.py:load_files`)                                                                                                                                                      |
 | `--changed-only`                     | File list from git (plan 10); the whole project stays loaded, findings are reported for changed files                                                                                                                                |
 | `--stdin-filelist`, positional paths | Used verbatim, then filtered by include and exclude                                                                                                                                                                                  |
@@ -100,7 +101,7 @@ repository contents reason about the listed files, which are the tracked and unt
 
 ### 6.1 Location and switches
 
-- Per project: `.JCCS/cache/cache.sqlite` (`sources/cache/store.py:CACHE_FILE_NAME`), stdlib `sqlite3`.
+- Per project: `.JCCS/cache/cache.sqlite` (`sources/constants.py:CACHE_FILE_NAME`), stdlib `sqlite3`.
 - On by default locally. Off under `--ci` unless `--cache <dir>` is given (clean-room determinism by default).
   `--no-cache` turns it off. Config keys `[jccs] cache` and `cache_dir` (plan 05). Resolution:
   `sources/engine/api.py:resolve_cache_directory`.
@@ -149,10 +150,29 @@ A cache restored from an untrusted source could hide violations (poisoned entrie
 restore caches only from the protected base branch, never from fork pull requests. An HMAC key in the key material
 MAY be added for stricter setups.
 
+### 6.6 Keys in 2.3.0 (PERF-12)
+
+Plan 20 §7 and plan 18 §10.4 change the keys (ADD-11, LANG-08):
+
+| Component          | 2.2.0                                                  | 2.3.0                                                                                                         |
+|--------------------|--------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
+| Engine fingerprint | hash of `sources/`                                     | `sha256(vanilla fingerprint, jccs_api fingerprint, for each enabled addon: name, version, hash of its files)` |
+| Lexical pre-pass   | `lex:<content>`                                        | `lex:<language>:<frontend version>:<content>`                                                                 |
+| Facts              | `facts:<content>:<type hash>`                          | `facts:<language>:<frontend version>:<content>:<hints hash>`                                                  |
+| File results       | path, content, type hash, plan, dependency digest      | + language, frontend version; the hints hash replaces the type hash                                           |
+| Plan signature     | checks, arguments, severities, overrides, custom rules | + `[addon:<name>]` values, `[files]`, checked languages (CFG-24)                                              |
+
+- `FILE_KEY_VERSION` and `CACHE_SCHEMA_VERSION` become `2`: the first 2.3.0 run rebuilds the cache once.
+- Enabling, disabling or updating an addon changes the fingerprint and wipes the cache; with only C and Make, keys
+  differ from 2.2.0 by their version only and the diagnostics are identical (ADD-13).
+- `FILE_SET_CHECKS` is replaced by `Primitive.spans_files` (plan 21 §4.1); the C-O4 check keeps its behaviour.
+- Frontends are pure and deterministic (plan 20 §4.2), so units of every language are cacheable and, once PERF-02
+  resumes, parallelisable per language.
+
 ## 7. Parallelism and run timeout (PERF-02, PERF-09: deferred)
 
 Decision of 2026-12-04: `--parallel` (`-p`) and `check --timeout` are not built for now. Both flags stay declared and
-are refused (`sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS`); exit code 5 (`TIMEOUT`) stays reserved and
+are refused (`sources/constants.py:UNAVAILABLE_FLAGS`); exit code 5 (`TIMEOUT`) stays reserved and
 unused. Reason: on 837 files the rules phase is ~1.3 s against ~2.0 s for analysis (section 2), a rules-only pool gains
 little, and the warm cache already brings repeated runs under the targets.
 
@@ -210,19 +230,20 @@ only.
 
 ## 11. Decisions
 
-| ID        | Topic                 | Decision                                                                                                | Status      |
-|-----------|-----------------------|---------------------------------------------------------------------------------------------------------|-------------|
-| `PERF-01` | Approach              | Measure first; targets provisional until the harness exists                                             | accepted    |
-| `PERF-02` | Parallelism           | Process pool over analysis and rules, in-process at `--parallel 1`; not built now                       | deferred    |
-| `PERF-03` | Cache backend         | SQLite (stdlib), per project `.JCCS/cache/`, main-process writer, file-granular with dependency digests | implemented |
-| `PERF-04` | Rule scheduling       | Single dispatch pass with triggers and prefilters                                                       | proposed    |
-| `PERF-05` | Lexer implementation  | Master regex with named groups; compile only if budgets are missed                                      | implemented |
-| `PERF-06` | `.gitignore` handling | Respect it through `git ls-files` when `use_gitignore = true`                                           | implemented |
-| `PERF-07` | Startup               | Lazy imports with a CI budget test                                                                      | partial     |
-| `PERF-08` | CI cache trust        | Restore only from protected branches; document the risk                                                 | accepted    |
-| `PERF-09` | Run timeout           | `check --timeout` deadline with partial report and exit 5; not built now                                | deferred    |
-| `PERF-10` | Cache under `--ci`    | Off unless `--cache` is given                                                                           | implemented |
-| `PERF-11` | Cache for `watch`     | Every `watch` iteration uses the project cache; no separate in-memory cache                             | accepted    |
+| ID        | Topic                 | Decision                                                                                                                | Status      |
+|-----------|-----------------------|-------------------------------------------------------------------------------------------------------------------------|-------------|
+| `PERF-01` | Approach              | Measure first; targets provisional until the harness exists                                                             | accepted    |
+| `PERF-02` | Parallelism           | Process pool over analysis and rules, in-process at `--parallel 1`; not built now                                       | deferred    |
+| `PERF-03` | Cache backend         | SQLite (stdlib), per project `.JCCS/cache/`, main-process writer, file-granular with dependency digests                 | implemented |
+| `PERF-04` | Rule scheduling       | Single dispatch pass with triggers and prefilters                                                                       | proposed    |
+| `PERF-05` | Lexer implementation  | Master regex with named groups; compile only if budgets are missed                                                      | implemented |
+| `PERF-06` | `.gitignore` handling | Respect it through `git ls-files` when `use_gitignore = true`                                                           | implemented |
+| `PERF-07` | Startup               | Lazy imports with a CI budget test                                                                                      | partial     |
+| `PERF-08` | CI cache trust        | Restore only from protected branches; document the risk                                                                 | accepted    |
+| `PERF-09` | Run timeout           | `check --timeout` deadline with partial report and exit 5; not built now                                                | deferred    |
+| `PERF-10` | Cache under `--ci`    | Off unless `--cache` is given                                                                                           | implemented |
+| `PERF-11` | Cache for `watch`     | Every `watch` iteration uses the project cache; no separate in-memory cache                                             | accepted    |
+| `PERF-12` | Cache keys in 2.3.0   | Fingerprint with `jccs_api` and enabled addons; language and frontend version in keys; cache schema 2 (ADD-11, LANG-08) | accepted    |
 
 ## 12. Risks
 
@@ -238,7 +259,8 @@ only.
 ## 13. Invariants and limits
 
 INVARIANT: a run with the cache gives the same diagnostics as a run without it (differential tests, group `ENGINE`).
-INVARIANT: any change of the installed `sources/` files wipes the cache (`cache/fingerprint.py:engine_fingerprint`).
+INVARIANT: any change of the installed `sources/` files wipes the cache (`cache/fingerprint.py:engine_fingerprint`);
+           in 2.3.0 so does any change of `jccs_api/` or of the set, versions or files of the enabled addons (PERF-12).
 INVARIANT: an unusable cache never fails a run; it is rebuilt or bypassed (`cache/store.py:CacheStore`).
 INVARIANT: only the main process writes the cache, once per run, in one transaction (`cache/store.py:CacheStore.close`).
 INVARIANT: discovery output is sorted, whatever the enumeration order (`engine/scanner.py:discover_files`).
@@ -246,10 +268,12 @@ LIMIT:     every discovered file is read and hashed at each run; there is no `(m
 LIMIT:     the whole project stays loaded with `--changed-only` and positional paths; only reporting is narrowed.
 LIMIT:     `--parallel` and `--timeout` are refused (exit 2); exit code 5 is reserved and unused.
 LIMIT:     the C-O4 path component check is never cached (`engine/incremental.py:FILE_SET_CHECKS`).
+LIMIT:     the cache is coarse with addons: any change of an enabled addon wipes every entry (18-addon-system.md §16).
 TODO:      benchmark harness, corpora and CI trend job (PERF-01, plan 11).
 TODO:      single-pass dispatch and prefilters (PERF-04).
 TODO:      import-time budget test (PERF-07).
 TODO:      per-rule time under `--super-verbose`.
+TODO:      cache schema 2 and the 2.3.0 keys (PERF-12, 20-language-frontends.md §7).
 
 ## 14. Open questions
 

@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 import subprocess
@@ -7,7 +8,7 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.cli.completion import _safe, builtin_rule_details, builtin_rule_names, collect_commands, generate_completion
-from sources.constants import ROOT_COMMAND
+from sources.constants import BACKUP_ORIGIN_FILE_NAME, PROJECT_BACKUPS_DIRECTORY_NAME, ROOT_COMMAND, UI_THEME_NAMES
 from sources.enums import Shell
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import expect_error, suite_exit_code
@@ -53,7 +54,7 @@ _jccs
 """
 
 
-def _complete(shell: str, words: list[str], cwd: Path) -> str:
+def _complete(shell: str, words: list[str], cwd: Path, env: dict[str, str] | None = None) -> str:
     """
         Run a completion in a real shell.
 
@@ -65,6 +66,8 @@ def _complete(shell: str, words: list[str], cwd: Path) -> str:
             Words of the command line (the last one is being completed).
         cwd : Path
             Directory of the shell (file completion).
+        env : dict[str, str] | None
+            Extra environment variables of the shell (default: none).
 
         Returns
         ----------
@@ -76,12 +79,12 @@ def _complete(shell: str, words: list[str], cwd: Path) -> str:
     if shell == "fish":
         line: str = " ".join(words)
         command: list[str] = ["fish", "--no-config", "-c", f"source {script}; complete -C '{line}'"]
-        output: str = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False, env={"HOME": str(cwd), "PATH": "/usr/bin:/bin"}).stdout
+        output: str = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False, env={"HOME": str(cwd), "PATH": "/usr/bin:/bin", **(env or {})}).stdout
         return " ".join(sorted(entry.split("\t")[0] for entry in output.splitlines()))
     harness: Path = cwd / f"harness.{shell}"
     harness.write_text(BASH_HARNESS if shell == "bash" else ZSH_HARNESS, encoding="utf-8")
     arguments: list[str] = ["bash", str(harness)] if shell == "bash" else ["zsh", "-f", str(harness)]
-    output = subprocess.run([*arguments, str(script), *words], cwd=cwd, capture_output=True, text=True, check=False).stdout
+    output = subprocess.run([*arguments, str(script), *words], cwd=cwd, capture_output=True, text=True, check=False, env={**os.environ, **(env or {})}).stdout
     return " ".join(sorted(output.split()))
 
 
@@ -144,7 +147,7 @@ def JT_completion_shells() -> None:
         (["jccs", "check", "sr"], "src"),
         (["jccs", "check", "--min-severity", ""], "fatal info major minor"),
         (["jccs", "check", "--cache", ""], "src"),
-        (["jccs", "check", "--no-"], "--no-backup --no-cache --no-color --no-log"),
+        (["jccs", "check", "--no-"], "--no-backup --no-cache --no-color --no-history --no-log"),
     ]
     with tempfile.TemporaryDirectory() as directory:
         cwd = Path(directory)
@@ -246,6 +249,171 @@ def JT_completion_descriptions() -> None:
             output: str = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False, env={"HOME": str(cwd), "PATH": "/usr/bin:/bin"}).stdout
             Assertion("goto\tC-C3 goto" in output, f"fish rule description: {output!r}")
             Assertion(re.search(r"functions\t[0-9]+ rules", output) is not None, f"fish category description: {output!r}")
+
+
+def JT_completion_zsh_aliases() -> None:
+    """
+        Zsh adds one match per flag (the first alias matching the typed prefix), never its other aliases: menu
+        selection would list them on an extra line.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if shutil.which("zsh") is None:
+        Assertion(True, "zsh not available: skipped")
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        every: list[str] = _complete("zsh", ["jccs", "history", ""], cwd).split()
+        Assertion("-r" in every and "--root" not in every, f"zsh alias of -r offered: {every!r}")
+        Assertion("-y" in every and "--yes" not in every, f"zsh alias of -y offered: {every!r}")
+        Assertion.eq(len(every), len(set(every)), f"zsh duplicate matches: {every!r}")
+        Assertion.eq(_complete("zsh", ["jccs", "history", "--ro"], cwd), "--root", "zsh long alias by prefix")
+
+
+def JT_completion_backups() -> None:
+    """
+        `--restore` completes the projects saved by `--clean-all` (the full key when two projects share a folder
+        name; never a project without backups), and `--clean-backups` adds `all`, in bash, zsh and fish.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        backups: Path = cwd / "global" / PROJECT_BACKUPS_DIRECTORY_NAME
+        for key in ("demo-11111111", "demo-22222222", "other-33333333"):
+            (backups / key / "20260101T000000Z").mkdir(parents=True)
+            (backups / key / "20260101T000000Z" / BACKUP_ORIGIN_FILE_NAME).write_text(f"/home/user/{key}\n", encoding="utf-8")
+        (backups / "empty-44444444").mkdir()
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(cwd / "global")}
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            restore: str = _complete(shell, ["jccs", "--restore", ""], cwd, env)
+            Assertion.eq(restore, "demo-11111111 demo-22222222 other", f"{shell} --restore")
+            Assertion.eq(_complete(shell, ["jccs", "--restore", "ot"], cwd, env), "other", f"{shell} --restore prefix")
+            Assertion.eq(_complete(shell, ["jccs", "--clean-backups", ""], cwd, env), "all demo-11111111 demo-22222222 other", f"{shell} --clean-backups")
+            Assertion.eq(_complete(shell, ["jccs", "--restore", ""], cwd, {"JCCS_GLOBAL_DIR": str(cwd / "none")}), "", f"{shell} no backups")
+
+
+def JT_completion_watch_groups() -> None:
+    """
+        In zsh, the flags `watch` reuses from `check` are offered in their own group (`-- check option --`), after the
+        group of its own flags; bash and fish offer them all, unchanged.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if shutil.which("zsh") is None:
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        script: Path = cwd / "completion.zsh"
+        script.write_text(generate_completion(ROOT_COMMAND, Shell.ZSH), encoding="utf-8")
+        harness: Path = cwd / "harness.zsh"
+        harness.write_text(ZSH_HARNESS.replace('_description() { [[ $1 == -V ]] && shift; set -A $2; }',
+                                               '_description() { [[ $1 == -V ]] && shift; set -A $2; print -r -- "group:$3"; }'), encoding="utf-8")
+        output: list[str] = subprocess.run(["zsh", "-f", str(harness), str(script), "jccs", "watch", "--"], cwd=cwd, capture_output=True,
+                                           text=True, check=False).stdout.split()
+        Assertion("group:option" in output and "group:check" in output and output[output.index("group:check") + 1] == "option", f"groups: {output}")
+        own: list[str] = output[output.index("group:option") + 1:output.index("group:check")]
+        shared: list[str] = output[output.index("option", output.index("group:check")) + 1:]
+        Assertion("--interval" in own and "--fail-on" not in own, f"own group: {own}")
+        Assertion("--fail-on" in shared and "--group-by" in shared and "--interval" not in shared, f"check group: {shared}")
+        check_output: list[str] = subprocess.run(["zsh", "-f", str(harness), str(script), "jccs", "check", "--"], cwd=cwd, capture_output=True,
+                                                 text=True, check=False).stdout.split()
+        Assertion("group:check" not in check_output, "check keeps one group")
+    Assertion.eq(_complete("bash", ["jccs", "watch", "--fail"], Path(tempfile.gettempdir())), "--fail-on", "bash offers check flags")
+
+
+def JT_completion_commands() -> None:
+    """
+        `watch --on-change` completes command names (bash `compgen -c`, zsh `_cmdstring`, fish
+        `__fish_complete_command`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        env: dict[str, str] = {"PATH": os.environ.get("PATH", "")}
+        for shell in ("bash", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            offered: list[str] = _complete(shell, ["jccs", "watch", "--on-change", "ech"], cwd, env).split()
+            Assertion("echo" in offered, f"{shell} --on-change: {offered}")
+        script: str = generate_completion(ROOT_COMMAND, Shell.ZSH)
+        Assertion("(command) _cmdstring ;;" in script, "zsh completes a command string")
+
+
+def JT_completion_themes() -> None:
+    """
+        `ui --theme` completes the theme names (UI_THEME_NAMES) in bash, zsh and fish, without importing Textual.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "ui", "--theme", ""], cwd).split(), sorted(UI_THEME_NAMES), f"{shell} --theme")
+            Assertion.eq(_complete(shell, ["jccs", "ui", "--theme", "jccs-h"], cwd), "jccs-high-contrast", f"{shell} --theme prefix")
+
+
+def JT_completion_presets() -> None:
+    """
+        `init --preset` completes the built-in presets, the presets of the global directory (valid file names only) and `none`, in bash,
+        zsh and fish.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        presets: Path = cwd / "global" / "presets"
+        presets.mkdir(parents=True)
+        for name in ("team", "school", "Bad Name"):
+            (presets / f"{name}.ini").write_text("[preset]\n", encoding="utf-8")
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(cwd / "global")}
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", ""], cwd, env), "epitech none relaxed school strict team", f"{shell} --preset")
+            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", "t"], cwd, env), "team", f"{shell} --preset prefix")
+            Assertion.eq(_complete(shell, ["jccs", "init", "--preset", ""], cwd, {"JCCS_GLOBAL_DIR": str(cwd / "none")}), "epitech none relaxed strict", f"{shell} no global presets")
+
+
+def JT_completion_explain_codes() -> None:
+    """
+        `jccs explain` completes the built-in codes and the internal codes in bash, zsh and fish.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "explain", "C-F"], cwd), " ".join(f"C-F{index}" for index in range(1, 9)), f"{shell} codes")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "jccs/en"], cwd), "jccs/encoding", f"{shell} internal code")
 
 
 # ---------------------------------------------------------------------------

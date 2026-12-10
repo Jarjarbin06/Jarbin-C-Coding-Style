@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Catalogue  Detail  Editor  Custom  Explain
+ writes .JCCS/.jccs.ini
+ Select a rule in the Catalogue.                                                                   │
+                                                                                                   │ Pending changes (0)
+                                                                                                   │ ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊                                                        ▎
+                                                                                                   │ ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+                                                                                                   │
+                                                                                                   │ Equivalent commands
+                                                                                                   │ -
+                                                                                                   │
+                                                                                                   │ Validation
+                                                                                                   │ all fields valid
+                                                                                                   │
+                                                                                                   │   Save Ctrl+S         Diff d          Revert u
+
+ Ctrl+Backspace Field back to inherit  Ctrl+S Save the pending changes  d Diff of the pending changes  u Revert the pending changes  n New custom ru▏^p palette

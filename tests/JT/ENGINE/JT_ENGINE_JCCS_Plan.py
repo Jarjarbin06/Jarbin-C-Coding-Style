@@ -5,7 +5,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.configs.project import PathOverride, ProjectConfig, RuleSettings
 from sources.engine.plan import build_plan
 from sources.enums import Layer, SeverityLevel
-from sources.errors.exceptions import ProjectConfigError, UnknownSelectorError
+from sources.errors.config import ProjectConfigError, UnknownSelectorError
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_text

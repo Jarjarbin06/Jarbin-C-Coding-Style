@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                         ┃ Run settings    0 differ from the config
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System      ┃ Preset [ none ]   F2 presets
+ [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path          fix: any  s┃ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+ group: flat  top: -  [ ] new since last                                                            ┃   ▼ Scope  whole project
+ Mk  Sev▲    Code            Location                  Message                                      ┃
+     MAJOR   C-C3            src/bad.c:10:5            the goto keyword is forbidden                ┃     ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+     MINOR   C-G7            src/bad.c:12:14           trailing space(s)                            ┃     ▊ ▐●▌ Whole project                               ▎
+     MINOR   C-L3:comma      src/main.c:8:15           no space before a comma and one space after i┃     ▊ ▐●▌ Paths                                       ▎
+     MINOR   C-L3:binary_op  src/main.c:10:13          operator '+' must have one space on both side┃     ▊ ▐●▌ Changed since                               ▎
+     MINOR   C-G7            src/main.c:10:16          trailing space(s)                            ┃     ▊ ▐●▌ Paths from a list                           ▎
+     REVIEW  C-O3:logical_e  src/bad.c:1:1             Does src/bad.c match a single logical entity,┃     ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+     REVIEW  C-O4:meaning    src/bad.c:1:1             Is the name of src/bad.c (and of its folders)┃     Paths
+     REVIEW  C-F1            src/bad.c:8:1             Does 'main' do only one thing, at one level o┃
+     REVIEW  C-F2:meaning    src/bad.c:8:1             Does the name 'main' define the task the func┃ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+     REVIEW  C-L2:level      src/bad.c:11:1            indentation of 0 space(s), expected 4        ┃   ▶ Files  include +0, exclude +0
+     REVIEW  C-O3:logical_e  src/main.c:1:1            Does src/main.c match a single logical entity┃
+     REVIEW  C-O4:meaning    src/main.c:1:1            Is the name of src/main.c (and of its folders┃ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+     REVIEW  C-F1            src/main.c:8:1            Does 'add' do only one thing, at one level of┃   ▶ Rules  every enabled rule
+     REVIEW  C-F2:meaning    src/main.c:8:1            Does the name 'add' define the task the funct┃
+     REVIEW  C-A4            src/main.c:8:5            'add' is not used outside src/main.c; mark it┃ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                                                    ┃   ▶ Overrides  none
+                                                                                                    ┃
+                                                                                                    ┃ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                                                    ┃   ▼ Outcome  fail on minor, max errors 0
+                                                                                                    ┃
+                                                                                                    ┃     Fail on      ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▎ default: minor ▔▔▔▔▔▔▔
+                                                                                                    ┃                  ▊  minor   ▼  ▎                 reset
+                                                                                                    ┃                  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▎                ▁▁▁▁▁▁▁
+                                                                                                    ┃     ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▎ default: false ▔▔▔▔▔▔▔
+                                                                                                    ┃     ▊ ▐X▌ Strict  ▎                 reset
+                                                                                                    ┃     ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▎                ▁▁▁▁▁▁▁
+                                                                                                    ┃     Max errors   ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎ default: 0 ▔▔▔▔▔▔▔
+                                                                                                    ┃                  ▊  0              ▎             reset
+                                                                                                    ┃                  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎            ▁▁▁▁▁▁▁
+                                                                                                    ┃     No limits set: edit them in Project > Configuration
+                                                                                                    ┃     (7).
+                                                                                                    ┃     Current report with these settings: FAILED, 5
+                                                                                                    ┃     counted
+                                                                                                    ┃
+                                                                                                    ┃ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                                                    ┃   ▶ Display  min info, flat, no top, since-last off
+                                                                                                    ┃                                                        ▇▇
+                                                                                                    ┃ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                                                                    ┃
+                                                                                                    ┃ ─────────────────────────────────────────────────────────
+                                                                                                    ┃ jccs check --no-history --no-log --min-severity info   y
+ why: Jumps with goto break the top-down reading of a function and quickly lead to tangled control f┃ copy
+ return or a call to a helper function that handles the shared cleanup.                             ┃ ▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔ ▔▔▔▔▔▔▔▔▔▔
+                                                                                                    ┃  Run F5   Save preset ^S   Reset F9   Write ^W
+ e Explain the selected code  n New since the last full run  b Cycle the group mode  t Keep the N la┃ ▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁ ▁▁▁▁▁▁▁▁▁▁

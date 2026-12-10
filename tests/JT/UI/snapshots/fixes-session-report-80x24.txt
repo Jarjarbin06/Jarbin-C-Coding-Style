@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Session  Journals
+ 0 acc 0 skip 4 pend 0 rej                   ▐X▌ Keep a journal    Apply 0  ^S
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ ▾ src/bad.c   1 pend                                                         ┃
+┃    [ ] 00:00      C-G7  trailing space(s)                                    ┃
+┃ ▾ src/main.c   3 pend                                                        ┃
+┃    [ ] 8:15       C-L3  no space before a comma and one space after it       ┃
+┃    [ ] 00:00      C-L3  operator '+' must have one space on both sides       ┃
+┃    [ ] 00:00      C-G7  trailing space(s)                                    ┃
+┃                                                                              ┃
+┃                                                                              ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
+▊ src/bad.c  fix 1 of 1  C-G7:strip_trailing_whitespace  00:00  pass 1         ▎
+▊ remove trailing whitespace                                                   ▎
+▊                                                                              ▎
+▊ @@ -9,5 +9,5 @@                                                              ▎
+▊  {                                                                           ▎
+▊      goto end;                                                               ▎
+▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
+
+ y Accept the fix  n Skip the fix  a Accept the rest of the file  A ▏^p palette

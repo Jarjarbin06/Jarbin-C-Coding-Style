@@ -1,10 +1,9 @@
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import BLOCK_OWNERS, BREAK_KINDS, DECLARATION_KINDS, INDENT_WIDTH, RECORD_KINDS
 from sources.enums import NodeKind, TokenKind
 from sources.fixers.base import (
-    BREAK_KINDS,
-    INDENT_WIDTH,
     Fixer,
     delete_line,
     leading_whitespace,
@@ -15,9 +14,8 @@ from sources.fixers.base import (
     token_end,
 )
 from sources.fixers.model import Edit, FixContext
-from sources.rules.primitives.braces import BLOCK_OWNERS, RECORD_KINDS, _required_follower
+from sources.rules.primitives.braces import _required_follower
 from sources.rules.primitives.layout import next_code, previous_code
-from sources.rules.primitives.text import DECLARATION_KINDS
 
 
 # Spacing classes fixed on a whitespace token (C-L3: one space as separator, never a tab).

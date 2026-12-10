@@ -3,9 +3,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
 from sources.analysis.project import ProjectContext, build_project_context
-from sources.cache.store import CACHE_FILE_NAME
 from sources.configs.project import (
     ProjectConfig,
     ensure_project_directory,
@@ -14,14 +14,16 @@ from sources.configs.project import (
     load_project_config_file,
     resolve_config_argument,
 )
-from sources.diagnostics.model import SEVERITY_RANK, Diagnostic
+from sources.constants import CACHE_FILE_NAME, PROJECT_DIRECTORY_NAME, SEVERITY_RANK
+from sources.diagnostics.model import Diagnostic
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import RunResult, run_plan
 from sources.engine.scanner import LoadedFiles, discover_files, load_files
 from sources.enums import ExitCode, SeverityLevel
-from sources.errors.exceptions import ProjectConfigError, ProjectEnvironmentError
+from sources.errors.config import ProjectConfigError
+from sources.errors.environment import ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_any_glob
 
@@ -117,6 +119,28 @@ class FixRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class SinceLast:
+    """
+        What `check --since-last` compared (plan 13, section 5): the reference run and the counts of shown findings new
+        since it and gone since it.
+        (dataclass)
+
+        Attributes
+        ----------
+        reference : Mapping[str, Any] | None
+            `{id, started_at, version, selection_changed}` of the reference run, or None without one.
+        new : int
+            Shown diagnostics whose fingerprint is not in the reference.
+        fixed : int
+            Reference diagnostics (at or above the shown severity) that no longer appear.
+    """
+
+    reference: Mapping[str, Any] | None
+    new: int
+    fixed: int
+
+
+@dataclass(frozen=True, slots=True)
 class CheckReport:
     """
         Everything a `check` run produced, for the output layer.
@@ -156,6 +180,8 @@ class CheckReport:
             Diagnostics removed from `result` by `hide_below`.
         cache : CacheStatistics
             How the run used the result cache (plan 09, section 6).
+        since_last : SinceLast | None
+            Comparison with the last recorded full run (`--since-last`), or None.
     """
 
     root: Path
@@ -174,6 +200,7 @@ class CheckReport:
     min_severity: SeverityLevel = SeverityLevel.INFO
     hidden: int = 0
     cache: CacheStatistics = CacheStatistics()
+    since_last: SinceLast | None = None
 
     @property
     def exit_code(self) -> ExitCode:
@@ -535,7 +562,12 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         raise ProjectEnvironmentError(f"Project directory '{start}' does not exist.")
     root: Path = find_project_root(start)
     builtin: RuleCatalog = RuleCatalog.load()
-    directory: Path | None = ensure_project_directory(root, builtin.rules.values()) if settings.create_project_directory else None
+    directory: Path | None
+    if settings.create_project_directory:
+        directory = ensure_project_directory(root, builtin.rules.values())
+    else:
+        existing: Path = root / PROJECT_DIRECTORY_NAME
+        directory = existing if existing.is_dir() else None
     if settings.config_file is not None:
         config: ProjectConfig = load_project_config_file(resolve_config_argument(settings.config_file))
     else:
@@ -582,5 +614,5 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     fail_on: SeverityLevel = settings.fail_on or config.fail_on
     max_errors: int = config.max_errors if settings.max_errors is None else settings.max_errors
     strict: bool = config.strict_heuristics if settings.strict_heuristics is None else settings.strict_heuristics
-    outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict)
+    outcome: Outcome = describe_outcome(result.diagnostics, fail_on=fail_on, max_errors=max_errors, strict_heuristics=strict, limits=config.limits)
     return CheckReport(root, config, catalog, plan, project, result, outcome, fail_on, max_errors, strict, MappingProxyType(watch.phases), cache=statistics)

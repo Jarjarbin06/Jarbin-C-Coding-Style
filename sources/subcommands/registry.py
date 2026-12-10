@@ -8,10 +8,19 @@ from sources.subcommands.base import Command
 # subcommand runs, so `--help` and `--version` never load the engine (plan 01, P8).
 COMMANDS: MappingProxyType[str, str] = MappingProxyType({
     "check": "sources.subcommands.check.command:CheckCommand",
+    "watch": "sources.subcommands.watch.command:WatchCommand",
     "rule": "sources.subcommands.rule.command:RuleCommand",
     "info": "sources.subcommands.info.command:InfoCommand",
     "test": "sources.subcommands.test.command:TestCommand",
     "update": "sources.subcommands.update.command:UpdateCommand",
+    "explain": "sources.subcommands.explain.command:ExplainCommand",
+    "stats": "sources.subcommands.stats.command:StatsCommand",
+    "score": "sources.subcommands.score.command:ScoreCommand",
+    "history": "sources.subcommands.history.command:HistoryCommand",
+    "doctor": "sources.subcommands.doctor.command:DoctorCommand",
+    "init": "sources.subcommands.init.command:InitCommand",
+    "prompt": "sources.subcommands.prompt.command:PromptCommand",
+    "ui": "sources.subcommands.ui.command:UiCommand",
 })
 
 

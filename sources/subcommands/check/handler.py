@@ -1,42 +1,46 @@
 import os
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.configs.project import PROJECT_DIRECTORY_NAME, find_project_root
-from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
-from sources.enums import ExitCode, OutputFormat, ReportFormat, SeverityLevel
-from sources.errors.exceptions import ConflictingFlagsError, FeatureUnavailableError, JccsError, ProjectEnvironmentError, UsageError
-from sources.fixers.journal import LATEST_JOURNAL, RollbackResult, rollback
-from sources.integrations.ci.github import in_github_actions
-from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
-from sources.outputs.report import ReportView, write_atomically
-from sources.outputs.terminal.renderer import (
+from sources.configs.project import GlobalConfig, find_project_root, history_settings, load_global_config
+from sources.constants import (
+    ANY_RULE,
+    GLOBAL_CONFIG_FILE_NAME,
+    LATEST_JOURNAL,
     LEVEL_EXTREME_SILENT,
     LEVEL_NORMAL,
     LEVEL_SILENT,
     LEVEL_SUPER_SILENT,
-    TextOptions,
-    render_text,
+    LOG_DIRECTORY_NAME,
+    PROJECT_DIRECTORY_NAME,
+    STDOUT_PATH,
+    UNAVAILABLE_FLAGS,
 )
+from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
+from sources.enums import ExitCode, GroupBy, OutputFormat, ReportFormat, RunScope, RunState, SeverityLevel
+from sources.errors.base import JccsError
+from sources.errors.environment import HistoryStoreError, ProjectEnvironmentError
+from sources.errors.usage import ConflictingFlagsError, FeatureUnavailableError, UsageError
+from sources.explain.build import short_explanations
+from sources.fixers.journal import RollbackResult, rollback
+from sources.insights.recorder import RunStatus, build_run, selection_signature, state_of, write_status
+from sources.insights.score import Score, score_files
+from sources.insights.snapshot import Snapshot, build_snapshot, read_snapshot, write_snapshot
+from sources.insights.store import HistoryStore, global_directory, project_id
+from sources.integrations.ci.github import in_github_actions
+from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
+from sources.outputs.report import ReportView, write_atomically
+from sources.outputs.terminal.renderer import TextOptions, render_text
 from sources.outputs.terminal.style import Style
 from sources.services import Services
 from sources.subcommands.check.fixing import FixRun, dirty_files, run_fixes
+from sources.subcommands.check.interactive import make_asker
 from sources.utils.logging import RunLog
 
-
-# `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
-UNAVAILABLE_FLAGS: tuple[str, ...] = (
-    "baseline", "parallel", "timeout",
-)
-
-# Value of `--output` / `--report` meaning standard output.
-STDOUT_PATH: str = "-"
-
-
-# Rule name meaning "every rule of the category" in `--only <category> <rule>`.
-ANY_RULE: str = "*"
 
 # Console level selected by each silent flag.
 SILENT_LEVELS: tuple[tuple[str, int], ...] = (
@@ -88,6 +92,18 @@ class CheckSettings:
             Journal to restore (`--rollback`), or None.
         max_annotations : int | None
             Largest number of GitHub annotations (`--max-annotations`), or None.
+        no_history : bool
+            Whether the run is not recorded in the history (`--no-history`).
+        explain : bool
+            Whether the shown diagnostics are explained (`--explain`; `[jccs] explain` also turns it on).
+        group_by : GroupBy | None
+            Blocks of the text report from `--group-by`, or None for `[jccs] group_by`.
+        top : int | None
+            Largest groups kept in the text report (`--top`), or None for all.
+        since_last : bool
+            Whether only the findings new since the last full run are shown (`--since-last`).
+        interactive : bool
+            Whether each fix is confirmed (`-i`, `--interactive`).
     """
 
     level: int
@@ -107,6 +123,12 @@ class CheckSettings:
     backup: bool = True
     rollback: str | None = None
     max_annotations: int | None = None
+    no_history: bool = False
+    explain: bool = False
+    group_by: GroupBy | None = None
+    top: int | None = None
+    since_last: bool = False
+    interactive: bool = False
 
 
 def _reject_unavailable(flags: CommandArguments) -> None:
@@ -154,7 +176,7 @@ def _destination(cwd: Path, path: Path | str | None) -> str:
     return os.path.normpath(cwd / Path(path))
 
 
-def _read_reports(flags: CommandArguments, output: Path | None, level: int, cwd: Path) -> tuple[ReportTarget, ...]:
+def read_report_targets(flags: CommandArguments, output: Path | None, level: int, cwd: Path) -> tuple[ReportTarget, ...]:
     """
         Parse the `--report` artifacts and refuse two writers on the same destination (plan 02, K9).
 
@@ -233,12 +255,14 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         raise UsageError("Nothing would be printed: --extreme-silent hides the report.", "Write it to a file with --output.")
     if flags["strict"].is_called and flags["fail_on"].is_called and flags["fail_on"].value is not SeverityLevel.INFO:
         raise ConflictingFlagsError(("--strict", str(flags["fail_on"].token)))
+    reports: tuple[ReportTarget, ...] = read_report_targets(flags, output, level, services.cwd)
+    check_text_layout(flags, output_format, reports)
     return CheckSettings(
         level=level,
         verbosity=verbosity,
         output_format=output_format,
         output=output,
-        reports=_read_reports(flags, output, level, services.cwd),
+        reports=reports,
         ci=ci,
         no_color=bool(arguments.value("no_color")),
         summary_only=flags["summary_only"].is_called,
@@ -251,7 +275,44 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         backup=not flags["no_backup"].is_called,
         rollback=str(flags["rollback"].value) if flags["rollback"].is_called else None,
         max_annotations=int(flags["max_annotations"].value) if flags["max_annotations"].is_called else None,
+        no_history=flags["no_history"].is_called,
+        explain=flags["explain"].is_called,
+        group_by=GroupBy(flags["group_by"].value) if flags["group_by"].is_called else None,
+        top=int(flags["top"].value) if flags["top"].is_called else None,
+        since_last=flags["since_last"].is_called,
+        interactive=flags["interactive"].is_called,
     )
+
+
+def check_text_layout(flags: CommandArguments, output_format: OutputFormat, reports: tuple[ReportTarget, ...]) -> None:
+    """
+        K20 (plan 02, section 4.5): `--group-by` and `--top` change the text layout only, so they need a text output
+        (the main format, or a text `--report`). The config key `group_by` is never refused.
+
+        Parameters
+        ----------
+        flags : CommandArguments
+            Parsed flags.
+        output_format : OutputFormat
+            Main format.
+        reports : tuple[ReportTarget, ...]
+            Extra report artifacts.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        UsageError
+            `--group-by` or `--top` without a text output.
+    """
+    if output_format is OutputFormat.TEXT or any(target.format is ReportFormat.TEXT for target in reports):
+        return
+    for name in ("group_by", "top"):
+        if flags[name].is_called:
+            raise UsageError(f"{flags[name].token} only changes the text format.", "Use -f text, or add --report text:PATH.")
 
 
 def _read_stdin_bytes(services: Services) -> bytes:
@@ -399,7 +460,7 @@ def _trace(services: Services, settings: CheckSettings, log: RunLog, level: str,
         services.stderr.write(f"jccs: {level.lower()}: {message}\n")
 
 
-def _render_options(settings: CheckSettings) -> RenderOptions:
+def check_render_options(settings: CheckSettings) -> RenderOptions:
     """
         Options shared by the machine renderers of a run.
 
@@ -413,12 +474,13 @@ def _render_options(settings: CheckSettings) -> RenderOptions:
         RenderOptions
             The options.
     """
-    return RenderOptions(not settings.ci, settings.summary_only, settings.max_annotations)
+    return RenderOptions(not settings.ci, settings.summary_only, settings.max_annotations, settings.group_by, settings.top)
 
 
 def _github_files(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
     """
-        Under `--ci` in GitHub Actions, append the job summary and the step outputs (plan 10, section 5).
+        Under `--ci`, print the machine-readable `[limits]` line on stderr (plan 05, section 4.6); in GitHub Actions,
+        also append the job summary and the step outputs (plan 10, section 5).
 
         Parameters
         ----------
@@ -436,9 +498,12 @@ def _github_files(report: CheckReport, settings: CheckSettings, services: Servic
         None
             Nothing.
     """
+    from sources.engine.outcome import limits_record
     from sources.integrations.ci.github import write_github_files
     from sources.outputs.json.renderer import json_document
 
+    if settings.ci and report.outcome.limits is not None:
+        services.stderr.write(limits_record(report.outcome.limits) + "\n")
     if not settings.ci or not in_github_actions(services.env):
         return
     document = json_document(ReportView.build(report), include_timing=False, summary_only=False)
@@ -448,7 +513,30 @@ def _github_files(report: CheckReport, settings: CheckSettings, services: Servic
         log.log("WARNING", problem, scope="ci")
 
 
-def _render(report: CheckReport, settings: CheckSettings, services: Services) -> str:
+def check_report_view(report: CheckReport, settings: CheckSettings) -> ReportView:
+    """
+        View of a report, with the short explanations of its diagnostics under `--explain` or `[jccs] explain`
+        (plan 15, section 9.1); they never change the counts, the order or the exit code.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report (diagnostics below --min-severity already hidden).
+        settings : CheckSettings
+            Settings of the run.
+
+        Returns
+        ----------
+        ReportView
+            The view.
+    """
+    if not (settings.explain or report.config.explain):
+        return ReportView.build(report)
+    rule_ids: set[str] = {item.rule_id for item in report.result.diagnostics} | {bound.rule.id for bound in report.plan.rules}
+    return ReportView.build(report, short_explanations(report.catalog, rule_ids))
+
+
+def render_check_report(report: CheckReport, settings: CheckSettings, services: Services) -> str:
     """
         Render the report in the requested format.
 
@@ -466,13 +554,14 @@ def _render(report: CheckReport, settings: CheckSettings, services: Services) ->
         str
             The rendered report.
     """
-    view: ReportView = ReportView.build(report)
+    view: ReportView = check_report_view(report, settings)
     if settings.output_format is not OutputFormat.TEXT:
-        return render_report(view, ReportFormat(settings.output_format.value), _render_options(settings))
+        return render_report(view, ReportFormat(settings.output_format.value), check_render_options(settings))
     to_terminal: bool = settings.output is None
     colored: bool = to_terminal and services.color_enabled(services.stdout, disabled=settings.no_color or settings.ci)
     grouped: bool = to_terminal and not settings.ci and services.is_tty(services.stdout)
-    return render_text(view, TextOptions(settings.level, grouped, settings.summary_only, Style(colored)))
+    group_by: GroupBy = settings.group_by or GroupBy(report.config.group_by)
+    return render_text(view, TextOptions(settings.level, grouped, settings.summary_only, Style(colored), group_by, settings.top))
 
 
 def describe_cache(report: CheckReport) -> str:
@@ -541,7 +630,7 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
         _trace(services, settings, log, "DEBUG", f"rule {bound.rule.code} ({bound.rule.id}): {count} diagnostic(s)", verbosity=2)
 
 
-def _write_reports(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
+def write_report_files(report: CheckReport, settings: CheckSettings, services: Services, log: RunLog) -> None:
     """
         Write the `--report` artifacts, whatever the console level (plan 08, section 9). A failed write prints
         the outcome on stderr first, so the result is never silently lost, then exits 4.
@@ -569,8 +658,8 @@ def _write_reports(report: CheckReport, settings: CheckSettings, services: Servi
     """
     if not settings.reports:
         return
-    view: ReportView = ReportView.build(report)
-    options: RenderOptions = _render_options(settings)
+    view: ReportView = check_report_view(report, settings)
+    options: RenderOptions = check_render_options(settings)
     for target in settings.reports:
         content: str = render_report(view, target.format, options)
         if target.path == STDOUT_PATH:
@@ -586,7 +675,257 @@ def _write_reports(report: CheckReport, settings: CheckSettings, services: Servi
         _trace(services, settings, log, "INFO", f"{target.format.value} report written to {target.path}")
 
 
-def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
+def run_scope(options: CheckOptions) -> RunScope:
+    """
+        Scope of a run: partial when it is limited by paths, `--changed-only`, `--stdin-filelist`, `--only` or
+        `--include` (plan 13, section 4.2), full otherwise.
+
+        Parameters
+        ----------
+        options : CheckOptions
+            Options of the run.
+
+        Returns
+        ----------
+        RunScope
+            The scope.
+    """
+    partial: bool = bool(options.targets) or options.restrict_to is not None or bool(options.only) or bool(options.include)
+    return RunScope.PARTIAL if partial else RunScope.FULL
+
+
+def report_score(report: CheckReport) -> Score:
+    """
+        Score of a check report (plan 13, section 7): its counted diagnostics over the lines of its analysed files.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report, before the display filters.
+
+        Returns
+        ----------
+        Score
+            The score.
+    """
+    texts: dict[str, str] = {path: report.project.files[path].text for path in report.result.files_analyzed if path in report.project.files}
+    return score_files(report.result.diagnostics, texts, fail_on=report.fail_on, strict_heuristics=report.strict_heuristics)
+
+
+def write_run_status(root: Path, options: CheckOptions, settings: CheckSettings, report: CheckReport | None) -> None:
+    """
+        Write `.JCCS/status` for the shell prompt (plan 14, section 5.1), except under `--ci`, for a `--stdin`
+        buffer and for `--diff` (the files on disk were not checked as they are). A project without a JCCS
+        directory gets no status; a write error is ignored.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        options : CheckOptions
+            Options of the run.
+        settings : CheckSettings
+            Settings of the run.
+        report : CheckReport | None
+            The report before the display filters, or None when the run ended with an error.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if settings.ci or settings.diff or options.buffer is not None:
+        return
+    epoch: int = int(time.time())
+    if report is None:
+        status: RunStatus = RunStatus(RunState.ERROR, None, None, None, epoch, run_scope(options))
+    else:
+        review: int = sum(1 for diagnostic in report.result.diagnostics if diagnostic.review)
+        status = RunStatus(state_of(report.exit_code), report.outcome.counted, review, report_score(report).value, epoch, run_scope(options))
+    write_status(root / PROJECT_DIRECTORY_NAME, status)
+
+
+def _warn(text: str, settings: CheckSettings, services: Services, log: RunLog) -> None:
+    """
+        Print a warning on stderr (unless --super-silent or --extreme-silent) and write it to the run log.
+
+        Parameters
+        ----------
+        text : str
+            The warning.
+        settings : CheckSettings
+            Settings of the run.
+        services : Services
+            Process seams.
+        log : RunLog
+            The run log.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    log.log("WARNING", text, scope="history")
+    if settings.level < LEVEL_SUPER_SILENT:
+        services.stderr.write(f"jccs: warning: {text}\n")
+
+
+def _error_text(error: JccsError) -> str:
+    """
+        First line of the message of an error, without its hint.
+
+        Parameters
+        ----------
+        error : JccsError
+            The error.
+
+        Returns
+        ----------
+        str
+            The text.
+    """
+    return str(error.args[0]).splitlines()[0] if error.args else type(error).__name__
+
+
+def _record_history(report: CheckReport, hidden: int, options: CheckOptions, settings: CheckSettings, services: Services, log: RunLog, started: float) -> None:
+    """
+        Record a run in the history of the global directory (plan 13, section 4), and the snapshot of a full run that
+        `jccs stats` reads (section 4.4), when the run allows it: not with
+        --no-history, --ci or --stdin, only for outcome 0 or 84, only when both the project and the global config
+        allow it. Without a global directory (no HOME, no JCCS_GLOBAL_DIR) history is off. Problems are warnings: the
+        exit code never changes.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report, before the display filters.
+        hidden : int
+            Diagnostics hidden by --min-severity.
+        options : CheckOptions
+            Options of the run.
+        settings : CheckSettings
+            Settings of the run.
+        services : Services
+            Process seams (environment, stderr).
+        log : RunLog
+            The run log.
+        started : float
+            Unix time of the start of the run.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if settings.no_history or settings.ci or options.buffer is not None or report.exit_code not in (ExitCode.OK, ExitCode.FINDINGS):
+        return
+    try:
+        directory: Path | None = global_directory(services.env)
+    except HistoryStoreError as error:
+        _warn(f"history not recorded: {_error_text(error)}", settings, services, log)
+        return
+    if directory is None:
+        return
+    try:
+        global_config: GlobalConfig = load_global_config(directory / GLOBAL_CONFIG_FILE_NAME)
+    except JccsError as error:
+        _warn(f"global config ignored: {_error_text(error)}", settings, services, log)
+        global_config = GlobalConfig()
+    enabled, limit = history_settings(report.config, global_config)
+    if not enabled:
+        return
+    duration_ms: int = int((time.time() - started) * 1000)
+    selection: str = selection_signature(report, options.only, report.config.include + options.include, report.config.exclude + options.exclude)
+    run = build_run(report, report_score(report), scope=run_scope(options), hidden=hidden, started=started, duration_ms=duration_ms, selection=selection)
+    project: str = project_id(report.root)
+    try:
+        store: HistoryStore | None = HistoryStore.open_writer(directory)
+        assert store is not None
+        try:
+            run_id: int = store.record(project, report.root.resolve(), run, limit)
+        finally:
+            store.close()
+    except HistoryStoreError as error:
+        _warn(f"history not recorded: {_error_text(error)}", settings, services, log)
+        return
+    if run.scope != RunScope.FULL.value:
+        return
+    try:
+        write_snapshot(directory, project, build_snapshot(report, project, run_id, run, selection))
+    except HistoryStoreError as error:
+        _warn(f"history snapshot not written: {_error_text(error)}", settings, services, log)
+
+
+def read_reference(root: Path, settings: CheckSettings, services: Services) -> Snapshot | None:
+    """
+        Reference of `--since-last` (plan 13, section 5.2): the snapshot of the last recorded full run of the project,
+        read before the analysis (this run records a new one afterwards). Without one, or when the store cannot be
+        read, a notice says every finding is new.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        settings : CheckSettings
+            Settings (console level).
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        Snapshot | None
+            The snapshot, or None.
+    """
+    snapshot: Snapshot | None = None
+    try:
+        directory: Path | None = global_directory(services.env)
+        if directory is not None:
+            snapshot = read_snapshot(directory, project_id(root.resolve()))
+    except HistoryStoreError:
+        snapshot = None
+    if snapshot is None and settings.level < LEVEL_SUPER_SILENT:
+        services.stderr.write("jccs: note: no previous run: every finding is new\n")
+    return snapshot
+
+
+def since_last_report(report: CheckReport, analysed: CheckReport, options: CheckOptions, reference: Snapshot | None,
+                      settings: CheckSettings, services: Services) -> CheckReport:
+    """
+        Apply `--since-last` after `--min-severity` (plan 08, section 4.3): only the new diagnostics are shown, with the
+        New and Fixed counts; a reference made with another rule selection is noted on stderr.
+
+        Parameters
+        ----------
+        report : CheckReport
+            Report after --min-severity.
+        analysed : CheckReport
+            Report before the display filters.
+        options : CheckOptions
+            Options of the run.
+        reference : Snapshot | None
+            Reference snapshot.
+        settings : CheckSettings
+            Settings (console level).
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        CheckReport
+            The report to render.
+    """
+    from sources.insights.since_last import compare_since_last
+
+    selection: str = selection_signature(analysed, options.only, analysed.config.include + options.include, analysed.config.exclude + options.exclude)
+    result: CheckReport = compare_since_last(report, analysed, reference, run_scope(options) is not RunScope.FULL, selection)
+    since = result.since_last
+    if since is not None and since.reference is not None and since.reference.get("selection_changed") and settings.level < LEVEL_SUPER_SILENT:
+        services.stderr.write("jccs: note: the previous run used a different rule selection; new and fixed may include rule changes\n")
+    return result
+
+
+def run_check(arguments: ParsedArguments, services: Services,
+              observe: Callable[[CheckReport, CheckReport], None] | None = None) -> ExitCode:
     """
         `jccs check`: load the project, run the active rules, write the report and compute the exit code
         (plan 01, section 7.2; plan 02, section 4).
@@ -597,6 +936,9 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
             Parsed command line.
         services : Services
             Process seams.
+        observe : Callable[[CheckReport, CheckReport], None] | None
+            Called with the analysed report and the shown one (after `--min-severity` and `--since-last`) before
+            the output is written; `jccs ui` uses it to get the structured reports of the same run (ui/02 UIC-06).
 
         Returns
         ----------
@@ -608,12 +950,16 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
         JccsError
             Usage, configuration or environment errors.
     """
+    started: float = time.time()
     settings: CheckSettings = read_settings(arguments, services)
     start: Path = services.cwd / Path(arguments.command["root"].value)
     if not start.is_dir():
         raise ProjectEnvironmentError(f"Root directory '{start}' does not exist.")
     options: CheckOptions = read_options(arguments, services)
-    log_directory: Path | None = find_project_root(start) / PROJECT_DIRECTORY_NAME / "logs" if settings.log_enabled else None
+    if settings.interactive and not (services.is_tty(services.stdin) and services.is_tty(services.stdout)):
+        raise UsageError("--interactive needs a terminal.", "Run it in a terminal, or use --fix without -i.")
+    reference: Snapshot | None = read_reference(find_project_root(start), settings, services) if settings.since_last else None
+    log_directory: Path | None = find_project_root(start) / PROJECT_DIRECTORY_NAME / LOG_DIRECTORY_NAME if settings.log_enabled else None
     log: RunLog = RunLog(log_directory, json_format=settings.json_log)
     if settings.rollback is not None:
         return _run_rollback(find_project_root(start), settings, services, log)
@@ -623,6 +969,8 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
     except JccsError as error:
         log.log("ERROR", str(error.args[0]) if error.args else type(error).__name__, scope="check")
         log.close(result="FAILURE")
+        if error.exit_code is not ExitCode.USAGE:
+            write_run_status(find_project_root(start), options, settings, None)
         raise
     _trace_report(report, settings, services, log)
     write_failed: bool = False
@@ -635,10 +983,20 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
             raise
         if run.diff is not None:
             return _finish_diff(run, settings, services, log)
+        if run.interrupted:
+            services.stderr.write(f"jccs: interrupted: {len(run.written)} file(s) fixed before Ctrl-C were kept\n")
+            log.close(result="INTERRUPTED")
+            return ExitCode.INTERRUPTED
         report = run.report
         write_failed = bool(run.failed)
+    write_run_status(report.root, options, settings, report)
+    analysed: CheckReport = report
     report = hide_below(report, SeverityLevel(arguments.command["min_severity"].value))
-    rendered: str = _render(report, settings, services)
+    if settings.since_last:
+        report = since_last_report(report, analysed, options, reference, settings, services)
+    if observe is not None:
+        observe(analysed, report)
+    rendered: str = render_check_report(report, settings, services)
     if settings.output is not None:
         write_atomically(services.cwd / settings.output, rendered)
         _trace(services, settings, log, "INFO", f"report written to {settings.output}")
@@ -646,8 +1004,9 @@ def run_check(arguments: ParsedArguments, services: Services) -> ExitCode:
             services.stderr.write(f"jccs: {report.outcome.reason}\n")
     elif rendered:
         services.stdout.write(rendered)
-    _write_reports(report, settings, services, log)
+    write_report_files(report, settings, services, log)
     _github_files(report, settings, services, log)
+    _record_history(analysed, report.hidden, options, settings, services, log, started)
     exit_code: ExitCode = report.exit_code
     if settings.exit_zero and exit_code is ExitCode.FINDINGS:
         exit_code = ExitCode.OK
@@ -704,7 +1063,8 @@ def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, l
     """
     if settings.ci and not settings.diff:
         services.stderr.write("jccs: notice: --fix rewrites files in a CI run; the exit code reflects the remaining findings\n")
-    run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME)
+    ask = make_asker(services, Style(services.color_enabled(services.stderr, disabled=settings.no_color))) if settings.interactive else None
+    run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask)
     changed: list[str] = [file.path for file in run.outcome.files if file.changed]
     _trace(services, settings, log, "INFO", f"fix: {len(changed)} file(s) changed in {run.outcome.passes} pass(es){'' if run.outcome.converged else ' (pass limit reached)'}")
     if not settings.diff:
@@ -751,7 +1111,7 @@ def _finish_diff(run: FixRun, settings: CheckSettings, services: Services, log: 
         _trace(services, settings, log, "INFO", f"diff written to {settings.output}")
     elif settings.level < LEVEL_EXTREME_SILENT:
         services.stdout.write(diff)
-    _write_reports(run.report, settings, services, log)
+    write_report_files(run.report, settings, services, log)
     _github_files(run.report, settings, services, log)
     changed: int = sum(1 for file in run.outcome.files if file.changed)
     if settings.level < LEVEL_EXTREME_SILENT:

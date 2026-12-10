@@ -1,8 +1,8 @@
 # scripts
 
-Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py
-Plans:   devs/plans/12-distribution-and-maintenance.md
-Checked: 2026-12-04
+Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py
+Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md
+Checked: 2026-12-07
 
 Maintenance scripts run by maintainers or by the release pipeline, never by `jccs` itself.
 
@@ -61,7 +61,7 @@ On success the script prints the destination path on stdout and exits `0`. Argum
 
 Written by `sources/utils/build_info.py:write_build_info` (indented JSON, final line break). Read back by
 `sources/utils/build_info.py:_from_file`, which accepts the file only when `source` is one of
-`sources/utils/build_info.py:RELEASE_SOURCES` and replaces empty fields with `unknown`.
+`sources/constants.py:RELEASE_SOURCES` and replaces empty fields with `unknown`.
 
 ### 2.4 Consumers
 
@@ -120,12 +120,15 @@ message on stderr).
   Rule pages use `RuleDefinition.since` the same way.
 - Flag paragraphs: the `FlagSpec` description, choices, `variadic`, `repeat`, `inherited`, `requires`, `conflicts`
   (declared on either side), exclusive groups, then `FLAG_NOTES` for rules enforced by the handlers only.
-- `check` flags in `sources/subcommands/check/handler.py:UNAVAILABLE_FLAGS` get a `[!WARNING]` callout.
+- `check` flags in `sources/constants.py:UNAVAILABLE_FLAGS` get a `[!WARNING]` callout.
 - Examples: `EXAMPLE_OVERRIDES`, else the command, the required flags and `SAMPLE_VALUES`. Each example is parsed
   with `sources/cli/parser.py:ArgumentParser` (the part after a `|`, before a `<`); a failure stops the generation.
 - Example files: CR characters and trailing whitespace are removed from the block and announced in a sentence
   above it, so the pages keep LF line endings and no trailing spaces.
-- Category page names come from `CATEGORY_PAGES` (Epitech order); a new category gets its kebab-case name.
+- Category page names, rule headings, anchors and rule order come from `sources/explain/links.py`
+  (`category_page`, `rule_heading`, `heading_anchor`, `rule_order`), which `jccs explain` uses for its links, so a
+  link always points to a generated heading. Page names and order come from `sources/constants.py:CATEGORY_PAGES`
+  (Epitech order); a new category gets its kebab-case name.
 
 ### 4.4 Data held by the generator
 
@@ -137,8 +140,10 @@ message on stderr).
 | `DEFAULT_TEXTS`     | Default text when the spec default is `None` but means a value | A flag gets such a default       |
 | `FLAG_NOTES`        | Constraints checked by handlers, not by the parser             | A handler adds a constraint      |
 | `EXIT_CODES`        | Exit codes each command returns, and their meanings            | A command returns a new code     |
-| `CATEGORY_PAGES`    | Page name and order of the built-in categories                 | A category is added or renamed   |
 | `DETECTION_TEXTS`   | Meaning of each `Detection` level                              | A level is added                 |
+
+`CATEGORY_PAGES` (page name and order of the built-in categories) lives in `sources/constants.py`; update it there
+when a category is added or renamed.
 
 A missing sample value, flag, rule or detection text raises `GenerationError` instead of writing a wrong page.
 

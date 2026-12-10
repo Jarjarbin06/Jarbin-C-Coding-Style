@@ -1,0 +1,20 @@
+
+
+
+
+
+
+
+
+
+Terminal too small: 60x20, need 80x24. Resize the terminal;
+nothing is lost.
+
+
+
+
+
+
+
+
+

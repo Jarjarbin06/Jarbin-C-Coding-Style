@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import os
 import shutil
 import stat
@@ -9,22 +10,24 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from sources.errors.exceptions import ProjectEnvironmentError
+from sources.constants import BACKUP_DIRECTORY_NAME, DISTRIBUTION_NAME, GIT_TIMEOUT, METHOD_GIT, METHOD_RELEASE
+from sources.errors.environment import ProjectEnvironmentError
 from sources.integrations.git.repository import run_git
-from sources.integrations.update.releases import DISTRIBUTION_NAME, Fetcher, Release, git_tag_releases, github_releases, pypi_releases
-from sources.integrations.update.state import BACKUP_DIRECTORY_NAME, PreviousInstall
+from sources.integrations.update.releases import Fetcher, Release, git_tag_releases, github_releases, pypi_releases
+from sources.integrations.update.state import PreviousInstall
 
 
-# Install methods (build_info sources, plan 12).
-METHOD_GIT: str = "git"
 METHOD_PYPI: str = "pypi"
-METHOD_RELEASE: str = "github-release"
 METHOD_UNKNOWN: str = "unknown"
 
 # Installers of a PyPI install.
 INSTALLER_PIPX: str = "pipx"
 INSTALLER_UV: str = "uv"
 INSTALLER_PIP: str = "pip"
+
+# Optional extra of `jccs ui`, and the module that tells whether it is installed (plan 12 section 3.4, DIST-09).
+UI_EXTRA: str = "ui"
+UI_EXTRA_MODULE: str = "textual"
 
 # Longest time given to an installer, in seconds.
 INSTALL_TIMEOUT: float = 900.0
@@ -83,6 +86,40 @@ def run_command(arguments: list[str], directory: Path | None) -> tuple[int, str]
     except subprocess.TimeoutExpired:
         return 124, f"{arguments[0]} timed out after {INSTALL_TIMEOUT:g} s"
     return completed.returncode, (completed.stdout + completed.stderr).decode("utf-8", "replace")
+
+
+def ui_extra_installed() -> bool:
+    """
+        Whether the `[ui]` extra is installed (Textual importable), so that `update` keeps it (plan 12 section 3.4).
+
+        Returns
+        ----------
+        bool
+            True when Textual can be imported.
+    """
+    try:
+        return importlib.util.find_spec(UI_EXTRA_MODULE) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def requirement(version: str, ui_extra: bool) -> str:
+    """
+        PyPI requirement of a version, with the `[ui]` extra when it is kept.
+
+        Parameters
+        ----------
+        version : str
+            Version.
+        ui_extra : bool
+            Whether the `[ui]` extra is installed.
+
+        Returns
+        ----------
+        str
+            e.g. `jarbin-c-coding-style[ui]==2.2.0`.
+    """
+    return f"{DISTRIBUTION_NAME}[{UI_EXTRA}]=={version}" if ui_extra else f"{DISTRIBUTION_NAME}=={version}"
 
 
 def platform_name(platform: str = sys.platform) -> str | None:
@@ -175,7 +212,7 @@ def detect_install(
     return InstallTarget(METHOD_UNKNOWN, None, root, "the install method is unknown (no git checkout, no release information)")
 
 
-def manual_command(target: InstallTarget, version: str) -> str:
+def manual_command(target: InstallTarget, version: str, ui_extra: bool | None = None) -> str:
     """
         Command a user can run to install a version by hand.
 
@@ -185,6 +222,8 @@ def manual_command(target: InstallTarget, version: str) -> str:
             The installation.
         version : str
             Version.
+        ui_extra : bool | None
+            Whether the `[ui]` extra is kept (default: whether it is installed).
 
         Returns
         ----------
@@ -195,10 +234,11 @@ def manual_command(target: InstallTarget, version: str) -> str:
         return f"git -C {target.location} fetch --tags origin && git -C {target.location} checkout v{version}"
     if target.method == METHOD_RELEASE:
         return f"download {asset_name(version) or 'the binary'} from https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/releases/tag/v{version}"
-    return f"pipx install --force {DISTRIBUTION_NAME}=={version}"
+    keep: bool = ui_extra_installed() if ui_extra is None else ui_extra
+    return f"pipx install --force '{requirement(version, True)}'" if keep else f"pipx install --force {requirement(version, False)}"
 
 
-def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mapping[str, str]) -> list[Release]:
+def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mapping[str, str], git_timeout: float = GIT_TIMEOUT) -> list[Release]:
     """
         Releases this installation can move to: tags of the git remote, PyPI releases, or GitHub releases.
 
@@ -210,6 +250,8 @@ def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mappi
             HTTP fetcher.
         environment : Mapping[str, str]
             Process environment.
+        git_timeout : float
+            Seconds before `git ls-remote` of a git checkout is stopped (`doctor` uses DOCTOR_HTTP_TIMEOUT).
 
         Returns
         ----------
@@ -222,7 +264,7 @@ def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mappi
             Network or git failure.
     """
     if target.method == METHOD_GIT:
-        output: str = run_git(target.location, "ls-remote", "--tags", "--refs", "origin", environment=environment).decode("utf-8", "replace")
+        output: str = run_git(target.location, "ls-remote", "--tags", "--refs", "origin", environment=environment, timeout=git_timeout).decode("utf-8", "replace")
         tags: list[str] = [line.split("refs/tags/", 1)[1] for line in output.splitlines() if "refs/tags/" in line]
         return git_tag_releases(tags)
     if target.method == METHOD_RELEASE:
@@ -266,9 +308,10 @@ def _install_git(target: InstallTarget, release: Release, environment: Mapping[s
     return previous
 
 
-def _sync_dependencies(root: Path, runner: CommandRunner) -> None:
+def _sync_dependencies(root: Path, runner: CommandRunner, ui_extra: bool | None = None) -> None:
     """
-        Sync the virtual environment of a git checkout (`uv sync`), when uv is available.
+        Sync the virtual environment of a git checkout (`uv sync`, with `--extra ui` when the extra is installed),
+        when uv is available.
 
         Parameters
         ----------
@@ -276,6 +319,8 @@ def _sync_dependencies(root: Path, runner: CommandRunner) -> None:
             Repository root.
         runner : CommandRunner
             Command runner.
+        ui_extra : bool | None
+            Whether the `[ui]` extra is kept (default: whether it is installed).
 
         Returns
         ----------
@@ -289,14 +334,16 @@ def _sync_dependencies(root: Path, runner: CommandRunner) -> None:
     """
     if shutil.which("uv") is None:
         return
-    code, output = runner(["uv", "sync"], root)
+    extra: list[str] = ["--extra", UI_EXTRA] if (ui_extra_installed() if ui_extra is None else ui_extra) else []
+    code, output = runner(["uv", "sync", *extra], root)
     if code != 0:
         raise ProjectEnvironmentError(f"uv sync failed in '{root}': {output.strip().splitlines()[-1] if output.strip() else code}.", "Run make update in the checkout.")
 
 
-def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner) -> None:
+def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner, ui_extra: bool | None = None) -> None:
     """
-        Install a PyPI version with the installer that owns this installation.
+        Install a PyPI version with the installer that owns this installation, keeping the `[ui]` extra when it is
+        installed (plan 12 section 3.4: `pipx install --force` drops injected packages otherwise).
 
         Parameters
         ----------
@@ -306,6 +353,8 @@ def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner) ->
             Version.
         runner : CommandRunner
             Command runner.
+        ui_extra : bool | None
+            Whether the `[ui]` extra is kept (default: whether it is installed).
 
         Returns
         ----------
@@ -317,11 +366,11 @@ def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner) ->
         ProjectEnvironmentError
             The installer is missing or failed.
     """
-    requirement: str = f"{DISTRIBUTION_NAME}=={version}"
+    wanted: str = requirement(version, ui_extra_installed() if ui_extra is None else ui_extra)
     commands: dict[str, list[str]] = {
-        INSTALLER_PIPX: ["pipx", "install", "--force", requirement],
-        INSTALLER_UV: ["uv", "tool", "install", "--force", requirement],
-        INSTALLER_PIP: [str(target.location / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")), "-m", "pip", "install", requirement],
+        INSTALLER_PIPX: ["pipx", "install", "--force", wanted],
+        INSTALLER_UV: ["uv", "tool", "install", "--force", wanted],
+        INSTALLER_PIP: [str(target.location / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")), "-m", "pip", "install", wanted],
     }
     command: list[str] = commands[target.installer or INSTALLER_PIP]
     if command[0] in ("pipx", "uv") and shutil.which(command[0]) is None:

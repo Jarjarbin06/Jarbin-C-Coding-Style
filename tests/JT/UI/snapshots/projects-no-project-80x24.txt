@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ no project                                                    [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ Projects  0       filter: path or name          ▐X▌ missing only   ▐X▌ recent
+
+
+
+
+
+
+
+           No project yet. a opens a directory, n creates a project.
+           ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+            Open a directory (a)  New project (n)
+           ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+
+
+
+
+
+
+
+
+ a Open a directory  n New project  i Set up the project (init)  d F▏^p palette

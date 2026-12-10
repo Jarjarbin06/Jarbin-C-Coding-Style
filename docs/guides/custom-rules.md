@@ -38,14 +38,20 @@ share rules between projects.
 
 2. Open the file. Every field of the rule format is present, with a comment, and the values already make a valid rule:
    one check that forbids the word `TODO` in the code, one good and one bad example. The rule starts in `preview`
-   status, so it does not run yet.
+   status, so it does not run yet. Since 2.2.0 the file uses schema 3; files in schema 2 still load.
 
-3. Edit the rule. Give it a title and a summary in `[rule]`, then adapt the argument and the check:
+3. Edit the rule. Give it a title, a summary, a rationale and an advice in `[rule]`, then adapt the argument and the
+   check:
 
    ```ini
    [rule]
    title = No TODO markers
    summary = Work markers such as TODO stay out of the code.
+   rationale =
+       A TODO left in the code is a task nobody tracks.
+       Tickets keep the work visible and let the code describe what it does today.
+   advice =
+       Open a ticket for the remaining work, then remove the marker.
 
    [argument:forbidden_word]
    type = regex
@@ -61,6 +67,12 @@ share rules between projects.
 
    A check runs a built-in primitive (`kind`). A value written `@<argument>` reads the effective value of that
    argument, so users can change it without editing the rule.
+
+   - **`summary`:** what the rule requires, in one paragraph.
+   - **`rationale`:** why the rule exists, in 1 to 4 sentences. Keep the first sentence under 100 characters:
+     `jccs check --explain` shows it alone under each finding.
+   - **`advice`:** how to fix a finding by hand. `jccs explain` shows it in its **Fix** section. It needs
+     `schema = 3`: a schema 2 file with `advice` is refused.
 
 4. Update the `[example:...]` sections so they match what the rule reports. A `bad` example lists the expected
    findings as `<line>:<column>:<check_id>` in `expect`.
@@ -82,6 +94,40 @@ jccs rule --validate .JCCS/rules/team/no_todo.ini
 It prints `<path>: valid` and exits with `0`, or one line per problem and exit code `3`. For example, after changing
 `default` to `FIXME` without updating the bad example, it reports `example 'bad_1': missing bad.c:1:4:forbidden_word`.
 Add `--json` for a machine-readable result.
+
+Read the rule as its users will see it:
+
+```bash
+jccs explain team/no_todo --no-examples
+```
+
+The output looks like this:
+
+```text
+team/no_todo  No TODO markers
+Severity: minor   Detection: automatic   Status: preview, disabled in this project   Source: /home/user/demo/.JCCS/rules/team/no_todo.ini
+
+Why
+  A TODO left in the code is a task nobody tracks. Tickets keep the work visible and let the code
+  describe what it does today.
+
+Rule
+  Work markers such as TODO stay out of the code.
+
+Checks
+  forbidden_word  minor  automatic  forbidden_word = TODO (default)  [disabled]
+
+Fix
+  No safe fix. Open a ticket for the remaining work, then remove the marker.
+
+Turn off
+  For the whole project, in .JCCS/.jccs.ini:
+    [rules]
+    disable = team/no_todo
+  For some files only:
+    [override:<glob>]
+    disable = team/no_todo
+```
 
 `--only` runs a preview rule without enabling it, so you can try it on your code:
 
@@ -201,3 +247,4 @@ rules cannot be deleted: turn them off with `jccs rule --disable`.
 - [`jccs rule`](../reference/cli/rule.md): every flag of the command
 - [Select rules](selecting-rules.md): turn rules on and off, per run or per path
 - [Configure a project](configuration.md): rule arguments and `[rule:<id>]` sections
+- [Understand a rule](explaining.md): everything `jccs explain` shows about a rule

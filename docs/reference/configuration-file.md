@@ -10,6 +10,12 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 - [Location](#location)
 - [Syntax](#syntax)
 - [`[jccs]`](#jccs)
+- [`[history]`](#history)
+- [`[limits]`](#limits)
+- [`[watch]`](#watch)
+- [Schema versions](#schema-versions)
+- [Global configuration file](#global-configuration-file)
+- [`[ui]`](#ui)
 - [`[paths]`](#paths)
 - [`[rules]`](#rules)
 - [`[rule:<id>]`](#ruleid)
@@ -25,14 +31,17 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 | Item               | Path                                    | Notes                                                      |
 |--------------------|-----------------------------------------|------------------------------------------------------------|
 | Project root       | First directory with `.JCCS/` or `.git` | Searched upward from `--root` (default: current directory) |
-| Project directory  | `<root>/.JCCS/`                         | Created by `jccs check` when missing                       |
-| Configuration file | `<root>/.JCCS/.jccs.ini`                | Created with every key and its default when missing        |
+| Project directory  | `<root>/.JCCS/`                         | Created by `jccs init`, or by `jccs check` when missing    |
+| Configuration file | `<root>/.JCCS/.jccs.ini`                | Created with every key and its default, or from a preset   |
 | Custom rules       | `<root>/.JCCS/<rules_dir>/`             | `rules_dir` of [`[paths]`](#paths)                         |
 | Explicit file      | `jccs check --config <path>`            | Replaces `.JCCS/.jccs.ini` for this run                    |
 
 - The upward search stops at the first directory holding a `.JCCS` directory or a `.git` entry. Without either, the
   start directory is the root.
 - A missing `.jccs.ini` means every default applies.
+- `jccs init --preset <name>` writes the file from a preset: the same layout, with the values and comments of the
+  preset, a `# Preset: <name>` header line, and the `[rule:<id>]` and `[override:<glob>]` sections of the preset
+  active. The file is then read like any other. See [Preset format](preset-format.md#rendering).
 - [`--config`](cli/check.md#--config) accepts a file, or a directory holding `.jccs.ini` or `.JCCS/.jccs.ini`. The
   project file is then not read at all: the two files are never merged. Relative paths of that file (`rules_dir`)
   start from its own directory.
@@ -81,7 +90,7 @@ Run settings.
 
 | Key                 | Type                              | Default       | Effect                                                                    |
 |---------------------|-----------------------------------|---------------|---------------------------------------------------------------------------|
-| `version`           | integer, `1` to `1`               | `1`           | Schema version of the file; a higher value is refused                     |
+| `version`           | integer, `1` to `2`               | `2`           | Schema version of the file; a higher value is refused                     |
 | `min_jccs_version`  | version, e.g. `2.0.0`             | not set       | An older **JCCS** refuses to check the project                            |
 | `include`           | list of globs                     | empty         | Only matching files are analysed; every file stays in the project context |
 | `exclude`           | list of globs                     | empty         | Matching files are removed from the project entirely                      |
@@ -92,7 +101,12 @@ Run settings.
 | `strict_heuristics` | boolean                           | `false`       | Heuristic review items count toward failure                               |
 | `cache`             | boolean                           | `true`        | Reuse the results of unchanged files between runs; since 2.1.0            |
 | `cache_dir`         | path                              | `.JCCS/cache` | Directory of the result cache; since 2.1.0                                |
+| `history`           | boolean                           | `true`        | Record each `jccs check` run in the history; since 2.2.0                  |
+| `explain`           | boolean                           | `false`       | Explain each shown diagnostic, as `jccs check --explain`; since 2.2.0     |
+| `group_by`          | `file`, `rule`, `severity`        | `file`        | Blocks of the text report, as `jccs check --group-by`; since 2.2.0        |
 
+- **`version`:** the sections that need a later schema are refused in an older one. See
+  [Schema versions](#schema-versions).
 - **`include`:** files outside the globs are still read, so project-wide rules see them, but they get no
   diagnostic.
 - **`exclude`:** excluded files are neither analysed nor read. The `.git` and `.JCCS` directories are always
@@ -106,6 +120,175 @@ Run settings.
   [`--cache`](cli/check.md#--cache) names a directory. See [Speed up checks with the cache](../guides/caching.md).
 - **`cache_dir`:** a relative path starts from the project root; an absolute path is accepted. The directory is
   created when needed and never analysed. `.JCCS/.gitignore` covers the default directory only.
+- **`history`:** with `false`, `jccs check` records nothing for this project. A `false` in the
+  [global configuration file](#global-configuration-file) wins over `true` here. See
+  [Follow your progress with the history](../guides/history.md).
+- **`explain`:** with `true`, the text, `json`, `sarif` and `html` reports of `jccs check` add the reason of each
+  shown diagnostic, as [`--explain`](cli/check.md#--explain) does. Where `--explain` is refused (`--summary-only`,
+  `--super-silent`, `--extreme-silent`), the key is ignored. It is a project key only: in the global configuration
+  file it is an unknown key. See [Understand a rule](../guides/explaining.md).
+- **`group_by`:** groups the text report, on the console and in `text` report files, of `jccs check` and
+  `jccs watch`, by file, rule or severity. [`--group-by`](cli/check.md#--group-by) wins over it. Other formats ignore
+  it, and it is never refused. It is a project key only: in the global configuration file it is an unknown key. See
+  [Group the text report](../guides/reports.md#group-the-text-report).
+
+## `[history]`
+
+The history of `jccs check` runs, stored in `~/.JCCS-global/history.sqlite`. Since 2.2.0.
+
+| Key     | Type                         | Default | Effect                                                   |
+|---------|------------------------------|---------|----------------------------------------------------------|
+| `limit` | integer, `10` to `100000`    | not set | Runs kept per project; the oldest are removed first      |
+
+- **`limit`:** not set in the project file, the value of the global configuration file applies, else `500`.
+
+## `[limits]`
+
+Findings tolerated per severity by an external grader, such as the **Epitech** automated tests. Since 2.2.0; it needs
+`version = 2`.
+
+| Key     | Type                  | Default | Effect                                                     |
+|---------|-----------------------|---------|------------------------------------------------------------|
+| `name`  | text                  | not set | Name of the grader in the verdict; not set, it is `limits` |
+| `fatal` | integer, at least `0` | not set | `fatal` findings tolerated; not set, no limit              |
+| `major` | integer, at least `0` | not set | `major` findings tolerated; not set, no limit              |
+| `minor` | integer, at least `0` | not set | `minor` findings tolerated; not set, no limit              |
+| `info`  | integer, at least `0` | not set | `info` findings tolerated; not set, no limit               |
+
+- **Verdict:** when at least one severity has a limit, every run compares the findings of each limited severity with
+  its limit. One severity over its limit makes `jccs check` exit with `84`, whatever `fail_on` and `max_errors`.
+- **Count:** every severity is counted, whatever `fail_on`, with the rules of `fail_on`: manual review items never,
+  heuristic review items only with `strict_heuristics = true` or `--strict`.
+- **Output:** a `Limits` line after the result, a line on standard error under `--ci`, and a `limits` object in the
+  JSON and SARIF reports. See [Compare with grader limits](../guides/limits.md).
+- **Generated file:** `jccs check` writes the section with every key empty, so no limit applies. The built-in
+  `epitech` and `strict` presets of `jccs init` fill it; `relaxed` leaves it empty. See
+  [Preset format](preset-format.md#built-in-presets).
+- It is a project section only: the global configuration file refuses it.
+
+```ini
+[limits]
+name = Epitech TA
+fatal = 0
+major = 0
+minor = 3
+info =
+```
+
+## `[watch]`
+
+Your defaults for [`jccs watch`](../guides/watch.md). Since 2.2.0; it needs `version = 2`. The section is accepted in
+the project file and in the [global configuration file](#global-configuration-file).
+
+| Key         | Type                           | Default | Effect                                                     |
+|-------------|--------------------------------|---------|------------------------------------------------------------|
+| `interval`  | number, `0.1` to `10`          | not set | Seconds between two scans for changes; not set, `0.5`      |
+| `debounce`  | number, `0` to `5`             | not set | Quiet seconds before a run after a change; not set, `0.2`  |
+| `clear`     | `true` or `false`              | not set | `false` prints each run below the previous one; not set, `true` |
+| `notify`    | `true` or `false`              | not set | Send a desktop notification after a run; not set, `false`  |
+| `notify_on` | `change`, `new` or `always`    | not set | When to notify; not set, `change`                          |
+
+- **Precedence:** for each key, the flag wins, then the project file, then the global file, then the default. An empty
+  project value lets the global file decide.
+- **Read once:** `jccs watch` reads the keys when it starts. A change of the file starts a run with the new rules,
+  but the `[watch]` values stay the same until you restart it.
+- **No hook:** the `--on-change` command has no key, so a configuration file never makes **JCCS** run a command.
+- **Generated file:** `jccs check` and `jccs init` write the section with every key empty.
+
+```ini
+[watch]
+interval = 1
+debounce = 0.5
+clear = false
+notify = true
+notify_on = new
+```
+
+## Schema versions
+
+`version` in `[jccs]` names the schema of the file. **JCCS** reads every schema up to its own and refuses a newer one.
+
+| `version` | Since | Adds                    |
+|----------:|-------|-------------------------|
+| `1`       | 2.0.0 | Every other section     |
+| `2`       | 2.2.0 | [`[limits]`](#limits), [`[watch]`](#watch) |
+
+- Files written by `jccs check` and `jccs init` since 2.2.0 say `version = 2`.
+- A `version = 1` file without `[limits]` and `[watch]` keeps working unchanged.
+- A `version = 1` file with a `[limits]` or `[watch]` section stops the command with exit code `3`.
+
+To upgrade a version 1 file, change one line of `[jccs]`, then add `[limits]` or `[watch]` if you want them:
+
+```diff
+ [jccs]
+ # Schema version of this file.
+-version = 1
++version = 2
+```
+
+An older **JCCS** that reads schema 1 only refuses a `version = 2` file. Set `min_jccs_version = 2.2.0` to give its
+users a clearer message.
+
+## Global configuration file
+
+`~/.JCCS-global/config.ini` holds your personal settings, shared by every project. It uses the same syntax as
+`.jccs.ini` and accepts only these keys:
+
+| Section     | Keys      | Effect                                                                     |
+|-------------|-----------|----------------------------------------------------------------------------|
+| `[jccs]`    | `history` | `false` turns the history off for every project, whatever the project says |
+| `[history]` | `limit`   | Runs kept per project when the project file does not set `limit`           |
+| `[watch]`   | every key | Defaults of `jccs watch` for the keys the project file does not set        |
+| `[ui]`      | every key | Settings of `jccs ui`; global file only                                    |
+
+- The folder is `~/.JCCS-global/`, or the absolute path in the environment variable `JCCS_GLOBAL_DIR`. **JCCS**
+  creates it with the first recorded run; create `config.ini` yourself.
+- Keys that change the result of a check (`fail_on`, `max_errors`, rules, `[limits]`) are project-only, so a
+  project gives the same result on every machine.
+- An invalid global file never stops a check: `jccs check` prints `jccs: warning: global config ignored: <reason>`
+  and uses the defaults for that run.
+
+```ini
+[jccs]
+history = true
+
+[history]
+limit = 200
+
+[watch]
+notify = true
+```
+
+## `[ui]`
+
+Your settings of [`jccs ui`](../guides/ui.md). Since 2.2.0; the section is accepted in the
+[global configuration file](#global-configuration-file) only. Every key is optional.
+
+| Key          | Type                          | Default | Effect                                                                 |
+|--------------|-------------------------------|---------|------------------------------------------------------------------------|
+| `theme`      | theme name                    | not set | Colour theme; not set, `jccs-dark`                                     |
+| `mouse`      | `true` or `false`             | not set | `false` leaves the mouse to the terminal, as `--no-mouse`; not set, `true` |
+| `keys`       | `action:key` pairs            | not set | Other keys for the global actions, separated by commas                 |
+| `bell`       | `true` or `false`             | not set | Ring the bell when a job fails or the verdict goes from PASSED to FAILED; not set, `false` |
+| `symbols`    | `auto`, `unicode` or `ascii`  | not set | Symbol set; `auto` picks ASCII on a terminal that is not UTF-8 or `TERM=linux` |
+| `animations` | `true` or `false`             | not set | `false` stops the animations of drawers and scrolling; not set, `true` |
+
+- **Theme:** `--theme` wins over `theme`. The names are `jccs-dark`, `jccs-light`, `jccs-high-contrast`, `jccs-ansi`
+  and every **Textual** theme. An unknown name is a warning in the UI, and `jccs-dark` is used.
+- **Keys:** the action names are those of the global keys in the help screen of `jccs ui` (`run`, `run_panel`,
+  `console`, `jobs`, `explain`, `help`, `quit`...). A pair without `:`, an unknown action, a key of a screen, or a key
+  already bound to another action is a warning, and that action keeps its key.
+- **Invalid value:** a value of the wrong type invalidates the whole global file, as for the other sections. `jccs ui`
+  starts with the defaults and says `Global configuration ignored: <reason>`; <kbd>Ctrl</kbd>+<kbd>R</kbd> reads the
+  file again.
+
+```ini
+[ui]
+theme = jccs-light
+keys = run:f6, quit:ctrl+x
+bell = true
+symbols = ascii
+```
 
 ## `[paths]`
 
@@ -204,7 +387,15 @@ A flag given on the command line wins over the configuration file for that run. 
 | Result cache       | `cache`, `cache_dir`             | [`--cache`](cli/check.md#--cache)               | Cache on, in that directory |
 | Result cache       | `cache`                          | [`--no-cache`](cli/check.md#--no-cache)         | Cache off                   |
 | Result cache       | `cache`                          | [`--ci`](cli/check.md#--ci)                     | Cache off, unless `--cache` |
+| History            | `history`                        | [`--no-history`](cli/check.md#--no-history)     | Run not recorded            |
+| History            | `history`                        | [`--ci`](cli/check.md#--ci)                     | Run not recorded            |
+| Explanations       | `explain`                        | [`--explain`](cli/check.md#--explain)           | On for that run             |
+| Text layout        | `group_by`                       | [`--group-by`](cli/check.md#--group-by)         | Flag replaces               |
+| Grader limits      | `[limits]`                       | -                                               | No flag changes them        |
+| Watch settings     | `[watch]` keys                   | [`jccs watch`](cli/watch.md) flags              | Flag replaces               |
 
+- `--fail-on` and `--max-errors` never change the `[limits]` verdict; `--strict` makes heuristic review items count
+  toward it, and `--exit-zero` turns its `84` into `0` too.
 - With `--only`, the other keys of `[rule:<id>]` (severity, arguments, checks) still apply.
 - A file that matches both an `include` and an `exclude` glob is excluded.
 - A relative `--cache` path starts from the current directory, not from the project root. `--cache` and `--no-cache`
@@ -225,21 +416,27 @@ With `fail_on = huge`, the output looks like this:
 jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
 ```
 
-Other problems name the file only, such as an unknown key:
+Other problems name the file only, such as an unknown key or a section that needs a later schema:
 
 ```text
 jccs: error: /home/user/project/.JCCS/.jccs.ini: Unknown key 'max_error' in [jccs].
 hint: Did you mean 'max_errors'?
 ```
 
-| Problem                                                  | Exit code |
-|----------------------------------------------------------|----------:|
-| Unknown section or key, value of the wrong type or range | `3`       |
-| Malformed INI (line outside a section, duplicate key)    | `3`       |
-| Unknown selector, rule configured twice, unknown check   | `3`       |
-| `min_jccs_version` newer than the running **JCCS**       | `3`       |
-| No active rule left                                      | `3`       |
-| File that cannot be read, `--config` path without a file | `4`       |
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini: [limits] needs the configuration schema 2 (this file declares version = 1).
+hint: Set version = 2 in [jccs].
+```
+
+| Problem                                                   | Exit code |
+|-----------------------------------------------------------|----------:|
+| Unknown section or key, value of the wrong type or range  | `3`       |
+| `version` above `2`, `[limits]` or `[watch]` in version 1 | `3`       |
+| Malformed INI (line outside a section, duplicate key)     | `3`       |
+| Unknown selector, rule configured twice, unknown check    | `3`       |
+| `min_jccs_version` newer than the running **JCCS**        | `3`       |
+| No active rule left                                       | `3`       |
+| File that cannot be read, `--config` path without a file  | `4`       |
 
 `jccs --paths`, `jccs info --config-path` and `jccs rule` read the file too and stop the same way.
 
@@ -253,7 +450,7 @@ Every key, with a comment on what it changes. It was checked with `jccs check` o
 
 [jccs]
 # Schema version of this file.
-version = 1
+version = 2
 # Refuse to run with an older JCCS.
 min_jccs_version = 2.0.0
 # Analyse only the sources; other files stay in the project context.
@@ -277,6 +474,10 @@ strict_heuristics = false
 # Reuse the results of unchanged files, kept outside .JCCS/.
 cache = true
 cache_dir = build/jccs-cache
+# Print why each shown finding matters, as check --explain does.
+explain = true
+# Group the text report by rule, as check --group-by rule does.
+group_by = rule
 
 [paths]
 # Custom rules live in .JCCS/rules/<category>/<name>.ini.
@@ -301,12 +502,25 @@ check.binary_operator.severity = minor
 [override:tests/**]
 # No function rules in the tests.
 disable = functions
+
+[limits]
+# Warn when the automated tests would reject the project: 1 fatal, 1 major or more than 3 minor findings.
+name = Epitech TA
+fatal = 0
+major = 0
+minor = 3
+
+[watch]
+# Scan for changes every second, and notify when new findings appear.
+interval = 1
+notify = true
+notify_on = new
 ```
 
 ## See also
 
 - [Configure a project](../guides/configuration.md): the common changes, step by step
-- [Select rules](../guides/selecting-rules.md): selectors in practice
 - [Rule file format](rule-file-format.md): the custom rules that `rules_dir` points to
+- [Preset format](preset-format.md): presets that write this file with `jccs init`
 - [`jccs check`](cli/check.md): every flag that overrides this file
 - [Exit codes](exit-codes.md): what `fail_on` and `max_errors` change

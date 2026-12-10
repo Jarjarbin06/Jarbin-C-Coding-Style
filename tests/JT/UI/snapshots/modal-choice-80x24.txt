@@ -1,0 +1,24 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
+ 0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
+ [x]F  [x]M  [x]W  [x]i  [x]review  min: info  rule          category      path
+ group: flat  top: -  [ ] new since last
+ Mk  Sev▲    Code            Location                  Message
+     MAJOR   C-C3            src/bad.c:10:5            the goto keyword is
+    ╔══════════════════════════════════════════════════════════════════════╗
+    ║                                                                      ║
+    ║  Group by                                                            ║
+    ║                                                                      ║
+    ║  ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  ║
+    ║  ▊ No grouping                                                    ▎  ║
+    ║  ▊ By file                                                        ▎  ║
+    ║  ▊ By rule                                                        ▎  ║
+    ║  ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎  ║
+    ║                                                                      ║
+    ╚══════════════════════════════════════════════════════════════════════╝
+     REVIEW  C-F1            src/main.c:8:1            Does 'add' do only o
+     REVIEW  C-F2:meaning    src/main.c:8:1            Does the name 'add'    ▇▇
+                                 15 of 15 shown  0 hidden below info  0 filtered
+ why: Jumps with goto break the top-down reading of a function and quickly lead
+ to tangled control flow.   no safe fix: Replace the jump with a loop, an early
+
+ e Explain the selected code  n New since the last full run  b Cycle▏^p palette

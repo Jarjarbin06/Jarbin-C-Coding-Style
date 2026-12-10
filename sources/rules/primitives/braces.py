@@ -3,20 +3,11 @@ from collections.abc import Iterator
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import BLOCK_OWNERS, RECORD_KINDS
 from sources.enums import ArgumentType, Layer, NodeKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.primitives.base import CheckRun, Finding, Primitive
 from sources.rules.primitives.layout import ends_line, next_code, starts_line
-
-
-# Parents whose compound body opens with a brace at the end of the header line.
-BLOCK_OWNERS: frozenset[NodeKind] = frozenset({
-    NodeKind.IF_STATEMENT, NodeKind.WHILE_STATEMENT, NodeKind.FOR_STATEMENT, NodeKind.DO_STATEMENT,
-    NodeKind.SWITCH_STATEMENT, NodeKind.CASE_STATEMENT, NodeKind.LABELED_STATEMENT,
-})
-
-# Node kinds of structure, union and enumeration specifiers.
-RECORD_KINDS: tuple[NodeKind, ...] = (NodeKind.STRUCT_SPECIFIER, NodeKind.UNION_SPECIFIER, NodeKind.ENUM_SPECIFIER)
 
 
 def _brace_finding(unit: CUnit, token: Token, reason: str) -> Finding:

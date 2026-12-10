@@ -1,0 +1,202 @@
+/* Findings tab, File screen and export dialog (ui/04 sections 5, 6 and 5.10). Colours are theme variables only. */
+
+#tab-findings .findings-bar {
+    height: 1;
+    background: $panel;
+}
+
+#tab-findings .findings-toggle {
+    width: auto;
+    padding: 0 1;
+    color: $jccs-text-secondary;
+}
+
+#tab-findings .findings-toggle:focus {
+    text-style: bold reverse;
+}
+
+#tab-findings .findings-toggle.-disabled {
+    color: $jccs-text-disabled;
+}
+
+#tab-findings .findings-field {
+    width: 14;
+    height: 1;
+    border: none;
+    padding: 0 1;
+    background: $surface;
+}
+
+#tab-findings .findings-field.-search {
+    width: 1fr;
+}
+
+#tab-findings .findings-field:focus {
+    background: $boost;
+}
+
+#tab-findings #findings-marked {
+    width: 1fr;
+    content-align: right middle;
+    color: $jccs-accent;
+}
+
+#tab-findings #findings-views {
+    height: 1fr;
+}
+
+#tab-findings #view-table {
+    height: 1fr;
+}
+
+#tab-findings #findings-table {
+    height: 1fr;
+    background: $surface;
+}
+
+#tab-findings #findings-table:focus {
+    border: none;
+}
+
+#tab-findings #findings-count {
+    height: 1;
+    content-align: right middle;
+    color: $jccs-text-muted;
+}
+
+#tab-findings #findings-detail {
+    height: 2;
+    padding: 0 1;
+    background: $panel;
+}
+
+#tab-findings #view-summary {
+    height: 1fr;
+}
+
+#tab-findings #summary-totals {
+    height: auto;
+    padding: 0 1;
+}
+
+#tab-findings #summary-rules,
+#tab-findings #summary-files {
+    height: auto;
+    max-height: 14;
+    margin-top: 1;
+}
+
+#tab-findings #view-file {
+    height: 1fr;
+}
+
+#tab-findings #file-header {
+    height: 1;
+    background: $panel;
+    padding: 0 1;
+    text-style: bold;
+}
+
+#tab-findings #file-panes {
+    height: 1fr;
+}
+
+#tab-findings #file-source {
+    width: 1fr;
+    height: 1fr;
+    background: $surface;
+}
+
+#tab-findings #file-source:focus {
+    background: $boost;
+}
+
+#tab-findings #file-side {
+    width: 58;
+    height: 1fr;
+    border-left: heavy $jccs-border;
+}
+
+#tab-findings #file-diagnostics-title {
+    height: 1;
+    color: $jccs-text-secondary;
+}
+
+#tab-findings #file-diagnostics {
+    height: 1fr;
+    border: none;
+}
+
+#tab-findings #file-why {
+    height: auto;
+    max-height: 12;
+    padding: 0 1;
+    border-top: solid $jccs-border;
+}
+
+#tab-findings #view-file.-stacked #file-panes {
+    layout: vertical;
+}
+
+#tab-findings #view-file.-stacked #file-side {
+    width: 100%;
+    height: 12;
+    border-left: none;
+    border-top: heavy $jccs-border;
+}
+
+#export-dialog #export-body {
+    height: 1fr;
+}
+
+#export-dialog .export-target {
+    height: 3;
+}
+
+#export-dialog .export-format {
+    width: 16;
+}
+
+#export-dialog .export-path {
+    width: 1fr;
+}
+
+#export-dialog .export-pick {
+    min-width: 5;
+}
+
+#export-dialog .export-exists {
+    width: 6;
+    content-align: center middle;
+}
+
+#export-dialog .export-line {
+    height: 3;
+}
+
+#export-dialog .export-hint,
+#export-dialog #export-applied,
+#export-dialog #export-explain-note,
+#export-dialog #export-text-note,
+#export-dialog #export-github-note {
+    color: $jccs-text-muted;
+}
+
+#export-dialog #export-top,
+#export-dialog #export-annotations {
+    width: 14;
+}
+
+#export-dialog #export-group {
+    width: 18;
+}
+
+#export-dialog #export-command {
+    margin-top: 1;
+    text-style: bold;
+}
+
+.-mono #tab-findings .findings-toggle:focus,
+.-mono #tab-findings #file-source:focus {
+    text-style: bold reverse;
+}

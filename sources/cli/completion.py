@@ -1,16 +1,29 @@
 import configparser
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
+from sources.constants import (
+    ALL_BACKUPS,
+    BACKUP_ORIGIN_FILE_NAME,
+    BUILTIN_PRESETS_DIRECTORY,
+    BUILTIN_RULES_DIRECTORY,
+    GLOBAL_PRESETS_DIRECTORY_NAME,
+    NO_PRESET,
+    UI_THEME_NAMES,
+    PRESET_FILE_SUFFIX,
+    PRESET_NAME_PATTERN,
+    PRESET_SECTION,
+    PROJECT_BACKUPS_DIRECTORY_NAME,
+    WATCH_SHARED_FLAGS,
+)
 from sources.enums import Shell
-from sources.rules.paths import BUILTIN_RULES_DIRECTORY
 
 
 # Words allowed in generated scripts: tokens, command names, choices, categories and rule names. Anything else is
 # refused, so that no generated script can contain shell syntax coming from the specifications.
-SAFE_WORD_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_.+-]+")
+SAFE_WORD_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9_.+/-]+")
 
 # Value kind of a path argument (completed with file names).
 KIND_PATH: str = "path"
@@ -24,11 +37,39 @@ KIND_CATEGORY: str = "category"
 # Value kind of a rule name argument (completed with the rules of the category typed just before).
 KIND_RULE: str = "rule"
 
+# Value kind of a `jccs explain` code (completed with the built-in codes and the internal codes).
+KIND_CODE: str = "code"
+
+# Value kind of a shell command (`watch --on-change`): completed with the command names of the shell.
+KIND_COMMAND: str = "command"
+
 # Value kind of a free value (no completion).
 KIND_TEXT: str = "text"
 
+# Value kind of a `--clean-all` backup name (completed with the projects saved in the global directory).
+KIND_BACKUP: str = "backup"
+
+# Value kind of a backup name or `all` (`--clean-backups`).
+KIND_BACKUP_OR_ALL: str = "backup-or-all"
+
+# Value kinds of the flags whose values are backup names, by flag name (their metavar, <project>, is generic).
+BACKUP_FLAG_KINDS: dict[str, tuple[str, ...]] = {"restore": (KIND_BACKUP,), "clean_backups": (KIND_BACKUP_OR_ALL,)}
+
+# Value kind of a preset name of `init --preset` (built-in presets, presets of the global directory, `none`).
+KIND_PRESET: str = "preset"
+
+# Value kinds of the flags whose values are preset names, by flag name.
+PRESET_FLAG_KINDS: dict[str, tuple[str, ...]] = {"preset": (KIND_PRESET,)}
+
+# Flags a command reuses from another command, listed in their own group by zsh (`-- check option --`): command
+# name -> (group, names of the reused flags).
+SHARED_FLAG_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {"watch": ("check", WATCH_SHARED_FLAGS)}
+
 # Prefix of an enumerated value kind, followed by the choices separated by "|".
 KIND_ENUM_PREFIX: str = "enum:"
+
+# Value kinds of the flags whose values are theme names (`jccs ui --theme`), by flag name: the fixed list of themes.
+THEME_FLAG_KINDS: dict[str, tuple[str, ...]] = {"theme": (KIND_ENUM_PREFIX + "|".join(UI_THEME_NAMES),)}
 
 # Separator of the fields of a description row ("words<TAB>hint<TAB>description") in the bash and zsh scripts.
 ROW_SEPARATOR: str = "\t"
@@ -52,6 +93,9 @@ class FlagCompletion:
             Whether the values repeat until the next flag.
         hint : str
             Values as shown next to the flag ("<path>", "<info|minor|major|fatal>", "<glob>..."), or "".
+        group : str
+            Group the flag is listed under ("" for the flags of the command itself, "check" for the `check` flags
+            `watch` reuses).
     """
 
     tokens: tuple[str, ...]
@@ -59,6 +103,7 @@ class FlagCompletion:
     kinds: tuple[str, ...]
     variadic: bool
     hint: str = ""
+    group: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,7 +177,7 @@ def _value_kind(value: ValueSpec) -> str:
     choices: tuple[str, ...] | None = value.choices
     if choices:
         return KIND_ENUM_PREFIX + "|".join(_safe(choice) for choice in choices)
-    if value.metavar in (KIND_PATH, KIND_DIRECTORY, KIND_CATEGORY, KIND_RULE):
+    if value.metavar in (KIND_PATH, KIND_DIRECTORY, KIND_CATEGORY, KIND_RULE, KIND_CODE, KIND_COMMAND):
         return value.metavar
     return KIND_TEXT
 
@@ -171,7 +216,7 @@ def _flag(flag: FlagSpec) -> FlagCompletion:
     return FlagCompletion(
         tokens=tuple(_safe(token) for token in flag.tokens),
         description=flag.description.rstrip("."),
-        kinds=tuple(_value_kind(value) for value in flag.values),
+        kinds=BACKUP_FLAG_KINDS.get(flag.name) or PRESET_FLAG_KINDS.get(flag.name) or THEME_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values),
         variadic=flag.variadic,
         hint=" ".join(_value_hint(value) for value in flag.values) + ("..." if flag.variadic and flag.values else ""),
     )
@@ -194,7 +239,8 @@ def collect_commands(root: CommandSpec) -> tuple[CommandCompletion, ...]:
     commands: list[CommandCompletion] = []
     for chain in root.walk():
         command: CommandSpec = chain[-1]
-        flags: list[FlagCompletion] = [_flag(flag) for flag in command.flags]
+        group, shared = SHARED_FLAG_GROUPS.get(command.name, ("", ()))
+        flags: list[FlagCompletion] = [replace(_flag(flag), group=group if flag.name in shared else "") for flag in command.flags]
         for ancestor in chain[:-1]:
             flags.extend(_flag(flag) for flag in ancestor.flags if flag.inherited and not command.find_flag(flag.tokens[0]))
         commands.append(CommandCompletion(
@@ -248,6 +294,37 @@ def builtin_rule_details() -> dict[str, tuple[tuple[str, str], ...]]:
         if SAFE_WORD_PATTERN.fullmatch(path.parent.name) and SAFE_WORD_PATTERN.fullmatch(path.stem):
             details.setdefault(path.parent.name, []).append((path.stem, _rule_summary(path)))
     return {category: tuple(rules) for category, rules in details.items()}
+
+
+def builtin_explain_codes() -> tuple[tuple[str, str], ...]:
+    """
+        Codes `jccs explain` completes: every built-in rule code (Epitech code, else rule ID) with its title, in
+        natural order, then the internal codes.
+
+        Returns
+        ----------
+        tuple[tuple[str, str], ...]
+            (code, title) pairs.
+    """
+    from sources.explain.internal import INTERNAL_CODES
+
+    codes: list[tuple[str, str]] = []
+    for path in sorted(BUILTIN_RULES_DIRECTORY.glob("*/*.ini")):
+        parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read(path, encoding="utf-8")
+        except (OSError, configparser.Error):
+            continue
+        code: str = parser.get("rule", "code", fallback="").strip() or parser.get("epitech", "ref", fallback="").strip() or f"{path.parent.name}/{path.stem}"
+        title: str = parser.get("rule", "title", fallback="").strip().replace("\t", " ").replace("\n", " ")
+        if SAFE_WORD_PATTERN.fullmatch(code):
+            codes.append((code, title))
+
+    def natural(entry: tuple[str, str]) -> tuple[object, ...]:
+        match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", entry[0])
+        return (1, entry[0], 0) if match is None else (0, match.group(1), int(match.group(2)))
+
+    return tuple(sorted(codes, key=natural)) + tuple((code, entry.title) for code, entry in INTERNAL_CODES.items())
 
 
 def builtin_rule_names() -> dict[str, tuple[str, ...]]:
@@ -344,10 +421,19 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], details
         list[str]
             Script lines.
     """
-    lines: list[str] = [f"{prefix}_flag_rows() {{", '    case "$1" in']
+    lines: list[str] = [f"{prefix}_flag_rows() {{", '    case "$1${2+:$2}" in']
     for command in commands:
         rows: str = " ".join(_row(" ".join(flag.tokens), flag.hint, flag.description) for flag in command.flags)
         lines.append(f"        {command.name}) printf '%s\\n' {rows} ;;")
+        groups: list[str] = sorted({flag.group for flag in command.flags if flag.group})
+        for group in ["", *groups] if groups else []:
+            rows = " ".join(_row(" ".join(flag.tokens), flag.hint, flag.description) for flag in command.flags if flag.group == group)
+            lines.append(f"        {command.name}:{group}) printf '%s\\n' {rows} ;;")
+    lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_flag_groups() {{", '    case "$1" in'])
+    for command in commands:
+        groups = sorted({flag.group for flag in command.flags if flag.group})
+        if groups:
+            lines.append(f"        {command.name}) printf '%s\\n' {_sh_quote(' '.join(groups))} ;;")
     lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_subcommand_rows() {{", '    case "$1" in'])
     for command in commands:
         if command.subcommands:
@@ -408,7 +494,118 @@ def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...], rule
     for category, names in rules.items():
         lines.append(f"        {category}) printf '%s\\n' {_sh_quote(' '.join(names))} ;;")
     lines.extend(["        *) ;;", "    esac", "}", ""])
+    rows = " ".join(_row(code, "", title) for code, title in builtin_explain_codes())
+    lines.extend([f"{prefix}_code_rows() {{", f"    printf '%s\\n' {rows}", "}", ""])
+    backup_rows: str = (
+        BACKUP_ROWS_FUNCTION.replace("_jccs_", f"{prefix}_")
+        .replace("__BACKUPS__", _safe(PROJECT_BACKUPS_DIRECTORY_NAME))
+        .replace("__ORIGIN__", _safe(BACKUP_ORIGIN_FILE_NAME))
+        .replace("__ALL__", _safe(ALL_BACKUPS))
+    )
+    lines.extend(backup_rows.strip("\n").split("\n"))
+    lines.append("")
+    builtin: list[tuple[str, str]] = builtin_preset_rows()
+    preset_rows: str = (
+        PRESET_ROWS_FUNCTION.replace("_jccs_", f"{prefix}_")
+        .replace("__PRESETS__", _safe(GLOBAL_PRESETS_DIRECTORY_NAME))
+        .replace("__BUILTIN__", ("printf '%s\\n' " + " ".join(_row(name, "", summary) for name, summary in builtin)) if builtin else ":")
+        .replace("__NAMES__", "|".join(name for name, _ in builtin) or "''")
+        .replace("__NONE__", _safe(NO_PRESET))
+    )
+    lines.extend(preset_rows.strip("\n").split("\n"))
+    lines.append("")
     return lines
+
+
+def builtin_preset_rows() -> list[tuple[str, str]]:
+    """
+        Name and first description line of each built-in preset, read without loading the configuration code
+        (completion scripts are generated by `--completion`, which must stay light).
+
+        Returns
+        ----------
+        list[tuple[str, str]]
+            (name, summary) pairs, sorted by name; unreadable presets are skipped.
+    """
+    rows: list[tuple[str, str]] = []
+    if not BUILTIN_PRESETS_DIRECTORY.is_dir():
+        return rows
+    for path in sorted(BUILTIN_PRESETS_DIRECTORY.glob(f"*{PRESET_FILE_SUFFIX}")):
+        if not PRESET_NAME_PATTERN.fullmatch(path.stem):
+            continue
+        parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None)
+        try:
+            parser.read(path, encoding="utf-8")
+            summary: str = parser.get(PRESET_SECTION, "description", fallback="").strip().split("\n", 1)[0]
+        except (configparser.Error, OSError, UnicodeDecodeError):
+            continue
+        rows.append((path.stem, summary or "built-in preset"))
+    return rows
+
+
+# Rows of the presets of `init --preset` (bash and zsh): the built-in presets (written at generation time), the
+# presets of the global directory (read at completion time; a name taken by a built-in preset is skipped), and `none`.
+PRESET_ROWS_FUNCTION: str = r"""
+_jccs_preset_rows() {
+    local base entry name
+    if [ -n "${ZSH_VERSION-}" ]; then setopt localoptions nullglob; fi
+    __BUILTIN__
+    base=${JCCS_GLOBAL_DIR:-${HOME-}/.JCCS-global}/__PRESETS__
+    if [ -d "$base" ]; then
+        for entry in "$base"/*.ini; do
+            [ -f "$entry" ] || continue
+            name=${entry##*/}
+            name=${name%.ini}
+            case "$name" in __NAMES__|*[!a-z0-9_-]*) continue ;; esac
+            printf '%s\t\t%s\n' "$name" 'global preset'
+        done
+    fi
+    printf '%s\t\t%s\n' __NONE__ 'the built-in defaults'
+}
+"""
+
+
+# Rows of the projects saved by `--clean-all` (bash and zsh): the folder name of each project, or its full backup key
+# when two projects share that name, described by its root and its number of backups; `all` is added when the first
+# argument is "all". Read from the global directory at completion time; names with blanks cannot be offered.
+BACKUP_ROWS_FUNCTION: str = r"""
+_jccs_backup_rows() {
+    local base entry key name names= word stamp latest origin count unit
+    if [ -n "${ZSH_VERSION-}" ]; then setopt localoptions nullglob; fi
+    base=${JCCS_GLOBAL_DIR:-${HOME-}/.JCCS-global}/__BACKUPS__
+    if [ -d "$base" ]; then
+        for entry in "$base"/*; do
+            [ -d "$entry" ] || continue
+            key=${entry##*/}
+            names="$names ${key%-*} "
+        done
+        for entry in "$base"/*; do
+            [ -d "$entry" ] || continue
+            key=${entry##*/}
+            case "$key" in *[[:space:]]*) continue ;; esac
+            name=${key%-*}
+            case "${names#* $name }" in
+                *" $name "*) word=$key ;;
+                *) word=$name ;;
+            esac
+            count=0
+            latest=
+            for stamp in "$entry"/*; do
+                [ -d "$stamp" ] || continue
+                count=$((count + 1))
+                latest=$stamp
+            done
+            [ "$count" -gt 0 ] || continue
+            origin=
+            if [ -r "$latest/__ORIGIN__" ]; then IFS= read -r origin < "$latest/__ORIGIN__"; fi
+            unit=backups
+            if [ "$count" -eq 1 ]; then unit=backup; fi
+            printf '%s\t\t%s\n' "$word" "${origin:-$key}, $count $unit"
+        done
+    fi
+    if [ "${1-}" = all ]; then printf '%s\t\t%s\n' __ALL__ 'every project'; fi
+}
+"""
 
 
 # Parser shared by the bash and zsh scripts: it walks the words before the cursor, tracks the selected command and
@@ -574,8 +771,16 @@ _jccs() {
             COMPREPLY=()
             while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -d -- "$current")
             ;;
+        command)
+            COMPREPLY=()
+            while IFS= read -r word; do COMPREPLY+=("$word"); done < <(compgen -c -- "$current" | sort -u)
+            ;;
         enum:*) _jccs_reply "$(printf '%s' "${kind#enum:}" | tr '|' ' ')" "$current" ;;
         category) _jccs_offer "$current" _jccs_category_rows ;;
+        backup) _jccs_offer "$current" _jccs_backup_rows ;;
+        preset) _jccs_offer "$current" _jccs_preset_rows ;;
+        code) _jccs_offer "$current" _jccs_code_rows ;;
+        backup-or-all) _jccs_offer "$current" _jccs_backup_rows all ;;
         rule) _jccs_offer "$current" _jccs_rule_rows "$_jccs_before" ;;
         text) COMPREPLY=() ;;
         *) _jccs_offer "$current" _jccs_flag_rows "$_jccs_cmd" ;;
@@ -586,11 +791,12 @@ complete -F _jccs jccs
 """
 
 # Zsh front-end: every candidate goes through compsys with a tag, so the user's styles apply (format, list-colors,
-# group-name, menu select). One line per flag: "-v, --version <x>   description"; the aliases are hidden matches.
+# group-name, menu select). One line per flag: "-v, --version <x>   description"; only the first alias matching the typed prefix
+# is a match (hidden aliases would show up, uncoloured, in menu selection).
 ZSH_FRONTEND: str = r"""
 _jccs_offer() {
     local tag=$1 label=$2 line names hint text left width=0 index ret=1 columns=${COLUMNS:-80}
-    local -a rows firsts others lefts texts matched expl display
+    local -a rows firsts lefts texts matched expl display
     (( columns > 0 )) || columns=80
     shift 2
     rows=("${(@f)$("$@")}")
@@ -606,7 +812,6 @@ _jccs_offer() {
         left=${(j:, :)${=names}}
         [[ -n $hint ]] && left+=" $hint"
         firsts+=("$matched[1]")
-        others+=("${(j: :)matched[2,-1]}")
         lefts+=("$left")
         texts+=("$text")
         (( $#left > width )) && width=$#left
@@ -622,7 +827,6 @@ _jccs_offer() {
         fi
         display[1]=${display[1][1,columns-6]}
         compadd "$expl[@]" -l -d display -- "$firsts[index]" && ret=0
-        [[ -n $others[index] ]] && compadd "$expl[@]" -n -- ${=others[index]}
     done
     return ret
 }
@@ -632,13 +836,20 @@ _jccs_default_styles() {
     local value
     zstyle -s "$context:descriptions" format value ||
         zstyle "$context:descriptions" format '%F{yellow}%B-- %d --%b%f'
+    zstyle -s "$context" group-name value || zstyle "$context" group-name ''
     [[ -z $(zstyle -L "$context" list-colors) ]] || return 0
+    [[ -n $(zstyle -L "$context:check-options" list-colors) ]] ||
+        zstyle "$context:check-options" list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)( <[^ ]#|)( <[^ ]#|)*=0=1;36=1;36=33=33'
     [[ -n $(zstyle -L "$context:options" list-colors) ]] ||
         zstyle "$context:options" list-colors '=(#b)(-[^ ,]#)(, -[^ ]#|)( <[^ ]#|)( <[^ ]#|)*=0=1;36=1;36=33=33'
     [[ -n $(zstyle -L "$context:commands" list-colors) ]] ||
         zstyle "$context:commands" list-colors '=(#b)([^ ]#)*=0=1;32'
     [[ -n $(zstyle -L "$context:categories" list-colors) ]] ||
         zstyle "$context:categories" list-colors '=(#b)([^ ]#)*=0=1;34'
+    [[ -n $(zstyle -L "$context:codes" list-colors) ]] ||
+        zstyle "$context:codes" list-colors '=(#b)([^ ]#)*=0=1;35'
+    [[ -n $(zstyle -L "$context:backups" list-colors) ]] ||
+        zstyle "$context:backups" list-colors '=(#b)([^ ]#)*=0=1;34'
     [[ -n $(zstyle -L "$context:rules" list-colors) ]] ||
         zstyle "$context:rules" list-colors '=(#b)([^ ]#)( #)(C-[A-Z]#[0-9]#|)*=0=1;32=0=35'
     [[ -n $(zstyle -L "$context:values" list-colors) ]] ||
@@ -662,11 +873,27 @@ _jccs() {
     case "$kind" in
         (path) _files ;;
         (dir) _files -/ ;;
+        (command) _cmdstring ;;
         (enum:*) candidates=(${(s:|:)${kind#enum:}}); _wanted -V values expl value compadd -a candidates ;;
         (category) _jccs_offer categories category _jccs_category_rows ;;
+        (backup) _jccs_offer backups project _jccs_backup_rows ;;
+        (preset) _jccs_offer presets preset _jccs_preset_rows ;;
+        (code) _jccs_offer codes code _jccs_code_rows ;;
+        (backup-or-all) _jccs_offer backups project _jccs_backup_rows all ;;
         (rule) _jccs_offer rules rule _jccs_rule_rows "$_jccs_before" ;;
         (text) _message -e values value ;;
-        (*) _jccs_offer options option _jccs_flag_rows "$_jccs_cmd" ;;
+        (*)
+            local group groups=$(_jccs_flag_groups "$_jccs_cmd") ret=1
+            if [[ -z $groups ]]; then
+                _jccs_offer options option _jccs_flag_rows "$_jccs_cmd"
+                return
+            fi
+            _jccs_offer options option _jccs_flag_rows "$_jccs_cmd" "" && ret=0
+            for group in ${=groups}; do
+                _jccs_offer "$group-options" "$group option" _jccs_flag_rows "$_jccs_cmd" "$group" && ret=0
+            done
+            return ret
+            ;;
     esac
 }
 
@@ -820,6 +1047,51 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
         ),
         "end",
         "",
+        "function __jccs_codes",
+        "    printf '%s\\n' " + " ".join(_fish_quote(f"{code}\t{title}") for code, title in builtin_explain_codes()),
+        "end",
+        "",
+        "# Projects saved by --clean-all (folder name, or full key when two projects share it); 'all' with argument all.",
+        "function __jccs_backups",
+        "    set -l base $HOME/.JCCS-global",
+        "    test -n \"$JCCS_GLOBAL_DIR\"; and set base $JCCS_GLOBAL_DIR",
+        f"    set base $base/{PROJECT_BACKUPS_DIRECTORY_NAME}",
+        "    if test -d $base",
+        "        set -l names",
+        "        for entry in $base/*/",
+        "            set -a names (string replace -r -- '-[^-]*$' '' (basename $entry))",
+        "        end",
+        "        for entry in $base/*/",
+        "            set -l key (basename $entry)",
+        "            set -l word (string replace -r -- '-[^-]*$' '' $key)",
+        "            test (count (string match -- $word $names)) -gt 1; and set word $key",
+        "            set -l stamps $entry*/",
+        "            test (count $stamps) -gt 0; or continue",
+        f"            set -l origin (cat $stamps[-1]{BACKUP_ORIGIN_FILE_NAME} 2>/dev/null)",
+        "            test -n \"$origin\"; or set origin $key",
+        "            set -l unit backups",
+        "            test (count $stamps) -eq 1; and set unit backup",
+        "            printf '%s\\t%s\\n' $word \"$origin, \"(count $stamps)\" $unit\"",
+        "        end",
+        "    end",
+        f"    test \"$argv[1]\" = all; and printf '%s\\t%s\\n' {ALL_BACKUPS} 'every project'",
+        "    return 0",
+        "end",
+        "",
+        "# Presets of init --preset: built-in ones, the ones of the global directory, and none.",
+        "function __jccs_presets",
+        *(f"    printf '%s\\n' {_fish_quote(f'{name}\t{summary}')}" for name, summary in builtin_preset_rows()),
+        "    set -l base $HOME/.JCCS-global",
+        "    test -n \"$JCCS_GLOBAL_DIR\"; and set base $JCCS_GLOBAL_DIR",
+        f"    for entry in $base/{GLOBAL_PRESETS_DIRECTORY_NAME}/*.ini",
+        "        set -l name (basename $entry .ini)",
+        "        string match -qr -- '^[a-z0-9][a-z0-9_-]*$' $name; or continue",
+        *([f"        contains -- $name {' '.join(name for name, _ in builtin_preset_rows())}; and continue"] if builtin_preset_rows() else []),
+        "        printf '%s\\t%s\\n' $name 'global preset'",
+        "    end",
+        f"    printf '%s\\t%s\\n' {NO_PRESET} 'the built-in defaults'",
+        "end",
+        "",
         "# True when the token before the cursor is a category given to a flag that takes <category> <rule>.",
         "function __jccs_expects_rule",
         "    set -l tokens (commandline -opc)",
@@ -850,12 +1122,22 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: dict[str, tupl
                 parts.append("-r -F")
             elif first == KIND_DIRECTORY:
                 parts.append("-x -a '(__fish_complete_directories)'")
+            elif first == KIND_COMMAND:
+                parts.append("-x -a '(__fish_complete_command)'")
             elif first.startswith(KIND_ENUM_PREFIX):
                 parts.append(f"-x -a {_fish_quote(' '.join(first[len(KIND_ENUM_PREFIX):].split('|')))}")
             elif first == KIND_CATEGORY:
                 parts.append("-x -a '(__jccs_categories)'")
+            elif first == KIND_BACKUP:
+                parts.append("-x -a '(__jccs_backups)'")
+            elif first == KIND_BACKUP_OR_ALL:
+                parts.append("-x -a '(__jccs_backups all)'")
+            elif first == KIND_PRESET:
+                parts.append("-x -a '(__jccs_presets)'")
             parts.append(f"-d {_fish_quote(flag.description)}")
             lines.append(" ".join(parts))
+        if command.name != root.name and command.operands == KIND_CODE:
+            lines.append(f"complete -c jccs -f -n {_fish_quote(condition)} -a '(__jccs_codes)'")
         if command.name != root.name and command.operands == KIND_PATH:
             lines.append(f"complete -c jccs -n {_fish_quote(condition + '; and not __jccs_expects_rule')} -F")
         lines.append("")

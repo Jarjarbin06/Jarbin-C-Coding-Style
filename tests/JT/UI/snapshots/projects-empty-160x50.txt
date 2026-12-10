@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
+ 0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Projects  1 (1 never checked)                                                                     filter: path or name          ▐X▌ missing only   ▐X▌ recent
+ Path    Name  Last run  Result  Counted  Score  Runs  Trend  Source
+ ~/demo  demo  -         -       -        -      0     -      recent
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ~/demo  -  .JCCS/ present, custom configuration, no git hook, never checked
+
+ a Open a directory  n New project  i Set up the project (init)  d Forget the history, or remove from the recent list  / Filter by path or name  r R▏^p palette

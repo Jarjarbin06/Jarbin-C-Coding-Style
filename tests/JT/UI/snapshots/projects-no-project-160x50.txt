@@ -1,0 +1,50 @@
+ jccs 0.0.0 │ no project                                                                                                                                    [?]
+ 0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
+ Projects  0                                                                                       filter: path or name          ▐X▌ missing only   ▐X▌ recent
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                   No project yet. a opens a directory, n creates a project.
+                                                   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+                                                    Open a directory (a)  New project (n)
+                                                   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ a Open a directory  n New project  i Set up the project (init)  d Forget the history, or remove from the recent list  / Filter by path or name  r R▏^p palette

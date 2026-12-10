@@ -73,9 +73,16 @@ two runs on the same files give the same result.
 
 `--diff` runs the same passes and verification, then prints the unified diff of the result instead of writing it.
 
+Since 2.2.0, `--fix --interactive` asks before each fix, one file at a time. Only a fix that passes the verification
+alone is asked. The accepted fixes of a file are applied and verified together, then the file is analysed again, and
+the new fixes are asked; a fix you refused is never asked again. See
+[Confirm each fix](../guides/fixing.md#confirm-each-fix).
+
 ## Writing the files
 
-Files are written only after every pass is done, and only when their content changed. Each file is written to a
+Files are written only after every pass is done, and only when their content changed. With `--interactive`, they
+are written when the questions end; after <kbd>Ctrl</kbd>+<kbd>C</kbd>, the files finished before are written and the
+file being asked is left as it was. Each file is written to a
 temporary file in the same directory, flushed to disk, then renamed over the original, so a crash never leaves half
 a file. The file mode is kept.
 

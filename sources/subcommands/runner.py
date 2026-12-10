@@ -5,7 +5,7 @@ from sources.cli.context import ParsedArguments
 from sources.cli.help import command_chain, render_help, render_usage
 from sources.constants import PROGRAM_AUTHOR, PROGRAM_NAME, PROGRAM_VERSION, ROOT_COMMAND
 from sources.enums import ExitCode
-from sources.errors.exceptions import FeatureUnavailableError, MissingCommandError
+from sources.errors.usage import FeatureUnavailableError, MissingCommandError, UsageError
 from sources.services import Services
 from sources.subcommands.base import Command
 from sources.subcommands.registry import load_command
@@ -78,6 +78,18 @@ def _global_action(arguments: ParsedArguments, services: Services) -> ExitCode:
     if arguments.value("paths"):
         _write(services, _paths(services))
         return ExitCode.OK
+    if arguments.flag("restore").is_called:
+        from sources.subcommands.clean import run_restore
+
+        run_restore(arguments, services)
+        return ExitCode.OK
+    if arguments.flag("clean_backups").is_called:
+        from sources.subcommands.clean import run_clean_backups
+
+        run_clean_backups(arguments, services)
+        return ExitCode.OK
+    if arguments.is_called("clean") or arguments.is_called("clean_all"):
+        return ExitCode.OK
     if arguments.flag("completion").is_called:
         from sources.cli.completion import generate_completion
         from sources.enums import Shell
@@ -116,6 +128,15 @@ def dispatch(arguments: ParsedArguments, services: Services) -> ExitCode:
     if arguments.value("usage"):
         _write(services, render_usage(chain))
         return ExitCode.OK
+    for name in ("restore", "clean_backups"):
+        if arguments.path and arguments.root[name].is_called:
+            token: str = arguments.root[name].token or name
+            raise UsageError(f"{token} cannot be combined with a subcommand.", f"Run '{PROGRAM_NAME} {token} <project>' alone.")
+    if arguments.is_called("clean") or arguments.is_called("clean_all"):
+        from sources.subcommands.clean import run_clean
+
+        if not run_clean(arguments, services):
+            return ExitCode.OK
     if not arguments.path:
         return _global_action(arguments, services)
     command: Command | None = load_command(arguments.path[0])

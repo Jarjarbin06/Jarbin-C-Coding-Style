@@ -7,11 +7,12 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.diagnostics.model import FIX_REJECTED_CODE, Diagnostic, Location
+from sources.constants import FIX_REJECTED_CODE, JOURNAL_RETENTION, NO_NEWLINE_MARKER
+from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.outcome import counts_toward_failure
 from sources.enums import SeverityLevel
-from sources.fixers.diff import NO_NEWLINE_MARKER, unified_diff
-from sources.fixers.journal import JOURNAL_RETENTION, JournalFile, create_journal, list_journals
+from sources.fixers.diff import unified_diff
+from sources.fixers.journal import JournalFile, create_journal, list_journals
 from sources.fixers.writer import replace_file
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import HEADER, _project
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
