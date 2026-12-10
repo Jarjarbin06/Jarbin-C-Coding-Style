@@ -3,9 +3,9 @@
 Code:    sources/languages/, sources/analysis/, sources/engine/, sources/fixers/engine.py, jccs_api/frontend.py
 Plans:   01-core-architecture.md, 04-c-source-analysis.md, 07-automatic-fixing.md, 09-performance.md,
          18-addon-system.md, 19-public-api.md, 21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-10
 Status:  accepted
-Version: 2.3.0
+Version: 3.0.0
 Prefix:  LANG-
 
 How one engine checks several languages: each language is a frontend that turns its files into tokens, a syntax
@@ -68,7 +68,8 @@ A language claims files with:
 `sources/languages/assign.py:assign_language(path, head_bytes, config) -> FileKindRef`, in order:
 
 1. `[files]` of `.jccs.ini` (plan 18, section 7.2): first matching glob wins (LANG-04). The value is `<language>`
-   (the first kind the language declares) or `<language>:<kind>` (`*.inl = c:header`).
+   (the first kind the language declares), `<language>:<kind>` (`*.inl = c:header`), or `none`: the file is `other`
+   for every language but stays in the project, so repository rules still see it (unlike `exclude`) (LANG-12).
 2. The strongest claim among the loaded languages.
 3. Equal strongest claims from two languages: the vanilla language wins over an addon; between two addons, the
    run stops with `AddonConflictError` naming the file pattern and both addons, and the hint to add a `[files]`
@@ -200,14 +201,14 @@ carry the language of each diagnostic (plan 18, section 10.6).
 
 ## 7. Cache
 
-| Key                | 2.2.0                                                                   | 2.3.0                                                        |
+| Key                | 2.2.0                                                                   | 3.0.0                                                        |
 |--------------------|-------------------------------------------------------------------------|--------------------------------------------------------------|
 | Engine fingerprint | hash of `sources/`                                                      | + `jccs_api/` + each enabled addon (plan 18, ADD-11)         |
 | Lexical pre-pass   | `lex:<content>`                                                         | `lex:<language>:<frontend version>:<content>`                |
 | Facts              | `facts:<content>:<type hash>`                                           | `facts:<language>:<frontend version>:<content>:<hints hash>` |
 | File results       | `jccs-file`, version, path, content, type hash, plan, dependency digest | + language, frontend version; hints hash replaces type hash  |
 
-`FILE_KEY_VERSION` and `CACHE_SCHEMA_VERSION` become `2` (LANG-08): the first 2.3.0 run rebuilds the cache once.
+`FILE_KEY_VERSION` and `CACHE_SCHEMA_VERSION` become `2` (LANG-08): the first 3.0.0 run rebuilds the cache once.
 
 ## 8. Fix verification
 
@@ -242,7 +243,7 @@ the generic types move to `sources/languages/model.py`. Plan 04 is unchanged in 
 
 ### 9.2 Make
 
-`sources/languages/make/frontend.py:MakeFrontend`: layers `{TEXT}` only in 2.3.0 (the G1 and F3 rules are text
+`sources/languages/make/frontend.py:MakeFrontend`: layers `{TEXT}` only in 3.0.0 (the G1 and F3 rules are text
 rules). A Makefile tokenizer is a later improvement (open question 2). It proves that a language with no tree works
 end to end before any addon exists.
 
@@ -271,20 +272,20 @@ end to end before any addon exists.
 | `LANG-08` | Cache keys             | Language and frontend version in every analysis and file key; cache schema 2                                      | accepted |
 | `LANG-09` | Fix verification       | `Verifier` per frontend; generic token verifier; no verifier means no safe fix                                    | accepted |
 | `LANG-10` | C behind the interface | C and Make move behind frontends with byte-identical outputs and unchanged tests                                  | accepted |
-| `LANG-11` | Common vocabulary      | `CommonNodeKind`/`CommonTokenKind`, with per-language aliases, for cross-language primitives                      | accepted |
+| `LANG-11` | Common vocabulary      | `CommonNodeKind`/`CommonTokenKind`, with per-language aliases, for cross-language primitives; versioned with `API_REVISION` | accepted |
+| `LANG-12` | `[files] none`         | `none` makes matching files `other` without excluding them from the project                                       | accepted |
+| `LANG-13` | Make                   | Make stays text-only in 3.0.0, with its implicit ruleset `jccs:make` (plan 22)                                    | accepted |
 
 ## 12. Invariants and limits
 
 INVARIANT: every file of a run has exactly one language and one kind (`JT_LANG_JCCS_Assign`).
 INVARIANT: a frontend never raises on bad input: broken code gives error nodes; a raise is a bug reported as
            `jccs/analysis-error` and never stops the other files.
-INVARIANT: with only C and Make, 2.3.0 gives the same diagnostics, fingerprints and outputs as 2.2.0.
+INVARIANT: with only C and Make, 3.0.0 gives the same diagnostics, fingerprints and outputs as 2.2.0.
 LIMIT:     a file belongs to one language: embedded languages (SQL in strings, C in Markdown) are not analysed.
-LIMIT:     Make has no tokenizer in 2.3.0; Makefile rules are text rules only.
+LIMIT:     Make has no tokenizer in 3.0.0; Makefile rules are text rules only.
 TODO:      parallel analysis per language (plan 09 PERF decisions) once frontends are proven pure.
 
 ## 13. Open questions
 
-1. Should the common vocabulary be versioned separately from `API_REVISION`?
-2. Makefile tokenizer and tree (targets, recipes, variables): in vanilla, as the second-year projects need it?
-3. Should `[files]` accept `none` to exclude files from every language without excluding them from the project?
+None: decided on 2026-12-10 (common vocabulary versioned with `API_REVISION`, Make text-only, `[files] = none`).

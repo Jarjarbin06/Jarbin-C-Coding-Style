@@ -157,7 +157,7 @@ The support text of plan 12 §11 (`jccs doctor --offline --json`) is offered as 
 | Online check fails or times out          | `install.update warning  could not check for updates: <reason>` (never an error)          |
 | A check raises (bug)                     | Job `failed`; `ErrorModal` with `Copy` and the job log; previous results kept and dimmed  |
 | Repair fails (permission)                | `failed` line in `Repairs` with the system error; the result stays `error`                |
-| 2.3.0 addons group                       | Group `addons` after `project` (plan 16 §4.10); `--no-addons` marks it `skipped`          |
+| 3.0.0 addons group                       | Group `addons` after `project` (plan 16 §4.10); `--no-addons` marks it `skipped`          |
 
 ## 4. Update
 
@@ -173,11 +173,11 @@ The support text of plan 12 §11 (`jccs doctor --offline --json`) is offered as 
 | Method        pypi (pipx)                               Pin       none                                               |
 | Location      ~/.local/share/pipx/venvs/jarbin-c-coding-style                                                        |
 | Updatable     yes                                       Previous  2.1.0 (rollback available)                         |
-| Last check    10:20:31  update available: 2.3.0 (stable)                                                             |
+| Last check    10:20:31  update available: 3.0.0 (stable)                                                             |
 +----------------------------------------------------------------------------------------------------------------------+
-| [ Check (c) ]  [ Notes (n) ]  [ Update to 2.3.0 (u) ]  [ Pin a version (p) ]  [ Roll back to 2.1.0 (b) ]             |
+| [ Check (c) ]  [ Notes (n) ]  [ Update to 3.0.0 (u) ]  [ Pin a version (p) ]  [ Roll back to 2.1.0 (b) ]             |
 +----------------------------------------------------------------------------------------------------------------------+
-| Release notes 2.3.0                                                                                       [ Copy ]   |
+| Release notes 3.0.0                                                                                       [ Copy ]   |
 | ### Added                                                                                                            |
 | - jccs addons: list, show and check installed addons (plan 18).                                                      |
 | - Configuration schema 3: [jccs] languages, [addons], [addon:<name>], [files].                                       |
@@ -220,11 +220,11 @@ Every action is the command line in a child job (UIJ-02), with `--json` so that 
 
 ### 4.3 Update confirmation and progress
 
-- `ConfirmModal`: `Update jccs 2.2.0 (pipx) to 2.3.0?`, the installer command that will run (`pipx install --force
-  jarbin-c-coding-style==2.3.0`, from `manual_command`), the notes link, the note `Your projects, history and settings
+- `ConfirmModal`: `Update jccs 2.2.0 (pipx) to 3.0.0?`, the installer command that will run (`pipx install --force
+  jarbin-c-coding-style==3.0.0`, from `manual_command`), the notes link, the note `Your projects, history and settings
   are kept (plan 12 §10.3)`, and, with unsaved configuration drafts, `Save or discard 2 unsaved changes first` (the
   button is disabled until then, since a restart follows).
-- 2.3.0: the addon constraint check of plan 12 §8 (DIST-17) runs before the modal in a `read` job; addons that would
+- 3.0.0: the addon constraint check of plan 12 §8 (DIST-17) runs before the modal in a `read` job; addons that would
   become `invalid` are listed in the modal.
 - Progress: `ProgressModal` (plan 01 section 11) with an indeterminate bar and the last stderr line of the child as
   the stage (`download`, `install`, `verify` when the installer prints them); `Run in background` keeps the job in the
@@ -232,12 +232,12 @@ Every action is the command line in a child job (UIJ-02), with `--json` so that 
 
 ### 4.4 After an update
 
-- `result` `updated`: `ConfirmModal` `JCCS 2.3.0 is installed. Restart jccs ui now?` with `Restart now` (default) and
+- `result` `updated`: `ConfirmModal` `JCCS 3.0.0 is installed. Restart jccs ui now?` with `Restart now` (default) and
   `Later` (UIS-06).
 - `Restart now`: the app waits for running write jobs, saves the session state (UIN-08), exits, and runs `os.execv`
   of the same `jccs ui` argv (UIJ-05). Live mode and its hook stop first.
 - `Later`: the System and Update marks stay; a header part `restart needed` is shown; jobs keep running in the old
-  process. The console prints `jccs was updated to 2.3.0; this session still runs 2.2.0` before each command.
+  process. The console prints `jccs was updated to 3.0.0; this session still runs 2.2.0` before each command.
 - `result` `up_to_date` or `pinned`: toast with the text of the command; no restart.
 - A pin, `--pin latest` and a rollback that install a version follow the same restart flow.
 
@@ -265,7 +265,7 @@ Every action is the command line in a child job (UIJ-02), with `--json` so that 
 | Checksum mismatch (binary)             | Child exits 4; `ErrorModal` `The download does not match its .sha256`                       |
 | Standalone binary                      | `jccs ui` exits 4 there (plan 12 §6): the screen never runs from a binary                   |
 | Child fails to start or crashes        | Job `failed`; `ErrorModal` with the stderr tail and `Show log`                              |
-| Pinned                                 | Header `Pin 2.2.0`; Check says `pinned to 2.2.0 (latest stable: 2.3.0)`; Update replaced by `Pin latest` |
+| Pinned                                 | Header `Pin 2.2.0`; Check says `pinned to 2.2.0 (latest stable: 3.0.0)`; Update replaced by `Pin latest` |
 
 ## 5. Self-test
 
@@ -369,7 +369,7 @@ root or `~`) (UIS-11):
 | A self-test already running                 | Run replaced by `Running (c cancels)`; a second run is refused                            |
 | Update in progress                          | Run refused with `Update in progress` (plan 02 `install` group)                           |
 | Child crash (exit 1)                        | Job `failed`; `ErrorModal` with the stderr tail; partial rows kept                        |
-| 2.3.0 addons                                | Tree gains `addons/<name>/...`; `--no-addons` removes them (plan 18 §12.3)                |
+| 3.0.0 addons                                | Tree gains `addons/<name>/...`; `--no-addons` removes them (plan 18 §12.3)                |
 
 ## 6. Info
 
@@ -421,7 +421,7 @@ root or `~`) (UIS-11):
 - Invalid project configuration: `rules count` and `config path` show `unavailable: <loader message>` (the summary
   keeps working, as `_summary` sets them to null); `Open in Configuration`.
 - Outside a project: values of the current directory, as `jccs info` there.
-- 2.3.0: an `addons` row (`info --addons`), and `rules count` per package.
+- 3.0.0: an `addons` row (`info --addons`), and `rules count` per package.
 
 ## 7. Shell
 

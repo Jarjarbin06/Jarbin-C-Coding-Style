@@ -130,7 +130,7 @@ older than the report on screen. Every sub-tab says it (UII-03):
 - Partial runs, when shown, carry `p` under their bar on the axis line, so the scope is not given by colour only (plan
   17 UI-12).
 - With metric `score` and a `fail under` value set in Score (section 6.6), a dotted line marks the threshold.
-- 2.3.0: runs whose addons differ from the next newer run carry `+` on the axis line with the tooltip of plan 13
+- 3.0.0: runs whose addons differ from the next newer run carry `+` on the axis line with the tooltip of plan 13
   INS-27.
 
 Interactions:
@@ -324,7 +324,7 @@ History at 80x24:
 
 | Control      | Values                                                      | Default                 | Flag              |
 |--------------|-------------------------------------------------------------|-------------------------|-------------------|
-| By           | rule, file, category, directory, severity; language (2.3.0) | all checked (no `--by`) | `--by` (repeated) |
+| By           | rule, file, category, directory, severity; language (3.0.0) | all checked (no `--by`) | `--by` (repeated) |
 | View         | table, bars                                                 | table                   | `--graph`         |
 | Top          | integer >= 1                                                | 10                      | `--top <n>`       |
 | All rows     | off, on                                                     | off                     | `--all-rows`      |
@@ -334,7 +334,7 @@ History at 80x24:
 - `b` opens the By checklist. The last checked section cannot be unchecked (tooltip `At least one section`), since
   the CLI has no way to ask for none. With every section checked, the equivalent command has no `--by`; otherwise it
   repeats `--by` for each checked section.
-- Language (INS-26, 2.3.0) is listed only when the snapshot holds more than one language; it is checked by default
+- Language (INS-26, 3.0.0) is listed only when the snapshot holds more than one language; it is checked by default
   in that case, as the CLI prints the section without `--by`.
 - `+` and `-` change Top by 1; typing in the field sets it; values below 1 are refused in the field (ST4).
 - `f` opens the Fail on menu; `recorded (minor)` names the `fail_on` of the snapshot run. Another level recomputes the
@@ -392,7 +392,7 @@ The Next block holds the CLI lines (plan 13 section 8.1), each as an action:
 | Categories  | category = name                                            |
 | Directories | path = `<directory>/` prefix; `(root)` = files at the root |
 | Severities  | that severity only                                         |
-| Languages   | language = name (2.3.0)                                    |
+| Languages   | language = name (3.0.0)                                    |
 
 - Findings shows the current report, not the snapshot; it shows the banner `Filtered from Stats (recorded check of
   2026-12-04 14:02); the current report may differ.` until the filters change.
@@ -790,7 +790,7 @@ Rows of plan `00-coverage.md` section 4.6 and their control:
 | `UII-16` | Reload           | After recording and forget jobs, on show, and every 5 s while shown when the store or snapshot changed     | accepted |
 | `UII-17` | Store errors     | Busy: three retries, then an error state; corrupt, newer or no global directory: error state with doctor   | accepted |
 | `UII-18` | Code moves       | History, stats, score and recording logic moves from `sources/subcommands/` to `sources/insights/`         | accepted |
-| `UII-19` | Language section | The 2.3.0 Language section appears only for multi-language snapshots (INS-26)                              | accepted |
+| `UII-19` | Language section | The 3.0.0 Language section appears only for multi-language snapshots (INS-26)                              | accepted |
 | `UII-20` | Next block       | The Next lines of `stats` are UI actions that keep their command copyable                                  | accepted |
 
 ## 15. Invariants and limits

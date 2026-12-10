@@ -121,7 +121,7 @@ annotations and the job summary are the fallback; `actions/checkout` clones shal
 `fetch-depth: 0` or an explicit fetch. The action is versioned with release tags following plan 12, and installs
 from PyPI.
 
-Addons in CI (2.3.0, INT-14): a project that enables addons (`[addons] enable`, plan 18 §7.2) needs them installed in
+Addons in CI (3.0.0, INT-14): a project that enables addons (`[addons] enable`, plan 18 §7.2) needs them installed in
 the environment of `jccs`, with the install command of plan 18 §3.2 (`pipx inject jarbin-c-coding-style
 jccs-<name>` after the pipx install, or `uv tool install --with jccs-<name> jarbin-c-coding-style`); a missing
 enabled addon stops the run with exit 4 and that command (ADD-18). A job that checks only the vanilla languages
@@ -150,7 +150,7 @@ A commit hook MUST NOT fix files by default: a hook that modifies files surprise
 stage. Plain git hook example (documented in `docs/integrations/git-hooks.md`):
 `jccs check --changed-only :staged --ci -s`.
 
-The hooks are unchanged in 2.3.0: `language: system` runs the `jccs` of the PATH, with the addons installed in its
+The hooks are unchanged in 3.0.0: `language: system` runs the `jccs` of the PATH, with the addons installed in its
 environment. `types_or: [c, header]` passes C files only; a project with an addon language overrides `types_or` or
 `files` in its own `.pre-commit-config.yaml`, since pre-commit cannot read `[addons] enable`.
 
@@ -287,7 +287,7 @@ digest, SBOM and provenance (plan 12).
 
 - CI often analyses untrusted pull requests. JCCS executes no repository code, loads rules only from the project and
   user config, never follows symlinks, enforces file-size limits, and makes no network call in `check`.
-- 2.3.0: a pull request can add an addon to `[addons] enable`, but code runs only when the CI job installed that
+- 3.0.0: a pull request can add an addon to `[addons] enable`, but code runs only when the CI job installed that
   distribution itself (ADD-04); an enabled addon that is not installed stops the run (exit 4). CI workflows SHOULD
   pin the addons they install, like JCCS itself.
 - JCCS does not print environment variables; tokens that appear in paths or messages are masked.

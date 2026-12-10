@@ -66,7 +66,7 @@ def _build(source: str, version: str = "2.0.0") -> BuildInfo:
 
 def _fetcher(extra: dict[str, bytes] | None = None) -> Callable[[str], bytes]:
     """
-        Fake network: PyPI has 2.0.0, 2.1.0, 2.2.0b1 and a yanked 2.3.0; the changelog is published at v2.1.0.
+        Fake network: PyPI has 2.0.0, 2.1.0, 2.2.0b1 and a yanked 3.0.0; the changelog is published at v2.1.0.
 
         Parameters
         ----------
@@ -81,7 +81,7 @@ def _fetcher(extra: dict[str, bytes] | None = None) -> Callable[[str], bytes]:
     files: dict[str, bytes] = {
         f"{DEFAULT_PYPI_URL}/{DISTRIBUTION_NAME}/json": json.dumps({"releases": {
             "2.0.0": [{"yanked": False}], "2.1.0": [{"yanked": False}], "2.2.0b1": [{"yanked": False}],
-            "2.3.0": [{"yanked": True}], "not-a-version": [{"yanked": False}],
+            "3.0.0": [{"yanked": True}], "not-a-version": [{"yanked": False}],
         }}).encode(),
         f"{DEFAULT_GITHUB_RAW_URL}/{GITHUB_REPOSITORY}/v2.1.0/CHANGELOG.md": CHANGELOG.encode(),
         **(extra or {}),

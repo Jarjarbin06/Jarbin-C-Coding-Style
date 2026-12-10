@@ -217,7 +217,7 @@ The gate of UIC-05, in both directions (UIQ-06):
 | Test                                   | Asserts                                                                                                  |
 |----------------------------------------|----------------------------------------------------------------------------------------------------------|
 | `JT_every_flag_has_a_matrix_row`       | Walking `sources/constants.py:ROOT_COMMAND`, every subcommand but `ui` and every flag (long name, else short) appears in the first column of a table of `devs/plans/ui/00-coverage.md` section 4 |
-| `JT_every_matrix_row_is_a_flag`        | Every flag named in that column exists in `ROOT_COMMAND`, except rows tagged `(2.3.0)` and the `Every shared check flag` row |
+| `JT_every_matrix_row_is_a_flag`        | Every flag named in that column exists in `ROOT_COMMAND`, except rows tagged `(3.0.0)` and the `Every shared check flag` row |
 | `JT_every_flag_has_a_control`          | `sources/ui/controls.py:CONTROLS` maps every `(command, flag)` to a control id or to `CONSOLE`; `CONSOLE` is allowed only for the flags of UIC-07 (`CONSOLE_ONLY_FLAGS`) |
 | `JT_controls_are_reachable`            | Textual part (`JT_UI_JCCS_CoverageReach`): for each control id, the pilot opens its screen, finds the widget, activates it, and the job created carries the flag in `Job.argv` |
 | `JT_console_runs_every_command`        | `:<command> --help` in the console prints what `run_main([<command>, "--help"])` prints, for every subcommand but `ui` |
@@ -314,7 +314,7 @@ ordering is decided by the test, not by threads (UIQ-03).
 | Pilot            | every other ID of sections 3 to 12, except the sets below                                | The area group of the screen, or `Cases` for shell-wide ones |
 | Signals          | E130, E131, E132                                                                        | `JT_UI_JCCS_CasesPilot`: `bin/jccs ui` on a pty in a temporary project, read with `select` and a deadline until the first frame, then the signal (or a test hook that raises in the event loop); exit code, log line, files intact |
 | Manual           | E117, E119, E134                                                                        | `MANUAL_CASES`: not detectable, or not reproducible in a test; checked before a release |
-| Deferred         | E135 to E138                                                                            | `DEFERRED_CASES`, until the 2.3.0 plans of this folder |
+| Deferred         | E135 to E138                                                                            | `DEFERRED_CASES`, until the 3.0.0 plans of this folder |
 
 ## 10. End to end with the real engine
 

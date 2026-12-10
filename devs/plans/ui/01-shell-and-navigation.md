@@ -164,7 +164,7 @@ keymap actions valid for the target; disabled entries show why on hover. Common 
 - Toasts (plan 17 section 7.2) are kept in the notifications drawer for the session with their time, severity, text
   and action; unread ones are counted in the header.
 - A background job that ends while its screen is not shown gives a toast (`Self-test finished: 549 passed`,
-  `Update 2.3.0 available`, `Doctor: 1 error`).
+  `Update 3.0.0 available`, `Doctor: 1 error`).
 - `[ui] bell = true` rings the terminal bell on job failures and PASSED to FAILED (default false).
 - Desktop notifications from the UI follow live mode settings (plan 05) only.
 

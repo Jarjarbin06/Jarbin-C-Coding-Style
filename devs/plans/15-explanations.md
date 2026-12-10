@@ -118,7 +118,7 @@ hint: Did you mean 'C-F4', 'C-F1' or 'C-F2'?
 - A check selector whose rule exists but whose check does not is refused with up to 3 check selectors of that rule as
   suggestions (same behaviour as `RuleCatalog.resolve`).
 
-### 3.5 Addon rules and addon error codes (2.3.0)
+### 3.5 Addon rules and addon error codes (3.0.0)
 
 Plan 18 §11.3 and plan 21 §8. `explain` loads the addons the project enables; `explain <package>:<...>` also loads
 that installed addon when the project does not enable it (plan 18 §5.2), manifest and rule files only.
@@ -207,7 +207,7 @@ rendered by `sources/explain/render.py`; nothing in the model depends on the out
    `https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v<version>/docs/reference/rules/<page>.md#<anchor>`,
    where `<page>` and `<anchor>` come from the same function that `scripts/generate_docs.py` uses to write the page
    (moved to `sources/explain/links.py:reference_link` so that both share it).
-3. 2.3.0, for an addon rule: the `docs_url` template of the addon manifest, with `{category}`, `{name}`, `{code}`
+3. 3.0.0, for an addon rule: the `docs_url` template of the addon manifest, with `{category}`, `{name}`, `{code}`
    and `{id}` filled in (plan 18 §4.1, EXP-21); a template with an unknown placeholder is refused when the manifest
    is validated.
 4. `None` for a custom rule without a URL, and for an addon rule when the manifest has no template.
@@ -493,9 +493,9 @@ their intent.
 | `jccs/file-skipped`   | File skipped   | The file is larger than `max_file_size` and was listed but not loaded     | Raise `max_file_size` or exclude it         |
 | `jccs/fix-rejected`   | Fix rejected   | A safe fix failed its verification and was not written                    | Fix the line by hand; report the case       |
 | `jccs/internal-error` | Internal error | A rule crashed on this file; its findings for the file are missing        | Report it with `jccs info --build`          |
-| `jccs/analysis-error` | Analysis error | A language frontend crashed on this file; its checks were skipped (2.3.0) | Report it to the addon named in the message |
+| `jccs/analysis-error` | Analysis error | A language frontend crashed on this file; its checks were skipped (3.0.0) | Report it to the addon named in the message |
 
-In 2.3.0, `jccs/internal-error` and `jccs/analysis-error` raised by addon code name the addon and its version, and
+In 3.0.0, `jccs/internal-error` and `jccs/analysis-error` raised by addon code name the addon and its version, and
 their advice points to the `issues` URL of its manifest instead of the JCCS issue tracker
 (`sources/explain/internal.py` learns the addon variant, plan 18 §9.3).
 
@@ -628,7 +628,7 @@ INVARIANT: every built-in rule has a rationale that passes R1 to R7 (`JT_RULES_J
 INVARIANT: explanations contain rule file text only, never project source text (`explain.build` reads no project file
            except the configuration).
 INVARIANT: every internal code has an entry in `INTERNAL_CODES` (`JT_internal_codes_are_explained`), including
-           `jccs/analysis-error` (2.3.0).
+           `jccs/analysis-error` (3.0.0).
 LIMIT:     effective values ignore `check --override` flags, which exist only for one `check` run.
 LIMIT:     `explain` cannot show per-file argument values: `[override:<glob>]` only enables or disables rules.
 LIMIT:     the versioned documentation link of a git checkout points to the tag of its version, which may not exist

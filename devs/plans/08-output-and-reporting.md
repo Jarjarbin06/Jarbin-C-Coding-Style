@@ -317,7 +317,7 @@ the rule rationale, or the rule summary when the rationale is empty; internal `j
   `diagnostics[].explanation` (with `--explain`). Contract stays `schema_version` 1; the schema file declares both
   keys as optional properties.
 
-### 5.3 Addons and languages (2.3.0)
+### 5.3 Addons and languages (3.0.0)
 
 18-addon-system.md §10.6 lists the additions; in every format they appear only when at least one addon is enabled
 for the run, or when `--no-addons` skipped languages, so that a vanilla report stays byte-identical (ADD-13, OUT-18):
@@ -400,7 +400,7 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
 | `check --format json` | `report.schema.json`       | 1                                   | `run`, `summary`, `diagnostics`, `fixes`, `errors`                                                              | this plan     |
 | `watch -f json`       | `report.schema.json`       | 1                                   | One compact report per line (NDJSON), one line per run                                                          | plan 14       |
 | `info --json`         | none yet                   | 1                                   | Version, build, rule counts, `report_schema_versions`                                                           | plan 02       |
-| `addons --json`       | `addons.schema.json`       | 1 (`ADDONS_SCHEMA_VERSION`, 2.3.0)  | `addons[]` (`name`, `version`, `source`, `api`, `state`, `languages`); `--show`: `addon`; `--check`: `checks[]` | plan 18       |
+| `addons --json`       | `addons.schema.json`       | 1 (`ADDONS_SCHEMA_VERSION`, 3.0.0)  | `addons[]` (`name`, `version`, `source`, `api`, `state`, `languages`); `--show`: `addon`; `--check`: `checks[]` | plan 18       |
 | `stats --json`        | `stats.schema.json`        | 1                                   | `project`, `source`, `run`, `fail_on`, `totals`, `density`, `fixable`, `sections`, `truncated`                  | plan 13       |
 | `score --json`        | `score.schema.json`        | 1                                   | `project`, `score`, `grade`, `density`, `weights`, `trend`                                                      | plan 13       |
 | `history --json`      | `history.schema.json`      | 1                                   | `project`, `runs[]`; with `--projects`: `projects[]`                                                            | plan 13       |

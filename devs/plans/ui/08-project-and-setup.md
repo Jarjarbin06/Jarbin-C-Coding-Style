@@ -4,7 +4,7 @@ Code:    sources/ui/screens/projects.py, sources/ui/screens/project/, sources/ui
          sources/ui/widgets/ini_editor.py
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 03-visual-design.md,
          05-configuration-system.md, 13-insights.md, 16-project-setup.md, 18-addon-system.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  accepted
 Version: 2.2.0
 Prefix:  UIP-
@@ -16,7 +16,7 @@ paths, and the place of addons.
 ## 1. Purpose and scope
 
 In scope: tab `0` Projects, and tab `7` Project with its sub-tabs Configuration, Init, Presets, Maintenance, Paths
-and Addons (2.3.0). Together they give a control to `init` and every one of its flags, `init --list-presets`, the
+and Addons (3.0.0). Together they give a control to `init` and every one of its flags, `init --list-presets`, the
 global flags `--paths`, `--clean`, `--clean-all`, `--restore`, `--clean-backups`, `-c` and `--no-addons`, and every
 section and key of the project and global configuration files (plan `00-coverage.md` sections 4.1 and 4.7).
 
@@ -199,7 +199,7 @@ is already set up opens the wizard in its `already set up` state (section 5.2).
 | Presets       | Built-in, global and addon presets; global preset editor         | Same                                       |
 | Maintenance   | `--clean`, `--clean-all`, backups, `--restore`, `--clean-backups` | Backups only; clean and restore disabled |
 | Paths         | `--paths` and the global locations                               | Global locations only                      |
-| Addons        | 2.3.0 only (section 9)                                           | Installed addons only                      |
+| Addons        | 3.0.0 only (section 9)                                           | Installed addons only                      |
 
 - `[` and `]` switch sub-tabs (plan 01). The sub-tab bar shows `•` on Configuration while it holds unsaved changes.
 - Tab `7` is enabled with or without a project (plan 01 section 2 disables only tabs 1 to 6).
@@ -265,7 +265,7 @@ Edits are pending until saved. `sources/ui/config_draft.py:ConfigDraft` holds, p
 +--------------------------+-------------------------------------------------------------------------------------------+
 | Sections                 | [jccs]  General settings                                                                  |
 | > [jccs]            *    |   Key                 Value                       Default        Origin                   |
-|   [paths]                |   version             2  [Upgrade to 3: 2.3.0]    2              project :7               |
+|   [paths]                |   version             2  [Upgrade to 3: 3.0.0]    2              project :7               |
 |   [rules]                |   min_jccs_version    ____________                not set        default                  |
 |   [limits]   Epitech TA  |   include             (empty list)  [Edit list]   empty          default                  |
 |   [watch]                |   exclude             vendor/, build/  [Edit]     empty          project :14              |
@@ -311,7 +311,7 @@ Fields are generated from the `ArgumentSpec` tuples of `sources/constants.py` (`
 | `[limits]`          | `name` (text), `fatal`, `major`, `minor`, `info` (int >= 0 or not set)                                            | `Epitech TA values` (fills `Epitech TA`, 0, 0, 3)   |
 | `[watch]`           | `interval` (0.1 to 10 s), `debounce` (0 to 5 s), `notify` (switch), `notify_on` (select), `clear` (switch)        | -                                                   |
 | `[history]`         | `limit` (10 to 100000)                                                                                            | -                                                   |
-| `[jccs] languages`, `[addons]`, `[addon:<name>]`, `[files]` | 2.3.0, section 9                                                          | -                                                   |
+| `[jccs] languages`, `[addons]`, `[addon:<name>]`, `[files]` | 3.0.0, section 9                                                          | -                                                   |
 
 - `+ Rule section` asks for a rule with the catalogue picker of plan 06 and creates `[rule:<id>]` with no key; a rule
   that already has a section selects it (two sections for one rule are refused by the loader).
@@ -361,11 +361,11 @@ Three levels, all through the code of the loader (UIP-06):
 |----------------------------|------------------------------------------------------------------------------------------------|
 | `1`                        | `[limits]` and `[watch]` show `needs schema 2` with `Upgrade to 2`; their fields are read-only |
 | `2` (`PROJECT_CONFIG_VERSION`) | Every 2.2.0 section editable                                                             |
-| `3` (2.3.0)                | Schema 3 keys and sections editable (section 9)                                                |
+| `3` (3.0.0)                | Schema 3 keys and sections editable (section 9)                                                |
 | Higher than known          | File invalid (phase 3); editor opens in raw mode with the loader message                       |
 
 - `Upgrade to <n>` is a pending change of `[jccs] version` (shown in the diff) with the note `JCCS older than 2.2.0
-  refuses a schema 2 file` (plan 05 LIMIT; `2.3.0` for schema 3). Downgrading is not offered.
+  refuses a schema 2 file` (plan 05 LIMIT; `3.0.0` for schema 3). Downgrading is not offered.
 - Adding a key of a newer schema (filling `[limits]` in a version 1 file) offers the upgrade inline instead of
   failing the validation.
 
@@ -429,7 +429,7 @@ and when live mode reports a configuration change (UIP-09).
 | `[history]` | `limit`                                                                      | yes              |
 | `[ui]`      | `theme`, `mouse` (plan 17), `keys`, `bell` (plan 01 sections 3.3 and 9)      | with `jccs ui`   |
 | `[prompt]`  | `symbols`                                                                    | with CFG-17      |
-| `[addons]`  | `disable` (2.3.0)                                                            | 2.3.0            |
+| `[addons]`  | `disable` (3.0.0)                                                            | 3.0.0            |
 
 - The editor offers exactly the keys of `sources/constants.py:GLOBAL_SECTIONS` of the running version; the table
   above is what that constant holds once every row is built.
@@ -545,7 +545,7 @@ The step runs `inspect_init` in a `read` job and shows:
 - Edited file and a preset chosen: the step shows `The configuration was edited. Replacing it needs --force; a
   backup is kept: .JCCS/.jccs.ini.bak.1` with a `Replace it (--force)` checkbox; Next stays disabled until it is
   checked or `Keep` is chosen (I1 becomes a form state, never an exit 2).
-- 2.3.0: addon presets follow, qualified (`python:pep8`), with the source `addon:python` (section 9).
+- 3.0.0: addon presets follow, qualified (`python:pep8`), with the source `addon:python` (section 9).
 
 ### 5.5 Step 3: git hook
 
@@ -679,7 +679,7 @@ The step runs `inspect_init` in a `read` job and shows:
 +----------------------------------------------------------------------------------------------------------------------+
 ```
 
-- Rows come from `available_presets` (built-in, then global, then addon presets in 2.3.0), with the state `default`
+- Rows come from `available_presets` (built-in, then global, then addon presets in 3.0.0), with the state `default`
   (`epitech`), `ok`, `invalid` (message in the detail), `shadowed` (global preset with a built-in name).
 - The detail shows the header (name, source, path, description, chain), then one of three views (`t` cycles):
   `Preset file` (the file text, highlighted), `Rendered .jccs.ini` (`render_config_template` with this preset), `Diff
@@ -835,23 +835,25 @@ preset` (from the Configuration sub-tab menu) open the editor (UIP-14):
 - Invalid configuration: `--paths` exits 3; the sub-tab shows the loader message with `Open in Configuration` and the
   global rows only.
 
-## 9. Addons (2.3.0)
+## 9. Addons (3.0.0)
 
-This sub-tab exists from 2.3.0; in 2.2.0 it is not shown. It is described here so that 2.2.0 code leaves room for it
+This sub-tab exists from 3.0.0; in 2.2.0 it is not shown. It is described here so that 2.2.0 code leaves room for it
 (UIP-19). Data: `jccs addons --list --json` and `--show <name> --json` (plan 18 §6.2), through their backend
 functions in `read` jobs; `--check [<name>]` in a `read` job.
 
 | Part             | Content                                                                                                     |
 |------------------|-------------------------------------------------------------------------------------------------------------|
-| Table            | Name, version, source (`installed`, `path`), API, state for the project (`enabled`, `available`, `missing`, `invalid`, `disabled`), summary |
+| Table            | Name, version, source (`installed`, `path`), API, state for the project (`enabled`, `required` by an enabled addon, `available`, `missing`, `invalid`, `disabled`), summary |
 | Detail           | Manifest fields, languages and file kinds, primitives, fixers, rule count, presets, config keys, install command (`Copy`) |
 | Enable, Disable  | Pending change of `[addons] enable` in the project draft (section 4.2), with `[jccs] version = 3` offered when lower; saved by the Configuration save path |
 | Settings         | The `[addon:<name>]` section of the draft in the field editor, fields from the manifest `config` specs       |
 | Check            | `Check` / `Check all` runs `addons --check`; broken addons show their error (exit 3 of the command)          |
+| Test             | `Test` / `Test all` runs `addons --test [<name>]` in a `read` job; results like System > Self-test (rows, failures, exit 84) |
 | Machine disable  | Pending change of the global `[addons] disable` (global draft), with `applies to every project on this machine` |
 | `--no-addons`    | When the UI runs with `--no-addons` or `JCCS_DISABLE_ADDONS=1`, a banner says so and every state is `disabled` |
 
-- The Configuration editor gains in 2.3.0: `[jccs] languages` (list with the languages of the loaded packages),
+- The Configuration editor gains in 3.0.0: `[rulesets]` (one choice per language among its rulesets, plan 22),
+  `[jccs] languages` (list with the languages of the loaded packages),
   `[addons] enable` (list of `name` or `name<op>version`), `[addon:<name>]` (manifest specs), `[files]` (glob to
   `<language>` or `<language>:<kind>` rows). Their fields come from the same specs as the loader (UIP-05).
 - Enabling an addon that is not installed is refused with its install command (the run would exit 4, ADD-18).
@@ -877,7 +879,7 @@ functions in `read` jobs; `--check [<name>]` in a `read` job.
 | Restore                                | `maintenance`   | `write`    | `find_backup`, `restore_project`                                    | project, then a check     |
 | Delete backups                         | `maintenance`   | `write`    | `backup_keys_to_remove`, `remove_backups`                           | Maintenance               |
 | Paths                                  | `read`          | `free`     | `project_paths`                                                     | -                         |
-| Addons list, show, check (2.3.0)       | `read`          | `free`     | addon loader functions (plan 18)                                    | -                         |
+| Addons list, show, check (3.0.0)       | `read`          | `free`     | addon loader functions (plan 18)                                    | -                         |
 
 - Every write waits for a running check and blocks the next one (plan 02 section 4). A write started while a check
   runs shows `Waiting for the check to end` in its button and in the jobs panel.
@@ -894,7 +896,7 @@ functions in `read` jobs; `--check [<name>]` in a `read` job.
 | `UIP-02` | Opening a directory     | Decision table of section 2.5; a directory without `.JCCS` opens `not set up` and no check runs until asked; supersedes the "first check creates it" bullet of plan 17 section 5.1 | accepted |
 | `UIP-03` | No directory creation   | The UI creates no directory outside the actions of `init`, the global directory and `presets/`                | accepted |
 | `UIP-04` | Draft per file          | One `ConfigDraft` per configuration file for the session, shared by Configuration and Rules; extends UI-08   | accepted |
-| `UIP-05` | Generated fields        | Editor fields come from the `ArgumentSpec` tuples of `sources/constants.py` and, in 2.3.0, manifest specs    | accepted |
+| `UIP-05` | Generated fields        | Editor fields come from the `ArgumentSpec` tuples of `sources/constants.py` and, in 3.0.0, manifest specs    | accepted |
 | `UIP-06` | Validation              | Field converters, then `load_config_text` and `build_plan` on the draft text in a read job; save needs no problem | accepted |
 | `UIP-07` | Raw mode                | Raw INI editor with highlighting and the same validation; structured mode refused on a syntax error          | accepted |
 | `UIP-08` | Whole-file diff         | Configuration diffs are accepted as a whole; per-hunk acceptance stays for fixes only                        | accepted |
@@ -908,7 +910,7 @@ functions in `read` jobs; `--check [<name>]` in a `read` job.
 | `UIP-16` | Restore latest only     | Restore is offered on the latest backup of a key, as `--restore`; older backups are listed read-only          | accepted |
 | `UIP-17` | Paths                   | `project_paths` rows in `--paths` order, then the global locations; copy, open, reveal                      | accepted |
 | `UIP-18` | Reveal                  | `xdg-open` with an argument list, only in a desktop session; never a shell                                   | accepted |
-| `UIP-19` | Addons placeholder      | Addons sub-tab and schema 3 fields from 2.3.0; 2.2.0 code keeps the sub-tab list and the field generation open to them | accepted |
+| `UIP-19` | Addons placeholder      | Addons sub-tab and schema 3 fields from 3.0.0; 2.2.0 code keeps the sub-tab list and the field generation open to them | accepted |
 
 ## 12. Invariants and limits
 

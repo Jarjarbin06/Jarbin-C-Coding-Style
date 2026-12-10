@@ -3,10 +3,10 @@
 Code:    sources/registries/, sources/rules/, sources/fixers/registry.py, sources/configs/preset.py,
          sources/cli/completion.py, sources/explain/
 Plans:   03-rule-system.md, 05-configuration-system.md, 07-automatic-fixing.md, 15-explanations.md,
-         16-project-setup.md, 18-addon-system.md, 19-public-api.md, 20-language-frontends.md
-Checked: 2026-12-08
+         16-project-setup.md, 18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md
+Checked: 2026-12-10
 Status:  accepted
-Version: 2.3.0
+Version: 3.0.0
 Prefix:  REG-
 
 How primitives, rules, fixers and presets from vanilla JCCS and from addons share one set of registries, how rule
@@ -32,8 +32,9 @@ selection across packages, origins, collisions, and the consumers (`explain`, `r
 |------------|---------------------------------|----------------------------|-------------------------------------|
 | Primitive  | `<package>:<kind>`              | `python:docstring`         | vanilla primitives                  |
 | Fixer      | `<package>:<kind>`              | `python:sort_imports`      | vanilla fixers                      |
-| Rule ID    | `<package>:<category>/<name>`   | `python:naming/class_name` | vanilla and custom rules            |
-| Rule code  | free, unique among loaded rules | `PY-N1`, `C-F4`            | always bare                         |
+| Rule ID    | `<package>:<set>/<category>/<name>`, custom `project:<category>/<name>` (plan 22) | `python:pep8/naming/class_name` | never (SET-04) |
+| Ruleset    | `<package>:<set>`               | `jccs:linux`               | where unambiguous (plan 22, section 5.2) |
+| Rule code  | starts with its set prefix, unique per language | `PY-N1`, `C-F4`, `LNX-L1` | always bare           |
 | Preset     | `<package>:<name>`              | `python:strict`            | vanilla and global presets          |
 | Error code | `<package>:<id>`                | `python:E0001`             | vanilla internal codes (`jccs/...`) |
 | File kind  | `<language>:<kind>`             | `python:source`            | `c`, `h`, `make`, `other` (plan 20) |
@@ -48,7 +49,7 @@ suffix of selectors keep their 2.2.0 meaning: `python:naming/class_name:pascal_c
 |-----------------------------------------------|---------------------------------------------------------------|
 | `kind =` / `fix.kind =` of a vanilla or custom rule | vanilla (`jccs`)                                        |
 | `kind =` / `fix.kind =` of an addon rule      | the rule's own addon, then vanilla (REG-03)                   |
-| selectors in `.jccs.ini`, `--only`, `--disable` | vanilla and custom rules; an addon rule needs its prefix    |
+| selectors in `.jccs.ini`, `--only`, `--disable` | rule IDs are always qualified (plan 22, SET-04); codes stay bare |
 | `--preset`, `extends`                         | vanilla, then the global folder (2.2.0 order)                 |
 
 A bare name that resolves nowhere gives the 2.2.0 error with suggestions taken from every package, qualified
@@ -125,9 +126,9 @@ For each `[check:*]`, after the 2.2.0 checks, the loader:
 
 | Origin         | Directory                          | Package  | IDs                                      |
 |----------------|------------------------------------|----------|------------------------------------------|
-| `builtin`      | `sources/rules/categories/`        | `jccs`   | `category/name` (= `jccs:category/name`) |
-| `addon:<name>` | package data `rules/` of the addon | `<name>` | `<name>:category/name`                   |
-| `custom`       | `.JCCS/<rules_dir>/`               | `jccs`   | `category/name`                          |
+| `builtin`      | `sources/rules/sets/<set>/`           | `jccs`    | `jccs:<set>/category/name`               |
+| `addon:<name>` | package data `rulesets/<set>/` of the addon | `<name>` | `<name>:<set>/category/name`        |
+| `custom`       | `.JCCS/<rules_dir>/`                  | `project` | `project:category/name`                  |
 
 `RuleDefinition.builtin: bool` becomes `origin: str` with properties `builtin`, `from_addon`, `custom` (REG-07).
 Every consumer of `builtin` switches:
@@ -139,7 +140,7 @@ Every consumer of `builtin` switches:
 | `explain/links.py:reference_link`            | `docs_url` of the rule, else the manifest template, else none            |
 | `explain` lists                              | grouped by package                                                       |
 | `incremental.py:_source_hash`                | empty for built-in and addon rules (covered by the fingerprint, ADD-11)  |
-| `jccs test`                                  | examples of addon rules under `addons/<name>/rules/...` (plan 18)        |
+| `jccs addons --test`                         | examples of addon rules under `addons/<name>/rules/<set>/...` (plan 18 §12.3) |
 
 ### 5.2 Rule schema 4
 
@@ -161,22 +162,25 @@ Every consumer of `builtin` switches:
 
 ### 5.3 Selection across packages
 
-| Selector                            | Selects                                                                |
-|-------------------------------------|------------------------------------------------------------------------|
-| `*`                                 | every rule of every checked language (unchanged meaning for vanilla)   |
-| `jccs:*`                            | every vanilla and custom rule                                          |
-| `python:*`                          | every rule of the addon `python`                                       |
-| `python:naming` / `python:naming/*` | a category of an addon                                                 |
-| `language:python`                   | every rule whose `language` is `python`, whatever its package (REG-10) |
-| `C-F4`, `PY-N1`                     | a rule by code (codes are unique, section 5.4)                         |
+| Selector                                   | Selects                                                                         |
+|--------------------------------------------|---------------------------------------------------------------------------------|
+| `*`                                        | every rule of the selected sets of the checked languages, and the custom rules  |
+| `jccs:*`                                   | every rule of the selected vanilla sets                                         |
+| `jccs:linux/*`                             | every rule of the set `linux` (when not selected: adds them, plan 22 SET-09)    |
+| `jccs:epitech/functions/*`                 | a category of a set                                                             |
+| `python:*`                                 | every rule of the selected sets of the addon `python`                           |
+| `project:*`, `project:naming/*`            | custom rules of the project                                                     |
+| `language:python`                          | every selected rule whose `language` is `python`, whatever its package (REG-10) |
+| `C-F4`, `PY-N1`, `LNX-L1`                  | a rule by code (codes are unique per language, section 5.4)                     |
 
-`[rule:python:naming/class_name]` and `[override:<glob>]` accept these selectors. A rule of a language that is not
-checked is dormant (plan 18, section 10.2).
+`[rule:jccs:epitech/functions/number_of_lines]` and `[override:<glob>]` accept these selectors. A rule of a language
+that is not checked is dormant (plan 18, section 10.2).
 
 ### 5.4 Codes and aliases
 
-Rule codes and aliases are unique among every loaded rule; a collision is `AddonConflictError`. Addons SHOULD
-prefix their codes (`PY-`, `CPP-`); vanilla keeps the Epitech codes (`C-F4`).
+Every ruleset declares a code prefix and every code of the set MUST start with it (plan 22, SET-07): `C-` for
+`epitech`, `LNX-` for `linux`, `GNU-` for `gnu`, `PY-` for `python:pep8`. Codes and aliases are unique per language;
+a collision is `AddonConflictError` (REG-13).
 
 ## 6. Fixers
 
@@ -225,7 +229,7 @@ sample addon ships one such preset (`sample:only`) and one that adds its languag
 | completion                    | Rule names, categories, codes and presets of installed addons embedded at generation (plan 18, section 11.9); qualified forms offered |
 | `scripts/generate_docs.py`    | Vanilla pages unchanged; `jccs_api.docs.generate_rule_pages` for addons                                                               |
 | `info --rules-count`          | `by_package` and `by_language`                                                                                                        |
-| self-test                     | Rule examples of every installed addon                                                                                                |
+| self-test                     | Vanilla only; `jccs addons --test` runs the rule examples of installed addons (plan 18 §12.3)                                         |
 
 ## 9. Tests
 
@@ -254,7 +258,8 @@ sample addon ships one such preset (`sample:only`) and one that adds its languag
 | `REG-09` | Rule schema 4      | `language`, `requires`, `[standard]`, qualified names; schemas 2 and 3 still read               | accepted |
 | `REG-10` | Language selector  | `language:<name>` selects rules by language, across packages                                    | accepted |
 | `REG-11` | Fixer languages    | Fixers declare languages; safe fixes need a verifier for the language                           | accepted |
-| `REG-12` | Addon presets      | `<addon>:<name>`, resolved only in the addon; `extends` accepts qualified names                 | accepted |
+| `REG-12` | Addon presets      | `<addon>:<name>`, resolved only in the addon; `extends` accepts qualified names; no language alias (`c:epitech` is not accepted) | accepted |
+| `REG-13` | Code prefixes      | Enforced per ruleset (plan 22, SET-07); codes unique per language                               | accepted |
 
 ## 11. Invariants and limits
 
@@ -268,6 +273,4 @@ TODO:      per-package rule documentation index in `docs/reference/rules/README.
 
 ## 12. Open questions
 
-1. Should vanilla presets also be reachable as `c:epitech` (language prefix) for symmetry with `cpp:epitech`?
-   Proposed: no; `jccs:` is the package, and `cpp:epitech` is a preset of the addon `cpp`.
-2. Should addon rule codes be required to start with an addon-declared prefix (enforced), or only recommended?
+None: decided on 2026-12-10 (no `c:epitech` alias, enforced code prefixes per ruleset, REG-12 and REG-13).

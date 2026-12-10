@@ -49,7 +49,7 @@ class Fix:
   keeping the BOM. The draft `Edit.path` moved to `Fix.path`.
 - A check names its fix primitive in its rule file (`fix.kind`, plan 03); `sources/constants.py:FIX_KINDS` lists
   the valid names and `sources/fixers/registry.py:FIXERS` maps each to a `Fixer`. A check without a fix costs nothing.
-  2.3.0: the fixer registry of plan 21 replaces `FIX_KINDS` (REG-05); fixers of addons register under qualified
+  3.0.0: the fixer registry of plan 21 replaces `FIX_KINDS` (REG-05); fixers of addons register under qualified
   names (`python:sort_imports`), and each fixer declares the languages it supports (REG-11, section 6.1).
 - Diagnostics carry only the applicability and the kind (plan 06, DIAG-01); `sources/fixers/engine.py:collect_fixes`
   builds the edits on demand.
@@ -120,7 +120,7 @@ After applying the edits in memory and before writing (`sources/fixers/engine.py
   it retries fix by fix and keeps each fix that passes alone and with the ones already kept.
 - A fix that cannot be verified MUST be rejected, never applied anyway.
 
-### 6.1 Verification per language (2.3.0)
+### 6.1 Verification per language (3.0.0)
 
 The checks above become per language (LANG-09, FIX-13):
 
@@ -343,7 +343,7 @@ without a user action.
 ## 15. Invariants and limits
 
 INVARIANT: `safe` fixes never change the non-whitespace token stream (`sources/fixers/verify.py:whitespace_only`);
-           2.3.0: the verifier of the file's language decides (FIX-13).
+           3.0.0: the verifier of the file's language decides (FIX-13).
 INVARIANT: a language without a verifier never gets a safe fix (FIX-15, `JT_LANG_JCCS_Verifier`).
 INVARIANT: a fix group is applied whole or not at all (`sources/fixers/conflicts.py:resolve_conflicts`).
 INVARIANT: no file is rewritten when its journal cannot be written (`sources/subcommands/check/fixing.py:run_fixes`).

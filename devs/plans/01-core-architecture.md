@@ -19,7 +19,7 @@ Roadmap definition: define modules, responsibilities, dependencies, public APIs 
 In scope:
 
 - The package and module map (based on `tree.md`) and what each package owns, including the 2.2.0 packages and
-  the 2.3.0 packages of the addon system (`addons`, `languages`, `registries`, and the public package `jccs_api`).
+  the 3.0.0 packages of the addon system (`addons`, `languages`, `registries`, and the public package `jccs_api`).
 - Allowed dependency directions between packages, and how they are enforced.
 - The public API surface: what is a contract, what is internal.
 - The execution lifecycle of a process and of a `check` run.
@@ -32,7 +32,7 @@ parsing (04-c-source-analysis.md), config file format (05-configuration-system.m
 (09-performance.md), integrations (10-integrations.md), test strategy (11-testing-and-quality-assurance.md),
 packaging (12-distribution-and-maintenance.md), and the 2.2.0 features: global store and history (13-insights.md),
 `watch` and `prompt` (14-watch-and-shell.md), `explain` (15-explanations.md), `init` and `doctor`
-(16-project-setup.md), `ui` (17-terminal-ui.md), and the 2.3.0 addon system: addons (18-addon-system.md), the public
+(16-project-setup.md), `ui` (17-terminal-ui.md), and the 3.0.0 addon system: addons (18-addon-system.md), the public
 API `jccs_api` (19-public-api.md), language frontends (20-language-frontends.md), qualified registries
 (21-extension-registries.md).
 
@@ -57,7 +57,7 @@ API `jccs_api` (19-public-api.md), language frontends (20-language-frontends.md)
 | `P4` | Declarative first              | Flags, rules, config schema and formats are data from which help, docs, completion and validation are generated                                                                                                                   |
 | `P5` | Deterministic by construction  | Same inputs give a byte-identical report (stable ordering; no wall-clock data in `--ci`)                                                                                                                                          |
 | `P6` | Fail loud, fail typed          | Errors are exceptions from `errors/`; they become exit codes only at the process edge                                                                                                                                             |
-| `P7` | Extension by registration      | Commands, rules, output formats, CI providers register through registries of the same shape; in 2.3.0 addons register languages, primitives, fixers, rules and presets in qualified registries (plans 18, 21)                     |
+| `P7` | Extension by registration      | Commands, rules, output formats, CI providers register through registries of the same shape; in 3.0.0 addons register languages, primitives, fixers, rules and presets in qualified registries (plans 18, 21)                     |
 | `P8` | Cheap startup                  | Commands that do not scan (`--help`, `--version`, `info`, `explain`, `prompt`, `history`) never import the engine, rules parser or Textual; `--help`, `--version`, `prompt`, `history`, `update` never import addon code (ADD-05) |
 | `P9` | Testable seams                 | Streams, environment and working directory are injected through a `Services` object                                                                                                                                               |
 
@@ -89,7 +89,7 @@ API `jccs_api` (19-public-api.md), language frontends (20-language-frontends.md)
      enums  constants  errors  utils  services  <------------------+
 ```
 
-2.3.0 adds three domain packages and one public package (18-addon-system.md, 20-language-frontends.md,
+3.0.0 adds three domain packages and one public package (18-addon-system.md, 20-language-frontends.md,
 21-extension-registries.md, 19-public-api.md): `languages` sits between `engine` and `analysis` (the C analysis
 becomes the C frontend), `registries` sits under `rules`, `fixers` and `configs`, `addons` builds the addon set
 for `engine`, `configs` and the subcommands, and `jccs_api` sits outside `sources`, above it.
@@ -99,10 +99,10 @@ for `engine`, `configs` and the subcommands, and `jccs_api` sits outside `source
 | Entry   | `application.py`, `__main__.py`                                                                                                                | Process boundary                                                                |
 | Command | `cli`, `subcommands`                                                                                                                           | Parse argv, run one command                                                     |
 | Front   | `ui`, `watch`, `setup`                                                                                                                         | Long-running or interactive fronts over the engine API (2.2.0)                  |
-| Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics`, `explain`, `insights`, `addons`, `languages`, `registries` (2.3.0) | Check and fix projects (C, Make, addon languages); cache; explanations; history |
+| Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics`, `explain`, `insights`, `addons`, `languages`, `registries` (3.0.0) | Check and fix projects (C, Make, addon languages); cache; explanations; history |
 | Edges   | `outputs`, `integrations`, `selftest`                                                                                                          | Serialise results, talk to git, CI, network, desktop, shells                    |
 | Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`                                                                                   | Shared definitions                                                              |
-| Public  | `jccs_api` (2.3.0, second top-level package)                                                                                                   | The only module addons import (19-public-api.md)                                |
+| Public  | `jccs_api` (3.0.0, second top-level package)                                                                                                   | The only module addons import (19-public-api.md)                                |
 
 ### 4.2 Packages
 
@@ -112,7 +112,7 @@ for `engine`, `configs` and the subcommands, and `jccs_api` sits outside `source
 | `cli`                     | Declarative flag and command specs, parsing, help and shell-completion generation                              | `constants`, `enums`, `errors`                                                           | `subcommands`, `engine`, `rules`, `analysis`                      | `sources/cli/parser.py:ArgumentParser`                            |
 | `subcommands/<name>`      | `command.py` declares and registers, `handler.py` runs                                                         | every domain, front and edge package                                                     | other subcommand packages                                         | `sources/subcommands/base.py:Command`                             |
 | `engine`                  | Orchestrates a scan: discover, plan, analyse, collect, evaluate the outcome                                    | `analysis`, `cache`, `rules`, `configs`, `diagnostics`, `utils`                          | `cli`, `subcommands`, `outputs`, fronts                           | `sources/engine/api.py:check_project`, `CheckReport`              |
-| `analysis`                | Read, tokenise, parse and model C sources (04-c-source-analysis.md); the C frontend's internals in 2.3.0       | `enums`; `languages/model.py` (2.3.0, leaf module)                                       | every other package                                               | `sources/analysis/project.py:build_project_context`               |
+| `analysis`                | Read, tokenise, parse and model C sources (04-c-source-analysis.md); the C frontend's internals in 3.0.0       | `enums`; `languages/model.py` (3.0.0, leaf module)                                       | every other package                                               | `sources/analysis/project.py:build_project_context`               |
 | `cache`                   | Result cache in `.JCCS/cache/` (09-performance.md)                                                             | `constants`, `diagnostics`, `enums`, `errors`                                            | `analysis`, `engine`, `rules`, `configs`                          | `sources/cache/store.py:CacheStore`                               |
 | `rules`                   | Rule definitions, loader, catalog, primitives (03-rule-system.md)                                              | `analysis`, `diagnostics`, `utils`                                                       | `engine`, `outputs`, `cli`, `configs`                             | `sources/rules/catalog.py:RuleCatalog`                            |
 | `configs`                 | Discover, parse, merge, validate and edit config; presets; global config reader (2.2.0)                        | `rules` (catalog metadata), `utils`, `errors`                                            | `engine`, rule implementations                                    | `sources/configs/project.py:load_project_config`                  |
@@ -125,10 +125,10 @@ for `engine`, `configs` and the subcommands, and `jccs_api` sits outside `source
 | `watch` (2.2.0)           | Change detection and the watch loop (14-watch-and-shell.md)                                                    | `engine` (API only), `insights`, `integrations.notify`, `utils`                          | `outputs`, `subcommands`, `ui`                                    | poller, loop                                                      |
 | `setup` (2.2.0)           | Presets, `init` wizard, `doctor` checks (16-project-setup.md)                                                  | `configs`, `cache`, `insights`, `integrations`, `cli.completion`, `utils`                | `engine`, `ui`, `subcommands`                                     | init, doctor checks                                               |
 | `ui` (2.2.0)              | Textual application (17-terminal-ui.md)                                                                        | `engine` (API only), `fixers`, `configs`, `rules`, `explain`, `insights`, `watch.poller` | `subcommands`, `cli`; nothing imports `ui` but `subcommands/ui`   | Textual app                                                       |
-| `addons` (2.3.0)          | Discover entry points, validate manifests, build the `AddonSet`, fixture addons for tests (18-addon-system.md) | `jccs_api`, `registries`, `languages`, `configs`, `errors`, `utils`                      | `engine`, `outputs`, `cli`, `subcommands`, fronts                 | `sources/addons/loader.py:load_addons`, `AddonSet`                |
-| `languages` (2.3.0)       | File kinds, language assignment, generic analysis model, C and Make frontends (20-language-frontends.md)       | `analysis`, `enums`, `errors`                                                            | `engine`, `rules`, `configs`, `outputs`, `cli`                    | `sources/languages/assign.py:assign_language`, `LanguageFrontend` |
-| `registries` (2.3.0)      | Generic registry keyed by qualified names (21-extension-registries.md)                                         | `errors`                                                                                 | every other package                                               | `sources/registries/registry.py:Registry`                         |
-| `jccs_api` (2.3.0)        | Public API for addons: re-exports and narrow views over `sources` (19-public-api.md)                           | `sources` (any package it re-exports)                                                    | nothing in `sources` imports it except `sources/addons/` (API-03) | every name in `__all__` (API-S1)                                  |
+| `addons` (3.0.0)          | Discover entry points, validate manifests, build the `AddonSet`, fixture addons for tests (18-addon-system.md) | `jccs_api`, `registries`, `languages`, `configs`, `errors`, `utils`                      | `engine`, `outputs`, `cli`, `subcommands`, fronts                 | `sources/addons/loader.py:load_addons`, `AddonSet`                |
+| `languages` (3.0.0)       | File kinds, language assignment, generic analysis model, C and Make frontends (20-language-frontends.md)       | `analysis`, `enums`, `errors`                                                            | `engine`, `rules`, `configs`, `outputs`, `cli`                    | `sources/languages/assign.py:assign_language`, `LanguageFrontend` |
+| `registries` (3.0.0)      | Generic registry keyed by qualified names (21-extension-registries.md)                                         | `errors`                                                                                 | every other package                                               | `sources/registries/registry.py:Registry`                         |
+| `jccs_api` (3.0.0)        | Public API for addons: re-exports and narrow views over `sources` (19-public-api.md)                           | `sources` (any package it re-exports)                                                    | nothing in `sources` imports it except `sources/addons/` (API-03) | every name in `__all__` (API-S1)                                  |
 | `selftest`                | Packaged self-test cases for `jccs test`                                                                       | domain packages, `outputs`, `services`                                                   | -                                                                 | `sources/selftest/cases.py`                                       |
 | `utils`, `errors`         | Filesystem, git, logging, schema helpers; exception hierarchy                                                  | standard library, `constants`, `enums`, jarbin toolkit                                   | every package above                                               | -                                                                 |
 
@@ -193,7 +193,7 @@ for `engine`, `configs` and the subcommands, and `jccs_api` sits outside `source
 
 | Tier                    | What                                                                                                                                                                                                                | Stability promise                                                                                             |
 |-------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
-| 1, contract             | CLI (commands, flags, exit codes), report schemas (`json`, SARIF subset, 2.2.0 JSON outputs), config and rule file formats, rule IDs, `info --json`; in 2.3.0 the `jccs_api` surface and the addon manifest (API 1) | SemVer (12-distribution-and-maintenance.md); `jccs_api` by `API_VERSION`/`API_REVISION` (19-public-api.md §3) |
+| 1, contract             | CLI (commands, flags, exit codes), report schemas (`json`, SARIF subset, 2.2.0 JSON outputs), config and rule file formats, rule IDs, `info --json`; in 3.0.0 the `jccs_api` surface and the addon manifest (API 1) | SemVer (12-distribution-and-maintenance.md); `jccs_api` by `API_VERSION`/`API_REVISION` (19-public-api.md §3) |
 | 2, documented, unstable | Python types needed by rule authors and fronts (`sources/rules/definition.py`, `sources/diagnostics/model.py`, `sources/engine/api.py`); addons never use them, they use `jccs_api`                                 | MAY change in minor releases, with changelog notes                                                            |
 | 3, internal             | Everything else                                                                                                                                                                                                     | No promise                                                                                                    |
 
@@ -209,10 +209,10 @@ for `engine`, `configs` and the subcommands, and `jccs_api` sits outside `source
 | `sources/rules/primitives/base.py:Primitive` | `run(run) -> Iterator[Finding]` (03-rule-system.md §7)                                       |
 | `sources/engine/api.py:check_project`        | `check_project(start, options) -> CheckReport`; the engine API used by `check` and fronts    |
 | `sources/outputs/registry.py:render_report`  | `render_report(view, report_format, options) -> str`                                         |
-| `sources/services.py:Services`               | Injected seams: `stdin`, `stdout`, `stderr`, `env`, `cwd`; `addons` in 2.3.0 (ADD-15)        |
-| `jccs_api/frontend.py:LanguageFrontend`      | One language: `analyse` a file into a `Unit`, optional hints, facts, index, verifier (2.3.0) |
-| `sources/addons/loader.py:AddonSet`          | Loaded addons of a process, built once, injected through `Services` (2.3.0)                  |
-| `sources/registries/registry.py:Registry`    | Qualified registry of primitives, fixers, rules, presets, error codes (2.3.0)                |
+| `sources/services.py:Services`               | Injected seams: `stdin`, `stdout`, `stderr`, `env`, `cwd`; `addons` in 3.0.0 (ADD-15)        |
+| `jccs_api/frontend.py:LanguageFrontend`      | One language: `analyse` a file into a `Unit`, optional hints, facts, index, verifier (3.0.0) |
+| `sources/addons/loader.py:AddonSet`          | Loaded addons of a process, built once, injected through `Services` (3.0.0)                  |
+| `sources/registries/registry.py:Registry`    | Qualified registry of primitives, fixers, rules, presets, error codes (3.0.0)                |
 
 `Services` holds no filesystem, git or clock seam: git goes through `sources/utils/git.py:git_run`, files through
 the standard library. 2.2.0 adds a clock seam for `watch` and history timestamps (fake clock in tests,
@@ -236,11 +236,11 @@ the standard library. 2.2.0 adds a clock seam for `watch` and history timestamps
 |-----|-------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|-----------------------------|---------------------------------------------------------|
 | 1   | Bootstrap                                                                                                                                                   | `application`                                                      | `Services`                  | 1                                                       |
 | 2   | Parse and validate the command line                                                                                                                         | `cli`, `subcommands/check/handler.py`                              | `CheckOptions`              | 2                                                       |
-| 3   | Find the project root, create `.JCCS/` when absent, load the project config; 2.3.0: phase 1 (`[jccs]`, `[addons]`), load the `AddonSet`, phase 2 (the rest) | `configs/project.py`, `addons/loader.py`                           | `ProjectConfig`, `AddonSet` | 3 (config, broken addon), 4 (filesystem, missing addon) |
-| 4   | Load the rule catalog (built-in, addon and custom rules; 2.3.0: registries)                                                                                 | `rules/catalog.py`, `registries`                                   | `RuleCatalog`               | 3                                                       |
+| 3   | Find the project root, create `.JCCS/` when absent, load the project config; 3.0.0: phase 1 (`[jccs]`, `[addons]`), load the `AddonSet`, phase 2 (the rest) | `configs/project.py`, `addons/loader.py`                           | `ProjectConfig`, `AddonSet` | 3 (config, broken addon), 4 (filesystem, missing addon) |
+| 4   | Load the rule catalog (built-in, addon and custom rules; 3.0.0: registries)                                                                                 | `rules/catalog.py`, `registries`                                   | `RuleCatalog`               | 3                                                       |
 | 5   | Bind: select active rules, apply `--only` and overrides, validate arguments                                                                                 | `engine/plan.py`                                                   | `ActivePlan`                | 2 (CLI selector), 3 (config)                            |
 | 6   | Discover and load files (include, exclude, gitignore, changed files, stdin list)                                                                            | `engine/scanner.py`                                                | file contents               | 4                                                       |
-| 7   | Open the cache; assign each file a language (2.3.0); build the project context, one `LanguageContext` per checked language, reusing cached facts            | `engine/incremental.py`, `languages`, `analysis/project.py`        | `ProjectContext`            | per-file faults become `jccs/*` diagnostics             |
+| 7   | Open the cache; assign each file a language (3.0.0); build the project context, one `LanguageContext` per checked language, reusing cached facts            | `engine/incremental.py`, `languages`, `analysis/project.py`        | `ProjectContext`            | per-file faults become `jccs/*` diagnostics             |
 | 8   | Run the checks, reusing cached results of unchanged files                                                                                                   | `engine/runner.py`, `engine/incremental.py`                        | `RunResult`                 | a crashed check gives `jccs/internal-error`, exit 1     |
 | 9   | Close the cache (one write transaction, pruning)                                                                                                            | `cache/store.py`                                                   | -                           | cache errors never fail the run                         |
 | 10  | Evaluate the outcome: threshold, error budget, heuristics, `--exit-zero`                                                                                    | `engine/outcome.py`                                                | `Outcome`, exit code        | -                                                       |
@@ -270,7 +270,7 @@ the global directory never change it.
 | `init`    | `setup`, `configs/presets/`, `integrations` (git hooks, shell)   | no     | `.JCCS/`, hooks, `.gitignore`, completion file               |
 | `ui`      | `ui` (Textual), `engine` API, `fixers`, `configs`, `insights`    | yes    | through CLI code paths only                                  |
 | `prompt`  | `integrations/shell`, `.JCCS/status` reader                      | no     | nothing                                                      |
-| `addons`  | `addons` (manifests; full load with `--check`) (2.3.0)           | no     | nothing                                                      |
+| `addons`  | `addons` (manifests; full load with `--check`) (3.0.0)           | no     | nothing                                                      |
 
 ### 8.4 Error propagation
 
@@ -317,7 +317,7 @@ Use by the 2.2.0 subcommands (02-cli-specification.md holds the full matrix):
 | `prompt`  | printed         | usage                      | -              | -                                      | never                  |
 | `addons`  | shown           | usage, unknown addon       | broken addon (`--check`) | -                            | never                  |
 
-In 2.3.0 every command that loads the addons of a project exits 4 when an enabled addon is missing or out of range
+In 3.0.0 every command that loads the addons of a project exits 4 when an enabled addon is missing or out of range
 (ADD-18) and 3 when an enabled addon is invalid (`AddonLoadError`, 18-addon-system.md §9.2).
 
 All of them exit 1 on an internal error, and 130 on Ctrl-C except `watch` and `ui` (0).
@@ -341,7 +341,7 @@ All of them exit 1 on an internal error, and 130 on Ctrl-C except `watch` and `u
 | `13` | Add `sources/py.typed`                                                                                                                                                                                                                              | Not done                                                                                                                   |
 | `14` | Add `sources/cache/` (2.1.0)                                                                                                                                                                                                                        | Done                                                                                                                       |
 | `15` | Add the 2.2.0 packages: `insights/`, `watch/`, `explain/`, `setup/`, `ui/`, `integrations/notify/`, `integrations/shell/`, `configs/presets/`, `configs/global_config.py`, `subcommands/<watch,explain,stats,score,history,doctor,init,ui,prompt>/` | Accepted for 2.2.0                                                                                                         |
-| `16` | Add the 2.3.0 packages: `jccs_api/`, `sources/addons/`, `sources/languages/`, `sources/registries/`, `sources/errors/addons.py`, `subcommands/addons/`, `tests/fixtures/addons/jccs-sample/`                                                        | Accepted for 2.3.0 (`tree.md`)                                                                                             |
+| `16` | Add the 3.0.0 packages: `jccs_api/`, `sources/addons/`, `sources/languages/`, `sources/registries/`, `sources/errors/addons.py`, `subcommands/addons/`, `addons/jccs-sample/`                                                        | Accepted for 3.0.0 (`tree.md`)                                                                                             |
 
 ## 11. Lessons from the legacy code
 
@@ -390,7 +390,7 @@ All of them exit 1 on an internal error, and 130 on Ctrl-C except `watch` and `u
 | `ARCH-17` | Extension by addons       | P7 covers addons: pip distributions found through the entry point group `jccs.addons`, enabled per project (ADD-01, ADD-04); no other code-loading mechanism                          | accepted    |
 | `ARCH-18` | Public package            | The wheel also ships `jccs_api`, the only module addons import, a tier-1 contract versioned by `API_VERSION` (API-01, API-02); `sources` stays private and keeps its name             | accepted    |
 | `ARCH-19` | Language frontends        | One engine; language-specific analysis behind `LanguageFrontend` in `sources/languages/`; `sources/analysis/` becomes the C frontend's internals (LANG-01, LANG-02, LANG-10)          | accepted    |
-| `ARCH-20` | New 2.3.0 packages        | `addons`, `languages`, `registries` and `jccs_api` with the dependency rules of section 4.2; `sources` imports `jccs_api` only in `sources/addons/` (API-03)                          | accepted    |
+| `ARCH-20` | New 3.0.0 packages        | `addons`, `languages`, `registries` and `jccs_api` with the dependency rules of section 4.2; `sources` imports `jccs_api` only in `sources/addons/` (API-03)                          | accepted    |
 
 ## 14. Invariants and limits
 

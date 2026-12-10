@@ -4,7 +4,7 @@ Code:    sources/rules/, sources/constants.py, sources/engine/plan.py
 Plans:   01-core-architecture.md, 02-cli-specification.md, 04-c-source-analysis.md, 05-configuration-system.md,
          06-diagnostic-system.md, 07-automatic-fixing.md, 09-performance.md, 11-testing-and-quality-assurance.md,
          15-explanations.md, 18-addon-system.md, 20-language-frontends.md, 21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-10
 Status:  partial
 Version: 2.0.0
 Prefix:  RULE-
@@ -56,7 +56,7 @@ rendered (15-explanations.md).
 | v0.4    | Fixes                    | 13 fix primitives (`sources/fixers/`), 21 fixable checks (section 4.11); unknown `fix.kind` refused by the loader; examples verify their fixes                                                          |
 | v0.5    | Explanations (2.2.0)     | `jccs explain` and `check --explain` reuse `[rule] rationale` and `[rule] docs_url`; every built-in rule MUST have a rationale (section 6.6)                                                            |
 | v0.6    | Rule schema 3 (2.2.0)    | New `[rule] advice` key (manual fix advice); the loader reads schemas 2 and 3; every built-in rule is schema 3 with a rationale and an advice                                                           |
-| v0.7    | Rule schema 4 (2.3.0)    | `[rule] language`, `[rule] requires`, `[standard]`, qualified `kind` and `fix.kind`; rule origins; addon rules; the reserved `plugin` kind gives way to addons (section 6.7, plans 18 and 21)           |
+| v0.7    | Rule schema 4 (3.0.0)    | `[rule] language`, `[rule] requires`, `[standard]`, qualified `kind` and `fix.kind`; rule origins; addon rules; the reserved `plugin` kind gives way to addons (section 6.7, plans 18 and 21)           |
 
 ## 3. Inputs
 
@@ -475,7 +475,7 @@ Fallback when a key is missing:
 - Internal codes (`jccs/syntax-error`, `jccs/encoding`, ...) have no rule file; their text comes from a table in
   code (15-explanations.md).
 
-### 6.7 Rule schema 4 (2.3.0)
+### 6.7 Rule schema 4 (3.0.0)
 
 Plan 21 §5.2 decides schema 4 (REG-09); this section lists what it changes in the file format:
 
@@ -491,6 +491,10 @@ Plan 21 §5.2 decides schema 4 (REG-09); this section lists what it changes in t
 - `RULE_SCHEMA_VERSION` becomes `"4"`; the loader reads 2, 3 and 4; a schema 4 key in an older file is refused, as
   today. Built-in rules move to schema 4 only when they change; `rule --create` writes schema 4.
 - Each rule has an origin (`builtin`, `addon:<name>`, `custom`) instead of the `builtin` flag (REG-07, RULE-25).
+- Rules belong to rulesets (plan 22): built-in files move from `sources/rules/categories/` to
+  `sources/rules/sets/<set>/`; the `id` key stays `<category>/<name>`, the qualified ID
+  `<package>:<set>/<category>/<name>` comes from the folder; custom rules are `project:<category>/<name>` and MAY
+  restrict themselves with `rulesets =` (SET-06). Codes start with the set prefix (SET-07).
 - `FIX_KINDS` disappears: `fix.kind` is validated against the fixer registry (REG-05).
 
 ## 7. Check primitives catalogue (RULE-02)
@@ -507,7 +511,7 @@ Plan 21 §5.2 decides schema 4 (REG-09); this section lists what it changes in t
 - `kind = python` with `entry = module:Class` and `kind = plugin` are reserved: the loader refuses them
   (`sources/constants.py:RESERVED_KINDS`, decision of 2026-12-01). The matrix of section 4 uses only
   catalogue primitives.
-- 2.3.0: primitives also come from enabled addons, as qualified names (`kind = python:docstring`, plan 21). This
+- 3.0.0: primitives also come from enabled addons, as qualified names (`kind = python:docstring`, plan 21). This
   replaces the `plugin` kind (ADD-01, RULE-23); `kind = python` and `kind = plugin` stay refused, with a hint naming
   addons. Rules still never contain code.
 
@@ -553,7 +557,7 @@ Derived from `sources/rules/primitives/registry.py:PRIMITIVES` (22 primitives).
 | `token_forbid`      | tokens     | Forbid tokens by kind and/or exact text, in the selected contexts. Comments and strings are skipped by default, unless the forbidden kinds are comments or strings themselves                                                                                                                                                                                                | `kinds`, `values`                                                                                                                                                                                                                                                                                   | -                                                                         | `context`, `name`, `not_context`                    | C-C3, C-F8, C-G10, ext                         |
 | `top_level_items`   | syntax     | Kinds of top-level items allowed or forbidden in a file: function_definition, static_inline_function, prototype, typedef, record_declaration, extern_variable, variable_definition, macro, conditional_directive                                                                                                                                                             | `forbidden`                                                                                                                                                                                                                                                                                         | -                                                                         | -                                                   | C-H1                                           |
 | `type_accuracy`     | syntax     | Hints that a more accurate type fits: plain integer types used for names that hold a size or a length, or initialised from a size (strlen, sizeof)                                                                                                                                                                                                                           | -                                                                                                                                                                                                                                                                                                   | -                                                                         | `name`                                              | C-A2                                           |
-| `python`, `plugin`  | -          | Reserved; rejected at load (decision of 2026-12-01); code comes from addons in 2.3.0 (ADD-01)                                                                                                                                                                                                                                                                                | `entry`                                                                                                                                                                                                                                                                                             | -                                                                         | -                                                   | -                                              |
+| `python`, `plugin`  | -          | Reserved; rejected at load (decision of 2026-12-01); code comes from addons in 3.0.0 (ADD-01)                                                                                                                                                                                                                                                                                | `entry`                                                                                                                                                                                                                                                                                             | -                                                                         | -                                                   | -                                              |
 
 ### 7.4 Spacing classes (C-L3, C-V3)
 
@@ -628,7 +632,7 @@ A primitive is a stateless subclass of `sources/rules/primitives/base.py:Primiti
 | Catalogue primitives (`.ini` only)  | no                    | Anywhere, including repository config                                                                                    |
 | `python` (built-in)                 | yes (shipped)         | Built-in rules only; reserved, refused at load today                                                                     |
 | `plugin`                            | yes (user)            | Superseded by ADD-01: no plugin kind; refused at load                                                                    |
-| Addon primitives and fixers (2.3.0) | yes (installed addon) | Rules of any origin, once the project enables the addon in `[addons] enable` and the user installed it (ADD-04, RULE-26) |
+| Addon primitives and fixers (3.0.0) | yes (installed addon) | Rules of any origin, once the project enables the addon in `[addons] enable` and the user installed it (ADD-04, RULE-26) |
 
 ### 8.4 Regex safety
 
@@ -989,7 +993,7 @@ Banana.
 | `RULE-20` | Explanation keys                 | `[rule] rationale` and `[rule] docs_url`, shown by SARIF and html; reused by `explain` and `check --explain` (section 6.6)                                                                                         | implemented           |
 | `RULE-21` | Rationale of built-in rules      | 2.2.0: every built-in rule MUST have a `rationale` (JarTest-checked); explanations fall back to `summary` otherwise                                                                                                | implemented           |
 | `RULE-22` | Rule schema 3                    | `[rule] advice` (manual fix advice) needs schema 3; the loader reads 2 and 3; the skeleton and built-in rules are schema 3                                                                                         | implemented           |
-| `RULE-23` | Rule implementation (2.3.0)      | Catalogue of data-driven primitives from vanilla and from enabled addons, under qualified names (REG-01); `python` stays reserved and refused; `plugin` is replaced by addons (ADD-01) and refused                 | partial               |
+| `RULE-23` | Rule implementation (3.0.0)      | Catalogue of data-driven primitives from vanilla and from enabled addons, under qualified names (REG-01); `python` stays reserved and refused; `plugin` is replaced by addons (ADD-01) and refused                 | partial               |
 | `RULE-24` | Rule schema 4                    | `language`, `requires`, `[standard]`, qualified `kind` and `fix.kind`; the loader reads 2, 3 and 4; `rule --create` writes 4 (REG-09)                                                                              | accepted              |
 | `RULE-25` | Rule origins                     | `origin` (`builtin`, `addon:<name>`, `custom`) replaces `builtin`; addon rules are immutable like built-in ones; RULE-10 covers addon names too (REG-07)                                                           | accepted              |
 | `RULE-26` | Trust model of code              | Code runs only from installed and project-enabled addons; repository content alone never brings code (ADD-04)                                                                                                      | accepted              |
@@ -997,7 +1001,7 @@ Banana.
 ## 18. Invariants and limits
 
 INVARIANT: the loader refuses unknown sections and keys, a `fix.kind` outside `FIX_KINDS`, and the reserved kinds
-`python` and `plugin` (`sources/rules/loader.py`, `JT_RULES_JCCS_Loader`). 2.3.0: the fixer registry replaces
+`python` and `plugin` (`sources/rules/loader.py`, `JT_RULES_JCCS_Loader`). 3.0.0: the fixer registry replaces
 `FIX_KINDS` (REG-05); `python` and `plugin` stay refused.
 INVARIANT: a stable rule has at least one good and one bad example (`sources/rules/loader.py`).
 INVARIANT: every example of every built-in rule passes, and its fixes reach a fixpoint (`jccs test`,

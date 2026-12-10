@@ -4,9 +4,9 @@ Code:    sources/configs/, sources/constants.py, sources/subcommands/rule/handle
 Plans:   02-cli-specification.md, 03-rule-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
          13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md,
          20-language-frontends.md, 21-extension-registries.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  partial
-Version: 2.0.0 (global configuration and new keys: 2.2.0; schema 3 and addons: 2.3.0)
+Version: 2.0.0 (global configuration and new keys: 2.2.0; schema 3 and addons: 3.0.0)
 Prefix:  CFG-
 
 Configuration files of JCCS: the project file `.JCCS/.jccs.ini`, the global file `~/.JCCS-global/config.ini`, their
@@ -102,7 +102,7 @@ Keys implemented in `sources/constants.py:JCCS_KEYS`:
 
 | Key                 | Type                           | Default            | Since |
 |---------------------|--------------------------------|--------------------|-------|
-| `version`           | int, `1` to `2` (`3` in 2.3.0) | `2` (`3` in 2.3.0) | 2.0.0 |
+| `version`           | int, `1` to `2` (`3` in 3.0.0) | `2` (`3` in 3.0.0) | 2.0.0 |
 | `min_jccs_version`  | version string                 | not set            | 2.0.0 |
 | `include`           | list of globs                  | empty              | 2.0.0 |
 | `exclude`           | list of globs                  | empty              | 2.0.0 |
@@ -249,7 +249,7 @@ project writes `limit =` (not set) with the fallback in its comment.
 - `extends` is superseded by presets rendered into the project file by `init --preset` (CFG-07, plan 16).
 - `inherit` has no use without a chain of parent configs (CFG-08, section 5).
 - `languages = c, h` was the only key where commas separated items; configparser lists now accept commas everywhere.
-  2.3.0 reuses the name with another meaning: the languages checked (section 4.11).
+  3.0.0 reuses the name with another meaning: the languages checked (section 4.11).
 - `[plugins]` is not built: addons replace it (18-addon-system.md). The project enables them; the global config can
   only disable them (section 4.11, ADD-04).
 
@@ -290,7 +290,7 @@ minor = 3
 
 The example sets `[limits]`, so `[jccs]` needs `version = 2`, the default of a file that does not set it.
 
-### 4.11 Schema 3: languages and addons (2.3.0)
+### 4.11 Schema 3: languages and addons (3.0.0)
 
 18-addon-system.md §7 decides the content; this section fixes the schema (CFG-21):
 
@@ -299,17 +299,23 @@ The example sets `[limits]`, so `[jccs]` needs `version = 2`, the default of a f
 | `[jccs] languages` | empty (auto) | list of language names                        | Languages checked; empty: `c`, `make` and every language of the enabled addons |
 | `[addons] enable`  | empty        | list of `name` or `name<op>version` (PEP 440) | Addons loaded for this project                                                 |
 | `[addon:<name>]`   | -            | keys declared by the addon manifest           | Settings of one enabled addon (`ConfigKey` specs)                              |
-| `[files] <glob>`   | -            | `<language>` or `<language>:<kind>`           | Language (and kind) of matching files, before detection (LANG-04)              |
+| `[rulesets] <lang>`| language default | set name                                  | Ruleset of the language (plan 22, SET-13)                                      |
+| `[files] <glob>`   | -            | `<language>`, `<language>:<kind>` or `none`   | Language (and kind) of matching files, before detection (LANG-04, LANG-12)     |
 
 - `PROJECT_CONFIG_VERSION` becomes `3`. `CONFIG_SECTION_SCHEMAS` gains `addons: 3`, `files: 3` and the prefix
   `addon:*: 3`; a new `CONFIG_KEY_SCHEMAS` maps the key `jccs.languages` to `3`, since a key of an older section
-  needs its own entry. Version 1 and 2 files keep loading unchanged (C and Make only); a schema 3 section or key in
-  them exits 3 with the hint `Set version = 3 in [jccs].`
+  needs its own entry. JCCS 3.0.0 refuses version 1 and 2 files with exit 3 and the migration message of plan 22
+  (SET-11): rule IDs changed, so a 2.x file is never read with a guessed meaning. The same applies to global preset
+  files.
 - `[addon:<name>]` for an addon not in `enable` is an unknown section (exit 3, hint to enable it). A language of
   `languages` that no loaded package provides exits 3 with the name of the addon that provides it, or the install
   hint. An enabled addon that is missing or out of range exits 4 (ADD-18).
 - `[files]` keys are globs relative to the root; the first matching glob wins. `<language>` alone gives the first
-  kind the language declares (`c` gives `c:source`); `<language>:<kind>` names the kind (`*.inl = c:header`).
+  kind the language declares (`c` gives `c:source`); `<language>:<kind>` names the kind (`*.inl = c:header`);
+  `none` keeps the file in the project as `other` (LANG-12).
+- `[rulesets]` keys are language names; values are set names of that language (bare or qualified); an unknown set
+  exits 3 with the sets of the language. Every rule selector of the file is qualified (`[rule:jccs:epitech/...]`,
+  `[rules] enable = jccs:linux/...`) or a code (SET-04, SET-08).
 - Every key of this section is a verdict key (section 12.4).
 - The commented template of a new project writes `languages =`, an empty `[addons]` and, per enabled addon, a
   commented `[addon:<name>]` block (plan 18 §7.3).
@@ -378,7 +384,7 @@ the file it comes from, so the user can tell the global file from the project fi
 
 The draft `ResolvedConfig.hash()` in the cache key is replaced by the plan signature of the result cache
 (`sources/engine/incremental.py`, plan 09): the effective settings of the checks, not the config text. Global keys
-MUST NOT enter that signature, since none of them changes the analysis. In 2.3.0 the signature MUST also hold the
+MUST NOT enter that signature, since none of them changes the analysis. In 3.0.0 the signature MUST also hold the
 values of the `[addon:<name>]` sections, `[files]` and the checked languages, since they change the analysis
 (CFG-24); the global `[addons] disable` acts only through the set of loaded addons (ADD-11).
 
@@ -574,7 +580,7 @@ LIMIT:     a backup is restored into the project of the cwd, not into its record
 | `[history]` | `limit`                                                           | Same type and range as section 4.8           |
 | `[ui]`      | `theme`, `mouse`, `keys`, `bell`, `symbols`, `animations`         | Global only (plan 17, `ui/01`, `ui/03`)      |
 | `[prompt]`  | `symbols` (`ascii\|unicode\|nerd`, `unicode`)                     | Global only (plan 14)                        |
-| `[addons]`  | `disable` (list of addon names) (2.3.0)                           | Only `disable`; `enable` is refused (CFG-23) |
+| `[addons]`  | `disable` (list of addon names) (3.0.0)                           | Only `disable`; `enable` is refused (CFG-23) |
 
 Implemented today: `[jccs] history`, `[history] limit` and `[watch]` (`sources/constants.py:GLOBAL_SECTIONS`). The
 other rows are added with their features; until then they make the global file invalid like any unknown key.
@@ -593,7 +599,7 @@ recording needs both files to allow it, so a global `history = false` always dis
 ### 12.4 Verdict keys are project-only (CFG-14)
 
 Keys that change the verdict (`fail_on`, `max_errors`, `strict_heuristics`, rule selection and settings, `include`,
-`exclude`, `use_gitignore`, `max_file_size`, and in 2.3.0 `languages`, `[addons] enable`, `[addon:<name>]`,
+`exclude`, `use_gitignore`, `max_file_size`, and in 3.0.0 `languages`, `[addons] enable`, `[addon:<name>]`,
 `[files]`) MUST be read from the project file or the command line only, so that a
 project gives the same verdict on every machine. Plan 13 states the general rule: the exit code of `check` never
 depends on the global directory, history or display flags. The global `[addons] disable` is the one exception
@@ -666,7 +672,7 @@ INVARIANT: the `[limits]` verdict ignores `fail_on` and `max_errors` (`sources/e
 LIMIT:     the limits are compared with the analysed files only; a run on some paths or with `--changed-only` judges
            part of the project.
 LIMIT:     a file at schema 2 is refused by a JCCS older than 2.2.0, even without `[limits]` and `[watch]`.
-LIMIT:     a file at schema 3 is refused by a JCCS older than 2.3.0, even without addons.
+LIMIT:     a file at schema 3 is refused by a JCCS older than 3.0.0, even without addons.
 TODO:      global layer for `group_by`, `explain`, `[ui]`, `[prompt]` (CFG-12, CFG-13, CFG-17).
 TODO:      precedence matrix tests (built-in, global, project, `--config`, CLI) in the `ENGINE` JarTest group (plan 11).
 TODO:      `JCCS_<FLAG>` environment variables (CFG-18).

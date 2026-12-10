@@ -11,7 +11,7 @@ Global (jccs)
 [x] --clean-all - Back up .JCCS (config, custom rules) to ~/.JCCS-global/backups, then remove it, after a confirmation (2.2.0)
 [x] --restore <project> - Restore the latest --clean-all backup of a project into the current .JCCS (2.2.0)
 [x] --clean-backups <project|all> - Delete the --clean-all backups of a project, or of every project, after a confirmation (2.2.0)
-[ ] --no-addons - Load no addon for this run, like JCCS_DISABLE_ADDONS=1; inherited by every subcommand (2.3.0)
+[ ] --no-addons - Load no addon for this run, like JCCS_DISABLE_ADDONS=1; inherited by every subcommand (3.0.0)
 
 jccs check
 [x] [<path> ...] - Files or directories to check
@@ -60,6 +60,8 @@ jccs check
 [x] --top <n> - Show only the N largest groups of the text report (2.2.0)
 [x] -i, --interactive - With --fix, ask before applying each safe fix (2.2.0)
 [x] --no-history - Do not record this run in the history (2.2.0)
+[ ] --ruleset <[language=]set> - Ruleset of a language for this run, repeatable (epitech, linux, gnu for C) (3.0.0)
+[ ] -R, --only / -S, --override with qualified rule IDs (jccs:epitech/functions/*) or codes; bare 2.x IDs refused (3.0.0)
 
 jccs rule
 [x] -l, --list - Show all categories, rules and configurable arguments
@@ -77,7 +79,10 @@ jccs rule
 [x] --export <category> <rule> <path> - Write a rule's current config out to a given path
 [x] --import <path> - Add a rule from an external .ini file
 [x] --search <keyword> - Find rules by keyword in their name or description
-[ ] --language <name> - With --create: language of the new rule, written as schema 4 `language =` (2.3.0)
+[ ] --language <name> - With --create: language of the new rule, written as schema 4 `language =` (3.0.0)
+[ ] --ruleset <[language=]set> - Ruleset whose rules are listed, searched and shown (3.0.0)
+[ ] --list-rulesets - List every ruleset of every loaded language: package, language, prefix, default, selected (3.0.0)
+[ ] --show, --set, --enable, --disable, --delete, --reset, --duplicate, --export take a rule ID or a code instead of <category> <rule> (3.0.0)
 
 jccs info
 [x] --version - Print program version
@@ -91,7 +96,7 @@ jccs info
 [x] --config-path - Print the resolved config/rule path(s) in effect
 [x] --check-env - Verify runtime dependencies and environment setup
 [x] --license - Print license information
-[ ] --addons - Print one line per installed addon: name, version, state, API (2.3.0)
+[ ] --addons - Print one line per installed addon: name, version, state, API (3.0.0)
 
 jccs update
 [x] --check - Check for an available update without installing
@@ -124,6 +129,7 @@ jccs watch
 [x] -f, --format <text|json> - Text screen, or one JSON object per run (2.2.0)
 [x] --report [<format>:]<path> - Write a report file, rewritten after each run (2.2.0)
 [x] --changed-only <git-ref|:staged> - Report only on files changed since a git ref (2.2.0)
+[ ] --ruleset <[language=]set> - Ruleset of a language for every run, repeatable (3.0.0)
 
 jccs explain
 [x] <code> - Epitech code, rule id, alias, check selector or internal code (2.2.0)
@@ -133,6 +139,7 @@ jccs explain
 [x] --list - Print every code with its title, one per line (2.2.0)
 [x] -c, --config <path> - Config whose values are shown as the effective arguments (2.2.0)
 [x] -r, --root <path> - Project whose config gives the effective arguments (2.2.0)
+[ ] --ruleset <[language=]set> - Ruleset used to resolve codes and list rules (3.0.0)
 
 jccs stats
 [x] -r, --root <path> - Project whose last recorded full check is shown (2.2.0)
@@ -143,7 +150,8 @@ jccs stats
 [x] --json - Emit the statistics as JSON (2.2.0)
 [x] --fail-on <info|minor|major|fatal> - Severity from which a finding is counted, recomputed from the recorded check (2.2.0)
 [x] --min-severity <info|minor|major|fatal> - Lowest severity included in the section tables (2.2.0)
-[ ] --by language - New section value of --by: findings per language (2.3.0)
+[ ] --by language - New section value of --by: findings per language (3.0.0)
+[ ] --by ruleset - New section value of --by: findings per ruleset (3.0.0)
 
 jccs score
 [x] -r, --root <path> - Project whose last recorded full check is scored (2.2.0)
@@ -188,11 +196,12 @@ jccs init
 
 jccs ui
 [x] [<path>] - Project root (2.2.0)
-[x] --screen <projects|overview|findings|rules|history> - Screen shown at start (2.2.0)
+[x] --screen <projects|overview|findings|rules|insights|fixes|live|project|system> - Tab shown at start; history is an alias of insights (2.2.0)
 [x] --watch - Re-check on file changes and update the screens in place (2.2.0)
 [x] --theme <name> - Color theme (default jccs-dark) (2.2.0)
 [x] --no-mouse - Disable mouse support (2.2.0)
 [x] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
+[ ] --ruleset <[language=]set> - Ruleset of a language for the session, repeatable (3.0.0)
 
 jccs prompt
 [x] --shell <bash|zsh|fish|p10k> - Print the prompt snippet for this shell (2.2.0)
@@ -200,7 +209,8 @@ jccs prompt
 [x] --symbols <ascii|unicode|nerd> - Symbol set of the segment, default unicode (2.2.0)
 
 jccs addons
-[ ] --list - List every installed addon: name, version, source, API, state for the project (default action) (2.3.0)
-[ ] --show <name> - Show one addon: languages, primitives, fixers, rules, presets, config keys, install command (2.3.0)
-[ ] --check [<name>] - Load every installed addon, or one, fully and report broken ones (exit 3) (2.3.0)
-[ ] --json - Emit the listing, the addon or the check results as JSON (2.3.0)
+[ ] --list - List every installed addon: name, version, source, API, state for the project (default action) (3.0.0)
+[ ] --show <name> - Show one addon: languages, primitives, fixers, rules, presets, config keys, install command (3.0.0)
+[ ] --check [<name>] - Load every installed addon, or one, fully and report broken ones (exit 3) (3.0.0)
+[ ] --test [<name>] - Run the shipped checks of every installed addon, or one: manifest, rule examples, selftest cases (exit 84 on failure) (3.0.0)
+[ ] --json - Emit the listing, the addon or the check results as JSON (3.0.0)

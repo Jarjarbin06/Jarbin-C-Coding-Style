@@ -26,7 +26,7 @@ DISK_POLL_SECONDS: float = 2.0
 # Seconds between two polls of an invalid configuration (ui/10 E19).
 INVALID_POLL_SECONDS: float = 1.0
 
-# Sub-tab ids and titles (ui/08 section 3.1); Addons comes with 2.3.0 (UIP-19).
+# Sub-tab ids and titles (ui/08 section 3.1); Addons comes with 3.0.0 (UIP-19).
 PROJECT_SUB_TABS: tuple[tuple[str, str], ...] = (
     ("configuration", "Configuration"), ("init", "Init"), ("presets", "Presets"), ("maintenance", "Maintenance"), ("paths", "Paths"),
 )

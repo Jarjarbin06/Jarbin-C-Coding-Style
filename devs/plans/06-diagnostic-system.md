@@ -28,7 +28,7 @@ picklable for workers, plan 09).
 
 | Field         | Type                | Notes                                                                                                          | State       |
 |---------------|---------------------|----------------------------------------------------------------------------------------------------------------|-------------|
-| `rule_id`     | str                 | `<category>/<name>`, or an internal `jccs/*` code; `<addon>:<category>/<name>` for addon rules (2.3.0, REG-02) | implemented |
+| `rule_id`     | str                 | `<category>/<name>`, or an internal `jccs/*` code; `<addon>:<category>/<name>` for addon rules (3.0.0, REG-02) | implemented |
 | `check_id`    | str or None         | Check of the rule that produced it                                                                             | implemented |
 | `code`        | str                 | Display code (`C-F4`); equals `rule_id` for `jccs/*`                                                           | implemented |
 | `severity`    | `SeverityLevel`     | Effective severity after config (plan 03)                                                                      | implemented |
@@ -43,7 +43,7 @@ picklable for workers, plan 09).
 | `fingerprint` | str                 | Stable identity (section 6); `""` until the runner assigns it                                                  | implemented |
 | `related`     | tuple of `Location` | Secondary spans (the opening brace of a block)                                                                 | proposed    |
 | `suppressed`  | `SuppressionState`  | `none`, `inline`, `baseline`, with the reason text                                                             | proposed    |
-| `language`    | str or None         | Language of the file (`c`, `make`, an addon language); None for `other` files (2.3.0, DIAG-13)                 | accepted    |
+| `language`    | str or None         | Language of the file (`c`, `make`, an addon language); None for `other` files (3.0.0, DIAG-13)                 | accepted    |
 
 The draft attached a `Fix` object to the diagnostic. The code keeps only the applicability and the kind; edits are
 built on demand by `sources/fixers/engine.py:collect_fixes`, so diagnostics stay small and cacheable.
@@ -83,7 +83,7 @@ files:
 | Code                       | Meaning                                                                                         | Severity | Counts toward exit 84        | State       |
 |----------------------------|-------------------------------------------------------------------------------------------------|----------|------------------------------|-------------|
 | `jccs/internal-error`      | A check or an analysis step crashed                                                             | `fatal`  | No: the run exits 1          | implemented |
-| `jccs/analysis-error`      | A language frontend raised on a file (2.3.0, plan 20 §6.3); the file's other checks are skipped | `fatal`  | No: the run exits 1          | accepted    |
+| `jccs/analysis-error`      | A language frontend raised on a file (3.0.0, plan 20 §6.3); the file's other checks are skipped | `fatal`  | No: the run exits 1          | accepted    |
 | `jccs/syntax-error`        | File only partly parsed (error regions)                                                         | `info`   | By threshold                 | implemented |
 | `jccs/encoding`            | File is not valid UTF-8                                                                         | `minor`  | By threshold                 | implemented |
 | `jccs/file-skipped`        | File listed but not loaded (size cap)                                                           | `info`   | Never                        | implemented |
@@ -99,7 +99,7 @@ files:
   `--exit-zero` or thresholds.
 - `jccs/rule-timeout` follows `--timeout`, deferred (plan 09).
 - `jccs explain jccs/<code>` takes its text from a table in code (plan 15).
-- 2.3.0 (DIAG-15): a `jccs/internal-error` raised by a primitive or fixer of an addon, and every
+- 3.0.0 (DIAG-15): a `jccs/internal-error` raised by a primitive or fixer of an addon, and every
   `jccs/analysis-error`, names the language, the addon and its version in the message, and the `issues` URL of the
   addon manifest in the hint (plan 18 §9.3). `jccs/analysis-error` counts like `jccs/internal-error`: the run exits
   1, never masked.
@@ -131,7 +131,7 @@ fingerprint = sha256( rule_id \0 path \0 normalized_line_text \0 occurrence_inde
   collapsed to one space (`sources/diagnostics/fingerprint.py:normalize_line_text`).
 - `occurrence_index`: rank of the diagnostic among identical `(rule_id, path, text)` triples, in final sorted order.
 - Line numbers are excluded on purpose: a fingerprint survives edits elsewhere in the file.
-- 2.3.0: addon rules use their qualified `rule_id`; vanilla rule ids stay bare, so vanilla fingerprints do not change
+- 3.0.0: addon rules use their qualified `rule_id`; vanilla rule ids stay bare, so vanilla fingerprints do not change
   (ADD-13). The language is not part of the fingerprint: the path already decides it.
 - Code: `sources/diagnostics/fingerprint.py:compute_fingerprint`, `assign_fingerprints`, called by
   `sources/engine/runner.py:finish_diagnostics` after de-duplication and sorting, and by
@@ -289,7 +289,7 @@ severity counts. A rejected verdict makes the outcome `84` whatever `fail_on` an
 | `DIAG-10` | Fingerprint reuse   | `--since-last`, `projects/<id>.json`, `watch` and `ui` compare fingerprints                                                             | accepted    |
 | `DIAG-11` | Stored data         | Fingerprints, ids, codes, severities, paths, lines only; never source text                                                              | accepted    |
 | `DIAG-12` | Limits verdict      | Per-severity counts against `[limits]` in the outcome; rejected exits `84`                                                              | implemented |
-| `DIAG-13` | Language field      | `Diagnostic.language` (2.3.0); serialised by every format with a language field (plan 08)                                               | accepted    |
+| `DIAG-13` | Language field      | `Diagnostic.language` (3.0.0); serialised by every format with a language field (plan 08)                                               | accepted    |
 | `DIAG-14` | Analysis errors     | `jccs/analysis-error` for a frontend crash on a file; exit 1 like an internal error (LANG-01)                                           | accepted    |
 | `DIAG-15` | Addon attribution   | Internal and analysis errors of addon code name the addon, its version and its `issues` URL; addon errors prefixed `[<addon>]` (ADD-10) | accepted    |
 
@@ -297,7 +297,7 @@ severity counts. A rejected verdict makes the outcome `84` whatever `fail_on` an
 
 INVARIANT: diagnostics are sorted and de-duplicated, then fingerprinted (`sources/engine/runner.py:finish_diagnostics`).
 INVARIANT: a fingerprint ignores line, column and message (`sources/diagnostics/fingerprint.py:compute_fingerprint`).
-INVARIANT: one `jccs/internal-error` makes the run exit 1 (`sources/engine/outcome.py`); in 2.3.0 so does one
+INVARIANT: one `jccs/internal-error` makes the run exit 1 (`sources/engine/outcome.py`); in 3.0.0 so does one
            `jccs/analysis-error` (DIAG-14).
 INVARIANT: `jccs/file-skipped` and `jccs/fix-rejected` never count (`sources/constants.py:NEVER_COUNTED_CODES`).
 INVARIANT: stored run data never contains source text or messages (DIAG-11, plan 13).
