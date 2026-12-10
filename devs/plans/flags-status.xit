@@ -187,12 +187,12 @@ jccs init
 [x] --dry-run - Print what would be created, write nothing (2.2.0)
 
 jccs ui
-[ ] [<path>] - Project root (2.2.0)
-[ ] --screen <projects|overview|findings|rules|history> - Screen shown at start (2.2.0)
-[ ] --watch - Re-check on file changes and update the screens in place (2.2.0)
-[ ] --theme <name> - Color theme (default jccs-dark) (2.2.0)
-[ ] --no-mouse - Disable mouse support (2.2.0)
-[ ] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
+[x] [<path>] - Project root (2.2.0)
+[x] --screen <projects|overview|findings|rules|history> - Screen shown at start (2.2.0)
+[x] --watch - Re-check on file changes and update the screens in place (2.2.0)
+[x] --theme <name> - Color theme (default jccs-dark) (2.2.0)
+[x] --no-mouse - Disable mouse support (2.2.0)
+[x] -c, --config <path> - Use a specific .ini config file/dir instead of defaults (2.2.0)
 
 jccs prompt
 [x] --shell <bash|zsh|fish|p10k> - Print the prompt snippet for this shell (2.2.0)
