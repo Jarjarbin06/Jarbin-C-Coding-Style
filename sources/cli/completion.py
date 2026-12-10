@@ -11,6 +11,7 @@ from sources.constants import (
     BUILTIN_RULES_DIRECTORY,
     GLOBAL_PRESETS_DIRECTORY_NAME,
     NO_PRESET,
+    UI_THEME_NAMES,
     PRESET_FILE_SUFFIX,
     PRESET_NAME_PATTERN,
     PRESET_SECTION,
@@ -66,6 +67,9 @@ SHARED_FLAG_GROUPS: dict[str, tuple[str, tuple[str, ...]]] = {"watch": ("check",
 
 # Prefix of an enumerated value kind, followed by the choices separated by "|".
 KIND_ENUM_PREFIX: str = "enum:"
+
+# Value kinds of the flags whose values are theme names (`jccs ui --theme`), by flag name: the fixed list of themes.
+THEME_FLAG_KINDS: dict[str, tuple[str, ...]] = {"theme": (KIND_ENUM_PREFIX + "|".join(UI_THEME_NAMES),)}
 
 # Separator of the fields of a description row ("words<TAB>hint<TAB>description") in the bash and zsh scripts.
 ROW_SEPARATOR: str = "\t"
@@ -212,7 +216,7 @@ def _flag(flag: FlagSpec) -> FlagCompletion:
     return FlagCompletion(
         tokens=tuple(_safe(token) for token in flag.tokens),
         description=flag.description.rstrip("."),
-        kinds=BACKUP_FLAG_KINDS.get(flag.name) or PRESET_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values),
+        kinds=BACKUP_FLAG_KINDS.get(flag.name) or PRESET_FLAG_KINDS.get(flag.name) or THEME_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values),
         variadic=flag.variadic,
         hint=" ".join(_value_hint(value) for value in flag.values) + ("..." if flag.variadic and flag.values else ""),
     )

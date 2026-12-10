@@ -200,6 +200,24 @@ def JT_ui_textual_pin_matches_pyproject() -> None:
     Assertion(expected in data["dependency-groups"]["dev"], "dev group")
 
 
+def JT_ui_theme_names_constant() -> None:
+    """
+        UI_THEME_NAMES (shell completion) lists exactly the themes the UI registers, in the same order.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if importlib.util.find_spec("textual") is None:
+        Assertion(True, "textual not installed: skipped")
+        return
+    from sources.constants import UI_THEME_NAMES
+    from sources.ui.themes import theme_names
+
+    Assertion.eq(UI_THEME_NAMES, theme_names(), "UI_THEME_NAMES differs from the registered themes")
+
+
 def JT_ui_install_command() -> None:
     """
         The install command names the [ui] extra or textual with its pin.

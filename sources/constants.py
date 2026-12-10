@@ -495,6 +495,16 @@ GLOBAL_JCCS_KEYS: tuple[ArgumentSpec, ...] = tuple(spec for spec in JCCS_KEYS if
 # Theme of `jccs ui` when neither `--theme` nor `[ui] theme` names one (plan 17 section 8.1).
 UI_DEFAULT_THEME: str = "jccs-dark"
 
+# Themes `jccs ui --theme` accepts (plan 17 section 8.1): the JCCS themes, then the built-in themes of the pinned
+# Textual (UI_DEPENDENCIES). Shell completion offers them without importing Textual; a JarTest keeps the list equal to
+# the themes the UI registers.
+UI_THEME_NAMES: tuple[str, ...] = (
+    "jccs-dark", "jccs-light", "jccs-high-contrast", "jccs-ansi",
+    "textual-dark", "textual-light", "nord", "gruvbox", "catppuccin-mocha", "dracula", "tokyo-night", "monokai",
+    "flexoki", "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "solarized-light", "solarized-dark",
+    "rose-pine", "rose-pine-moon", "rose-pine-dawn", "atom-one-dark", "atom-one-light", "ansi-dark", "ansi-light",
+)
+
 # Symbol sets of `jccs ui` (`[ui] symbols`, ui/03 section 3.10): auto picks ascii on non-UTF-8 terminals.
 UI_SYMBOL_SETS: tuple[str, ...] = ("auto", "unicode", "ascii")
 

@@ -306,7 +306,8 @@ the header shows `restart needed`.
 | `jccs-high-contrast` | Strong contrast                                    |
 | `jccs-ansi`          | The 16 colours of your terminal palette            |
 
-Every **Textual** theme name is accepted too: the error of an unknown name lists them. The theme comes from
+Every **Textual** theme name is accepted too: the error of an unknown name lists them, and the shell completion offers
+every name after `jccs ui --theme` (see [Shell completion](shell-completion.md)). The theme comes from
 `--theme`, else `theme` in the `[ui]` section, else `jccs-dark`. The command palette (<kbd>Ctrl</kbd>+<kbd>P</kbd>)
 changes it for the session.
 

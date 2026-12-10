@@ -19,6 +19,7 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 - Optional extra `[ui]` (`textual==8.2.8`): `pipx install "jarbin-c-coding-style[ui]"`, `pipx inject
   jarbin-c-coding-style textual==8.2.8`, or `uv sync --extra ui` in a checkout. Without it, `jccs ui` exits 4 with the
   install command and every other command works.
+- Shell completion (bash, zsh, fish) offers the theme names after `jccs ui --theme`.
 - Global configuration section `[ui]`: `theme`, `mouse`, `keys` (custom key bindings), `bell`, `symbols` and
   `animations`. The UI keeps its own state (last project, tab, run settings, console history) in
   `~/.JCCS-global/ui/`.

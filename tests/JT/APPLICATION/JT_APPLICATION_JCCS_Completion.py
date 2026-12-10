@@ -8,7 +8,7 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.cli.completion import _safe, builtin_rule_details, builtin_rule_names, collect_commands, generate_completion
-from sources.constants import BACKUP_ORIGIN_FILE_NAME, PROJECT_BACKUPS_DIRECTORY_NAME, ROOT_COMMAND
+from sources.constants import BACKUP_ORIGIN_FILE_NAME, PROJECT_BACKUPS_DIRECTORY_NAME, ROOT_COMMAND, UI_THEME_NAMES
 from sources.enums import Shell
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import expect_error, suite_exit_code
@@ -353,6 +353,24 @@ def JT_completion_commands() -> None:
             Assertion("echo" in offered, f"{shell} --on-change: {offered}")
         script: str = generate_completion(ROOT_COMMAND, Shell.ZSH)
         Assertion("(command) _cmdstring ;;" in script, "zsh completes a command string")
+
+
+def JT_completion_themes() -> None:
+    """
+        `ui --theme` completes the theme names (UI_THEME_NAMES) in bash, zsh and fish, without importing Textual.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "ui", "--theme", ""], cwd).split(), sorted(UI_THEME_NAMES), f"{shell} --theme")
+            Assertion.eq(_complete(shell, ["jccs", "ui", "--theme", "jccs-h"], cwd), "jccs-high-contrast", f"{shell} --theme prefix")
 
 
 def JT_completion_presets() -> None:

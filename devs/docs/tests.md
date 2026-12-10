@@ -321,7 +321,8 @@ interactions I1 to I10, I12 to I15, I17 and I18 of plan 16 §3.11; I11 and I16 h
 `_sandbox` builds a temporary `HOME` with `SHELL=/bin/zsh`, a global directory holding a `team` preset, and a project in
 a git work tree; `_run` makes stdin and stdout terminals when answers are given; `_tree` snapshots folders for the
 no-write checks. `JT_completion_presets` (`JT_APPLICATION_JCCS_Completion.py`) checks that `init --preset` completes
-the built-in presets (`epitech`, `relaxed`, `strict`), the valid global preset names and `none` in bash, zsh and fish.
+the built-in presets (`epitech`, `relaxed`, `strict`), the valid global preset names and `none` in bash, zsh and fish;
+`JT_completion_themes` checks that `ui --theme` completes `UI_THEME_NAMES` in the three shells.
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Clean.py` (`JTT_JCCS_APPLICATION_Clean`) covers `--clean`, `--clean-all` and
 `--restore`; its `_run` makes stdin and stderr terminals when an answer is given, for the `--clean-all` question.

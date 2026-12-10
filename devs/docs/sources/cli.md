@@ -3,7 +3,7 @@
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -153,6 +153,10 @@ Descriptions:
   zsh) and fish `__jccs_backups` read `${JCCS_GLOBAL_DIR:-$HOME/.JCCS-global}/backups/` at completion time: one row per
   project with at least one backup, its folder name (the full key when two projects share it), described by the
   `origin` of its latest backup and its number of backups; `all` is added for `backup-or-all`. Zsh tag: `backups`.
+- Theme names: `THEME_FLAG_KINDS` gives `ui --theme` the enumerated kind of `sources/constants.py:UI_THEME_NAMES`, the
+  JCCS themes and the built-in themes of the pinned Textual, written into the script at generation time; the list is a
+  constant so that `--completion` never imports Textual (`JT_ui_theme_names_constant` keeps it equal to
+  `sources/ui/themes.py:theme_names`). `--theme` itself stays free text: the handler validates it.
 - Preset names: `PRESET_FLAG_KINDS` gives `init --preset` the kind `preset` (`KIND_PRESET`). `PRESET_ROWS_FUNCTION`
   (`_jccs_preset_rows`, bash and zsh) and fish `__jccs_presets` print the built-in presets, written into the script
   at generation time by `builtin_preset_rows` (name and first description line, read with `configparser` so that

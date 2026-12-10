@@ -119,7 +119,7 @@ Completion offers commands, flags, fixed values (formats, severities, shells, ch
 categories, built-in rule names, the codes of `jccs explain` (since 2.2.0: every built-in code with its title, then
 the internal `jccs/*` codes), the projects saved by `--clean-all` after `--restore` and `--clean-backups` (plus
 `all`), each with its root and its number of backups, and, since 2.2.0, the command names of your shell after
-`jccs watch --on-change`.
+`jccs watch --on-change` and the theme names after `jccs ui --theme`.
 
 > [!NOTE]
 > Completion offers built-in rule names and codes only: custom rules of a project, fix journal IDs and release
