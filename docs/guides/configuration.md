@@ -133,9 +133,10 @@ default; `linux` and `gnu` are the other choices:
 c = linux
 ```
 
-Only the rules of the selected ruleset run, with your custom rules. `jccs rule --list-rulesets` lists the rulesets
-and the one in use, and `--ruleset` chooses another one for a single run. See
-[Select rules](selecting-rules.md#choose-a-ruleset).
+Only the rules of the selected ruleset run, with your custom rules. The `linux` and `gnu` rulesets cover their whole
+guide; what a checker cannot decide becomes an `info` review item, shown with `--min-severity info` and not counted
+by default. `jccs rule --list-rulesets` lists the rulesets and the one in use, and `--ruleset` chooses another one
+for a single run. See [Select rules](selecting-rules.md#choose-a-ruleset).
 
 ## Change rule arguments
 

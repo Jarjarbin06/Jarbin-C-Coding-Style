@@ -11,6 +11,7 @@ from sources.enums import ArgumentType, Layer, NodeKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
 from sources.rules.primitives.base import CheckRun, Finding, Primitive, node_finding
+from sources.rules.primitives import node_fields
 
 
 # One `pattern.fields` condition: `<field><operator><value>`.
@@ -221,6 +222,15 @@ VIRTUAL_FIELDS: dict[str, Callable[[Node, ProjectContext], Any]] = {
     "misplaced_declaration": lambda node, project: _misplaced_declaration(node),
     "record_by_copy": lambda node, project: _record_by_copy(node, project),
     "in_function": lambda node, project: node.nearest(NodeKind.FUNCTION_DEFINITION) is not None,
+    "has_else": lambda node, project: node.fields.get("alternative") is not None,
+    "if_branch": lambda node, project: node_fields.if_branch(node),
+    "split_else_if": lambda node, project: node_fields.split_else_if(node),
+    "condition_of": lambda node, project: node_fields.condition_of(node),
+    "line_count": lambda node, project: node_fields.line_count(node),
+    "defines_struct_tag": lambda node, project: node_fields.defines_struct_tag(node),
+    "declares_function": lambda node, project: node_fields.declares_function(node),
+    "after_function_definition": lambda node, project: node_fields.after_function_definition(node),
+    "has_type": lambda node, project: node_fields.has_type(node),
 }
 
 

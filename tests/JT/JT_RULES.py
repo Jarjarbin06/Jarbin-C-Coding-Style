@@ -8,6 +8,7 @@ from .RULES.JT_RULES_JCCS_Loader import JTT_JCCS_RULES_Loader
 from .RULES.JT_RULES_JCCS_Catalog import JTT_JCCS_RULES_Catalog
 from .RULES.JT_RULES_JCCS_Primitives import JTT_JCCS_RULES_Primitives
 from .RULES.JT_RULES_JCCS_Primitives_Extended import JTT_JCCS_RULES_Primitives_Extended
+from .RULES.JT_RULES_JCCS_Primitives_Kernel import JTT_JCCS_RULES_Primitives_Kernel
 from .RULES.JT_RULES_JCCS_Rationales import JTT_JCCS_RULES_Rationales
 from .RULES.JT_RULES_JCCS_Rulesets import JTT_JCCS_RULES_Rulesets
 from .RULES.JT_RULES_JCCS_Selection import JTT_JCCS_RULES_Selection

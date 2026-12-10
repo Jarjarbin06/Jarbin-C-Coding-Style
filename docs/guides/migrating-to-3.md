@@ -27,7 +27,8 @@ the configuration files and the rule IDs of 2.x until you update them. Rule code
 
 **JCCS** 3.0.0 adds rulesets: each language can be checked against several conventions. C has the
 **Epitech C Coding Style** (`epitech`, the default), the **Linux** kernel coding style (`linux`) and the
-**GNU Coding Standards** (`gnu`). A rule now belongs to a ruleset, and its ID names it:
+**GNU Coding Standards** (`gnu`). The `linux` and `gnu` rulesets cover their whole guide, each rule citing the section
+it checks. A rule now belongs to a ruleset, and its ID names it:
 
 | Item                         | 2.x                                    | 3.0.0                                      |
 |------------------------------|----------------------------------------|--------------------------------------------|

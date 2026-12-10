@@ -150,10 +150,10 @@ def JT_completion_shells() -> None:
         (["jccs", "--completion", ""], "bash fish zsh"),
         (["jccs", "check", "--fail-on", "m"], "major minor"),
         (["jccs", "rule", "--show", "jccs:epitech/control_structures/"], "jccs:epitech/control_structures/conditional_branching jccs:epitech/control_structures/goto jccs:epitech/control_structures/ternary_operators"),
-        (["jccs", "rule", "--disable", "LNX"], "LNX-F1 LNX-G1"),
+        (["jccs", "rule", "--disable", "LNX-F"], " ".join(f"LNX-F{index}" for index in range(1, 9))),
         (["jccs", "rule", "--create", "head"], "header_files"),
-        (["jccs", "check", "-S", "GNU"], "GNU-F1"),
-        (["jccs", "check", "-R", "jccs:linux/"], "jccs:linux/functions jccs:linux/functions/line_length jccs:linux/global_scope jccs:linux/global_scope/trailing_whitespace"),
+        (["jccs", "check", "-S", "GNU-F"], "GNU-F1 GNU-F2 GNU-F3"),
+        (["jccs", "check", "-R", "jccs:linux/functions/l"], "jccs:linux/functions/line_length jccs:linux/functions/local_variables"),
         (["jccs", "check", "--ruleset", "li"], "linux"),
         (["jccs", "watch", "--ruleset", "c=g"], "c=gnu"),
         (["jccs", "check", "sr"], "src"),
@@ -453,8 +453,8 @@ def JT_completion_explain_codes() -> None:
                 continue
             Assertion.eq(_complete(shell, ["jccs", "explain", "C-F"], cwd), " ".join(f"C-F{index}" for index in range(1, 9)), f"{shell} codes")
             Assertion.eq(_complete(shell, ["jccs", "explain", "jccs/en"], cwd), "jccs/encoding", f"{shell} internal code")
-            Assertion.eq(_complete(shell, ["jccs", "explain", "LNX-"], cwd), "LNX-F1 LNX-G1", f"{shell} codes of another set")
-            Assertion.eq(_complete(shell, ["jccs", "explain", "jccs:gnu/"], cwd), "jccs:gnu/functions/line_length", f"{shell} qualified IDs")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "LNX-G"], cwd), " ".join(f"LNX-G{index}" for index in range(1, 6)), f"{shell} codes of another set")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "jccs:gnu/functions/"], cwd), "jccs:gnu/functions/definition_layout jccs:gnu/functions/function_comments jccs:gnu/functions/line_length", f"{shell} qualified IDs")
 
 
 def JT_completion_every_flag() -> None:
@@ -487,6 +487,46 @@ def JT_completion_every_flag() -> None:
                     if choices and shell == "bash":
                         values: set[str] = set(_complete(shell, [*words, flag.tokens[-1], ""], cwd).split())
                         Assertion(set(choices) <= values, f"{shell} {' '.join(words)} {flag.tokens[-1]}: {sorted(choices)} not all offered ({sorted(values)})")
+
+
+# A custom rule file: category and name from its place, code and title from the arguments.
+CUSTOM_RULE_TEXT: str = "[rule]\nschema = 4\nid = {category}/{name}\ncode = {code}\ntitle = {title}\nseverity = minor\n"
+
+
+def JT_completion_custom_rules() -> None:
+    """
+        The custom rules of the project are read at completion time, in bash, zsh and fish, only when the word
+        names one: `project:` gives their qualified IDs, a code prefix no built-in ruleset uses (`PRJ-`, or the
+        `[rules] custom_prefix` of the project) gives their codes; `[paths] rules_dir` is followed, from a sub-folder
+        of the project too. An empty word, a built-in prefix (`C-`) and a folder outside any project offer no custom
+        rule.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = Path(directory).resolve() / "demo"
+        (root / "src").mkdir(parents=True)
+        (root / ".JCCS" / "team_rules" / "team").mkdir(parents=True)
+        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 3\n\n[paths]\nrules_dir = team_rules\n\n[rules]\ncustom_prefix = TEAM-\n", encoding="utf-8")
+        (root / ".JCCS" / "team_rules" / "team" / "no_todo.ini").write_text(CUSTOM_RULE_TEXT.format(category="team", name="no_todo", code="TEAM-1", title="No TODO"), encoding="utf-8")
+        (root / ".JCCS" / "team_rules" / "team" / "plain.ini").write_text(CUSTOM_RULE_TEXT.format(category="team", name="plain", code="", title="Plain"), encoding="utf-8")
+        (root / ".JCCS" / "team_rules" / "team" / "moved.ini").write_text(CUSTOM_RULE_TEXT.format(category="other", name="moved", code="TEAM-2", title="Misplaced"), encoding="utf-8")
+        outside: Path = Path(directory).resolve() / "elsewhere"
+        outside.mkdir()
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                Assertion(True, f"{shell} not installed: skipped")
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--show", "TEAM"], root / "src"), "TEAM-1", f"{shell}: custom code")
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--show", "project:"], root / "src"), "project:team/no_todo project:team/plain", f"{shell}: qualified IDs")
+            Assertion.eq(_complete(shell, ["jccs", "check", "-R", "project:team/p"], root), "project:team/plain", f"{shell}: -R")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "TEAM-"], root), "TEAM-1", f"{shell}: explain")
+            Assertion("TEAM-1" not in _complete(shell, ["jccs", "rule", "--show", ""], root).split(), f"{shell}: empty word read the project")
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--show", "C-F4"], root), "C-F4", f"{shell}: built-in prefix")
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--show", "TEAM"], outside), "", f"{shell}: outside a project")
 
 
 # ---------------------------------------------------------------------------

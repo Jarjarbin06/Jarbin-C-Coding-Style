@@ -55,8 +55,9 @@ A ruleset is the convention your files are checked against. Each language uses o
 | `linux`   | **Linux** kernel coding style    | `LNX-` |
 | `gnu`     | **GNU Coding Standards**         | `GNU-` |
 
-`epitech` is the default. The `linux` and `gnu` rulesets hold their first rules only. List the rulesets, their number
-of rules and the one in use:
+`epitech` is the default. The `linux` and `gnu` rulesets cover their whole guide: every category of the **Epitech C
+Coding Style**, plus syntax and naming. Each of their rules names the section of its guide on the `guide:` line of
+`jccs rule --show`. List the rulesets, their number of rules and the one in use:
 
 ```bash
 jccs rule --list-rulesets
@@ -68,9 +69,9 @@ The output looks like this:
 RULESET       LANGUAGE  PREFIX  RULES  STATE
 jccs:epitech  c         C-         42  selected, default
               Epitech C Coding Style: The coding style of Epitech for C projects: files, functions, layout, naming, headers and control structures.
-jccs:gnu      c         GNU-        1  -
-              GNU Coding Standards: The C style of the GNU Coding Standards: 2-space indentation, braces on their own line, 79 columns.
-jccs:linux    c         LNX-        2  -
+jccs:gnu      c         GNU-       49  -
+              GNU Coding Standards: The C style of the GNU Coding Standards: function and structure layout in column one, 2-space indentation with braces on their own lines, space before parentheses, 79 columns, comments, naming and robust code.
+jccs:linux    c         LNX-       32  -
               Linux kernel coding style: The coding style of the Linux kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
 ```
 
@@ -88,19 +89,32 @@ are the same here, since only C has a `linux` ruleset:
 jccs check --ruleset linux
 ```
 
-The output looks like this:
+The same files give other findings: the kernel style indents with tabs, where the **Epitech C Coding Style** uses
+4 spaces. The output looks like this:
 
 ```text
 Rulesets: c=linux
 
-src/compute.c:13:15: minor [LNX-G1] trailing whitespace
+src/compute.c:13:12: major [LNX-L4:binary_operator] operator '+' must have one space on each side
+src/compute.c:13:15: major [LNX-G1] trailing whitespace
+src/compute.c:15:1: major [LNX-L1:spaces] spaces used for indentation, use tabs
+...
+src/main.c:14:16: major [LNX-G1] trailing whitespace
 
 Findings by rule:
-  LNX-G1     1  Trailing whitespace
+  LNX-L1     5  Indentation
+  LNX-G1     2  Trailing whitespace
+  LNX-L4     2  Spaces
+  LNX-C1     1  Indentation depth
+  LNX-C2     1  Braces
 
-Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
-Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
+Files analysed: 4  |  Findings: 11 (0 fatal, 10 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 33 below minor
+Result: FAILED (11 finding(s) >= minor exceeded max_errors 0)
 ```
+
+The `linux` and `gnu` rulesets also ask questions a checker cannot answer, such as whether a function does one
+thing: these are `info` review items. They are hidden by default (`Hidden: 33 below minor` above), do not fail the
+run by default, and `jccs check --ruleset linux --min-severity info` shows them.
 
 The text report starts with `Rulesets:` when a language does not use its default ruleset. `--ruleset` also works with
 `jccs watch`, `jccs rule`, `jccs explain` and `jccs ui`. An unknown ruleset stops the command with exit code `2` on

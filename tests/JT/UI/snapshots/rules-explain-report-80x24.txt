@@ -4,7 +4,7 @@
  writes .JCCS/.jccs.ini
   Search code, title, id, alia  group: category
  Code                Title
- epitech/advanced
+ epitech/advanced                              ▂▂
    C-A1              Constant pointers
    C-A2              Typing
    C-A3              Line break at the end of f

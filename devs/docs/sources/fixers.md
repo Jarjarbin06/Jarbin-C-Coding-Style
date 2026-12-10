@@ -78,26 +78,28 @@ returns edits or an empty tuple when the diagnostic cannot be fixed mechanically
 
 ## 5. Fixers
 
-| `fix.kind`                   | Class                     | Rule checks                      | File   |
-|------------------------------|---------------------------|----------------------------------|--------|
-| `strip_trailing_whitespace`  | `StripTrailingWhitespace` | C-G7 `trailing`                  | text   |
-| `remove_leading_blank_lines` | `RemoveLeadingBlankLines` | C-G8 `leading`                   | text   |
-| `trim_trailing_blank_lines`  | `TrimTrailingBlankLines`  | C-G8 `trailing`                  | text   |
-| `ensure_final_newline`       | `EnsureFinalNewline`      | C-A3 `final_newline`             | text   |
-| `normalize_line_endings`     | `NormalizeLineEndings`    | C-G6 `carriage_return`           | text   |
-| `indent_with_spaces`         | `IndentWithSpaces`        | C-L2 `tabulation`                | text   |
-| `round_indentation`          | `RoundIndentation`        | C-L2 `unit`                      | text   |
-| `indent_directive`           | `IndentDirective`         | C-G3 `directive_indent`          | text   |
-| `remove_blank_line`          | `RemoveBlankLine`         | C-L6 `other_blank_line`          | text   |
-| `fix_spacing`                | `FixSpacing`              | C-L3 (7 checks), C-V3 `asterisk` | layout |
-| `place_braces`               | `PlaceBraces`             | C-L4 `opening`, `closing`        | layout |
-| `separate_functions`         | `SeparateFunctions`       | C-G2 `between_functions`         | layout |
-| `blank_after_declarations`   | `BlankAfterDeclarations`  | C-L6 `after_declarations`        | layout |
+| `fix.kind`                   | Class                     | Rule checks                                                         | File   |
+|------------------------------|---------------------------|---------------------------------------------------------------------|--------|
+| `strip_trailing_whitespace`  | `StripTrailingWhitespace` | C-G7 `trailing`, LNX-G1 `trailing`                                  | text   |
+| `remove_leading_blank_lines` | `RemoveLeadingBlankLines` | C-G8 `leading`                                                      | text   |
+| `trim_trailing_blank_lines`  | `TrimTrailingBlankLines`  | C-G8 `trailing`                                                     | text   |
+| `ensure_final_newline`       | `EnsureFinalNewline`      | C-A3 `final_newline`                                                | text   |
+| `normalize_line_endings`     | `NormalizeLineEndings`    | C-G6 `carriage_return`                                              | text   |
+| `indent_with_spaces`         | `IndentWithSpaces`        | C-L2 `tabulation`                                                   | text   |
+| `round_indentation`          | `RoundIndentation`        | C-L2 `unit`                                                         | text   |
+| `indent_directive`           | `IndentDirective`         | C-G3 `directive_indent`                                             | text   |
+| `remove_blank_line`          | `RemoveBlankLine`         | C-L6 `other_blank_line`                                             | text   |
+| `fix_spacing`                | `FixSpacing`              | C-L3 (7 checks), C-V3, LNX-L4 (4 checks), LNX-V1, GNU-L4 (3 checks) | layout |
+| `place_braces`               | `PlaceBraces`             | C-L4 `opening`, `closing`                                           | layout |
+| `separate_functions`         | `SeparateFunctions`       | C-G2 `between_functions`, LNX-G2 `between_functions`                | layout |
+| `blank_after_declarations`   | `BlankAfterDeclarations`  | C-L6 `after_declarations`                                           | layout |
 
 Fixers locate their target from the diagnostic: the line (`FixContext.line`), the token at the diagnostic column
 (`base.py:token_at`), or the syntax node starting there. `FixSpacing` reads the spacing class from
-`diagnostic.data["value"]`; blank-line and indentation fixers read the limit from `data["limit"]` or the check
-parameters.
+`diagnostic.data["value"]` and the whitespace to write from `layout.py:SPACING_RULES` (before and after the token;
+None leaves a side alone). `space_before_paren` (GNU-L4 `parenthesis`) writes one space before the opening bracket of
+a call or a function declarator, the opposite of `call_paren`; `operator_break` has no entry and is not fixed.
+Blank-line and indentation fixers read the limit from `data["limit"]` or the check parameters.
 
 ## 6. Pipeline details
 

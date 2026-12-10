@@ -112,14 +112,18 @@ project gives:
 ```text
 Rulesets: c=linux
 
-src/main.c:14:16: minor [LNX-G1] trailing whitespace
+src/main.c:14:13: major [LNX-L4:binary_operator] operator '+' must have one space on each side
+src/main.c:14:16: major [LNX-G1] trailing whitespace
 
 Findings by rule:
   LNX-G1     1  Trailing whitespace
+  LNX-L4     1  Spaces
 
-Files analysed: 2  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
-Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
+Files analysed: 2  |  Findings: 2 (0 fatal, 2 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 15 below minor
+Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 ```
+
+The 15 hidden diagnostics are the `info` review items of the `linux` ruleset; `--min-severity info` shows them.
 
 `<code>` is the rule code, followed by `:<check>` when the rule has several checks. The verbosity flags
 ([`--silent`](cli/check.md#--silent) and the others) remove parts of this output.

@@ -6,9 +6,8 @@
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
 ![WakAPI](https://wakapi.dev/api/badge/Jarjarbin06/interval:last_30_days/project:Jarbin-C-Coding-Style)
 
-**JCCS** checks that C sources follow the **Epitech C Coding Style**, and since 3.0.0 the first rules of the **Linux**
-kernel coding style and the **GNU Coding Standards**, or your own rules, explains every finding, and fixes the safe
-cases for you.
+**JCCS** checks that C sources follow the **Epitech C Coding Style**, and since 3.0.0 the **Linux** kernel coding
+style or the **GNU Coding Standards**, or your own rules, explains every finding, and fixes the safe cases for you.
 
 ```bash
 jccs check
@@ -32,8 +31,9 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 ## Why JCCS
 
 - **One ruleset per convention.** Check C against the `epitech` ruleset (the default), `linux` or `gnu`, chosen
-  per project in `[rulesets]` or per run with `--ruleset`. Rules keep their short codes (`C-F4`, `LNX-G1`) and have
-  qualified IDs such as `jccs:epitech/functions/number_of_lines`.
+  per project in `[rulesets]` or per run with `--ruleset`. The `linux` and `gnu` rulesets cover their whole guide, each
+  rule citing the section it checks. Rules keep their short codes (`C-F4`, `LNX-G1`) and have qualified IDs such as
+  `jccs:epitech/functions/number_of_lines`.
 - **The whole project at once.** Rules see every file together: headers, prototypes, file organisation, unused
   functions that should be `static`.
 - **Findings and review items.** Exact checks fail the run; heuristic and manual checks become review items that a

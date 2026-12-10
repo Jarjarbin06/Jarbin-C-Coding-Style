@@ -220,7 +220,7 @@ def JT_explain_list() -> None:
         Assertion(codes.index("C-V3") < codes.index("GNU-F1") < codes.index("LNX-F1") < codes.index("LNX-G1"), "sets in order")
         Assertion(codes[-1].startswith("jccs/") and "C-F4\tNumber of lines" in entries, "internal codes last")
         Assertion("jccs:epitech/extensions/language_extensions\tLanguage extensions" in entries, "rule without a code listed by its ID")
-        Assertion.eq(lines[lines.index("c: jccs:linux, Linux kernel coding style") + 1], "LNX-F1\tLine length", "rules under their header")
+        Assertion(lines[lines.index("c: jccs:linux, Linux kernel coding style") + 1].startswith("LNX-A1\t") and "LNX-F1\tLine length" in entries, "rules under their header")
         document = json.loads(run_main(["explain", "--list", "--json"], cwd)[1])
         Assertion.eq(len(document["codes"]), len(entries), "JSON list")
         first = next(entry for entry in document["codes"] if entry["code"] == "LNX-F1")
@@ -256,7 +256,7 @@ def JT_explain_refusals() -> None:
             (["explain", "functions"], "is a category"),
             (["explain", "C-L3:nope"], "has no check"),
             (["explain", "zzzzzz"], "jccs explain --list"),
-            (["explain", "LNX-F9"], "Did you mean 'LNX-F1'"),
+            (["explain", "LNX-F9"], "Did you mean 'LNX-F8'"),
             (["explain", "functions/goto"], "'functions/goto' is not a rule ID in JCCS 3.0.0"),
             (["explain", "--ruleset", "nope", "C-F4"], "--ruleset: Unknown ruleset 'nope'."),
             (["explain", "--list", "--ruleset", "perl=linux"], "Unknown language 'perl'"),

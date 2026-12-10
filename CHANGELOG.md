@@ -42,6 +42,9 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 - Zsh completion lists the global flags of a subcommand (`--help`, `--no-color`, `--clean`...) in their own group,
   `-- global options --`, after the flags of the subcommand; the group headers are plural (`-- options --`,
   `-- check options --`). New default style tag `global-options`.
+- Shell completion offers the custom rules of the project (bash, zsh and fish), read at completion time only when the
+  typed word names one: `project:...` gives their qualified IDs, a code prefix no ruleset uses (`PRJ-`, or the
+  project's `custom_prefix`) gives their codes. The rules of the rulesets stay written into the script.
 - Shell completion offers ruleset names after `--ruleset`, and the codes and qualified IDs of every ruleset for the
   rule flags, `-R`, `-S` and `explain`.
 - `doctor` checks the selectors and rulesets of the project configuration; `--paths` shows `builtin_rules` as
@@ -61,8 +64,16 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 ### Added
 
 - Rulesets: each language is checked against one ruleset per run. C has `epitech` (the Epitech C Coding Style,
-  default), `linux` (Linux kernel coding style, codes `LNX-`) and `gnu` (GNU Coding Standards, codes `GNU-`). The
-  `linux` and `gnu` rulesets hold their first rules (`LNX-F1`, `LNX-G1`, `GNU-F1`); their full coverage comes later.
+  default), `linux` (Linux kernel coding style, codes `LNX-`, 32 rules) and `gnu` (GNU Coding Standards, codes `GNU-`,
+  49 rules). Both cover every category of the Epitech style, syntax and naming; each rule cites the section of its
+  guide (`[standard] ref`), and what a checker cannot decide is a manual review item.
+- New check primitives for those guides: `tab_indentation`, `token_gap`, `brace_usage`, `block_comment`,
+  `prototype_form`, `typedef_kind`, `bool_value`, `asm_template`, `split_string`, `export_placement`,
+  `specifier_body`, `macro_shape`, `conditional_block`, `token_regex`, `preceding_comment`, `header_comment`,
+  `conditional_comments`, `sentence_start`, `column_one`, `result_checked`, `freed_block_use`, `shadowing`,
+  `static_written`, `pointer_integer_cast`; new parameters of `spacing` (`space_before_paren`, `operator_break`
+  classes), `brace_placement` (`open_line`, `cuddle`) and `indentation` (`brace_levels`, `split_heads`); the safe fix
+  `space_before_paren`. Custom rules can use them.
 - `--ruleset <[language=]set>` on `check`, `watch`, `rule`, `explain` and `ui`, and the `[rulesets]` section of
   `.jccs.ini` (`c = linux`). `[rules] enable` and `--only` may add single rules of a ruleset that is not selected.
 - Built-in presets `linux` and `gnu` for `jccs init` (and its completion), each selecting its ruleset.

@@ -49,9 +49,13 @@ class _Layout:
             Accepted level range of lines that start an item, by line.
         spans : list[tuple[int, int, int]]
             (start offset, end offset, level) of every item, for continuation lines.
+        brace_levels : int
+            Extra levels of the brackets of a control statement body.
+        split_heads : bool
+            Whether a function name or a record opening bracket that starts its line is at the declaration level.
     """
 
-    def __init__(self, unit: CUnit, width: int) -> None:
+    def __init__(self, unit: CUnit, width: int, brace_levels: int = 0, split_heads: bool = False) -> None:
         """
             Compute the layout.
 
@@ -61,6 +65,11 @@ class _Layout:
                 The file.
             width : int
                 Spaces per level.
+            brace_levels : int
+                Extra levels of the brackets of a control statement body (their content is one level deeper).
+            split_heads : bool
+                Whether a function name or a record opening bracket that starts its line is at the level of its
+                declaration.
 
             Returns
             ----------
@@ -69,6 +78,8 @@ class _Layout:
         """
         self.unit: CUnit = unit
         self.width: int = width
+        self.brace_levels: int = brace_levels
+        self.split_heads: bool = split_heads
         self.exact: dict[int, tuple[int, int]] = {}
         self.spans: list[tuple[int, int, int]] = []
         for child in unit.tree.children:
@@ -187,7 +198,7 @@ class _Layout:
         if body is None:
             return
         if body.kind is NodeKind.COMPOUND_STATEMENT:
-            self._compound(body, depth)
+            self._compound(body, depth + self.brace_levels)
         else:
             self._item(body, depth + 1)
 
@@ -209,6 +220,8 @@ class _Layout:
         """
         if record is None or not record.fields.get("has_body"):
             return
+        if self.split_heads:
+            self._expect(record.fields.get("body_open"), depth)
         self._expect(record.fields.get("body_close"), depth)
         for member in record.children:
             self._item(member, depth + 1)
@@ -231,6 +244,8 @@ class _Layout:
         """
         kind: NodeKind = node.kind
         if kind is NodeKind.FUNCTION_DEFINITION:
+            if self.split_heads:
+                self._expect(node.fields["declarator"].fields.get("name_token"), depth)
             self._compound(node.fields["body"], depth)
         elif kind is NodeKind.COMPOUND_STATEMENT:
             self._compound(node, depth)
@@ -246,7 +261,8 @@ class _Layout:
         elif kind is NodeKind.SWITCH_STATEMENT:
             body: Node = node.fields["body"]
             if body.kind is NodeKind.COMPOUND_STATEMENT:
-                self._compound(body, depth, depth, depth + 1)
+                braces: int = depth + self.brace_levels
+                self._compound(body, braces, braces, braces + 1)
             else:
                 self._item(body, depth + 1)
         elif kind in BODY_OWNERS:
@@ -294,7 +310,9 @@ class Indentation(Primitive):
         Leading whitespace of lines. Modes: `tabs` (no tab in the indentation), `multiple_of` (whole number of
         `unit` spaces), `block` (level of each line from the syntax tree; continuation lines one level deeper at
         least), `preprocessor` (directives indented by their conditional nesting depth, independently of the code).
-        Block comment bodies and string continuations are never checked.
+        Block comment bodies and string continuations are never checked. In `block` mode, `brace_levels` indents
+        the brackets of control statement bodies (GNU: one level of 2 spaces, content one level deeper), and
+        `split_heads` accepts a function name or a record opening bracket on its own line at the declaration level.
         (ABC -> Primitive)
 
         Attributes
@@ -308,6 +326,8 @@ class Indentation(Primitive):
     parameters = (
         ArgumentSpec("mode", ArgumentType.ENUM, required=True, choices=("tabs", "multiple_of", "block", "preprocessor"), description="What is checked."),
         ArgumentSpec("unit", ArgumentType.INT, default=4, minimum=1, description="Spaces per indentation level."),
+        ArgumentSpec("brace_levels", ArgumentType.INT, default=0, minimum=0, description="Extra levels of the brackets of a control statement body, whose content is one level deeper (block mode)."),
+        ArgumentSpec("split_heads", ArgumentType.BOOL, default=False, description="A function name or a record opening bracket that starts its line is at the level of its declaration (block mode)."),
     )
     default_message = "{code}: bad indentation"
 
@@ -365,7 +385,7 @@ class Indentation(Primitive):
                     if leading != " " * expected:
                         yield Finding(unit.path, directive.line, 1, name=directive.name, value=len(leading), limit=expected, node_key=directive.line)
             else:
-                layout: _Layout = _Layout(unit, width)
+                layout: _Layout = _Layout(unit, width, run.parameters["brace_levels"], run.parameters["split_heads"])
                 for line, token in self._code_lines(unit):
                     leading = _leading(line)
                     if "\t" in leading:

@@ -12,8 +12,8 @@ the official checker of any of them.
 | Ruleset                                         | ID             | Language | Prefix | Rules | Default |
 |-------------------------------------------------|----------------|----------|--------|------:|---------|
 | [**Epitech C Coding Style**](epitech/README.md) | `jccs:epitech` | `c`      | `C-`   | 42    | Yes     |
-| [GNU Coding Standards](gnu/README.md)           | `jccs:gnu`     | `c`      | `GNU-` | 1     | No      |
-| [Linux kernel coding style](linux/README.md)    | `jccs:linux`   | `c`      | `LNX-` | 2     | No      |
+| [GNU Coding Standards](gnu/README.md)           | `jccs:gnu`     | `c`      | `GNU-` | 49    | No      |
+| [Linux kernel coding style](linux/README.md)    | `jccs:linux`   | `c`      | `LNX-` | 32    | No      |
 
 ## Rule IDs and codes
 

@@ -16,22 +16,58 @@ kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
 | Guide | [Linux kernel coding style](https://www.kernel.org/doc/html/latest/process/coding-style.html) (Documentation/process/coding-style.rst) |
 | Code prefix | `LNX-` |
 | Default | No |
-| Rules | 2 |
+| Rules | 32 |
 
 Select this ruleset for one run with `jccs check --ruleset linux`, or for the project with `[rulesets] c = linux` in
 `.JCCS/.jccs.ini`.
 
 ## Categories
 
-1. [Global scope](global-scope.md)
-2. [Functions](functions.md)
+1. [Files organization](files-organization.md)
+2. [Global scope](global-scope.md)
+3. [Functions](functions.md)
+4. [Layout inside a function scope](layout.md)
+5. [Variables and types](variables-and-types.md)
+6. [Control structures](control-structures.md)
+7. [Header files](header-files.md)
+8. [Advanced](advanced.md)
 
 ## All rules
 
-| Code                                                   | Rule                | Severity | Detection   | Safe fix |
-|--------------------------------------------------------|---------------------|----------|-------------|----------|
-| [`LNX-G1`](global-scope.md#lnx-g1-trailing-whitespace) | Trailing whitespace | `minor`  | `automatic` | Yes      |
-| [`LNX-F1`](functions.md#lnx-f1-line-length)            | Line length         | `minor`  | `automatic` | No       |
+| Code | Rule | Severity | Detection | Safe fix |
+|---|---|---|---|---|
+| [`LNX-O1`](files-organization.md#lnx-o1-assembly-files) | Assembly files | `minor` | `heuristic` | No |
+| [`LNX-G1`](global-scope.md#lnx-g1-trailing-whitespace) | Trailing whitespace | `major` | `automatic` | Yes |
+| [`LNX-G2`](global-scope.md#lnx-g2-separation-of-functions) | Separation of functions | `major` | `automatic` | Yes |
+| [`LNX-G3`](global-scope.md#lnx-g3-exported-functions) | Exported functions | `minor` | `automatic` | No |
+| [`LNX-G4`](global-scope.md#lnx-g4-editor-modelines) | Editor modelines | `major` | `automatic` | No |
+| [`LNX-G5`](global-scope.md#lnx-g5-inline-assembly) | Inline assembly | `major` | `automatic` | No |
+| [`LNX-F1`](functions.md#lnx-f1-line-length) | Line length | `minor` | `automatic` | No |
+| [`LNX-F2`](functions.md#lnx-f2-coherence-of-functions) | Coherence of functions | `minor` | `manual` | No |
+| [`LNX-F3`](functions.md#lnx-f3-number-of-lines) | Number of lines | `minor` | `heuristic` | No |
+| [`LNX-F4`](functions.md#lnx-f4-local-variables) | Local variables | `minor` | `heuristic` | No |
+| [`LNX-F5`](functions.md#lnx-f5-function-prototypes) | Function prototypes | `major` | `automatic` | No |
+| [`LNX-F6`](functions.md#lnx-f6-comments) | Comments | `minor` | `automatic` | No |
+| [`LNX-F7`](functions.md#lnx-f7-inline-functions) | Inline functions | `minor` | `heuristic` | No |
+| [`LNX-F8`](functions.md#lnx-f8-return-values-and-names) | Return values and names | `major` | `manual` | No |
+| [`LNX-L1`](layout.md#lnx-l1-indentation) | Indentation | `major` | `automatic` | No |
+| [`LNX-L2`](layout.md#lnx-l2-code-line-content) | Code line content | `major` | `automatic` | No |
+| [`LNX-L3`](layout.md#lnx-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | No |
+| [`LNX-L4`](layout.md#lnx-l4-spaces) | Spaces | `major` | `automatic` | Yes |
+| [`LNX-L5`](layout.md#lnx-l5-variable-declarations) | Variable declarations | `major` | `automatic` | No |
+| [`LNX-V1`](variables-and-types.md#lnx-v1-pointers) | Pointers | `minor` | `automatic` | Yes |
+| [`LNX-V2`](variables-and-types.md#lnx-v2-naming-identifiers) | Naming identifiers | `major` | `automatic` | No |
+| [`LNX-V3`](variables-and-types.md#lnx-v3-typedefs) | Typedefs | `major` | `automatic` | No |
+| [`LNX-V4`](variables-and-types.md#lnx-v4-data-structures) | Data structures | `major` | `manual` | No |
+| [`LNX-V5`](variables-and-types.md#lnx-v5-using-bool) | Using bool | `minor` | `automatic` | No |
+| [`LNX-C1`](control-structures.md#lnx-c1-indentation-depth) | Indentation depth | `minor` | `automatic` | No |
+| [`LNX-C2`](control-structures.md#lnx-c2-braces) | Braces | `major` | `automatic` | No |
+| [`LNX-C3`](control-structures.md#lnx-c3-centralized-exiting-of-functions) | Centralized exiting of functions | `minor` | `heuristic` | No |
+| [`LNX-H1`](header-files.md#lnx-h1-macros) | Macros | `major` | `automatic` | No |
+| [`LNX-H2`](header-files.md#lnx-h2-conditional-compilation) | Conditional compilation | `minor` | `heuristic` | No |
+| [`LNX-A1`](advanced.md#lnx-a1-allocating-memory) | Allocating memory | `minor` | `heuristic` | No |
+| [`LNX-A2`](advanced.md#lnx-a2-kernel-macros) | Kernel macros | `minor` | `heuristic` | No |
+| [`LNX-A3`](advanced.md#lnx-a3-crashing-the-kernel) | Crashing the kernel | `major` | `automatic` | No |
 
 ## Severity and detection
 

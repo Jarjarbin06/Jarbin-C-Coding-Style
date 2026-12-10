@@ -5,6 +5,7 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.configs.editor import IniEditor
+from sources.rules.catalog import RuleCatalog
 from sources.rules.loader import load_rule_text
 from sources.rules.template import render_rule_skeleton
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
@@ -120,8 +121,9 @@ def JT_rule_list_show_search() -> None:
         code, out, _ = run_main(["rule"], root)
         Assertion(code == 0 and "number_of_lines" in out and "rule(s)" in out and "jccs:epitech / functions" in out, "default --list failed")
         rows: dict[str, str] = _rows(out, "LNX-") | _rows(out, "GNU-")
-        Assertion(set(rows) == {"LNX-F1", "LNX-G1", "GNU-F1"} and all("not selected" in row for row in rows.values()), "rules of unselected sets not listed")
-        Assertion(" on " in _rows(out, "C-F4")["C-F4"] and "3 not selected." in out, "default set not selected")
+        others: set[str] = {rule.code for rule in RuleCatalog.load().rules.values() if rule.ruleset in ("linux", "gnu")}
+        Assertion(set(rows) == others and {"LNX-F1", "LNX-G1", "GNU-F1"} <= others and all("not selected" in row for row in rows.values()), "rules of unselected sets not listed")
+        Assertion(" on " in _rows(out, "C-F4")["C-F4"] and f"{len(others)} not selected." in out, "default set not selected")
         code, out, _ = run_main(["rule", "--list", "--category", "functions", "--json"], root)
         document = json.loads(out)
         rules = document["rules"]
@@ -165,13 +167,14 @@ def JT_rule_list_rulesets() -> None:
         rows: dict[str, str] = _rows(out, "jccs:")
         Assertion(code == 0 and out.splitlines()[0].split() == ["RULESET", "LANGUAGE", "PREFIX", "RULES", "STATE"], "invalid --list-rulesets header")
         Assertion.eq(set(rows), {"jccs:epitech", "jccs:gnu", "jccs:linux"}, "invalid --list-rulesets sets")
-        Assertion(rows["jccs:epitech"].endswith("selected, default") and rows["jccs:linux"].split()[1:] == ["c", "LNX-", "2", "-"] and rows["jccs:gnu"].split()[1:] == ["c", "GNU-", "1", "-"], "invalid --list-rulesets rows")
+        counts: dict[str, str] = {name: str(sum(1 for rule in RuleCatalog.load().rules.values() if rule.ruleset == name)) for name in ("linux", "gnu")}
+        Assertion(rows["jccs:epitech"].endswith("selected, default") and rows["jccs:linux"].split()[1:] == ["c", "LNX-", counts["linux"], "-"] and rows["jccs:gnu"].split()[1:] == ["c", "GNU-", counts["gnu"], "-"], "invalid --list-rulesets rows")
         Assertion("Linux kernel coding style: " in out, "set summary missing")
         code, out, _ = run_main(["rule", "--list-rulesets", "--json"], root)
         document = json.loads(out)
         sets: dict[str, dict] = {item["id"]: item for item in document["rulesets"]}
         Assertion(code == 0 and document["schema_version"] == 1 and list(sets) == ["jccs:epitech", "jccs:gnu", "jccs:linux"], "invalid --list-rulesets --json")
-        Assertion.eq({key: (item["language"], item["code_prefix"], item["default"], item["selected"], item["rules"]) for key, item in sets.items() if key != "jccs:epitech"}, {"jccs:gnu": ("c", "GNU-", False, False, 1), "jccs:linux": ("c", "LNX-", False, False, 2)}, "invalid set entries")
+        Assertion.eq({key: (item["language"], item["code_prefix"], item["default"], item["selected"], item["rules"]) for key, item in sets.items() if key != "jccs:epitech"}, {"jccs:gnu": ("c", "GNU-", False, False, int(counts["gnu"])), "jccs:linux": ("c", "LNX-", False, False, int(counts["linux"]))}, "invalid set entries")
         epitech_rules: int = len([item for item in json.loads(run_main(["rule", "--list", "--json"], root)[1])["rules"] if item["ruleset"] == "epitech"])
         Assertion.eq((sets["jccs:epitech"]["default"], sets["jccs:epitech"]["selected"], sets["jccs:epitech"]["rules"]), (True, True, epitech_rules), "invalid epitech entry")
         selected = {item["id"]: item["selected"] for item in json.loads(run_main(["rule", "--list-rulesets", "--json", "--ruleset", "linux"], root)[1])["rulesets"]}
@@ -308,7 +311,7 @@ def JT_rule_duplicate() -> None:
         Assertion("\ncode = PRJ-LNX-G1\n" in copy.read_text(encoding="utf-8") and "\naliases = LNX-G1\n" in copy.read_text(encoding="utf-8"), "invalid code or alias of the linux duplicate")
         (root / "a.c").write_text("int x; \n", encoding="utf-8")
         _, out, _ = run_main(["check", "--no-log", "--ci", "-R", "PRJ-LNX-G1"], root)
-        Assertion("a.c:1:7: minor [PRJ-LNX-G1] trailing whitespace" in out and "[LNX-G1]" not in out, "duplicate of a linux rule did not run with the epitech set")
+        Assertion("a.c:1:7: major [PRJ-LNX-G1] trailing whitespace" in out and "[LNX-G1]" not in out, "duplicate of a linux rule did not run with the epitech set")
         Assertion.eq(run_main(["rule", "--duplicate", "jccs:linux/global_scope/trailing_whitespace"], root)[0], 4, "duplicate overwrote a file")
         code, _, err = run_main(["rule", "--duplicate", "PRJ-LNX-G1"], root)
         Assertion(code == 2 and "is already a custom rule of the project" in err, "custom rule duplicated")

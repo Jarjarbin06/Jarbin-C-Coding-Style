@@ -136,19 +136,20 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 
 ### 5.3 JT_RULES
 
-| Group                 | Tests                                                                        |
-|-----------------------|------------------------------------------------------------------------------|
-| `Ini`                 | Strict INI reader: sections, values, code lines, errors with line numbers    |
-| `Arguments`           | Rule argument types, `@argument` references, conversions                     |
-| `Loader`              | `.ini` rule schema: defaults, full rule, errors and hints, schemas 2 to 4    |
-| `Catalog`             | Built-in rules load, selectors and aliases                                   |
-| `Rulesets`            | Set files, prefixes, unique codes, default set, one set per language, errors |
-| `Selection`           | `--ruleset`, `[rulesets]`, single rules of other sets, custom rules, groups  |
-| `Linux`               | Identity, examples and a sample project of the `linux` set                   |
-| `Gnu`                 | Identity, examples and a sample project of the `gnu` set                     |
-| `Primitives`          | Check primitives on small sources (text, tokens, layout)                     |
-| `Primitives_Extended` | Structural primitives (`node_forbid` patterns, naming, metrics)              |
-| `Rationales`          | Rationale and advice of every built-in rule (plan 15 §11), `INTERNAL_CODES`  |
+| Group                 | Tests                                                                           |
+|-----------------------|---------------------------------------------------------------------------------|
+| `Ini`                 | Strict INI reader: sections, values, code lines, errors with line numbers       |
+| `Arguments`           | Rule argument types, `@argument` references, conversions                        |
+| `Loader`              | `.ini` rule schema: defaults, full rule, errors and hints, schemas 2 to 4       |
+| `Catalog`             | Built-in rules load, selectors and aliases                                      |
+| `Rulesets`            | Set files, prefixes, unique codes, default set, one set per language, errors    |
+| `Selection`           | `--ruleset`, `[rulesets]`, single rules of other sets, custom rules, groups     |
+| `Linux`               | Identity, examples, a clean and a sample project of the 32 rules of `linux`     |
+| `Gnu`                 | Identity, categories, examples and a sample project of the 49 rules of `gnu`    |
+| `Primitives`          | Check primitives on small sources (text, tokens, layout)                        |
+| `Primitives_Extended` | Structural primitives, GNU parameters, virtual fields, comment and scope checks |
+| `Primitives_Kernel`   | Primitives of the `linux` set: tabs, token gaps, braces, constructs, macros     |
+| `Rationales`          | Rationale and advice of every built-in rule (plan 15 §11), `INTERNAL_CODES`     |
 
 The ruleset groups of plan 22 §11:
 
@@ -165,7 +166,25 @@ The ruleset groups of plan 22 §11:
 - `tests/JT/RULES/JT_RULES_JCCS_Linux.py` (`JTT_JCCS_RULES_Linux`) and `JT_RULES_JCCS_Gnu.py` (`JTT_JCCS_RULES_Gnu`):
   `JT_linux_rules_identity` and `JT_gnu_rules_identity` (qualified ID, `LNX-` or `GNU-` code, `[standard] ref`,
   rationale), `JT_linux_rule_examples` and `JT_gnu_rule_examples`, `JT_linux_sample_project` and
-  `JT_gnu_sample_project` (a sample project checked with `--ruleset <set>` gives the expected findings).
+  `JT_gnu_sample_project` (a sample project checked with `--ruleset <set>` gives the expected findings, and none with
+  the default set for `linux`); `JT_linux_clean_project` (a project in the kernel style gives only review items) and
+  `JT_gnu_covers_every_category` (`gnu` has rules in every category and no `silent` list).
+
+The primitive groups of the `linux` and `gnu` sets (`devs/docs/sources/rules.md` §5.1-5.2):
+
+- `tests/JT/RULES/JT_RULES_JCCS_Primitives_Kernel.py` (`JTT_JCCS_RULES_Primitives_Kernel`), the primitives of the
+  `linux` set: `JT_tab_indentation_spaces`, `JT_tab_indentation_levels`, `JT_tab_indentation_depth` (the three modes
+  of `tab_indentation`), `JT_token_gap`, `JT_brace_usage`, `JT_block_comment`, `JT_prototype_form`,
+  `JT_typedef_kind`, `JT_bool_value`, `JT_asm_template`, `JT_split_string_and_export` (`split_string` and
+  `export_placement`), `JT_specifier_body`, `JT_macro_shape` and `JT_conditional_block`.
+- `tests/JT/RULES/JT_RULES_JCCS_Primitives_Extended.py` (`JTT_JCCS_RULES_Primitives_Extended`), besides the
+  structural primitives of `epitech`, the parameters and primitives of the `gnu` set:
+  `JT_spacing_space_before_paren_and_operator_break`, `JT_braces_own_line_and_no_cuddle` (`open_line`, `cuddle`),
+  `JT_indentation_gnu_levels` (`brace_levels`, `split_heads`), `JT_node_forbid_gnu_fields` (the virtual fields of
+  `node_fields.py`), `JT_column_one_items`, `JT_comment_primitives` (`token_regex`, `preceding_comment`,
+  `header_comment`, `sentence_start`), `JT_conditional_comments_modes`, `JT_result_and_free_primitives`
+  (`result_checked`, `freed_block_use`) and `JT_scope_and_cast_primitives` (`shadowing`, `static_written`,
+  `pointer_integer_cast`).
 
 ### 5.4 JT_ENGINE
 
@@ -335,7 +354,10 @@ K16, K17, K19).
 names in bash (`compgen -c`), zsh (`_cmdstring`) and fish (`__fish_complete_command`). `JT_completion_watch_groups` checks that zsh offers
 the flags `watch` shares with `check` in their own `check options` group, after the flags of `watch`, the global flags
 last in the `global` group, and that `check` has only its own and the global groups. `JT_completion_zsh_compsys` checks
-the `-- options --` and `-- global options --` headers of `jccs init --` in a real zsh.
+the `-- options --` and `-- global options --` headers of `jccs init --` in a real zsh. `JT_completion_every_flag`
+checks, in the three shells, that every command offers all its flags and only them, and every fixed choice.
+`JT_completion_custom_rules` checks that the custom rules of the project are offered live (`project:`, a custom code
+prefix, `[paths] rules_dir`, from a sub-folder) and never for an empty word, a built-in prefix or outside a project.
 
 `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Init.py` (`JTT_JCCS_APPLICATION_Init`) has `JT_init_creates_and_is_idempotent`
 (steps, next steps, a second run keeps everything, `--dry-run` writes nothing), `JT_init_presets_and_existing_config`

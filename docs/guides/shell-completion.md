@@ -210,6 +210,20 @@ linux, c=linux      c: Linux kernel coding style
 After `--only`, completion also offers the groups of rules, such as `jccs:epitech/functions`, with their number of
 rules.
 
+The rules of the rulesets are written into the script when `jccs --completion <shell>` generates it, so <kbd>Tab</kbd>
+never starts **JCCS**. The custom rules of the project are read at the moment you press <kbd>Tab</kbd>, and only when
+the word names one:
+
+| Typed word                          | Offered                                            | Example                                  |
+|-------------------------------------|----------------------------------------------------|------------------------------------------|
+| `project:...`                       | The qualified IDs of the custom rules              | `project:team/no_todo`                   |
+| Upper-case, not a built-in prefix   | The codes of the custom rules (`PRJ-` by default)  | `PRJ-1`, or `TEAM-1` with `custom_prefix` |
+| Empty, or `C-`, `LNX-`, `GNU-`...   | The rules of the rulesets only                     | -                                        |
+
+The project is the nearest folder above the current one that holds `.JCCS/`; its rules folder follows
+`[paths] rules_dir`. A rule file whose `id` does not match its place is not offered. After a JCCS update, generate the
+script again (`jccs init --install-completion`) to get the new rules of the rulesets.
+
 ## Change the Zsh colors
 
 The **Zsh** script sets default styles for `jccs` only, and only those you have not set yourself:

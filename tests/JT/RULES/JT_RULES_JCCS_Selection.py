@@ -59,7 +59,7 @@ def _project(directory: Path, config: str = "", rules: dict[str, str] | None = N
 
 def _codes(report: CheckReport) -> set[str]:
     """
-        Codes of the findings of a run.
+        Codes of the findings of a run (review items left out).
 
         Parameters
         ----------
@@ -71,7 +71,7 @@ def _codes(report: CheckReport) -> set[str]:
         set[str]
             The codes.
     """
-    return {item.code for item in report.result.diagnostics}
+    return {item.code for item in report.result.diagnostics if not item.review}
 
 
 def _sets(report: CheckReport) -> set[str]:
@@ -111,8 +111,8 @@ def JT_selection_ruleset_flag() -> None:
             Assertion.eq((_sets(report), _codes(report)), ({"linux"}, {"LNX-F1", "LNX-G1"}), f"--ruleset {value}")
             Assertion.eq(dict(report.plan.rulesets.non_default), {"c": "jccs:linux"}, f"--ruleset {value} reported")  # type: ignore[union-attr]
         gnu: CheckReport = check_project(root, CheckOptions(rulesets=("c=gnu",)))
-        Assertion.eq(_codes(gnu), {"GNU-F1"}, "--ruleset c=gnu")
-        Assertion.eq(_codes(check_project(root, CheckOptions(rulesets=("linux", "gnu")))), {"GNU-F1"}, "the last value of a language wins")
+        Assertion("GNU-F1" in _codes(gnu) and all(code.startswith("GNU-") for code in _codes(gnu)), f"--ruleset c=gnu: {sorted(_codes(gnu))}")
+        Assertion.eq(_codes(check_project(root, CheckOptions(rulesets=("linux", "gnu")))), _codes(gnu), "the last value of a language wins")
         refusals: tuple[tuple[str, str, str], ...] = (
             ("nope", "--ruleset: Unknown ruleset 'nope'.", "Known rulesets: epitech, gnu, linux."),
             ("c=nope", "--ruleset: Unknown ruleset 'c=nope'.", "Known rulesets of c: epitech, gnu, linux."),
@@ -136,7 +136,8 @@ def JT_selection_config_rulesets() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(Path(directory) / "gnu", "\n[rulesets]\nc = gnu\n")
-        Assertion.eq(_codes(check_project(root)), {"GNU-F1"}, "[rulesets] c = gnu")
+        configured: set[str] = _codes(check_project(root))
+        Assertion("GNU-F1" in configured and all(code.startswith("GNU-") for code in configured), f"[rulesets] c = gnu: {sorted(configured)}")
         Assertion.eq(_codes(check_project(root, CheckOptions(rulesets=("linux",)))), {"LNX-F1", "LNX-G1"}, "--ruleset wins")
         Assertion.eq(_sets(check_project(root, CheckOptions(rulesets=("epitech",)))), {"epitech"}, "--ruleset back to the default set")
         qualified: Path = _project(Path(directory) / "qualified", "\n[rulesets]\nc = jccs:linux\n")
@@ -225,12 +226,14 @@ def JT_selection_wildcards_groups_patterns() -> None:
     linux = catalog.selection({"c": "jccs:linux"})
     Assertion.eq(
         {item.rule_id for item in catalog.resolve("*", selection=linux)},
-        {"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace", "project:team/no_todo"}, "* with linux",
+        {rule.id for rule in catalog.rules.values() if rule.ruleset == "linux"} | {"project:team/no_todo"}, "* with linux",
     )
     epitech: set[str] = {item.rule_id for item in catalog.resolve("*")}
     Assertion("project:team/no_todo" in epitech and not any(rule_id.startswith(("jccs:linux", "jccs:gnu")) for rule_id in epitech), "* with the default set")
-    Assertion.eq({item.rule_id for item in catalog.resolve("jccs:linux/*")}, {"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"}, "set group")
-    Assertion.eq({item.rule_id for item in catalog.resolve("LNX-*")}, {"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"}, "code pattern of another set")
+    linux_ids: set[str] = {rule.id for rule in catalog.rules.values() if rule.ruleset == "linux"}
+    Assertion({"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"} <= linux_ids, "linux rules missing")
+    Assertion.eq({item.rule_id for item in catalog.resolve("jccs:linux/*")}, linux_ids, "set group")
+    Assertion.eq({item.rule_id for item in catalog.resolve("LNX-*")}, linux_ids, "code pattern of another set")
     functions: set[str] = {item.rule_id for item in catalog.resolve("jccs:epitech/functions/*", selection=linux)}
     Assertion.eq(functions, {item.rule_id for item in catalog.resolve("C-F*", selection=linux)}, "group and code pattern agree")
     Assertion.eq(catalog.resolve("project:*"), (SelectedRule("project:team/no_todo"),), "project group")

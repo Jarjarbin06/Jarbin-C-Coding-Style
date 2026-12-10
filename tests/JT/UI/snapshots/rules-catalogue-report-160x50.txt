@@ -3,9 +3,9 @@
  Catalogue  Detail  Editor  Custom  Explain
  writes .JCCS/.jccs.ini
   Search (rule --search)        all categories      ▼  status: all         ▼  origin: all         ▼  state: all          ▼
-  severity: all       ▼  detection: all      ▼  fixable: any        ▼                                                                                  45 rules
+  severity: all       ▼  detection: all      ▼  fixable: any        ▼                                                                                 123 rules
             Code▲   Title                           Sev    Det  Status     Origin  Fix  Hit
-▾ [-] jccs  package (45)  15 hits                                                                  │
+▾ [-] jccs  package (123)  15 hits                                                                 │
 ├ ▾ [x] epitech  Epitech C Coding Style  C- (42)  selected  15 hits                                │
 │ ├ ▾ [x] files_organization  C-O (4)  4 hits                                                      │
 │ │ ├ ▸ [x] C-O1    Contents of the repository      major  auto stable     builtin         0       │

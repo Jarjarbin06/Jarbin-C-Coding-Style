@@ -137,9 +137,9 @@ jccs history
 jccs history  /home/user/demo  (full runs, newest first)
 
 Date              Version  Scope  Files  Fatal  Major  Minor  Info  Counted  Score  Delta  Commit
-2026-12-10 14:09  2.2.0    full       2      0      0      1     0        1  91 A       -  730e430
-2026-12-10 14:09  2.2.0    full       2      0      0      1    10        1  91 A      -1  730e430
-2026-12-10 14:09  2.2.0    full       2      0      0      2    10        2  83 B       -  730e430
+2026-12-10 16:26  2.2.0    full       2      0      1      0    15        1  77 C       -  730e430
+2026-12-10 16:26  2.2.0    full       2      0      0      1    10        1  91 A      -1  730e430
+2026-12-10 16:26  2.2.0    full       2      0      0      2    10        2  83 B       -  730e430
 
 Runs are compared only with the same rulesets (Delta -): c=linux; c=epitech.
 ```

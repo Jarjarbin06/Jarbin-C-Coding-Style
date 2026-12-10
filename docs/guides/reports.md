@@ -350,7 +350,8 @@ The text report starts with a `Rulesets` line when a language uses another rules
 ```text
 Rulesets: c=linux
 
-src/main.c:14:16: minor [LNX-G1] trailing whitespace
+src/main.c:14:13: major [LNX-L4:binary_operator] operator '+' must have one space on each side
+src/main.c:14:16: major [LNX-G1] trailing whitespace
 ...
 ```
 

@@ -54,6 +54,8 @@ The built-in presets live in `<install>/sources/configs/presets/`:
 - **`linux`:** the **Linux** kernel coding style as published. Its guide publishes no rejection threshold, so the
   preset has no `[limits]`.
 - **`gnu`:** the **GNU Coding Standards** as published, without `[limits]` for the same reason.
+- **`info` review items:** the `linux` and `gnu` rulesets ask the questions a checker cannot answer as `info` review
+  items. With `fail_on = minor`, they never fail the run; `jccs check --min-severity info` shows them.
 
 Each ruleset ships a preset of the same name. The `strict` and `relaxed` presets of 2.x were removed in 3.0.0:
 `--preset strict` stops with exit code `2` (`Unknown preset 'strict'.`).

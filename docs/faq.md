@@ -45,8 +45,12 @@ number of rules and checks your installation has.
 
 Since 3.0.0, **JCCS** checks C against one ruleset per run: the **Epitech C Coding Style** (`epitech`, the default),
 the **Linux** kernel coding style (`linux`) or the **GNU Coding Standards** (`gnu`). The `linux` and `gnu` rulesets
-hold their first rules only; `jccs rule --list-rulesets` prints how many rules each one has. Their rules print the
-section of their guide on a `guide:` line of `jccs rule --show`. See
+cover their whole guide: the same categories as the **Epitech C Coding Style**, plus syntax and naming. Each rule
+prints the section of its guide on a `guide:` line of `jccs rule --show`, and `jccs rule --list-rulesets` prints how
+many rules each ruleset has.
+
+What a checker cannot decide, such as whether a name is meaningful, becomes an `info` review item: a question for you
+to answer. Review items are hidden by default; `jccs check --min-severity info` shows them. See
 [Select rules](guides/selecting-rules.md#choose-a-ruleset).
 
 ## Supported platforms and Python

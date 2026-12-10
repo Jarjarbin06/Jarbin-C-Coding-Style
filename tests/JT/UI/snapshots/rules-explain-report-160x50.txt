@@ -2,7 +2,7 @@
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
  Catalogue  Detail  Editor  Custom  Explain
  writes .JCCS/.jccs.ini
-  Search code, title, id, alia  group: category     ▼  kind: all           ▼       50 codes   jccs │ C-A1  Constant pointers
+  Search code, title, id, alia  group: category     ▼  kind: all           ▼      128 codes   jccs │ C-A1  Constant pointers
  Code                Title                       Kind       Sev     State                          │ jccs:epitech/advanced/constant_pointers
  epitech/advanced                                                                                  │ info  heuristic  stable  on
    C-A1              Constant pointers           builtin    info    on                             │

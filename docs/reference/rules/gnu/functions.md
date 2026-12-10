@@ -11,7 +11,7 @@ checks, its arguments and an example of code that follows it and code that break
 
 Keep the length of source lines to 79 characters or less.
 
-The GNU standards keep lines short for maximum readability in the widest range of environments.
+Short lines stay readable in narrow terminals, diffs, listings and mail. They need no wrapping or horizontal scrolling.
 
 | Property      | Value                            |
 |---------------|----------------------------------|
@@ -40,6 +40,7 @@ Arguments:
 Code that follows the rule:
 
 ```c
+/* Return zero.  */
 int
 main (void)
 {
@@ -58,6 +59,115 @@ main (void)
 ```
 
 Expected findings: line 4 (`columns`).
+
+## GNU-F2 Function definition layout
+
+In a function definition, the name of the function starts in column one, after the return type on its own line, and the
+open brace of the body is in column one.
+
+Tools and people find a function by its name or its open brace in column one. A definition laid out another way is
+invisible to them.
+
+| Property      | Value                                  |
+|---------------|----------------------------------------|
+| ID            | `jccs:gnu/functions/definition_layout` |
+| Code          | `GNU-F2`                               |
+| Severity      | `major`                                |
+| Detection     | `automatic`                            |
+| Applies to    | `c`, `h`                               |
+| Guide section | 5.1 Formatting Your Source Code        |
+| Safe fix      | No                                     |
+| Since         | 2.0.0                                  |
+
+Checks:
+
+| Check          | Severity | Detection   | Fix    |
+|----------------|----------|-------------|--------|
+| `name_column`  | `major`  | `automatic` | `none` |
+| `brace_column` | `major`  | `automatic` | `none` |
+
+Code that follows the rule:
+
+```c
+/* Concatenate S1 and S2.  */
+static char *
+concat (char *s1, char *s2)
+{
+  return s1;
+}
+
+/* Take many arguments.  */
+int
+lots_of_args (int an_integer, long a_long, short a_short,
+              double a_double, float a_float)
+{
+  return an_integer;
+}
+```
+
+Code that breaks rule `GNU-F2`:
+
+```c
+int main (void) {
+  return 0;
+}
+int get_one (void)
+  {
+    return 1;
+  }
+```
+
+Expected findings: line 1 (`name_column`), line 1 (`brace_column`), line 4 (`name_column`), line 5 (`brace_column`).
+
+## GNU-F3 Function comments
+
+Each function has a comment before it saying what it does, what arguments it gets and what their values mean, and the
+meaning of its return value; argument values are named in upper case.
+
+The comment before a function is its contract with the callers. Readers learn what to pass and what comes back without
+reading the body, and upper-case names such as NODE_NUM tie each sentence to a parameter.
+
+| Property      | Value                                  |
+|---------------|----------------------------------------|
+| ID            | `jccs:gnu/functions/function_comments` |
+| Code          | `GNU-F3`                               |
+| Severity      | `minor`                                |
+| Detection     | `automatic`                            |
+| Applies to    | `c`, `h`                               |
+| Guide section | 5.2 Commenting Your Work               |
+| Safe fix      | No                                     |
+| Since         | 2.0.0                                  |
+
+Checks:
+
+| Check      | Severity | Detection   | Fix    |
+|------------|----------|-------------|--------|
+| `missing`  | `minor`  | `automatic` | `none` |
+| `contents` | `info`   | `manual`    | `none` |
+
+Code that follows the rule:
+
+```c
+/* Return the inode number of the file named NAME, or -1 if NAME
+   cannot be read.  */
+int
+inode_of (char const *name)
+{
+  return name ? 1 : -1;
+}
+```
+
+Code that breaks rule `GNU-F3`:
+
+```c
+int
+inode_of (char const *name)
+{
+  return name ? 1 : -1;
+}
+```
+
+Expected findings: line 1 (`missing`), line 1 (`contents`).
 
 ## See also
 

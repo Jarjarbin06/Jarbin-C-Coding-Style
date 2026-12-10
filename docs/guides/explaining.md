@@ -197,11 +197,18 @@ C-A3	Line break at the end of file
 jccs:epitech/extensions/language_extensions	Language extensions
 
 c: jccs:gnu, GNU Coding Standards
-GNU-F1	Line length
+GNU-A1	No arbitrary limits
+GNU-A2	System call errors
+GNU-A3	Memory allocation
+...
+GNU-V9	Command-line option variables
 
 c: jccs:linux, Linux kernel coding style
-LNX-F1	Line length
-LNX-G1	Trailing whitespace
+LNX-A1	Allocating memory
+LNX-A2	Kernel macros
+LNX-A3	Crashing the kernel
+...
+LNX-V5	Using bool
 
 Internal codes
 jccs/syntax-error	Syntax error

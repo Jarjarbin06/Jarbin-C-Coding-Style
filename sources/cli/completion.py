@@ -10,6 +10,7 @@ from sources.constants import (
     BUILTIN_PACKAGE,
     BUILTIN_PRESETS_DIRECTORY,
     BUILTIN_RULESETS_DIRECTORY,
+    CONFIG_FILE_NAME,
     INTERNAL_CODE_PREFIX,
     GLOBAL_PRESETS_DIRECTORY_NAME,
     NO_PRESET,
@@ -18,6 +19,8 @@ from sources.constants import (
     PRESET_NAME_PATTERN,
     PRESET_SECTION,
     PROJECT_BACKUPS_DIRECTORY_NAME,
+    PROJECT_DIRECTORY_NAME,
+    PROJECT_PACKAGE,
     RULESET_FILE_NAME,
     WATCH_SHARED_FLAGS,
 )
@@ -366,6 +369,26 @@ def builtin_ruleset_rows() -> list[tuple[str, str, str]]:
     return rows
 
 
+def builtin_code_prefixes() -> list[str]:
+    """
+        Code prefixes of the built-in rulesets, from their `ruleset.ini` (`C-`, `GNU-`, `LNX-`).
+
+        Returns
+        ----------
+        list[str]
+            The prefixes, sorted; unreadable or unsafe ones are skipped.
+    """
+    prefixes: list[str] = []
+    for folder in _set_folders():
+        parser: configparser.ConfigParser | None = _read_ini(folder / RULESET_FILE_NAME)
+        if parser is None:
+            continue
+        prefix: str = parser.get("ruleset", "code_prefix", fallback="").strip()
+        if prefix and SAFE_WORD_PATTERN.fullmatch(prefix):
+            prefixes.append(prefix)
+    return sorted(prefixes)
+
+
 def builtin_rule_details() -> tuple[RuleCompletion, ...]:
     """
         Rules of every built-in set, from the rule files: qualified ID, code and title, by set then by code in
@@ -583,7 +606,7 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: 
     rows = " ".join(_row(_safe(category), "", _plural(count)) for category, count in builtin_categories().items())
     lines.extend([f"    printf '%s\\n' {rows}", "}", ""])
     rule_rows: str = " ".join(_row(" ".join(_safe(word) for word in rule.words), "", rule.title) for rule in rules)
-    lines.extend([f"{prefix}_rule_rows() {{", f"    printf '%s\\n' {rule_rows}", "}", ""])
+    lines.extend([f"{prefix}_rule_rows() {{", f"    printf '%s\\n' {rule_rows}", f"    {prefix}_custom_rule_rows", "}", ""])
     group_rows: str = " ".join(_row(_safe(group), "", _plural(count)) for group, count in builtin_rule_groups())
     lines.extend([f"{prefix}_selector_rows() {{", f"    {prefix}_rule_rows", f"    printf '%s\\n' {group_rows}", "}", ""])
     internal_rows: str = " ".join(_row(_safe(code), "", title) for code, title in builtin_explain_codes() if code.startswith(INTERNAL_CODE_PREFIX))
@@ -650,6 +673,15 @@ def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...]) -> l
     )
     lines.extend(preset_rows.strip("\n").split("\n"))
     lines.append("")
+    custom_rows: str = (
+        CUSTOM_RULE_ROWS_FUNCTION.replace("_jccs_", f"{prefix}_")
+        .replace("__BUILTIN_PREFIXES__", "|".join(f"{_safe(code_prefix)}*" for code_prefix in builtin_code_prefixes()) or "''")
+        .replace("__PACKAGE__", _safe(PROJECT_PACKAGE))
+        .replace("__PROJECT__", _safe(PROJECT_DIRECTORY_NAME))
+        .replace("__CONFIG__", _safe(CONFIG_FILE_NAME))
+    )
+    lines.extend(custom_rows.strip("\n").split("\n"))
+    lines.append("")
     return lines
 
 
@@ -698,6 +730,161 @@ _jccs_preset_rows() {
     fi
     printf '%s\t\t%s\n' __NONE__ 'the built-in defaults'
 }
+"""
+
+
+# Rows of the custom rules of the project (bash and zsh), read at completion time, and only when the word being
+# completed names a custom rule: it starts with `project:`, or with an upper-case code prefix that no built-in ruleset
+# uses (`PRJ-`, or the `[rules] custom_prefix` of the project). The project is the nearest folder holding `.JCCS/`;
+# its rules directory is `[paths] rules_dir` of its configuration (default `rules`). One row per rule file whose
+# `[rule] id` matches its place: its code and its qualified ID, described by its title. `$current` is the word being
+# completed, set by the front-end (`_jccs_offer`, `_jccs`).
+CUSTOM_RULE_ROWS_FUNCTION: str = r"""
+_jccs_custom_rule_rows() {
+    local word=${current-} root dir line section key value file category name id code title
+    case "$word" in
+        __PACKAGE__:*) ;;
+        __BUILTIN_PREFIXES__) return 0 ;;
+        [A-Z]*) ;;
+        *) return 0 ;;
+    esac
+    if [ -n "${ZSH_VERSION-}" ]; then setopt localoptions nullglob; fi
+    root=$PWD
+    while [ ! -d "$root/__PROJECT__" ]; do
+        [ "$root" != / ] && [ -n "$root" ] || return 0
+        root=${root%/*}
+        [ -n "$root" ] || root=/
+    done
+    dir=rules
+    if [ -r "$root/__PROJECT__/__CONFIG__" ]; then
+        section=
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+                \[*\]*) section=${line#\[}; section=${section%%\]*} ;;
+                rules_dir*=*)
+                    if [ "$section" = paths ]; then
+                        value=${line#*=}
+                        value=${value#"${value%%[! ]*}"}
+                        value=${value%"${value##*[! ]}"}
+                        [ -n "$value" ] && dir=$value
+                    fi
+                    ;;
+            esac
+        done < "$root/__PROJECT__/__CONFIG__"
+    fi
+    case "$dir" in /*) ;; *) dir=$root/__PROJECT__/$dir ;; esac
+    [ -d "$dir" ] || return 0
+    for file in "$dir"/*/*.ini; do
+        [ -f "$file" ] || continue
+        category=${file%/*}
+        category=${category##*/}
+        name=${file##*/}
+        name=${name%.ini}
+        id=
+        code=
+        title=
+        section=
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+                \[*\]*) section=${line#\[}; section=${section%%\]*}; [ "$section" = rule ] || break; continue ;;
+            esac
+            [ "$section" = rule ] || continue
+            case "$line" in
+                *=*) ;;
+                *) continue ;;
+            esac
+            key=${line%%=*}
+            key=${key%"${key##*[! ]}"}
+            value=${line#*=}
+            value=${value#"${value%%[! ]*}"}
+            value=${value%"${value##*[! ]}"}
+            case "$key" in
+                id) id=$value ;;
+                code) code=$value ;;
+                title) title=$value ;;
+            esac
+        done < "$file"
+        [ "$id" = "$category/$name" ] || continue
+        case "$id$code" in *[!A-Za-z0-9_./:-]*) continue ;; esac
+        if [ -n "$code" ]; then
+            printf '%s %s\t\t%s\n' "$code" "__PACKAGE__:$id" "${title:-custom rule}"
+        else
+            printf '%s\t\t%s\n' "__PACKAGE__:$id" "${title:-custom rule}"
+        fi
+    done
+}
+"""
+
+
+# Fish version of CUSTOM_RULE_ROWS_FUNCTION: the custom rules of the project, read only when the token being
+# completed names one (`project:...`, or an upper-case code prefix no built-in ruleset uses).
+FISH_CUSTOM_RULES_FUNCTION: str = r"""
+function __jccs_custom_rules
+    set -l word (commandline -ct)
+    switch "$word"
+        case '__PACKAGE__:*'
+        case __BUILTIN_PREFIXES__
+            return 0
+        case '*'
+            string match -qr '^[A-Z]' -- "$word"; or return 0
+    end
+    set -l root $PWD
+    while not test -d "$root/__PROJECT__"
+        test "$root" = /; and return 0
+        set root (string replace -r '/[^/]*$' '' -- $root)
+        test -n "$root"; or set root /
+    end
+    set -l dir rules
+    if test -r "$root/__PROJECT__/__CONFIG__"
+        set -l section
+        for line in (cat "$root/__PROJECT__/__CONFIG__")
+            if string match -qr '^\[.*\]' -- $line
+                set section (string replace -r '^\[([^\]]*)\].*' '$1' -- $line)
+            else if test "$section" = paths; and string match -qr '^rules_dir\s*=' -- $line
+                set -l value (string trim -- (string replace -r '^[^=]*=' '' -- $line))
+                test -n "$value"; and set dir $value
+            end
+        end
+    end
+    string match -q '/*' -- $dir; or set dir "$root/__PROJECT__/$dir"
+    for file in $dir/*/*.ini
+        test -f "$file"; or continue
+        set -l category (basename (dirname $file))
+        set -l name (basename $file .ini)
+        set -l id
+        set -l code
+        set -l title
+        set -l section
+        for line in (cat $file)
+            if string match -qr '^\[.*\]' -- $line
+                set section (string replace -r '^\[([^\]]*)\].*' '$1' -- $line)
+                test "$section" = rule; or break
+                continue
+            end
+            test "$section" = rule; or continue
+            string match -q '*=*' -- $line; or continue
+            set -l key (string trim -- (string replace -r '=.*$' '' -- $line))
+            set -l value (string trim -- (string replace -r '^[^=]*=' '' -- $line))
+            switch $key
+                case id
+                    set id $value
+                case code
+                    set code $value
+                case title
+                    set title $value
+            end
+        end
+        test "$id" = "$category/$name"; or continue
+        string match -qr '^[A-Za-z0-9_./:-]*$' -- "$id$code"; or continue
+        test -n "$title"; or set title 'custom rule'
+        if test -n "$code"
+            printf '%s\t%s\n' $code "$title"
+            printf '%s\t%s\n' "__PACKAGE__:$id" "$code $title"
+        else
+            printf '%s\t%s\n' "__PACKAGE__:$id" "$title"
+        end
+    end
+end
 """
 
 
@@ -1179,10 +1366,14 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         "",
         "complete -c jccs -e",
         "",
-        "# Rules of every built-in set: codes, then qualified IDs.",
+        "# Rules of every built-in set: codes, then qualified IDs; then the custom rules of the project.",
         "function __jccs_rules",
         "    printf '%s\\n' " + " ".join(_fish_quote(row) for row in rule_rows),
+        "    __jccs_custom_rules",
         "end",
+        "",
+        *FISH_CUSTOM_RULES_FUNCTION.strip("\n").replace("__BUILTIN_PREFIXES__", " ".join(_fish_quote(f"{_safe(code_prefix)}*") for code_prefix in builtin_code_prefixes()) or "''")
+        .replace("__PACKAGE__", _safe(PROJECT_PACKAGE)).replace("__PROJECT__", _safe(PROJECT_DIRECTORY_NAME)).replace("__CONFIG__", _safe(CONFIG_FILE_NAME)).split("\n"),
         "",
         "# Selectors of check -R: the rules, then the <package>:<set>/<category> groups.",
         "function __jccs_selectors",

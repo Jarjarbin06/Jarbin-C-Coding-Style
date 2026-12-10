@@ -43,7 +43,7 @@ Dependencies today:
 | `payload.py`     | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`            |
 | `validation.py`  | `RuleValidation`, `validate_rule_file`, `validate_rule_text`, `run_validation_examples`         |
 | `data/verbs.txt` | English verbs, word set of `jccs:epitech/functions/naming_functions` (`C-F2`)                   |
-| `primitives/`    | `Primitive` base class, `CheckRun`, `Finding`, registry and every primitive (section 5)         |
+| `primitives/`    | Base class, `CheckRun`, `Finding`, registry, every primitive and `node_fields` (section 5)      |
 | `sets/<set>/`    | Built-in rulesets: `ruleset.ini` and one folder per category (section 6)                        |
 
 ## 3. Data flow
@@ -137,11 +137,13 @@ Plan 22. A ruleset (`sources/rules/rulesets.py:Ruleset`) is a folder `sources/ru
 missing prefix. `RulesetRegistry` refuses two sets with one qualified name, two sets of a language with one prefix and
 two default sets of a language.
 
-| Set       | Prefix | Default | Rules today                    |
-|-----------|--------|---------|--------------------------------|
-| `epitech` | `C-`   | yes     | the 42 rules of 2.2.0          |
-| `linux`   | `LNX-` | no      | `LNX-F1`, `LNX-G1`             |
-| `gnu`     | `GNU-` | no      | `GNU-F1`                       |
+| Set       | Prefix | Default | Rules | Guide                     |
+|-----------|--------|---------|-------|---------------------------|
+| `epitech` | `C-`   | yes     | 42    | Epitech C Coding Style v8 |
+| `linux`   | `LNX-` | no      | 32    | Linux kernel coding style |
+| `gnu`     | `GNU-` | no      | 49    | GNU Coding Standards      |
+
+The three sets are complete (plan 22 §10); their `silent` lists are empty.
 
 A rule's identity comes from where it is loaded (`RuleFileReader.read(category, name, builtin, package, ruleset,
 language)`):
@@ -291,10 +293,67 @@ Helpers shared by primitives: `sources/rules/primitives/base.py:node_finding`, `
 | `symbol_linkage`    | project    | Non-static symbols used by no other file (heuristic)        | `symbol_kinds`, `exempt`            | `project.py`     |
 | `const_correctness` | project    | Pointer parameters whose data is never modified (heuristic) | -                                   | `semantic.py`    |
 
-The complete parameter list of a primitive is its `parameters` class variable; `jccs rule --show <rule>` prints
-the parameters a rule uses. `node_forbid` patterns and spacing classes are specified in plan 03 §6.4-6.5.
+Primitives added with the `linux` and `gnu` sets (plan 22 §10):
 
-### 5.2 Cross-file reads
+| `kind`                 | Layer   | Checks                                                      | Main parameters                 | File              |
+|------------------------|---------|-------------------------------------------------------------|---------------------------------|-------------------|
+| `asm_template`         | tokens  | Inline assembly templates: one instruction per string, size | `aspect`, `max`                 | `constructs.py`   |
+| `block_comment`        | tokens  | Layout of multi-line block comments                         | `parts`                         | `constructs.py`   |
+| `bool_value`           | syntax  | Values given to boolean objects, boolean fields             | `aspect`, `type_names`          | `constructs.py`   |
+| `brace_usage`          | syntax  | Braces around control statement bodies (needed, unneeded)   | `aspect`                        | `constructs.py`   |
+| `column_one`           | syntax  | Tokens in column one, or not, around definitions            | `items`                         | `columns.py`      |
+| `conditional_block`    | syntax  | Conditional directives in functions, `#endif` comments      | `aspect`, `max_lines`           | `preprocessor.py` |
+| `conditional_comments` | tokens  | Comments of `#else` and `#endif`, their sense               | `mode`, `short_lines`           | `comments.py`     |
+| `export_placement`     | syntax  | Export macro calls right after their function               | `macros`                        | `constructs.py`   |
+| `freed_block_use`      | syntax  | Reads of a block after it is freed (heuristic)              | `functions`                     | `results.py`      |
+| `header_comment`       | syntax  | Header comment first, naming the file                       | `mode`                          | `comments.py`     |
+| `macro_shape`          | tokens  | Shape of macro bodies                                       | `aspect`                        | `preprocessor.py` |
+| `pointer_integer_cast` | syntax  | Casts of a pointer to an integer type                       | `allowed`                       | `casts.py`        |
+| `preceding_comment`    | syntax  | Items that need a comment of their own before them          | `items`                         | `comments.py`     |
+| `prototype_form`       | syntax  | Form of prototypes: `extern`, parameter names               | `aspect`                        | `constructs.py`   |
+| `result_checked`       | syntax  | Results of named functions that are never checked           | `functions`                     | `results.py`      |
+| `sentence_start`       | tokens  | Comment sentences starting with a lower-case word           | -                               | `comments.py`     |
+| `shadowing`            | project | Locals and parameters that shadow a global                  | -                               | `scopes.py`       |
+| `specifier_body`       | syntax  | Body size of functions with a specifier                     | `specifier`, `max`              | `constructs.py`   |
+| `split_string`         | syntax  | String literals broken across lines                         | -                               | `constructs.py`   |
+| `static_written`       | syntax  | Initialised static variables written later                  | -                               | `scopes.py`       |
+| `tab_indentation`      | syntax  | Tab indentation: spaces, levels, depth                      | `mode`, `tab_width`, `max`      | `tabs.py`         |
+| `token_gap`            | syntax  | Whitespace on each side of chosen tokens or operators       | `values`, `node`, `before`, ... | `constructs.py`   |
+| `token_regex`          | syntax  | Regex inside comment, string, char or whitespace tokens     | `kinds`, `pattern`              | `comments.py`     |
+| `typedef_kind`         | syntax  | Typedefs of the given kinds                                 | `kinds`                         | `constructs.py`   |
+
+The complete parameter list of a primitive is its `parameters` class variable; `jccs rule --show <rule>` prints
+the parameters a rule uses. `node_forbid` patterns and spacing classes are specified in plan 03 §7.4-7.5.
+
+### 5.2 Parameters added for the linux and gnu sets
+
+The defaults keep the behaviour of the `epitech` rules:
+
+| Primitive         | Parameter or value              | Effect                                                                 | Used by |
+|-------------------|---------------------------------|------------------------------------------------------------------------|---------|
+| `spacing`         | `classes`: `space_before_paren` | One space between a function name and its bracket (calls, declarators) | GNU-L4  |
+| `spacing`         | `classes`: `operator_break`     | A binary, logical, assignment or ternary operator does not end a line  | GNU-L5  |
+| `brace_placement` | `open_line` (`end`, `own`)      | `own`: opening brackets of blocks and records alone on their line      | GNU-L3  |
+| `brace_placement` | `cuddle` (bool, true)           | false: a closing bracket stays alone before `else` / `while`           | GNU-L3  |
+| `indentation`     | `brace_levels` (int, 0)         | `block` mode: extra levels of the brackets of a control statement body | GNU-L2  |
+| `indentation`     | `split_heads` (bool, false)     | `block` mode: a function name or record bracket starting its line      | GNU-L2  |
+
+Virtual fields of `node_forbid` `pattern.fields` (`sources/rules/primitives/structure.py:VIRTUAL_FIELDS`), computed
+by `sources/rules/primitives/node_fields.py`:
+
+| Virtual field               | Value                                                | Function                                   |
+|-----------------------------|------------------------------------------------------|--------------------------------------------|
+| `has_else`                  | the `if` statement has an `else` branch              | `structure.py:VIRTUAL_FIELDS`              |
+| `if_branch`                 | `then`, `else` or empty: branch of the parent `if`   | `node_fields.py:if_branch`                 |
+| `split_else_if`             | an `else if` whose `if` is not on the line of `else` | `node_fields.py:split_else_if`             |
+| `condition_of`              | kind of the statement whose condition holds the node | `node_fields.py:condition_of`              |
+| `line_count`                | number of lines the node spans                       | `node_fields.py:line_count`                |
+| `defines_struct_tag`        | the type defines a named structure with a body       | `node_fields.py:defines_struct_tag`        |
+| `declares_function`         | a declarator of the declaration is a function        | `node_fields.py:declares_function`         |
+| `after_function_definition` | a file-scope item after a function definition        | `node_fields.py:after_function_definition` |
+| `has_type`                  | the specifiers name a type (no implicit `int`)       | `node_fields.py:has_type`                  |
+
+### 5.3 Cross-file reads
 
 `Layer.PROJECT` primitives read the other files of the project through the facts indexes of `ProjectContext`
 (`devs/docs/sources/analysis.md` §9), never through the unit of another file:
@@ -304,6 +363,7 @@ the parameters a rule uses. `node_forbid` patterns and spacing classes are speci
 | `symbol_linkage`    | `ProjectContext.is_used_outside` (`references` index)                                                |
 | `const_correctness` | `semantic.py:_escapes`: `function_prototypes` and `function_definitions`, `ParameterFact.qualifiers` |
 | `node_forbid`       | `structure.py:_record_by_copy`: `typedefs`, `TypedefFact.record_kind`                                |
+| `shadowing`         | `scopes.py:_global_names`: `function_definitions`, `function_prototypes`, `variables`                |
 
 The result cache keys each file with `ProjectContext.dependency_digest` (`devs/docs/sources/engine.md` §3.8). A
 primitive that reads another file outside the facts, or a fact the digest does not cover, gets stale cached results.
@@ -319,6 +379,8 @@ maintained in devs/plans/03-rule-system.md §4 and §4.1; it is not copied here.
 - Byte-exact example contents (binaries, files without a final line break) are files next to the rule, referenced
   by `fixture = <relative path>`; today `epitech/files_organization/fixtures/program` (an ELF file for `C-O1`).
 - Word lists are shared through `sources/rules/data/` and referenced with `file:../../../data/<file>`.
+- Word lists of one category live in its `data/` folder and are referenced with `file:data/<file>`; today
+  `gnu/advanced/data/` (`gnu_extensions.txt`, `system_functions.txt`).
 - Every built-in rule file is schema 4 and sets `rationale` and `advice` (`JT_RULES_JCCS_Rationales`).
 - Every example of every built-in rule runs in `JT_ENGINE_JCCS_Examples` and in `jccs test`
   (`selftest/rules/...`), including the fix verification of `sources/engine/examples.py:_fix_problems`.
@@ -353,8 +415,8 @@ INVARIANT: every built-in rule has a rationale and an advice that pass the autho
 INVARIANT: `advice` is refused in a schema 2 file (`JT_RULES_JCCS_Loader:JT_loader_rule_schemas`).
 LIMIT:     `kind = python` and `kind = plugin` are reserved and refused (`RESERVED_KINDS`); no Python entry points.
 LIMIT:     `extensions/language_extensions` has no code: its code is its ID.
-TODO:      the full `linux` and `gnu` sets (SET-15), and the implicit `jccs:make` set of plan 22 §3.3 (Makefiles are
-           C files of `LANGUAGE_FILE_KINDS` until the language frontends of plan 20).
+TODO:      the implicit `jccs:make` set of plan 22 §3.3 (Makefiles are C files of `LANGUAGE_FILE_KINDS` until the
+           language frontends of plan 20).
 LIMIT:     the `layer` of a primitive is declared, not enforced: a primitive can read any part of the project context.
 INVARIANT: a primitive reads files other than those of its `CheckRun` only through `ProjectContext` facts covered by
 `dependency_digest` (`JT_facts_only_context_diagnostics`, `JT_ENGINE_JCCS_Incremental`).

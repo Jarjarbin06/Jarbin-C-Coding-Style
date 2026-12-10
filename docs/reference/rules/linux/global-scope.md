@@ -7,17 +7,27 @@
 The rules of the `global_scope` category of the Linux kernel coding style ruleset (`jccs:linux`): what each one checks,
 its checks, its arguments and an example of code that follows it and code that breaks it.
 
+## Contents
+
+- [LNX-G1 Trailing whitespace](#lnx-g1-trailing-whitespace)
+- [LNX-G2 Separation of functions](#lnx-g2-separation-of-functions)
+- [LNX-G3 Exported functions](#lnx-g3-exported-functions)
+- [LNX-G4 Editor modelines](#lnx-g4-editor-modelines)
+- [LNX-G5 Inline assembly](#lnx-g5-inline-assembly)
+- [See also](#see-also)
+
 ## LNX-G1 Trailing whitespace
 
 Do not leave whitespace at the end of lines.
 
-Trailing whitespace is invisible and makes patches noisy; the kernel tools warn about it.
+Trailing whitespace is invisible in the editor but shows up in every patch that touches the line. Tools that strip it
+change context lines, which can make later patches of a series fail to apply.
 
 | Property      | Value                                         |
 |---------------|-----------------------------------------------|
 | ID            | `jccs:linux/global_scope/trailing_whitespace` |
 | Code          | `LNX-G1`                                      |
-| Severity      | `minor`                                       |
+| Severity      | `major`                                       |
 | Detection     | `automatic`                                   |
 | Applies to    | `c`, `h`                                      |
 | Guide section | 3.1) Spaces                                   |
@@ -28,7 +38,7 @@ Checks:
 
 | Check      | Severity | Detection   | Fix    |
 |------------|----------|-------------|--------|
-| `trailing` | `minor`  | `automatic` | `safe` |
+| `trailing` | `major`  | `automatic` | `safe` |
 
 Code that follows the rule:
 
@@ -41,16 +51,234 @@ int main(void)
 
 Code that breaks rule `LNX-G1`:
 
-Lines 1 and 3 end with spaces or tabulations, not shown below:
+Lines 1, 3 and 4 end with spaces or tabulations, not shown below:
 
 ```c
 int main(void)
 {
 	return 0;
+
 }
 ```
 
-Expected findings: line 1 (`trailing`), line 3 (`trailing`).
+Expected findings: line 1 (`trailing`), line 3 (`trailing`), line 4 (`trailing`).
+
+## LNX-G2 Separation of functions
+
+In source files, functions are separated by one blank line.
+
+A single blank line marks where one function ends and the next begins without wasting screen lines. The same gap
+everywhere keeps files regular and diffs free of whitespace noise.
+
+| Property      | Value                                             |
+|---------------|---------------------------------------------------|
+| ID            | `jccs:linux/global_scope/separation_of_functions` |
+| Code          | `LNX-G2`                                          |
+| Severity      | `major`                                           |
+| Detection     | `automatic`                                       |
+| Applies to    | `c`, `h`                                          |
+| Guide section | 6) Functions                                      |
+| Safe fix      | Yes                                               |
+| Since         | 2.0.0                                             |
+
+Checks:
+
+| Check               | Severity | Detection   | Fix    |
+|---------------------|----------|-------------|--------|
+| `between_functions` | `major`  | `automatic` | `safe` |
+
+Code that follows the rule:
+
+```c
+int one(void)
+{
+	return 1;
+}
+
+/* Second value. */
+int two(void)
+{
+	return 2;
+}
+```
+
+Code that breaks rule `LNX-G2`:
+
+```c
+int one(void)
+{
+	return 1;
+}
+int two(void)
+{
+	return 2;
+}
+
+
+
+int three(void)
+{
+	return 3;
+}
+```
+
+Expected findings: line 5 (`between_functions`), line 12 (`between_functions`).
+
+## LNX-G3 Exported functions
+
+The EXPORT macro of an exported function follows the closing bracket of the function, on the next line.
+
+An export right under its function shows at once that the function is part of an interface. Exports gathered elsewhere
+are easy to miss and drift away from the functions they publish.
+
+| Property      | Value                                        |
+|---------------|----------------------------------------------|
+| ID            | `jccs:linux/global_scope/exported_functions` |
+| Code          | `LNX-G3`                                     |
+| Severity      | `minor`                                      |
+| Detection     | `automatic`                                  |
+| Applies to    | `c`                                          |
+| Guide section | 6) Functions                                 |
+| Safe fix      | No                                           |
+| Since         | 2.0.0                                        |
+
+Checks:
+
+| Check    | Severity | Detection   | Fix    |
+|----------|----------|-------------|--------|
+| `export` | `minor`  | `automatic` | `none` |
+
+Code that follows the rule:
+
+```c
+int system_is_up(void)
+{
+	return system_state == SYSTEM_RUNNING;
+}
+EXPORT_SYMBOL(system_is_up);
+
+int counter;
+
+EXPORT_SYMBOL_GPL(counter);
+```
+
+Code that breaks rule `LNX-G3`:
+
+```c
+int system_is_up(void)
+{
+	return system_state == SYSTEM_RUNNING;
+}
+
+EXPORT_SYMBOL(system_is_up);
+
+int system_is_down(void)
+{
+	return system_state != SYSTEM_RUNNING;
+}
+EXPORT_SYMBOL_GPL(system_is_up);
+```
+
+Expected findings: line 6 (`export`), line 12 (`export`).
+
+## LNX-G4 Editor modelines
+
+Source files contain no editor configuration markers (emacs mode lines and local variables, vim modelines).
+
+Each developer has an editor configuration of their own, and a marker in a file overrides it. Such markers also fix
+indentation or mode settings that the coding style already defines.
+
+| Property      | Value                                      |
+|---------------|--------------------------------------------|
+| ID            | `jccs:linux/global_scope/editor_modelines` |
+| Code          | `LNX-G4`                                   |
+| Severity      | `major`                                    |
+| Detection     | `automatic`                                |
+| Applies to    | `c`, `h`                                   |
+| Guide section | 19) Editor modelines and other cruft       |
+| Safe fix      | No                                         |
+| Since         | 2.0.0                                      |
+
+Checks:
+
+| Check             | Severity | Detection   | Fix    |
+|-------------------|----------|-------------|--------|
+| `emacs_mode`      | `major`  | `automatic` | `none` |
+| `emacs_variables` | `major`  | `automatic` | `none` |
+| `vim_modeline`    | `major`  | `automatic` | `none` |
+
+Code that follows the rule:
+
+```c
+/* Settings of the vim driver. */
+int vim_set;
+```
+
+Code that breaks rule `LNX-G4`:
+
+```c
+/* -*- mode: c -*- */
+/*
+Local Variables:
+End:
+*/
+/* vim:set sw=8 noet */
+```
+
+Expected findings: line 1 (`emacs_mode`), line 3 (`emacs_variables`), line 6 (`vim_modeline`).
+
+## LNX-G5 Inline assembly
+
+Inline assembly is used only when C cannot do the job; in a template with several instructions, each instruction is a
+quoted string on its own line, and every string but the last ends with a newline and a tab escape.
+
+C code is portable, checked by the compiler and readable by every developer. Inline assembly is none of these. One
+instruction per string and line keeps the template readable, and the escapes indent the generated assembly listing.
+
+| Property      | Value                                     |
+|---------------|-------------------------------------------|
+| ID            | `jccs:linux/global_scope/inline_assembly` |
+| Code          | `LNX-G5`                                  |
+| Severity      | `major`                                   |
+| Detection     | `automatic`                               |
+| Applies to    | `c`, `h`                                  |
+| Guide section | 20) Inline assembly                       |
+| Safe fix      | No                                        |
+| Since         | 2.0.0                                     |
+
+Checks:
+
+| Check                        | Severity | Detection   | Fix    |
+|------------------------------|----------|-------------|--------|
+| `gratuitous`                 | `info`   | `heuristic` | `none` |
+| `one_instruction_per_string` | `major`  | `automatic` | `none` |
+
+Code that follows the rule:
+
+```c
+void magic(void)
+{
+	asm ("magic %reg1, #42\n\t"
+	     "more_magic %reg2, %reg3"
+	     : /* outputs */ : /* inputs */ : /* clobbers */);
+}
+```
+
+Code that breaks rule `LNX-G5`:
+
+```c
+void magic(void)
+{
+	asm ("magic %reg1, #42\n\tmore_magic %reg2, %reg3");
+	asm ("nop\n" "nop");
+	asm volatile("nop"
+		     "nop" ::: "memory");
+}
+```
+
+Expected findings: line 3 (`gratuitous`), line 3 (`one_instruction_per_string`), line 4 (`gratuitous`), line 4
+(`one_instruction_per_string`), line 4 (`one_instruction_per_string`), line 5 (`gratuitous`), line 5
+(`one_instruction_per_string`).
 
 ## See also
 

@@ -170,7 +170,8 @@ directory), or `none` for the built-in defaults. Without `--preset`, the default
   project: one `fatal`, one `major` or four `minor` findings. See
   [Compare with grader limits](limits.md#use-the-epitech-ta-limits).
 - **`linux`** and **`gnu`:** select their ruleset and fail the run on any `minor`, `major` or `fatal` finding. Their
-  guides publish no rejection threshold, so they set no limit.
+  guides publish no rejection threshold, so they set no limit. Their `info` review items, the questions a checker
+  cannot answer, never fail the run; `jccs check --min-severity info` shows them.
 
 Since 3.0.0, the `strict` and `relaxed` presets of 2.x are gone. To keep their settings, write them as your own
 preset (see [Write your own preset](#write-your-own-preset)): `relaxed` was `fail_on = major` and `max_errors = 10`.

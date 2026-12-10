@@ -254,6 +254,27 @@ Epitech rule with its old and new ID.
 - Safe fixers are reused with the set's arguments (indentation width, brace placement).
 - Each set has its rule pages in `docs/reference/rules/<set>/` (generated).
 
+State on 2026-12-10: the three sets are complete.
+
+| Set       | Rules | `silent` |
+|-----------|-------|----------|
+| `epitech` | 42    | empty    |
+| `linux`   | 32    | empty    |
+| `gnu`     | 49    | empty    |
+
+- Every category of the Epitech style has rules in `linux` and `gnu`, so both `silent` lists are empty (SET-15).
+- The sets added 24 primitives and new parameters of `spacing`, `brace_placement`, `indentation` and `node_forbid`
+  (`devs/docs/sources/rules.md` §5.1-5.2, plan 03 §7.3-7.5).
+- The kernel guide gives no number for its heuristics: the defaults below are JCCS choices, written as arguments
+  that a project tunes with `[rule:<id>]`:
+
+| Rule   | Argument           | Default | Measures                                                     |
+|--------|--------------------|---------|--------------------------------------------------------------|
+| LNX-F3 | `max_lines`        | 48      | Lines of a function body (two screens of 24 lines)           |
+| LNX-F4 | `max_variables`    | 10      | Local variable declarations of a function                    |
+| LNX-H2 | `max_lines`        | 10      | Lines of a conditional block whose `#endif` needs no comment |
+| LNX-O1 | `max_instructions` | 10      | Instruction strings of one inline assembly statement         |
+
 ## 11. Tests
 
 | Test                          | Checks                                                                                         |

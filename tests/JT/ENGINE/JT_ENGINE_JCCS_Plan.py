@@ -147,7 +147,8 @@ def JT_plan_rulesets() -> None:
     Assertion.eq({bound.rule.ruleset for bound in default.rules}, {"epitech"}, "default set is not epitech")
     Assertion("jccs:epitech/functions/number_of_lines" in _active(default), "C-F4 not in the default plan")
     linux = build_plan(catalog, ProjectConfig(rulesets=MappingProxyType({"c": "linux"})))
-    Assertion.eq(_active(linux), ["jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"], "[rulesets] c = linux ignored")
+    Assertion.eq(sorted(_active(linux)), sorted(rule.id for rule in catalog.rules.values() if rule.ruleset == "linux"), "[rulesets] c = linux ignored")
+    Assertion({"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"} <= set(_active(linux)), "linux rules missing from the plan")
     Assertion.eq(_active(build_plan(catalog, ProjectConfig(), only=("LNX-F1",))), ["jccs:linux/functions/line_length"], "code of another set not selected alone")
 
 

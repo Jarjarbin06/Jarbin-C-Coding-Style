@@ -29,6 +29,7 @@ SPACING_RULES: dict[str, tuple[str | None, str | None]] = {
     "keyword": (None, " "),
     "else": (" ", " "),
     "call_paren": ("", None),
+    "space_before_paren": (" ", None),
     "binary_operator": (" ", " "),
     "ternary_operator": (" ", " "),
 }

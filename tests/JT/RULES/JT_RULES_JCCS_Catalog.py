@@ -53,7 +53,9 @@ def JT_catalog_selectors() -> None:
     epitech: int = sum(1 for rule in BUILTIN.rules.values() if rule.ruleset == "epitech")
     Assertion.eq(len(BUILTIN.resolve("*")), epitech, "wildcard selects the default set only")
     Assertion.eq(len(BUILTIN.resolve("jccs:epitech/*")), epitech, "set selector")
-    Assertion.eq(BUILTIN.resolve("jccs:linux/*"), (SelectedRule("jccs:linux/functions/line_length"), SelectedRule("jccs:linux/global_scope/trailing_whitespace")), "other set selector")
+    linux: tuple[SelectedRule, ...] = tuple(SelectedRule(rule_id) for rule_id in sorted(rule.id for rule in BUILTIN.rules.values() if rule.ruleset == "linux"))
+    Assertion(SelectedRule("jccs:linux/functions/line_length") in linux and SelectedRule("jccs:linux/global_scope/trailing_whitespace") in linux, "linux rules missing")
+    Assertion.eq(BUILTIN.resolve("jccs:linux/*"), linux, "other set selector")
 
 
 def JT_catalog_unknown_selector() -> None:

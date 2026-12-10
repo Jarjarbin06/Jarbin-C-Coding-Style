@@ -167,6 +167,13 @@ Descriptions:
   JCCS themes and the built-in themes of the pinned Textual, written into the script at generation time; the list is a
   constant so that `--completion` never imports Textual (`JT_ui_theme_names_constant` keeps it equal to
   `sources/ui/themes.py:theme_names`). `--theme` itself stays free text: the handler validates it.
+- Custom rules: `_jccs_rule_rows` (and through it the selector and code rows) prints the built-in rules written at
+  generation time, then calls `_jccs_custom_rule_rows` (`CUSTOM_RULE_ROWS_FUNCTION`, bash and zsh; fish
+  `__jccs_custom_rules`, `FISH_CUSTOM_RULES_FUNCTION`). It reads the project only when the word being completed
+  (`$current` of the front-end, `commandline -ct` in fish) starts with `project:` or with an upper-case letter that
+  starts no built-in code prefix (`builtin_code_prefixes`): it finds the nearest `.JCCS/` upwards, reads
+  `[paths] rules_dir` of its `.jccs.ini` with a line reader, then the `[rule]` `id`, `code` and `title` of each
+  `<category>/<name>.ini` whose `id` matches its place. Nothing else is read and Python never runs at `Tab` time.
 - Preset names: `PRESET_FLAG_KINDS` gives `init --preset` the kind `preset` (`KIND_PRESET`). `PRESET_ROWS_FUNCTION`
   (`_jccs_preset_rows`, bash and zsh) and fish `__jccs_presets` print the built-in presets, written into the script
   at generation time by `builtin_preset_rows` (name and first description line, read with `configparser` so that

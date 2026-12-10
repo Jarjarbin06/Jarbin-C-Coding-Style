@@ -175,7 +175,7 @@ def JT_check_rulesets() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE})
         code, out, _ = run_main(["check", "--no-log", "--ci", "--ruleset", "linux"], root)
-        Assertion(code == 84 and "src/main.c:12:14: minor [LNX-G1] trailing whitespace" in out and "[C-" not in out, "--ruleset linux ignored")
+        Assertion(code == 84 and "src/main.c:12:14: major [LNX-G1] trailing whitespace" in out and "[C-" not in out, "--ruleset linux ignored")
         Assertion("Rulesets: c=linux" in out, "header does not name the selected set")
         code, out, _ = run_main(["check", "--no-log", "--ci"], root)
         Assertion("[C-C3]" in out and "[LNX-" not in out and "Rulesets:" not in out, "default set is not epitech")
