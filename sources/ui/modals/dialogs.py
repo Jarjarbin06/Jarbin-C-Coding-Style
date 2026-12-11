@@ -21,6 +21,26 @@ class JccsModal(ModalScreen[Any]):
     # Whether a click outside the dialog closes it.
     CLOSE_ON_OUTSIDE_CLICK: bool = True
 
+    def dismiss(self, result: Any = None) -> Any:
+        """
+            Close the modal with a result, once: a second close of a modal that is no longer the active screen (a
+            fast double click outside it, a key and a click in the same frame) does nothing, instead of popping the
+            screen below it.
+
+            Parameters
+            ----------
+            result : Any
+                Result given to the opener's callback.
+
+            Returns
+            ----------
+            Any
+                What Textual's `dismiss` returns, or None when the modal is already closed.
+        """
+        if not self.is_attached or self.app.screen is not self:
+            return None
+        return super().dismiss(result)
+
     def action_close(self) -> None:
         """
             Close without a result.
