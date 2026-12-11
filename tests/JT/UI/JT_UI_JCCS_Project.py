@@ -705,6 +705,38 @@ def JT_project_configuration_edit_and_save() -> None:
         Assertion(after > before, "no check after the save")
 
 
+def JT_project_configuration_upgrade_hint() -> None:
+    """
+        The `[jccs]` title of Project > Configuration offers `U upgrade to schema 3` only when the draft is below
+        schema 3: a schema 3 file shows no hint, a draft without `version` shows it (ui/08 section 4.7).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> tuple[str, str, str]:
+            view: Any = await _configuration(app, pilot)
+            view.section = "jccs"
+            view.render_all()
+            current: str = str(view.query_one("#config-section-title").render())
+            view.draft.unset("jccs", "version")
+            view.render_all()
+            missing: str = str(view.query_one("#config-section-title").render())
+            view.section = "limits"
+            view.render_all()
+            return current, missing, str(view.query_one("#config-section-title").render())
+        current, missing, limits = run_pilot(app, scenario)
+        Assertion("version = 3" in (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), "project at schema 3")
+        Assertion(current.startswith("[jccs]") and "upgrade" not in current, f"schema 3 title: {current}")
+        Assertion("U upgrade to schema 3" in missing, f"title without version: {missing}")
+        Assertion("upgrade" not in limits, f"other section: {limits}")
+
+
 def JT_project_configuration_external_change() -> None:
     """
         External changes (UIP-09): a clean draft reloads silently; a draft with changes gets the banner and its save

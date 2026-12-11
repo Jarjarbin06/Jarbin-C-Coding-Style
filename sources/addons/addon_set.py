@@ -1,4 +1,4 @@
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -339,9 +339,10 @@ class AddonSet:
         from sources.languages.c.frontend import CFrontend
         from sources.languages.frontend import LanguageFrontend
         from sources.languages.make.frontend import MakeFrontend
-        from sources.languages.registry import LanguageRegistry
+        from sources.languages.registry import LanguageOrigin, LanguageRegistry
 
         frontends: list[LanguageFrontend] = [CFrontend(), MakeFrontend()]
+        origins: dict[str, LanguageOrigin] = {}
         kinds: Any = self.kinds
         for addon in self.addons:
             for language in addon.manifest.languages:
@@ -353,7 +354,8 @@ class AddonSet:
                 if getattr(frontend, "name", None) != language.name:
                     raise AddonLoadError(f"{addon.candidate.label}: {label} is the frontend of '{getattr(frontend, 'name', '?')}', not of '{language.name}'.")
                 frontends.append(frontend)
-        return LanguageRegistry(frontends, kinds)
+                origins[language.name] = LanguageOrigin(addon.name, addon.version, addon.manifest.issues or "", tuple(language.project_files))
+        return LanguageRegistry(frontends, kinds, origins)
 
     def _items(self, label: str) -> Iterator[tuple[LoadedAddon, Any]]:
         """
@@ -449,6 +451,30 @@ class AddonSet:
         return MappingProxyType(found)
 
     @cached_property
+    def fixer_languages(self) -> Mapping[str, tuple[str, ...]]:
+        """
+            Languages of every fixer of the run (plan 21, REG-11), by the name a check gives in `fix.kind` (bare for
+            vanilla fixers, qualified for addon ones). An addon fixer that declares none fixes the languages of its
+            addon, or every language when the addon has none.
+
+            Returns
+            ----------
+            Mapping[str, tuple[str, ...]]
+                The languages (`*`: every language).
+        """
+        from sources.fixers.names import VANILLA_FIXER_LANGUAGES
+
+        languages: dict[str, tuple[str, ...]] = dict(VANILLA_FIXER_LANGUAGES)
+        owners: dict[str, LoadedAddon] = {addon.name: addon for addon in self.addons}
+        for qualified, fixer in self.fixers.items():
+            declared: tuple[str, ...] = tuple(getattr(fixer, "languages", ()) or ())
+            if not declared:
+                addon: LoadedAddon = owners[qualified.partition(":")[0]]
+                declared = tuple(language.name for language in addon.manifest.languages) or ("*",)
+            languages[qualified] = declared
+        return MappingProxyType(languages)
+
+    @cached_property
     def fixer_names(self) -> Any:
         """
             Vanilla fixer names plus the qualified names of every addon fixer (rule loading, `fix.kind`).
@@ -516,6 +542,35 @@ class AddonSet:
         """
         addon: LoadedAddon | None = self.get(name)
         return tuple(key.spec() for key in addon.manifest.config) if addon is not None else ()
+
+    def settings_validator(self, name: str) -> Callable[[Mapping[str, Any]], None] | None:
+        """
+            Function that validates the `[addon:<name>]` values of an addon beyond their types (`Addon.validate_settings`
+            of its manifest, plan 18 section 7.3), resolved on first use.
+
+            Parameters
+            ----------
+            name : str
+                Addon name.
+
+            Returns
+            ----------
+            Callable[[Mapping[str, Any]], None] | None
+                The function, or None when the addon is not loaded or declares none.
+
+            Raises
+            ----------
+            AddonLoadError
+                The reference is broken or does not name a function.
+        """
+        addon: LoadedAddon | None = self.get(name)
+        reference: Any = getattr(addon.manifest, "validate_settings", None) if addon is not None else None
+        if addon is None or reference is None:
+            return None
+        value: Any = resolve_reference(addon, "validate_settings", reference)
+        if not callable(value):
+            raise AddonLoadError(f"{addon.candidate.label}: validate_settings names a {type(value).__name__}, not a function.")
+        return value
 
 
 # The addon set of a run without addons: vanilla registries only.

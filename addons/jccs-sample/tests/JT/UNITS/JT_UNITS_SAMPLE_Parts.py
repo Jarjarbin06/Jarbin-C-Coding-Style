@@ -1,12 +1,13 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from jccs_api import ExitCode
+from jccs_api import ExitCode, ref
 from jccs_api.testing import SelfTestCase
 from jccs_sample.addon import ADDON, DEFAULT_MAX_STATEMENTS
 from jccs_sample.errors import SampleSettingsError
 from jccs_sample.primitives import PRIMITIVES, statement_limit
 from jccs_sample.fixers import FIXERS
 from jccs_sample.selftest import cases
+from jccs_sample.settings import validate_settings
 
 from ..helpers import suite_exit_code
 
@@ -41,7 +42,7 @@ def JT_primitives_and_fixers() -> None:
 
 def JT_statement_limit() -> None:
     """
-        `statement_limit` reads `max_statements`, defaults to 20, and refuses a value below 1 with `sample:E0001`.
+        `statement_limit` reads `max_statements` and defaults to 20.
 
         Returns
         ----------
@@ -49,11 +50,26 @@ def JT_statement_limit() -> None:
             Nothing.
     """
     Assertion.eq((statement_limit({}), statement_limit({"max_statements": 7})), (DEFAULT_MAX_STATEMENTS, 7), "values")
+
+
+def JT_validate_settings() -> None:
+    """
+        The manifest names `validate_settings`, which accepts the defaults and a whole number of 1 or more, and refuses
+        anything else with `sample:E0001` on the key `max_statements`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(ADDON.validate_settings, ref("jccs_sample.settings:validate_settings"), "manifest reference")
+    validate_settings({})
+    validate_settings({"max_statements": 1})
     for value in (0, -3, "5", True):
         try:
-            statement_limit({"max_statements": value})
+            validate_settings({"max_statements": value})
         except SampleSettingsError as error:
-            Assertion.eq((error.code, error.exit_code), ("sample:E0001", ExitCode.CONFIG), f"error of {value!r}")
+            Assertion.eq((error.code, error.exit_code, error.key), ("sample:E0001", ExitCode.CONFIG, "max_statements"), f"error of {value!r}")
         else:
             Assertion(False, f"{value!r} accepted")
 

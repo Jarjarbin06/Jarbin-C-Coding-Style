@@ -7,7 +7,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
@@ -40,7 +40,7 @@ streams and returns an `ExitCode`.
 | `clean.py`             | `run_clean` (`--clean`, `--clean-all`), `run_restore` (`--restore`), `run_clean_backups`                     |
 | `check/command.py`     | `CheckCommand`                                                                                               |
 | `check/handler.py`     | `run_check`, settings, options, rendering, rollback, run status, history recording                           |
-| `check/fixing.py`      | `run_fixes`: `--fix`, `--diff`, `--interactive`, journal, rewrite, post-fix report                           |
+| `check/fixing.py`      | `run_fixes`: `--fix`, `--diff`, `--interactive`, `--unsafe-fixes`, journal, rewrite, post-fix report         |
 | `check/interactive.py` | `make_asker`, `fix_hunk`, `PROMPT`, `HELP`: the question of `--fix --interactive`                            |
 | `watch/command.py`     | `WatchCommand`                                                                                               |
 | `watch/handler.py`     | `run_watch`, `build_session`, `watch_settings`, `options_builder`, `_reject`, `_poller`, SIGTERM handler     |
@@ -139,7 +139,8 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    including the `describe_cache` line: `cache: off`, `cache: unusable (<reason>), every file analysed`, or
    `cache: <hits>/<total> file(s) from cache (<directory>[; read only][; <problem>])`. Cache problems are never
    warnings or errors.
-6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes` (with `make_asker` under `--interactive`, section 4.7).
+6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes` (with `make_asker` under `--interactive`, section 4.7;
+   `unsafe=True` under `--unsafe-fixes`, which adds `unsafe` to `FixOptions.applicability`).
    With `--diff`, `_finish_diff` prints the diff and returns the exit code of the analysis before fixing. When
    `FixRun.interrupted`, it writes `jccs: interrupted: N file(s) fixed before Ctrl-C were kept`, closes the log with
    `INTERRUPTED` and returns `ExitCode.INTERRUPTED` (130): no status, no report, no history. Otherwise the report
@@ -970,7 +971,7 @@ default; `ADDONS_EXCLUSIVE_GROUPS` makes `--list`, `--show`, `--check` exclusive
 | Action  | Does                                                                                                     | Exit                         |
 |---------|----------------------------------------------------------------------------------------------------------|------------------------------|
 | `list`  | One row per status: name, version, source, API, state, summary or problem; the vanilla languages; a hint | `0`                          |
-| `show`  | Manifest fields, languages and kinds, config keys, rulesets, presets, rule count, references `unchecked` | `3` for an `invalid` addon   |
+| `show`  | Manifest fields, languages, kinds, `project_files`, config keys, `validate_settings`, rulesets, rules    | `3` for an `invalid` addon   |
 | `check` | `sources/addons/inspection.py:check_candidate` per addon (or the one operand); `disabled` rows skipped   | `3` when one row is an error |
 | `test`  | `_run_tests`: `sources/addons/selftest.py:addon_test_cases` per addon, then `test/handler.py:run_test_cases` | `84` when one test fails     |
 

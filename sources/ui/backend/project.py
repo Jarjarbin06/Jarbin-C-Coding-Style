@@ -35,6 +35,7 @@ from sources.configs.project import (
     resolve_config_argument,
 )
 from sources.constants import (
+    ADDON_SECTION_PREFIX,
     ALL_BACKUPS,
     BACKUP_ORIGIN_FILE_NAME,
     CHECK_SETTING_KEYS,
@@ -1765,6 +1766,8 @@ class ProjectBackend:
             specs = [(spec.name, spec) for spec in FIXED_SECTIONS[section]]
         elif section.startswith(OVERRIDE_SECTION_PREFIX):
             specs = [(spec.name, spec) for spec in OVERRIDE_KEYS]
+        elif section.startswith(ADDON_SECTION_PREFIX):
+            specs = [(spec.name, spec) for spec in self.addon_config_specs(section[len(ADDON_SECTION_PREFIX):])]
         elif section.startswith(RULE_SECTION_PREFIX):
             specs = [(spec.name, spec) for spec in RULE_SETTING_KEYS]
             rule: Any = self.rule(section[len(RULE_SECTION_PREFIX):])
@@ -1802,6 +1805,27 @@ class ProjectBackend:
                     note = "applies to every project on this machine"
             result.append(FieldInfo(section, key, spec, raw, line, default, origin, error, read_only, note))
         return result
+
+    def addon_config_specs(self, name: str) -> tuple[ArgumentSpec, ...]:
+        """
+            Keys of the `[addon:<name>]` section: the `config` specs of the manifest of the installed addon (plan 18,
+            section 7.3), the same specs the configuration reader types the section with. Only the manifest is
+            imported (no frontend, primitive or fixer).
+
+            Parameters
+            ----------
+            name : str
+                Addon name.
+
+            Returns
+            ----------
+            tuple[ArgumentSpec, ...]
+                The specs; none when the addon is not installed, invalid, or addons are disabled.
+        """
+        from sources.setup.addons import usable_manifests
+
+        manifest: Any = usable_manifests(self.services).get(name)
+        return tuple(key.spec() for key in manifest.config) if manifest is not None else ()
 
     def rule(self, rule_id: str) -> Any:
         """
@@ -1926,6 +1950,7 @@ class ProjectBackend:
                 directory: Path = draft_path.parent
                 try:
                     config: Any = load_config_text(text, str(temporary), directory)
+                    config = self._bind_addons(config, text, str(temporary), directory)
                 except JccsError as error:
                     problems.append(problem(error))
                 else:
@@ -1938,6 +1963,52 @@ class ProjectBackend:
                     except JccsError as error:
                         problems.append(problem(error))
         return Validation(draft_path, generation, tuple(problems), time.time())
+
+    def _bind_addons(self, config: Any, text: str, path: str, directory: Path) -> Any:
+        """
+            Second phase of the loading of a project configuration (plan 18 section 10.1, CFG-22): with the enabled
+            addons loaded, `[addon:<name>]` keys, addon languages and `[files]` are checked by the same reader as
+            `jccs check`. An addon that cannot be loaded (missing, invalid, disabled) leaves the first phase as it is:
+            Project > Addons reports it, it is not a problem of the file.
+
+            Parameters
+            ----------
+            config : Any
+                First-phase ProjectConfig.
+            text : str
+                The text.
+            path : str
+                File named in messages.
+            directory : Path
+                JCCS directory.
+
+            Returns
+            ----------
+            Any
+                The bound configuration, or `config`.
+
+            Raises
+            ----------
+            ProjectConfigError
+                The text is invalid for the loaded addons.
+        """
+        from sources.addons.project import project_addons
+        from sources.errors.config import ProjectConfigError
+
+        if not config.addons:
+            return config
+        try:
+            addons: Any = project_addons(config, self.services)
+        except JccsError:
+            return config
+        if addons.disabled or not len(addons):
+            return config
+        try:
+            return load_config_text(text, path, directory, addons=addons)
+        except ProjectConfigError:
+            raise
+        except JccsError:
+            return config
 
     def save_config(self, path: Path, scope: str, text: str, base_hash: str, root: Path | None) -> SaveResult:
         """

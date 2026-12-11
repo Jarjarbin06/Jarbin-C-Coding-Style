@@ -10,9 +10,11 @@ from sources.cache.codec import encode_diagnostic
 from sources.constants import CACHE_FILE_NAME, CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.api import CheckOptions, CheckReport, analysis_settings, check_project
-from sources.engine.incremental import CacheStatistics, PlanSigner, _decode, _stable, spans_files
+from sources.analysis.project import build_project_context
+from sources.engine.incremental import CacheStatistics, CachedProject, PlanSigner, _decode, _stable, facts_key, hints_hash, spans_files
 from sources.enums import SeverityLevel
 from tests.JT.helpers import suite_exit_code
+from tests.JT.LANG.demo_addon.addon import ADDON as DEMO
 
 
 # Header every sample C file starts with (C-G1).
@@ -400,7 +402,66 @@ def JT_incremental_corrupted_cache() -> None:
         Assertion(_decode("a.c", [{"rule_id": "x"}]) is None, "invalid entry decoded")
         internal: Diagnostic = Diagnostic("jccs/internal-error", None, "jccs/internal-error", SeverityLevel.FATAL, "m", Location("a.c", 1, 1))
         Assertion(_decode("a.c", [encode_diagnostic(internal)]) is None, "cached crash accepted")
+        analysis: Diagnostic = Diagnostic("jccs/analysis-error", None, "jccs/analysis-error", SeverityLevel.FATAL, "m", Location("a.c", 1, 1))
+        Assertion(_decode("a.c", [encode_diagnostic(analysis)]) is None, "cached analysis error accepted")
         Assertion(_decode("b.c", [encode_diagnostic(Diagnostic("c/r", None, "C", SeverityLevel.INFO, "m", Location("a.c", 1, 1)))]) is None, "entry of another path accepted")
+
+
+def _hints(contents: dict[str, bytes], settings: dict[str, dict[str, object]] | None = None, files: dict[str, str] | None = None) -> dict[str, str | None]:
+    """
+        Hints hash of C, Make, demo and `other` files for some project contents.
+
+        Parameters
+        ----------
+        contents : dict[str, bytes]
+            Content by path.
+        settings : dict[str, dict[str, object]] | None
+            Typed `[addon:<name>]` values.
+        files : dict[str, str] | None
+            Text of the declared project files.
+
+        Returns
+        ----------
+        dict[str, str | None]
+            Hash by language ("" for `other`).
+    """
+    from jccs_api._rulesets import addon_set
+
+    project = build_project_context(contents, languages=addon_set((DEMO,)).languages, addon_settings=settings, project_files=files)
+    loaded: CachedProject = CachedProject(project, {}, "types")
+    return {language: hints_hash(loaded, language) for language in ("c", "make", "demo", "")}
+
+
+def JT_incremental_hints_hash() -> None:
+    """
+        The hints hash of plan 20 section 7 is the type hash for C, "" for `other` files, and for another language the
+        hash of its frontend version, its `[addon:<name>]` values, the text of its declared project files and its
+        `hints` result: another demo file defining a function, another setting or another `demo.toml` changes the hash
+        of the demo files only (an undeclared project file changes nothing); a `hints` pre-pass that raises gives None
+        (never cached). The facts key keeps its 3.0.0 form.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    base: dict[str, bytes] = {"a.c": b"typedef int my_t;\n", "Makefile": b"all:\n", "a.demo": b"fn f()\nend\n", "README": b"x\n"}
+    first: dict[str, str | None] = _hints(base)
+    Assertion.eq((first["c"], first[""]), ("types", ""), "C and other")
+    Assertion(isinstance(first["demo"], str) and len(first["demo"]) == 64 and first["demo"] != first["make"], "demo hash")
+    Assertion.eq(_hints(base), first, "hash not stable")
+    added: dict[str, str | None] = _hints({**base, "b.demo": b"fn g()\nend\n"})
+    Assertion(added["demo"] != first["demo"] and added["make"] == first["make"], "new function did not change the demo hash only")
+    Assertion.eq(_hints({**base, "b.demo": b"print x\n"})["demo"], first["demo"], "a file without function changed the hints")
+    configured: dict[str, str | None] = _hints(base, {"demo": {"keyword": "def"}})
+    Assertion(configured["demo"] != first["demo"] and configured["make"] == first["make"], "settings did not change the demo hash only")
+    with_file: dict[str, str | None] = _hints(base, files={"demo.toml": "# no keyword\n"})
+    Assertion(with_file["demo"] != first["demo"] and with_file["make"] == first["make"], "project file did not change the demo hash only")
+    Assertion(_hints(base, files={"demo.toml": "# other\n"})["demo"] != with_file["demo"], "project file text not hashed")
+    Assertion.eq(_hints(base, files={"other.toml": "x\n"}), first, "undeclared project file hashed")
+    Assertion.eq(_hints({**base, "b.demo": b"HINTSBUG\n"})["demo"], None, "failed hints hashed")
+    Assertion.eq(_hints({**base, "b.c": b"typedef long other_t;\n"})["make"], first["make"], "typedef changed the Make hash")
+    Assertion.eq(facts_key("c", "1", "abc", "types"), "facts:c:1:abc:types", "facts key")
 
 
 def JT_incremental_read_only_cache() -> None:

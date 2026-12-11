@@ -8,7 +8,7 @@ Code:    sources/constants.py, sources/outputs/json/renderer.py, sources/outputs
          jccs_api/__init__.py
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/12-distribution-and-maintenance.md,
          devs/plans/13-insights.md, devs/plans/22-rulesets.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Every versioned format of JCCS (JSON outputs, files it reads and writes, cache keys, the addon API), its constant, and
 its version in each published release.
@@ -221,10 +221,10 @@ Constants: `sources/constants.py:CACHE_SCHEMA_VERSION` (`sources/cache/store.py`
 entry encoding of `.JCCS/cache/cache.sqlite`; `sources/engine/incremental.py:FILE_KEY_VERSION`, the recipe of the
 per-file keys; `sources/analysis/project.py:DIGEST_VERSION`, the recipe of the dependency digest.
 
-| Release | Schema | File keys | Digest | Change                                          |
-|---------|--------|-----------|--------|-------------------------------------------------|
-| 2.1.0   | `1`    | `1`       | `1`    | First version                                   |
-| 3.0.0   | `2`    | `2`       | `1`    | Keys hold the language and the frontend version |
+| Release | Schema | File keys | Digest | Change                                                                                       |
+|---------|--------|-----------|--------|----------------------------------------------------------------------------------------------|
+| 2.1.0   | `1`    | `1`       | `1`    | First version                                                                                |
+| 3.0.0   | `2`    | `2`       | `1`    | Keys hold the language, the frontend version and the hints hash of the language (plan 20 §7) |
 
 ### 4.5 History store and snapshots
 

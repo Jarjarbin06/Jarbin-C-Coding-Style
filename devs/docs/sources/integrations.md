@@ -4,7 +4,7 @@ Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
@@ -48,6 +48,7 @@ Adapters to the world outside the project: the git executable, the CI environmen
 | `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`, `manual_command`, `ui_extra_installed`, `requirement` |
 | `update/installers.py` | `addon_requirement`, `reinject_command`, `_reinject` (addons kept by an update, plan 18 §11.8)                                         |
 | `update/addons.py`     | `AddonDistribution`, `installed_addons`, `jccs_constraint`, `incompatible`, `conflict_warning`, `normalised`                         |
+| `update/addons.py`     | `TargetApi`, `notes_api`, `target_api`, `api_problem`, `revision_warning`, `api_warning`, `invalid_addons` (plan 18 §8)                |
 | `shell/symbols.py`     | `SymbolSet` (marks of one prompt symbol set); no imports from `sources/`                                                             |
 | `shell/status.py`      | `find_status`, `parse_status`, `render_segment`, `read_segment`                                                                      |
 | `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`                                                            |
@@ -119,7 +120,10 @@ subcommands.update.handler.run_update
        github-release -> releases.github_releases (GitHub Releases API)
   -> update.addons.installed_addons               AddonDistribution per `jccs.addons` distribution (metadata only)
   -> releases.select_latest / find_release
-  -> handler._warn_conflicts                       stderr warning per addon whose Requires-Dist refuses the target
+  -> handler._target_api                          with addons only: release_notes of the target (errors ignored)
+                                                   -> update.addons.target_api: `Addon API:` line, else the major
+  -> handler._warn_conflicts                       one stderr warning per addon: Requires-Dist refuses the target, or
+                                                   the target API major differs (api_problem); revision_warning once
   -> update.installers.install | restore           returns (PreviousInstall, failed `pipx inject` commands)
   -> handler._addons_kept                          stderr warning per failed command; `addons` of the JSON result
   -> update.state.save_state
@@ -185,6 +189,19 @@ installer picks the newest compatible one). The handler warns before installing 
 the update goes on (ADD-22: a failed re-inject is reported with its command, the update is kept). The JSON result
 gains `addons` (`name`, `distribution`, `version`, `compatible`, `result`: `reinjected`, `reinstalled`, `kept` or
 `failed`, `command`) only when an addon is installed.
+
+The API of the target release (plan 18 §8) is read without importing addon code: an installed addon targets the API of
+the running JCCS (`sources/addons/manifest.py:supported_api`; `sources/` outside `addons/` never imports `jccs_api`),
+else it is already `invalid`. `target_api(version, notes)` takes the first `API_NOTES_LINE` of the notes (`Addon API:
+1.2`, `jccs_api 1.2`, optionally a list item; source `API_SOURCE_NOTES`), else the major tied to the JCCS major (ADD-08:
+`major - FIRST_API_JCCS_MAJOR + 1`, none below 3.0.0; revision unknown, source `API_SOURCE_VERSION`). `_target_api`
+reads the notes of the target `Release` only when an addon is installed and never for a rollback (no `Release`); a fetch
+or section error falls back to the version, so the check works offline. `_warn_conflicts` writes one warning per addon
+of `invalid_addons` (the Requires-Dist one first, else `api_warning` when `api_problem` gives a reason; the System >
+Update confirmation of `jccs ui` lists the same lines through `SystemBackend.update_addon_warnings`), then
+`revision_warning` once when
+the target states an older revision of the same major; it returns the names of the addons that would be invalid, and
+`_addons_kept` sets `compatible` false for them.
 
 ## 6. shell
 
@@ -332,6 +349,11 @@ INVARIANT: an update of an installation with the `[ui]` extra installs the new v
 (`JT_APPLICATION_JCCS_Update:JT_update_keeps_ui_extra`).
 INVARIANT: an update never imports addon code and never undoes itself after a failed `pipx inject`
            (`JT_APPLICATION_JCCS_Update:JT_update_keeps_addons`).
+INVARIANT: an update warns before installing about every addon the target API or Requires-Dist makes invalid, and
+           reads release notes only when an addon is installed
+           (`JT_APPLICATION_JCCS_Update:JT_update_warns_api_change`).
+LIMIT:     the `Addon API:` line is a convention of the CHANGELOG section of a release; without it, a revision change is
+           not seen (only the major, from the version).
 LIMIT:     the API version of the target release is not read: a conflict comes from `Requires-Dist` only.
 LIMIT:     `ui_extra_installed` checks only that `textual` is importable, not its version; a `textual` installed
 outside the extra also keeps it.

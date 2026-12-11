@@ -97,6 +97,7 @@
         "hidden": {"type": "integer", "minimum": 0},
         "counted": {"type": "integer", "minimum": 0},
         "fixed": {"type": "integer", "minimum": 0},
+        "fixed_unsafe": {"type": "integer", "minimum": 0, "description": "Fixes of fixed applied by --unsafe-fixes."},
         "by_rule": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
         "since_last": {
           "description": "With check --since-last: the reference run and the new and fixed counts.",
@@ -166,14 +167,15 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["path", "rule", "check", "code", "kind", "line"],
+        "required": ["path", "rule", "check", "code", "kind", "line", "applicability"],
         "properties": {
           "path": {"type": "string"},
           "rule": {"type": "string"},
           "check": {"type": ["string", "null"]},
           "code": {"type": "string"},
           "kind": {"type": "string"},
-          "line": {"type": "integer", "minimum": 1}
+          "line": {"type": "integer", "minimum": 1},
+          "applicability": {"enum": ["safe", "unsafe"]}
         }
       }
     },

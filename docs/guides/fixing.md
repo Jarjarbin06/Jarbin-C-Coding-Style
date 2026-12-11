@@ -13,6 +13,7 @@ fix by hand.
 - [Confirm each fix](#confirm-each-fix)
 - [Undo a fix](#undo-a-fix)
 - [Fix without a journal](#fix-without-a-journal)
+- [Apply unsafe fixes](#apply-unsafe-fixes)
 - [What is fixed](#what-is-fixed)
 - [Limits](#limits)
 - [See also](#see-also)
@@ -194,9 +195,54 @@ jccs check --fix --no-backup
 > `--no-backup` writes no fix journal: `jccs check --rollback` cannot undo the run. Only **git** or your own backup
 > can bring the original files back.
 
+## Apply unsafe fixes
+
+Since 3.0.0, some checks of the official addons have an **unsafe** fix (`fix = unsafe` in the rule file): it changes
+tokens, for example `python:split_imports` splits `import os, sys` and `cpp:use_nullptr` replaces `NULL`. `--fix` alone
+never applies them. Add `--unsafe-fixes` to apply them too, and preview them first with `--diff`:
+
+```bash
+jccs check --fix --unsafe-fixes --diff
+```
+
+```text
+jccs: 1 file(s) would change; 1 finding(s) >= minor exceeded max_errors 0
+--- a/greet.py
++++ b/greet.py
+@@ -1,4 +1,5 @@
+ """Greeting."""
+-import os, sys
++import os
++import sys
+
+ print(os.sep, sys.argv)
+```
+
+Then apply them. The summary counts the unsafe fixes apart:
+
+```bash
+jccs check --fix --unsafe-fixes
+```
+
+```text
+Addons: python 1.0.0
+
+Files analysed: 1  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 4 below minor
+Fixed: 1 fix(es) in 1 file(s), 1 unsafe
+Result: PASSED (0 finding(s) >= minor within max_errors 0)
+```
+
+An unsafe fix goes through the same journal and rollback as a safe one. Its check is weaker: the tokens may change,
+so **JCCS** only checks that the file has no new parse error and fewer findings for the fixed rule. In the JSON report,
+each entry of `fixes` has an `applicability`, and `summary.fixed_unsafe` counts the unsafe ones.
+
+> [!WARNING]
+> An unsafe fix can change what the program does. Review the diff before you apply it, and commit first.
+
 ## What is fixed
 
-`--fix` applies safe fixes only: they change whitespace and layout, never the tokens of the program.
+`--fix` applies safe fixes only: they change whitespace and layout, never the tokens of the program. The unsafe fixes
+of the addons need `--unsafe-fixes` ([Apply unsafe fixes](#apply-unsafe-fixes)).
 
 | Rule                     | What the fix does                                                        |
 |--------------------------|--------------------------------------------------------------------------|
@@ -234,4 +280,4 @@ anything that changes the code, and review items. Fix them by hand.
 - [First fix](../getting-started/first-fix.md): the same steps on a sample project, as a tutorial
 - [Choose a report](reports.md): reports and exit codes after fixing
 - [`jccs check`](../reference/cli/check.md#--fix): exact syntax of `--fix`, `--diff`, `--interactive`, `--no-backup`,
-  `--rollback`
+  `--unsafe-fixes`, `--rollback`

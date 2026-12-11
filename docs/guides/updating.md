@@ -127,6 +127,23 @@ A failed `pipx inject` does not undo the update: run the command of the warning 
 gains an `addons` list (`name`, `distribution`, `version`, `compatible`, `result`, `command`) when an addon is
 installed. `jccs update --rollback` keeps the addons the same way.
 
+Before installing, `jccs update` also reads the addon API of the target version. An addon is written for one API
+major version: API 1 is the API of every **JCCS** 3.x, API 2 will come with **JCCS** 4.0.0. The target API comes
+from the `Addon API:` line of the release notes of the version when they have one, else from its major version, so
+the check also works offline. When the API major changes, every addon gets a warning, even one whose package
+accepts the new version:
+
+```text
+jccs: warning: the addon jccs-python 1.0.0 will be invalid: JCCS 4.0.0 provides jccs_api 2 and this JCCS jccs_api 1.0; it stays unused until a version for that API is installed
+jccs: warning: the addon jccs-cpp 1.2.0 requires jarbin-c-coding-style>=3.0,<4; JCCS 4.0.0 does not satisfy it, the addon will be invalid until a compatible version is installed
+Updated jccs from 3.0.0 to 4.0.0.
+Addons kept in the environment: jccs-python 1.0.0, jccs-cpp 1.2.0.
+```
+
+Each addon gets one warning, and `compatible` is `false` for it in the `--json` result. A pin to an older 3.x whose
+notes state an older API revision gives one more warning: an addon that needs a newer revision would be invalid, and
+`jccs addons --check` tells which one after the update.
+
 ## Choose a channel
 
 | Channel  | Installs                                                |

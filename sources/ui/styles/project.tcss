@@ -373,7 +373,26 @@
     height: auto;
 }
 
+#tab-project #addons-test-progress {
+    height: 1;
+}
+
+#tab-project #addons-test-counters {
+    width: 1fr;
+    padding: 0 1;
+}
+
+#tab-project #addons-test-split {
+    height: 1fr;
+}
+
+#tab-project #addons-test-tree {
+    width: 1fr;
+    height: 1fr;
+}
+
 #tab-project #addons-test-results {
+    width: 2fr;
     height: 1fr;
 }
 
@@ -381,4 +400,17 @@
     width: 2fr;
     height: 1fr;
     padding: 0 1;
+}
+
+#tab-project #addons-config-bar {
+    height: auto;
+}
+
+#tab-project #addons-config-bar Button {
+    margin: 0 1 0 0;
+}
+
+.addon-setting-help {
+    color: $jccs-text-muted;
+    height: auto;
 }

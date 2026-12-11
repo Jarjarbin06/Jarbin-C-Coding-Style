@@ -612,6 +612,9 @@ class Pane(TabPane):
             PaletteEntry("Project: paths (--paths)", lambda: show("paths"), ""),
             PaletteEntry("Project: addons (jccs addons)", lambda: show("addons"), ""),
             PaletteEntry("Project: check the addons (addons --check)", lambda: show("addons", self.addons_view.action_check_all), "key C"),
+            PaletteEntry("Project: enable the selected addon ([addons] enable)", lambda: show("addons", self.addons_view.action_enable), "key e"),
+            PaletteEntry("Project: disable the selected addon", lambda: show("addons", self.addons_view.action_disable), "key d"),
+            PaletteEntry("Project: settings of the selected addon ([addon:<name>])", lambda: show("addons", self.addons_view.action_settings), "key o"),
         ]
         return entries
 

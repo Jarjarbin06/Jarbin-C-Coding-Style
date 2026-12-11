@@ -147,7 +147,8 @@ class AddonTestLauncher(FakeChildLauncher):
 
     def launch(self, command: Sequence[str], env: Mapping[str, str], cwd: Path) -> ChildProcess:
         """
-            Run `addons --test ...` for real, then return a fake child printing its stderr with its exit code.
+            Run `addons --test ...` for real, then return a fake child printing its stdout and stderr with its exit
+            code (the stdout carries the JSON of `--list -f json`).
 
             Parameters
             ----------
@@ -165,8 +166,8 @@ class AddonTestLauncher(FakeChildLauncher):
         """
         argv: list[str] = list(command)[4:]
         if argv[:2] == ["addons", "--test"]:
-            code, _, err = run_with_addons(argv, cwd, env, self.candidates)
-            self.script("addons", [("stderr", line) for line in err.splitlines()], code)
+            code, out, err = run_with_addons(argv, cwd, env, self.candidates)
+            self.script("addons", [("stdout", line) for line in out.splitlines()] + [("stderr", line) for line in err.splitlines()], code)
         return super().launch(command, env, cwd)
 
 
@@ -302,6 +303,52 @@ def JT_addons_completion_script_embeds_addons() -> None:
         Assertion("fake" in script, "addon not embedded")
 
 
+def JT_addons_backend_config_edits() -> None:
+    """
+        The configuration edits of Project > Addons (ui/08 section 9) keep the file valid for `jccs check`: Enable
+        appends to `[addons] enable` in the layout of the list; Disable removes the entry, `[addon:<name>]`, the
+        languages of the addon in `[jccs] languages`, `[rulesets]` and `[files]`, and its rule selectors; Machine
+        disable toggles the global `[addons] disable`; Settings writes the keys and drops an empty section;
+        `spec_type` describes a key.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.configs.editor import IniEditor
+    from sources.configs.project import load_config_text
+    from sources.rules.arguments import ArgumentSpec, ArgumentType
+    from sources.ui.backend.addons import disable_addon, enable_addon, list_items, set_addon_settings, spec_type, toggle_machine_disable
+
+    text: str = ("[jccs]\nversion = 3\nlanguages = c, fake\n\n[rules]\nenable = fake:*, C-F4\n\n[rulesets]\nfake = fakelang\n\n"
+                 "[addons]\nenable = fake, other>=1\n\n[addon:fake]\nwidth = 12\n\n[files]\n*.FAKE = fake\n*.inc = c\n\n"
+                 "[rule:fake:fakelang/lines/marker]\nseverity = major\n\n[override:tests/*]\ndisable = fake:fakelang/lines/marker, C-G1\n")
+    editor: IniEditor = IniEditor(text)
+    Assertion(disable_addon(editor, "fake", ("fake",)), "disable refused")
+    after: str = editor.text()
+    Assertion.eq(after, "[jccs]\nversion = 3\nlanguages = c\n\n[rules]\nenable = C-F4\n\n[rulesets]\n\n[addons]\nenable = other>=1\n\n"
+                        "[files]\n*.inc = c\n\n[override:tests/*]\ndisable = C-G1\n", "disable")
+    load_config_text(after.replace("enable = other>=1", "enable ="), "x.ini", Path("."))
+    Assertion(not disable_addon(editor, "fake", ("fake",)), "disable twice")
+    Assertion(enable_addon(editor, "fake") and not enable_addon(editor, "fake"), "enable once")
+    Assertion.eq(editor.get("addons", "enable"), "other>=1, fake", "comma layout kept")
+    lines: IniEditor = IniEditor("[addons]\nenable =\n    one\n    two\n")
+    enable_addon(lines, "fake")
+    Assertion.eq(list_items(lines.get("addons", "enable")), ["one", "two", "fake"], "line layout kept")
+    Assertion("\n    fake" in lines.text(), f"line layout: {lines.text()!r}")
+    machine: IniEditor = IniEditor("")
+    Assertion.eq((toggle_machine_disable(machine, "fake"), machine.text()), (True, "[addons]\ndisable = fake\n"), "machine disable")
+    Assertion.eq((toggle_machine_disable(machine, "fake"), machine.text()), (False, "[addons]\ndisable =\n"), "machine enable")
+    settings: IniEditor = IniEditor("[jccs]\nversion = 3\n")
+    set_addon_settings(settings, "fake", {"width": "120"})
+    Assertion.eq(settings.text(), "[jccs]\nversion = 3\n\n[addon:fake]\nwidth = 120\n", "settings written")
+    set_addon_settings(settings, "fake", {"width": ""})
+    Assertion.eq(settings.text(), "[jccs]\nversion = 3\n", "empty settings section removed")
+    Assertion.eq(spec_type(ArgumentSpec("width", ArgumentType.INT, 80, minimum=1)), "int, minimum 1", "spec type")
+    Assertion.eq(spec_type(ArgumentSpec("mode", ArgumentType.ENUM, "a", choices=("a", "b"))), "enum: a|b", "enum type")
+
+
 # ---------------------------------------------------------------------------
 # Pilot
 # ---------------------------------------------------------------------------
@@ -352,6 +399,97 @@ def JT_addons_subtab_screen() -> None:
         Assertion(any("addons --check exits 3" in text for text in facts["toasts"]), f"toasts: {facts['toasts']}")
         Assertion.eq([item["name"] for item in json.loads(facts["clipboard"])["addons"]], ["broken", "fake", "ghost"], "JSON copy")
         Assertion.eq((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), before, "configuration written")
+
+
+def JT_addons_enable_settings_disable() -> None:
+    """
+        Project > Addons writes the configuration through the Configuration save path (ui/08 section 9): Enable shows
+        the diff of `[addons] enable` then writes it; Settings is a form generated from the manifest `config` keys
+        (type, default; an invalid value disables Save) and writes `[addon:<name>]` after the diff; Disable removes the
+        entry and the settings; Machine disable writes the global `[addons] disable` (the row becomes `disabled`);
+        Cancel keeps the change pending in Configuration; an invalid addon cannot be enabled.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.modals.tools import DiffPreviewModal
+    from sources.ui.tabs.project.addons import AddonSettingsModal
+
+    with addon_project("[jccs]\nversion = 3\n", broken=True) as (root, env, candidates):
+        app: Any = make_app(env, root, addon_candidates=candidates)
+        config: Path = root / ".JCCS" / ".jccs.ini"
+
+        async def confirm(app: Any, pilot: Any) -> list[str]:
+            await wait_for(pilot, lambda: isinstance(app.screen, DiffPreviewModal))
+            lines: list[str] = list(app.screen.hunks[0].lines)
+            await pilot.click("#confirm")
+            await wait_idle(app, pilot)
+            await wait_idle(app, pilot)
+            return lines
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            await wait_idle(app, pilot)
+            app.show_tab("project", "addons")
+            view: Any = app.pane("project").addons_view
+            await wait_for(pilot, lambda: len(view.rows) == 2)
+            table: Any = view.query_one("#addons-table")
+            table.focus()
+            facts: dict[str, Any] = {"broken": view.config_refusal("enable")}
+            table.move_cursor(row=1)
+            await pilot.pause()
+            facts["buttons"] = {name: view.query_one(f"#addons-{name}").disabled for name in ("enable", "disable", "settings", "machine")}
+            await pilot.press("e")
+            facts["enable"] = await confirm(app, pilot)
+            facts["enabled"] = config.read_text(encoding="utf-8")
+            await wait_for(pilot, lambda: [row.state for row in view.rows if row.name == "fake"] == ["enabled"])
+            await pilot.press("o")
+            await wait_for(pilot, lambda: isinstance(app.screen, AddonSettingsModal))
+            form: Any = app.screen
+            field: Any = form.query_one("#setting-width")
+            facts["form"] = (str(form.query_one("Label.dialog-title").render()), field.placeholder, field.value)
+            field.value = "0"
+            await pilot.pause()
+            facts["invalid"] = (form.query_one("#confirm").disabled, str(form.query_one("#setting-error-width").render()))
+            field.value = "120"
+            await pilot.pause()
+            await pilot.click("#confirm")
+            facts["settings"] = await confirm(app, pilot)
+            facts["set"] = config.read_text(encoding="utf-8")
+            await wait_for(pilot, lambda: [row.state for row in view.rows if row.name == "fake"] == ["enabled"])
+            await pilot.press("d")
+            facts["disable"] = await confirm(app, pilot)
+            facts["disabled"] = config.read_text(encoding="utf-8")
+            await wait_for(pilot, lambda: [row.state for row in view.rows if row.name == "fake"] == ["available"])
+            await pilot.press("e")
+            await wait_for(pilot, lambda: isinstance(app.screen, DiffPreviewModal))
+            await pilot.click("#cancel")
+            await wait_idle(app, pilot)
+            pane: Any = app.pane("project")
+            facts["pending"] = (pane.unsaved_changes(), config.read_text(encoding="utf-8"))
+            for draft in pane.drafts.values():
+                draft.restart(draft.base_text)
+            await pilot.press("D")
+            facts["machine"] = await confirm(app, pilot)
+            await wait_for(pilot, lambda: [row.state for row in view.rows if row.name == "fake"] == ["disabled"])
+            facts["machine_label"] = str(view.query_one("#addons-machine").label)
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion(facts["broken"] is not None and "cannot be enabled" in facts["broken"], f"invalid addon: {facts['broken']}")
+        Assertion.eq(facts["buttons"], {"enable": False, "disable": True, "settings": True, "machine": False}, "buttons of an available addon")
+        Assertion("+[addons]" in facts["enable"] and "+enable = fake" in facts["enable"], f"enable diff: {facts['enable']}")
+        Assertion("[addons]\nenable = fake\n" in facts["enabled"], f"enabled: {facts['enabled']}")
+        Assertion.eq(facts["form"], ("Settings of fake: [addon:fake]", "80", ""), "form from the manifest")
+        Assertion(facts["invalid"][0] and facts["invalid"][1], f"invalid value accepted: {facts['invalid']}")
+        Assertion("+[addon:fake]" in facts["settings"] and "+width = 120" in facts["settings"], f"settings diff: {facts['settings']}")
+        Assertion("[addon:fake]\nwidth = 120\n" in facts["set"], f"settings: {facts['set']}")
+        Assertion("-width = 120" in facts["disable"] and "-enable = fake" in facts["disable"], f"disable diff: {facts['disable']}")
+        Assertion("fake" not in facts["disabled"], f"disabled: {facts['disabled']}")
+        Assertion(facts["pending"][0] == 1 and "fake" not in facts["pending"][1], f"cancel: {facts['pending']}")
+        Assertion("+disable = fake" in facts["machine"], f"machine diff: {facts['machine']}")
+        Assertion("disable = fake" in (Path(env["JCCS_GLOBAL_DIR"]) / "config.ini").read_text(encoding="utf-8"), "global file")
+        Assertion.eq(facts["machine_label"], "Machine enable (D)", "machine button")
 
 
 def JT_addons_test_run_and_export() -> None:
@@ -421,6 +559,74 @@ def JT_addons_test_run_and_export() -> None:
         Assertion.eq((argv, code, kinds), (("addons", "--test", "fake", "--filter", "addons/fake/*", "--seed", "7", "-f", "json"), 0, ["passed"]), "Test of one addon")
         Assertion("-o" in facts["child"], f"child argv: {facts['child']}")
         Assertion.eq(json.loads(export.read_text(encoding="utf-8"))["summary"]["failed"], 0, "exported report")
+
+
+def JT_addons_test_tree_progress_rerun() -> None:
+    """
+        Test as System > Self-test (ui/08 section 9): the tree lists `addons --test --list -f json` grouped by addon,
+        a node sets the filter, a run fills the progress bar and the counters, and `F` reruns the failed test alone
+        (`--filter <id>`), its row marked `rerun`; without failure `F` is refused.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with addon_project(broken=True) as (root, env, candidates):
+        launcher: AddonTestLauncher = AddonTestLauncher(candidates)
+        app: Any = make_app(env, root, launcher=launcher, addon_candidates=candidates)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            await wait_idle(app, pilot)
+            app.show_tab("project", "addons")
+            view: Any = app.pane("project").addons_view
+            await wait_for(pilot, lambda: bool(view.test_ids), 10)
+            await wait_idle(app, pilot)
+            tree: Any = view.query_one("#addons-test-tree")
+            groups: list[str] = [str(node.label) for node in tree.root.children]
+            facts: dict[str, Any] = {"ids": list(view.test_ids), "groups": groups, "split": view.query_one("#addons-test-split").display,
+                                     "progress hidden": not view.query_one("#addons-test-progress").display,
+                                     "list argv": [job.argv for job in app.jobs.jobs if job.title == "Addons test list"][-1]}
+            broken: Any = next(node for node in tree.root.children[0].children if "broken" in str(node.label))
+            tree.select_node(broken)
+            await pilot.pause()
+            facts["filter"] = view.query_one("#addons-test-filter").value
+            view.query_one("#addons-test-filter").value = ""
+            view.query_one("#addons-table").focus()
+            await pilot.press("T")
+            await wait_for(pilot, lambda: view.test_report is not None, 10)
+            await wait_idle(app, pilot)
+            bar: Any = view.query_one("#addons-test-bar-progress")
+            facts["bar"] = (bar.progress, bar.total, view.query_one("#addons-test-progress").display)
+            facts["counters"] = _render(view.query_one("#addons-test-counters"))
+            facts["rerun enabled"] = not view.query_one("#addons-test-rerun").disabled
+            await pilot.press("F")
+            await wait_for(pilot, lambda: any(row.rerun for row in view.test_rows.values()), 10)
+            await wait_idle(app, pilot)
+            facts["rerun argv"] = [job.argv for job in app.jobs.jobs if job.title == "Addons test"][-1]
+            facts["rows"] = {test_id: (row.status, row.rerun) for test_id, row in view.test_rows.items()}
+            facts["table"] = [str(view.query_one("#addons-test-results").get_row_at(index)[1]) for index in range(view.query_one("#addons-test-results").row_count)]
+            facts["report"] = {entry["id"]: entry["status"] for entry in view.test_report["tests"]}
+            view.test_rows = {}
+            view.action_rerun_failed()
+            facts["refused"] = [notice.text for notice in app.notifications.notices][-1]
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq(facts["list argv"], ("addons", "--test", "--list", "-f", "json"), "list job")
+        Assertion("addons/broken/manifest" in facts["ids"] and "addons/fake/manifest" in facts["ids"], f"ids: {facts['ids']}")
+        Assertion(facts["split"] and facts["progress hidden"], "tree shown, progress hidden before a run")
+        Assertion(facts["groups"][0].startswith("addons") and str(len(facts["ids"])) in facts["groups"][0], f"groups: {facts['groups']}")
+        Assertion.eq(facts["filter"], "addons/broken/*", "group node sets the filter")
+        progress, total, shown = facts["bar"]
+        Assertion(shown and progress == total == len(facts["ids"]), f"progress bar: {facts['bar']}")
+        Assertion(f"[{len(facts['ids'])}/{len(facts['ids'])}]" in facts["counters"] and "1 failed" in facts["counters"], f"counters: {facts['counters']}")
+        Assertion(facts["rerun enabled"], "Rerun failed enabled after a failure")
+        Assertion.eq(facts["rerun argv"], ("addons", "--test", "--filter", "addons/broken/manifest", "-f", "json"), "rerun job")
+        Assertion.eq(facts["rows"]["addons/broken/manifest"], ("failed", True), "rerun row")
+        Assertion(not facts["rows"]["addons/fake/manifest"][1], "passed rows are not rerun")
+        Assertion("FAIL rerun" in facts["table"], f"table: {facts['table']}")
+        Assertion.eq(facts["report"]["addons/broken/manifest"], "failed", "merged report")
+        Assertion("No failed addon test to rerun" in facts["refused"], f"refusal: {facts['refused']}")
 
 
 def JT_addons_off_session() -> None:
@@ -493,7 +699,9 @@ def JT_addons_no_language_left() -> None:
 def JT_addons_run_with_addons_languages_and_filter() -> None:
     """
         A check of a project with an addon: the Run panel names the checked languages, Findings offers the Language
-        filter (only with addons, UI-17) and keeps the rows of one language; a vanilla project shows neither.
+        filter as a Select of the filter bar (only with addons, UI-17, ui/04 section 5.2) whose options are the
+        languages of the report; choosing one keeps its rows, `x` clears it back to every language; a vanilla project
+        shows neither.
 
         Returns
         ----------
@@ -513,17 +721,27 @@ def JT_addons_run_with_addons_languages_and_filter() -> None:
             app.show_tab("findings")
             await wait_idle(app, pilot)
             pane: Any = app.pane("findings")
-            facts: dict[str, Any] = {"line": languages_line(app.session.analysed), "tile": pane.query_one("#filter-language").display}
-            set_view_filters(app, replace(view_filters(app), language="fake"))
-            pane.reload_view()
+            select: Any = pane.query_one("#filter-language")
+            facts: dict[str, Any] = {"line": languages_line(app.session.analysed), "tile": select.display, "kind": type(select).__name__,
+                                     "options": [value for _, value in select._options]}
+            select.value = "fake"
             await wait_idle(app, pilot)
+            await pilot.pause()
+            facts["filter"] = view_filters(app).language
             facts["languages"] = {row.language for row in pane.listed}
             facts["paths"] = {row.path for row in pane.listed}
+            set_view_filters(app, replace(view_filters(app), language=""))
+            pane.reload_view()
+            await wait_idle(app, pilot)
+            facts["cleared"] = (select.value, len({row.language for row in pane.listed}))
             return facts
         facts: dict[str, Any] = run_pilot(app, scenario)
         Assertion.eq(facts["line"], "Languages: c, fake", "run panel languages")
         Assertion(facts["tile"], "language filter hidden with addons")
+        Assertion.eq((facts["kind"], facts["options"]), ("Select", ["all", "c", "fake"]), "Select of the report languages")
+        Assertion.eq(facts["filter"], "fake", "the Select sets the view filter")
         Assertion.eq((facts["languages"], facts["paths"]), ({"fake"}, {"a.fake"}), "rows of the language")
+        Assertion.eq(facts["cleared"], ("all", 2), "cleared filter shows every language")
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root = make_project(Path(directory) / "plain", {"main.c": CLEAN_SOURCE})
         plain_app: Any = make_app(env, root)

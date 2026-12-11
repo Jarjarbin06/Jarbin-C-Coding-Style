@@ -9,16 +9,16 @@ one checks, its checks, its arguments and an example of code that follows it and
 
 ## Contents
 
-- [GNU-L1 No open bracket in column one inside a function](#gnu-l1-no-open-bracket-in-column-one-inside-a-function)
-- [GNU-L2 Indentation](#gnu-l2-indentation)
-- [GNU-L3 Curly brackets](#gnu-l3-curly-brackets)
-- [GNU-L4 Spaces](#gnu-l4-spaces)
-- [GNU-L5 Splitting expressions](#gnu-l5-splitting-expressions)
-- [GNU-L6 No extern declaration inside a function](#gnu-l6-no-extern-declaration-inside-a-function)
-- [GNU-L7 Declarations spanning lines](#gnu-l7-declarations-spanning-lines)
+- [CGNU-L1 No open bracket in column one inside a function](#cgnu-l1-no-open-bracket-in-column-one-inside-a-function)
+- [CGNU-L2 Indentation](#cgnu-l2-indentation)
+- [CGNU-L3 Curly brackets](#cgnu-l3-curly-brackets)
+- [CGNU-L4 Spaces](#cgnu-l4-spaces)
+- [CGNU-L5 Splitting expressions](#cgnu-l5-splitting-expressions)
+- [CGNU-L6 No extern declaration inside a function](#cgnu-l6-no-extern-declaration-inside-a-function)
+- [CGNU-L7 Declarations spanning lines](#cgnu-l7-declarations-spanning-lines)
 - [See also](#see-also)
 
-## GNU-L1 No open bracket in column one inside a function
+## CGNU-L1 No open bracket in column one inside a function
 
 Inside a function, no open brace, open parenthesis or open bracket is put in column one.
 
@@ -28,7 +28,7 @@ makes them cut the function in two.
 | Property      | Value                                                |
 |---------------|------------------------------------------------------|
 | ID            | `jccs:gnu/layout_inside_a_function_scope/column_one` |
-| Code          | `GNU-L1`                                             |
+| Code          | `CGNU-L1`                                            |
 | Severity      | `major`                                              |
 | Detection     | `automatic`                                          |
 | Applies to    | `c`, `h`                                             |
@@ -56,7 +56,7 @@ sum (int x, int y)
 }
 ```
 
-Code that breaks rule `GNU-L1`:
+Code that breaks rule `CGNU-L1`:
 
 ```c
 /* Return the sum of X and Y.  */
@@ -75,7 +75,7 @@ sum (int x, int y)
 
 Expected findings: line 6 (`opener`), line 8 (`opener`).
 
-## GNU-L2 Indentation
+## CGNU-L2 Indentation
 
 Each level is indented by 2 spaces; the braces of the body of a control statement are indented by one level and their
 content by one more; else, the while of a do-while and case labels line up with their statement or braces.
@@ -86,7 +86,7 @@ since continuation lines are only known roughly, lines are reported as questions
 | Property      | Value                                                 |
 |---------------|-------------------------------------------------------|
 | ID            | `jccs:gnu/layout_inside_a_function_scope/indentation` |
-| Code          | `GNU-L2`                                              |
+| Code          | `CGNU-L2`                                             |
 | Severity      | `minor`                                               |
 | Detection     | `heuristic`                                           |
 | Applies to    | `c`, `h`                                              |
@@ -148,7 +148,7 @@ compute (int x)
 }
 ```
 
-Code that breaks rule `GNU-L2`:
+Code that breaks rule `CGNU-L2`:
 
 ```c
 /* Compute something from X.  */
@@ -166,7 +166,7 @@ compute (int x)
 
 Expected findings: line 5 (`level`), line 7 (`level`), line 8 (`level`), line 9 (`level`).
 
-## GNU-L3 Curly brackets
+## CGNU-L3 Curly brackets
 
 Open and close braces are alone on their lines, including before else and around the body of a do-while, whose while
 starts its own line; a structure or enumeration body written on one line is accepted.
@@ -177,7 +177,7 @@ closing brace leaves one construct per line, as GNU indent and Emacs lay it out.
 | Property      | Value                                                    |
 |---------------|----------------------------------------------------------|
 | ID            | `jccs:gnu/layout_inside_a_function_scope/curly_brackets` |
-| Code          | `GNU-L3`                                                 |
+| Code          | `CGNU-L3`                                                |
 | Severity      | `minor`                                                  |
 | Detection     | `automatic`                                              |
 | Applies to    | `c`, `h`                                                 |
@@ -219,7 +219,7 @@ loop (int a)
 }
 ```
 
-Code that breaks rule `GNU-L3`:
+Code that breaks rule `CGNU-L3`:
 
 ```c
 /* Pair of numbers.  */
@@ -244,7 +244,7 @@ loop (int a)
 Expected findings: line 2 (`opening`), line 3 (`closing`), line 9 (`opening`), line 11 (`closing`), line 13 (`opening`),
 line 15 (`closing`).
 
-## GNU-L4 Spaces
+## CGNU-L4 Spaces
 
 A space goes before each open parenthesis, after a function name, a keyword such as if, while or return, and a space
 follows each comma, never preceded by one.
@@ -255,7 +255,7 @@ and keywords makes the code read uniformly.
 | Property      | Value                                            |
 |---------------|--------------------------------------------------|
 | ID            | `jccs:gnu/layout_inside_a_function_scope/spaces` |
-| Code          | `GNU-L4`                                         |
+| Code          | `CGNU-L4`                                        |
 | Severity      | `minor`                                          |
 | Detection     | `automatic`                                      |
 | Applies to    | `c`, `h`                                         |
@@ -284,7 +284,7 @@ max (int a, int b)
 }
 ```
 
-Code that breaks rule `GNU-L4`:
+Code that breaks rule `CGNU-L4`:
 
 ```c
 /* Return the larger of A and B.  */
@@ -300,7 +300,7 @@ max(int a,int b)
 Expected findings: line 3 (`parenthesis`), line 3 (`comma`), line 5 (`keyword`), line 5 (`parenthesis`), line 5
 (`comma`), line 7 (`parenthesis`).
 
-## GNU-L5 Splitting expressions
+## CGNU-L5 Splitting expressions
 
 An expression split over several lines is broken before an operator, not after one, and extra parentheses keep operators
 of different precedence off the same indentation level.
@@ -311,7 +311,7 @@ make the indentation follow the nesting, and Emacs keeps that indentation.
 | Property      | Value                                                          |
 |---------------|----------------------------------------------------------------|
 | ID            | `jccs:gnu/layout_inside_a_function_scope/expression_splitting` |
-| Code          | `GNU-L5`                                                       |
+| Code          | `CGNU-L5`                                                      |
 | Severity      | `minor`                                                        |
 | Detection     | `automatic`                                                    |
 | Applies to    | `c`, `h`                                                       |
@@ -338,7 +338,7 @@ fits (int foo_this_is_long, int bar, int remaining_condition)
 }
 ```
 
-Code that breaks rule `GNU-L5`:
+Code that breaks rule `CGNU-L5`:
 
 ```c
 /* Tell whether the values fit.  */
@@ -352,7 +352,7 @@ fits (int foo_this_is_long, int bar, int remaining_condition)
 
 Expected findings: line 5 (`break_before_operator`), line 2 (`precedence`).
 
-## GNU-L6 No extern declaration inside a function
+## CGNU-L6 No extern declaration inside a function
 
 Extern declarations, of variables or of functions, are never put inside a function.
 
@@ -362,7 +362,7 @@ while declarations at the top of the file or in a header are checked together.
 | Property      | Value                                                         |
 |---------------|---------------------------------------------------------------|
 | ID            | `jccs:gnu/layout_inside_a_function_scope/extern_declarations` |
-| Code          | `GNU-L6`                                                      |
+| Code          | `CGNU-L6`                                                     |
 | Severity      | `major`                                                       |
 | Detection     | `automatic`                                                   |
 | Applies to    | `c`, `h`                                                      |
@@ -393,7 +393,7 @@ trace (int value)
 }
 ```
 
-Code that breaks rule `GNU-L6`:
+Code that breaks rule `CGNU-L6`:
 
 ```c
 /* Return VALUE, traced when verbose.  */
@@ -409,7 +409,7 @@ trace (int value)
 
 Expected findings: line 5 (`extern`), line 6 (`prototype`).
 
-## GNU-L7 Declarations spanning lines
+## CGNU-L7 Declarations spanning lines
 
 A declaration of several variables never spans lines; each line starts a new declaration instead.
 
@@ -419,7 +419,7 @@ line, or several names on a single line, keeps every type next to its names.
 | Property      | Value                                                           |
 |---------------|-----------------------------------------------------------------|
 | ID            | `jccs:gnu/layout_inside_a_function_scope/variable_declarations` |
-| Code          | `GNU-L7`                                                        |
+| Code          | `CGNU-L7`                                                       |
 | Severity      | `major`                                                         |
 | Detection     | `automatic`                                                     |
 | Applies to    | `c`, `h`                                                        |
@@ -441,7 +441,7 @@ int baz;
 int qux;
 ```
 
-Code that breaks rule `GNU-L7`:
+Code that breaks rule `CGNU-L7`:
 
 ```c
 int    foo,

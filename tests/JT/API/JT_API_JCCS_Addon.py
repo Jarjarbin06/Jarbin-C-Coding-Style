@@ -2,7 +2,7 @@ import json
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
@@ -15,6 +15,7 @@ from jccs_api.errors import AddonError, AddonLoadError, ConfigError, InvalidErro
 from jccs_api.testing import check_manifest
 from sources.enums import ArgumentType
 from sources.errors.addons import AddonApiError
+from sources.explain.links import reference_link
 from sources.languages.kinds import GLOB_STRENGTH, NAME_STRENGTH, SHEBANG_STRENGTH
 from sources.rules.arguments import ArgumentSpec
 from tests.JT.API.fake_addon import FAKE_FILES, addon_package
@@ -29,6 +30,14 @@ FRONTEND: LazyRef = ref("jt_api_fake.frontend:FakeFrontend")
 
 # Text of the fake manifest, for variants.
 FAKE_ADDON: str = FAKE_FILES["jt_api_fake/addon.py"]
+
+# The fake manifest with a settings validator `jt_api_fake.settings:validate`.
+VALIDATED_ADDON: str = FAKE_ADDON.replace("    errors=", "    validate_settings=ref(\"jt_api_fake.settings:validate\"),\n    errors=")
+
+# A validator that refuses every value with a configuration error.
+REFUSING_VALIDATOR: str = (
+    "from jccs_api.errors import ConfigError\n\ndef validate(values):\n    raise ConfigError(f\"width {values['width']} is refused.\", key=\"width\")\n"
+)
 
 
 def _addon(**changes: Any) -> Addon:
@@ -96,7 +105,10 @@ def JT_addon_valid_manifest() -> None:
         Assertion.eq(addon.data_directory("rulesets"), directory / "rulesets" if directory else None, "data directory")
         Assertion.eq([label for label, _ in addon.references()],
                      ["languages.fake.frontend", "primitives", "fixers", "errors", "selftest"], "references")
+        Assertion.eq((addon.validate_settings, language.project_files), (None, ()), "optional fields")
         Assertion(not any(reference.resolved for _, reference in addon.references()), "references resolved at import")
+    validated: Addon = _addon(validate_settings=ref("json:dumps"))
+    Assertion.eq([label for label, _ in validated.references()], ["validate_settings"], "validator reference")
     explicit: Addon = _addon(module="my_addon.manifest", api=(1, 0), requires=("cpp>=1.0, <2", "other-lang"))
     Assertion.eq((explicit.module, explicit.api, explicit.required_names), ("my_addon.manifest", (1, 0), ("cpp", "other-lang")), "explicit fields")
     Assertion.eq(_addon().module, __name__, "module of a manifest built here")
@@ -176,6 +188,8 @@ def JT_addon_field_refusals() -> None:
         "requires malformed": {"requires": ("cpp>>1",)},
         "requires twice": {"requires": ("cpp", "cpp>=1")},
         "module not text": {"module": 3},
+        "validate_settings as function": {"validate_settings": len},
+        "validate_settings as text": {"validate_settings": "my.module:validate"},
     }
     for label, changes in cases.items():
         _refused(lambda changes=changes: _addon(**changes), label)
@@ -231,6 +245,12 @@ def JT_language_refusals() -> None:
     _refused(lambda: Language("lang", {"source": ("*.l",)}, FRONTEND, shebangs="python"), "shebangs as text")
     _refused(lambda: Language("lang", {"source": ("*.l",)}, FRONTEND, vocabulary="mod:VOCABULARY"), "vocabulary as text")
     _refused(lambda: Language("lang", {"source": ("*.l",)}, FRONTEND, comment_syntax=("",)), "empty comment marker")
+    for files in ("pyproject.toml", ("/etc/x.toml",), ("../x.toml",), ("*.toml",), ("conf/",), ("./x.toml",), ("a//b.toml",), ("a\\b.toml",),
+                  ("my file.toml",), ("x.toml", "x.toml"), ("",)):
+        _refused(lambda files=files: Language("lang", {"source": ("*.l",)}, FRONTEND, project_files=files), f"project_files {files!r}")
+    language: Language = Language("lang", {"source": ("*.l",)}, FRONTEND, project_files=["pyproject.toml", "conf/lang.cfg"])
+    Assertion.eq((language.project_files, Language("lang", {"source": ("*.l",)}, FRONTEND).project_files), (("pyproject.toml", "conf/lang.cfg"), ()),
+                 "project files normalised")
 
 
 def JT_language_kind_specs() -> None:
@@ -416,6 +436,20 @@ def _manifest_problems(overrides: dict[str, str | None]) -> tuple[str, ...]:
         return check_manifest(module.ADDON)
 
 
+def JT_check_manifest_validator() -> None:
+    """
+        `check_manifest` resolves `validate_settings` and calls it with the default values of the config keys: a
+        validator that accepts them passes.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    accepting: str = "def validate(values):\n    if values != {\"width\": 80}:\n        raise ValueError(values)\n"
+    Assertion.eq(_manifest_problems({"jt_api_fake/addon.py": VALIDATED_ADDON, "jt_api_fake/settings.py": accepting}), (), "sound validator")
+
+
 def JT_check_manifest_sound() -> None:
     """
         The fake addon passes `check_manifest`: references import and have the right types, the rulesets exist, no
@@ -459,6 +493,10 @@ def JT_check_manifest_refusals() -> None:
         "newer revision": ({base + "addon.py": FAKE_ADDON.replace("api=1,", f"api=(1, {jccs_api.API_REVISION + 1}),")}, "api: the addon needs jccs_api 1."),
         "missing rulesets": ({base + "addon.py": FAKE_ADDON.replace("rulesets=\"rulesets\"", "rulesets=\"rules\"")}, "rulesets: package-data directory 'rules' not found"),
         "reference into sources": ({base + "addon.py": FAKE_ADDON.replace("jt_api_fake.fixers:FIXERS", "sources.fixers.registry:FIXERS")}, "a reference points into 'sources'"),
+        "validator not callable": ({base + "addon.py": VALIDATED_ADDON, base + "settings.py": "validate = 3\n"}, "validate_settings: expected a function, got int"),
+        "validator refusing the defaults": ({base + "addon.py": VALIDATED_ADDON, base + "settings.py": REFUSING_VALIDATOR},
+                                            "validate_settings: the default values are refused: ConfigError: width 80 is refused."),
+        "validator missing": ({base + "addon.py": VALIDATED_ADDON}, "validate_settings: Cannot import"),
     }
     for label, (overrides, expected) in cases.items():
         problems: tuple[str, ...] = _manifest_problems(overrides)
@@ -495,6 +533,25 @@ def JT_addon_rule_pages() -> None:
 # ---------------------------------------------------------------------------
 
 # Test group of jccs_api.addon, the addon errors, check_manifest and jccs_api.docs (plan 18, section 4; plan 19).
+def JT_addon_docs_url_set_placeholder() -> None:
+    """
+        `docs_url` accepts the `{set}` placeholder, and `reference_link` fills it with the ruleset name of the rule
+        (empty when the rule has none).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    manifest: Addon = _addon(docs_url="https://example.org/{set}/{category}/{code}")
+    addons: dict[str, Any] = {"jccs-sample": SimpleNamespace(manifest=manifest)}
+    rule: Any = SimpleNamespace(docs_url=None, package="jccs-sample", from_addon=True, category="style", name="names",
+                                code="SMP-S1", id="sample:core/style/names", ruleset="core", builtin=False)
+    Assertion.eq(reference_link(rule, addons), "https://example.org/core/style/SMP-S1", "{set} filled")
+    rule.ruleset = None
+    Assertion.eq(reference_link(rule, addons), "https://example.org//style/SMP-S1", "{set} without a ruleset")
+
+
 JTT_JCCS_API_Addon: JarTest = JarTest()
 JTT_JCCS_API_Addon.fetch()
 

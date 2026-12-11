@@ -323,7 +323,7 @@ Rule selection for the whole project.
 - Without these keys, every rule of the [selected rulesets](#rulesets) whose status is not `preview` runs, with the
   custom rules. A selector that matches nothing is refused.
 - **`enable`:** may name single rules of a ruleset that is not selected, by code or qualified ID
-  (`enable = LNX-G1`): only those rules join the run. **JCCS** does not detect two rules that contradict each other.
+  (`enable = CLINUX-G1`): only those rules join the run. **JCCS** does not detect two rules that contradict each other.
 - **`custom_prefix`:** a custom rule whose `code` starts with another prefix is refused with exit code `3`. A custom
   rule without `code` is named by its ID.
 
@@ -395,6 +395,8 @@ width = 120
 - The section of an addon that is not in `[addons] enable` is refused: `Unknown section [addon:<name>]: the addon
   '<name>' is not enabled.`
 - Once the addon is loaded, an unknown key or a value of the wrong type or range is refused with exit code `3`.
+- An addon may refuse other values too, with its own error and code, at the line of the key: the run stops with exit
+  code `3` before any file is analysed.
 - With addons turned off for the run, the section is read without a check.
 
 ## `[files]`

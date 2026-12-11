@@ -76,9 +76,8 @@ MANUAL_CASES: dict[str, str] = {
 }
 
 # Cases not testable yet: not implemented, or no test yet (each is in the final report of the testing work). The
-# addon cases E135, E136, E138 and E140 are covered by the Addons group.
+# addon cases E135, E136, E138 and E140 are covered by the Addons group, E137 here.
 DEFERRED_CASES: dict[str, str] = {
-    "E137": "not implemented: the internal-error banner (E42) does not name the addon of a crashing check yet",
     "E104": "not implemented: no advisory lock <global>/ui/locks/<project id>.lock nor second-instance banner",
     "E130": "not implemented: run_ui installs no SIGTERM/SIGINT handler (UIE-07); needs the pty harness of CasesPilot",
     "E131": "not implemented: no SIGHUP handler nor `terminal hung up` log line (UIE-07)",
@@ -95,7 +94,6 @@ DEFERRED_CASES: dict[str, str] = {
     "E39": "no test yet: .JCCS/ deleted while the UI runs",
     "E40": "no test yet: git operation during a check (banner)",
     "E41": "no test yet: project root removed while open",
-    "E42": "no test yet: a check crashes on a file (internal-error banner)",
     "E43": "no test yet: check_project raises",
     "E44": "no test yet: partial parse of a file",
     "E45": "no test yet: no active rule",
@@ -854,6 +852,78 @@ def JT_case_invalid_configuration_has_no_migration_button() -> None:
         banner, button = run_pilot(app, scenario)
         Assertion("Configuration invalid" in banner, f"E19 banner: {banner}")
         Assertion(not button, "migration action on a 3.0.0 file")
+
+
+# ---------------------------------------------------------------------------
+# Addons (ui/10 section 13)
+# ---------------------------------------------------------------------------
+
+def _crash_row(path: str, message: str, data: dict[str, str]) -> Any:
+    """
+        A `jccs/internal-error` row of a report model, as `crash_lines` reads it.
+
+        Parameters
+        ----------
+        path : str
+            File of the crash.
+        message : str
+            Diagnostic message.
+        data : dict[str, str]
+            Diagnostic data (`addon` for a check of an addon).
+
+        Returns
+        ----------
+        Any
+            An object with `rule_id`, `path`, `message` and `diagnostic.data`.
+    """
+    from types import SimpleNamespace
+
+    return SimpleNamespace(rule_id="jccs/internal-error", path=path, message=message, diagnostic=SimpleNamespace(data=data))
+
+
+def JT_case_addon_check_crash_banner() -> None:
+    """
+        A check of an addon crashes (ui/10 E137): the Overview banner names the addon (distribution and version, from
+        `data.addon` of the `jccs/internal-error` diagnostic) and the issues URL of its manifest; a crash of a JCCS
+        check keeps the E42 line (`crash_lines`, one line per addon).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.backend.addons import crash_lines
+    from sources.ui.text import plural
+    from tests.JT.ADDONS.sandbox import addon_sandbox
+
+    crash: str = "        \"\"\"\n        view: Any = project_view(run)\n        for source in run.files:\n            unit: Any = view.unit(source.path)\n            if not isinstance(unit, SampleUnit):\n                continue\n            for token in unit.tokens:"
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
+        source: Path = sandbox.sample_copy({"primitives.py": [(crash, crash.replace("        view: Any", "        raise RuntimeError(\"boom\")\n        view: Any", 1))]})
+        root: Path = make_project(Path(directory) / "demo", {"main.c": CLEAN_SOURCE, "main.smp": "let total = 1\n"})
+        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 3\n\n[addons]\nenable = sample\n", encoding="utf-8")
+        app: Any = make_app(env, root, addon_candidates=sandbox.candidates(source))
+
+        async def scenario(app: Any, pilot: Any) -> tuple[str, list[Any]]:
+            await wait_idle(app, pilot)
+            await wait_for(pilot, lambda: app.session.analysed is not None and not app.session.running, 30)
+            app.show_tab("overview")
+            await wait_idle(app, pilot)
+            from sources.ui.tabs.findings.model import current_model
+
+            return str(app.pane("overview").query_one("#overview-notes").render()), list(current_model(app).rows)
+        banner, rows = run_pilot(app, scenario)
+    crashed: list[Any] = [row for row in rows if row.rule_id == "jccs/internal-error"]
+    Assertion(crashed and all(row.diagnostic.data.get("addon") == "jccs-sample 0.1.0" for row in crashed), f"rows: {[row.message for row in crashed]}")
+    Assertion("1 internal error in addon jccs-sample 0.1.0: a check crashed on main.smp. Report them to the addon author at "
+              "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues." in banner.replace("\n", " "), f"E137 banner: {banner}")
+    lines: list[str] = crash_lines([_crash_row("a.c", "check 'x' crashed: boom", {}),
+                                    _crash_row("b.py", "crashed: boom; report it at https://e.test/issues", {"addon": "jccs-py 1.0.0"}),
+                                    _crash_row("c.py", "crashed: boom; report it at https://e.test/issues", {"addon": "jccs-py 1.0.0"})], plural)
+    Assertion.eq(lines, ["1 internal error: a check crashed on a.c. Its results are missing for that file; report the bug with the log (System > Logs).",
+                         "2 internal errors in addon jccs-py 1.0.0: a check crashed on b.py, c.py. Report them to the addon author at https://e.test/issues."],
+                 "E42 and E137 lines")
+    Assertion.eq(crash_lines([_crash_row("d.py", "crashed: boom", {"addon": "jccs-x 2.0"})], plural),
+                 ["1 internal error in addon jccs-x 2.0: a check crashed on d.py. Report them to the addon author."], "addon without issues URL")
 
 
 # ---------------------------------------------------------------------------

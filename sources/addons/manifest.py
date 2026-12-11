@@ -18,6 +18,19 @@ def _supported_api() -> tuple[int, int]:
     return API_VERSION, API_REVISION
 
 
+def supported_api() -> tuple[int, int]:
+    """
+        API version and revision this JCCS provides to addons, for the modules outside `sources/addons/` that must
+        not import `jccs_api` (API-03), such as the API check of `jccs update` (plan 18, section 8).
+
+        Returns
+        ----------
+        tuple[int, int]
+            (major, revision).
+    """
+    return _supported_api()
+
+
 def check_api(manifest: Any, candidate: AddonCandidate, supported: tuple[int, int] | None = None) -> None:
     """
         Refuse a manifest written for another `jccs_api` major version, or a newer revision (plan 18, section 8).

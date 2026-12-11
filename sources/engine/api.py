@@ -23,7 +23,7 @@ from sources.engine.incremental import CachedProject, CacheStatistics, load_proj
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
 from sources.engine.runner import RunResult, run_plan
-from sources.engine.scanner import LoadedFiles, discover_files, load_files
+from sources.engine.scanner import LoadedFiles, discover_files, load_files, read_project_files
 from sources.enums import ExitCode, SeverityLevel
 from sources.errors.config import ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
@@ -124,6 +124,8 @@ class FixRecord:
             Fix primitive.
         line : int
             Line of the diagnostic before fixing.
+        applicability : str
+            `safe`, or `unsafe` for a fix applied with `--unsafe-fixes`.
     """
 
     path: str
@@ -132,6 +134,7 @@ class FixRecord:
     code: str
     kind: str
     line: int
+    applicability: str = "safe"
 
 
 @dataclass(frozen=True, slots=True)
@@ -675,11 +678,13 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         contents[buffered] = settings.buffer[1]
     watch.lap("discover")
     skipped: dict[str, str] = {path: reason for path, reason in loaded.skipped.items() if path != buffered}
+    registry: Any = addons.languages if len(addons) else None
+    project_files: Mapping[str, str] | None = read_project_files(root, registry.project_files(languages.checked)) if registry is not None else None
     store, problem = open_cache(cache_directory, writable=settings.buffer is None, addons=addons)
     statistics: CacheStatistics = CacheStatistics(cache_directory, problem=problem)
     try:
-        context: dict[str, Any] = {"languages": addons.languages if len(addons) else None, "checked": languages.checked, "file_kinds": config.files,
-                                   "addon_settings": config.addon_settings}
+        context: dict[str, Any] = {"languages": registry, "checked": languages.checked, "file_kinds": config.files,
+                                   "addon_settings": config.addon_settings, "project_files": project_files}
         cached: CachedProject | None = load_project(contents, root=str(root), skipped=skipped, store=store, **context) if store is not None else None
         project: ProjectContext = cached.project if cached is not None else build_project_context(contents, root=str(root), skipped=skipped, **context)
         watch.lap("analyze")

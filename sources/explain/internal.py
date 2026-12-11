@@ -1,6 +1,6 @@
 from types import MappingProxyType
 
-from sources.constants import ENCODING_CODE, FILE_SKIPPED_CODE, FIX_REJECTED_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE
+from sources.constants import ANALYSIS_ERROR_CODE, ENCODING_CODE, FILE_SKIPPED_CODE, FIX_REJECTED_CODE, INTERNAL_ERROR_CODE, SYNTAX_ERROR_CODE
 from sources.explain.model import InternalCode
 
 
@@ -36,5 +36,13 @@ INTERNAL_CODES: MappingProxyType[str, InternalCode] = MappingProxyType({
         "the message names, not in the checked code.",
         "Report it with the output of jccs info --build and the smallest file that reproduces it: to the addon when "
         "the message names one (at the address it gives), else to JCCS.",
+    ),
+    ANALYSIS_ERROR_CODE: InternalCode(
+        "Analysis error",
+        "The frontend of the file's language crashed on it, so no rule checked this file. The other files were "
+        "checked, and the run exits 1. It is a bug in the addon (or JCCS) the message names, not in the checked code.",
+        "Report it with the output of jccs info --build and the smallest file that reproduces it, to the addon the "
+        "message names (at the address it gives), else to JCCS. Until it is fixed, exclude the file or map it to none "
+        "in [files].",
     ),
 })

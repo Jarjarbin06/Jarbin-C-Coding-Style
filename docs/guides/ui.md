@@ -137,7 +137,8 @@ Tabs `1` to `6` are disabled without a project. Each tab is the screen of one or
   section, shown by default only for a run with addons whose results cover more than one language.
 - **Project:** the configuration editor has a structured view and a raw view (`t`), checks the file with the same
   loader as `jccs check`, and saves after a diff. `f` switches to the global `config.ini`. The context line shows the
-  schema of the file (`(schema 3)`), and the structured view lists the `[rulesets]` and `[addons]` sections. In the
+  schema of the file (`(schema 3)`), and the structured view lists the `[rulesets]` and `[addons]` sections. Below
+  schema 3, the `[jccs]` section offers `U upgrade to schema 3`. In the
   global file, `[addons] disable` applies to every project on this machine. **Presets** lists the addon presets after
   the others, qualified (`python:pep8`, source `addon`) and read-only.
 - **System:** the UI runs `jccs doctor --offline` once per session; a sub-tab that needs attention is marked.
@@ -249,6 +250,19 @@ Choosing another set:
 
 The **Rules** tab follows the same choice: the chosen set is `selected`, the others are `not selected`.
 
+To change the set of the project, put the cursor on a package or a ruleset of the **Catalogue** and press `L` (or
+choose **Ruleset of** in the menu of the node). Choose the language when the package has several, then the set. The
+UI checks the file with the loader of `jccs check`, shows the diff of `.JCCS/.jccs.ini`, and writes it on **Save**:
+
+```diff
+ [rulesets]
+-c =
++c = linux
+```
+
+The default set of the language writes an empty value. The action is refused while the **Rules** tab has unsaved
+changes: save or revert them first. A set given with `jccs ui --ruleset` still wins for the session.
+
 ## The Rules tab
 
 The **Catalogue** tree has three levels: package, ruleset, category. The `jccs` package holds the built-in sets, the
@@ -280,8 +294,8 @@ selected one first and open, the others closed:
 ## Addons
 
 [Addons](addons.md) add languages and rules (since 3.0.0). The UI reads them as the command line does, and never
-installs, removes or enables one: install them in the terminal, and enable them in `[addons] enable` of
-**Project** > **Configuration**.
+installs or removes one: install them in the terminal. Enabling one, its settings, and turning one off on this
+machine are changes of the configuration, shown as a diff before they are written.
 
 **Project** > **Addons** shows `jccs addons --list`: one row per installed or enabled addon, with its version, source
 (`installed` or `path`), API, state for the project and summary. The state is `enabled`, `required`, `available`,
@@ -295,14 +309,32 @@ installs, removes or enables one: install them in the terminal, and enable them 
 | `I` | Copy the install command of the selected addon                                      |
 | `t` | Test the selected addon with `jccs addons --test <name>`                            |
 | `T` | Test every addon with `jccs addons --test`                                          |
+| `F` | Rerun the failed tests of the last test run                                         |
 | `X` | Export the report of the last test run as text, json or junit                       |
+| `e` | Enable the selected addon in the project: adds it to `[addons] enable`              |
+| `d` | Disable the selected addon in the project                                           |
+| `o` | Settings of the selected addon: the `[addon:<name>]` form                           |
+| `D` | Disable the selected addon on this machine, or enable it again                      |
+
+The buttons of the second row do the same; a button that cannot act now is dimmed, with the reason as its tooltip.
 
 - **Details:** the right pane shows `jccs addons --show <name>` for the selected addon, then the output of the last
   check. A broken addon shows its error, and the check ends with exit code `3`.
 - **Tests:** `t` and `T` run the checks that the addons ship, in a child process, as **System** > **Self-test**
-  runs `jccs test`. The **Filter**, **Seed** and **Timeout** fields of the test bar become `--filter`, `--seed` and
-  `--timeout`. The results table lists the failures first, and the line above it gives the counts and the exit code:
-  `84` when a test fails.
+  runs `jccs test`. The test tree lists `jccs addons --test --list`, grouped by addon; selecting a group or a test
+  sets the **Filter**. The **Filter**, **Seed** and **Timeout** fields of the test bar become `--filter`, `--seed` and
+  `--timeout`. While the tests run, a progress bar and the counters follow them. The results table lists the
+  failures first, and the line above it gives the counts and the exit code: `84` when a test fails. `F` (**Rerun
+  failed**) runs each failed test again with `jccs addons --test --filter <id>`, and marks its row `rerun`; more than
+  20 failures ask to rerun their groups instead.
+- **Update:** the confirmation of **System** > **Update** (update, pin and roll back) lists the installed addons that
+  the target version would make invalid, with the warnings of `jccs update`:
+
+  ```text
+  Addons that would become invalid with 2.4.0:
+  - the addon jccs-sample 0.1.0 will be invalid: JCCS 2.4.0 has no addon support (addons need JCCS 3.0.0 or newer); it stays unused until JCCS is updated again
+  ```
+
 - **Missing addon:** an addon that the project enables but that is not installed gives a banner, with the command
   to install it:
 
@@ -312,18 +344,43 @@ installs, removes or enables one: install them in the terminal, and enable them 
 
   `<python>` is the Python interpreter of **JCCS**.
 
-- **Invalid addon:** its row reads `invalid: <reason>`, for example an addon written for another API.
+- **Invalid addon:** its row reads `invalid: <reason>`, for example an addon written for another API. It cannot be
+  enabled.
+- **Enable and Disable:** `e` adds the addon to `[addons] enable` of `.JCCS/.jccs.ini`. `d` removes it with
+  everything that only exists with it: its `[addon:<name>]` section, its languages in `[jccs] languages`,
+  `[rulesets]` and `[files]`, and its rules in `[rules]`, `[override:<glob>]` and `[rule:<id>]`. Each change is
+  checked with the loader of `jccs check`, then shown as a diff; **Save** writes the file, **Cancel** keeps the
+  change unsaved in **Project** > **Configuration** (<kbd>Ctrl</kbd>+<kbd>S</kbd> saves it, `u` reverts it).
+- **Settings:** `o` opens a form with one field per setting of the addon (from `jccs addons --show <name>`): its
+  type, default and description. A value of the wrong type disables **Save**; an empty field means the default. The
+  diff then shows the `[addon:<name>]` section:
+
+  ```diff
+  +[addon:sample]
+  +max_statements = 12
+  ```
+
+- **Machine disable:** `D` adds the addon to `[addons] disable` of the global `config.ini`: no project loads it on
+  this machine, and its row reads `disabled`. `D` again removes it.
+- **Crash of an addon check:** for the `jccs/internal-error` rows of **Findings**, **Overview** names the addon and
+  where to report the bug:
+
+  ```text
+  1 internal error in addon jccs-sample 0.1.0: a check crashed on main.smp. Report them to the addon author at https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues.
+  ```
+
 - **Rules:** the **Rules** tab lists the rules of the enabled addons in their own package, after `jccs` and
   `project`, with the origin `addon:<name>`, as `jccs rule --list` does. Their files are read-only.
 - **Languages:** after a check of a project with addons, the Rules section of the Run panel names the checked
-  languages (`Languages: c, fake`) and the skipped ones. **Findings** gains a `lang:` filter and an optional
-  **Language** column. A project without addons shows neither.
+  languages (`Languages: c, fake`) and the skipped ones. **Findings** gains a **Language** list in its filter bar
+  (`lang: all`, then each language of the report) and an optional **Language** column. A project without addons
+  shows neither.
 - **Completion:** **System** > **Shell** previews and installs the completion script with the installed addons, as
-  `jccs --completion` does.
+  `jccs --completion` does: their names, languages, presets, rulesets, rule codes, IDs and categories.
 
 `jccs ui --no-addons` (or `JCCS_DISABLE_ADDONS=1`) runs every job of the session without addons. The header shows
 `addons off`, every row of **Project** > **Addons** is `disabled` with a banner, `c`, `C`, `t` and `T` are refused,
-and the addon rules are absent from **Rules**.
+and the addon rules are absent from **Rules**. `e`, `d` and `D` still edit the configuration; `o` needs the addons.
 
 When the project only checks addon languages and the addons are off, the check is refused with exit code `4`.
 **Overview** and **Findings** show the message of `jccs check`:
@@ -487,10 +544,6 @@ Every key is in [Configuration file](../reference/configuration-file.md#ui). The
 - **Run panel:** the Baseline, Parallel workers and Timeout fields are shown but disabled, as the flags are not
   available yet.
 - **One project at a time:** opening another project closes the current one.
-- **Ruleset of the project:** the Rules tab cannot write `[rulesets]` yet. Edit it in **Project** >
-  **Configuration**, or use `--ruleset` and the Run panel for a session.
-- **Schema upgrade:** **Project** > **Configuration** offers `U upgrade to schema 3` even when the file is already at
-  schema 3.
 - **Crash:** the UI restores the terminal, prints `jccs: internal error: the traceback is in <file>`, and exits with
   exit code `1`. The file is `~/.JCCS-global/logs/ui-<time>.log`; **System** > **Logs** lists it.
 

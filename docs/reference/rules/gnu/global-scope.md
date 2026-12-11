@@ -9,18 +9,18 @@ checks, its arguments and an example of code that follows it and code that break
 
 ## Contents
 
-- [GNU-G1 Static storage initialization](#gnu-g1-static-storage-initialization)
-- [GNU-G2 Form feeds](#gnu-g2-form-feeds)
-- [GNU-G3 File header comment](#gnu-g3-file-header-comment)
-- [GNU-G4 Comments in English](#gnu-g4-comments-in-english)
-- [GNU-G5 Comment sentences](#gnu-g5-comment-sentences)
-- [GNU-G6 Comments on static and global variables](#gnu-g6-comments-on-static-and-global-variables)
-- [GNU-G7 Comments on #else and #endif](#gnu-g7-comments-on-else-and-endif)
-- [GNU-G8 Placement of function declarations](#gnu-g8-placement-of-function-declarations)
-- [GNU-G9 Character set](#gnu-g9-character-set)
+- [CGNU-G1 Static storage initialization](#cgnu-g1-static-storage-initialization)
+- [CGNU-G2 Form feeds](#cgnu-g2-form-feeds)
+- [CGNU-G3 File header comment](#cgnu-g3-file-header-comment)
+- [CGNU-G4 Comments in English](#cgnu-g4-comments-in-english)
+- [CGNU-G5 Comment sentences](#cgnu-g5-comment-sentences)
+- [CGNU-G6 Comments on static and global variables](#cgnu-g6-comments-on-static-and-global-variables)
+- [CGNU-G7 Comments on #else and #endif](#cgnu-g7-comments-on-else-and-endif)
+- [CGNU-G8 Placement of function declarations](#cgnu-g8-placement-of-function-declarations)
+- [CGNU-G9 Character set](#cgnu-g9-character-set)
 - [See also](#see-also)
 
-## GNU-G1 Static storage initialization
+## CGNU-G1 Static storage initialization
 
 Static storage written during execution is initialized by explicit C code; initialized declarations are kept for data
 that never changes.
@@ -31,7 +31,7 @@ reloading keeps the old values, while explicit initialization code sets them aga
 | Property      | Value                                                 |
 |---------------|-------------------------------------------------------|
 | ID            | `jccs:gnu/global_scope/static_storage_initialization` |
-| Code          | `GNU-G1`                                              |
+| Code          | `CGNU-G1`                                             |
 | Severity      | `major`                                               |
 | Detection     | `automatic`                                           |
 | Applies to    | `c`, `h`                                              |
@@ -62,7 +62,7 @@ init_counters (void)
 }
 ```
 
-Code that breaks rule `GNU-G1`:
+Code that breaks rule `CGNU-G1`:
 
 ```c
 /* Number of files processed.  */
@@ -82,7 +82,7 @@ count_file (void)
 
 Expected findings: line 2 (`written_after_initializer`), line 5 (`written_after_initializer`).
 
-## GNU-G2 Form feeds
+## CGNU-G2 Form feeds
 
 Form feed characters divide the program into pages at logical places, never inside a function, and each one stands alone
 on its line.
@@ -93,7 +93,7 @@ and one mixed with code is easy to miss.
 | Property      | Value                              |
 |---------------|------------------------------------|
 | ID            | `jccs:gnu/global_scope/form_feeds` |
-| Code          | `GNU-G2`                           |
+| Code          | `CGNU-G2`                          |
 | Severity      | `minor`                            |
 | Detection     | `automatic`                        |
 | Applies to    | `c`, `h`                           |
@@ -112,13 +112,13 @@ Code that follows the rule:
 
 (binary content)
 
-Code that breaks rule `GNU-G2`:
+Code that breaks rule `CGNU-G2`:
 
 (binary content)
 
 Expected findings: line 3 (`alone_on_line`), line 11 (`inside_function`).
 
-## GNU-G3 File header comment
+## CGNU-G3 File header comment
 
 Each source file starts with a brief comment giving its name and a line or two about its overall purpose; the file
 holding main says briefly what the program is for.
@@ -129,7 +129,7 @@ elsewhere, and in the file of main it says what the program does.
 | Property      | Value                               |
 |---------------|-------------------------------------|
 | ID            | `jccs:gnu/global_scope/file_header` |
-| Code          | `GNU-G3`                            |
+| Code          | `CGNU-G3`                           |
 | Severity      | `minor`                             |
 | Detection     | `automatic`                         |
 | Applies to    | `c`, `h`                            |
@@ -159,7 +159,7 @@ main (void)
 }
 ```
 
-Code that breaks rule `GNU-G3`:
+Code that breaks rule `CGNU-G3`:
 
 `a.c`:
 
@@ -177,7 +177,7 @@ int total;
 Expected findings: `a.c` line 1 (`missing`), `a.c` line 1 (`file_purpose`), `b.c` line 1 (`file_name`), `b.c` line 1
 (`file_purpose`).
 
-## GNU-G4 Comments in English
+## CGNU-G4 Comments in English
 
 The comments of a GNU program are written in English.
 
@@ -187,7 +187,7 @@ by a checker, so the rule is a review question.
 | Property      | Value                                    |
 |---------------|------------------------------------------|
 | ID            | `jccs:gnu/global_scope/comment_language` |
-| Code          | `GNU-G4`                                 |
+| Code          | `CGNU-G4`                                |
 | Severity      | `minor`                                  |
 | Detection     | `manual`                                 |
 | Applies to    | `c`, `h`                                 |
@@ -208,7 +208,7 @@ Code that follows the rule:
 int count;
 ```
 
-Code that breaks rule `GNU-G4`:
+Code that breaks rule `CGNU-G4`:
 
 ```c
 /* bad.c -- commentaires en francais.  */
@@ -217,7 +217,7 @@ int count;
 
 Expected findings: line 1 (`english`).
 
-## GNU-G5 Comment sentences
+## CGNU-G5 Comment sentences
 
 Comments are complete sentences that start with a capital letter (a lower-case identifier keeps its spelling), with two
 spaces after the end of each sentence.
@@ -228,7 +228,7 @@ prose, while changing the case of an identifier would name something else.
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:gnu/global_scope/comment_sentences` |
-| Code          | `GNU-G5`                                  |
+| Code          | `CGNU-G5`                                 |
 | Severity      | `minor`                                   |
 | Detection     | `heuristic`                               |
 | Applies to    | `c`, `h`                                  |
@@ -257,7 +257,7 @@ int truncate_lines;
 int display_width;
 ```
 
-Code that breaks rule `GNU-G5`:
+Code that breaks rule `CGNU-G5`:
 
 ```c
 /* bad.c -- sentences in comments.  */
@@ -268,7 +268,7 @@ int truncate_lines;
 Expected findings: line 2 (`two_spaces`), line 2 (`capital_letter`), line 2 (`two_spaces`), line 1
 (`complete_sentences`).
 
-## GNU-G6 Comments on static and global variables
+## CGNU-G6 Comments on static and global variables
 
 Each static variable and each global variable has a comment before it saying what it holds.
 
@@ -278,7 +278,7 @@ definition, where readers look for it.
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:gnu/global_scope/variable_comments` |
-| Code          | `GNU-G6`                                  |
+| Code          | `CGNU-G6`                                 |
 | Severity      | `minor`                                   |
 | Detection     | `automatic`                               |
 | Applies to    | `c`, `h`                                  |
@@ -310,7 +310,7 @@ next_number (void)
 }
 ```
 
-Code that breaks rule `GNU-G6`:
+Code that breaks rule `CGNU-G6`:
 
 ```c
 int truncate_lines;
@@ -328,7 +328,7 @@ next_number (void)
 
 Expected findings: line 1 (`missing`), line 2 (`missing`), line 8 (`missing`).
 
-## GNU-G7 Comments on #else and #endif
+## CGNU-G7 Comments on #else and #endif
 
 Every #endif has a comment, except for short conditionals that are not nested, and every #else has one; the comment
 states the condition with its sense, such as "not foo" after #ifndef foo.
@@ -339,7 +339,7 @@ which condition flips or ends, and its sense tells when the code runs.
 | Property      | Value                                        |
 |---------------|----------------------------------------------|
 | ID            | `jccs:gnu/global_scope/conditional_comments` |
-| Code          | `GNU-G7`                                     |
+| Code          | `CGNU-G7`                                    |
 | Severity      | `minor`                                      |
 | Detection     | `automatic`                                  |
 | Applies to    | `c`, `h`                                     |
@@ -381,7 +381,7 @@ int big;
 #endif /* WINDOWSNT */
 ```
 
-Code that breaks rule `GNU-G7`:
+Code that breaks rule `CGNU-G7`:
 
 ```c
 #ifdef foo
@@ -407,7 +407,7 @@ int e;
 
 Expected findings: line 3 (`else`), line 5 (`sense`), line 11 (`endif`), line 19 (`sense`).
 
-## GNU-G8 Placement of function declarations
+## CGNU-G8 Placement of function declarations
 
 Declarations of external functions and of functions defined later in the file all go in one place near the beginning of
 the file, before the first function definition, or in a header file.
@@ -418,7 +418,7 @@ to miss and to leave out of date.
 | Property      | Value                                         |
 |---------------|-----------------------------------------------|
 | ID            | `jccs:gnu/global_scope/external_declarations` |
-| Code          | `GNU-G8`                                      |
+| Code          | `CGNU-G8`                                     |
 | Severity      | `minor`                                       |
 | Detection     | `automatic`                                   |
 | Applies to    | `c`, `h`                                      |
@@ -452,7 +452,7 @@ helper (int value)
 }
 ```
 
-Code that breaks rule `GNU-G8`:
+Code that breaks rule `CGNU-G8`:
 
 ```c
 /* Return one.  */
@@ -467,7 +467,7 @@ static int helper (int value);
 
 Expected findings: line 8 (`after_definition`).
 
-## GNU-G9 Character set
+## CGNU-G9 Character set
 
 Comments stick to the ASCII character set unless the application domain gives a good reason, and a file that needs
 non-ASCII characters uses one encoding, preferably UTF-8.
@@ -478,7 +478,7 @@ on the domain, so a match is a question rather than a verdict.
 | Property      | Value                                 |
 |---------------|---------------------------------------|
 | ID            | `jccs:gnu/global_scope/character_set` |
-| Code          | `GNU-G9`                              |
+| Code          | `CGNU-G9`                             |
 | Severity      | `minor`                               |
 | Detection     | `heuristic`                           |
 | Applies to    | `c`, `h`                              |
@@ -499,7 +499,7 @@ Code that follows the rule:
 char const *month = "Floréal";
 ```
 
-Code that breaks rule `GNU-G9`:
+Code that breaks rule `CGNU-G9`:
 
 ```c
 /* Name of the month: Floréal.  */

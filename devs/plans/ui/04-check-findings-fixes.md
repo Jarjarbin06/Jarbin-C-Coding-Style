@@ -34,7 +34,7 @@ editor and the `-c` switch (plan 08), the shell, keymap rules and modals (plan 0
 symbols and widgets (plan 03, named here generically: badge, tile, gauge, toggle, select, list editor, banner).
 
 Console-only flags (UIC-07) are not covered: `-s`, `--super-silent`, `--extreme-silent`, `--ci`, `--exit-zero`,
-`--stdin`, `--stdin-filename`.
+`--stdin`, `--stdin-filename`, `--unsafe-fixes`.
 
 ## 2. Run settings
 

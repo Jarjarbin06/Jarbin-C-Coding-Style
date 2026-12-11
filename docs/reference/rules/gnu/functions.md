@@ -7,7 +7,7 @@
 The rules of the `functions` category of the GNU Coding Standards ruleset (`jccs:gnu`): what each one checks, its
 checks, its arguments and an example of code that follows it and code that breaks it.
 
-## GNU-F1 Line length
+## CGNU-F1 Line length
 
 Keep the length of source lines to 79 characters or less.
 
@@ -16,7 +16,7 @@ Short lines stay readable in narrow terminals, diffs, listings and mail. They ne
 | Property      | Value                            |
 |---------------|----------------------------------|
 | ID            | `jccs:gnu/functions/line_length` |
-| Code          | `GNU-F1`                         |
+| Code          | `CGNU-F1`                        |
 | Severity      | `minor`                          |
 | Detection     | `automatic`                      |
 | Applies to    | `c`, `h`                         |
@@ -48,7 +48,7 @@ main (void)
 }
 ```
 
-Code that breaks rule `GNU-F1`:
+Code that breaks rule `CGNU-F1`:
 
 ```c
 int
@@ -60,7 +60,7 @@ main (void)
 
 Expected findings: line 4 (`columns`).
 
-## GNU-F2 Function definition layout
+## CGNU-F2 Function definition layout
 
 In a function definition, the name of the function starts in column one, after the return type on its own line, and the
 open brace of the body is in column one.
@@ -71,7 +71,7 @@ invisible to them.
 | Property      | Value                                  |
 |---------------|----------------------------------------|
 | ID            | `jccs:gnu/functions/definition_layout` |
-| Code          | `GNU-F2`                               |
+| Code          | `CGNU-F2`                              |
 | Severity      | `major`                                |
 | Detection     | `automatic`                            |
 | Applies to    | `c`, `h`                               |
@@ -105,7 +105,7 @@ lots_of_args (int an_integer, long a_long, short a_short,
 }
 ```
 
-Code that breaks rule `GNU-F2`:
+Code that breaks rule `CGNU-F2`:
 
 ```c
 int main (void) {
@@ -119,7 +119,7 @@ int get_one (void)
 
 Expected findings: line 1 (`name_column`), line 1 (`brace_column`), line 4 (`name_column`), line 5 (`brace_column`).
 
-## GNU-F3 Function comments
+## CGNU-F3 Function comments
 
 Each function has a comment before it saying what it does, what arguments it gets and what their values mean, and the
 meaning of its return value; argument values are named in upper case.
@@ -130,7 +130,7 @@ reading the body, and upper-case names such as NODE_NUM tie each sentence to a p
 | Property      | Value                                  |
 |---------------|----------------------------------------|
 | ID            | `jccs:gnu/functions/function_comments` |
-| Code          | `GNU-F3`                               |
+| Code          | `CGNU-F3`                              |
 | Severity      | `minor`                                |
 | Detection     | `automatic`                            |
 | Applies to    | `c`, `h`                               |
@@ -157,7 +157,7 @@ inode_of (char const *name)
 }
 ```
 
-Code that breaks rule `GNU-F3`:
+Code that breaks rule `CGNU-F3`:
 
 ```c
 int

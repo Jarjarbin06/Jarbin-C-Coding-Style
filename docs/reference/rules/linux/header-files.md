@@ -7,7 +7,7 @@
 The rules of the `header_files` category of the Linux kernel coding style ruleset (`jccs:linux`): what each one checks,
 its checks, its arguments and an example of code that follows it and code that breaks it.
 
-## LNX-H1 Macros
+## CLINUX-H1 Macros
 
 Enums are preferred for related constants and inline functions for macros resembling functions; macros with several
 statements are enclosed in a do-while block; function-like macros with unused parameters, or evaluating parameters with
@@ -22,7 +22,7 @@ these traps, and parentheses and a do-while block make each expansion behave as 
 | Property      | Value                            |
 |---------------|----------------------------------|
 | ID            | `jccs:linux/header_files/macros` |
-| Code          | `LNX-H1`                         |
+| Code          | `CLINUX-H1`                      |
 | Severity      | `major`                          |
 | Detection     | `automatic`                      |
 | Applies to    | `c`, `h`                         |
@@ -56,7 +56,7 @@ Code that follows the rule:
 	} while (0)
 ```
 
-Code that breaks rule `LNX-H1`:
+Code that breaks rule `CLINUX-H1`:
 
 ```c
 #define CONSTEXP CONSTANT | 3
@@ -72,7 +72,7 @@ Expected findings: line 1 (`related_constants`), line 1 (`constant_parentheses`)
 (`control_flow`), line 5 (`function_like`), line 5 (`unused_parameter`), line 6 (`function_like`), line 6
 (`parameter_parentheses`).
 
-## LNX-H2 Conditional compilation
+## CLINUX-H2 Conditional compilation
 
 Preprocessor conditionals are kept out of .c files where possible, in headers that provide no-op stubs; entire functions
 are compiled out rather than portions of functions or expressions; __maybe_unused and IS_ENABLED are preferred to
@@ -85,7 +85,7 @@ block it closes.
 | Property      | Value                                             |
 |---------------|---------------------------------------------------|
 | ID            | `jccs:linux/header_files/conditional_compilation` |
-| Code          | `LNX-H2`                                          |
+| Code          | `CLINUX-H2`                                       |
 | Severity      | `minor`                                           |
 | Detection     | `heuristic`                                       |
 | Applies to    | `c`, `h`                                          |
@@ -128,7 +128,7 @@ int demo_stop(void);
 #endif /* _LINUX_DEMO_H */
 ```
 
-Code that breaks rule `LNX-H2`:
+Code that breaks rule `CLINUX-H2`:
 
 ```c
 void start(void)

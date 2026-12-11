@@ -9,6 +9,7 @@ files, and fixers, which turn a finding into edits and are named by `fix.kind =`
 ## Contents
 
 - [How rules use them](#how-rules-use-them)
+- [Built-in primitives on an addon language](#built-in-primitives-on-an-addon-language)
 - [Write a primitive](#write-a-primitive)
 - [Read the project](#read-the-project)
 - [Return findings](#return-findings)
@@ -41,6 +42,69 @@ PRIMITIVES: tuple[Primitive, ...] = (KeywordCase(), StatementCount())
 # Every fixer of the addon (the manifest `fixers` reference).
 FIXERS: tuple[Fixer, ...] = (LowercaseKeyword(),)
 ```
+
+## Built-in primitives on an addon language
+
+Write a primitive only when no built-in one fits. The text and repository primitives of **JCCS** work on every
+language, and five more work on every language whose frontend provides the layer they need. The rules of the addon
+name them without a prefix, and their kinds through the [vocabulary](frontend.md#vocabulary) of the language:
+
+| Primitive       | Needs                                           | On an addon language                                                                               |
+|-----------------|-------------------------------------------------|----------------------------------------------------------------------------------------------------|
+| `text_regex`    | `TEXT`                                          | Unchanged: patterns on bytes, text or lines                                                        |
+| `line_metric`   | `TEXT`                                          | Unchanged                                                                                          |
+| `path_pattern`  | `REPOSITORY`                                    | Unchanged                                                                                          |
+| `manual_review` | `TEXT` on `target = file`, else `SYNTAX`        | `target` is `file` or a node kind of the vocabulary (`function_definition`, `class_definition`...) |
+| `token_forbid`  | `TOKENS`                                        | `kinds` are token kinds of the vocabulary; comments and strings skipped unless `kinds` names them  |
+| `naming`        | `REPOSITORY` on `path_component`, else `SYNTAX` | `identifier` checks the classes `function` and `parameter`, from the common node kinds             |
+| `node_metric`   | `SYNTAX`                                        | `target` is a node kind or `file`; `measure` is `lines`, `count:<node kind>`, `body_lines`...      |
+| `node_forbid`   | `SYNTAX`                                        | `node` and `pattern.*` name node kinds; `pattern.fields` reads the `fields` of the nodes           |
+
+The sample addon uses three of them. `SMP-S2` forbids semicolons with the common token kind `punctuator`, which the
+sample vocabulary maps to its `symbol` tokens, and `SMP-N1` checks file names and asks a reviewer about them:
+
+```ini
+[check:semicolon]
+kind = token_forbid
+kinds = punctuator
+values = ;
+message = {code}: remove the semicolon; a statement ends at the end of its line
+```
+
+```ini
+[check:snake_case]
+kind = naming
+target = path_component
+case.file = [a-z0-9_]+
+case.directory = [a-z0-9_]+
+message = {code}: {class} name '{name}' is not in lower snake_case
+
+[check:meaning]
+kind = manual_review
+target = file
+detection = manual
+severity = info
+question = Does the name of {name} say what the file holds?
+```
+
+```text
+Mixed.smp:1:1: minor [SMP-N1:snake_case] file name 'Mixed' is not in lower snake_case
+Mixed.smp:2:12: minor [SMP-S2] remove the semicolon; a statement ends at the end of its line
+Mixed.smp:3:8: minor [SMP-S2] remove the semicolon; a statement ends at the end of its line
+Mixed.smp:1:1: info [SMP-N1:meaning] Does the name of Mixed.smp say what the file holds? (to review)
+```
+
+- A `detection = manual` check always uses `manual_review`, whatever the language.
+- A check whose primitive needs a layer the frontend does not provide is refused when the rule loads. The sample has
+  no syntax tree:
+
+  ```text
+  jccs: error: /home/user/project/.JCCS/rules/style/keywords.ini:11: Language sample provides TOKENS only; jccs:node_metric needs SYNTAX.
+  ```
+
+- With a syntax tree, a node gives its name through a `name` attribute, or a `name` or `name_token` field (a string
+  or a token). `where.context` on a node matches the kinds of its ancestors that the vocabulary lists in `contexts`.
+- The other built-in primitives (`spacing`, `indentation`, `brace_placement`...) read C only.
 
 ## Write a primitive
 
@@ -191,7 +255,7 @@ class LowercaseKeyword(Fixer):
 |---------------|-------------------------------------------------------------------------------------------|
 | `kind`        | Bare snake_case name; rule files write `fix.kind = <addon>:<kind>`                        |
 | `description` | What the fix does, shown in reports and diffs                                             |
-| `languages`   | Optional: languages it fixes, checked by `check_fixers` (`("*",)` when absent)            |
+| `languages`   | Languages it fixes (`("*",)`: every language); empty: the languages of the addon          |
 | `propose`     | Returns the edits that resolve `context.diagnostic`; an empty tuple when it cannot fix it |
 
 The `FixContext` holds the `source` file, the `diagnostic` (its `location` gives `line` and `column`), and the
@@ -206,6 +270,16 @@ inserts. A fixer never writes a file:
 - The fixes are applied in passes until nothing changes. A fix must be idempotent: once applied, the next pass
   proposes nothing for the same place.
 - The rule declares whether its fix is `safe` or `unsafe`; the fixer does not.
+- A check whose `fix.kind` names a fixer that does not fix the language of the rule is refused when the rule loads:
+
+  ```text
+  jccs: error: /home/user/project/.JCCS/rules/style/keywords.ini:14: Fixer sample:lowercase_keyword does not support language c.
+  hint: Languages it supports: sample.
+  ```
+
+- The text fixers of **JCCS** (`strip_trailing_whitespace`, `ensure_final_newline`...) fix every language; the layout
+  fixers (`fix_spacing`, `place_braces`...) fix C only. A safe fix of an addon language is written only when the
+  frontend has a [verifier](frontend.md#verify-the-fixes).
 
 ## Qualified names
 
@@ -237,6 +311,8 @@ hint: Languages it supports: sample.
 
 - **At load:** `primitives` or `fixers` that does not name a sequence of instances with snake_case kinds, or a kind
   declared twice, makes the addon fail to load. `jccs addons --check <name>` reports it.
+- **During the analysis:** an exception in the frontend gives `jccs/analysis-error` on the file instead: see
+  [When a frontend raises](frontend.md#when-a-frontend-raises).
 - **During a check:** an exception in `run` is isolated. The run continues, the check gets a `fatal`
   `jccs/internal-error` diagnostic on the file that names the addon, its version and the `issues` URL of the
   manifest, and `jccs check` exits with `1`:
@@ -245,8 +321,9 @@ hint: Languages it supports: sample.
   a.smp:1:1: fatal [jccs/internal-error] check 'sample:sample/style/keyword_case:case' (addon jccs-sample 0.1.0) crashed: RuntimeError: boom; report it at https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues
   ```
 
-- **For a configuration value:** raise an [addon error](writing-an-addon.md#define-errors) with a code, such as
-  `SampleSettingsError` for an invalid `max_statements`.
+- **For a configuration value:** check it in the `validate_settings` function of the manifest and raise an
+  [addon error](writing-an-addon.md#define-errors) with a code, such as `SampleSettingsError` for an invalid
+  `max_statements`. The run then stops when the configuration loads, before any primitive runs.
 
 `jccs_api.testing.check_primitives` and `check_fixers` check the declarations, the determinism and the idempotence:
 see [Test an addon](testing.md#check-the-contract).

@@ -49,8 +49,10 @@ from sources.constants import (
     VANILLA_LANGUAGES,
 )
 from sources.enums import SeverityLevel
-from sources.errors.config import ProjectConfigError
+from sources.errors.base import JccsError
+from sources.errors.config import ConfigError, ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
+from sources.errors.internal import InternalError
 from sources.errors.usage import ValueConversionError
 from sources.rules.arguments import ArgumentSpec
 from sources.utils.versions import check_constraint
@@ -642,6 +644,8 @@ def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = 
     for name, section_value in sections.items():
         if name.startswith(OVERRIDE_SECTION_PREFIX):
             lines.extend(_preset_section_lines(section_value))
+    if FILES_SECTION in sections:
+        lines.extend(_preset_section_lines(sections[FILES_SECTION]))
     lines.extend([
         "# Language of files whose kind is ambiguous or unknown: [files] with <glob> = <language>, <language>:<kind>",
         "# or none (the files stay in the project but no language checks them). Example:",
@@ -1320,6 +1324,62 @@ def _read_addon_settings(reader: "_ConfigReader", section: str, name: str, enabl
     return MappingProxyType({spec.name: reader.typed(section, spec) for spec in specs})
 
 
+def _validate_addon_settings(reader: "_ConfigReader", addons: Any, settings: Mapping[str, Mapping[str, Any]], ignored_sections: frozenset[str]) -> None:
+    """
+        Run the settings validator of every loaded addon (`Addon.validate_settings`, plan 18 section 7.3) on its typed
+        `[addon:<name>]` values, the defaults when the section is absent, so that a bad value is a configuration error
+        when the configuration is loaded. An addon error without a location gets the configuration file and the line
+        of the key it names (`ConfigError.key`), else of the section.
+
+        Parameters
+        ----------
+        reader : _ConfigReader
+            The parsed configuration.
+        addons : Any
+            `AddonSet` of the run.
+        settings : Mapping[str, Mapping[str, Any]]
+            Typed values of the `[addon:<name>]` sections the file has, by addon.
+        ignored_sections : frozenset[str]
+            Sections skipped without error (their addon is not validated).
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        ConfigError
+            A validator refused a value (the addon's own subclass, located).
+        AddonLoadError
+            The validator reference is broken.
+        InternalError
+            A validator raised something else than a JCCS error (a bug of the addon).
+    """
+    for addon in addons:
+        section: str = ADDON_SECTION_PREFIX + addon.name
+        if section in ignored_sections:
+            continue
+        validator: Any = addons.settings_validator(addon.name)
+        if validator is None:
+            continue
+        values: Mapping[str, Any] = settings.get(addon.name) or MappingProxyType({spec.name: spec.default for spec in addons.config_keys(addon.name)})
+        try:
+            validator(values)
+        except ConfigError as error:
+            if error.path is None:
+                present: bool = reader.parser.has_section(section)
+                line: int | None = reader.line_of(section, error.key.lower()) if present and error.key else None
+                error.locate(reader.path, line if line is not None else (_section_line(reader, section) if present else None))
+            raise
+        except JccsError:
+            raise
+        except Exception as error:  # noqa: BLE001 - a bug of the addon is reported as an internal error that names it
+            issues: str | None = addon.manifest.issues
+            raise InternalError(f"internal error in addon {addon.candidate.label}: validate_settings raised {type(error).__name__}: {error}",
+                                f"Report it at {issues}." if issues else "Report it to the authors of the addon.") from error
+
+
 def _read_languages(reader: "_ConfigReader", values: tuple[str, ...], addons: Any) -> tuple[str, ...]:
     """
         `[jccs] languages`, refusing a language no loaded package provides (plan 18, section 7.2).
@@ -1450,6 +1510,8 @@ def _build_config(reader: "_ConfigReader", directory: Path, ignored_sections: fr
         else:
             known: list[str] = [*FIXED_SECTIONS, FILES_SECTION, "addon:<name>", "rule:<id>", "override:<glob>"]
             raise ProjectConfigError(f"Unknown section [{section}].", "Expected one of: " + ", ".join(f"[{name}]" for name in known) + ".", path=path)
+    if addons is not None:
+        _validate_addon_settings(reader, addons, addon_settings, ignored_sections)
     values: dict[str, Any] = {spec.name: reader.typed("jccs", spec) for spec in JCCS_KEYS}
     if values["version"] < MIN_PROJECT_CONFIG_VERSION:
         raise ProjectConfigError(

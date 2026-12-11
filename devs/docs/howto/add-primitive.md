@@ -2,7 +2,7 @@
 
 Code:    sources/rules/primitives/, sources/rules/primitives/registry.py, sources/rules/primitives/base.py
 Plans:   devs/plans/03-rule-system.md, devs/plans/09-performance.md, devs/plans/21-extension-registries.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Recipe for a new check primitive: Python code that rules configure by data (`kind = <name>` in a `[check:*]`).
 Add one only when no existing primitive can express the check with parameters.
@@ -30,6 +30,12 @@ Add one only when no existing primitive can express the check with parameters.
    language, above it only `c` (`Primitive.supported_languages`). A primitive that reads tokens or the tree of
    another language names that language, and its layer MUST be one the frontend of the language provides; the
    loader refuses a rule that breaks either (`devs/docs/sources/rules.md` §5).
+
+   A generic primitive (every language with the layer it needs, `languages = ("*",)`) reads the other languages
+   through `run.language_units()` and `sources/rules/primitives/generic.py`, names kinds through the vocabulary
+   (`Vocabulary.node_kinds_of`, `token_kinds_of`), lists its kind parameters in `vocabulary_parameters`, and
+   overrides `required_layer` (a target that needs less), `accepted_targets` (targets on another language) and
+   `check_vocabulary` (kinds given in parameters) when needed (`devs/docs/sources/rules.md` §5.4).
 
 3. Implement `run(self, run: CheckRun) -> Iterator[Finding]`. Read files through `run.files`, parsed units through
    `run.units()`, parameters through `run.parameters`, selection through `run.selection` and `run.node_selected`.

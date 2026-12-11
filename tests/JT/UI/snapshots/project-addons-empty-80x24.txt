@@ -3,7 +3,8 @@
  Configuration  Init  Presets  Maintenance  Paths  Addons
  project ~/demo   config .JCCS/.jccs.ini (schema 3)   global
     Check (c)      Check all (C)    Copy JSON (y)    jccs addons --list
- Filter glob    Seed none    Timeout (s) none     Test (t)   All (T)   Export (X
+   Enable (e)      Disable (d)      Settings (o)    Machine disable (D)
+ Filter glob    Seed none    Timeout (s) none     Test (t)   All (T)   Rerun fai
  Name  Version  Source  API  State  Summary      No addon installed. Addons are
                                                  Python packages that add
                                                  languages and rules; install
@@ -11,7 +12,6 @@
                                                  addons prints the command),
                                                  then enable it in [addons]
                                                  enable of the configuration.
-
 
 
 

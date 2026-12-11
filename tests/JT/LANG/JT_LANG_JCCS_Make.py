@@ -167,7 +167,7 @@ def JT_makefiles_follow_c_set() -> None:
         both: CheckReport = check_project(root, CheckOptions(rulesets=("linux", "make=make")))
         Assertion.eq(dict(both.plan.rulesets.sets), {"c": "jccs:linux", "make": "jccs:make"}, "linux and make selection")  # type: ignore[union-attr]
         Assertion.eq(_makefile_findings(both), MAKE_FINDINGS, "--ruleset linux --ruleset make=make")
-        Assertion({item.code for item in both.result.diagnostics if item.location.path.startswith("src/") and not item.review} <= {"LNX-F1", "LNX-G1"}, "C files not checked by linux")
+        Assertion({item.code for item in both.result.diagnostics if item.location.path.startswith("src/") and not item.review} <= {"CLINUX-F1", "CLINUX-G1"}, "C files not checked by linux")
         configured: Path = _project(Path(directory) / "config", "\n[rulesets]\nc = gnu\n")
         Assertion.eq(_makefile_findings(check_project(configured)), set(), "Makefiles checked with [rulesets] c = gnu")
         Assertion.eq(_makefile_findings(check_project(configured, CheckOptions(rulesets=("epitech",)))), MAKE_FINDINGS, "--ruleset epitech")

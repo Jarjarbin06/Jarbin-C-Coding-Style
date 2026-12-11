@@ -1,15 +1,20 @@
 from pathlib import Path
+from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from jccs_api._rulesets import addon_set
+
 import sources.constants
 from sources.errors.config import RuleDefinitionError
-from sources.fixers.names import FIXER_NAME_REGISTRY, VANILLA_FIXER_NAMES, vanilla_fixer_names
+from sources.fixers.base import Fixer
+from sources.fixers.names import FIXER_NAME_REGISTRY, VANILLA_FIXER_LANGUAGES, VANILLA_FIXER_NAMES, vanilla_fixer_names
 from sources.fixers.registry import FIXERS
 from sources.registries.registry import VANILLA_PACKAGE, Entry, Registry
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import RuleFileReader, load_rule_text
 from tests.JT.helpers import expect_error, suite_exit_code
+from tests.JT.LANG.demo_addon.addon import ADDON as DEMO
 
 
 # A custom rule whose check fixes trailing whitespace with the fixer written as `{kind}` and the applicability `{fix}`.
@@ -104,6 +109,63 @@ def JT_fixer_safe_needs_verifier() -> None:
     Assertion(error is not None and "language make has no fix verifier" in error.message, f"invalid message: {error}")
     Assertion.eq(_load("strip_trailing_whitespace", "unsafe", "language = make\n").checks[0].fix.value, "unsafe", "unsafe fix refused for make")
     Assertion.eq(_load("strip_trailing_whitespace", "safe", "language = c\n").checks[0].fix.value, "safe", "safe fix refused for c")
+
+
+def JT_fixer_languages_declared() -> None:
+    """
+        Every vanilla fixer declares its languages (REG-11), equal to VANILLA_FIXER_LANGUAGES that the loader reads:
+        the text fixers fix every language, the layout fixers C only. The base `Fixer` declares none.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq({kind: fixer.languages for kind, fixer in FIXERS.items()}, dict(VANILLA_FIXER_LANGUAGES), "languages")
+    Assertion.eq({kind for kind, languages in VANILLA_FIXER_LANGUAGES.items() if languages == ("c",)},
+                 {"indent_directive", "fix_spacing", "place_braces", "separate_functions", "blank_after_declarations"}, "C-only fixers")
+    Assertion.eq(Fixer.languages, (), "default languages")
+
+
+def JT_fixer_languages_refused() -> None:
+    """
+        A check whose `fix.kind` names a fixer that does not accept the rule's language is refused at load: a C
+        layout fixer on a Make rule, the demo fixer on a C rule; a text fixer is accepted on Make and on demo.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    error: RuleDefinitionError | None = expect_error(RuleDefinitionError, _load, "fix_spacing", "unsafe", "language = make\n", message="C fixer accepted for make")
+    Assertion(error is not None and "Fixer jccs:fix_spacing does not support language make" in error.message and "Languages it supports: c." in str(error), f"invalid message: {error}")
+    Assertion.eq(_load("strip_trailing_whitespace", "unsafe", "language = make\n").checks[0].fix_kind, "strip_trailing_whitespace", "text fixer refused for make")
+    addons: Any = addon_set((DEMO,))
+    text: str = FIX_RULE.format(kind="demo:squeeze_spaces", fix="safe", extra="")
+    error = expect_error(RuleDefinitionError, load_rule_text, text, "team", "trailing", addons=addons, message="demo fixer accepted for c")
+    Assertion(error is not None and "Fixer demo:squeeze_spaces does not support language c" in error.message, f"invalid message: {error}")
+    demo: RuleDefinition = load_rule_text(FIX_RULE.format(kind="demo:squeeze_spaces", fix="safe", extra="language = demo\n"), "team", "trailing", addons=addons)
+    Assertion.eq((demo.language, demo.checks[0].fix_kind), ("demo", "demo:squeeze_spaces"), "demo fixer refused for demo")
+    stripped: RuleDefinition = load_rule_text(FIX_RULE.format(kind="strip_trailing_whitespace", fix="safe", extra="language = demo\n"), "team", "trailing", addons=addons)
+    Assertion.eq(stripped.checks[0].fix.value, "safe", "safe text fixer refused for demo (it has a verifier)")
+
+
+def JT_fixer_languages_of_addons() -> None:
+    """
+        `AddonSet.fixer_languages` holds the vanilla fixers and the addon fixers by qualified name: declared
+        languages are kept, a fixer that declares none fixes the languages of its addon.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from tests.JT.API.fake_addon import addon_package
+
+    languages: Any = addon_set((DEMO,)).fixer_languages
+    Assertion.eq((languages["demo:squeeze_spaces"], languages["fix_spacing"]), (("demo",), ("c",)), "declared languages")
+    with addon_package() as module:
+        Assertion.eq(addon_set((module.ADDON,)).fixer_languages["fake:fake_fix"], ("fake",), "languages of the addon")
 
 
 # ---------------------------------------------------------------------------

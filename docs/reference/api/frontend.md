@@ -5,8 +5,11 @@
 [Documentation](../../README.md) › Reference › [API](README.md) › `jccs_api.frontend`
 
 The frontend interface. An addon subclasses `LanguageFrontend` and implements `analyse`; the other hooks have neutral
-defaults. A text-only language returns `TextUnit`s. Every public name of `jccs_api.frontend`, generated from the
-docstrings: import them as `from jccs_api.frontend import <name>`.
+defaults. A text-only language returns `TextUnit`s. `LanguageFrontend.settings` holds the `[addon:<name>]` values of the
+project and `project_files` the text of the project files its `Language` declares; `syntax_errors` gives the regions
+reported as `jccs/syntax-error`; `TokenVerifier` is the generic safe-fix verifier (same significant tokens, LANG-09) a
+frontend can return from `verifier()`. Every public name of `jccs_api.frontend`, generated from the docstrings: import
+them as `from jccs_api.frontend import <name>`.
 
 ## Contents
 
@@ -17,6 +20,7 @@ docstrings: import them as `from jccs_api.frontend import <name>`.
 - [`LanguageIndex`](#languageindex)
 - [`ProjectHints`](#projecthints)
 - [`TextUnit`](#textunit)
+- [`TokenVerifier`](#tokenverifier)
 - [`Verifier`](#verifier)
 - [`Vocabulary`](#vocabulary)
 - [See also](#see-also)
@@ -31,6 +35,7 @@ docstrings: import them as `from jccs_api.frontend import <name>`.
 | [`LanguageIndex`](#languageindex) | Cross-file index of a language, built from the facts of its files (`LanguageFrontend.link`) |
 | [`ProjectHints`](#projecthints) | What `LanguageFrontend.hints` returns and `analyse` receives: free data of the lexical pre-pass, by name |
 | [`TextUnit`](#textunit) | Unit of a text-only language: the file, no token, no tree |
+| [`TokenVerifier`](#tokenverifier) | Generic safe-fix verifier for any frontend with tokens: a fix is accepted when the significant tokens (kinds that are not trivia) keep their kinds and texts, in order, and the other trivia that are not whitespace or newlines (comments) keep their text up to whitespace |
 | [`Verifier`](#verifier) | Safe-fix verification of a language |
 | [`Vocabulary`](#vocabulary) | What a frontend produces: token kinds, trivia token kinds, node kinds and code contexts, with aliases of the common kinds |
 
@@ -93,16 +98,23 @@ Attributes:
 | `version` | `str` | Analysis version, part of every cache key: change it whenever the output of the frontend changes |
 | `layers` | `frozenset[Layer]` | Layers the frontend can produce (TEXT always) |
 | `vocabulary` | `Vocabulary` | Kinds and contexts it produces |
+| `settings` | `Mapping[str, Any]` | Typed values of the `[addon:<name>]` section of the addon that provides the language, as the project sets them (empty for the vanilla languages and when the section is absent); read them in `hints` and `analyse` |
+| `project_files` | `Mapping[str, str]` | Text of the project files the `Language` of the manifest declares (`project_files`), by relative path, read once per run from the project root; a declared file the project does not have is absent. Read them in `hints` and `analyse` instead of reading the disk |
 
 Methods and properties:
 
 | Member | Description |
 |---|---|
+| `settings` | Typed `[addon:<name>]` values of the project this frontend analyses |
+| `with_settings(settings: Mapping[str, Any]) -> Self` | The frontend configured for one project: a shallow copy whose `settings` are the given values. **JCCS** calls it once per run with the `[addon:<name>]` values of the addon of the language; the values are part of the cache keys of the files of the language. Override it (calling `super()`) to prepare something from them |
+| `project_files` | Text of the declared project files of the project this frontend analyses (`Language.project_files`) |
+| `with_project_files(files: Mapping[str, str]) -> Self` | The frontend given the project files of one project: a shallow copy whose `project_files` are the given texts. **JCCS** calls it once per run, after `with_settings`, with the files the `Language` declares that the project root holds; their text is part of the cache keys of the files of the language. Override it (calling `super()`) to prepare something from them; raise a `ConfigError` subclass for an invalid file |
 | `hints(sources: Sequence[SourceFile], cached: Mapping[str, Any]) -> Mapping[str, Any]` | Lexical pre-pass over every file of the language (C: the typedef names of the project) |
 | `analyse(source: SourceFile, hints: Mapping[str, Any]) -> Unit` | Analyse one file. MUST never raise on bad input: broken code gives error nodes |
 | `facts(unit: Unit) -> Any` | JSON-serialisable summary of a unit, cached by content and hints |
 | `link(facts: Mapping[str, Any], sources: Mapping[str, SourceFile]) -> LanguageIndex` | Cross-file index built from the facts of every file of the language |
 | `dependency_digest(path: str, project: Any) -> str` | What else the results of a file depend on, as a digest (default: nothing besides the file itself) |
+| `syntax_errors(unit: Unit) -> Sequence[Any]` | Regions of a unit the frontend could not parse, reported as `jccs/syntax-error` when a rule of the language needs the SYNTAX layer. Each region has `line`, `column`, `end_line` and `end_column` (1-based). Default: `unit.errors` when the unit has it (the C units), else the nodes of the tree whose kind the common kind `error` stands for, in file order |
 | `verifier() -> Verifier \| None` | Safe-fix verification of the language |
 
 ## `LanguageIndex`
@@ -145,6 +157,30 @@ Attributes:
 | `tokens` | `Sequence[Any]` | Always empty |
 | `tree`   | `Any`           | Always None  |
 
+## `TokenVerifier`
+
+```text
+class TokenVerifier(Verifier)
+```
+
+Class. Generic safe-fix verifier for any frontend with tokens: a fix is accepted when the significant tokens (kinds that
+are not trivia) keep their kinds and texts, in order, and the other trivia that are not whitespace or newlines
+(comments) keep their text up to whitespace. So only layout may change. Health counts the error nodes (common kind
+`error`) and the top-level items of the tree (both 0 without a tree). (Verifier -> TokenVerifier)
+
+Attributes:
+
+| Name | Type | Description |
+|---|---|---|
+| `vocabulary` | `Vocabulary` | Vocabulary of the frontend: trivia kinds, and the aliases of `whitespace`, `newline` and `error` |
+
+Methods and properties:
+
+| Member                                                 | Description                               |
+|--------------------------------------------------------|-------------------------------------------|
+| `same_program(before: Any, after: Any) -> str \| None` | Whether a fix changed nothing but layout  |
+| `health(unit: Any) -> Health`                          | Error nodes and top-level items of a unit |
+
 ## `Verifier`
 
 ```text
@@ -180,6 +216,15 @@ Attributes:
 | `node_kinds` | `frozenset[str]` | Syntax node kinds |
 | `contexts` | `frozenset[str]` | Code contexts (`comment`, `string`, ...) |
 | `aliases` | `Mapping[str, frozenset[str]]` | Common kind -> kinds of the language it stands for (`loop` -> the C loop statements) |
+
+Methods and properties:
+
+| Member | Description |
+|---|---|
+| `node_kinds_of(name: str) -> frozenset[str]` | Node kinds of the language a name stands for: the name itself when it is a node kind, and the node kinds a common kind is an alias of (`loop` -> the loop statements of the language) |
+| `token_kinds_of(name: str) -> frozenset[str]` | Token kinds of the language a name stands for: the name itself when it is a token kind, and the token kinds a common kind is an alias of (`identifier` -> `word`) |
+| `node_names` | Every name a rule may give to a node of the language: its node kinds and the common kinds aliased to them |
+| `token_names` | Every name a rule may give to a token of the language: its token kinds and the common kinds aliased to them |
 
 ## See also
 

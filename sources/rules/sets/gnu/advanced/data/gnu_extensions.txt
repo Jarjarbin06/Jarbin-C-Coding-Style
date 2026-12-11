@@ -1,4 +1,4 @@
-# GNU C library extensions (GNU-A12): their names must not be used for other meanings.
+# GNU C library extensions (CGNU-A12): their names must not be used for other meanings.
 # One word per line. Edit through the gnu_extensions argument of advanced/gnu_extension_names.
 asprintf
 vasprintf

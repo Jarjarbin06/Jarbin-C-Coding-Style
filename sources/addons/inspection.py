@@ -205,6 +205,8 @@ def check_candidate(candidate: AddonCandidate, candidates: Sequence[AddonCandida
             stage = label
             if getattr(manifest, label) is not None:
                 resolve_reference(addon, label, getattr(manifest, label))
+        stage = "validate_settings"
+        addons.settings_validator(addon.name)
         stage = "rulesets"
         package_rules(manifest, addons)
         stage = "presets"

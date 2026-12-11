@@ -1,9 +1,17 @@
 from collections.abc import Iterator
+from typing import Any
 
 from sources.analysis.syntax import Node
 from sources.enums import ArgumentType, Layer, NodeKind
+from sources.languages.frontend import Vocabulary
 from sources.rules.arguments import ArgumentSpec
+from sources.rules.definition import CheckDefinition
+from sources.rules.primitives import generic
 from sources.rules.primitives.base import CheckRun, Finding, Primitive, node_finding
+
+
+# Target of `manual_review` that asks one question per file, on every language (TEXT layer).
+FILE_TARGET: str = "file"
 
 
 def _typedef_name(node: Node) -> str:
@@ -31,7 +39,9 @@ def _typedef_name(node: Node) -> str:
 class ManualReview(Primitive):
     """
         Emit one review item per target, carrying a question for the human reviewer. Review items never count
-        toward failure (plan 03, RULE-13).
+        toward failure (plan 03, RULE-13). It accepts every language (plan 21, section 4.2): target `file` needs the
+        TEXT layer only; on a language other than C, the other targets are the node kinds of its vocabulary (and the
+        common kinds aliased to them), which need the SYNTAX layer.
         (ABC -> Primitive)
 
         Attributes
@@ -42,6 +52,7 @@ class ManualReview(Primitive):
 
     kind = "manual_review"
     layer = Layer.SYNTAX
+    languages = ("*",)
     parameters = (
         ArgumentSpec("question", ArgumentType.STR, default="Does this follow the rule?", description="Question shown to the reviewer; {name} is replaced by the item name."),
         ArgumentSpec("variadic_only", ArgumentType.BOOL, default=False, description="Only variadic functions (function targets)."),
@@ -50,6 +61,40 @@ class ManualReview(Primitive):
     where_keys = frozenset({"name", "storage", "context", "not_context"})
     data_keys = frozenset({"question"})
     default_message = "{code}: {question}"
+
+    def required_layer(self, check: CheckDefinition) -> Layer:
+        """
+            TEXT for target `file`, SYNTAX for the node targets.
+
+            Parameters
+            ----------
+            check : CheckDefinition
+                The check.
+
+            Returns
+            ----------
+            Layer
+                The layer.
+        """
+        return Layer.TEXT if (check.selection.target or self.targets[0]) == FILE_TARGET else Layer.SYNTAX
+
+    def accepted_targets(self, vocabulary: Vocabulary | None) -> tuple[str, ...]:
+        """
+            `targets` for C; `file` and the node names of the vocabulary for another language.
+
+            Parameters
+            ----------
+            vocabulary : Vocabulary | None
+                Vocabulary of the rule's language (None for C).
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The targets.
+        """
+        if vocabulary is None:
+            return self.targets
+        return (FILE_TARGET, *sorted(vocabulary.node_names - {FILE_TARGET}))
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -67,7 +112,7 @@ class ManualReview(Primitive):
         """
         target: str = run.selection.target or self.targets[0]
         question: str = run.parameters["question"]
-        if target == "file":
+        if target == FILE_TARGET:
             for source in run.files:
                 if run.selection.name_matches(source.path):
                     yield Finding(source.path, 1, 1, name=source.path, review=True, node_key=source.path, data={"question": question.replace("{name}", source.path)})
@@ -85,3 +130,11 @@ class ManualReview(Primitive):
                 if run.node_selected(unit, node, storage):
                     name: str = node.name or _typedef_name(node)
                     yield node_finding(unit.path, node, review=True, data={"question": question.replace("{name}", name)})
+        for language_unit, vocabulary in run.language_units():
+            if language_unit.tree is None:
+                continue
+            kinds: frozenset[str] = vocabulary.node_kinds_of(target)
+            for item, ancestors in generic.walk_nodes(language_unit.tree):
+                if item.kind in kinds and generic.node_selected(run, vocabulary, item, ancestors):
+                    label: Any = generic.node_name(item) or "<anonymous>"
+                    yield generic.node_finding(language_unit.source.path, item, review=True, data={"question": question.replace("{name}", label)})

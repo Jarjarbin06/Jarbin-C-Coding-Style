@@ -7,7 +7,7 @@
 The rules of the `control_structures` category of the Linux kernel coding style ruleset (`jccs:linux`): what each one
 checks, its checks, its arguments and an example of code that follows it and code that breaks it.
 
-## LNX-C1 Indentation depth
+## CLINUX-C1 Indentation depth
 
 Code that needs more than 3 levels of indentation inside a function is nested too deep and should be fixed.
 
@@ -17,7 +17,7 @@ that the function needs restructuring.
 | Property      | Value                                             |
 |---------------|---------------------------------------------------|
 | ID            | `jccs:linux/control_structures/indentation_depth` |
-| Code          | `LNX-C1`                                          |
+| Code          | `CLINUX-C1`                                       |
 | Severity      | `minor`                                           |
 | Detection     | `automatic`                                       |
 | Applies to    | `c`, `h`                                          |
@@ -55,7 +55,7 @@ int scan(int n)
 }
 ```
 
-Code that breaks rule `LNX-C1`:
+Code that breaks rule `CLINUX-C1`:
 
 ```c
 int scan(int n)
@@ -72,7 +72,7 @@ int scan(int n)
 
 Expected findings: line 6 (`depth`).
 
-## LNX-C2 Braces
+## CLINUX-C2 Braces
 
 Braces are not used where a single statement will do; when one branch of a conditional statement needs braces, both
 branches use them; a loop that contains more than a single simple statement uses braces.
@@ -84,7 +84,7 @@ to change once its body is braced.
 | Property      | Value                                  |
 |---------------|----------------------------------------|
 | ID            | `jccs:linux/control_structures/braces` |
-| Code          | `LNX-C2`                               |
+| Code          | `CLINUX-C2`                            |
 | Severity      | `major`                                |
 | Detection     | `automatic`                            |
 | Applies to    | `c`, `h`                               |
@@ -124,7 +124,7 @@ void run(int condition, int test)
 }
 ```
 
-Code that breaks rule `LNX-C2`:
+Code that breaks rule `CLINUX-C2`:
 
 ```c
 void run(int condition, int test)
@@ -148,7 +148,7 @@ void run(int condition, int test)
 
 Expected findings: line 3 (`unnecessary`), line 10 (`all_branches`), line 11 (`unnecessary`), line 15 (`loop_body`).
 
-## LNX-C3 Centralized exiting of functions
+## CLINUX-C3 Centralized exiting of functions
 
 The goto statement is used when a function exits from several places and common work such as cleanup has to be done,
 otherwise the function returns directly; label names say what the goto does or why it exists, not numbered names like
@@ -160,7 +160,7 @@ what each exit undoes, while numbered labels must be renumbered and hide what th
 | Property      | Value                                |
 |---------------|--------------------------------------|
 | ID            | `jccs:linux/control_structures/goto` |
-| Code          | `LNX-C3`                             |
+| Code          | `CLINUX-C3`                          |
 | Severity      | `minor`                              |
 | Detection     | `heuristic`                          |
 | Applies to    | `c`, `h`                             |
@@ -192,7 +192,7 @@ out_free_buffer:
 }
 ```
 
-Code that breaks rule `LNX-C3`:
+Code that breaks rule `CLINUX-C3`:
 
 ```c
 int fun(int a)

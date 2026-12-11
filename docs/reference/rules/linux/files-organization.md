@@ -7,7 +7,7 @@
 The rules of the `files_organization` category of the Linux kernel coding style ruleset (`jccs:linux`): what each one
 checks, its checks, its arguments and an example of code that follows it and code that breaks it.
 
-## LNX-O1 Assembly files
+## CLINUX-O1 Assembly files
 
 Large, non-trivial assembly functions go in .S files, with their C prototypes in C header files, declared with
 asmlinkage.
@@ -18,7 +18,7 @@ its own language, and a prototype in a header lets C code call it with the right
 | Property      | Value                                          |
 |---------------|------------------------------------------------|
 | ID            | `jccs:linux/files_organization/assembly_files` |
-| Code          | `LNX-O1`                                       |
+| Code          | `CLINUX-O1`                                    |
 | Severity      | `minor`                                        |
 | Detection     | `heuristic`                                    |
 | Applies to    | `c`                                            |
@@ -47,7 +47,7 @@ void barrier(void)
 }
 ```
 
-Code that breaks rule `LNX-O1`:
+Code that breaks rule `CLINUX-O1`:
 
 ```c
 void copy(void)

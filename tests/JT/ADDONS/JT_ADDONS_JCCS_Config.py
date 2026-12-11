@@ -1,3 +1,4 @@
+import dataclasses
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -5,14 +6,20 @@ from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from jccs_api import ref
+from jccs_api._rulesets import addon_set
 from sources.addons.addon_set import EMPTY_ADDONS, AddonSet
 from sources.addons.loader import load_addons, parse_requirements
 from sources.configs.project import GlobalConfig, ProjectConfig, load_global_config, load_project_config
 from sources.constants import CONFIG_FILE_NAME
+from sources.errors.addons import AddonLoadError
 from sources.errors.base import error_message
 from sources.errors.config import ConfigError, ProjectConfigError
+from sources.errors.internal import InternalError
 from tests.JT.ADDONS.sandbox import addon_sandbox
 from tests.JT.helpers import expect_error, suite_exit_code
+from tests.JT.LANG.demo_addon.addon import ADDON as DEMO
+from tests.JT.LANG.demo_addon.settings import DemoKeywordError
 
 
 # First line of every project configuration of this group.
@@ -230,12 +237,83 @@ def JT_config_global_disable() -> None:
         expect_error(ConfigError, load_global_config, path, message="[addons] enable accepted in the global config")
 
 
+def _demo(validator: str | None = "validate_settings") -> AddonSet:
+    """
+        The `AddonSet` of the test-only demo addon, with another settings validator of its settings module.
+
+        Parameters
+        ----------
+        validator : str | None
+            Attribute of `tests.JT.LANG.demo_addon.settings` (None: no validator).
+
+        Returns
+        ----------
+        AddonSet
+            The set.
+    """
+    reference: Any = ref(f"tests.JT.LANG.demo_addon.settings:{validator}") if validator is not None else None
+    return addon_set((dataclasses.replace(DEMO, validate_settings=reference),))
+
+
+def JT_config_addon_validation() -> None:
+    """
+        `Addon.validate_settings` runs when the configuration binds the addons (plan 18, section 7.3): a value it
+        refuses is the addon's own `ConfigError` (exit 3, its code) located at the key it names, else at the section;
+        without section it validates the defaults; a validator bug is an internal error naming the addon (exit 1); a
+        broken reference is an `AddonLoadError`; an addon without validator accepts every typed value.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    enable: str = HEADER + "\n[addons]\nenable = demo\n"
+    good: ProjectConfig = _load(enable + "\n[addon:demo]\nkeyword = def\n", _demo())
+    Assertion.eq(dict(good.addon_settings["demo"]), {"keyword": "def"}, "valid value")
+    Assertion(_load(enable, _demo()).addons_bound, "defaults refused")
+
+    def refused(directory: Path) -> None:
+        error: DemoKeywordError | None = expect_error(DemoKeywordError, load_project_config, directory, _demo(), message="bad keyword accepted")
+        if error is None:
+            return
+        Assertion.eq((error.code, int(error.exit_code), error.key, error.line), ("demo:E0001", 3, "keyword", 9), "located error")
+        Assertion.eq(error_message(error), f"{directory / CONFIG_FILE_NAME}:9: Invalid function keyword 'while' in [addon:demo].", "message")
+        Assertion.eq(error.hint, DemoKeywordError.advice, "hint")
+
+    def located(expected: int | None) -> Callable[[Path], None]:
+        def test(directory: Path) -> None:
+            error: DemoKeywordError | None = expect_error(DemoKeywordError, load_project_config, directory, _demo("refuse_settings"), message="value accepted")
+            if error is not None:
+                Assertion.eq((error.path, error.line), (str(directory / CONFIG_FILE_NAME), expected), "location without key")
+                Assertion("The demo settings {'keyword': 'fn'} are refused." in error_message(error), f"message: {error_message(error)}")
+        return test
+
+    _with_config(enable + "\n[addon:demo]\n# comment\nKeyword = while\n", refused)
+    _with_config(enable + "\n[addon:demo]\nkeyword = fn\n", located(7))
+    _with_config(enable, located(None))
+    Assertion.eq(dict(_load(enable + "\n[addon:demo]\nkeyword = while\n", _demo(None)).addon_settings["demo"]), {"keyword": "while"}, "no validator")
+
+    def crashed(directory: Path) -> None:
+        error: InternalError | None = expect_error(InternalError, load_project_config, directory, _demo(), message="validator bug hidden")
+        if error is None:
+            return
+        Assertion.eq((int(error.exit_code), error_message(error)), (1, "internal error in addon jccs-demo 0: validate_settings raised RuntimeError: demo validator bug"),
+                     "internal error")
+        Assertion.eq(error.hint, "Report it at https://example.org/demo/issues.", "issues hint")
+
+    _with_config(enable + "\n[addon:demo]\nkeyword = CRASHVALIDATOR\n", crashed)
+    for target, needle in (("missing", "names a missing attribute 'missing'"), ("PROJECT_FILE", "validate_settings names a str, not a function")):
+        _with_config(enable, lambda directory, target=target, needle=needle: Assertion(
+            needle in error_message(expect_error(AddonLoadError, load_project_config, directory, _demo(target), message=f"{target} accepted") or AddonLoadError("")),
+            f"broken reference {target}"))
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
 
-# Test group of the schema 3 configuration of addons (sources/configs/project.py): languages, [addons], [addon:<name>],
-# [rulesets] and [files] before and after binding, and the global [addons] disable.
+# Test group of the schema 3 configuration of addons (sources/configs/project.py): languages, [addons], [addon:<name>]
+# and its validator, [rulesets] and [files] before and after binding, and the global [addons] disable.
 JTT_JCCS_ADDONS_Config: JarTest = JarTest()
 JTT_JCCS_ADDONS_Config.fetch()
 

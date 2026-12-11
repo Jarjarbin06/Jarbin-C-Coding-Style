@@ -5,7 +5,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -29,7 +29,7 @@ Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, 
 |------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run`    |
 | `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`, `FILE_SET_CHECKS`                           |
-| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`: listing and reading project files                                                                                                   |
+| `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`, `read_project_files`: listing and reading project files                                                                             |
 | `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                                         |
 | `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`: running checks, building diagnostics                                                              |
 | `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence` |
@@ -66,12 +66,16 @@ engine.scanner.discover_files -> engine.api._without_caches
   -> engine.scanner.load_files (+ --stdin buffer)                              [discover]
   |
   v
+engine.scanner.read_project_files(root, registry.project_files(checked))  (addon languages only)
+  |
+  v
 engine.incremental.open_cache(addons=) -> CacheStore or None     (run_fingerprint)
   |
   v
 engine.incremental.load_project (with a store)                                 [analyze]
   or analysis.project.build_project_context -> ProjectContext (every file)
-     languages=AddonSet.languages, checked=CheckedLanguages.checked, file_kinds=[files]
+     languages=AddonSet.languages, checked=CheckedLanguages.checked, file_kinds=[files],
+     addon_settings=[addon:*] values, project_files=texts read above
   |
   v
 engine.api._analysed_files: targets, include globs, restrict_to -> analysed paths
@@ -139,6 +143,13 @@ With a `buffer`, the buffer path is the only analysed file and its content repla
 with a reason and become `jccs/file-skipped` diagnostics. If no file at all can be read, it raises
 `ProjectEnvironmentError`.
 
+`read_project_files(root, paths)` reads the project files the checked addon languages declare
+(`jccs_api.Language.project_files`, `LanguageRegistry.project_files(checked)`), once per run, before the cache opens. It
+returns a read-only mapping path -> text, sorted, without the declared files the root does not have. A declared file
+that is not a regular file, larger than `PROJECT_FILE_MAX_SIZE` (256 KiB), not UTF-8 or unreadable raises
+`ProjectConfigError` (exit 3) with the relative path and `PROJECT_FILE_HINT`. The texts reach the frontends through
+`ProjectContext.project_files` (`languages.md` §4.6), `fixers/engine.py:analysis_of` and `_single_file`.
+
 ### 3.4 Plan
 
 `sources/engine/plan.py:build_plan` selects and binds rules. `check_project` loads the catalog with every built-in
@@ -161,7 +172,8 @@ set and the custom rules (`RuleCatalog.load(..., custom_prefix=config.custom_pre
 4. `supersedes` disables the superseded rule with a warning; `conflicts_with` raises `ProjectConfigError`.
 5. Each rule is bound (`_bind_rule`): effective arguments (defaults, config, `--override`), check parameters
    (`sources/rules/loader.py:bind_parameters`), effective severity and detection.
-6. `ActivePlan.layer` is the highest analysis layer used by any check.
+6. `ActivePlan.layer` is the highest analysis layer used by any check; `ActivePlan.language_layer(language)` the
+   highest layer of the active and dormant rules of one language (`RuleDefinition.language`).
 
 With addons (plan 18 §10.2), `build_plan` takes `primitives` (the registry of the `AddonSet`; None: the one the
 catalog was loaded with, else vanilla) and `languages` (the checked languages): a rule of another language is never
@@ -192,9 +204,18 @@ addon (`devs/docs/sources/rules.md`).
 uses both to run part of the plan.
 
 1. For each analysed file, internal diagnostics (`_file_diagnostics`): `jccs/file-skipped`, `jccs/encoding`, and
-   `jccs/syntax-error` when the plan uses the syntax layer and the parser left error regions.
+   `jccs/syntax-error` when `plan.language_layer(<language of the file>)` is SYNTAX or more and the file has error
+   regions (plan 20 §6.3): `_syntax_regions` takes `CUnit.errors` for a C file, else
+   `LanguageFrontend.syntax_errors(ProjectContext.language_unit(path))` (none when the analysis raised). One `info`
+   diagnostic at the first region, `{count} region(s) could not be parsed; syntax checks skip them`, data `regions`.
 2. For each bound check of the active and dormant rules: the files of the right kinds, accepted by the rule and
-   enabled for the path; then `_run_check` builds a `CheckRun` and calls `Primitive.run`.
+   enabled for the path. Before any check runs, `_analysed` asks `ProjectContext.language_unit` for every file a
+   check with `Primitive.required_layer(check) >= TOKENS` receives; a file whose frontend raised
+   (`ProjectContext.analysis_failure`, `languages.md` §4.7) is removed from every check, and gets one
+   `jccs/analysis-error` diagnostic (`_analysis_error`, fatal, with `file_diagnostics` only): the language, the addon
+   and its version from `LanguageRegistry.origin`, the exception, and the issues page; `data` holds `language`,
+   `addon`, `version`. Each such file counts in `internal_errors`. Then `_run_check` builds a `CheckRun` and calls
+   `Primitive.run` on the remaining files.
 3. Findings outside the given files are dropped; the check's `report` mode de-duplicates them (`_report_key`).
 4. Each finding becomes a `Diagnostic` (`_to_diagnostic`): message from the template (`render_message`, unknown
    placeholders kept), `data` with `value`/`limit`, review flag for non-automatic checks, fix applicability and kind.
@@ -208,8 +229,10 @@ uses both to run part of the plan.
 
 `sources/engine/outcome.py:counts_toward_failure` decides whether a diagnostic counts: severity at or above
 `fail_on`, never for manual checks or `NEVER_COUNTED_CODES`, heuristic ones only with `strict_heuristics`.
-`describe_outcome` returns exit code `1` when any `jccs/internal-error` exists, `84` when more than `max_errors`
-diagnostics count, else `0`, with a reason such as `3 finding(s) >= minor exceeded max_errors 0`. When heuristic
+`describe_outcome` returns exit code `1` when any code of `sources/constants.py:CRASH_CODES` exists
+(`jccs/internal-error`, `jccs/analysis-error`), with the reason `N check(s) crashed`, `N file(s) could not be
+analysed` or both joined by `; `; `84` when more than `max_errors` diagnostics count, else `0`, with a reason such as
+`3 finding(s) >= minor exceeded max_errors 0`. When heuristic
 review items are counted, the reason adds `(including N heuristic review item(s))` after the threshold.
 
 `describe_outcome(..., limits=config.limits)` also compares the run with `[limits]` (plan 05 §4.6, configs.md §6.9):
@@ -269,7 +292,7 @@ load_project(contents, store)
   |  get_facts("lex:c:<v>:<sha>") per C file   no hit at all: build_project_context + remember_project
   |  miss: facts.lexical_typedef_names, put_facts("lex:c:<v>:<sha>")
   |  type hash = sha256 of the sorted union of the names
-  |  get_facts("facts:c:<v>:<sha>:<type hash>") -> FileFacts.from_dict (ValueError: miss)
+  |  get_facts(facts_key("c", <v>, <sha>, <type hash>)) -> FileFacts.from_dict (ValueError: miss)
   |  build_project_context(facts=known, lexical_names=names)  only missing files are parsed
   |  put_facts of the new facts
   v
@@ -279,7 +302,7 @@ CachedProject(project, hashes, type_hash)
 run_with_cache(plan, loaded, analysed, store, analysis_settings(config, languages.checked))
   |  PlanSigner(plan, settings); _file_keys -> file key per analysed path
   |  get_file(path, key) -> _decode                hit: cached diagnostics
-  |  misses: execute_plan(include=PlanSigner.is_cached) -> _store_files unless a check crashed
+  |  misses: execute_plan(include=PlanSigner.is_cached) -> _store_files unless a check crashed or an analysis failed
   |  every analysed path: execute_plan(include=PlanSigner.is_fresh, file_diagnostics=False)
   |  finish_diagnostics(cached + fresh + spanning)
   v
@@ -291,14 +314,17 @@ Keys (`_sha256` hashes each part followed by a NUL byte):
 | Key            | Recipe                                                                                                                                                               |
 |----------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | lexical names  | `lex:c:<CFrontend.version>:<sha256 of the content>` (`LEXICAL_KEY_PREFIX`)                                                                                           |
-| facts          | `facts:c:<CFrontend.version>:<sha256 of the content>:<type hash>` (`FACTS_KEY_PREFIX`, `_type_hash`)                                                                 |
-| file key       | sha256 of `jccs-file`, `FILE_KEY_VERSION` (2), path, language, frontend version, content sha256, type hash, plan signature, `ProjectContext.dependency_digest(path)` |
+| facts          | `facts:<language>:<frontend version>:<sha256 of the content>:<hints hash>` (`facts_key`); stored for C only, with the type hash as hints hash                       |
+| hints hash     | `hints_hash(loaded, language)`: C, the type hash (`_type_hash`); `other`, `""`; another language, sha256 of `jccs-hints`, language, frontend version, `_stable(frontend.settings)`, `_stable(frontend.project_files)`, `_stable(hints)` (hints computed only when the frontend overrides `hints`); None (file never cached) when they have no stable text or `hints` raised |
+| file key       | sha256 of `jccs-file`, `FILE_KEY_VERSION` (2), path, language, frontend version, content sha256, hints hash of the language, plan signature, `ProjectContext.dependency_digest(path)` |
 | plan signature | `PlanSigner.signature`: sha256 of `jccs-plan`, `plan.layer`, analysis settings, text of every cached check that runs on the file                                     |
 
 The language is `SourceFile.language` (`""` for `other`) and the frontend version is `LanguageFrontend.version` of
 that language (`incremental.py:_frontend_version`, `""` without frontend): changing the analysis of a language
-invalidates the files of that language only. The lexical-name and fact keys exist for C only, so their prefixes
-carry `c` and `CFrontend.version` as constants. `FILE_KEY_VERSION` and `sources/constants.py:CACHE_SCHEMA_VERSION`
+invalidates the files of that language only. The hints hash (plan 20 §7) replaces the type hash: a typedef added in
+C changes the keys of the C files only, and another `[addon:<name>]` value or another `hints` result changes the
+keys of the files of that addon's language only. `_file_keys` computes it once per language and run. The lexical-name
+key exists for C only, so its prefix carries `c` and `CFrontend.version` as constants. `FILE_KEY_VERSION` and `sources/constants.py:CACHE_SCHEMA_VERSION`
 are `2` since these keys gained the language (plan 20, LANG-08): the first run after the update empties the cache
 (`cache.md` §3).
 
@@ -329,8 +355,8 @@ it in `sources/insights/recorder.py:selection_signature` (`devs/docs/sources/ins
 
 Never stored:
 
-- the files of a run where a check crashed (`internal_errors` non-zero), and entries holding `jccs/internal-error`
-  are refused when read (`_decode`);
+- the files of a run where a check crashed or a frontend raised (`internal_errors` non-zero), and entries holding a
+  code of `CRASH_CODES` (`jccs/internal-error`, `jccs/analysis-error`) are refused when read (`_decode`);
 - skipped files (oversize, unreadable): they have no key and are always analysed (`_file_keys`);
 - a file with a diagnostic that `encode_diagnostic` refuses (`_store_files`);
 - anything from a `--stdin` run, and anything from `--fix --diff`.
@@ -378,7 +404,7 @@ Rules and primitives are added in `sources/rules/` without touching the engine (
 | Code | Source                                                                               |
 |------|--------------------------------------------------------------------------------------|
 | `0`  | `describe_outcome`: counted diagnostics within `max_errors`                          |
-| `1`  | `describe_outcome`: a check crashed                                                  |
+| `1`  | `describe_outcome`: a check crashed, or a frontend raised on a file                  |
 | `3`  | `ProjectConfigError` from config loading or `build_plan`                             |
 | `4`  | `ProjectEnvironmentError`: missing start directory, unreadable project, outside root |
 | `84` | `describe_outcome`: counted diagnostics above `max_errors`, or a `[limits]` exceeded |
@@ -412,10 +438,21 @@ LIMIT:     `check_project` always loads every project file, also for `--changed-
 saves parsing and checking, not reading.
 LIMIT:     a typedef name added or removed anywhere changes the type hash, so it invalidates every file of the project
 (`incremental.py:_type_hash`).
-LIMIT:     the hints of a language other than C are not cached: `load_project` reads and stores lexical names and
-facts of C files only (`incremental.py:load_project`).
-TODO:      the hints hash of plan 20 §7 (`facts:<language>:<frontend version>:<content>:<hints hash>`) replaces the
-type hash once a second language has hints (plan 20, LANG-08).
+LIMIT:     the hints and facts of a language other than C are not stored: `load_project` reads and stores lexical names
+and facts of C files only (`incremental.py:load_project`); only the hints hash enters the file keys.
+INVARIANT: the file key of a file holds the hints hash of its language: another hints result, another
+`[addon:<name>]` value or another text of a declared project file changes the keys of that language only
+(`JT_ENGINE_JCCS_Incremental:JT_incremental_hints_hash`).
+INVARIANT: `jccs/syntax-error` on a file is gated by the layer of the rules of its own language: a syntax rule of one
+language never reports the error regions of another (`JT_LANG_JCCS_Mixed:JT_mixed_syntax_errors`,
+`JT_ENGINE_JCCS_AddonPlan:JT_addon_plan_language_layer`).
+INVARIANT: a `ConfigError` raised by a frontend's `hints` stops the run with exit 3, never `jccs/analysis-error`
+(`analysis/project.py:ProjectContext.language_hints`, `JT_LANG_JCCS_Mixed:JT_mixed_project_files`).
+LIMIT:     the project files are read for the checked languages only, and only when the project enables an addon;
+a declared file that `[jccs] exclude` or `.gitignore` hides is still read (`api.py:check_project`).
+INVARIANT: a file whose frontend raised is never checked nor cached, and the run exits `1`
+(`runner.py:execute_plan`, `incremental.py:_decode`, `JT_LANG_JCCS_Mixed:JT_mixed_analysis_error`,
+`JT_ENGINE_JCCS_Runner:JT_outcome_analysis_errors`).
 LIMIT:     with `--ci --cache`, reports of a cold and a warm run differ in `summary.files.cache_hits`
 (`api.py:check_project`).
 LIMIT:     `RuleCatalog.load()` runs twice when the project has custom rules (built-in, then built-in plus custom).

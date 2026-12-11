@@ -39,7 +39,7 @@ The schema of rule files and ruleset files: every section and key, the value typ
   rulesets never edits its file.
 - No two rules of a language share a code, and no two rules share an alias, except one case: a custom rule may take
   the code of a built-in rule as its alias (what `jccs rule --duplicate` writes).
-- The code of a built-in rule starts with the prefix of its ruleset (`C-`, `LNX-`, `GNU-`). The `code` of a custom
+- The code of a built-in rule starts with the prefix of its ruleset (`C-`, `CLINUX-`, `CGNU-`). The `code` of a custom
   rule starts with `[rules] custom_prefix` of the configuration (`PRJ-` by default).
 - `jccs rule --create <category> <name>` writes a valid skeleton with every key present. Add
   `--language <language>` for a rule of another language than C.
@@ -217,9 +217,10 @@ placeholder is refused.
 **Fix kinds.** `blank_after_declarations`, `ensure_final_newline`, `fix_spacing`, `indent_directive`,
 `indent_with_spaces`, `normalize_line_endings`, `place_braces`, `remove_blank_line`, `remove_leading_blank_lines`,
 `round_indentation`, `separate_functions`, `strip_trailing_whitespace`, `trim_trailing_blank_lines`. Since 3.0.0,
-`fix = safe` is refused in the rules of a language whose frontend has no fix verifier, such as Make. A fixer of an
-enabled addon is named `<addon>:<fix kind>`, such as `fix.kind = sample:lowercase_keyword`; `jccs check --fix` runs
-it like a built-in fixer. See [Primitives and fixers](../addons/primitives-and-fixers.md#write-a-fixer).
+`fix = safe` is refused in the rules of a language whose frontend has no fix verifier, such as Make. The layout fixers
+(`blank_after_declarations`, `fix_spacing`, `indent_directive`, `place_braces`, `separate_functions`) fix C only; the
+others fix every language. A fixer of an enabled addon is named `<addon>:<fix kind>`, such as
+`fix.kind = sample:lowercase_keyword`; `jccs check --fix` runs it like a built-in fixer. See [Primitives and fixers](../addons/primitives-and-fixers.md#write-a-fixer).
 
 ## Primitives
 
@@ -228,8 +229,13 @@ The values of `kind`, also accepted as `jccs:<kind>`. Parameters marked *require
 `<addon>:<kind>`, such as `kind = fake:fake_lines`; `jccs addons --check <addon>` loads them all.
 
 Since 3.0.0, a primitive accepts the rules of some languages only. `path_pattern`, `content_sniff`, `text_regex` and
-`line_metric`, which read paths or lines, accept every language. Every other primitive reads C tokens or the C syntax
-tree and accepts C rules only: a Make rule that uses one is refused when it loads.
+`line_metric`, which read paths or lines, accept every language. `manual_review`, `token_forbid`, `node_forbid`,
+`node_metric` and `naming` accept every language whose frontend provides what the check needs: `manual_review` on
+`file` and `naming` on `path_component` need lines only, so they work on Make too; the other targets need tokens or a
+syntax tree (for an addon language, see [Primitives and fixers](../addons/primitives-and-fixers.md#built-in-primitives-on-an-addon-language)).
+On an addon language, the targets, `where.node`, `where.context` and the kinds of these primitives are names of the
+vocabulary of the language. Every other primitive reads C tokens or the C syntax tree and accepts C rules only: a Make
+rule that uses one is refused when it loads.
 
 | `kind`              | Layer      | `target`                                                                  | `where.*` (besides `file_kind`)                     | Parameters                                                                                                                                                                                                          |
 |---------------------|------------|---------------------------------------------------------------------------|-----------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -241,7 +247,7 @@ tree and accepts C rules only: a Make rule that uses one is refused when it load
 | `token_forbid`      | tokens     | -                                                                         | `context`, `not_context`, `name`                    | `kinds` (list of token kinds), `values` (list)                                                                                                                                                                      |
 | `directive`         | tokens     | -                                                                         | -                                                   | `names` (list, *required*), `operand_pattern`, `operand_forbid` (regex), `forbid_continuation`, `require_literal_body`, `any_directive` (bool), `body_forbid` (list)                                                |
 | `include_guard`     | tokens     | -                                                                         | -                                                   | -                                                                                                                                                                                                                   |
-| `node_metric`       | syntax     | `function_definition`, `function_declarator`, `struct_definition`, `file` | `name`, `storage`, `node`, `context`, `not_context` | `measure` (`body_lines`, `named_parameters`, `fields` or `count:<node kind>`, *required*), `min`, `max` (int)                                                                                                       |
+| `node_metric`       | syntax     | `function_definition`, `function_declarator`, `struct_definition`, `file` | `name`, `storage`, `node`, `context`, `not_context` | `measure` (`lines`, `body_lines`, `named_parameters`, `fields` or `count:<node kind>`, *required*), `min`, `max` (int)                                                                                              |
 | `manual_review`     | syntax     | `file`, `function_definition`, `function_declarator`, `struct_definition` | `name`, `storage`, `context`, `not_context`         | `question` (text), `variadic_only` (bool)                                                                                                                                                                           |
 | `nesting_depth`     | syntax     | -                                                                         | -                                                   | `counted` (list of node kinds, *required*), `max` (int, *required*)                                                                                                                                                 |
 | `top_level_items`   | syntax     | -                                                                         | -                                                   | `forbidden` (list of `function_definition`, `static_inline_function`, `prototype`, `typedef`, `record_declaration`, `extern_variable`, `variable_definition`, `macro`, `conditional_directive`, *required*)         |
@@ -303,44 +309,47 @@ Exactly one of `code` and `fixture` is set.
 `jccs rule --validate` reports the first load problem; once the file loads, it reports every other problem of the
 table below the first one.
 
-| Problem                                                                         | Example message                                                                          |
-|---------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|
-| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schemas 2, 3, 4.)`                             |
-| `advice` in a schema 2 file                                                     | `The key 'advice' needs schema 3. (Set 'schema = 4'.)`                                   |
-| `rulesets`, `language`, `requires` or `[standard]` in a schema 2 or 3 file      | `The key 'language' needs schema 4. (Set 'schema = 4'.)`                                 |
-| Unknown `language`                                                              | `Unknown language 'python'. (Languages: c, make.)`                                       |
-| `applies_to` naming a kind of another language                                  | `File kind 'make' in applies_to belongs to language make, not c.`                        |
-| `requires` naming a package that is not loaded, or a version it does not match  | `The rule requires fake>=2.0, but fake 1.2.0 is loaded.`                                 |
-| `code` of a custom rule without the custom prefix                               | `Code 'C-X1' of custom rule 'project:my_rules/no_todo' does not start with 'PRJ-'.`      |
-| `id` different from the location                                                | `the file must be named other.ini to match id my_rules/other`                            |
-| Unknown section or key, with a suggestion                                       | `Unknown key 'mde' for text_regex in [check:forbidden_word]. (Did you mean 'mode'?)`     |
-| Invalid enumerated value                                                        | `Invalid severity 'high'. (Expected one of: info, minor, major, fatal.)`                 |
-| Unknown or reserved `kind`, with a suggestion                                   | `Unknown primitive 'text_regx'. (Did you mean 'jccs:text_regex' or 'jccs:token_regex'?)` |
-| Primitive that does not accept the language of the rule                         | `Primitive jccs:node_metric does not support language make. (Languages it supports: c.)` |
-| `target` or `where.*` not supported by the primitive                            | `Invalid target 'file' for check 'forbidden_word'. (text_regex takes no target.)`        |
-| Required parameter missing, invalid literal, unknown `@argument`                | `text_regex requires 'pattern' in [check:forbidden_word].`                               |
-| Unknown message placeholder                                                     | `Unknown placeholder '{nope}' in message.`                                               |
-| `fix` without `fix.kind`, unknown `fix.kind`                                    | `Check 'forbidden_word' has fix = safe but no fix.kind.`                                 |
-| `fix = safe` in a Make rule                                                     | `Check 'forbidden_word' has fix = safe, but language make has no fix verifier.`          |
-| Manual check whose `kind` is not `manual_review`                                | `Check '<id>' is manual but its kind is '<kind>'.`                                       |
-| Argument without type or default, enum without choices                          | `Argument '<name>' has no default value.`                                                |
-| Example without file, `bad` example without `expect`, unknown check in `expect` | `Expect entry '1:4:nope' names an unknown check.`                                        |
-| `stable` rule without a good and a bad example                                  | `A stable rule needs at least one good and one bad example.`                             |
-| Example whose result differs from `expect` (`--validate` only)                  | `example '<id>': ...`                                                                    |
+| Problem                                                                         | Example message                                                                                                  |
+|---------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------|
+| Wrong `schema`                                                                  | `Unsupported schema '1'. (This JCCS reads schemas 2, 3, 4.)`                                                     |
+| `advice` in a schema 2 file                                                     | `The key 'advice' needs schema 3. (Set 'schema = 4'.)`                                                           |
+| `rulesets`, `language`, `requires` or `[standard]` in a schema 2 or 3 file      | `The key 'language' needs schema 4. (Set 'schema = 4'.)`                                                         |
+| Unknown `language`                                                              | `Unknown language 'python'. (Languages: c, make.)`                                                               |
+| `applies_to` naming a kind of another language                                  | `File kind 'make' in applies_to belongs to language make, not c.`                                                |
+| `requires` naming a package that is not loaded, or a version it does not match  | `The rule requires fake>=2.0, but fake 1.2.0 is loaded.`                                                         |
+| `code` of a custom rule without the custom prefix                               | `Code 'C-X1' of custom rule 'project:my_rules/no_todo' does not start with 'PRJ-'.`                              |
+| `id` different from the location                                                | `the file must be named other.ini to match id my_rules/other`                                                    |
+| Unknown section or key, with a suggestion                                       | `Unknown key 'mde' for text_regex in [check:forbidden_word]. (Did you mean 'mode'?)`                             |
+| Invalid enumerated value                                                        | `Invalid severity 'high'. (Expected one of: info, minor, major, fatal.)`                                         |
+| Unknown or reserved `kind`, with a suggestion                                   | `Unknown primitive 'text_regx'. (Did you mean 'jccs:text_regex' or 'jccs:token_regex'?)`                         |
+| Primitive that does not accept the language of the rule                         | `Primitive jccs:spacing does not support language make. (Languages it supports: c.)`                             |
+| Check that needs a layer the language does not provide                          | `Language make provides TEXT only; jccs:node_metric needs SYNTAX.`                                               |
+| Kind or context unknown to the vocabulary of an addon language                  | `Invalid value for 'where.context': 'macro_body' is not a context of language sample. (Known: comment, string.)` |
+| `target` or `where.*` not supported by the primitive                            | `Invalid target 'file' for check 'forbidden_word'. (text_regex takes no target.)`                                |
+| Required parameter missing, invalid literal, unknown `@argument`                | `text_regex requires 'pattern' in [check:forbidden_word].`                                                       |
+| Unknown message placeholder                                                     | `Unknown placeholder '{nope}' in message.`                                                                       |
+| `fix` without `fix.kind`, unknown `fix.kind`                                    | `Check 'forbidden_word' has fix = safe but no fix.kind.`                                                         |
+| Fixer that does not fix the language of the rule                                | `Fixer sample:lowercase_keyword does not support language c. (Languages it supports: sample.)`                   |
+| `fix = safe` in a Make rule                                                     | `Check 'forbidden_word' has fix = safe, but language make has no fix verifier.`                                  |
+| Manual check whose `kind` is not `manual_review`                                | `Check '<id>' is manual but its kind is '<kind>'.`                                                               |
+| Argument without type or default, enum without choices                          | `Argument '<name>' has no default value.`                                                                        |
+| Example without file, `bad` example without `expect`, unknown check in `expect` | `Expect entry '1:4:nope' names an unknown check.`                                                                |
+| `stable` rule without a good and a bad example                                  | `A stable rule needs at least one good and one bad example.`                                                     |
+| Example whose result differs from `expect` (`--validate` only)                  | `example '<id>': ...`                                                                                            |
 
 Once the rule loads, `jccs rule --validate` also checks the rule in its project, as `jccs check` will use it:
 
-| Problem                                                                     | Example message                                                     |
-|-----------------------------------------------------------------------------|---------------------------------------------------------------------|
-| File not in the folder of its category, inside the rules directory          | `the file must be in a folder named team to match id team/lone (it is in misc/)` |
-| ID already defined by another file of the project                           | `the rule id project:team/no_todo is already used by <file>`        |
-| Code or alias already used by another rule                                  | `Code 'PRJ-1' of 'project:team/other' is already used by 'project:team/no_todo'.` |
-| `supersedes`, `conflicts_with` or `deprecated_by` naming an unknown rule    | `'supersedes' names an unknown rule: team/nope`                     |
-| `rulesets` naming an unknown ruleset                                        | `'rulesets' names an unknown ruleset: bsd`                          |
-| Invalid `requires_jccs`                                                     | `invalid requires_jccs '>=abc': ...`                                |
-| A check that cannot run with the default argument values                    | `the rule cannot run: ...`                                          |
-| Invalid value for the rule in `[rule:<id>]` of the project configuration   | `the project configuration sets an invalid value for this rule: ...` |
-| Configuration of the project that does not load                             | `the configuration of the project <root> does not load: ...`         |
+| Problem                                                                  | Example message                                                                   |
+|--------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| File not in the folder of its category, inside the rules directory       | `the file must be in a folder named team to match id team/lone (it is in misc/)`  |
+| ID already defined by another file of the project                        | `the rule id project:team/no_todo is already used by <file>`                      |
+| Code or alias already used by another rule                               | `Code 'PRJ-1' of 'project:team/other' is already used by 'project:team/no_todo'.` |
+| `supersedes`, `conflicts_with` or `deprecated_by` naming an unknown rule | `'supersedes' names an unknown rule: team/nope`                                   |
+| `rulesets` naming an unknown ruleset                                     | `'rulesets' names an unknown ruleset: bsd`                                        |
+| Invalid `requires_jccs`                                                  | `invalid requires_jccs '>=abc': ...`                                              |
+| A check that cannot run with the default argument values                 | `the rule cannot run: ...`                                                        |
+| Invalid value for the rule in `[rule:<id>]` of the project configuration | `the project configuration sets an invalid value for this rule: ...`              |
+| Configuration of the project that does not load                          | `the configuration of the project <root> does not load: ...`                      |
 
 It also prints notes, which keep the file valid: the rule does not run in the project (preview, turned off, or
 `rulesets` that the project does not use), an argument no check uses, no example, no summary, no rationale,
@@ -450,16 +459,16 @@ A ruleset is a folder of rule files with a `ruleset.ini` at its root. The built-
 
 `[ruleset]`, required:
 
-| Key           | Type                  | Default  | Effect                                                                    |
-|---------------|-----------------------|----------|---------------------------------------------------------------------------|
-| `name`        | snake_case            | required | Name of the ruleset; must match its folder                                |
-| `language`    | `c` or `make`         | required | Language its rules check                                                  |
-| `title`       | text                  | `name`   | Display name                                                              |
-| `summary`     | text                  | empty    | One line, shown by `jccs rule --list-rulesets` and the rule pages         |
-| `code_prefix` | text, e.g. `LNX-`     | required | Every rule code of the ruleset starts with it                             |
-| `default`     | boolean               | `false`  | Whether it is the default ruleset of its language; one per language       |
-| `silent`      | list of categories    | empty    | Categories the guide says nothing about, shown as not covered             |
-| `follows`     | `<language>=<set>`    | empty    | A default ruleset selected only while that language uses that set; 3.0.0  |
+| Key           | Type                 | Default  | Effect                                                                   |
+|---------------|----------------------|----------|--------------------------------------------------------------------------|
+| `name`        | snake_case           | required | Name of the ruleset; must match its folder                               |
+| `language`    | `c` or `make`        | required | Language its rules check                                                 |
+| `title`       | text                 | `name`   | Display name                                                             |
+| `summary`     | text                 | empty    | One line, shown by `jccs rule --list-rulesets` and the rule pages        |
+| `code_prefix` | text, e.g. `CLINUX-` | required | Every rule code of the ruleset starts with it                            |
+| `default`     | boolean              | `false`  | Whether it is the default ruleset of its language; one per language      |
+| `silent`      | list of categories   | empty    | Categories the guide says nothing about, shown as not covered            |
+| `follows`     | `<language>=<set>`   | empty    | A default ruleset selected only while that language uses that set; 3.0.0 |
 
 `[standard]`, optional: `name`, `version` and `url` of the published guide the ruleset follows.
 
@@ -471,7 +480,7 @@ name = linux
 language = c
 title = Linux kernel coding style
 summary = The coding style of the Linux kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
-code_prefix = LNX-
+code_prefix = CLINUX-
 default = false
 silent =
 

@@ -11,6 +11,7 @@ from sources.languages.frontend import LanguageFrontend, LanguageIndex, TextUnit
 from sources.languages.make.frontend import MakeFrontend
 from sources.languages.registry import VANILLA_LANGUAGES
 from tests.JT.helpers import suite_exit_code
+from tests.JT.LANG.demo_addon.frontend import DemoFrontend, VOCABULARY
 
 
 # A C file that uses a typedef declared in another file of the project.
@@ -204,6 +205,128 @@ def JT_project_language_unit() -> None:
     Assertion.eq([source.path for source in project.files_of_language("")], ["README"], "other files")
     Assertion.eq(project.files_of_language("perl"), (), "unknown language")
     Assertion("my_t" in project.type_names, "project typedef names")
+
+
+def JT_vocabulary_lookups() -> None:
+    """
+        A vocabulary resolves a kind or a common kind to the kinds of its language, separately for nodes and tokens,
+        and lists every name a rule may use (C keeps `loop` for its three loop statements).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(VOCABULARY.node_kinds_of("loop"), frozenset({"while_loop"}), "node alias")
+    Assertion.eq(VOCABULARY.node_kinds_of("while_loop"), frozenset({"while_loop"}), "node kind")
+    Assertion.eq(VOCABULARY.node_kinds_of("identifier"), frozenset(), "token alias as node")
+    Assertion.eq(VOCABULARY.token_kinds_of("identifier"), frozenset({"word"}), "token alias")
+    Assertion.eq(VOCABULARY.token_kinds_of("if"), frozenset(), "unknown kind")
+    Assertion({"loop", "function_definition", "parameter", "while_loop"} <= VOCABULARY.node_names and "identifier" not in VOCABULARY.node_names, "node names")
+    Assertion({"identifier", "punctuator", "word"} <= VOCABULARY.token_names and "loop" not in VOCABULARY.token_names, "token names")
+    Assertion.eq(CFrontend.vocabulary.node_kinds_of("loop"), frozenset({"while_statement", "for_statement", "do_statement"}), "C loop")
+
+
+def JT_frontend_with_settings() -> None:
+    """
+        `with_settings` gives a configured copy whose `settings` are the values, never changes the frontend it is
+        called on, and gives the frontend itself when there is nothing to set.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    frontend: DemoFrontend = DemoFrontend()
+    Assertion.eq(dict(frontend.settings), {}, "default settings")
+    Assertion(frontend.with_settings({}) is frontend, "copy without settings")
+    configured: DemoFrontend = frontend.with_settings({"keyword": "def"})
+    Assertion(configured is not frontend and isinstance(configured, DemoFrontend), "not a copy")
+    Assertion.eq((dict(configured.settings), dict(frontend.settings)), ({"keyword": "def"}, {}), "settings")
+    Assertion.eq(dict(configured.with_settings({}).settings), {}, "settings not cleared")
+    source: SourceFile = build_source_file("a.demo", b"def f(a)\nend\n")
+    Assertion.eq(configured.analyse(source, {}).tree.children[0].kind, "function", "setting not read")
+    Assertion.eq(frontend.analyse(source, {}).tree.children[0].kind, "statement", "default keyword")
+
+
+def JT_frontend_with_project_files() -> None:
+    """
+        `with_project_files` gives a configured copy whose `project_files` are the texts, keeps the settings, never
+        changes the frontend it is called on, and gives the frontend itself when there is nothing to set; the demo
+        frontend reads its keyword from `demo.toml` when no setting gives one.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    frontend: DemoFrontend = DemoFrontend()
+    Assertion.eq(dict(frontend.project_files), {}, "default project files")
+    Assertion(frontend.with_project_files({}) is frontend, "copy without files")
+    configured: DemoFrontend = frontend.with_settings({"keyword": "fn"}).with_project_files({"demo.toml": "keyword = def\n"})
+    Assertion(configured is not frontend and isinstance(configured, DemoFrontend), "not a copy")
+    Assertion.eq((dict(configured.project_files), dict(configured.settings), dict(frontend.project_files)),
+                 ({"demo.toml": "keyword = def\n"}, {"keyword": "fn"}, {}), "project files and settings")
+    Assertion.eq(dict(configured.with_project_files({}).project_files), {}, "files not cleared")
+    source: SourceFile = build_source_file("a.demo", b"def f(a)\nend\n")
+    from_file: DemoFrontend = frontend.with_project_files({"demo.toml": "# comment\nkeyword = def\n"})
+    Assertion.eq(from_file.analyse(source, {}).tree.children[0].kind, "function", "project file not read")
+    Assertion.eq(configured.analyse(source, {}).tree.children[0].kind, "statement", "setting does not win over the project file")
+
+
+def JT_frontend_syntax_errors() -> None:
+    """
+        `LanguageFrontend.syntax_errors` gives `unit.errors` when the unit has it (C units), else the error nodes of
+        the tree in file order (common kind `error`), and nothing without tree or without an error kind.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    c_unit: CUnit = build_unit(build_source_file("a.c", b"int f(void)\n{\n    x = ;\n}\n"), frozenset())
+    Assertion(len(c_unit.errors) > 0 and CFrontend().syntax_errors(c_unit) == tuple(c_unit.errors), "C errors")
+    demo: DemoFrontend = DemoFrontend()
+    unit: Any = demo.analyse(build_source_file("a.demo", b"fn f(a)\nwhile a\nend\nend\nend\n"), {})
+    Assertion.eq([(node.kind, node.line, node.column) for node in demo.syntax_errors(unit)], [("error", 5, 1)], "unmatched end")
+    unclosed: Any = demo.analyse(build_source_file("b.demo", b"fn f(a)\nwhile a\n"), {})
+    Assertion.eq([(node.line, node.column) for node in demo.syntax_errors(unclosed)], [(1, 7), (2, 7)], "unclosed blocks in file order")
+    Assertion.eq(demo.syntax_errors(demo.analyse(build_source_file("c.demo", b"fn f(a)\nend\n"), {})), (), "healthy file")
+    Assertion.eq(MakeFrontend().syntax_errors(TextUnit(build_source_file("Makefile", b"all:\n"))), (), "no tree")
+
+    class Plain(DemoFrontend):
+        """
+            The demo frontend with a vocabulary that has no error kind.
+            (DemoFrontend)
+        """
+
+        vocabulary = Vocabulary(node_kinds=frozenset({"file", "statement"}))
+
+    Assertion.eq(Plain().syntax_errors(unit), (), "error nodes without an error kind")
+
+
+def JT_project_analysis_failure() -> None:
+    """
+        `ProjectContext.language_unit` never raises: a frontend that raises gives None and `analysis_failure`, a
+        `hints` pre-pass that raises fails every file of the language (`hints_failure`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from jccs_api._rulesets import addon_set
+    from tests.JT.LANG.demo_addon.addon import ADDON
+
+    languages: Any = addon_set((ADDON,)).languages
+    project: ProjectContext = build_project_context({"a.demo": b"CRASH\n", "b.demo": b"fn f()\nend\n"}, languages=languages)
+    Assertion.eq(project.analysis_failure("a.demo"), None, "failure before analysis")
+    Assertion.eq((project.language_unit("a.demo"), str(project.analysis_failure("a.demo"))), (None, "demo frontend bug"), "analyse failure")
+    Assertion(project.language_unit("b.demo") is not None and project.analysis_failure("b.demo") is None, "other file failed")
+    broken: ProjectContext = build_project_context({"a.demo": b"HINTSBUG\n", "b.demo": b"fn f()\nend\n"}, languages=languages)
+    Assertion.eq(broken.language_unit("b.demo"), None, "unit despite hints failure")
+    Assertion.eq((str(broken.analysis_failure("b.demo")), str(broken.hints_failure("demo"))), ("demo hints bug", "demo hints bug"), "hints failure")
+    Assertion.eq(broken.hints_failure("c"), None, "C hints failure")
 
 
 # ---------------------------------------------------------------------------

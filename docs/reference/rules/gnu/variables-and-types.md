@@ -9,18 +9,18 @@ its checks, its arguments and an example of code that follows it and code that b
 
 ## Contents
 
-- [GNU-V1 Library name prefix](#gnu-v1-library-name-prefix)
-- [GNU-V2 Structure and enumeration braces](#gnu-v2-structure-and-enumeration-braces)
-- [GNU-V3 Explicit types](#gnu-v3-explicit-types)
-- [GNU-V4 One local variable per purpose](#gnu-v4-one-local-variable-per-purpose)
-- [GNU-V5 No shadowing of global identifiers](#gnu-v5-no-shadowing-of-global-identifiers)
-- [GNU-V6 Structure tags declared alone](#gnu-v6-structure-tags-declared-alone)
-- [GNU-V7 Meaningful names](#gnu-v7-meaningful-names)
-- [GNU-V8 Naming identifiers](#gnu-v8-naming-identifiers)
-- [GNU-V9 Command-line option variables](#gnu-v9-command-line-option-variables)
+- [CGNU-V1 Library name prefix](#cgnu-v1-library-name-prefix)
+- [CGNU-V2 Structure and enumeration braces](#cgnu-v2-structure-and-enumeration-braces)
+- [CGNU-V3 Explicit types](#cgnu-v3-explicit-types)
+- [CGNU-V4 One local variable per purpose](#cgnu-v4-one-local-variable-per-purpose)
+- [CGNU-V5 No shadowing of global identifiers](#cgnu-v5-no-shadowing-of-global-identifiers)
+- [CGNU-V6 Structure tags declared alone](#cgnu-v6-structure-tags-declared-alone)
+- [CGNU-V7 Meaningful names](#cgnu-v7-meaningful-names)
+- [CGNU-V8 Naming identifiers](#cgnu-v8-naming-identifiers)
+- [CGNU-V9 Command-line option variables](#cgnu-v9-command-line-option-variables)
 - [See also](#see-also)
 
-## GNU-V1 Library name prefix
+## CGNU-V1 Library name prefix
 
 A library chooses a name prefix of more than two characters; all its external functions and variables start with it, and
 external symbols that are not documented entry points start with an underscore followed by the prefix.
@@ -31,7 +31,7 @@ the code does not reveal, so the rule is a review question.
 | Property      | Value                                        |
 |---------------|----------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/library_names` |
-| Code          | `GNU-V1`                                     |
+| Code          | `CGNU-V1`                                    |
 | Severity      | `minor`                                      |
 | Detection     | `manual`                                     |
 | Applies to    | `c`, `h`                                     |
@@ -54,7 +54,7 @@ Code that follows the rule:
 int obstack_chunk_count;
 ```
 
-Code that breaks rule `GNU-V1`:
+Code that breaks rule `CGNU-V1`:
 
 ```c
 /* bad.c -- part of the obstack library.  */
@@ -65,7 +65,7 @@ int count;
 
 Expected findings: line 1 (`prefix`).
 
-## GNU-V2 Structure and enumeration braces
+## CGNU-V2 Structure and enumeration braces
 
 The braces of a structure or enumeration type defined at file scope are in column one, unless its whole contents fits on
 one line.
@@ -76,7 +76,7 @@ such marker.
 | Property      | Value                                           |
 |---------------|-------------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/structure_braces` |
-| Code          | `GNU-V2`                                        |
+| Code          | `CGNU-V2`                                       |
 | Severity      | `major`                                         |
 | Detection     | `automatic`                                     |
 | Applies to    | `c`, `h`                                        |
@@ -110,7 +110,7 @@ enum color
 };
 ```
 
-Code that breaks rule `GNU-V2`:
+Code that breaks rule `CGNU-V2`:
 
 ```c
 /* Point in the plane.  */
@@ -126,7 +126,7 @@ enum color {
 
 Expected findings: line 2 (`braces`), line 4 (`braces`), line 6 (`braces`), line 9 (`braces`).
 
-## GNU-V3 Explicit types
+## CGNU-V3 Explicit types
 
 The types of all objects are declared explicitly; a function returning int says so instead of omitting the type.
 
@@ -136,7 +136,7 @@ type lets the compiler and the reader check each use.
 | Property      | Value                                         |
 |---------------|-----------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/explicit_types` |
-| Code          | `GNU-V3`                                      |
+| Code          | `CGNU-V3`                                     |
 | Severity      | `minor`                                       |
 | Detection     | `automatic`                                   |
 | Applies to    | `c`, `h`                                      |
@@ -164,7 +164,7 @@ zero (void)
 }
 ```
 
-Code that breaks rule `GNU-V3`:
+Code that breaks rule `CGNU-V3`:
 
 ```c
 /* Counter.  */
@@ -179,7 +179,7 @@ zero (void)
 
 Expected findings: line 2 (`implicit_int`), line 5 (`implicit_int`).
 
-## GNU-V4 One local variable per purpose
+## CGNU-V4 One local variable per purpose
 
 A function declares a separate local variable, with a meaningful name, for each distinct purpose instead of reusing one
 temporary for different values, and may declare it in the smallest scope that holds all its uses.
@@ -190,7 +190,7 @@ code clearer and let a good compiler optimize better.
 | Property      | Value                                          |
 |---------------|------------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/local_variables` |
-| Code          | `GNU-V4`                                       |
+| Code          | `CGNU-V4`                                      |
 | Severity      | `minor`                                        |
 | Detection     | `manual`                                       |
 | Applies to    | `c`, `h`                                       |
@@ -219,7 +219,7 @@ measure (int width, int height, int *total)
 }
 ```
 
-Code that breaks rule `GNU-V4`:
+Code that breaks rule `CGNU-V4`:
 
 ```c
 /* Return the area and add the perimeter to TOTAL.  */
@@ -236,7 +236,7 @@ measure (int width, int height, int *total)
 
 Expected findings: line 2 (`purpose`).
 
-## GNU-V5 No shadowing of global identifiers
+## CGNU-V5 No shadowing of global identifiers
 
 Local variables and parameters never shadow global identifiers.
 
@@ -246,7 +246,7 @@ wrong object.
 | Property      | Value                                    |
 |---------------|------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/shadowing` |
-| Code          | `GNU-V5`                                 |
+| Code          | `CGNU-V5`                                |
 | Severity      | `major`                                  |
 | Detection     | `automatic`                              |
 | Applies to    | `c`, `h`                                 |
@@ -276,7 +276,7 @@ add_lines (int lines)
 }
 ```
 
-Code that breaks rule `GNU-V5`:
+Code that breaks rule `CGNU-V5`:
 
 ```c
 /* Number of lines read.  */
@@ -294,7 +294,7 @@ add_lines (int line_count)
 
 Expected findings: line 6 (`shadow`), line 8 (`shadow`).
 
-## GNU-V6 Structure tags declared alone
+## CGNU-V6 Structure tags declared alone
 
 A structure tag is never declared in the same declaration as variables or typedefs; the tag is declared separately, then
 used to declare them.
@@ -305,7 +305,7 @@ definition that every later declaration refers to.
 | Property      | Value                                                 |
 |---------------|-------------------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/structure_declarations` |
-| Code          | `GNU-V6`                                              |
+| Code          | `CGNU-V6`                                             |
 | Severity      | `major`                                               |
 | Detection     | `automatic`                                           |
 | Applies to    | `c`, `h`                                              |
@@ -332,7 +332,7 @@ typedef struct point point_t;
 extern struct point origin;
 ```
 
-Code that breaks rule `GNU-V6`:
+Code that breaks rule `CGNU-V6`:
 
 ```c
 /* Point in the plane.  */
@@ -347,7 +347,7 @@ struct size { int w, h; } origin_size;
 
 Expected findings: line 2 (`combined`), line 8 (`combined`).
 
-## GNU-V7 Meaningful names
+## CGNU-V7 Meaningful names
 
 The names of global variables and functions are English words that tell what they mean, never terse; abbreviations are
 few and explained; local names may be shorter.
@@ -358,7 +358,7 @@ judgment, so the rule is a review question.
 | Property      | Value                                           |
 |---------------|-------------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/meaningful_names` |
-| Code          | `GNU-V7`                                        |
+| Code          | `CGNU-V7`                                       |
 | Severity      | `major`                                         |
 | Detection     | `manual`                                        |
 | Applies to    | `c`, `h`                                        |
@@ -379,7 +379,7 @@ Code that follows the rule:
 int ignore_space_change_flag;
 ```
 
-Code that breaks rule `GNU-V7`:
+Code that breaks rule `CGNU-V7`:
 
 ```c
 /* Flag.  */
@@ -388,7 +388,7 @@ int isc;
 
 Expected findings: line 1 (`meaning`).
 
-## GNU-V8 Naming identifiers
+## CGNU-V8 Naming identifiers
 
 Names are in lower case with words separated by underscores; upper case is reserved for macros and enumeration constants
 (and for name prefixes that follow a uniform convention).
@@ -399,7 +399,7 @@ enumeration constants tells them apart from functions and variables at a glance.
 | Property      | Value                                             |
 |---------------|---------------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/naming_identifiers` |
-| Code          | `GNU-V8`                                          |
+| Code          | `CGNU-V8`                                         |
 | Severity      | `minor`                                           |
 | Detection     | `automatic`                                       |
 | Applies to    | `c`, `h`                                          |
@@ -435,7 +435,7 @@ extern int ignore_space_change_flag;
 int count_lines (char const *file_name);
 ```
 
-Code that breaks rule `GNU-V8`:
+Code that breaks rule `CGNU-V8`:
 
 ```c
 #define maxLines 10
@@ -451,7 +451,7 @@ int CountLines (char const *fileName);
 Expected findings: line 1 (`upper_case`), line 4 (`upper_case`), line 7 (`lower_case`), line 8 (`lower_case`), line 8
 (`lower_case`).
 
-## GNU-V9 Command-line option variables
+## CGNU-V9 Command-line option variables
 
 A variable that records whether a command-line option was given is named after the meaning of the option, not its
 letter, and its comment states both the meaning and the letter.
@@ -462,7 +462,7 @@ keeps the link with the letter that users type.
 | Property      | Value                                           |
 |---------------|-------------------------------------------------|
 | ID            | `jccs:gnu/variables_and_types/option_variables` |
-| Code          | `GNU-V9`                                        |
+| Code          | `CGNU-V9`                                       |
 | Severity      | `minor`                                         |
 | Detection     | `manual`                                        |
 | Applies to    | `c`                                             |
@@ -490,7 +490,7 @@ main (int argc, char **argv)
 }
 ```
 
-Code that breaks rule `GNU-V9`:
+Code that breaks rule `CGNU-V9`:
 
 ```c
 /* Option b.  */

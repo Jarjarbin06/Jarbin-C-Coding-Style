@@ -60,6 +60,7 @@ class FixSpacing(Fixer):
     """
 
     kind = "fix_spacing"
+    languages = ("c",)
     description = "fix the spacing"
 
     def _unary(self, unit: CUnit, token: Token) -> tuple[Edit, ...]:
@@ -250,6 +251,7 @@ class PlaceBraces(Fixer):
     """
 
     kind = "place_braces"
+    languages = ("c",)
     description = "move the curly bracket"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -302,6 +304,7 @@ class SeparateFunctions(Fixer):
     """
 
     kind = "separate_functions"
+    languages = ("c",)
     description = "separate functions by one empty line"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -338,6 +341,7 @@ class BlankAfterDeclarations(Fixer):
     """
 
     kind = "blank_after_declarations"
+    languages = ("c",)
     description = "separate the declarations by one blank line"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:

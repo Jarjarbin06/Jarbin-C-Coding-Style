@@ -200,3 +200,9 @@
 .-mono #tab-findings #file-source:focus {
     text-style: bold reverse;
 }
+
+#tab-findings .findings-select {
+    width: 16;
+    height: 1;
+    margin: 0 1;
+}

@@ -5,7 +5,7 @@ Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/14-watch-and
          devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md, devs/plans/08-output-and-reporting.md,
          devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md, devs/plans/19-public-api.md,
          devs/plans/21-extension-registries.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -162,7 +162,7 @@ Global groups test `sources/` top-level modules; areas test one layer each.
 | `Registry`            | `Registry`: register, freeze, duplicates, resolution order, suggestions, vanilla primitives           |
 | `Schema4`             | `[rule] language`, `requires`, `[standard]`, qualified `kind`, schemas 2 and 3                        |
 | `Selectors`           | `jccs:*`, `project:*`, `language:<name>`, unselected sets, unknown language                           |
-| `PrimitiveLanguages`  | Layer defaults of `languages`, text primitives in Make rules, refusals, `fix = safe` without verifier |
+| `PrimitiveLanguages`  | Defaults of `languages`, generic primitives, layer per target, vocabulary of an addon language, refusals, `fix = safe` without verifier |
 
 The registry and schema 4 groups of plan 21 §9:
 
@@ -174,8 +174,10 @@ The registry and schema 4 groups of plan 21 §9:
 - `tests/JT/RULES/JT_RULES_JCCS_Selectors.py` (`JTT_JCCS_RULES_Selectors`): `JT_selectors_package`,
   `JT_selectors_language`, `JT_selectors_unselected_set` and `JT_selectors_unknown_language`.
 - `tests/JT/RULES/JT_RULES_JCCS_PrimitiveLanguages.py` (`JTT_JCCS_RULES_PrimitiveLanguages`):
-  `JT_primitive_languages_defaults`, `JT_primitive_languages_text_accepted`, `JT_primitive_languages_refused` and
-  `JT_primitive_languages_safe_fix`.
+  `JT_primitive_languages_defaults`, `JT_primitive_languages_text_accepted`, `JT_primitive_languages_refused`,
+  `JT_primitive_languages_safe_fix`, `JT_primitive_languages_layer_per_target`,
+  `JT_primitive_languages_vocabulary_accepted` and `JT_primitive_languages_vocabulary_refused` (the last two with the
+  test-only `demo` addon, §5.9).
 
 The ruleset groups of plan 22 §11:
 
@@ -190,7 +192,7 @@ The ruleset groups of plan 22 §11:
   `JT_selection_custom_rules` (custom rules always run; `rulesets =` restricts them) and
   `JT_selection_wildcards_groups_patterns` (`*`, `jccs:linux/*`, `jccs:epitech/functions/*`, `project:*`, `C-F*`).
 - `tests/JT/RULES/JT_RULES_JCCS_Linux.py` (`JTT_JCCS_RULES_Linux`) and `JT_RULES_JCCS_Gnu.py` (`JTT_JCCS_RULES_Gnu`):
-  `JT_linux_rules_identity` and `JT_gnu_rules_identity` (qualified ID, `LNX-` or `GNU-` code, `[standard] ref`,
+  `JT_linux_rules_identity` and `JT_gnu_rules_identity` (qualified ID, `CLINUX-` or `CGNU-` code, `[standard] ref`,
   rationale), `JT_linux_rule_examples` and `JT_gnu_rule_examples`, `JT_linux_sample_project` and
   `JT_gnu_sample_project` (a sample project checked with `--ruleset <set>` gives the expected findings, and none with
   the default set for `linux`); `JT_linux_clean_project` (a project in the kernel style gives only review items) and
@@ -214,26 +216,27 @@ The primitive groups of the `linux` and `gnu` sets (`devs/docs/sources/rules.md`
 
 ### 5.4 JT_ENGINE
 
-| Group         | Tests                                                                                                                                                                                                                       |
-|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Plan`        | Active plan: default selection, enable/disable, `--only`, overrides                                                                                                                                                         |
-| `Runner`      | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints                                                                                                                                           |
-| `Examples`    | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)                                                                                                                                       |
-| `Project`     | Globs, discovery (git, walk, ignored root), `.JCCS` creation, root and config, schema 2 and `[limits]`, limits verdict, `check_project`                                                                                     |
-| `Cache`       | `CacheStore` round trip, mismatch wipe, corrupted file, unwritable directory, lock, pruning; `engine_fingerprint`, `run_fingerprint` with addons, `analysis_settings`; codec                                                                                                   |
-| `Incremental` | Cold, warm and uncached runs equal; invalidation by content, typedef, new caller, settings, rename; spanning check; `--stdin`, corrupted and read-only cache; stable setting texts                                          |
-| `AddonPlan`   | `build_plan` with addons: checked languages, the ruleset of an addon language, skipped packages and their selectors, `[rulesets]` values of addons                                                                          |
-| `Insights`    | Score formula vectors, grades, counted and review counts; status line, atomic write, never creates `.JCCS/`; global directory resolution, store write, read, prune and forget, private modes, unusable stores, git metadata |
+| Group         | Tests                                                                                                                                                                                                                               |
+|---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Plan`        | Active plan: default selection, enable/disable, `--only`, overrides                                                                                                                                                                 |
+| `Runner`      | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints; outcome of `jccs/analysis-error`                                                                                                                 |
+| `Examples`    | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)                                                                                                                                               |
+| `Project`     | Globs, discovery (git, walk, ignored root), `read_project_files`, `.JCCS` creation, root and config, schema 2 and `[limits]`, limits verdict, `check_project`                                                                       |
+| `Cache`       | `CacheStore` round trip, mismatch wipe, corrupted file, unwritable directory, lock, pruning; `engine_fingerprint`, `run_fingerprint` with addons, `analysis_settings`; codec                                                        |
+| `Incremental` | Cold, warm and uncached runs equal; invalidation by content, typedef, new caller, settings, rename; spanning check; `--stdin`, corrupted and read-only cache (crash entries refused); stable setting texts; hints hash per language |
+| `AddonPlan`   | `build_plan` with addons: checked languages, `language_layer`, the ruleset of an addon language, skipped packages and their selectors, `[rulesets]` values of addons                                                                |
+| `Insights`    | Score formula vectors, grades, counted and review counts; status line, atomic write, never creates `.JCCS/`; global directory resolution, store write, read, prune and forget, private modes, unusable stores, git metadata         |
 
 ### 5.5 JT_FIXERS
 
-| Group      | Tests                                                                                           |
-|------------|-------------------------------------------------------------------------------------------------|
-| `Fixers`   | Registry against `fix.kind`, each fixer, rejected edits, encodings, passes, idempotence         |
-| `Registry` | `FIXER_NAME_REGISTRY`, `FIX_KINDS` removed, qualified `fix.kind`, `fix = safe` without verifier |
+| Group      | Tests                                                                                                            |
+|------------|------------------------------------------------------------------------------------------------------------------|
+| `Fixers`   | Registry against `fix.kind`, each fixer, rejected edits, encodings, passes, idempotence                          |
+| `Registry` | `FIXER_NAME_REGISTRY`, `FIX_KINDS` removed, qualified `fix.kind`, `fix = safe` without verifier, fixer languages |
 
 `tests/JT/FIXERS/JT_FIXERS_JCCS_Registry.py` (`JTT_JCCS_FIXERS_Registry`): `JT_fixer_names_registry`,
-`JT_fixer_kinds_constant_removed`, `JT_fixer_qualified_fix_kind` and `JT_fixer_safe_needs_verifier`.
+`JT_fixer_kinds_constant_removed`, `JT_fixer_qualified_fix_kind`, `JT_fixer_safe_needs_verifier`,
+`JT_fixer_languages_declared`, `JT_fixer_languages_refused` and `JT_fixer_languages_of_addons`.
 
 ### 5.6 JT_SETUP
 
@@ -265,7 +268,7 @@ preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, 
 | `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                                         |
 | `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, limits outputs, logs, result cache (config keys, flags, directory resolution, `--paths`, runs, after `--fix`)    |
 | `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                                                 |
-| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; preset names; `explain` codes; `--on-change` command names; zsh also inside compinit (`zsh/zpty`) |
+| `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; preset names; `explain` codes; `--on-change` command names; addon names, rules, categories and rulesets; zsh also inside compinit (`zsh/zpty`) |
 | `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                                         |
 | `Fix`          | `--fix`, `--diff`, journal, `--rollback`, usage errors                                                                                                                                                          |
 | `Info`         | `jccs info`: every query, JSON and plain output, build info, schema contract, check-env                                                                                                                         |
@@ -440,7 +443,7 @@ Textual is in the `dev` dependency group, so `make tests` runs every group.
 | `Project`       | Projects tab, init wizard equal to `jccs init`, configuration drafts and saves, maintenance, paths        |
 | `System`        | Doctor, update (fake network, child install, restart), self-test, info, shell, logs                       |
 | `Parity`        | Same files and outputs as the command line for check, fix all, rule toggle, init, export, forget, console |
-| `Addons`        | Project > Addons (list, check, test, export), `addons off`, addon rules, languages, E135 to E140, presets |
+| `Addons`        | Project > Addons (list, check, test, export, enable, disable, settings, machine disable), `addons off`, addon rules, Language Select, E135 to E140, presets |
 | `Visual`        | Text snapshots of every tab, overlay and modal at 80x24 and 160x50 in `tests/JT/UI/snapshots/`            |
 
 Helpers (no tests), in `tests/JT/UI/`:
@@ -471,13 +474,23 @@ Run one group with `uv run python -m tests.JT.UI.JT_UI_JCCS_<Name>`, the area wi
 
 Aggregator `tests/JT/JT_LANG.py` (`JTT_JCCS_LANG`), registered in `tests/__main__.py` (plan 20, section 10).
 
-| Group      | Tests                                                                                                                                                   |
-|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `Kinds`    | `vanilla_kinds`, `resolve_names`, `registry_refusals`, `applies_to_values`, `applies_to_refusals`, `custom_rule_language`                               |
-| `Assign`   | `vanilla_claims`, `claim_strengths`, `vanilla_wins_tie`, `files_entries`, `unchecked_languages`, `project_assignment`                                   |
-| `Frontend` | `frontend_identity`, `frontend_vocabulary`, `analyse_never_raises`, `c_frontend_matches_build_unit`, `make_frontend_text_unit`, `project_language_unit` |
-| `Verifier` | `c_verifier_unchanged`, `default_structure`, `no_verifier_no_fix` (through `fix_file`, with Make and a test-only language)                              |
-| `Make`     | `make_set_rules`, `make_selectors`, `makefiles_checked_by_default`, `makefiles_follow_c_set`, `makefile_only_selection`                                 |
+| Group      | Tests                                                                                                                                                                                                                                                                                        |
+|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Kinds`    | `vanilla_kinds`, `resolve_names`, `registry_refusals`, `applies_to_values`, `applies_to_refusals`, `custom_rule_language`                                                                                                                                                                    |
+| `Assign`   | `vanilla_claims`, `claim_strengths`, `vanilla_wins_tie`, `files_entries`, `unchecked_languages`, `project_assignment`                                                                                                                                                                        |
+| `Frontend` | `frontend_identity`, `frontend_vocabulary`, `analyse_never_raises`, `c_frontend_matches_build_unit`, `make_frontend_text_unit`, `project_language_unit`, `vocabulary_lookups`, `frontend_with_settings`, `frontend_with_project_files`, `frontend_syntax_errors`, `project_analysis_failure` |
+| `Verifier` | `c_verifier_unchanged`, `default_structure`, `token_verifier`, `no_verifier_no_fix` (through `fix_file`, with Make and a test-only language)                                                                                                                                                 |
+| `Make`     | `make_set_rules`, `make_selectors`, `makefiles_checked_by_default`, `makefiles_follow_c_set`, `makefile_only_selection`                                                                                                                                                                      |
+| `Mixed`    | `mixed_demo_contracts`, `mixed_one_report`, `mixed_settings_reach_frontend`, `mixed_project_files`, `mixed_syntax_errors`, `mixed_analysis_error`, `mixed_hints_error`, `mixed_generic_fix`                                                                                                  |
+
+`tests/JT/LANG/demo_addon/` is a test-only addon (`demo`, `*.demo` files) imported as `tests.JT.LANG.demo_addon`: a
+frontend with a syntax tree, aliases of common token and node kinds, `hints`, a setting (`[addon:demo] keyword`) checked
+by a settings validator (`settings.py:validate_settings`, `demo:E0001`; `CRASHVALIDATOR` makes it raise), a project
+file (`demo.toml`, `keyword = <word>` lines; a malformed line is `demo:E0002` from `hints`) and deliberate bugs (`CRASH`
+makes `analyse` raise, `HINTSBUG` makes `hints` raise), a fixer, and a ruleset `demo` whose
+rules use the vanilla generic primitives (`manual_review`, `token_forbid`, `node_forbid`, `node_metric`, `naming`,
+`text_regex`). Pass `ADDON` to `jccs_api.testing.run_check`, or to `jccs_api._rulesets.addon_set` for the registries.
+The `Mixed`, `PrimitiveLanguages`, `FIXERS/Registry`, `ENGINE/Incremental` and `ADDONS/Config` groups use it.
 
 ### 5.10 JT_API
 
@@ -507,14 +520,14 @@ Aggregator `tests/JT/JT_API.py` (`JTT_JCCS_API`), registered in `tests/__main__.
 
 Aggregator `tests/JT/JT_ADDONS.py` (`JTT_JCCS_ADDONS`), registered in `tests/__main__.py` after `JT_API` (plan 18).
 
-| Group       | Tests                                                                                                                       |
-|-------------|-----------------------------------------------------------------------------------------------------------------------------|
-| `Versions`  | `version_parse`, `version_refusals`, `version_order`, `specifier_contains`, `requirement_parse`, `requirement_accepts`, `requirement_refusals` |
-| `Discovery` | `discovery_constants`, `discovery_entry_points`, `discovery_distribution_names`, `discovery_disable_variable`, `discovery_path_addon`, `discovery_path_refusals`, `discovery_path_shadows_installed` |
+| Group       | Tests                                                                                                                                                                                                           |
+|-------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Versions`  | `version_parse`, `version_refusals`, `version_order`, `specifier_contains`, `requirement_parse`, `requirement_accepts`, `requirement_refusals`                                                                  |
+| `Discovery` | `discovery_constants`, `discovery_entry_points`, `discovery_distribution_names`, `discovery_disable_variable`, `discovery_path_addon`, `discovery_path_refusals`, `discovery_path_shadows_installed`            |
 | `Loader`    | `loader_parse_requirements`, `loader_enable`, `loader_version_mismatch`, `loader_requires`, `loader_requires_refusals`, `loader_api_mismatch`, `loader_invalid_manifests`, `loader_disabled`, `loader_statuses` |
-| `AddonSet`  | `set_empty`, `set_fake_addon`, `set_qualified_registries`, `set_kind_conflicts`, `set_broken_references`, `set_resolve_reference` |
-| `Config`    | `config_defaults`, `config_languages`, `config_addons_enable`, `config_addon_section`, `config_rulesets`, `config_files`, `config_global_disable` |
-| `Fixtures`  | `official_addons`, `fixture_addons`, `fixture_addon_set`, `manifest_candidate`, `sample_examples` (every sample example, and a broken copy) |
+| `AddonSet`  | `set_empty`, `set_fake_addon`, `set_qualified_registries`, `set_kind_conflicts`, `set_broken_references`, `set_resolve_reference`                                                                               |
+| `Config`    | `config_defaults`, `config_languages`, `config_addons_enable`, `config_addon_section`, `config_rulesets`, `config_files`, `config_global_disable`, `config_addon_validation`                                    |
+| `Fixtures`  | `official_addons`, `fixture_addons`, `fixture_addon_set`, `manifest_candidate`, `sample_examples` (every sample example, and a broken copy)                                                                     |
 
 `tests/JT/ADDONS/sandbox.py` holds no test. `addon_sandbox()` is a context manager that yields an `AddonSandbox`, a
 temporary directory of path addons (the layout `JCCS_ADDON_PATH` reads), and on exit removes the directory, the
@@ -723,6 +736,6 @@ JCCS suite.
 |------------------------|--------------------------------------------------------------------------------------------------------|
 | `JTT_SAMPLE_CONTRACT`  | `jccs_api.testing.addon_contract_suite(ADDON, SAMPLES)`: manifest, rules, primitives, fixers, frontend |
 | `JTT_SAMPLE_UNITS`     | `Frontend` (tokenizer, statements, frontend, verifier), `Parts` (manifest, primitives, error, cases)   |
-| `JTT_SAMPLE_RUNS`      | `Check`: `run_check` (default set, `languages`, strict set and `max_statements`), `run_fix`            |
+| `JTT_SAMPLE_RUNS`      | `Check`: `run_check` (default set, `languages`, vanilla primitives, strict set and `max_statements`), `run_fix` |
 
 INVARIANT: an addon suite never imports `sources` (it is the suite an external addon would have).

@@ -5,7 +5,7 @@ Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -225,7 +225,7 @@ looks up by name: `go_back` (`q` and `Escape`), `selected_code` (`E`), and on th
 
 ## 11. Rulesets
 
-The rulesets of plan 22 reach the UI at four points:
+The rulesets of plan 22 reach the UI at five points:
 
 | Point                   | Code                                                            | Behaviour                                                                    |
 |-------------------------|-----------------------------------------------------------------|------------------------------------------------------------------------------|
@@ -233,6 +233,7 @@ The rulesets of plan 22 reach the UI at four points:
 | Session                 | `UiOptions.rulesets`, `ProjectSession.rulesets`                 | Added to every check argv, the Rules model and the Run panel fields          |
 | Run panel Rules section | `overlays/run_panel.py`, `run_settings.py:RunSettings.rulesets` | One `Select` per language with several sets; `rulesets` is an analysis field |
 | Rules model             | `backend/rules.py:RulesBackend.build_model`, `RulesetInfo`      | Plan built with the session and run sets (`_with_rulesets`)                  |
+| Catalogue Ruleset (`L`) | `tabs/rules/catalogue.py:CatalogueView.action_ruleset`          | `[rulesets] <language> = <set>` through `ConfigurationView.propose_change`   |
 
 - Order of the sets (`backend/check.py:CheckBackend.ruleset_values`, SET-13): `jccs ui --ruleset`, then `[rulesets]`
   of the configuration file as written (`configured_rulesets`), then the default set. The source is shown next to
@@ -255,6 +256,13 @@ The rulesets of plan 22 reach the UI at four points:
   (`NO_LANGUAGE`) and `RulesBackend.languages()` (the vanilla languages); the preview is
   `RulesBackend.skeleton(category, name, language)` and the job `create_body(model, category, name, language)`, as
   `rule --create --language` (control `rules.custom.new.language`, `tabs/rules/controls.py`).
+- Ruleset action (SET-13): on a package node (`node_languages`: the languages of its sets; a ChoiceModal picks one when
+  there are several) or a ruleset node (its language), a ChoiceModal of `ruleset_choices` (the set of the node
+  highlighted), then `write_ruleset` proposes `draft.set_value("rulesets", <language>, ruleset_value(...))`: empty for
+  the default set, the bare name when no other package has a set of that name for the language, else the qualified
+  name. Refused by `ruleset_refusal`: `write_refusal`, no project, or pending rule changes (their save would conflict
+  with the file). The node menu has `Ruleset of <languages>...` (key `L`). A session `--ruleset` of the language still
+  wins: a toast says so after the save.
 - Duplicate (`RulesBackend.duplicate_target`, SET-14) has no name to ask: the copy is `project:<category>/<name>`,
   code `<custom_prefix><code>`, the old code as alias; a custom rule or an existing file is refused with a toast.
 - Rule details show `Ruleset <qualified set>` and the source path under `sources/rules/sets/`. The Explain sub-tab
@@ -273,27 +281,52 @@ The addons of plan 18 reach the UI at these points (ui/08 section 9, ui/10 secti
 |------------------------|--------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
 | Job services           | `jobs.py:JobManager._services_for`                                       | Copies `Services.addon_candidates` (tests inject candidates; production discovers them)        |
 | Header tag             | `shell/bars.py:HeaderBar.parts`, `ADDONS_OFF_TAG`                        | `addons off` while `addons_disabled(env)`; a click opens Project > Addons (E138)               |
-| Project > Addons       | `tabs/project/addons.py:AddonsView`, `backend/addons.py`                 | Read jobs running `addons --list --json`, `--show <name>`, `--check [<name>]`; read-only       |
-| Project > Addons Test  | `AddonsView.run_tests`, `backend/addons.py:addons_test_argv`, `SystemBackend.test_run_body` | `selftest` job: child `addons --test [<name>] [--filter] [--seed] [--timeout] -f json -o <report>`, as System > Self-test; Export through `test_export` |
+| Project > Addons       | `tabs/project/addons.py:AddonsView`, `backend/addons.py`                 | Read jobs running `addons --list --json`, `--show <name>`, `--check [<name>]`                  |
+| Addons configuration   | `AddonsView.action_enable`, `action_disable`, `action_settings`, `action_machine_disable`, `AddonSettingsModal`; `backend/addons.py:enable_addon`, `disable_addon`, `set_addon_settings`, `toggle_machine_disable` | Pending change of the session draft through `ConfigurationView.propose_change` (validation, diff, `config-write`); keys `e`, `d`, `o`, `D` |
+| Internal errors E42, E137 | `backend/addons.py:crash_lines`, `tabs/overview/pane.py:Pane._notes` | One line for the JCCS checks, one per addon (`data.addon`, issues URL from the message) |
+| Project > Addons Test  | `AddonsView.list_tests`, `run_tests`, `start_tests`, `action_rerun_failed`, `backend/addons.py:addons_test_argv`, `SystemBackend.update_child_body`, `test_run_body`; `tabs/system/selftest.py:fill_test_tree`, `merged_report`, `TestRow` | `selftest` jobs: child `addons --test --list -f json` after each addon list (tree), child `addons --test [<name>] [--filter] [--seed] [--timeout] -f json -o <report>` with its progress lines (bar, counters), rerun `--filter <id>` (key `F`), as System > Self-test; Export through `test_export` |
+| Update confirmation    | `tabs/system/update.py:UpdateView._confirm_install`, `SystemBackend.update_addon_warnings`, `integrations/update/addons.py:invalid_addons` | Lines `Addons that would become invalid with <version>:` for update, pin and rollback; seam `SystemBackend.addons` (None: `installed_addons()`) |
 | Rules model            | `backend/rules.py:RulesBackend.build_model`                              | `project_addons` then the bound configuration and `RuleCatalog.load(addons=...)`, as `rule --list` |
 | Run panel              | `overlays/run_panel.py`, `backend/addons.py:languages_line`              | `Languages: <checked>` and the skipped ones, from `CheckReport.languages`; hidden without addons |
-| Findings               | `backend/check.py:FindingRow.language`, `ReportModel.languages`, `tabs/findings/model.py:ViewFilters.language` | `lang:` filter and `Language` column, only when the run loaded addons (UI-17, ADD-13) |
+| Findings               | `backend/check.py:FindingRow.language`, `ReportModel.languages`, `tabs/findings/model.py:ViewFilters.language`, `tabs/findings/pane.py:Pane._language_changed` | `#filter-language` Select of the filter bar (`lang: all` then `ReportModel.languages`) and `Language` column, only when the run loaded addons (UI-17, ADD-13) |
 | Check refusal E140     | `backend/addons.py:no_language_banner`                                   | Overview and Findings banner with the check message and hint, then `Project > Addons (7) shows why` |
 | Init and Presets       | `ProjectBackend.addon_presets`, `inspect`, `presets`                     | `available_presets(..., addon_presets)`; a `# Preset: <addon>:<preset>` file reads untouched   |
 | Completion             | `SystemBackend.completion_script(shell, services)`                       | `generate_completion` with `completion_addons`, as `jccs --completion`                         |
 | Insights > Stats       | `tabs/insights/model.py:STATS_SECTIONS`, `SECTION_TITLES`                | The `language` section; with every section asked, `default_sections` decides                   |
-| Configuration          | `GLOBAL_SECTIONS["addons"]`, `ProjectBackend.fields`                     | Global `[addons] disable` with the note `applies to every project on this machine`             |
+| Configuration          | `GLOBAL_SECTIONS["addons"]`, `ProjectBackend.fields`, `addon_config_specs`, `_bind_addons` | Global `[addons] disable` with the note `applies to every project on this machine`; `[addon:<name>]` fields from the manifest specs; validation with the enabled addons bound |
 
 - `run_addons_command` parses `--no-color addons ...` with `ROOT_COMMAND` and calls
   `sources/subcommands/addons/handler.py:run_addons` with captured streams, `cwd` the project root and `FORCE_COLOR`
   removed; a `JccsError` becomes `AddonsOutput.error` (message and hint) with its exit code.
 - `AddonsView` reads `--show` once per addon (cache `details`), never for a `missing` or `disabled` row nor while the
   session runs without addons: `--show` and `--check` import addon code and the command refuses them (exit 2).
-- Test reuses the self-test child body (`test_run_body`, `-o` file under `<tmp>/jccs-ui-<pid>/addons-test-<n>.json`)
-  and its export (`test_export`, `EXPORT_FORMATS`, `ask_path`); the job argv shown is without `-o`. One Test run at a
-  time; progress lines are not parsed (the report fills the results table at the end).
+- Test reuses the self-test child body (`test_run_body`, `-o` file under `<tmp>/jccs-ui-<pid>/addons-test-<n>.json`),
+  its tree (`fill_test_tree`), rows (`TestRow`, `STATUS_LABELS`), rerun limit (`RERUN_LIMIT`, groups past it) and
+  export (`test_export`, `EXPORT_FORMATS`, `ask_path`); the job argv shown is without `-o`. One Test run at a time; the
+  progress lines fill provisional rows every 0.2 s (`_test_tick`), the report replaces them; a rerun merges its rows
+  into the report of the full run (`merged_report`). The tree and the progress row stay hidden until tests are listed
+  or a run starts, so a machine without addons shows the same screen as before.
 - Banner order of `AddonsView.banner_text`: the command error, then the session without addons, then one E135 line
   per `missing` row (`missing_message`).
+- `ConfigurationView.propose_change(path, scope, description, change, title=, after=)` is the write path of the
+  other views: it records the change in the session draft (`drafts`, restarted from the disk when it has no pending
+  change), validates it in a `read` job, undoes it with an ErrorModal when the validation has a problem, else shows
+  the whole-file `DiffPreviewModal` (other unsaved changes of the draft are named in the title and saved with it).
+  Save submits `_save_job(draft, after)`; Cancel keeps the change pending (the `•` mark of Configuration).
+- `disable_addon` removes the `[addons] enable` entry, `[addon:<name>]`, the languages of the row (`languages` of
+  `--list --json`) from `[jccs] languages`, `[rulesets]` and `[files]`, the `<name>:` selectors of `[rules]` and
+  `[override:<glob>]`, and the `[rule:<name>:...]` sections: without them `jccs check` refuses the file (unknown
+  language or selector). Lists keep their layout (`_write_list`: comma-separated, or one item per line).
+- `config_refusal(action)` gives the tooltip of the four buttons: no project (Machine disable excepted), already
+  enabled, `invalid` (enable), `required` by another addon or not enabled (disable), not loaded (settings).
+- `AddonSettingsModal` has one Input per `ArgumentSpec` of `ProjectBackend.addon_config_specs` (`spec_type`,
+  `default_text` as placeholder); `check_value` runs on every change and disables Save; an empty field removes the
+  key (`set_addon_settings` drops the section when no key is left).
+- `ProjectBackend.validate` binds the enabled addons (`_bind_addons`: `project_addons` then `load_config_text(...,
+  addons=...)`) so that `[addon:<name>]` keys, addon languages and `[files]` are checked as by `jccs check`; an addon
+  that cannot load leaves the first phase (Project > Addons reports it).
+- `crash_lines` groups the `jccs/internal-error` rows by `diagnostic.data["addon"]` (distribution and version) and
+  reads the issues URL from the end of the message (`ISSUES_SUFFIX`, `; report it at <url>`).
 
 ## 13. Tests
 
@@ -345,18 +378,21 @@ INVARIANT: run settings saved with a bare 2.x rule ID are dropped on restore, ne
 INVARIANT: Space on a rule of a set that is not selected changes `enabled` of that rule only
 (`JT_UI_JCCS_Rules:JT_rules_tree_groups_package_ruleset_category`).
 LIMIT:     `jccs ui --ruleset` is checked against the built-in sets only (`run_ui`), before any project is open.
-TODO:      the `Ruleset` action on a language node of the Catalogue tree (write `[rulesets]` after a diff preview) is
-not implemented (ui/06, plan 22 SET-13).
-TODO:      Project > Configuration shows `U upgrade to schema 3` even when the file is at schema 3
-(`tabs/project/configuration.py:ConfigurationView`, ui/08).
-INVARIANT: Project > Addons never writes: no install, no removal, no change of `[addons] enable`
-(`JT_UI_JCCS_Addons:JT_addons_subtab_screen`).
+INVARIANT: the Ruleset action writes `[rulesets]` only after the validation and the diff preview
+(`JT_UI_JCCS_Rules:JT_rules_ruleset_action`).
+LIMIT:     the Catalogue tree has no language level: the Ruleset action sits on the package and ruleset nodes.
+INVARIANT: the `[jccs]` title offers `U upgrade to schema 3` only when the draft `version` is absent or below 3
+(`ConfigurationView._schema_below_current`, `JT_UI_JCCS_Project:JT_project_configuration_upgrade_hint`).
+INVARIANT: Project > Addons never installs nor removes an addon, and writes `.jccs.ini` or `config.ini` only through
+`ConfigurationView.propose_change` after the diff (`JT_UI_JCCS_Addons:JT_addons_subtab_screen`,
+`JT_addons_enable_settings_disable`).
+INVARIANT: Disable leaves a file `jccs check` accepts (`JT_UI_JCCS_Addons:JT_addons_backend_config_edits`).
 INVARIANT: with addons on, the addon rules of the Rules model are those of `jccs rule --list`; with JCCS_DISABLE_ADDONS
 there are none (`JT_UI_JCCS_Addons:JT_addons_rules_model_packages`).
-TODO:      Project > Addons has no Enable/Disable (pending change of `[addons] enable`), Settings (`[addon:<name>]`
-fields from the manifest specs) nor Machine disable action (ui/08 section 9); Test has no progress bar, rerun of the
-failures nor test tree (`addons --test --list`) as System > Self-test has;
-the Configuration editor has no generated fields for `[jccs] languages`, `[addon:<name>]` or `[files]`.
-TODO:      ui/10 E137: the internal-error banner does not name the addon of a crashing check.
-TODO:      the Findings Language filter is a choice modal on the `lang:` tile, not a Select in the bar (ui/04 section
-5.2).
+LIMIT:     Enable does not offer `[jccs] version = 3` (ui/08 section 9): a file below schema 3 is from JCCS 2.x and is
+never rewritten (E139).
+TODO:      the Configuration editor has no generated fields for `[jccs] languages` or `[files]`.
+LIMIT:     Project > Addons Test has no cancel key, no ETA nor watchdog, unlike System > Self-test; cancel it in the
+jobs panel (`JT_UI_JCCS_Addons:JT_addons_test_tree_progress_rerun`).
+INVARIANT: the System > Update confirmation lists the addons of `invalid_addons` for the target version, as `jccs
+update` warns, without importing addon code (`JT_UI_JCCS_System:JT_system_update_confirm_lists_invalid_addons`).

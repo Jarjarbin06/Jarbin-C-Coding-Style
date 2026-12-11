@@ -115,7 +115,8 @@ def reference_link(rule: RuleDefinition, addons: Any = None) -> str | None:
         return rule.docs_url
     addon: Any = addons.get(rule.package) if addons is not None and rule.from_addon else None
     if addon is not None and addon.manifest.docs_url:
-        return addon.manifest.docs_url.format(category=rule.category, name=rule.name, code=rule.code, id=rule.id)
+        return addon.manifest.docs_url.format(category=rule.category, name=rule.name, code=rule.code, id=rule.id,
+                                              set=rule.ruleset or "")
     if not rule.builtin or rule.ruleset is None:
         return None
     return repository_link(f"docs/reference/rules/{rule.ruleset}/{category_page(rule.category)}.md") + "#" + heading_anchor(rule_heading(rule))

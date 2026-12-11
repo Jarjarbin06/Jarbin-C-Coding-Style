@@ -502,7 +502,7 @@ def JT_run_panel_ruleset_field() -> None:
         Assertion("jccs:linux/functions/*" in facts["listed"] and not any(value.startswith("jccs:epitech/") for value in facts["listed"]),
                   f"rule list does not follow the set: {facts['listed']}")
         Assertion("--ruleset c=linux" in facts["line"], f"command line: {facts['line']}")
-        Assertion(facts["codes"] and all(code.startswith("LNX-") for code in facts["codes"]), f"rules of the run: {facts['codes']}")
+        Assertion(facts["codes"] and all(code.startswith("CLINUX-") for code in facts["codes"]), f"rules of the run: {facts['codes']}")
         Assertion("--ruleset" not in facts["reset"], f"reset kept the ruleset: {facts['reset']}")
         session: Any = make_app(env, root, options=UiOptions(root=root, rulesets=("gnu",)))
 

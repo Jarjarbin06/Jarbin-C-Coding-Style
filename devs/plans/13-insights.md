@@ -6,7 +6,7 @@ Code:    sources/insights/store.py, sources/insights/recorder.py, sources/insigh
          sources/subcommands/check/handler.py, sources/outputs/terminal/layout.py
 Plans:   01-core-architecture.md, 02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md,
          08-output-and-reporting.md, 09-performance.md, 14-watch-and-shell.md, 17-terminal-ui.md,
-         18-addon-system.md, 21-extension-registries.md
+         18-addon-system.md, 21-extension-registries.md, 25-inline-suppression.md
 Checked: 2026-12-10
 Status:  partial
 Version: 2.2.0
@@ -182,6 +182,10 @@ Rules:
 - The per-severity columns count every diagnostic after baseline filtering, counted or not, before `--min-severity`.
   `counted + review` is not their sum: an `info` diagnostic below `fail_on` is neither counted nor a review item.
 - `lines` is stored so that density and score of old rows can be shown without the source (§6.2).
+- 3.1.0 (25-inline-suppression.md §7.6): the per-severity columns, `counted` and `review` exclude inline-suppressed
+  diagnostics; a `suppressed` column counts them (store schema 4), snapshots mark them `suppressed` (snapshot
+  schema 3), `--since-last` reports them as a third number, `suppressed`, never as `fixed`; `--no-suppressions` runs
+  are not recorded.
 
 ### 3.2 Statements
 
@@ -1047,6 +1051,7 @@ LIMIT:     `score --strict` shows no trend (`trend` is null): the history keeps 
 LIMIT:     `score` shows the project as of its last full check; later edits appear after the next recorded full run.
 TODO:      `info --schema` for the JSON outputs of this plan (proposed).
 TODO:      store schema 2, snapshot additions and `stats --by language` (INS-25 to INS-27, 3.0.0).
+TODO:      suppressed counts in the store, snapshots, `stats`, `history` and `--since-last` (plan 25, 3.1.0).
 
 ## 13. Open questions
 

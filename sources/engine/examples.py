@@ -18,6 +18,9 @@ from sources.rules.definition import ExampleDefinition, RuleDefinition
 # Rule ID of the diagnostics of a primitive that raised (isolated by the runner).
 INTERNAL_ERROR_RULE: str = "jccs/internal-error"
 
+# Rule ID of the diagnostics of a frontend that raised on an example file (plan 20, section 6.3).
+ANALYSIS_ERROR_RULE: str = "jccs/analysis-error"
+
 @dataclass(frozen=True, slots=True)
 class ExampleResult:
     """
@@ -148,7 +151,7 @@ def run_example(rule: RuleDefinition, example: ExampleDefinition, addons: Any = 
     plan: ActivePlan = build_plan(RuleCatalog([rule], rulesets, custom_prefix="", addons=addons), ProjectConfig(), only=(rule.id,))
     result: RunResult = run_plan(plan, project)
     produced: list[Diagnostic] = [diagnostic for diagnostic in result.diagnostics if diagnostic.rule_id == rule.id]
-    crashes: list[str] = [diagnostic.message for diagnostic in result.diagnostics if diagnostic.rule_id == INTERNAL_ERROR_RULE]
+    crashes: list[str] = [diagnostic.message for diagnostic in result.diagnostics if diagnostic.rule_id in (INTERNAL_ERROR_RULE, ANALYSIS_ERROR_RULE)]
     expected: Counter[str] = Counter(str(item) for item in example.expect)
     actual: Counter[str] = Counter(_key(diagnostic) for diagnostic in produced)
     problems: list[str] = list(crashes)

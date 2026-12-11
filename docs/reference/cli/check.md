@@ -55,6 +55,7 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--fix`](#--fix)
 - [`--diff`](#--diff)
 - [`--no-backup`](#--no-backup)
+- [`--unsafe-fixes`](#--unsafe-fixes)
 - [`--rollback`](#--rollback)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
@@ -753,6 +754,21 @@ Example:
 
 ```bash
 jccs check --fix --no-backup
+```
+
+## `--unsafe-fixes`
+
+| Syntax           | Default | Since |
+|------------------|---------|-------|
+| `--unsafe-fixes` | off     | 3.0.0 |
+
+With --fix, also apply the unsafe fixes (checks with fix = unsafe: they may change tokens, not only layout). Requires
+[`--fix`](#--fix).
+
+Example:
+
+```bash
+jccs check --fix --unsafe-fixes
 ```
 
 ## `--rollback`

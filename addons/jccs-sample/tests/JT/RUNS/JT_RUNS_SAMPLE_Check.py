@@ -11,6 +11,8 @@ from ..helpers import suite_exit_code
 KEYWORD_CASE: str = "sample:sample/style/keyword_case"
 LINE_LENGTH: str = "sample:sample/layout/line_length"
 STATEMENT_COUNT: str = "sample:strict/layout/statement_count"
+NO_SEMICOLON: str = "sample:sample/style/no_semicolon"
+FILE_NAMES: str = "sample:sample/naming/file_names"
 
 # A sample file with two keywords in upper case and a line of 56 columns.
 DIRTY: str = "# Greets the world.\nLET name = \"world\"\nPrint name\nprint \"a line that is far too long for the sample style\"\n"
@@ -18,7 +20,8 @@ DIRTY: str = "# Greets the world.\nLET name = \"world\"\nPrint name\nprint \"a l
 
 def JT_check_default_set() -> None:
     """
-        The default set `sample` reports the keywords and the long line; the run fails (exit 84).
+        The default set `sample` reports the keywords and the long line, and asks to review the file name (a
+        review item, never counted); the run fails (exit 84).
 
         Returns
         ----------
@@ -26,10 +29,10 @@ def JT_check_default_set() -> None:
             Nothing.
     """
     result: CheckResult = run_check({"hello.smp": DIRTY}, addons=(ADDON,))
-    Assertion.eq(result.codes, (f"hello.smp:2:{KEYWORD_CASE}", f"hello.smp:3:{KEYWORD_CASE}", f"hello.smp:4:{LINE_LENGTH}"), "findings")
+    Assertion.eq(result.codes, (f"hello.smp:1:{FILE_NAMES}", f"hello.smp:2:{KEYWORD_CASE}", f"hello.smp:3:{KEYWORD_CASE}", f"hello.smp:4:{LINE_LENGTH}"), "findings")
     Assertion.eq(result.outcome.exit_code, ExitCode.FINDINGS, "exit code")
     clean: CheckResult = run_check({"hello.smp": "let x = 1\nprint x\n"}, addons=(ADDON,))
-    Assertion.eq((clean.codes, clean.outcome.exit_code), ((), ExitCode.OK), "clean file")
+    Assertion.eq((clean.codes, clean.outcome.exit_code), ((f"hello.smp:1:{FILE_NAMES}",), ExitCode.OK), "clean file")
 
 
 def JT_check_languages() -> None:
@@ -42,7 +45,26 @@ def JT_check_languages() -> None:
             Nothing.
     """
     result: CheckResult = run_check({"hello.smp": "LET x = 1\n", "main.c": "int main(){return 0;}\n"}, addons=(ADDON,), languages=("sample",))
-    Assertion.eq(result.codes, (f"hello.smp:1:{KEYWORD_CASE}",), "findings")
+    Assertion.eq(result.codes, (f"hello.smp:1:{FILE_NAMES}", f"hello.smp:1:{KEYWORD_CASE}"), "findings")
+
+
+def JT_check_vanilla_primitives() -> None:
+    """
+        The rules written with vanilla primitives work on sample files: `token_forbid` with the common kind
+        `punctuator` finds the semicolons outside comments and strings, `naming` checks the file name, and
+        `manual_review` asks one question per file.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    text: str = "# a; comment\nlet x = \";\";\nprint x;\n"
+    result: CheckResult = run_check({"Mixed.smp": text}, addons=(ADDON,), only=(NO_SEMICOLON, FILE_NAMES))
+    Assertion.eq(result.codes, (f"Mixed.smp:1:{FILE_NAMES}", f"Mixed.smp:1:{FILE_NAMES}", f"Mixed.smp:2:{NO_SEMICOLON}", f"Mixed.smp:3:{NO_SEMICOLON}"), "findings")
+    Assertion.eq(sorted(diagnostic.check_id for diagnostic in result.diagnostics if diagnostic.rule_id == FILE_NAMES), ["meaning", "snake_case"], "checks")
+    Assertion.eq([diagnostic.location.column for diagnostic in result.diagnostics if diagnostic.rule_id == NO_SEMICOLON], [12, 8], "columns")
+    Assertion.eq(result.outcome.exit_code, ExitCode.FINDINGS, "exit code")
 
 
 def JT_check_strict_set_and_setting() -> None:
@@ -64,7 +86,7 @@ def JT_check_strict_set_and_setting() -> None:
 
 def JT_fix_keywords() -> None:
     """
-        `run_fix` writes the keywords in lower case and leaves the long line (it has no fix).
+        `run_fix` writes the keywords in lower case and leaves the long line (it has no fix) and the review item.
 
         Returns
         ----------
@@ -74,7 +96,7 @@ def JT_fix_keywords() -> None:
     result: FixResult = run_fix({"hello.smp": DIRTY}, addons=(ADDON,))
     Assertion.eq(result.files["hello.smp"], DIRTY.replace("LET", "let").replace("Print", "print"), "fixed text")
     Assertion.eq([fix.kind for fix in result.applied], ["lowercase_keyword", "lowercase_keyword"], "applied")
-    Assertion.eq([diagnostic.rule_id for diagnostic in result.diagnostics], [LINE_LENGTH], "left")
+    Assertion.eq([diagnostic.rule_id for diagnostic in result.diagnostics], [FILE_NAMES, LINE_LENGTH], "left")
 
 
 # ---------------------------------------------------------------------------

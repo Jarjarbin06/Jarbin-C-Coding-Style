@@ -32,13 +32,13 @@ rule by ID changes. Codes (`C-F4`) do not change.
 
 ## 2. Vocabulary
 
-| Term            | Meaning                                                                                                         |
-|-----------------|-----------------------------------------------------------------------------------------------------------------|
-| ruleset         | A named collection of rules of one language that implements one convention (`epitech`, `linux`, `gnu`, `pep8`)  |
-| selected set    | The ruleset a run uses for a language: from `--ruleset`, else `[rulesets]`, else the language default           |
-| default set     | The ruleset of a language when nothing selects one (C: `epitech`; an addon language: the one its manifest names) |
-| rule ID         | `<package>:<set>/<category>/<name>`, or `project:<category>/<name>` for custom rules                             |
-| set prefix      | The code prefix every rule of a set uses (`C-` for epitech, `LNX-` for linux, `GNU-` for gnu), enforced         |
+| Term         | Meaning                                                                                                          |
+|--------------|------------------------------------------------------------------------------------------------------------------|
+| ruleset      | A named collection of rules of one language that implements one convention (`epitech`, `linux`, `gnu`, `pep8`)   |
+| selected set | The ruleset a run uses for a language: from `--ruleset`, else `[rulesets]`, else the language default            |
+| default set  | The ruleset of a language when nothing selects one (C: `epitech`; an addon language: the one its manifest names) |
+| rule ID      | `<package>:<set>/<category>/<name>`, or `project:<category>/<name>` for custom rules                             |
+| set prefix   | The code prefix every rule of a set uses (`C-` for epitech, `CLINUX-` for linux, `CGNU-` for gnu), enforced      |
 
 ## 3. Model
 
@@ -46,16 +46,16 @@ rule by ID changes. Codes (`C-F4`) do not change.
 
 A ruleset has:
 
-| Field         | Example (vanilla `linux`)                                   | Meaning                                                         |
-|---------------|-------------------------------------------------------------|-----------------------------------------------------------------|
-| `package`     | `jccs`                                                      | Who provides it (plan 21)                                       |
-| `name`        | `linux`                                                     | `IDENTIFIER_PATTERN`; unique inside its package                 |
-| `language`    | `c`                                                         | The one language its rules check                               |
-| `title`       | `Linux kernel coding style`                                 | Display name                                                    |
-| `summary`     | one line                                                    | Shown by `rule --list-rulesets`, `init`, the UI                 |
-| `standard`    | `name`, `version`, `url`                                    | The published guide it follows (`[standard]` of plan 21)        |
-| `code_prefix` | `LNX-`                                                      | Every rule code of the set starts with it (SET-07)              |
-| `default`     | `false`                                                     | Whether it is the default set of its language                   |
+| Field         | Example (vanilla `linux`)   | Meaning                                                  |
+|---------------|-----------------------------|----------------------------------------------------------|
+| `package`     | `jccs`                      | Who provides it (plan 21)                                |
+| `name`        | `linux`                     | `IDENTIFIER_PATTERN`; unique inside its package          |
+| `language`    | `c`                         | The one language its rules check                         |
+| `title`       | `Linux kernel coding style` | Display name                                             |
+| `summary`     | one line                    | Shown by `rule --list-rulesets`, `init`, the UI          |
+| `standard`    | `name`, `version`, `url`    | The published guide it follows (`[standard]` of plan 21) |
+| `code_prefix` | `CLINUX-`                   | Every rule code of the set starts with it (SET-07)       |
+| `default`     | `false`                     | Whether it is the default set of its language            |
 
 Its qualified name is `<package>:<name>` (`jccs:linux`, `python:pep8`); a bare name is accepted where it is
 unambiguous (section 4.2).
@@ -113,8 +113,8 @@ language, so a code may select one rule of C and one of Make.
 
 - Every rule of a set has a code that starts with the set prefix; the loader refuses another code (SET-07).
 - Codes are unique per language (across every set of the language and every custom rule): `C-F4` (epitech),
-  `LNX-L1` (linux), `GNU-L1` (gnu). Custom rules use the prefix of `[rules] custom_prefix` (default `PRJ-`).
-- Codes stay selectors and stay what users type (`--only C-F4`, `[rules] disable = LNX-L1`, `jccs explain C-F4`)
+  `CLINUX-L1` (linux), `CGNU-L1` (gnu). Custom rules use the prefix of `[rules] custom_prefix` (default `PRJ-`).
+- Codes stay selectors and stay what users type (`--only C-F4`, `[rules] disable = CLINUX-L1`, `jccs explain C-F4`)
   (SET-08). A code of a set that is not selected is a valid selector: it adds that single rule (section 5.3).
 
 ### 4.3 Bare names that stay
@@ -241,11 +241,11 @@ Epitech rule with its old and new ID.
 
 ## 10. Vanilla C rulesets
 
-| Set       | Guide                                                                                   | Prefix | Highlights                                                                                     |
-|-----------|-----------------------------------------------------------------------------------------|--------|------------------------------------------------------------------------------------------------|
-| `epitech` | Epitech C Coding Style v8 (`resources/epitech_c_coding_style.pdf`)                       | `C-`   | The 2.2.0 rules, unchanged codes and behaviour                                                 |
-| `linux`   | Linux kernel coding style (`Documentation/process/coding-style.rst`)                    | `LNX-` | Tabs of 8, 80 columns, K&R braces with function braces on their own line, no struct typedefs, function length and locals, naming, comment style |
-| `gnu`     | GNU Coding Standards (chapters Writing C, Documenting Programs where it is about code)  | `GNU-` | 2-space indentation, braces on their own line, space before call parentheses, 79 columns, comment and naming conventions |
+| Set       | Guide                                                                                  | Prefix    | Highlights                                                                                                                                      |
+|-----------|----------------------------------------------------------------------------------------|-----------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| `epitech` | Epitech C Coding Style v8 (`resources/epitech_c_coding_style.pdf`)                     | `C-`      | The 2.2.0 rules, unchanged codes and behaviour                                                                                                  |
+| `linux`   | Linux kernel coding style (`Documentation/process/coding-style.rst`)                   | `CLINUX-` | Tabs of 8, 80 columns, K&R braces with function braces on their own line, no struct typedefs, function length and locals, naming, comment style |
+| `gnu`     | GNU Coding Standards (chapters Writing C, Documenting Programs where it is about code) | `CGNU-`   | 2-space indentation, braces on their own line, space before call parentheses, 79 columns, comment and naming conventions                        |
 
 - Every rule of `linux` and `gnu` follows its guide to the letter and cites the section in `[standard] ref`, like
   `[epitech] ref` today; rules a style checker cannot decide are `detection = manual` review items, as in 2.2.0.
@@ -273,12 +273,12 @@ State on 2026-12-10: the three sets are complete.
 - The kernel guide gives no number for its heuristics: the defaults below are JCCS choices, written as arguments
   that a project tunes with `[rule:<id>]`:
 
-| Rule   | Argument           | Default | Measures                                                     |
-|--------|--------------------|---------|--------------------------------------------------------------|
-| LNX-F3 | `max_lines`        | 48      | Lines of a function body (two screens of 24 lines)           |
-| LNX-F4 | `max_variables`    | 10      | Local variable declarations of a function                    |
-| LNX-H2 | `max_lines`        | 10      | Lines of a conditional block whose `#endif` needs no comment |
-| LNX-O1 | `max_instructions` | 10      | Instruction strings of one inline assembly statement         |
+| Rule      | Argument           | Default | Measures                                                     |
+|-----------|--------------------|---------|--------------------------------------------------------------|
+| CLINUX-F3 | `max_lines`        | 48      | Lines of a function body (two screens of 24 lines)           |
+| CLINUX-F4 | `max_variables`    | 10      | Local variable declarations of a function                    |
+| CLINUX-H2 | `max_lines`        | 10      | Lines of a conditional block whose `#endif` needs no comment |
+| CLINUX-O1 | `max_instructions` | 10      | Instruction strings of one inline assembly statement         |
 
 ## 11. Tests
 

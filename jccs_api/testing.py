@@ -29,7 +29,7 @@ from sources.engine.examples import ExampleResult, run_rule_examples
 from sources.engine.outcome import Outcome
 from sources.enums import Layer
 from sources.errors.addons import AddonLoadError
-from sources.errors.base import JccsError
+from sources.errors.base import JccsError, error_message
 from sources.fixers.base import Fixer
 from sources.fixers.engine import FixOutcome, analysis_of, fix_project
 from sources.fixers.model import Fix
@@ -498,7 +498,36 @@ def _check_reference(addon: Addon, label: str, value: Any) -> list[str]:
                         problems.append(f"errors: {name}.code {item.code!r} does not start with '{addon.name}{QUALIFIER}'")
     elif label == "selftest":
         problems.extend(_check_selftest(value))
+    elif label == "validate_settings":
+        problems.extend(_check_settings_validator(addon, value))
     return problems
+
+
+def _check_settings_validator(addon: Addon, value: Any) -> list[str]:
+    """
+        Check the settings validator of a manifest: callable, and it accepts the default values of the config keys
+        (a project without an `[addon:<name>]` section is validated with them).
+
+        Parameters
+        ----------
+        addon : Addon
+            The manifest.
+        value : Any
+            The resolved reference.
+
+        Returns
+        ----------
+        list[str]
+            Problems.
+    """
+    if not callable(value):
+        return [f"validate_settings: expected a function, got {type(value).__name__}"]
+    defaults: Mapping[str, Any] = MappingProxyType({spec.name: spec.default for spec in (key.spec() for key in addon.config)})
+    try:
+        value(defaults)
+    except Exception as error:  # noqa: BLE001 - a validator that refuses the defaults is the problem reported
+        return [f"validate_settings: the default values are refused: {type(error).__name__}: {error_message(error) if isinstance(error, JccsError) else error}"]
+    return []
 
 
 def _check_selftest(value: Any) -> list[str]:
@@ -1195,8 +1224,8 @@ def _identity_problems(frontend: LanguageFrontend, manifest: Language | None) ->
     if not vocabulary.trivia_kinds <= vocabulary.token_kinds:
         problems.append("vocabulary: trivia kinds must be token kinds")
     for alias, kinds in vocabulary.aliases.items():
-        if not kinds <= vocabulary.node_kinds:
-            problems.append(f"vocabulary: alias '{alias}' names unknown node kinds")
+        if not kinds <= vocabulary.node_kinds | vocabulary.token_kinds:
+            problems.append(f"vocabulary: alias '{alias}' names unknown node or token kinds")
     return problems
 
 

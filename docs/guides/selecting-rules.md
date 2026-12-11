@@ -39,15 +39,15 @@ for the project or for some paths, and choose which severities fail the run.
     C-L3    spaces                       minor  stable     on   Spaces
 
   jccs:gnu / global_scope (c)
-    GNU-G5  comment_sentences            minor  stable     not selected  Comment sentences
+    CGNU-G5  comment_sentences            minor  stable     not selected  Comment sentences
 
   jccs:gnu / layout_inside_a_function_scope (c)
-    GNU-L2  indentation                  minor  stable     not selected  Indentation
-    GNU-L4  spaces                       minor  stable     not selected  Spaces
+    CGNU-L2  indentation                  minor  stable     not selected  Indentation
+    CGNU-L4  spaces                       minor  stable     not selected  Spaces
 
   jccs:linux / layout_inside_a_function_scope (c)
-    LNX-L1  indentation                  major  stable     not selected  Indentation
-    LNX-L4  spaces                       major  stable     not selected  Spaces
+    CLINUX-L1  indentation                  major  stable     not selected  Indentation
+    CLINUX-L4  spaces                       major  stable     not selected  Spaces
 
   9 rule(s), 4 active, 5 not selected.
   ```
@@ -62,11 +62,11 @@ see [Migrate to JCCS 3](migrating-to-3.md).
 
 A ruleset is the convention your files are checked against. Each language uses one ruleset per run. C has three:
 
-| Ruleset   | Convention                       | Codes  |
-|-----------|----------------------------------|--------|
-| `epitech` | **Epitech C Coding Style**       | `C-`   |
-| `linux`   | **Linux** kernel coding style    | `LNX-` |
-| `gnu`     | **GNU Coding Standards**         | `GNU-` |
+| Ruleset   | Convention                    | Codes     |
+|-----------|-------------------------------|-----------|
+| `epitech` | **Epitech C Coding Style**    | `C-`      |
+| `linux`   | **Linux** kernel coding style | `CLINUX-` |
+| `gnu`     | **GNU Coding Standards**      | `CGNU-`   |
 
 `epitech` is the default. The `linux` and `gnu` rulesets cover their whole guide: every category of the **Epitech C
 Coding Style**, plus syntax and naming. Each of their rules names the section of its guide on the `guide:` line of
@@ -82,9 +82,9 @@ The output looks like this:
 RULESET       LANGUAGE  PREFIX  RULES  STATE
 jccs:epitech  c         C-         42  selected, default
               Epitech C Coding Style: The coding style of Epitech for C projects: files, functions, layout, naming, headers and control structures.
-jccs:gnu      c         GNU-       49  -
+jccs:gnu      c         CGNU-       49  -
               GNU Coding Standards: The C style of the GNU Coding Standards: function and structure layout in column one, 2-space indentation with braces on their own lines, space before parentheses, 79 columns, comments, naming and robust code.
-jccs:linux    c         LNX-       32  -
+jccs:linux    c         CLINUX-       32  -
               Linux kernel coding style: The coding style of the Linux kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
 jccs:make     make      C-          2  selected, default
               Makefile rules of the Epitech C Coding Style: The rules of the Epitech C Coding Style that apply to Makefiles: the standard header and the 80-column limit.
@@ -110,18 +110,18 @@ The same files give other findings: the kernel style indents with tabs, where th
 ```text
 Rulesets: c=linux
 
-src/compute.c:13:12: major [LNX-L4:binary_operator] operator '+' must have one space on each side
-src/compute.c:13:15: major [LNX-G1] trailing whitespace
-src/compute.c:15:1: major [LNX-L1:spaces] spaces used for indentation, use tabs
+src/compute.c:13:12: major [CLINUX-L4:binary_operator] operator '+' must have one space on each side
+src/compute.c:13:15: major [CLINUX-G1] trailing whitespace
+src/compute.c:15:1: major [CLINUX-L1:spaces] spaces used for indentation, use tabs
 ...
-src/main.c:14:16: major [LNX-G1] trailing whitespace
+src/main.c:14:16: major [CLINUX-G1] trailing whitespace
 
 Findings by rule:
-  LNX-L1     5  Indentation
-  LNX-G1     2  Trailing whitespace
-  LNX-L4     2  Spaces
-  LNX-C1     1  Indentation depth
-  LNX-C2     1  Braces
+  CLINUX-L1     5  Indentation
+  CLINUX-G1     2  Trailing whitespace
+  CLINUX-L4     2  Spaces
+  CLINUX-C1     1  Indentation depth
+  CLINUX-C2     1  Braces
 
 Files analysed: 4  |  Findings: 11 (0 fatal, 10 major, 1 minor, 0 info)  |  To review: 0  |  Hidden: 33 below minor
 Result: FAILED (11 finding(s) >= minor exceeded max_errors 0)
@@ -307,7 +307,7 @@ enable = project:team/*
 ```
 
 `enable = *` turns on every rule of the selected rulesets and every custom rule, preview rules included. `[rules]
-enable` also adds single rules of a ruleset that is not selected, such as `enable = LNX-G1`.
+enable` also adds single rules of a ruleset that is not selected, such as `enable = CLINUX-G1`.
 
 ## Choose which severities fail
 

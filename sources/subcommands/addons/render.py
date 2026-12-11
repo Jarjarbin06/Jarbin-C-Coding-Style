@@ -353,7 +353,8 @@ def _details(candidate: AddonCandidate, manifest: Any) -> dict[str, Any]:
         "docs_url": manifest.docs_url,
         "requires": list(manifest.requires),
         "languages": [
-            {"name": language.name, "kinds": {kind: list(patterns) for kind, patterns in language.kinds.items()}, "shebangs": list(language.shebangs)}
+            {"name": language.name, "kinds": {kind: list(patterns) for kind, patterns in language.kinds.items()}, "shebangs": list(language.shebangs),
+             "project_files": list(language.project_files)}
             for language in manifest.languages
         ],
         "config": [
@@ -365,6 +366,7 @@ def _details(candidate: AddonCandidate, manifest: Any) -> dict[str, Any]:
         "presets": [path.name for path in preset_files(manifest)],
         "rules": rule_count(manifest),
         "references": {label: ("unchecked" if getattr(manifest, label) is not None else None) for label in REFERENCE_FIELDS},
+        "validate_settings": getattr(manifest, "validate_settings", None) is not None,
     })
     return details
 
@@ -437,8 +439,8 @@ def _key_text(key: Any) -> str:
 
 def render_show_text(candidate: AddonCandidate, status: AddonStatus | None, reason: str, style: Style) -> str:
     """
-        Text output of `jccs addons --show <name>`: manifest fields, languages and their file kinds, config keys,
-        rulesets, presets, rules count, the lazy references (unchecked) and the install command.
+        Text output of `jccs addons --show <name>`: manifest fields, languages and their file kinds, project files,
+        config keys and their `validate_settings` function, rulesets, presets, rules count, the lazy references (unchecked) and the install command.
 
         Parameters
         ----------
@@ -489,8 +491,12 @@ def render_show_text(candidate: AddonCandidate, status: AddonStatus | None, reas
                 kinds.append((f"{language.name} shebangs", " ".join(language.shebangs)))
         width: int = max((len(label) for label, _ in kinds), default=0)
         lines.extend(f"{pad}{label.ljust(width)}  {patterns}" for label, patterns in kinds)
+        project_files: list[str] = [f"{language.name}: {' '.join(language.project_files)}" for language in manifest.languages if language.project_files]
+        lines.append(_field("project_files", project_files[0] if project_files else ""))
+        lines.extend(f"{pad}{text}" for text in project_files[1:])
         lines.append(_field("config", f"[addon:{candidate.name}]" if manifest.config else ""))
         lines.extend(f"{pad}{_key_text(key)}" for key in manifest.config)
+        lines.append(_field("validation", f"validate_settings, {UNCHECKED}" if details["validate_settings"] else ""))
         lines.extend((
             _field("rulesets", ", ".join(details["rulesets"])),
             _field("presets", ", ".join(details["presets"])),

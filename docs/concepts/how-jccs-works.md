@@ -161,8 +161,9 @@ replaces this selection for one run. Custom rules from `.JCCS/rules/` are loaded
 same format. `jccs rule --list` prints the rules of your version and whether each is active.
 
 Each check runs on the analysed files of the kinds it targets. A check that crashes produces one `jccs/internal-error`
-item; the other checks still run. Results are sorted by path, line, column and rule, and duplicates are removed, so two
-runs on the same input give the same report.
+item; the other checks still run. A file whose language frontend crashes gets one `jccs/analysis-error` item and no
+check; the other files are still checked. Results are sorted by path, line, column and rule, and duplicates are
+removed, so two runs on the same input give the same report.
 
 ## Findings and the exit code
 

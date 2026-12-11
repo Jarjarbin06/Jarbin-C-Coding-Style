@@ -2,7 +2,7 @@
 
 Code:    sources/registries/, sources/rules/primitives/registry.py, sources/fixers/names.py
 Plans:   devs/plans/21-extension-registries.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The generic registry of named items (primitives, fixer names) keyed by qualified names `<package>:<name>`.
 
@@ -61,7 +61,8 @@ The rule loader resolves bare names in `RuleFileReader._search_packages`: `(jccs
 
 Both are frozen at import. `vanilla_primitive_registry` and `vanilla_fixer_names` return a new, open registry with the
 vanilla entries, for a run that adds addon entries before freezing it. `RuleFileReader` takes the registries of the
-run as `primitives=` and `fixers=` (default: the frozen vanilla ones).
+run as `primitives=` and `fixers=` (default: the frozen vanilla ones), and the languages of each fixer as
+`fixer_languages=` (default `sources/fixers/names.py:VANILLA_FIXER_LANGUAGES`; `AddonSet.fixer_languages` with addons).
 
 ## 5. Data flow
 
@@ -72,7 +73,7 @@ sources/fixers/names.py:VANILLA_FIXER_NAMES      -> vanilla_fixer_names        -
                                                           v
 sources/rules/loader.py:RuleFileReader._read_checks
   kind      -> primitives.resolve(kind, packages=_search_packages()) -> Entry -> Primitive
-  fix.kind  -> fixers.resolve(fix_kind, packages=_search_packages()) -> Entry
+  fix.kind  -> fixers.resolve(fix_kind, packages=_search_packages()) -> Entry -> fixer_languages[name] accepts the language
 ```
 
 ## 6. Invariants and limits

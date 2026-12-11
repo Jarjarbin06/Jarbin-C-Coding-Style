@@ -8,7 +8,7 @@ from sources.addons.addon_set import AddonSet
 from sources.addons.loader import load_addons, parse_requirements
 from sources.configs.project import ProjectConfig, RuleSettings
 from sources.engine.plan import build_plan, config_rulesets, skipped_packages
-from sources.enums import SeverityLevel
+from sources.enums import Layer, SeverityLevel
 from sources.errors.config import ProjectConfigError, UnknownSelectorError
 from sources.rules.catalog import RuleCatalog
 from sources.rules.rulesets import parse_ruleset_values
@@ -82,6 +82,26 @@ def JT_addon_plan_languages() -> None:
         plan = build_plan(catalog, enabled, languages=("fake",))
         Assertion.eq([bound.rule.id for bound in plan.rules], [ADDON_RULE], "addon rule only")
         Assertion.eq([check.primitive.kind for check in plan.rules[0].checks], ["fake_lines", "line_metric"], "addon primitive bound by default")
+
+
+def JT_addon_plan_language_layer() -> None:
+    """
+        `ActivePlan.language_layer` gives the highest layer of the rules of one language (the gate of
+        `jccs/syntax-error`, plan 20 section 6.1): SYNTAX for C with the default rules, TEXT for Make, TEXT for the fake
+        language whose rule reads lines, REPOSITORY for a language without rule.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    vanilla = build_plan(VANILLA, ProjectConfig())
+    Assertion.eq((vanilla.language_layer("c"), vanilla.language_layer("make"), vanilla.language_layer("fake")), (Layer.PROJECT, Layer.TEXT, Layer.REPOSITORY),
+                 "vanilla layers")
+    Assertion.eq(build_plan(VANILLA, ProjectConfig(), languages=("make",)).language_layer("c"), Layer.REPOSITORY, "unchecked language")
+    with _addon_catalog() as catalog:
+        plan = build_plan(catalog, ProjectConfig(addons=("fake",), enable=(ADDON_RULE,)), languages=("fake",))
+        Assertion.eq((plan.language_layer("fake"), plan.layer), (Layer.TEXT, Layer.TEXT), "addon language")
 
 
 def JT_addon_plan_language_selected() -> None:

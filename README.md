@@ -33,7 +33,7 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **One ruleset per convention.** Check C against the `epitech` ruleset (the default), `linux` or `gnu`, chosen
   per project in `[rulesets]` or per run with `--ruleset`. The `linux` and `gnu` rulesets cover their whole guide, each
   rule citing the section it checks. Makefiles have their own `make` ruleset, which follows `epitech`. Rules keep
-  their short codes (`C-F4`, `LNX-G1`) and have qualified IDs such as `jccs:epitech/functions/number_of_lines`.
+  their short codes (`C-F4`, `CLINUX-G1`) and have qualified IDs such as `jccs:epitech/functions/number_of_lines`.
 - **The whole project at once.** Rules see every file together: headers, prototypes, file organisation, unused
   functions that should be `static`.
 - **Findings and review items.** Exact checks fail the run; heuristic and manual checks become review items that a
@@ -46,6 +46,10 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - **Addons for other languages.** Install a `jccs-<name>` package and enable it per project in `[addons] enable`: it
   brings its own languages, rulesets, rules and fixers. `jccs addons` lists, shows and checks the installed addons,
   and `--no-addons` turns them off for one run.
+- **C++ addon.** The official addon `jccs-cpp` checks C++ against the **C++ Core Guidelines** or the **Google C++
+  Style Guide**: see [its README](addons/jccs-cpp/README.md).
+- **Python addon.** The official addon `jccs-python` checks **Python** against **PEP 8**, the **Google Python
+  Style Guide** or **PEP 257**: see [its README](addons/jccs-python/README.md).
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
   `jccs rule`.
 - **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page. Group the

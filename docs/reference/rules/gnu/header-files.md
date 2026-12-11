@@ -7,7 +7,7 @@
 The rules of the `header_files` category of the GNU Coding Standards ruleset (`jccs:gnu`): what each one checks, its
 checks, its arguments and an example of code that follows it and code that breaks it.
 
-## GNU-H1 Integer constants
+## CGNU-H1 Integer constants
 
 Names with constant integer values are defined with enum rather than #define.
 
@@ -17,7 +17,7 @@ but it is still needed when the preprocessor tests the value, so a match is a qu
 | Property      | Value                                      |
 |---------------|--------------------------------------------|
 | ID            | `jccs:gnu/header_files/integer_constants`  |
-| Code          | `GNU-H1`                                   |
+| Code          | `CGNU-H1`                                  |
 | Severity      | `major`                                    |
 | Detection     | `heuristic`                                |
 | Applies to    | `c`, `h`                                   |
@@ -41,7 +41,7 @@ enum { MAX_LINES = 10, MAX_FILES = 0x20 };
 #define SQUARE(x) ((x) * (x))
 ```
 
-Code that breaks rule `GNU-H1`:
+Code that breaks rule `CGNU-H1`:
 
 ```c
 #define MAX_LINES 10

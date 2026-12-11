@@ -9,14 +9,14 @@ checks, its checks, its arguments and an example of code that follows it and cod
 
 ## Contents
 
-- [LNX-V1 Pointers](#lnx-v1-pointers)
-- [LNX-V2 Naming identifiers](#lnx-v2-naming-identifiers)
-- [LNX-V3 Typedefs](#lnx-v3-typedefs)
-- [LNX-V4 Data structures](#lnx-v4-data-structures)
-- [LNX-V5 Using bool](#lnx-v5-using-bool)
+- [CLINUX-V1 Pointers](#clinux-v1-pointers)
+- [CLINUX-V2 Naming identifiers](#clinux-v2-naming-identifiers)
+- [CLINUX-V3 Typedefs](#clinux-v3-typedefs)
+- [CLINUX-V4 Data structures](#clinux-v4-data-structures)
+- [CLINUX-V5 Using bool](#clinux-v5-using-bool)
 - [See also](#see-also)
 
-## LNX-V1 Pointers
+## CLINUX-V1 Pointers
 
 When declaring pointer data or a function that returns a pointer type, the * is adjacent to the data name or function
 name, not to the type name.
@@ -27,7 +27,7 @@ names, an asterisk next to the type would suggest that they are all pointers.
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:linux/variables_and_types/pointers` |
-| Code          | `LNX-V1`                                  |
+| Code          | `CLINUX-V1`                               |
 | Severity      | `minor`                                   |
 | Detection     | `automatic`                               |
 | Applies to    | `c`, `h`                                  |
@@ -49,7 +49,7 @@ unsigned long long memparse(char *ptr, char **retptr);
 char *match_strdup(substring_t *s);
 ```
 
-Code that breaks rule `LNX-V1`:
+Code that breaks rule `CLINUX-V1`:
 
 ```c
 char* linux_banner;
@@ -59,7 +59,7 @@ char * match_strdup(substring_t *s);
 
 Expected findings: line 1 (`asterisk`), line 2 (`asterisk`), line 3 (`asterisk`).
 
-## LNX-V2 Naming identifiers
+## CLINUX-V2 Naming identifiers
 
 Names are plain and not mixed-case; global variables and functions have descriptive names, local variables short ones,
 and no name encodes its type (Hungarian notation); macros defining constants and enum labels are capitalized; new
@@ -72,7 +72,7 @@ name only adds noise that can become wrong.
 | Property      | Value                                               |
 |---------------|-----------------------------------------------------|
 | ID            | `jccs:linux/variables_and_types/naming_identifiers` |
-| Code          | `LNX-V2`                                            |
+| Code          | `CLINUX-V2`                                         |
 | Severity      | `major`                                             |
 | Detection     | `automatic`                                         |
 | Applies to    | `c`, `h`                                            |
@@ -107,7 +107,7 @@ int count_active_users(int primary)
 }
 ```
 
-Code that breaks rule `LNX-V2`:
+Code that breaks rule `CLINUX-V2`:
 
 ```c
 #define constant 0x12345
@@ -123,7 +123,7 @@ int cntUsr(int slave_id)
 Expected findings: line 1 (`constant_macros`), line 3 (`enum_labels`), line 4 (`mixed_case`), line 5 (`plain_names`),
 line 5 (`mixed_case`), line 5 (`inclusive_terms`).
 
-## LNX-V3 Typedefs
+## CLINUX-V3 Typedefs
 
 Typedefs are not used for structures and pointers; a typedef is used only for a totally opaque object, a clear integer
 type, a new type for sparse type-checking, a type identical to a standard C99 type, or a type safe for use in userspace.
@@ -134,7 +134,7 @@ keeps that information where the object is used.
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:linux/variables_and_types/typedefs` |
-| Code          | `LNX-V3`                                  |
+| Code          | `CLINUX-V3`                               |
 | Severity      | `major`                                   |
 | Detection     | `automatic`                               |
 | Applies to    | `c`, `h`                                  |
@@ -161,7 +161,7 @@ typedef u32 phys_addr_t;
 void fill(struct virtual_container *a);
 ```
 
-Code that breaks rule `LNX-V3`:
+Code that breaks rule `CLINUX-V3`:
 
 ```c
 typedef struct virtual_container *vps_t;
@@ -173,7 +173,7 @@ typedef unsigned long myflags_t;
 
 Expected findings: line 1 (`structure_or_pointer`), line 4 (`structure_or_pointer`), line 5 (`other_typedef`).
 
-## LNX-V4 Data structures
+## CLINUX-V4 Data structures
 
 Data structures visible outside the single-threaded environment that creates and destroys them always have reference
 counts; locking does not replace reference counting.
@@ -184,7 +184,7 @@ structure alive for each user, while locking only keeps its content coherent.
 | Property      | Value                                            |
 |---------------|--------------------------------------------------|
 | ID            | `jccs:linux/variables_and_types/data_structures` |
-| Code          | `LNX-V4`                                         |
+| Code          | `CLINUX-V4`                                      |
 | Severity      | `major`                                          |
 | Detection     | `manual`                                         |
 | Applies to    | `c`, `h`                                         |
@@ -207,7 +207,7 @@ struct session {
 };
 ```
 
-Code that breaks rule `LNX-V4`:
+Code that breaks rule `CLINUX-V4`:
 
 ```c
 struct session {
@@ -217,7 +217,7 @@ struct session {
 
 Expected findings: line 1 (`reference_count`).
 
-## LNX-V5 Using bool
+## CLINUX-V5 Using bool
 
 Boolean values use true and false rather than 1 and 0, the !! construction is not needed with bool, and bool is not used
 where the cache line layout or the size of the value matters.
@@ -228,7 +228,7 @@ and alignment of bool vary between architectures, which matters in structures la
 | Property      | Value                                 |
 |---------------|---------------------------------------|
 | ID            | `jccs:linux/variables_and_types/bool` |
-| Code          | `LNX-V5`                              |
+| Code          | `CLINUX-V5`                           |
 | Severity      | `minor`                               |
 | Detection     | `automatic`                           |
 | Applies to    | `c`, `h`                              |
@@ -259,7 +259,7 @@ bool is_ready(int count)
 }
 ```
 
-Code that breaks rule `LNX-V5`:
+Code that breaks rule `CLINUX-V5`:
 
 ```c
 static bool ready = 0;

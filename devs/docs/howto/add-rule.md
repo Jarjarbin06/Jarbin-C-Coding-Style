@@ -31,7 +31,7 @@ existing primitives. When no primitive fits, add one first (`add-primitive.md`).
    needs nothing but JCCS. Then:
    - `epitech`: `[epitech]` (`ref`, the official code such as `C-G7`, used as display code and alias, and
      `version`); no `code` key;
-   - another set: `[rule] code`, which MUST start with the `code_prefix` of the set (`LNX-G1`) and be unique for the
+   - another set: `[rule] code`, which MUST start with the `code_prefix` of the set (`CLINUX-G1`) and be unique for the
      language, and `[standard] ref`, the section of the guide (`3.1) Spaces`).
    The loader refuses a code without the prefix of its set (`sources/rules/catalog.py`, SET-07).
 4. Write `[rule] rationale` (why the rule exists) and `[rule] advice` (how to fix a finding by hand). `jccs explain`
@@ -124,7 +124,7 @@ does not start with `_` or `.` (`load_ruleset`, package `jccs`), so there is no 
    language = c
    title = Linux kernel coding style
    summary = The coding style of the Linux kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
-   code_prefix = LNX-
+   code_prefix = CLINUX-
    default = false
    silent =
 

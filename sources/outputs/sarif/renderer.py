@@ -3,6 +3,7 @@ from typing import Any
 from urllib.parse import quote
 
 from sources.constants import (
+    ANALYSIS_ERROR_CODE,
     ENCODING_CODE,
     FILE_SKIPPED_CODE,
     INTERNAL_ERROR_CODE,
@@ -44,6 +45,7 @@ LEVEL_BY_SEVERITY: dict[SeverityLevel, str] = {
 # Description of the internal `jccs/*` codes (plan 06, section 4), for `tool.driver.rules`.
 INTERNAL_RULES: dict[str, str] = {
     INTERNAL_ERROR_CODE: "A rule or analysis step crashed",
+    ANALYSIS_ERROR_CODE: "A language frontend raised on the file",
     SYNTAX_ERROR_CODE: "File only partially parsed",
     ENCODING_CODE: "File is not valid UTF-8",
     FILE_SKIPPED_CODE: "File not analysed",

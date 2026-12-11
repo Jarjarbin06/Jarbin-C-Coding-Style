@@ -52,6 +52,7 @@ addons/jccs-sample/
 │   ├── frontend.py           Tokenizer, frontend and fix verifier
 │   ├── primitives.py         keyword_case and statement_count
 │   ├── fixers.py             lowercase_keyword
+│   ├── settings.py           validate_settings of [addon:sample]
 │   ├── errors.py             SampleSettingsError, code sample:E0001
 │   ├── selftest.py           Cases run by jccs addons --test sample
 │   ├── rulesets/             Rulesets sample (default) and strict

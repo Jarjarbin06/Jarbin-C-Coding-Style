@@ -113,12 +113,12 @@ def JT_completion_generation() -> None:
     rules: tuple[RuleCompletion, ...] = builtin_rule_details()
     Assertion(RuleCompletion("jccs:epitech/functions/number_of_lines", "C-F4", "Number of lines") in rules, "epitech rule missing")
     Assertion(RuleCompletion("jccs:epitech/control_structures/goto", "C-C3", "goto") in rules, "rule title missing")
-    Assertion(RuleCompletion("jccs:linux/functions/line_length", "LNX-F1", "Line length") in rules, "rule of another set missing")
+    Assertion(RuleCompletion("jccs:linux/functions/line_length", "CLINUX-F1", "Line length") in rules, "rule of another set missing")
     Assertion.eq(RuleCompletion("jccs:epitech/functions/number_of_lines", "C-F4", "x").words, ("C-F4", "jccs:epitech/functions/number_of_lines"), "rule words")
     no_code = next(rule for rule in rules if rule.rule_id == "jccs:epitech/extensions/language_extensions")
     Assertion.eq(no_code.words, ("jccs:epitech/extensions/language_extensions",), "rule without a code")
     Assertion.eq([(name, language) for name, language, _ in builtin_ruleset_rows()], [("epitech", "c"), ("gnu", "c"), ("linux", "c"), ("make", "make")], "ruleset names")
-    Assertion.eq(builtin_code_prefixes(), ["C-", "GNU-", "LNX-"], "code prefixes listed once")
+    Assertion.eq(builtin_code_prefixes(), ["C-", "CGNU-", "CLINUX-"], "code prefixes listed once")
     Assertion.eq([rule.code for rule in rules].count("C-G1"), 1, "code shared by two languages offered once")
     Assertion(RuleCompletion("jccs:make/global_scope/file_header", "jccs:make/global_scope/file_header", "File header") in rules, "rule of the make set missing")
     fail_on = next(flag for flag in check.flags if "--fail-on" in flag.tokens)
@@ -158,11 +158,11 @@ def JT_completion_shells() -> None:
         (["jccs", "--completion", ""], "bash fish zsh"),
         (["jccs", "check", "--fail-on", "m"], "major minor"),
         (["jccs", "rule", "--show", "jccs:epitech/control_structures/"], "jccs:epitech/control_structures/conditional_branching jccs:epitech/control_structures/goto jccs:epitech/control_structures/ternary_operators"),
-        (["jccs", "rule", "--disable", "LNX-F"], " ".join(f"LNX-F{index}" for index in range(1, 9))),
+        (["jccs", "rule", "--disable", "CLINUX-F"], " ".join(f"CLINUX-F{index}" for index in range(1, 9))),
         (["jccs", "rule", "--create", "head"], "header_files"),
         (["jccs", "rule", "--create", "team", "no_todo", "--language", ""], "c make"),
         (["jccs", "rule", "--create", "team", "no_todo", "--language", "m"], "make"),
-        (["jccs", "check", "-S", "GNU-F"], "GNU-F1 GNU-F2 GNU-F3"),
+        (["jccs", "check", "-S", "CGNU-F"], "CGNU-F1 CGNU-F2 CGNU-F3"),
         (["jccs", "check", "-R", "jccs:linux/functions/l"], "jccs:linux/functions/line_length jccs:linux/functions/local_variables"),
         (["jccs", "check", "--ruleset", "li"], "linux"),
         (["jccs", "watch", "--ruleset", "c=g"], "c=gnu"),
@@ -463,7 +463,7 @@ def JT_completion_explain_codes() -> None:
                 continue
             Assertion.eq(_complete(shell, ["jccs", "explain", "C-F"], cwd), " ".join(f"C-F{index}" for index in range(1, 9)), f"{shell} codes")
             Assertion.eq(_complete(shell, ["jccs", "explain", "jccs/en"], cwd), "jccs/encoding", f"{shell} internal code")
-            Assertion.eq(_complete(shell, ["jccs", "explain", "LNX-G"], cwd), " ".join(f"LNX-G{index}" for index in range(1, 6)), f"{shell} codes of another set")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "CLINUX-G"], cwd), " ".join(f"CLINUX-G{index}" for index in range(1, 6)), f"{shell} codes of another set")
             Assertion.eq(_complete(shell, ["jccs", "explain", "jccs:gnu/functions/"], cwd), "jccs:gnu/functions/definition_layout jccs:gnu/functions/function_comments jccs:gnu/functions/line_length", f"{shell} qualified IDs")
 
 
@@ -578,6 +578,61 @@ def JT_completion_addons() -> None:
         Assertion.eq(completion_addons(services, no_addons=True), NO_ADDONS, "--no-addons")
         Assertion.eq(completion_addons(Services(io.StringIO(), io.StringIO(), io.StringIO(), {"JCCS_DISABLE_ADDONS": "1"}, Path(directory), addon_candidates=candidates)),
                      NO_ADDONS, "JCCS_DISABLE_ADDONS")
+
+
+def JT_completion_addon_rules() -> None:
+    """
+        A script generated with installed addons embeds their rules (plan 18, section 11.9): codes and qualified IDs
+        after `check -R` and `explain`, their categories after `rule --create`, their `<package>:<set>/<category>`
+        groups after `check -R`, and their rulesets after `--ruleset`; an addon code already used by a built-in rule
+        is offered as its qualified ID. `completion_addons` reads the rule and ruleset files of the data directory
+        without importing the frontend; a script without addon is the vanilla one.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sys
+
+    from sources.cli.completion import completion_rules
+
+    rules: tuple[RuleCompletion, ...] = (RuleCompletion("alpha:pep8/naming/function_name", "PY-N1", "Function names"),
+                                          RuleCompletion("alpha:pep8/naming/borrowed", "C-F4", "Borrowed code"))
+    addons: CompletionAddons = CompletionAddons((("alpha", "1.2.0", "Alpha."),), ("alpha",), (), rules, (("pep8", "alpha", "PEP 8"),), ("PY-",))
+    Assertion.eq(completion_rules(addons)[-2:], (rules[0], RuleCompletion("alpha:pep8/naming/borrowed", "alpha:pep8/naming/borrowed", "Borrowed code")),
+                 "codes offered once")
+    Assertion.eq(completion_rules(NO_ADDONS), builtin_rule_details(), "vanilla rules")
+    for shell in Shell:
+        Assertion.eq(generate_completion(ROOT_COMMAND, shell, CompletionAddons()), generate_completion(ROOT_COMMAND, shell), f"{shell.value} vanilla script")
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(cwd / "none")}
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "check", "-R", "PY-"], cwd, env, addons), "PY-N1", f"{shell} -R code")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "PY"], cwd, env, addons), "PY-N1", f"{shell} explain code")
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--create", "nam"], cwd, env, addons), "naming", f"{shell} --create category")
+            Assertion.eq(_complete(shell, ["jccs", "check", "-R", "alpha:pep8/naming/f"], cwd, env, addons), "alpha:pep8/naming/function_name", f"{shell} -R id")
+            Assertion("alpha:pep8/naming" in _complete(shell, ["jccs", "check", "-R", "alpha:"], cwd, env, addons).split(), f"{shell} -R group")
+            Assertion.eq(_complete(shell, ["jccs", "check", "--ruleset", "pe"], cwd, env, addons), "pep8", f"{shell} --ruleset")
+            Assertion.eq(_complete(shell, ["jccs", "check", "--ruleset", "alpha="], cwd, env, addons), "alpha=pep8", f"{shell} --ruleset language")
+            Assertion.eq(_complete(shell, ["jccs", "explain", "PY"], cwd, env), "", f"{shell} vanilla explain")
+    from sources.setup.addons import completion_addons
+    from tests.JT.ADDONS.sandbox import addon_sandbox
+
+    with addon_sandbox() as sandbox, tempfile.TemporaryDirectory() as directory:
+        candidates = sandbox.candidates(sandbox.fake_with_rules("fake"))
+        package: str = sandbox.packages[-1]
+        services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), {}, Path(directory), addon_candidates=candidates)
+        found: CompletionAddons = completion_addons(services)
+        Assertion.eq((found.rules, found.rulesets, found.code_prefixes),
+                     ((RuleCompletion("fake:fakelang/lines/marker", "FL-L1", "Marker"), RuleCompletion("fake:fakeset/lines/long_lines", "FK-L1", "Long lines")),
+                      (("fakelang", "fake", "Fake language rules"), ("fakeset", "make", "Fake Makefile rules")), ("FK-", "FL-")), "from the data directory")
+        Assertion(f"{package}.frontend" not in sys.modules and f"{package}.primitives" not in sys.modules, "frontend or primitives imported")
+        script: str = generate_completion(ROOT_COMMAND, Shell.BASH, found)
+        Assertion("'FL-L1 fake:fakelang/lines/marker\t\tMarker'" in script and "fake=fakelang" in script, "embedded in the script")
 
 
 # ---------------------------------------------------------------------------

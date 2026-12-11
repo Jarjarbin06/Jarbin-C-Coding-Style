@@ -6,7 +6,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.analysis.project import build_project_context
 from sources.configs.project import ProjectConfig
 from sources.diagnostics.model import Diagnostic, Location
-from sources.engine.outcome import counts_toward_failure, evaluate_outcome
+from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome, evaluate_outcome
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, build_plan
 from sources.engine.runner import render_message, run_plan
 from sources.enums import Detection, ExitCode, FileKind, Layer, SeverityLevel
@@ -176,6 +176,25 @@ def JT_outcome_threshold() -> None:
     Assertion(not counts_toward_failure(heuristic, SeverityLevel.INFO, False), "heuristic counted")
     Assertion(counts_toward_failure(heuristic, SeverityLevel.INFO, True), "strict heuristics ignored")
     Assertion(not counts_toward_failure(manual, SeverityLevel.INFO, True), "manual item counted")
+
+
+def JT_outcome_analysis_errors() -> None:
+    """
+        `jccs/analysis-error` makes the run INTERNAL like `jccs/internal-error`, whatever the threshold, and the
+        reason counts both kinds.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    analysis: Diagnostic = Diagnostic("jccs/analysis-error", None, "jccs/analysis-error", SeverityLevel.FATAL, "m", Location("a.demo", 1, 1))
+    internal: Diagnostic = Diagnostic("jccs/internal-error", None, "jccs/internal-error", SeverityLevel.FATAL, "m", Location("a.c", 1, 1))
+    Assertion(evaluate_outcome([analysis], fail_on=SeverityLevel.FATAL, max_errors=10, strict_heuristics=False) is ExitCode.INTERNAL, "analysis error not internal")
+    alone: Outcome = describe_outcome([analysis], fail_on=SeverityLevel.MINOR, max_errors=10, strict_heuristics=False)
+    Assertion.eq((alone.exit_code, alone.reason), (ExitCode.INTERNAL, "1 file(s) could not be analysed"), "analysis error alone")
+    both: Outcome = describe_outcome([analysis, internal], fail_on=SeverityLevel.MINOR, max_errors=10, strict_heuristics=False)
+    Assertion.eq(both.reason, "1 check(s) crashed; 1 file(s) could not be analysed", "both reasons")
 
 
 # ---------------------------------------------------------------------------

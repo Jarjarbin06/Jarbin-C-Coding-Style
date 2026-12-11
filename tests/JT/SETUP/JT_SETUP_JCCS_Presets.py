@@ -62,6 +62,9 @@ make = make
 [addons]
 enable =
 
+[files]
+*.inl = c:header
+
 [history]
 limit = 50
 
@@ -180,6 +183,7 @@ def JT_preset_sets_any_key() -> None:
         Assertion.eq((str(config.cache_dir), config.include, config.exclude, config.use_gitignore, config.max_file_size), ("build/jccs-cache", ("src/**",), ("vendor/**",), False, 2048), "paths")
         Assertion.eq(config.group_by, "rule", "group_by")
         Assertion.eq((config.languages, config.addons), (("c", "make"), ()), "languages and addons")
+        Assertion.eq(config.files, (("*.inl", "c:header"),), "files section")
         Assertion.eq((config.rules_dir, config.enable, config.disable, config.history_limit), ("custom", ("*",), ("C-A1", "C-A2"), 50), "other sections")
         Assertion.eq((config.custom_prefix, dict(config.rulesets)), ("TEAM-", {"c": "linux", "make": "make"}), "custom_prefix and rulesets")
         Assertion.eq(preset.rulesets, {"c": "linux", "make": "make"}, "rulesets of the preset")

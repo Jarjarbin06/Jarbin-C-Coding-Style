@@ -118,6 +118,7 @@ Methods and properties:
 | Member | Description |
 |---|---|
 | `units() -> Iterator[CUnit]` | Analysed C/H units of the files to analyse |
+| `language_units() -> Iterator[tuple[Any, Vocabulary]]` | Units of the files to analyse that are not C units, by the frontend of their language, with the vocabulary of that frontend |
 | `node_selected(unit: CUnit, node: Node, storage: frozenset[str] \| None = None) -> bool` | Whether a node passes the `where.*` filters (node kind, name, storage, context) |
 | `token_selected(unit: CUnit, token: Token, default_excluded: frozenset[CodeContext] = frozenset({CodeContext.COMMENT, CodeContext.STRING})) -> bool` | Whether a token passes the `where.*` filters (name and context; by default comments and strings are excluded unless `where.not_context` says otherwise) |
 
@@ -187,6 +188,7 @@ Attributes:
 | `data_keys` | `frozenset[str]` | Extra message placeholders the primitive provides in `Finding.data` |
 | `default_message` | `str` | Message template used when the check sets none |
 | `languages` | `tuple[str, ...]` | Languages the primitive accepts (`*`: every language); empty means the default of its layer: every language for repository and text primitives, `c` for the others |
+| `vocabulary_parameters` | `Mapping[str, str]` | Parameters whose values are kinds of the rule's language, by name: `token` or `node`. On a language other than C their choices are the token or node names of the frontend vocabulary instead of the C kinds |
 
 Methods and properties:
 
@@ -194,6 +196,9 @@ Methods and properties:
 |---|---|
 | `supported_languages() -> tuple[str, ...]` | Languages the primitive accepts |
 | `accepts_language(language: str) -> bool` | Whether a rule of a language may use the primitive |
+| `required_layer(check: CheckDefinition) -> Layer` | Layer one check of the primitive needs (default: `layer`); a primitive whose lower targets need less overrides it (`manual_review` on `file` needs TEXT). The rule loader compares it with the layers of the frontend of the rule's language, and the engine analyses a file only when a check needs TOKENS or more |
+| `accepted_targets(vocabulary: Vocabulary \| None) -> tuple[str, ...]` | Accepted `target` values on a language (default: `targets`) |
+| `check_vocabulary(check: CheckDefinition, parameters: Mapping[str, Any], language: str, vocabulary: Vocabulary) -> None` | Validate the kinds a check names against the vocabulary of its rule's language, run at rule load for every language whose frontend provides tokens. The default checks `where.node` and `where.context`; override it (calling `super()`) to check kinds given in parameters |
 | `parameter(key: str) -> ArgumentSpec \| None` | Specification of a parameter key |
 | `validate(parameters: Mapping[str, Any], check: CheckDefinition) -> None` | Cross-parameter validation, run once the values are bound. Override when needed |
 | `run(run: CheckRun) -> Iterator[Finding]` | Run the check on the files to analyse |

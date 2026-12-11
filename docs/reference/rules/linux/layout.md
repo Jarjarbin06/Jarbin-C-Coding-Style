@@ -9,14 +9,14 @@ each one checks, its checks, its arguments and an example of code that follows i
 
 ## Contents
 
-- [LNX-L1 Indentation](#lnx-l1-indentation)
-- [LNX-L2 Code line content](#lnx-l2-code-line-content)
-- [LNX-L3 Curly brackets](#lnx-l3-curly-brackets)
-- [LNX-L4 Spaces](#lnx-l4-spaces)
-- [LNX-L5 Variable declarations](#lnx-l5-variable-declarations)
+- [CLINUX-L1 Indentation](#clinux-l1-indentation)
+- [CLINUX-L2 Code line content](#clinux-l2-code-line-content)
+- [CLINUX-L3 Curly brackets](#clinux-l3-curly-brackets)
+- [CLINUX-L4 Spaces](#clinux-l4-spaces)
+- [CLINUX-L5 Variable declarations](#clinux-l5-variable-declarations)
 - [See also](#see-also)
 
-## LNX-L1 Indentation
+## CLINUX-L1 Indentation
 
 Indentation is made of tabs of 8 characters, one tab per level, never of spaces; case labels are aligned with their
 switch; continuation lines are placed substantially to the right of their statement.
@@ -27,7 +27,7 @@ aligning case labels with their switch avoids indenting every case body twice.
 | Property      | Value                                                   |
 |---------------|---------------------------------------------------------|
 | ID            | `jccs:linux/layout_inside_a_function_scope/indentation` |
-| Code          | `LNX-L1`                                                |
+| Code          | `CLINUX-L1`                                             |
 | Severity      | `major`                                                 |
 | Detection     | `automatic`                                             |
 | Applies to    | `c`, `h`                                                |
@@ -70,7 +70,7 @@ out:
 }
 ```
 
-Code that breaks rule `LNX-L1`:
+Code that breaks rule `CLINUX-L1`:
 
 ```c
 int main(void)
@@ -90,7 +90,7 @@ int main(void)
 
 Expected findings: line 3 (`spaces`), line 5 (`level`), line 6 (`level`), line 8 (`level`), line 10 (`level`).
 
-## LNX-L2 Code line content
+## CLINUX-L2 Code line content
 
 A line holds one statement: no multiple statements on a single line, no condition and its statement on one line, no
 commas to avoid braces, no multiple assignments on a single line, and no tricky expressions.
@@ -101,7 +101,7 @@ hide statements inside one line, and tricky expressions hide bugs.
 | Property      | Value                                                         |
 |---------------|---------------------------------------------------------------|
 | ID            | `jccs:linux/layout_inside_a_function_scope/code_line_content` |
-| Code          | `LNX-L2`                                                      |
+| Code          | `CLINUX-L2`                                                   |
 | Severity      | `major`                                                       |
 | Detection     | `automatic`                                                   |
 | Applies to    | `c`, `h`                                                      |
@@ -135,7 +135,7 @@ int main(void)
 }
 ```
 
-Code that breaks rule `LNX-L2`:
+Code that breaks rule `CLINUX-L2`:
 
 ```c
 int main(void)
@@ -154,7 +154,7 @@ int main(void)
 Expected findings: line 1 (`tricky_expressions`), line 5 (`condition_and_statement`), line 6 (`several_statements`),
 line 8 (`comma_statements`), line 9 (`several_assignments`).
 
-## LNX-L3 Curly brackets
+## CLINUX-L3 Curly brackets
 
 The opening brace is put last on the line and the closing brace first, for every non-function statement block (if,
 switch, for, while, do); functions have their opening brace at the beginning of the next line. The closing brace is
@@ -167,7 +167,7 @@ nested.
 | Property      | Value                                                      |
 |---------------|------------------------------------------------------------|
 | ID            | `jccs:linux/layout_inside_a_function_scope/curly_brackets` |
-| Code          | `LNX-L3`                                                   |
+| Code          | `CLINUX-L3`                                                |
 | Severity      | `minor`                                                    |
 | Detection     | `automatic`                                                |
 | Applies to    | `c`, `h`                                                   |
@@ -209,7 +209,7 @@ int function(int x)
 }
 ```
 
-Code that breaks rule `LNX-L3`:
+Code that breaks rule `CLINUX-L3`:
 
 ```c
 int function(int x) {
@@ -231,7 +231,7 @@ int function(int x) {
 
 Expected findings: line 1 (`opening`), line 3 (`opening`), line 6 (`closing`), line 9 (`closing`), line 12 (`closing`).
 
-## LNX-L4 Spaces
+## CLINUX-L4 Spaces
 
 A space follows the keywords if, switch, case, for, do, while (and else), but not sizeof, typeof, alignof and
 __attribute__, which look like functions; no space inside parenthesized expressions; one space around binary and ternary
@@ -244,7 +244,7 @@ code uniform and diffs free of whitespace changes.
 | Property      | Value                                              |
 |---------------|----------------------------------------------------|
 | ID            | `jccs:linux/layout_inside_a_function_scope/spaces` |
-| Code          | `LNX-L4`                                           |
+| Code          | `CLINUX-L4`                                        |
 | Severity      | `major`                                            |
 | Detection     | `automatic`                                        |
 | Applies to    | `c`, `h`                                           |
@@ -285,7 +285,7 @@ int main(struct file *file)
 }
 ```
 
-Code that breaks rule `LNX-L4`:
+Code that breaks rule `CLINUX-L4`:
 
 ```c
 int main(struct file *file)
@@ -304,7 +304,7 @@ Expected findings: line 3 (`unary_operator`), line 3 (`inside_open_parenthesis`)
 line 5 (`keyword`), line 5 (`inside_open_parenthesis`), line 5 (`binary_operator`), line 6 (`function_bracket`), line 6
 (`member_operator`), line 7 (`binary_operator`), line 8 (`unary_operator`), line 9 (`member_operator`).
 
-## LNX-L5 Variable declarations
+## CLINUX-L5 Variable declarations
 
 One data declaration per line: no commas for multiple data declarations, which leaves room for a small comment on each
 item.
@@ -315,7 +315,7 @@ each change to the data show as its own line in patches.
 | Property      | Value                                                             |
 |---------------|-------------------------------------------------------------------|
 | ID            | `jccs:linux/layout_inside_a_function_scope/variable_declarations` |
-| Code          | `LNX-L5`                                                          |
+| Code          | `CLINUX-L5`                                                       |
 | Severity      | `major`                                                           |
 | Detection     | `automatic`                                                       |
 | Applies to    | `c`, `h`                                                          |
@@ -346,7 +346,7 @@ int main(void)
 }
 ```
 
-Code that breaks rule `LNX-L5`:
+Code that breaks rule `CLINUX-L5`:
 
 ```c
 struct point {

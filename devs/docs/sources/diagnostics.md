@@ -2,7 +2,7 @@
 
 Code:    sources/diagnostics/
 Plans:   devs/plans/06-diagnostic-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The diagnostic model shared by the engine, the fixers and every output format, and the fingerprints that identify
 a finding across edits.
@@ -52,16 +52,18 @@ The end column is the column just after the span (exclusive), as in SARIF.
 
 Internal codes:
 
-| Constant              | Code                  | Emitted by                                                 |
-|-----------------------|-----------------------|------------------------------------------------------------|
-| `INTERNAL_ERROR_CODE` | `jccs/internal-error` | `sources/engine/runner.py` when a check crashes (exit `1`) |
-| `SYNTAX_ERROR_CODE`   | `jccs/syntax-error`   | `sources/engine/runner.py`, once per partially parsed file |
-| `ENCODING_CODE`       | `jccs/encoding`       | `sources/engine/runner.py`, for invalid UTF-8              |
-| `FILE_SKIPPED_CODE`   | `jccs/file-skipped`   | `sources/engine/runner.py`, for files not loaded           |
-| `FIX_REJECTED_CODE`   | `jccs/fix-rejected`   | `sources/subcommands/check/fixing.py:_rejected`            |
+| Constant              | Code                  | Emitted by                                                                  |
+|-----------------------|-----------------------|-----------------------------------------------------------------------------|
+| `INTERNAL_ERROR_CODE` | `jccs/internal-error` | `sources/engine/runner.py` when a check crashes (exit `1`)                  |
+| `ANALYSIS_ERROR_CODE` | `jccs/analysis-error` | `sources/engine/runner.py`, once per file whose frontend raised (exit `1`)  |
+| `SYNTAX_ERROR_CODE`   | `jccs/syntax-error`   | `sources/engine/runner.py`, once per partially parsed file                  |
+| `ENCODING_CODE`       | `jccs/encoding`       | `sources/engine/runner.py`, for invalid UTF-8                               |
+| `FILE_SKIPPED_CODE`   | `jccs/file-skipped`   | `sources/engine/runner.py`, for files not loaded                            |
+| `FIX_REJECTED_CODE`   | `jccs/fix-rejected`   | `sources/subcommands/check/fixing.py:_rejected`                             |
 
 `NEVER_COUNTED_CODES` (`file-skipped`, `fix-rejected`) are excluded from the failure count whatever the threshold
-(`sources/engine/outcome.py:counts_toward_failure`).
+(`sources/engine/outcome.py:counts_toward_failure`). `CRASH_CODES` (`internal-error`, `analysis-error`) make the run
+exit `1` and keep its results out of the cache.
 
 ## 4. Fingerprints
 

@@ -4,7 +4,7 @@ Code:    sources/outputs/
 Plans:   devs/plans/08-output-and-reporting.md, devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md,
          devs/plans/15-explanations.md, devs/plans/05-configuration-system.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Rendering of a check report into text, JSON, JUnit, SARIF, GitHub annotations and HTML.
 
@@ -83,7 +83,7 @@ subcommands.check.handler: stdout, or outputs.report.write_atomically(--output /
 | `message`         | Message without the leading `<code>: ` of rule templates                  |
 | `counted`         | Whether a diagnostic counts toward failure with the run's thresholds      |
 | `line_text`       | Source line for excerpts, or None when the file was not loaded            |
-| `fixed_line`      | `Fixed: N fix(es) in M file(s)` after `--fix`, else None                  |
+| `fixed_line`      | `Fixed: N fix(es) in M file(s)[, K unsafe]` after `--fix`, else None      |
 | `severity_totals` | Counts per severity, most severe first (`SEVERITY_ORDER`)                 |
 | `rule_totals`     | Per rule: code, title, worst severity, count, most findings first         |
 | `explanations`    | `ShortExplanation` by rule ID under `--explain`, else an empty mapping    |

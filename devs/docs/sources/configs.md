@@ -5,7 +5,7 @@ Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
@@ -503,6 +503,17 @@ once, loads the addons of `[addons] enable` (`project_addons`), then reads it ag
 phase, CFG-22): `[addon:<name>]` keys are typed by the manifest `config` specs, unknown keys refused, and languages,
 kinds and rulesets are checked against the loaded packages.
 
+At the end of the section loop of the second phase, `_validate_addon_settings` runs the settings validator of every
+loaded addon (`jccs_api.Addon.validate_settings`, resolved by `AddonSet.settings_validator`, plan 18 §7.3) on its typed
+values, the spec defaults when the file has no `[addon:<name>]` section; a section in `ignored_sections` is skipped.
+
+| The validator raises           | Result                                                                                                                                            |
+|--------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
+| A `ConfigError` with `path`    | Re-raised as is                                                                                                                                   |
+| A `ConfigError` without `path` | `ConfigError.locate(reader.path, line)`: the line of `error.key` in the section, else of the section header, else none; re-raised                 |
+| Another `JccsError`            | Re-raised as is                                                                                                                                   |
+| Any other exception (a bug)    | `InternalError` (exit 1) `internal error in addon <distribution> <version>: validate_settings raised <type>: <message>`, the `issues` URL as hint |
+
 Leniency (`_lenient`): before the addons are bound, and when the `AddonSet` is `disabled` or has `skipped` addons
 (`--no-addons`, `JCCS_DISABLE_ADDONS`, global `[addons] disable`), a language or `[rulesets]` key that matches
 `IDENTIFIER_PATTERN` but no known language is kept instead of refused, and so is a `[files]` value naming an unknown
@@ -539,6 +550,8 @@ The template of new projects follows the schema automatically (`render_config_te
 
 INVARIANT: a `ProjectConfig` used by a run with addons is bound (`addons_bound`), read by
 `addons/project.py:load_project` (`JT_ADDONS_JCCS_Config`).
+INVARIANT: a bound configuration has passed the settings validator of every loaded addon, with the defaults for an
+absent section (`_validate_addon_settings`, `JT_ADDONS_JCCS_Config:JT_config_addon_validation`).
 LIMIT:     `[addons] enable` cannot hold a constraint with a comma (`fake>=1.0,<2`): the list reader splits it, unlike
 `[rule] requires` of rule files (`devs/docs/sources/rules.md`).
 

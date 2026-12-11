@@ -3,7 +3,9 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
-## [Unreleased]
+## [3.0.0] - 2026-12-11
+
+Addon API: 1.0
 
 ### Removed
 
@@ -67,10 +69,22 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Added
 
+- `make docs` also regenerates the rule pages of the official addons of `addons/`.
+- `jccs check --fix --unsafe-fixes` also applies the unsafe fixes (checks with `fix = unsafe`, such as
+  `python:split_imports` and `cpp:use_nullptr` of the official addons); `--fix` alone never does. They go through the
+  journal and rollback, are verified by the parse-error and effect checks, and are counted apart: `, K unsafe` on the
+  `Fixed:` line, `summary.fixed_unsafe` and `fixes[].applicability` in the JSON report.
+- `jccs addons --show <name>` prints the `project_files` of the languages and whether the manifest names
+  `validate_settings` (text `project_files` and `validation` lines; JSON `languages[].project_files` and
+  `validate_settings`).
+- The sample addon checks `max_statements` of `[addon:sample]` in its `validate_settings` function, still with
+  `sample:E0001`.
+- Addon manifests: the `docs_url` template accepts the `{set}` placeholder, filled with the ruleset name of the rule.
 - Rulesets: each language is checked against one ruleset per run. C has `epitech` (the Epitech C Coding Style,
-  default), `linux` (Linux kernel coding style, codes `LNX-`, 32 rules) and `gnu` (GNU Coding Standards, codes `GNU-`,
-  49 rules). Both cover every category of the Epitech style, syntax and naming; each rule cites the section of its
-  guide (`[standard] ref`), and what a checker cannot decide is a manual review item.
+  default), `linux` (Linux kernel coding style, codes `CLINUX-`, 32 rules) and `gnu` (GNU Coding Standards, codes
+  `CGNU-`, 49 rules); a non-Epitech ruleset prefixes its codes with `<LANGUAGE><RULESET>-` (`CLINUX-F1`). Both
+  cover every category of the Epitech style, syntax and naming; each rule cites the section of its guide
+  (`[standard] ref`), and what a checker cannot decide is a manual review item.
 - Languages behind frontends (plan 20): C (`c` sources, `h` headers) and Make (`make` Makefiles, text only) are the two
   vanilla languages. Rule files accept `c:source`, `c:header`, `make:makefile`, a language name, `c:*` and `any` in
   `applies_to` and `where.file_kind`; a rule names kinds of its own language only. A custom rule takes the language its
@@ -163,6 +177,31 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
   error and self-test cases) with its own test suite, the template of new addons; `make tests` also runs the suites
   of the addons of `addons/`, and `make tests-addons` runs them alone.
 - `jccs_api.testing.run_check` and `run_fix` run addons and choose the checked languages.
+- The generic primitives `manual_review`, `token_forbid`, `node_forbid`, `node_metric` (new measure `lines`) and
+  `naming` work on every language whose frontend provides the layer they need, through the common kinds of its
+  vocabulary; rules of addon languages can use them and declare manual review items.
+- A frontend that raises on a file gives the fatal diagnostic `jccs/analysis-error` on that file (naming the addon,
+  its version and where to report it); the other files are still checked and the run exits with `1`.
+- Addon frontends receive the `[addon:<name>]` settings (`LanguageFrontend.with_settings`); `jccs_api.frontend`
+  gains the generic `TokenVerifier` for whitespace-only safe fixes; fixers declare their languages
+  (`Fixer.languages`) and a rule whose `fix.kind` does not support its language is refused.
+- Addons can declare the project files their language reads (`Language.project_files`, such as `pyproject.toml`):
+  JCCS reads them once per run, gives their text to the frontend and puts it in the cache keys; an unreadable file
+  stops the run with exit code 3. Addons can validate their `[addon:<name>]` settings when the configuration loads
+  (`Addon.validate_settings`): a refused value is a configuration error (exit 3, with the line of the key).
+- `jccs/syntax-error` is reported for every language whose frontend finds syntax errors, when a rule of that
+  language needs the syntax tree; a configuration error raised by a frontend stops the run with exit code 3.
+- `jccs ui`: Project > Addons enables or disables an addon for the project (with every key that belongs to it), edits
+  its `[addon:<name>]` settings in a form generated from its manifest, and disables it on the machine; every write
+  shows the diff first. Rules > Catalogue sets the ruleset of a language (`L`). Findings filters by language with a
+  select in the filter bar. The internal-error banner names the addon of a crashing check and where to report it.
+- `jccs ui`: Project > Addons Test shows the test tree of `jccs addons --test --list`, a progress bar with counters,
+  and reruns the failed tests (`F`), as System > Self-test does. The System > Update confirmation lists the installed
+  addons that the target version would make invalid.
+- Shell completion scripts complete the rules, categories and rulesets of the installed addons (scripts without
+  addons are unchanged).
+- `jccs update` reads the addon API version of the target release (`Addon API:` line of its release notes, else its
+  major version) and warns before updating about each installed addon that would stop loading.
 - `jccs explain <addon>:<code>` explains an error code defined by an addon (`sample:E0001`), installed or enabled.
 - `jccs explain` links the rules of an addon to the `docs_url` of its manifest; a check of an addon that crashes
   names the addon, its version and where to report it.
@@ -171,6 +210,8 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ### Fixed
 
+- `jccs init` writes the `[files]` section of a preset.
+- `jccs ui`: Project > Configuration offers `U upgrade to schema 3` only for a file below schema 3.
 - `Unknown key '<key>' in [<section>]` configuration errors give the line of the key.
 - Shell completion of `jccs watch -f` offers `text` and `json` (it offered nothing), and `jccs watch --help` shows
   `<text|json>`.

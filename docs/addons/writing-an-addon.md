@@ -133,6 +133,7 @@ ADDON: Addon = Addon(
     config=(
         ConfigKey("max_statements", "int", default=DEFAULT_MAX_STATEMENTS, minimum=1, description="Most statements in one sample file."),
     ),
+    validate_settings=ref("jccs_sample.settings:validate_settings"),
     errors=ref("jccs_sample.errors"),
     selftest=ref("jccs_sample.selftest:cases"),
 )
@@ -298,6 +299,20 @@ limit: int = statement_limit(view.settings(ADDON.name))
 `view.settings(<name>)` is empty when the project has no section: read the default of the key yourself. Use a
 setting, rather than a rule argument, for a value that several rules of the addon share.
 
+A rule that the type and limits cannot express goes in the `validate_settings` function of the manifest. **JCCS**
+calls it with the typed values when the configuration loads, so a bad value stops the run with exit code `3` before
+any rule runs. The sample addon refuses a `max_statements` that is not a whole number of 1 or more:
+
+```python
+def validate_settings(values: Mapping[str, Any]) -> None:
+    value: Any = values.get(MAX_STATEMENTS_KEY, DEFAULT_MAX_STATEMENTS)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise SampleSettingsError(f"[addon:{ADDON.name}] {MAX_STATEMENTS_KEY} = {value!r} is not a whole number of 1 or more.", SampleSettingsError.advice,
+                                  key=MAX_STATEMENTS_KEY)
+```
+
+See [Validate the settings](manifest.md#validate-the-settings) for the contract.
+
 ## Define errors
 
 An addon error inherits from a class of `jccs_api.errors`, so **JCCS** reports it like its own. A `code` of the form
@@ -386,8 +401,8 @@ Vanilla languages: c, make.
 Enable an addon in .JCCS/.jccs.ini: [addons] enable = sample
 ```
 
-`jccs addons --show <name>` prints what the manifest declares. It imports the manifest only, so the lazy parts are
-`unchecked`:
+`jccs addons --show <name>` prints what the manifest declares: languages and their project files, settings and their
+`validate_settings` function, rulesets. It imports the manifest only, so the lazy parts are `unchecked`:
 
 ```bash
 jccs addons --show sample
@@ -405,11 +420,13 @@ Sample language (*.smp): the template of JCCS addons.
 ...
   languages     sample
                 sample:source  *.smp
+  project_files -
   config        [addon:sample]
                 max_statements (int, default 20, minimum 1): Most statements in one sample file.
+  validation    validate_settings, unchecked (run jccs addons --check)
   rulesets      sample, strict
   presets       relaxed.ini, strict.ini
-  rules         3
+  rules         5
   primitives    unchecked (run jccs addons --check)
   fixers        unchecked (run jccs addons --check)
   errors        unchecked (run jccs addons --check)

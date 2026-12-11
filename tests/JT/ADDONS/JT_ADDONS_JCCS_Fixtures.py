@@ -91,7 +91,7 @@ def JT_sample_examples() -> None:
 
     addons: AddonSet = fixture_addon_set("sample")
     catalog: Any = package_catalog(addons.get("sample").manifest, addons)
-    Assertion.eq(sorted(rule.code for rule in catalog.rules.values()), ["SMP-L1", "SMP-S1", "SMS-L1"], "rules")
+    Assertion.eq(sorted(rule.code for rule in catalog.rules.values()), ["SMP-L1", "SMP-N1", "SMP-S1", "SMP-S2", "SMS-L1"], "rules")
     for rule in catalog.rules.values():
         for result in run_addon_rule_examples(rule, addons, catalog.rulesets):
             Assertion(result.passed, f"{rule.id} {result.example_id}: {result.problems}")

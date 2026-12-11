@@ -4,7 +4,7 @@ Code:    sources/rules/
 Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md,
          devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md, devs/plans/21-extension-registries.md,
          devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Rule definitions: the rulesets, the `.ini` rule format, its loader, the rule catalog, the check primitives that rules
 run, and the JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
@@ -46,7 +46,7 @@ Dependencies today:
 | `payload.py`     | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`            |
 | `validation.py`  | `RuleValidation`, `validate_rule_file`, `validate_rule_text`, `run_validation_examples`         |
 | `data/verbs.txt` | English verbs, word set of `jccs:epitech/functions/naming_functions` (`C-F2`)                   |
-| `primitives/`    | Base class, `CheckRun`, `Finding`, `PRIMITIVE_REGISTRY`, every primitive and `node_fields` (§5) |
+| `primitives/`    | Base class, `CheckRun`, `Finding`, `PRIMITIVE_REGISTRY`, every primitive, `node_fields`, `generic` (§5) |
 | `sets/<set>/`    | Built-in rulesets: `ruleset.ini` and one folder per category (section 6)                        |
 
 ## 3. Data flow
@@ -60,8 +60,9 @@ sources/rules/sets/<set>/<category>/<name>.ini      (and custom rule directories
        configs/ini.py:parse_ini                  strict INI, code lines with "|"
        rules/arguments.py:ArgumentSpec.coerce    argument defaults
        [rule] language, requires                 languages of the run, loaded packages (reader_registries)
-       primitives registry .resolve              kind, language, layer, targets, where keys, parameters
-       fixer-name registry .resolve              fix.kind; fix = safe needs a verifier
+       primitives registry .resolve              kind, language, required layer, targets, where keys, parameters
+       frontend vocabulary                       kinds and contexts of a rule of another language than C (§5.4)
+       fixer-name registry .resolve              fix.kind, fixer languages (REG-11); fix = safe needs a verifier
 addons/addon_set.py:AddonSet.ruleset_folders     <rulesets>/<set>/ of each loaded addon
   -> rules/rulesets.py:load_ruleset              package <addon>, addon languages allowed
   -> rules/loader.py:load_rule_file              package <addon>, origin addon:<addon>
@@ -155,12 +156,20 @@ them through, so `kind = <addon>:<name>`, `fix.kind = <addon>:<fixer>`, an addon
 - a malformed `requires` entry, a package that is not loaded, or a loaded version outside the constraint;
 - an unknown `kind` (or a reserved one: `sources/constants.py:RESERVED_KINDS`), with the close qualified names of
   the registry as hint;
-- a primitive that does not accept the rule's language (`Primitive.accepts_language`, section 5), or whose `layer`
-  the frontend of the language does not provide (`Language make provides TEXT only; jccs:<kind> needs SYNTAX.`);
-- a `target` or `where.*` key the primitive does not accept, an unknown message placeholder
-  (`sources/constants.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and the arguments);
+- a primitive that does not accept the rule's language (`Primitive.accepts_language`, section 5), or whose
+  `required_layer(check)` the frontend of the language does not provide (`Language make provides TEXT only;
+  jccs:<kind> needs SYNTAX.`);
+- a `target` the primitive does not accept on the language (`accepted_targets`), a `where.*` key it does not accept,
+  an unknown message placeholder (`sources/constants.py:STANDARD_PLACEHOLDERS` plus the primitive's `data_keys` and
+  the arguments);
+- on a language other than C, a node kind, token kind or context its frontend vocabulary does not know, in a target,
+  `where.node`, `where.context`, `where.not_context` or a parameter of `vocabulary_parameters`, and for every language
+  with tokens what `check_vocabulary` refuses (§5.4);
 - a manual check whose kind is not `manual_review`;
-- `fix` without `fix.kind`, or a `fix.kind` the fixer-name registry does not resolve (with a suggestion);
+- `fix` without `fix.kind`, or a `fix.kind` the fixer-name registry does not resolve (with a suggestion), or whose
+  fixer does not accept the rule's language (`Fixer jccs:fix_spacing does not support language make.`, REG-11:
+  `RuleFileReader.fixer_languages`, from `sources/fixers/names.py:VANILLA_FIXER_LANGUAGES` or
+  `AddonSet.fixer_languages`);
 - `fix = safe` in a rule of a language whose frontend has no `Verifier` (Make, plan 20 LANG-09);
 - a `stable` rule without at least one good and one bad example.
 
@@ -174,12 +183,12 @@ refuses an unknown section or key, a name that differs from the folder, an unkno
 `follows` that is not `<language>=<set>` with a vanilla language (`Ruleset.follows`). `RulesetRegistry` refuses two sets
 with one qualified name, two sets of a language with one prefix and two default sets of a language.
 
-| Set       | Language | Prefix | Default                    | Rules | Guide                                 |
-|-----------|----------|--------|----------------------------|-------|---------------------------------------|
-| `epitech` | `c`      | `C-`   | yes                        | 42    | Epitech C Coding Style v8             |
-| `linux`   | `c`      | `LNX-` | no                         | 32    | Linux kernel coding style             |
-| `gnu`     | `c`      | `GNU-` | no                         | 49    | GNU Coding Standards                  |
-| `make`    | `make`   | `C-`   | yes, `follows = c=epitech` | 2     | Epitech C Coding Style v8 (G1 and F3) |
+| Set       | Language | Prefix    | Default                    | Rules | Guide                                 |
+|-----------|----------|-----------|----------------------------|-------|---------------------------------------|
+| `epitech` | `c`      | `C-`      | yes                        | 42    | Epitech C Coding Style v8             |
+| `linux`   | `c`      | `CLINUX-` | no                         | 32    | Linux kernel coding style             |
+| `gnu`     | `c`      | `CGNU-`   | no                         | 49    | GNU Coding Standards                  |
+| `make`    | `make`   | `C-`      | yes, `follows = c=epitech` | 2     | Epitech C Coding Style v8 (G1 and F3) |
 
 The four sets are complete (plan 22 §10); their `silent` lists are empty. `jccs:make` holds
 `global_scope/file_header` (`C-G1`, check `makefile_header`) and `functions/number_of_columns` (`C-F3`, check
@@ -330,17 +339,20 @@ that never make the rule invalid) and the example counts; `payload()` is the obj
 
 `sources/rules/primitives/base.py:Primitive` is the base class. A primitive declares, as class variables: `kind`,
 `layer` (`sources/enums.py:Layer`, the deepest analysis it needs), `languages`, `parameters` (`ArgumentSpec` tuple),
-`targets`, `where_keys`, `data_keys`, `default_message`; it implements `run(CheckRun) -> Iterator[Finding]` and MAY
-override `validate`. Instances are stateless; one instance per kind lives in `PRIMITIVES`, and
+`targets`, `where_keys`, `data_keys`, `default_message`, `vocabulary_parameters`; it implements
+`run(CheckRun) -> Iterator[Finding]` and MAY override `validate`, `required_layer`, `accepted_targets` and
+`check_vocabulary` (§5.4). Instances are stateless; one instance per kind lives in `PRIMITIVES`, and
 `PRIMITIVE_REGISTRY` holds them under the package `jccs` (`devs/docs/sources/registries.md` §4).
 
-`languages` (plan 21 §4.1) names the languages a primitive accepts, `*` for every language. Empty (every vanilla
-primitive), `supported_languages()` gives the default of its layer: `("*",)` up to `Layer.TEXT`, `("c",)` above.
-`accepts_language(language)` is what the loader checks: today `path_pattern`, `content_sniff`, `text_regex` and
-`line_metric` accept Make rules, every other vanilla primitive only C rules.
+`languages` (plan 21 §4.1) names the languages a primitive accepts, `*` for every language. Empty,
+`supported_languages()` gives the default of its layer: `("*",)` up to `Layer.TEXT`, `("c",)` above.
+`accepts_language(language)` is what the loader checks: the text and repository primitives and the generic
+primitives of §5.4 (`manual_review`, `token_forbid`, `node_forbid`, `node_metric`, `naming`, which declare `("*",)`)
+accept every language whose frontend provides the layer they need; every other vanilla primitive only C rules.
 
 Helpers shared by primitives: `sources/rules/primitives/base.py:node_finding`, `token_finding`,
-`CheckRun.units`, `CheckRun.node_selected`, `CheckRun.token_selected`, and the gap and line helpers of
+`CheckRun.units`, `CheckRun.language_units`, `CheckRun.node_selected`, `CheckRun.token_selected`, the generic
+helpers of `sources/rules/primitives/generic.py` (§5.4), and the gap and line helpers of
 `sources/rules/primitives/layout.py` (`gap_before`, `gap_after`, `starts_line`, `ends_line`, `next_code`,
 `previous_code`).
 
@@ -356,7 +368,7 @@ Helpers shared by primitives: `sources/rules/primitives/base.py:node_finding`, `
 | `token_forbid`      | tokens     | Forbidden token kinds or texts                              | `kinds`, `values`                   | `tokens.py`      |
 | `directive`         | tokens     | Preprocessor directive operands, continuations, bodies      | `names`, `operand_pattern`, ...     | `directives.py`  |
 | `include_guard`     | tokens     | `#ifndef`/`#define`/`#endif` guard of headers               | -                                   | `directives.py`  |
-| `node_metric`       | syntax     | Measures of syntax items (body lines, parameters, fields)   | `measure`, `min`, `max`             | `syntax.py`      |
+| `node_metric`       | syntax     | Measures of syntax items (lines, body lines, parameters...) | `measure`, `min`, `max`             | `syntax.py`      |
 | `manual_review`     | syntax     | One review item per target, with a question                 | `question`, `variadic_only`         | `review.py`      |
 | `nesting_depth`     | syntax     | Depth of nested control structures                          | `counted`, `max`                    | `structure.py`   |
 | `top_level_items`   | syntax     | Allowed or forbidden top-level items per file kind          | `forbidden`                         | `structure.py`   |
@@ -409,12 +421,12 @@ The defaults keep the behaviour of the `epitech` rules:
 
 | Primitive         | Parameter or value              | Effect                                                                 | Used by |
 |-------------------|---------------------------------|------------------------------------------------------------------------|---------|
-| `spacing`         | `classes`: `space_before_paren` | One space between a function name and its bracket (calls, declarators) | GNU-L4  |
-| `spacing`         | `classes`: `operator_break`     | A binary, logical, assignment or ternary operator does not end a line  | GNU-L5  |
-| `brace_placement` | `open_line` (`end`, `own`)      | `own`: opening brackets of blocks and records alone on their line      | GNU-L3  |
-| `brace_placement` | `cuddle` (bool, true)           | false: a closing bracket stays alone before `else` / `while`           | GNU-L3  |
-| `indentation`     | `brace_levels` (int, 0)         | `block` mode: extra levels of the brackets of a control statement body | GNU-L2  |
-| `indentation`     | `split_heads` (bool, false)     | `block` mode: a function name or record bracket starting its line      | GNU-L2  |
+| `spacing`         | `classes`: `space_before_paren` | One space between a function name and its bracket (calls, declarators) | CGNU-L4 |
+| `spacing`         | `classes`: `operator_break`     | A binary, logical, assignment or ternary operator does not end a line  | CGNU-L5 |
+| `brace_placement` | `open_line` (`end`, `own`)      | `own`: opening brackets of blocks and records alone on their line      | CGNU-L3 |
+| `brace_placement` | `cuddle` (bool, true)           | false: a closing bracket stays alone before `else` / `while`           | CGNU-L3 |
+| `indentation`     | `brace_levels` (int, 0)         | `block` mode: extra levels of the brackets of a control statement body | CGNU-L2 |
+| `indentation`     | `split_heads` (bool, false)     | `block` mode: a function name or record bracket starting its line      | CGNU-L2 |
 
 Virtual fields of `node_forbid` `pattern.fields` (`sources/rules/primitives/structure.py:VIRTUAL_FIELDS`), computed
 by `sources/rules/primitives/node_fields.py`:
@@ -445,6 +457,38 @@ by `sources/rules/primitives/node_fields.py`:
 
 The result cache keys each file with `ProjectContext.dependency_digest` (`devs/docs/sources/engine.md` §3.8). A
 primitive that reads another file outside the facts, or a fact the digest does not cover, gets stale cached results.
+
+### 5.4 Generic primitives on any language
+
+Plan 21 §4.2 (second tier): five vanilla primitives read any frontend through the generic `Unit`, `Token` and `Node`
+protocols. A run of one of them handles the C units as before (`CheckRun.units`, C enums, `CUnit` extras), then the
+units of the other languages (`CheckRun.language_units()`: `(unit, vocabulary)` of each file that is not C).
+
+| `kind`          | Layer by check                                              | On a language other than C                                                                                                  |
+|-----------------|-------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| `manual_review` | TEXT on `file` (its default target), else SYNTAX            | Targets: `file` and every node name of the vocabulary; one item per node of the target kinds                                |
+| `token_forbid`  | TOKENS                                                      | `kinds`: token names of the vocabulary; contexts `comment`, `string` from the token kind                                    |
+| `node_forbid`   | SYNTAX, PROJECT when `pattern.fields` names a virtual field | `node`, `pattern.*`: node names; `pattern.fields` on the node `fields`; virtual fields refused                              |
+| `node_metric`   | SYNTAX                                                      | Targets: node names and `file`; measures `lines`, `body_lines` (`body` field), `named_parameters`, `fields`, `count:<kind>` |
+| `naming`        | REPOSITORY on `path_component`, else SYNTAX                 | Classes `function` (`function_definition`, `function_declaration`) and `parameter` from the common kinds                    |
+
+The hooks of `Primitive` that make it work, read by `sources/rules/loader.py:RuleFileReader._read_checks`:
+
+| Hook                                                        | Default                                     | Role                                                                                                                                                 |
+|-------------------------------------------------------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `required_layer(check)`                                     | `layer`                                     | Layer this check needs; compared with the frontend's `layers`, and the runner analyses a file up front when it is `TOKENS` or more                   |
+| `accepted_targets(vocabulary)`                              | `targets`                                   | Targets on a language (`vocabulary` None for C)                                                                                                      |
+| `vocabulary_parameters`                                     | empty                                       | Parameters whose ENUM choices become the `token` or `node` names of the vocabulary on another language than C (`RuleFileReader._language_spec`)      |
+| `check_vocabulary(check, parameters, language, vocabulary)` | `where.node` and contexts in the vocabulary | Validation run after `bind_parameters` for every language with tokens, C included (`count:<kind>` of `node_metric`, virtual fields of `node_forbid`) |
+
+`generic.py` holds what they share: `expand_nodes` and `expand_tokens` (a name to the kinds of the language through
+`Vocabulary.node_kinds_of` / `token_kinds_of`), `walk_nodes` (source order, with ancestors), `node_name` (`name`
+attribute, `name` or `name_token` field), `name_token`, `token_contexts`, `node_contexts` (ancestor kinds that the
+vocabulary lists as contexts), `node_selected` (`where.*` on a generic node) and `node_finding`.
+
+On a language other than C the loader keeps the names as written (strings): `where.node = loop` stays `loop` and the
+primitive expands it per unit. For C nothing changes: the C enums are read and validated as before, and
+`check_vocabulary` runs with the C vocabulary (same messages).
 
 ## 6. Built-in rule files
 
@@ -511,6 +555,17 @@ INVARIANT: `applies_to` and `where.file_kind` name kinds of the rule's language,
 INVARIANT: `<code>:<check>` selects the check in every rule of the code that has it: `C-F3:columns` selects the C and
 the Make check (`RuleCatalog.resolve`).
 LIMIT:     the `layer` of a primitive is declared, not enforced: a primitive can read any part of the project context.
+INVARIANT: on a language other than C, targets, `where.node`, `where.context` and the `vocabulary_parameters` name
+the vocabulary of its frontend, and the C virtual fields of `node_forbid` are refused
+(`JT_RULES_JCCS_PrimitiveLanguages:JT_primitive_languages_vocabulary_refused`).
+INVARIANT: a `fix.kind` whose fixer does not accept the rule's language is refused at load
+(`JT_FIXERS_JCCS_Registry:JT_fixer_languages_refused`).
+INVARIANT: the generic primitives run on an addon language with a tree through the generic protocols only
+(`JT_LANG_JCCS_Mixed:JT_mixed_demo_contracts`, the examples of `tests/JT/LANG/demo_addon/`).
+LIMIT:     a `measure` of `node_metric` given by an `@argument` is checked against the vocabulary at load with the
+argument default only; another value set in `[rule:<id>]` is checked at bind time for its form, not its kind.
+LIMIT:     on a language other than C, `manual_review` ignores `variadic_only`, and `naming` knows the classes
+`function` and `parameter` only.
 INVARIANT: a primitive reads files other than those of its `CheckRun` only through `ProjectContext` facts covered by
 `dependency_digest` (`JT_facts_only_context_diagnostics`, `JT_ENGINE_JCCS_Incremental`).
 LIMIT:     `rules/loader.py` imports `configs/ini.py`, which plan 01 forbids (`rules` MUST NOT depend on `configs`).

@@ -24,8 +24,12 @@ SAMPLE_TEST_IDS: list[str] = [
     "addons/sample/manifest",
     "addons/sample/rules/sample/layout/line_length/good_1",
     "addons/sample/rules/sample/layout/line_length/bad_1",
+    "addons/sample/rules/sample/naming/file_names/good_1",
+    "addons/sample/rules/sample/naming/file_names/bad_1",
     "addons/sample/rules/sample/style/keyword_case/good_1",
     "addons/sample/rules/sample/style/keyword_case/bad_1",
+    "addons/sample/rules/sample/style/no_semicolon/good_1",
+    "addons/sample/rules/sample/style/no_semicolon/bad_1",
     "addons/sample/rules/strict/layout/statement_count/good_1",
     "addons/sample/rules/strict/layout/statement_count/bad_1",
     "addons/sample/selftest/tokens-lossless",
@@ -121,7 +125,7 @@ def JT_addons_test_pass() -> None:
             code, out, err = _run(argv, root, fixture_addons("sample"))
             Assertion.eq((code, err), (ExitCode.OK, ""), f"{argv}")
             Assertion.eq(_progress(out), [("PASS", test_id) for test_id in SAMPLE_TEST_IDS], f"{argv} progress")
-            Assertion(re.search(r"^Tests: 9 passed, 0 failed, 0 errors \(9 total\) in ", out, re.MULTILINE) is not None, f"summary: {out}")
+            Assertion(re.search(rf"^Tests: {len(SAMPLE_TEST_IDS)} passed, 0 failed, 0 errors \({len(SAMPLE_TEST_IDS)} total\) in ", out, re.MULTILINE) is not None, f"summary: {out}")
 
 
 def JT_addons_test_failing_example() -> None:
@@ -141,7 +145,7 @@ def JT_addons_test_failing_example() -> None:
         failed: str = "addons/sample/rules/sample/style/keyword_case/bad_1"
         Assertion.eq(_progress(out), [("FAIL" if test_id == failed else "PASS", test_id) for test_id in SAMPLE_TEST_IDS], "every test ran")
         Assertion(f"FAIL {failed}\n    missing main.smp:2:2:case; unexpected main.smp:2:1:case" in out, f"failure detail: {out}")
-        Assertion("Tests: 8 passed, 1 failed, 0 errors (9 total)" in out, "summary")
+        Assertion(f"Tests: {len(SAMPLE_TEST_IDS) - 1} passed, 1 failed, 0 errors ({len(SAMPLE_TEST_IDS)} total)" in out, "summary")
 
 
 def JT_addons_test_failing_selftest() -> None:
@@ -157,13 +161,13 @@ def JT_addons_test_failing_selftest() -> None:
     with _project() as (root, sandbox):
         directory: Path = sandbox.sample_copy({"selftest.py": (
             ("    tokens = tokenize(SAMPLE_TEXT)\n", "    raise AssertionError(\"the tokenizer is broken on purpose\")\n"),
-            ("    assert statement_limit({}) == 20", "    raise RuntimeError(\"boom\")\n    assert statement_limit({}) == 20"),
+            ("    validate_settings({\"max_statements\": 3})\n", "    raise RuntimeError(\"boom\")\n"),
         )})
         code, out, _ = _run(["addons", "--test", "sample"], root, sandbox.candidates(directory))
         Assertion.eq(code, ExitCode.FINDINGS, "exit code")
         statuses: dict[str, str] = {test_id: status for status, test_id in _progress(out)}
         Assertion.eq((statuses["addons/sample/selftest/tokens-lossless"], statuses["addons/sample/selftest/settings-error"]), ("FAIL", "ERROR"), "statuses")
-        Assertion.eq(sum(1 for status in statuses.values() if status == "PASS"), 7, "the other tests passed")
+        Assertion.eq(sum(1 for status in statuses.values() if status == "PASS"), len(SAMPLE_TEST_IDS) - 2, "the other tests passed")
         Assertion("    the tokenizer is broken on purpose" in out and "    RuntimeError: boom" in out, f"messages: {out}")
 
 
@@ -201,7 +205,7 @@ def JT_addons_test_filter() -> None:
         code, out, _ = _run(["addons", "--test", "--filter", "addons/sample/selftest/*"], root, candidates)
         Assertion.eq((code, [test_id for _, test_id in _progress(out)]), (ExitCode.OK, SAMPLE_TEST_IDS[-2:]), "glob")
         code, out, _ = _run(["addons", "--test", "--filter", "addons/sample/rules/strict"], root, candidates)
-        Assertion.eq((code, [test_id for _, test_id in _progress(out)]), (ExitCode.OK, SAMPLE_TEST_IDS[5:7]), "group")
+        Assertion.eq((code, [test_id for _, test_id in _progress(out)]), (ExitCode.OK, SAMPLE_TEST_IDS[9:11]), "group")
         Assertion.eq(_run(["addons", "--test", "--filter", "nothing*"], root, candidates),
                      (ExitCode.USAGE, "", "jccs: error: No test matches 'nothing*'.\nhint: List the tests with: jccs addons --test --list\n"), "no match")
 
@@ -225,12 +229,12 @@ def JT_addons_test_list_and_json() -> None:
         for argv in (["addons", "--test", "--json"], ["addons", "--test", "-f", "json", "--seed", "3"]):
             code, out, err = _run(argv, root, candidates)
             report: Any = json.loads(out)
-            Assertion.eq((code, err, report["summary"]["total"], report["summary"]["passed"]), (ExitCode.OK, "", 9, 9), f"{argv}")
+            Assertion.eq((code, err, report["summary"]["total"], report["summary"]["passed"]), (ExitCode.OK, "", len(SAMPLE_TEST_IDS), len(SAMPLE_TEST_IDS)), f"{argv}")
             Assertion.eq(sorted(item["id"] for item in report["tests"]), sorted(SAMPLE_TEST_IDS), f"{argv} ids")
             Assertion.eq({item["suite"] for item in report["tests"]}, {"addons"}, f"{argv} suite")
         code, out, err = _run(["addons", "--test", "-f", "junit", "-o", "report.xml"], root, candidates)
         Assertion.eq((code, out), (ExitCode.OK, ""), "junit run")
-        Assertion(err.startswith("jccs: Tests: 9 passed, 0 failed, 0 errors (9 total)"), f"summary on stderr: {err}")
+        Assertion(err.startswith(f"jccs: Tests: {len(SAMPLE_TEST_IDS)} passed, 0 failed, 0 errors ({len(SAMPLE_TEST_IDS)} total)"), f"summary on stderr: {err}")
         Assertion("<testcase" in (root / "report.xml").read_text(encoding="utf-8"), "junit file")
 
 
@@ -291,6 +295,60 @@ def JT_check_sample_project() -> None:
         Assertion.eq((code, "Fixed: 2 fix(es) in 1 file(s)" in out), (ExitCode.FINDINGS, True), f"fix run: {out}")
         Assertion.eq((root / "hello.smp").read_text(encoding="utf-8"), DIRTY_SAMPLE.replace("LET", "let").replace("Print", "print"), "fixed file")
 
+
+
+def JT_addons_show_project_files_and_validator() -> None:
+    """
+        `addons --show` prints the project files of the languages and whether the manifest names `validate_settings`
+        (text and `--json`): the python addon reads `pyproject.toml`, the sample addon validates `[addon:sample]`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with _project() as (root, _):
+        candidates: tuple[AddonCandidate, ...] = fixture_addons("python", "sample")
+        code, out, err = _run(["addons", "--show", "python", "--no-color"], root, candidates)
+        Assertion.eq((code, err), (ExitCode.OK, ""), "python exit code")
+        Assertion("  project_files python: pyproject.toml" in out.splitlines(), f"python project files: {out}")
+        code, out, _ = _run(["addons", "--show", "sample", "--no-color"], root, candidates)
+        lines: list[str] = out.splitlines()
+        Assertion("  project_files -" in lines and "  validation    validate_settings, unchecked (run jccs addons --check)" in lines, f"sample: {out}")
+        python: dict[str, Any] = json.loads(_run(["addons", "--show", "python", "--json"], root, candidates)[1])["addons"][0]["details"]
+        sample: dict[str, Any] = json.loads(_run(["addons", "--show", "sample", "--json"], root, candidates)[1])["addons"][0]["details"]
+        Assertion.eq([language["project_files"] for language in python["languages"]], [["pyproject.toml"]], "python json project files")
+        Assertion.eq((sample["languages"][0]["project_files"], sample["validate_settings"]), ([], True), "sample json")
+
+
+def JT_check_unsafe_fixes() -> None:
+    """
+        An unsafe fix of the python addon (`python:split_imports`) is never applied by `--fix` alone; with
+        `--unsafe-fixes` it is applied, verified, journaled and counted apart in the text and JSON reports.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with _project("python") as (root, _):
+        source: str = '"""Module."""\nimport os, sys\n\nprint(os.sep, sys.argv)\n'
+        (root / "mod.py").write_text(source, encoding="utf-8")
+        candidates: tuple[AddonCandidate, ...] = fixture_addons("python")
+        code, out, _ = _run(["check", "--no-cache", "--no-color", "--fix"], root, candidates)
+        Assertion.eq((code, "Fixed: 0 fix(es) in 0 file(s)" in out), (ExitCode.FINDINGS, True), f"--fix alone: {out}")
+        Assertion.eq((root / "mod.py").read_text(encoding="utf-8"), source, "--fix alone applied an unsafe fix")
+        code, out, _ = _run(["check", "--no-cache", "--no-color", "--fix", "--unsafe-fixes", "--diff"], root, candidates)
+        Assertion.eq((code, "+import os\n+import sys" in out), (ExitCode.FINDINGS, True), f"--diff: {out}")
+        Assertion.eq((root / "mod.py").read_text(encoding="utf-8"), source, "--diff wrote the file")
+        code, out, _ = _run(["check", "--no-cache", "--no-log", "-f", "json", "--fix", "--unsafe-fixes"], root, candidates)
+        report: dict[str, Any] = json.loads(out)
+        Assertion.eq((code, report["summary"]["fixed"], report["summary"]["fixed_unsafe"]), (ExitCode.OK, 1, 1), f"json: {report['summary']}")
+        Assertion.eq([(fix["kind"], fix["applicability"]) for fix in report["fixes"]], [("split_imports", "unsafe")], "fix records")
+        Assertion.eq((root / "mod.py").read_text(encoding="utf-8"), source.replace("import os, sys", "import os\nimport sys"), "fixed file")
+        Assertion(any((root / ".JCCS" / "fix-journal").iterdir()), "no journal")
+        code, out, _ = _run(["check", "--no-cache", "--no-color", "--rollback", "latest"], root, candidates)
+        Assertion.eq((code, (root / "mod.py").read_text(encoding="utf-8")), (ExitCode.OK, source), f"rollback: {out}")
 
 
 def JT_explain_addon_error() -> None:

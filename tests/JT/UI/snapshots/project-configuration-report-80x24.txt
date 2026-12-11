@@ -3,7 +3,7 @@
  Configuration  Init  Presets  Maintenance  Paths  Addons
  project ~/demo   config .JCCS/.jccs.ini (schema 3)   global
  File: (•) Project  ( ) Global (f)      Raw (t)       -c file... (c)         Dif
-▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  │ [jccs]   U upgrade to schema 3
+▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎  │ [jccs]
 ▊ [jccs]                  ▎  │ Key                 Value           Default
 ▊ [paths]                 ▎  │  version            3  (read-only)  3
 ▊ [rules]                 ▎  │  min_jccs_version   not set         not set

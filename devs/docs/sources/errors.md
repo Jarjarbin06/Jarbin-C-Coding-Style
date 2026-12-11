@@ -3,7 +3,7 @@
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
 
@@ -89,7 +89,7 @@ BaseException
 | `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                                      |
 | `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global directory |
 | `UiUnavailableError`      | `4`  | `jccs ui` without Textual, or Textual fails to import (hint: the install command of the `[ui]` extra)            |
-| `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic                                                         |
+| `InternalError`           | `1`  | Bugs: invalid flag specification, unencodable diagnostic, an addon settings validator that raised something else |
 | `AddonError`              | `4`  | Errors defined by an addon that are neither configuration nor usage errors (its default)                         |
 
 ### 3.1 Addon errors and the exit-code guard
@@ -127,7 +127,10 @@ so in the addon's own tests, never during a user's run.
 
 - `JccsError(message, hint=None)`: the message is one sentence; the hint is an optional next step. `str(error)` is
   the message and the hint on separate lines; `error.hint` keeps the hint alone.
-- `ConfigError` prefixes the message with `<path>:<line>: ` when known (`config.py:_located`).
+- `ConfigError` prefixes the message with `<path>:<line>: ` when known (`config.py:_located`). It keeps the bare
+  message in `detail` and an optional `key` (the configuration key at fault, given by an addon settings validator);
+  `locate(path, line)` re-initialises the error with a location, keeping its class, hint and key
+  (`sources/configs/project.py:_validate_addon_settings`).
 - `base.py:error_message(error)` returns the message without its hint. Code MUST use it rather than `error.args[0]`:
   some subclasses pass other constructor arguments (`UnknownSelectorError(selector, ...)`), which `args` keeps.
   `sources/application.py:_error_parts`, `sources/configs/preset.py` and `sources/setup/project_init.py` call
@@ -185,6 +188,9 @@ raise SomeError(...) -> ... -> application.py:main
 INVARIANT: every `JccsError` reaching the entry point is printed once and returns its own `exit_code`
 (`sources/application.py:main`).
 INVARIANT: a crash never masks findings: unexpected exceptions return exit `1`, not `0` or `84`.
+INVARIANT: an exception of a check or of a language frontend never reaches `main`: it becomes a `jccs/internal-error`
+or `jccs/analysis-error` diagnostic, the other checks and files still run, and the run exits `1`
+(`sources/engine/runner.py`, `engine.md` §3.5).
 LIMIT:     `HistoryStoreError` subclasses `JccsError`, not `ProjectEnvironmentError`: `except ProjectEnvironmentError`
 does not catch it. `jccs history` lets it reach `main` (exit `4`); `check` turns it into a warning
 (`sources/subcommands/check/handler.py:_record_history`).

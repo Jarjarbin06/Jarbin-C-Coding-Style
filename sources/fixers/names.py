@@ -1,3 +1,6 @@
+from collections.abc import Mapping
+from types import MappingProxyType
+
 from sources.registries.registry import VANILLA_PACKAGE, Registry
 
 
@@ -32,6 +35,26 @@ VANILLA_FIXER_NAMES: tuple[str, ...] = (
     # C-L6: blank line inside a function.
     "remove_blank_line",
 )
+
+
+# Languages of each vanilla fixer (plan 21, REG-11), kept here free of imports like the names: the text fixers work on
+# the lines of any file, the layout fixers read the C syntax tree. JT_FIXERS_JCCS_Registry checks that it equals the
+# `languages` of `sources/fixers/registry.py:FIXERS`.
+VANILLA_FIXER_LANGUAGES: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "strip_trailing_whitespace": ("*",),
+    "remove_leading_blank_lines": ("*",),
+    "trim_trailing_blank_lines": ("*",),
+    "ensure_final_newline": ("*",),
+    "normalize_line_endings": ("*",),
+    "indent_with_spaces": ("*",),
+    "round_indentation": ("*",),
+    "indent_directive": ("c",),
+    "fix_spacing": ("c",),
+    "place_braces": ("c",),
+    "separate_functions": ("c",),
+    "blank_after_declarations": ("c",),
+    "remove_blank_line": ("*",),
+})
 
 
 def vanilla_fixer_names() -> Registry[str]:

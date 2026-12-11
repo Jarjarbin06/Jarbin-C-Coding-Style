@@ -123,11 +123,21 @@ class CompletionAddons:
             Languages the addons add.
         presets : tuple[tuple[str, str], ...]
             Qualified name (`python:strict`) and first description line of each addon preset.
+        rules : tuple[RuleCompletion, ...]
+            Rules of every set of every addon, read from the rule files (`python:pep8/naming/function_name`): their
+            names, categories and codes join those of the built-in sets.
+        rulesets : tuple[tuple[str, str, str], ...]
+            (name, language, title) of each addon ruleset, from its `ruleset.ini`.
+        code_prefixes : tuple[str, ...]
+            Code prefixes of the addon rulesets (`PY-`): words that start with one are never custom rules.
     """
 
     addons: tuple[tuple[str, str, str], ...] = ()
     languages: tuple[str, ...] = ()
     presets: tuple[tuple[str, str], ...] = ()
+    rules: tuple["RuleCompletion", ...] = ()
+    rulesets: tuple[tuple[str, str, str], ...] = ()
+    code_prefixes: tuple[str, ...] = ()
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -445,6 +455,32 @@ def _set_folders() -> list[Path]:
     return sorted(path for path in BUILTIN_RULESETS_DIRECTORY.iterdir() if (path / RULESET_FILE_NAME).is_file() and SAFE_WORD_PATTERN.fullmatch(path.name))
 
 
+def ruleset_rows(folders: list[Path]) -> list[tuple[str, str, str]]:
+    """
+        Rulesets of a list of set folders, from their `ruleset.ini`: name, language and title.
+
+        Parameters
+        ----------
+        folders : list[Path]
+            Set folders (`<sets>/<set>/`).
+
+        Returns
+        ----------
+        list[tuple[str, str, str]]
+            (name, language, title) triples, in folder order; unreadable sets are skipped.
+    """
+    rows: list[tuple[str, str, str]] = []
+    for folder in folders:
+        parser: configparser.ConfigParser | None = _read_ini(folder / RULESET_FILE_NAME)
+        if parser is None or not SAFE_WORD_PATTERN.fullmatch(folder.name):
+            continue
+        language: str = parser.get("ruleset", "language", fallback="").strip()
+        title: str = parser.get("ruleset", "title", fallback="").strip().replace("\t", " ").replace("\n", " ")
+        if SAFE_WORD_PATTERN.fullmatch(language):
+            rows.append((folder.name, language, title or folder.name))
+    return rows
+
+
 def builtin_ruleset_rows() -> list[tuple[str, str, str]]:
     """
         Built-in rulesets, from their `ruleset.ini`: name, language and title.
@@ -454,21 +490,17 @@ def builtin_ruleset_rows() -> list[tuple[str, str, str]]:
         list[tuple[str, str, str]]
             (name, language, title) triples, sorted by name; unreadable sets are skipped.
     """
-    rows: list[tuple[str, str, str]] = []
-    for folder in _set_folders():
-        parser: configparser.ConfigParser | None = _read_ini(folder / RULESET_FILE_NAME)
-        if parser is None:
-            continue
-        language: str = parser.get("ruleset", "language", fallback="").strip()
-        title: str = parser.get("ruleset", "title", fallback="").strip().replace("\t", " ").replace("\n", " ")
-        if SAFE_WORD_PATTERN.fullmatch(language):
-            rows.append((folder.name, language, title or folder.name))
-    return rows
+    return ruleset_rows(_set_folders())
 
 
-def builtin_code_prefixes() -> list[str]:
+def code_prefixes(folders: list[Path]) -> list[str]:
     """
-        Code prefixes of the built-in rulesets, from their `ruleset.ini` (`C-`, `GNU-`, `LNX-`).
+        Code prefixes of a list of set folders, from their `ruleset.ini` (`C-`, `CGNU-`, `CLINUX-`).
+
+        Parameters
+        ----------
+        folders : list[Path]
+            Set folders.
 
         Returns
         ----------
@@ -477,7 +509,7 @@ def builtin_code_prefixes() -> list[str]:
             ones are skipped.
     """
     prefixes: list[str] = []
-    for folder in _set_folders():
+    for folder in folders:
         parser: configparser.ConfigParser | None = _read_ini(folder / RULESET_FILE_NAME)
         if parser is None:
             continue
@@ -485,6 +517,67 @@ def builtin_code_prefixes() -> list[str]:
         if prefix and SAFE_WORD_PATTERN.fullmatch(prefix):
             prefixes.append(prefix)
     return sorted(set(prefixes))
+
+
+def builtin_code_prefixes() -> list[str]:
+    """
+        Code prefixes of the built-in rulesets, from their `ruleset.ini` (`C-`, `CGNU-`, `CLINUX-`).
+
+        Returns
+        ----------
+        list[str]
+            The prefixes, sorted and unique; unreadable or unsafe ones are skipped.
+    """
+    return code_prefixes(_set_folders())
+
+
+def set_rules(package: str, folders: list[Path], offered: set[str] | None = None) -> tuple[RuleCompletion, ...]:
+    """
+        Rules of a list of set folders of one package, from the rule files: qualified ID, code and title, by set
+        then by code in natural order (rules without a code last). A code is offered once: a later rule that shares
+        it (another language, or a code already in `offered`) gets its qualified ID as code. No Python code of the
+        package is imported (plan 18, section 11.9).
+
+        Parameters
+        ----------
+        package : str
+            Package of the sets (`jccs`, or the addon name).
+        folders : list[Path]
+            Set folders (`<sets>/<set>/`), each holding `<category>/<rule>.ini` files.
+        offered : set[str] | None
+            Codes already offered by the rules listed before these ones; updated in place.
+
+        Returns
+        ----------
+        tuple[RuleCompletion, ...]
+            The rules.
+    """
+    if not SAFE_WORD_PATTERN.fullmatch(package):
+        return ()
+    rules: list[tuple[tuple[object, ...], RuleCompletion]] = []
+    for folder in folders:
+        if not SAFE_WORD_PATTERN.fullmatch(folder.name):
+            continue
+        for path in sorted(folder.glob("*/*.ini")):
+            if not (SAFE_WORD_PATTERN.fullmatch(path.parent.name) and SAFE_WORD_PATTERN.fullmatch(path.stem)):
+                continue
+            parser: configparser.ConfigParser | None = _read_ini(path)
+            if parser is None:
+                continue
+            rule_id: str = f"{package}:{folder.name}/{path.parent.name}/{path.stem}"
+            code: str = parser.get("rule", "code", fallback="").strip() or parser.get("epitech", "ref", fallback="").strip() or rule_id
+            title: str = parser.get("rule", "title", fallback="").strip().replace("\t", " ").replace("\n", " ")
+            if not SAFE_WORD_PATTERN.fullmatch(code):
+                code = rule_id
+            match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", code)
+            order: tuple[object, ...] = (folder.name, 1, code, 0) if match is None else (folder.name, 0, match.group(1), int(match.group(2)))
+            rules.append((order, RuleCompletion(rule_id, code, title)))
+    seen: set[str] = offered if offered is not None else set()
+    details: list[RuleCompletion] = []
+    for _, rule in sorted(rules, key=lambda item: item[0]):
+        details.append(rule if rule.code not in seen else RuleCompletion(rule.rule_id, rule.rule_id, rule.title))
+        seen.add(rule.code)
+    return tuple(details)
 
 
 def builtin_rule_details() -> tuple[RuleCompletion, ...]:
@@ -498,28 +591,28 @@ def builtin_rule_details() -> tuple[RuleCompletion, ...]:
         tuple[RuleCompletion, ...]
             The rules.
     """
-    rules: list[tuple[tuple[object, ...], RuleCompletion]] = []
-    for folder in _set_folders():
-        for path in sorted(folder.glob("*/*.ini")):
-            if not (SAFE_WORD_PATTERN.fullmatch(path.parent.name) and SAFE_WORD_PATTERN.fullmatch(path.stem)):
-                continue
-            parser: configparser.ConfigParser | None = _read_ini(path)
-            if parser is None:
-                continue
-            rule_id: str = f"{BUILTIN_PACKAGE}:{folder.name}/{path.parent.name}/{path.stem}"
-            code: str = parser.get("rule", "code", fallback="").strip() or parser.get("epitech", "ref", fallback="").strip() or rule_id
-            title: str = parser.get("rule", "title", fallback="").strip().replace("\t", " ").replace("\n", " ")
-            if not SAFE_WORD_PATTERN.fullmatch(code):
-                code = rule_id
-            match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", code)
-            order: tuple[object, ...] = (folder.name, 1, code, 0) if match is None else (folder.name, 0, match.group(1), int(match.group(2)))
-            rules.append((order, RuleCompletion(rule_id, code, title)))
-    offered: set[str] = set()
-    details: list[RuleCompletion] = []
-    for _, rule in sorted(rules, key=lambda item: item[0]):
-        details.append(rule if rule.code not in offered else RuleCompletion(rule.rule_id, rule.rule_id, rule.title))
-        offered.add(rule.code)
-    return tuple(details)
+    return set_rules(BUILTIN_PACKAGE, _set_folders())
+
+
+def rule_groups(rules: tuple[RuleCompletion, ...]) -> list[tuple[str, int]]:
+    """
+        Group selectors of rules: `<package>:<set>/<category>`, with their number of rules.
+
+        Parameters
+        ----------
+        rules : tuple[RuleCompletion, ...]
+            The rules.
+
+        Returns
+        ----------
+        list[tuple[str, int]]
+            (selector, count) pairs, sorted.
+    """
+    counts: dict[str, int] = {}
+    for rule in rules:
+        group: str = rule.rule_id.rpartition("/")[0]
+        counts[group] = counts.get(group, 0) + 1
+    return sorted(counts.items())
 
 
 def builtin_rule_groups() -> list[tuple[str, int]]:
@@ -531,11 +624,28 @@ def builtin_rule_groups() -> list[tuple[str, int]]:
         list[tuple[str, int]]
             (selector, count) pairs, sorted.
     """
+    return rule_groups(builtin_rule_details())
+
+
+def rule_categories(rules: tuple[RuleCompletion, ...]) -> dict[str, int]:
+    """
+        Categories of rules (every set), with their number of rules, for `rule --create` and `--category`.
+
+        Parameters
+        ----------
+        rules : tuple[RuleCompletion, ...]
+            The rules.
+
+        Returns
+        ----------
+        dict[str, int]
+            Number of rules by category, sorted by category.
+    """
     counts: dict[str, int] = {}
-    for rule in builtin_rule_details():
-        group: str = rule.rule_id.rpartition("/")[0]
-        counts[group] = counts.get(group, 0) + 1
-    return sorted(counts.items())
+    for rule in rules:
+        category: str = rule.rule_id.split("/")[1]
+        counts[category] = counts.get(category, 0) + 1
+    return dict(sorted(counts.items()))
 
 
 def builtin_categories() -> dict[str, int]:
@@ -547,11 +657,7 @@ def builtin_categories() -> dict[str, int]:
         dict[str, int]
             Number of rules by category, sorted by category.
     """
-    counts: dict[str, int] = {}
-    for rule in builtin_rule_details():
-        category: str = rule.rule_id.split("/")[1]
-        counts[category] = counts.get(category, 0) + 1
-    return dict(sorted(counts.items()))
+    return rule_categories(builtin_rule_details())
 
 
 def builtin_explain_codes() -> tuple[tuple[str, str], ...]:
@@ -567,6 +673,32 @@ def builtin_explain_codes() -> tuple[tuple[str, str], ...]:
     from sources.explain.internal import INTERNAL_CODES
 
     return tuple((rule.code, rule.title) for rule in builtin_rule_details()) + tuple((code, entry.title) for code, entry in INTERNAL_CODES.items())
+
+
+def completion_rules(addons: "CompletionAddons") -> tuple[RuleCompletion, ...]:
+    """
+        Rules a script completes: those of the built-in sets, then those of the installed addons (plan 18, section
+        11.9). Without addon, exactly `builtin_rule_details()`, so that vanilla scripts do not change (ADD-13).
+
+        Parameters
+        ----------
+        addons : CompletionAddons
+            Installed addons embedded in the script.
+
+        Returns
+        ----------
+        tuple[RuleCompletion, ...]
+            The rules; an addon code already offered by a built-in rule is offered as the qualified ID.
+    """
+    builtin: tuple[RuleCompletion, ...] = builtin_rule_details()
+    if not addons.rules:
+        return builtin
+    offered: set[str] = {rule.code for rule in builtin}
+    extra: list[RuleCompletion] = []
+    for rule in addons.rules:
+        extra.append(rule if rule.code not in offered else RuleCompletion(rule.rule_id, rule.rule_id, rule.title))
+        offered.add(rule.code)
+    return (*builtin, *extra)
 
 
 def _plural(count: int) -> str:
@@ -669,7 +801,7 @@ def _ordered_groups(command: CommandCompletion) -> list[str]:
     return [*sorted(groups - {GLOBAL_FLAG_GROUP}), *([GLOBAL_FLAG_GROUP] if GLOBAL_FLAG_GROUP in groups else [])]
 
 
-def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...]) -> list[str]:
+def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompletion, ...], addons: CompletionAddons = NO_ADDONS) -> list[str]:
     """
         Functions printing the description rows of flags, subcommands, categories, rules, selectors, explain codes
         and rulesets (bash and zsh).
@@ -681,7 +813,9 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: 
         commands : tuple[CommandCompletion, ...]
             The commands.
         rules : tuple[RuleCompletion, ...]
-            Rules of every built-in set.
+            Rules of every built-in set, then of every installed addon (`completion_rules`).
+        addons : CompletionAddons
+            Installed addons (their rulesets follow the built-in ones).
 
         Returns
         ----------
@@ -707,16 +841,16 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: 
             rows = " ".join(_row(name, "", text) for name, text in zip(command.subcommands, command.subcommand_descriptions))
             lines.append(f"        {command.name}) printf '%s\\n' {rows} ;;")
     lines.extend(["        *) ;;", "    esac", "}", "", f"{prefix}_category_rows() {{"])
-    rows = " ".join(_row(_safe(category), "", _plural(count)) for category, count in builtin_categories().items())
+    rows = " ".join(_row(_safe(category), "", _plural(count)) for category, count in rule_categories(rules).items())
     lines.extend([f"    printf '%s\\n' {rows}", "}", ""])
     rule_rows: str = " ".join(_row(" ".join(_safe(word) for word in rule.words), "", rule.title) for rule in rules)
     lines.extend([f"{prefix}_rule_rows() {{", f"    printf '%s\\n' {rule_rows}", f"    {prefix}_custom_rule_rows", "}", ""])
-    group_rows: str = " ".join(_row(_safe(group), "", _plural(count)) for group, count in builtin_rule_groups())
+    group_rows: str = " ".join(_row(_safe(group), "", _plural(count)) for group, count in rule_groups(rules))
     lines.extend([f"{prefix}_selector_rows() {{", f"    {prefix}_rule_rows", f"    printf '%s\\n' {group_rows}", "}", ""])
     internal_rows: str = " ".join(_row(_safe(code), "", title) for code, title in builtin_explain_codes() if code.startswith(INTERNAL_CODE_PREFIX))
     lines.extend([f"{prefix}_code_rows() {{", f"    {prefix}_rule_rows", f"    printf '%s\\n' {internal_rows}", "}", ""])
-    ruleset_rows: str = " ".join(_row(f"{_safe(name)} {_safe(language)}={name}", "", f"{language}: {title}") for name, language, title in builtin_ruleset_rows())
-    lines.extend([f"{prefix}_ruleset_rows() {{", f"    printf '%s\\n' {ruleset_rows or chr(39) + chr(39)}", "}", ""])
+    set_rows: str = " ".join(_row(f"{_safe(name)} {_safe(language)}={name}", "", f"{language}: {title}") for name, language, title in (*builtin_ruleset_rows(), *addons.rulesets))
+    lines.extend([f"{prefix}_ruleset_rows() {{", f"    printf '%s\\n' {set_rows or chr(39) + chr(39)}", "}", ""])
     return lines
 
 
@@ -781,7 +915,7 @@ def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...], addo
     lines.append("")
     custom_rows: str = (
         CUSTOM_RULE_ROWS_FUNCTION.replace("_jccs_", f"{prefix}_")
-        .replace("__BUILTIN_PREFIXES__", "|".join(f"{_safe(code_prefix)}*" for code_prefix in builtin_code_prefixes()) or "''")
+        .replace("__BUILTIN_PREFIXES__", "|".join(f"{_safe(code_prefix)}*" for code_prefix in sorted({*builtin_code_prefixes(), *addons.code_prefixes})) or "''")
         .replace("__PACKAGE__", _safe(PROJECT_PACKAGE))
         .replace("__PROJECT__", _safe(PROJECT_DIRECTORY_NAME))
         .replace("__CONFIG__", _safe(CONFIG_FILE_NAME))
@@ -1368,7 +1502,7 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         commands : tuple[CommandCompletion, ...]
             The commands.
         rules : tuple[RuleCompletion, ...]
-            Rules of every built-in set.
+            Rules of every built-in set, then of every installed addon.
         addons : CompletionAddons
             Installed addons embedded in the script.
 
@@ -1383,7 +1517,7 @@ def generate_bash(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         *addons.header,
         "",
         *_shared_functions("_jccs", commands, addons),
-        *_row_functions("_jccs", commands, rules),
+        *_row_functions("_jccs", commands, rules, addons),
         SHARED_PARSER.strip("\n"),
         BASH_FRONTEND.rstrip("\n"),
         "",
@@ -1401,7 +1535,7 @@ def generate_zsh(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompl
         commands : tuple[CommandCompletion, ...]
             The commands.
         rules : tuple[RuleCompletion, ...]
-            Rules of every built-in set.
+            Rules of every built-in set, then of every installed addon.
         addons : CompletionAddons
             Installed addons embedded in the script.
 
@@ -1418,7 +1552,7 @@ def generate_zsh(commands: tuple[CommandCompletion, ...], rules: tuple[RuleCompl
         *addons.header,
         "",
         *_shared_functions("_jccs", commands, addons),
-        *_row_functions("_jccs", commands, rules),
+        *_row_functions("_jccs", commands, rules, addons),
         SHARED_PARSER.strip("\n").replace("    local - 2>/dev/null\n", "    setopt localoptions\n").replace("                    set -f\n", "").replace("                    set +f\n", "").replace("spec=($kinds)", "spec=(${=kinds})").replace(
             "_jccs_kind=$(_jccs_spec_item \"$index\" $(printf '%s ' \"${spec[@]}\"))",
             "_jccs_kind=${spec[$((index + 1))]}",
@@ -1461,7 +1595,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         commands : tuple[CommandCompletion, ...]
             The commands.
         rules : tuple[RuleCompletion, ...]
-            Rules of every built-in set.
+            Rules of every built-in set, then of every installed addon.
         addons : CompletionAddons
             Installed addons embedded in the script.
 
@@ -1487,17 +1621,17 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         "    __jccs_custom_rules",
         "end",
         "",
-        *FISH_CUSTOM_RULES_FUNCTION.strip("\n").replace("__BUILTIN_PREFIXES__", " ".join(_fish_quote(f"{_safe(code_prefix)}*") for code_prefix in builtin_code_prefixes()) or "''")
+        *FISH_CUSTOM_RULES_FUNCTION.strip("\n").replace("__BUILTIN_PREFIXES__", " ".join(_fish_quote(f"{_safe(code_prefix)}*") for code_prefix in sorted({*builtin_code_prefixes(), *addons.code_prefixes})) or "''")
         .replace("__PACKAGE__", _safe(PROJECT_PACKAGE)).replace("__PROJECT__", _safe(PROJECT_DIRECTORY_NAME)).replace("__CONFIG__", _safe(CONFIG_FILE_NAME)).split("\n"),
         "",
         "# Selectors of check -R: the rules, then the <package>:<set>/<category> groups.",
         "function __jccs_selectors",
         "    __jccs_rules",
-        "    printf '%s\\n' " + " ".join(_fish_quote(f"{group}\t{_plural(count)}") for group, count in builtin_rule_groups()),
+        "    printf '%s\\n' " + " ".join(_fish_quote(f"{group}\t{_plural(count)}") for group, count in rule_groups(rules)),
         "end",
         "",
         "function __jccs_categories",
-        "    printf '%s\\n' " + " ".join(_fish_quote(f"{category}\t{_plural(count)}") for category, count in builtin_categories().items()),
+        "    printf '%s\\n' " + " ".join(_fish_quote(f"{category}\t{_plural(count)}") for category, count in rule_categories(rules).items()),
         "end",
         "",
         "# Codes of explain: the rules, then the internal codes.",
@@ -1508,7 +1642,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         "",
         "# Built-in rulesets, alone or as <language>=<set>.",
         "function __jccs_rulesets",
-        *(f"    printf '%s\\n' {_fish_quote(f'{name}\t{language}: {title}')} {_fish_quote(f'{language}={name}\t{language}: {title}')}" for name, language, title in builtin_ruleset_rows()),
+        *(f"    printf '%s\\n' {_fish_quote(f'{name}\t{language}: {title}')} {_fish_quote(f'{language}={name}\t{language}: {title}')}" for name, language, title in (*builtin_ruleset_rows(), *addons.rulesets)),
         "end",
         "",
         "# Projects saved by --clean-all (folder name, or full key when two projects share it); 'all' with argument all.",
@@ -1604,7 +1738,8 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
 def generate_completion(root: CommandSpec, shell: Shell, addons: CompletionAddons = NO_ADDONS) -> str:
     """
         Completion script of a shell, generated from the command specifications, the rules of the built-in sets and
-        the installed addons (names, languages, presets; plan 18 section 11.9).
+        the installed addons (names, languages, presets, rulesets, and the names, categories and codes of their rules;
+        plan 18 section 11.9).
 
         Parameters
         ----------
@@ -1621,7 +1756,7 @@ def generate_completion(root: CommandSpec, shell: Shell, addons: CompletionAddon
             The script.
     """
     commands: tuple[CommandCompletion, ...] = collect_commands(root, addons)
-    rules: tuple[RuleCompletion, ...] = builtin_rule_details()
+    rules: tuple[RuleCompletion, ...] = completion_rules(addons)
     if shell is Shell.BASH:
         return generate_bash(commands, rules, addons)
     if shell is Shell.ZSH:

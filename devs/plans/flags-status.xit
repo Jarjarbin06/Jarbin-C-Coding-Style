@@ -54,6 +54,7 @@ jccs check
 [x] --diff - With --fix, print a unified diff instead of writing changes
 [x] --no-backup - With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/)
 [x] --rollback <id|latest> - Restore the files of a fix journal; files edited since the fix are kept
+[x] --unsafe-fixes - With --fix, also apply the unsafe fixes of the addons (fix = unsafe), counted apart (3.0.0)
 [x] --explain - Print why each shown diagnostic matters and the jccs explain command (2.2.0)
 [x] --since-last - Show only the diagnostics new since the last full run, with New and Fixed counts (2.2.0)
 [x] --group-by <file|rule|severity> - Group the text report by file, rule or severity (2.2.0)

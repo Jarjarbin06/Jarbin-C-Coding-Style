@@ -4,7 +4,7 @@ Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGE
          VERSION, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/19-public-api.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -111,6 +111,12 @@ heading naming the version and ends at the next level-2 heading:
 
 Accepted headings: `## 2.1.0`, `## v2.1.0`, `## [2.1.0]`, each optionally followed by text (a date). The file MUST
 contain the section of a version before that version is tagged.
+
+Since 3.0.0, the section of a release MAY state the addon API it provides on its own line,
+`Addon API: <major>.<revision>` (a list item is accepted, `- Addon API: 1.2`). `jccs update` reads it before
+installing that release when addons are installed (`sources/integrations/update/addons.py:target_api`, plan 18 §8);
+without it, the API major follows the JCCS major and the revision is unknown. Write it in every release that changes
+`jccs_api.API_REVISION`.
 
 ## 6. VERSION
 

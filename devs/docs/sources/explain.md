@@ -3,7 +3,7 @@
 Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
          devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -84,7 +84,7 @@ plan 22 §4, `MatchKind`):
 | 5    | `CUSTOM_CODE`                 | A custom rule `code`, same case handling as aliases                                    |
 | 6    | `CHECK_SELECTOR`              | Last `:`: left part by steps 2 to 5, check ID lowered; rules without it dropped        |
 
-- `EPITECH_CODE` is returned when a matched rule has the code as `epitech.ref`, else `RULE_CODE` (`LNX-G1`).
+- `EPITECH_CODE` is returned when a matched rule has the code as `epitech.ref`, else `RULE_CODE` (`CLINUX-G1`).
 
 - Several rules (steps 2, 4, 5, 6) come back in `ordered` order: built-in first, then custom, each by rule ID.
 - No match: `_unknown` raises `UsageError` with up to `EXPLAIN_SUGGESTION_COUNT` (3) close identifiers from
@@ -140,6 +140,10 @@ check), resolved with `RuleCatalog.resolve`, plus `[rule:<id>] enabled = false` 
 
 `explain_internal(code)` takes the title, rationale and advice of `INTERNAL_CODES`; severity, detection, status and
 `turn_off` are `None`, and `doc` is `repository_link(TROUBLESHOOTING_PAGE)`.
+
+`INTERNAL_CODES` has one entry per `jccs/` code: `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`,
+`jccs/fix-rejected`, `jccs/internal-error` (a check crashed) and `jccs/analysis-error` (a frontend raised on a file,
+plan 20 §6.3); the last two name the addon to report to.
 
 `short_explanations(catalog, rule_ids)` returns, for each distinct rule ID,
 `ShortExplanation(lead, rationale, advice, doc)`: the rationale (else the summary) on one line, its lead

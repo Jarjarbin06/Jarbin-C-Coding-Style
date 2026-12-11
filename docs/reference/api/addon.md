@@ -35,7 +35,7 @@ generated from the docstrings: import them as `from jccs_api.addon import <name>
 
 ```text
 class Addon
-Addon(*, name: str, api: int | tuple[int, int], title: str, summary: str, homepage: str | None = None, issues: str | None = None, docs_url: str | None = None, languages: tuple[Language, ...] = (), primitives: LazyRef | None = None, fixers: LazyRef | None = None, rulesets: str | None = None, presets: str | None = None, config: tuple[ConfigKey, ...] = (), errors: LazyRef | None = None, selftest: LazyRef | None = None, requires: tuple[str, ...] = (), module: str = '') -> None
+Addon(*, name: str, api: int | tuple[int, int], title: str, summary: str, homepage: str | None = None, issues: str | None = None, docs_url: str | None = None, languages: tuple[Language, ...] = (), primitives: LazyRef | None = None, fixers: LazyRef | None = None, rulesets: str | None = None, presets: str | None = None, config: tuple[ConfigKey, ...] = (), errors: LazyRef | None = None, selftest: LazyRef | None = None, requires: tuple[str, ...] = (), validate_settings: LazyRef | None = None, module: str = '') -> None
 ```
 
 Dataclass. The manifest of an addon: what the entry point `jccs.addons` of the distribution `jccs-<name>` points to.
@@ -61,6 +61,7 @@ Attributes:
 | `errors` | `LazyRef \| None` | Reference to the module of the addon errors (for `jccs explain <code>`) |
 | `selftest` | `LazyRef \| None` | Reference to a function returning `SelfTestCase`s |
 | `requires` | `tuple[str, ...]` | Other addons it needs, with PEP 440 constraints (`"cpp>=1.0"`) |
+| `validate_settings` | `LazyRef \| None` | Reference to a function `(values: Mapping[str, Any]) -> None` that validates the typed `[addon:<name>]` values beyond their types when the configuration is loaded, and raises a `ConfigError` subclass of the addon (with `key=` the key at fault) for a bad value |
 | `module` | `str` | Module that created the manifest (recorded automatically); package data is found next to it |
 
 Methods and properties:
@@ -104,7 +105,7 @@ Methods and properties:
 
 ```text
 class Language
-Language(name: str, kinds: Mapping[str, tuple[str, ...]], frontend: Any, shebangs: tuple[str, ...] = (), vocabulary: Any = None, comment_syntax: tuple[str, ...] | None = None) -> None
+Language(name: str, kinds: Mapping[str, tuple[str, ...]], frontend: Any, shebangs: tuple[str, ...] = (), vocabulary: Any = None, comment_syntax: tuple[str, ...] | None = None, project_files: tuple[str, ...] = ()) -> None
 ```
 
 Dataclass. A language an addon provides: its file kinds with the patterns that claim files, its shebang words and its
@@ -120,6 +121,7 @@ Attributes:
 | `shebangs` | `tuple[str, ...]` | Interpreter words of `#!` lines (`python3`), for files without a claimed extension; they claim the first kind |
 | `vocabulary` | `Any` | `Vocabulary`, `ref(...)` to one, or None to take the frontend's |
 | `comment_syntax` | `tuple[str, ...] \| None` | Line comment markers of the language (`#`), or None when unknown |
+| `project_files` | `tuple[str, ...]` | Small text files of the project the frontend reads to resolve a setting (`pyproject.toml`), relative to the project root: **JCCS** reads them once per run and gives their text to the frontend (`LanguageFrontend.project_files`), and their content enters the cache keys of the files of the language |
 
 Methods and properties:
 

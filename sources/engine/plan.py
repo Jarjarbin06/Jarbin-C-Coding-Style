@@ -159,6 +159,24 @@ class ActivePlan:
     rulesets: RulesetSelection | None = None
     fixers: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
 
+    def language_layer(self, language: str) -> Layer:
+        """
+            Highest analysis layer the rules of one language need, active or dormant (plan 20, section 6.1): the gate
+            of `jccs/syntax-error` on the files of that language.
+
+            Parameters
+            ----------
+            language : str
+                The language (`c`, `make`, an addon language).
+
+            Returns
+            ----------
+            Layer
+                The layer (REPOSITORY when the language has no rule).
+        """
+        return max((check.primitive.layer for bound in (*self.rules, *self.dormant) if bound.rule.language == language for check in bound.checks),
+                   default=Layer.REPOSITORY)
+
     def check_enabled_for(self, bound: BoundCheck, path: str, active_by_default: bool) -> bool:
         """
             Whether a check runs on a file once path overrides are applied (later overrides win).

@@ -96,8 +96,8 @@ def JT_explain_resolution() -> None:
         queries: tuple[tuple[str, str, str], ...] = (
             ("jccs:epitech/functions/number_of_lines", "rule_id", "jccs:epitech/functions/number_of_lines"),
             ("C-F4", "epitech_code", "jccs:epitech/functions/number_of_lines"),
-            ("LNX-F1", "rule_code", "jccs:linux/functions/line_length"),
-            ("gnu-f1", "rule_code", "jccs:gnu/functions/line_length"),
+            ("CLINUX-F1", "rule_code", "jccs:linux/functions/line_length"),
+            ("cgnu-f1", "rule_code", "jccs:gnu/functions/line_length"),
             ("jccs:linux/global_scope/trailing_whitespace", "rule_id", "jccs:linux/global_scope/trailing_whitespace"),
             ("c-l3:comma", "check_selector", "jccs:epitech/layout_inside_a_function_scope/spaces"),
             ("jccs:epitech/layout_inside_a_function_scope/spaces:comma", "check_selector", "jccs:epitech/layout_inside_a_function_scope/spaces"),
@@ -149,18 +149,18 @@ def JT_explain_project_values() -> None:
         explanation = json.loads(out)["explanations"][0]
         Assertion(code == int(ExitCode.OK) and explanation["rationale_origin"] == "none" and "no rationale yet" in explanation["rationale"], f"rule without rationale: {explanation['rationale']!r}")
         Assertion.eq((explanation["rule_id"], explanation["builtin"]), ("project:team/no_todo", False), "custom rule ID")
-        code, out, _ = run_main(["explain", "LNX-F1", "--no-examples"], root)
+        code, out, _ = run_main(["explain", "CLINUX-F1", "--no-examples"], root)
         Assertion(code == int(ExitCode.OK) and "disabled in this project" in out, f"rule of an unselected set: {out[:200]!r}")
-        code, out, _ = run_main(["explain", "LNX-F1", "--no-examples", "--ruleset", "linux"], root)
+        code, out, _ = run_main(["explain", "CLINUX-F1", "--no-examples", "--ruleset", "linux"], root)
         Assertion(code == int(ExitCode.OK) and "enabled in this project" in out, f"--ruleset linux: {out[:200]!r}")
         code, out, _ = run_main(["explain", "C-F4", "--no-examples", "--ruleset", "c=linux"], root)
         Assertion(code == int(ExitCode.OK) and "disabled in this project" in out, f"--ruleset c=linux: {out[:200]!r}")
         text: str = config.read_text(encoding="utf-8")
         Assertion(re.search(r"^\[rulesets\]$", text, re.MULTILINE) is not None, "generated config has [rulesets]")
         config.write_text(re.sub(r"^c =.*$", "c = linux", text, count=1, flags=re.MULTILINE), encoding="utf-8")
-        _, out, _ = run_main(["explain", "LNX-F1", "--no-examples"], root)
+        _, out, _ = run_main(["explain", "CLINUX-F1", "--no-examples"], root)
         Assertion("enabled in this project" in out, f"[rulesets] c = linux: {out[:200]!r}")
-        _, out, _ = run_main(["explain", "LNX-F1", "--no-examples", "--ruleset", "epitech"], root)
+        _, out, _ = run_main(["explain", "CLINUX-F1", "--no-examples", "--ruleset", "epitech"], root)
         Assertion("disabled in this project" in out, f"--ruleset wins over [rulesets]: {out[:200]!r}")
         config.write_text("[jccs]\nnot_a_key = 1\n", encoding="utf-8")
         code, out, err = run_main(["explain", "C-F4"], root)
@@ -219,21 +219,21 @@ def JT_explain_list() -> None:
         entries: list[str] = [line for line in lines if "\t" in line]
         codes: list[str] = [line.split("\t")[0] for line in entries]
         Assertion(codes.index("C-G9") < codes.index("C-G10"), "natural order")
-        Assertion(codes.index("C-V3") < codes.index("GNU-F1") < codes.index("LNX-F1") < codes.index("LNX-G1"), "sets in order")
+        Assertion(codes.index("C-V3") < codes.index("CGNU-F1") < codes.index("CLINUX-F1") < codes.index("CLINUX-G1"), "sets in order")
         make_header: int = lines.index("make: jccs:make, Makefile rules of the Epitech C Coding Style (selected)")
         Assertion.eq(lines[make_header + 1:make_header + 3], ["C-F3\tNumber of columns\tjccs:make/functions/number_of_columns", "C-G1\tFile header\tjccs:make/global_scope/file_header"], "make rules under their header")
         Assertion(codes[-1].startswith("jccs/") and "C-F4\tNumber of lines" in entries, "internal codes last")
         Assertion("jccs:epitech/extensions/language_extensions\tLanguage extensions" in entries, "rule without a code listed by its ID")
-        Assertion(lines[lines.index("c: jccs:linux, Linux kernel coding style") + 1].startswith("LNX-A1\t") and "LNX-F1\tLine length" in entries, "rules under their header")
+        Assertion(lines[lines.index("c: jccs:linux, Linux kernel coding style") + 1].startswith("CLINUX-A1\t") and "CLINUX-F1\tLine length" in entries, "rules under their header")
         document = json.loads(run_main(["explain", "--list", "--json"], cwd)[1])
         Assertion.eq(len(document["codes"]), len(entries), "JSON list")
-        first = next(entry for entry in document["codes"] if entry["code"] == "LNX-F1")
+        first = next(entry for entry in document["codes"] if entry["code"] == "CLINUX-F1")
         Assertion.eq((first["rule_id"], first["language"], first["ruleset"], first["selected"]), ("jccs:linux/functions/line_length", "c", "jccs:linux", False), "JSON entry of another set")
         Assertion(next(entry for entry in document["codes"] if entry["code"] == "C-F4")["selected"], "JSON entry of the selected set")
         code, out, _ = run_main(["explain", "--list", "--ruleset", "linux"], cwd)
         headers = [line for line in out.splitlines() if line and "\t" not in line]
         Assertion(code == int(ExitCode.OK) and headers == ["c: jccs:linux, Linux kernel coding style (selected)", "Internal codes"], f"--ruleset linux: {headers}")
-        Assertion("C-F4\t" not in out and "LNX-G1\tTrailing whitespace" in out, "only the selected set")
+        Assertion("C-F4\t" not in out and "CLINUX-G1\tTrailing whitespace" in out, "only the selected set")
         limited = json.loads(run_main(["explain", "--list", "--json", "--ruleset", "c=gnu"], cwd)[1])
         Assertion.eq({entry["ruleset"] for entry in limited["codes"]}, {"jccs:gnu", None}, "JSON with --ruleset")
 
@@ -260,7 +260,7 @@ def JT_explain_refusals() -> None:
             (["explain", "functions"], "is a category"),
             (["explain", "C-L3:nope"], "has no check"),
             (["explain", "zzzzzz"], "jccs explain --list"),
-            (["explain", "LNX-F9"], "Did you mean 'LNX-F8'"),
+            (["explain", "CLINUX-F9"], "Did you mean 'CLINUX-F8'"),
             (["explain", "functions/goto"], "'functions/goto' is not a rule ID in JCCS 3.0.0"),
             (["explain", "--ruleset", "nope", "C-F4"], "--ruleset: Unknown ruleset 'nope'."),
             (["explain", "--list", "--ruleset", "perl=linux"], "Unknown language 'perl'"),

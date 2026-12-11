@@ -9,17 +9,17 @@ checks, its arguments and an example of code that follows it and code that break
 
 ## Contents
 
-- [LNX-F1 Line length](#lnx-f1-line-length)
-- [LNX-F2 Coherence of functions](#lnx-f2-coherence-of-functions)
-- [LNX-F3 Number of lines](#lnx-f3-number-of-lines)
-- [LNX-F4 Local variables](#lnx-f4-local-variables)
-- [LNX-F5 Function prototypes](#lnx-f5-function-prototypes)
-- [LNX-F6 Comments](#lnx-f6-comments)
-- [LNX-F7 Inline functions](#lnx-f7-inline-functions)
-- [LNX-F8 Return values and names](#lnx-f8-return-values-and-names)
+- [CLINUX-F1 Line length](#clinux-f1-line-length)
+- [CLINUX-F2 Coherence of functions](#clinux-f2-coherence-of-functions)
+- [CLINUX-F3 Number of lines](#clinux-f3-number-of-lines)
+- [CLINUX-F4 Local variables](#clinux-f4-local-variables)
+- [CLINUX-F5 Function prototypes](#clinux-f5-function-prototypes)
+- [CLINUX-F6 Comments](#clinux-f6-comments)
+- [CLINUX-F7 Inline functions](#clinux-f7-inline-functions)
+- [CLINUX-F8 Return values and names](#clinux-f8-return-values-and-names)
 - [See also](#see-also)
 
-## LNX-F1 Line length
+## CLINUX-F1 Line length
 
 The preferred limit on the length of a line is 80 columns, tabs being 8 columns wide; longer statements and function
 headers are broken into sensible chunks, but user-visible strings are never broken.
@@ -30,7 +30,7 @@ message split over several string pieces can no longer be found by searching for
 | Property      | Value                              |
 |---------------|------------------------------------|
 | ID            | `jccs:linux/functions/line_length` |
-| Code          | `LNX-F1`                           |
+| Code          | `CLINUX-F1`                        |
 | Severity      | `minor`                            |
 | Detection     | `automatic`                        |
 | Applies to    | `c`, `h`                           |
@@ -62,7 +62,7 @@ int main(void)
 }
 ```
 
-Code that breaks rule `LNX-F1`:
+Code that breaks rule `CLINUX-F1`:
 
 ```c
 int main(void)
@@ -75,7 +75,7 @@ int main(void)
 
 Expected findings: line 3 (`columns`), line 4 (`split_string`).
 
-## LNX-F2 Coherence of functions
+## CLINUX-F2 Coherence of functions
 
 Functions are short and sweet, and do just one thing; complex parts go into helper functions with descriptive names.
 
@@ -85,7 +85,7 @@ split a complex task into steps that each read on their own.
 | Property      | Value                                         |
 |---------------|-----------------------------------------------|
 | ID            | `jccs:linux/functions/coherence_of_functions` |
-| Code          | `LNX-F2`                                      |
+| Code          | `CLINUX-F2`                                   |
 | Severity      | `minor`                                       |
 | Detection     | `manual`                                      |
 | Applies to    | `c`, `h`                                      |
@@ -108,7 +108,7 @@ int count_active_users(void)
 }
 ```
 
-Code that breaks rule `LNX-F2`:
+Code that breaks rule `CLINUX-F2`:
 
 ```c
 int setup(void)
@@ -119,7 +119,7 @@ int setup(void)
 
 Expected findings: line 1 (`one_thing`).
 
-## LNX-F3 Number of lines
+## CLINUX-F3 Number of lines
 
 A function fits on one or two screenfuls of text (screens of 80x24); the more complex the function, the more closely it
 keeps to that limit.
@@ -130,7 +130,7 @@ things and hide their structure.
 | Property      | Value                                  |
 |---------------|----------------------------------------|
 | ID            | `jccs:linux/functions/number_of_lines` |
-| Code          | `LNX-F3`                               |
+| Code          | `CLINUX-F3`                            |
 | Severity      | `minor`                                |
 | Detection     | `heuristic`                            |
 | Applies to    | `c`, `h`                               |
@@ -159,7 +159,7 @@ int answer(void)
 }
 ```
 
-Code that breaks rule `LNX-F3`:
+Code that breaks rule `CLINUX-F3`:
 
 ```c
 int long_function(void)
@@ -219,7 +219,7 @@ int long_function(void)
 
 Expected findings: line 1 (`body_lines`).
 
-## LNX-F4 Local variables
+## CLINUX-F4 Local variables
 
 The number of local variables of a function does not exceed 5 to 10.
 
@@ -229,7 +229,7 @@ show that the function does too much.
 | Property      | Value                                  |
 |---------------|----------------------------------------|
 | ID            | `jccs:linux/functions/local_variables` |
-| Code          | `LNX-F4`                               |
+| Code          | `CLINUX-F4`                            |
 | Severity      | `minor`                                |
 | Detection     | `heuristic`                            |
 | Applies to    | `c`, `h`                               |
@@ -261,7 +261,7 @@ int sum(int a, int b)
 }
 ```
 
-Code that breaks rule `LNX-F4`:
+Code that breaks rule `CLINUX-F4`:
 
 ```c
 int busy(void)
@@ -284,7 +284,7 @@ int busy(void)
 
 Expected findings: line 1 (`locals`).
 
-## LNX-F5 Function prototypes
+## CLINUX-F5 Function prototypes
 
 Function prototypes name their parameters along with their types, do not use the extern keyword, and keep their elements
 in the regular order (storage class, storage class attributes, return type, return type attributes, name, parameters,
@@ -297,7 +297,7 @@ name at a glance.
 | Property      | Value                                      |
 |---------------|--------------------------------------------|
 | ID            | `jccs:linux/functions/function_prototypes` |
-| Code          | `LNX-F5`                                   |
+| Code          | `CLINUX-F5`                                |
 | Severity      | `major`                                    |
 | Detection     | `automatic`                                |
 | Applies to    | `c`, `h`                                   |
@@ -320,7 +320,7 @@ int memparse(char *ptr, char **retptr);
 void *match_strdup(substring_t *s);
 ```
 
-Code that breaks rule `LNX-F5`:
+Code that breaks rule `CLINUX-F5`:
 
 ```c
 extern int memparse(char *, char **retptr);
@@ -330,7 +330,7 @@ int count_users(int);
 Expected findings: line 1 (`extern`), line 1 (`element_order`), line 1 (`parameter_names`), line 2 (`element_order`),
 line 2 (`parameter_names`).
 
-## LNX-F6 Comments
+## CLINUX-F6 Comments
 
 Comments tell what the code does and why, never how; they go at the head of a function rather than inside its body;
 kernel API functions use the kernel-doc format; long comments use the multi-line style with a column of asterisks and
@@ -343,7 +343,7 @@ makes them recognisable and easy to edit.
 | Property      | Value                           |
 |---------------|---------------------------------|
 | ID            | `jccs:linux/functions/comments` |
-| Code          | `LNX-F6`                        |
+| Code          | `CLINUX-F6`                     |
 | Severity      | `minor`                         |
 | Detection     | `automatic`                     |
 | Applies to    | `c`, `h`                        |
@@ -375,7 +375,7 @@ int count_active_users(void)
 }
 ```
 
-Code that breaks rule `LNX-F6`:
+Code that breaks rule `CLINUX-F6`:
 
 ```c
 /* Count the users
@@ -400,7 +400,7 @@ int second;
 Expected findings: line 1 (`multi_line`), line 4 (`kernel_doc`), line 6 (`in_body`), line 12 (`multi_line`), line 16
 (`multi_line`).
 
-## LNX-F7 Inline functions
+## CLINUX-F7 Inline functions
 
 The inline keyword is not put on functions that have more than 3 lines of code, unless constant parameters let the
 compiler optimise most of the function away.
@@ -411,7 +411,7 @@ the page cache, and the compiler already inlines small static functions when it 
 | Property      | Value                                   |
 |---------------|-----------------------------------------|
 | ID            | `jccs:linux/functions/inline_functions` |
-| Code          | `LNX-F7`                                |
+| Code          | `CLINUX-F7`                             |
 | Severity      | `minor`                                 |
 | Detection     | `heuristic`                             |
 | Applies to    | `c`, `h`                                |
@@ -440,7 +440,7 @@ static inline int add(int a, int b)
 }
 ```
 
-Code that breaks rule `LNX-F7`:
+Code that breaks rule `CLINUX-F7`:
 
 ```c
 static inline int clamp_add(int a, int b)
@@ -455,7 +455,7 @@ static inline int clamp_add(int a, int b)
 
 Expected findings: line 1 (`long_inline`).
 
-## LNX-F8 Return values and names
+## CLINUX-F8 Return values and names
 
 A function whose name is an action or a command returns an error-code integer (0 for success, -Exxx for failure); a
 function whose name is a predicate returns a succeeded boolean. Exported and public functions follow this convention;
@@ -467,7 +467,7 @@ return value to the form of the name lets the reader tell what a result means at
 | Property      | Value                                |
 |---------------|--------------------------------------|
 | ID            | `jccs:linux/functions/return_values` |
-| Code          | `LNX-F8`                             |
+| Code          | `CLINUX-F8`                          |
 | Severity      | `major`                              |
 | Detection     | `manual`                             |
 | Applies to    | `c`, `h`                             |
@@ -495,7 +495,7 @@ static bool queue_full(void)
 }
 ```
 
-Code that breaks rule `LNX-F8`:
+Code that breaks rule `CLINUX-F8`:
 
 ```c
 bool add_work(struct work *work)

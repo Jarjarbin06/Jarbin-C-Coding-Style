@@ -425,7 +425,7 @@ class UpdateView(SystemView):
             return f"Save or discard {plural(unsaved, 'unsaved change')} first: jccs ui restarts after an update."
         return None
 
-    def _confirm_install(self, title: str, body: str, confirm: str, argv: tuple[str, ...]) -> None:
+    def _confirm_install(self, title: str, body: str, confirm: str, argv: tuple[str, ...], version: str | None = None, notes: str | None = None) -> None:
         """
             Confirmation of an installing action, then the child job with the progress modal (ui/09 section 4.3).
 
@@ -439,6 +439,10 @@ class UpdateView(SystemView):
                 Button.
             argv : tuple[str, ...]
                 Command line (`-y --json` included).
+            version : str | None
+                Target version, for the installed addons it would make invalid; None when unknown.
+            notes : str | None
+                Release notes of the target (its addon API), None when not read.
 
             Returns
             ----------
@@ -452,6 +456,9 @@ class UpdateView(SystemView):
         running: list[Job] = [job for job in self.jccs.jobs.running() if job.group is not LockGroup.WRITE]
         if running:
             body += f"\n\n{plural(len(running), 'running job')} will be cancelled."
+        warnings: list[str] = self.jccs.backend.system.update_addon_warnings(version, notes) if version else []
+        if warnings:
+            body += f"\n\nAddons that would become invalid with {version}:\n" + "\n".join(f"- {line}" for line in warnings)
         body += "\n\nYour projects, history and settings are kept (plan 12 section 10.3)."
         self.jccs.confirm(title, body, confirm, lambda: self._install(argv, running))
 
@@ -550,7 +557,7 @@ class UpdateView(SystemView):
             body += "\nRelease notes are shown under the buttons (n)."
         method: str = f"{info.method}{f' ({info.installer})' if info and info.installer else ''}" if info is not None else ""
         self._confirm_install(f"Update jccs {info.current if info else ''} ({method}) to {target}?", body, "Update",
-                              ("update", "-y", "--json", *self.channel_argv()))
+                              ("update", "-y", "--json", *self.channel_argv()), self.latest)
 
     def action_pin_version(self) -> None:
         """
@@ -601,12 +608,12 @@ class UpdateView(SystemView):
         argv: tuple[str, ...] = ("update", "--pin", version, "-y", "--json", *self.channel_argv())
         if version == PIN_LATEST:
             self._confirm_install(f"Remove the pin and install the latest {self.chosen_channel()} release?",
-                                  "The pin is removed; the next updates follow the channel.", "Pin latest", argv)
+                                  "The pin is removed; the next updates follow the channel.", "Pin latest", argv, self.latest)
             return
 
         def with_notes(notes: str) -> None:
             excerpt: str = "\n".join(notes.splitlines()[:NOTES_EXCERPT_LINES])
-            self._confirm_install(f"Pin jccs to {version}?", f"Updates stop at {version} until you pin latest.\n\n{excerpt}", f"Pin {version}", argv)
+            self._confirm_install(f"Pin jccs to {version}?", f"Updates stop at {version} until you pin latest.\n\n{excerpt}", f"Pin {version}", argv, version, notes)
         self.action_show_notes(version, with_notes)
 
     def action_roll_back(self) -> None:
@@ -624,7 +631,7 @@ class UpdateView(SystemView):
             return
         previous: str = info.previous if info is not None and info.previous else "the previous version"
         self._confirm_install(f"Roll back jccs {info.current if info else ''} to {previous}?", "The pin is removed.", f"Roll back to {previous}",
-                              ("update", "--rollback", "-y", "--json"))
+                              ("update", "--rollback", "-y", "--json"), info.previous if info is not None else None)
 
     @on(Button.Pressed)
     def _pressed(self, event: Button.Pressed) -> None:

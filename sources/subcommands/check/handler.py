@@ -103,6 +103,8 @@ class CheckSettings:
             Whether only the findings new since the last full run are shown (`--since-last`).
         interactive : bool
             Whether each fix is confirmed (`-i`, `--interactive`).
+        unsafe_fixes : bool
+            Whether the unsafe fixes are applied too (`--unsafe-fixes`).
     """
 
     level: int
@@ -128,6 +130,7 @@ class CheckSettings:
     top: int | None = None
     since_last: bool = False
     interactive: bool = False
+    unsafe_fixes: bool = False
 
 
 def _reject_unavailable(flags: CommandArguments) -> None:
@@ -280,6 +283,7 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         top=int(flags["top"].value) if flags["top"].is_called else None,
         since_last=flags["since_last"].is_called,
         interactive=flags["interactive"].is_called,
+        unsafe_fixes=flags["unsafe_fixes"].is_called,
     )
 
 
@@ -1079,7 +1083,8 @@ def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, l
     if settings.ci and not settings.diff:
         services.stderr.write("jccs: notice: --fix rewrites files in a CI run; the exit code reflects the remaining findings\n")
     ask = make_asker(services, Style(services.color_enabled(services.stderr, disabled=settings.no_color))) if settings.interactive else None
-    run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask)
+    run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask,
+                           unsafe=settings.unsafe_fixes)
     changed: list[str] = [file.path for file in run.outcome.files if file.changed]
     _trace(services, settings, log, "INFO", f"fix: {len(changed)} file(s) changed in {run.outcome.passes} pass(es){'' if run.outcome.converged else ' (pass limit reached)'}")
     if not settings.diff:

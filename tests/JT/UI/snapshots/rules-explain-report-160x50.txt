@@ -2,7 +2,7 @@
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
  Catalogue  Detail  Editor  Custom  Explain
  writes .JCCS/.jccs.ini
-  Search code, title, id, alia  group: category     ▼  kind: all           ▼      130 codes   jccs │ C-A1  Constant pointers
+  Search code, title, id, alia  group: category     ▼  kind: all           ▼      131 codes   jccs │ C-A1  Constant pointers
  Code                Title                       Kind       Sev     State                          │ jccs:epitech/advanced/constant_pointers
  epitech/advanced                                                                                  │ info  heuristic  stable  on
    C-A1              Constant pointers           builtin    info    on                             │
@@ -14,7 +14,7 @@
    C-C2              Ternary operators           builtin    major   on                             │   No safe fix. Add const to the pointed type of each
    C-C3              goto                        builtin    major   on                             │ pointer whose data the function only reads, as in char
  epitech/functions                                                                                 │ const *text.
-   C-F1              Coherence of functions      builtin    minor   on                           ▂▂│
+   C-F1              Coherence of functions      builtin    minor   on                           ▃▃│
    C-F2              Naming functions            builtin    minor   on                             │ Enter full explanation (E)
    C-F3              Number of columns           builtin    major   on                             │
    C-F4              Number of lines             builtin    major   on                             │

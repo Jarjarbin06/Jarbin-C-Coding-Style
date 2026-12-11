@@ -92,13 +92,14 @@ detection of every check.
 | Code                  | Severity | Meaning                                       | Counted        |
 |-----------------------|----------|-----------------------------------------------|----------------|
 | `jccs/internal-error` | `fatal`  | A check crashed                               | Exit code `1`  |
+| `jccs/analysis-error` | `fatal`  | A language frontend crashed on the file       | Exit code `1`  |
 | `jccs/encoding`       | `minor`  | The file is not valid UTF-8                   | Yes            |
 | `jccs/syntax-error`   | `info`   | Regions the parser could not read             | At `info` only |
 | `jccs/file-skipped`   | `info`   | File too large or unreadable, not analysed    | Never          |
 | `jccs/fix-rejected`   | `info`   | A fix failed its verification and was dropped | Never          |
 
-A crashed check always gives exit code `1`, whatever the thresholds and even with `--exit-zero`: a crash never hides
-findings behind a success.
+A crashed check, or a frontend that crashed on a file, always gives exit code `1`, whatever the thresholds and even
+with `--exit-zero`: a crash never hides findings behind a success. The other checks and files are still checked.
 
 ## What counts toward failure
 

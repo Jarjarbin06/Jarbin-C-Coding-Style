@@ -78,11 +78,19 @@ Exception. A configuration file or a rule definition file is invalid. (JExceptio
 
 Attributes:
 
-| Name        | Type          | Description                              |
-|-------------|---------------|------------------------------------------|
-| `exit_code` | `ExitCode`    | Always ExitCode.CONFIG                   |
-| `path`      | `str \| None` | File the problem was found in            |
-| `line`      | `int \| None` | 1-based line of the problem in that file |
+| Name | Type | Description |
+|---|---|---|
+| `exit_code` | `ExitCode` | Always ExitCode.CONFIG |
+| `path` | `str \| None` | File the problem was found in |
+| `line` | `int \| None` | 1-based line of the problem in that file |
+| `key` | `str \| None` | Configuration key the problem is about, when the raiser knows it but not the file: an addon that validates its `[addon:<name>]` values names the key, and **JCCS** fills `path` and `line` (`locate`) |
+| `detail` | `str` | Description of the problem, without the location |
+
+Methods and properties:
+
+| Member | Description |
+|---|---|
+| `locate(path: str, line: int \| None) -> None` | Give the error the file and line it was found at, when the raiser did not know them. The message becomes `path:line: <description>` |
 
 ## `ExitCode`
 

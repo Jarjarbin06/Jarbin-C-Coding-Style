@@ -126,6 +126,14 @@ SEVERITY_RANK: Mapping[SeverityLevel, int] = MappingProxyType({
 # Code of the diagnostic emitted when a check or an analysis step crashes.
 INTERNAL_ERROR_CODE: str = "jccs/internal-error"
 
+# Code of the diagnostic emitted once per file whose language frontend raised (plan 20, section 6.3): the file's checks
+# are skipped, the other files are still checked, and the run exits INTERNAL.
+ANALYSIS_ERROR_CODE: str = "jccs/analysis-error"
+
+# Codes of the diagnostics that report a bug of JCCS or of an addon: any of them makes the run exit INTERNAL and keeps
+# the results of the run out of the cache.
+CRASH_CODES: frozenset[str] = frozenset({INTERNAL_ERROR_CODE, ANALYSIS_ERROR_CODE})
+
 # Code of the diagnostic emitted once per file that could only be partially parsed.
 SYNTAX_ERROR_CODE: str = "jccs/syntax-error"
 
@@ -333,6 +341,10 @@ DEFAULT_CUSTOM_PREFIX: str = "PRJ-"
 
 # Languages of vanilla JCCS, in their order of the file-kind registry (plan 20, section 3; sources/languages/).
 VANILLA_LANGUAGES: tuple[str, ...] = ("c", "make")
+
+# Name of the C language: its rules name C node kinds, token kinds and contexts through the enums of
+# `sources/enums.py`; the rules of every other language name them through the vocabulary of its frontend (plan 21).
+C_LANGUAGE: str = "c"
 
 # Migration guide from JCCS 2.x, named by every refusal of a 2.x configuration or rule ID (plan 22, SET-11).
 MIGRATION_GUIDE: str = PROGRAM_URL + "/blob/main/docs/guides/migrating-to-3.md"
@@ -1310,6 +1322,14 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         description="With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/).",
         requires=("fix",),
         conflicts=("diff",),
+    ),
+    # Also apply the unsafe fixes (plan 07, FIX-08).
+    FlagSpec(
+        name="unsafe_fixes",
+        long="--unsafe-fixes",
+        description="With --fix, also apply the unsafe fixes (checks with fix = unsafe: they may change tokens, not only layout).",
+        requires=("fix",),
+        since="3.0.0",
     ),
     # Undo a fixing run.
     FlagSpec(

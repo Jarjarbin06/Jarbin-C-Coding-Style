@@ -123,12 +123,12 @@ project gives:
 ```text
 Rulesets: c=linux
 
-src/main.c:14:13: major [LNX-L4:binary_operator] operator '+' must have one space on each side
-src/main.c:14:16: major [LNX-G1] trailing whitespace
+src/main.c:14:13: major [CLINUX-L4:binary_operator] operator '+' must have one space on each side
+src/main.c:14:16: major [CLINUX-G1] trailing whitespace
 
 Findings by rule:
-  LNX-G1     1  Trailing whitespace
-  LNX-L4     1  Spaces
+  CLINUX-G1     1  Trailing whitespace
+  CLINUX-L4     1  Spaces
 
 Files analysed: 2  |  Findings: 2 (0 fatal, 2 major, 0 minor, 0 info)  |  To review: 0  |  Hidden: 15 below minor
 Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
@@ -248,6 +248,7 @@ A shortened sample:
     "hidden": 10,
     "counted": 2,
     "fixed": 0,
+    "fixed_unsafe": 0,
     "by_rule": {
       "jccs:epitech/global_scope/trailing_spaces": 1,
       "jccs:epitech/layout_inside_a_function_scope/spaces": 1
@@ -376,6 +377,7 @@ listed.
 | `hidden`                                         | integer | Diagnostics left out below `run.min_severity`; since 2.1.0      |
 | `counted`                                        | integer | Findings that count toward failure with the threshold in effect |
 | `fixed`                                          | integer | Fixes applied by `--fix`                                        |
+| `fixed_unsafe`                                   | integer | Fixes of `fixed` applied by `--unsafe-fixes`; since 3.0.0       |
 | `by_rule`                                        | object  | Findings per qualified rule ID; rules without findings left out |
 | `since_last`                                     | object  | With `--since-last` only; since 2.2.0, see below                |
 
@@ -441,18 +443,19 @@ fix a finding by hand (string), and `doc` the URL of its reference page, or `nul
 ```
 
 A built-in rule ID is `<package>:<set>/<category>/<name>`: `jccs:linux/global_scope/trailing_whitespace` for rule
-`LNX-G1`. A custom rule of the project is `project:<category>/<name>`.
+`CLINUX-G1`. A custom rule of the project is `project:<category>/<name>`.
 
 ### `fixes[]`
 
-| Field   | Type           | Content                   |
-|---------|----------------|---------------------------|
-| `path`  | string         | Fixed file                |
-| `rule`  | string         | Qualified rule ID         |
-| `check` | string or null | Check ID                  |
-| `code`  | string         | Rule code, without check  |
-| `kind`  | string         | Fixer that ran            |
-| `line`  | integer        | Line of the fixed finding |
+| Field           | Type           | Content                                                        |
+|-----------------|----------------|----------------------------------------------------------------|
+| `path`          | string         | Fixed file                                                     |
+| `rule`          | string         | Qualified rule ID                                              |
+| `check`         | string or null | Check ID                                                       |
+| `code`          | string         | Rule code, without check                                       |
+| `kind`          | string         | Fixer that ran                                                 |
+| `line`          | integer        | Line of the fixed finding                                      |
+| `applicability` | string         | `safe`, or `unsafe` with `--unsafe-fixes`; since 3.0.0         |
 
 After `jccs check --fix --format json`, the array looks like this:
 
@@ -464,7 +467,8 @@ After `jccs check --fix --format json`, the array looks like this:
       "check": "trailing",
       "code": "C-G7",
       "kind": "strip_trailing_whitespace",
-      "line": 14
+      "line": 14,
+      "applicability": "safe"
     },
 ...
   ],

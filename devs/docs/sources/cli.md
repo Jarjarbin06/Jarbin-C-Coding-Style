@@ -4,7 +4,7 @@ Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -134,13 +134,14 @@ Descriptions:
 
 - `FlagCompletion.hint` holds the values shown next to a flag (`_value_hint`: `<a|b|c>` for choices, else
   `<metavar>`, `...` when variadic). `CommandCompletion.subcommand_descriptions` holds the subcommand descriptions.
-- `builtin_rule_details` gives one `RuleCompletion` per rule of every set: the qualified ID
-  `jccs:<set>/<category>/<name>`, the code (`[rule] code`, else `[epitech] ref`, else the qualified ID) and the
-  title, read with `configparser` (no rule system load); a file that cannot be read is skipped. Rules are sorted by
-  set, then by code in natural order (`C-G9` before `C-G10`), rules without a code last. `RuleCompletion.words` is
-  the code and the qualified ID.
+- `builtin_rule_details` (`set_rules(BUILTIN_PACKAGE, _set_folders())`) gives one `RuleCompletion` per rule of every
+  set: the qualified ID `jccs:<set>/<category>/<name>`, the code (`[rule] code`, else `[epitech] ref`, else the
+  qualified ID) and the title, read with `configparser` (no rule system load); a file that cannot be read is
+  skipped. Rules are sorted by set, then by code in natural order (`C-G9` before `C-G10`), rules without a code
+  last. `RuleCompletion.words` is the code and the qualified ID.
 - `builtin_rule_groups` gives the group selectors `<package>:<set>/<category>` with their number of rules;
-  `builtin_categories` the bare category names of every set, for `rule --create` (`KIND_CATEGORY`).
+  `builtin_categories` the bare category names of every set, for `rule --create` (`KIND_CATEGORY`). Both are
+  `rule_groups` / `rule_categories` of the built-in rules; the generators call these on `completion_rules(addons)`.
 - `builtin_explain_codes` gives the codes of the `jccs explain` operand (metavar `code`, `KIND_CODE`): the code of
   every rule of `builtin_rule_details` with its title, then the internal codes of `INTERNAL_CODES`.
 - `builtin_ruleset_rows` reads `[ruleset] language` and `title` of each `ruleset.ini`; `RULESET_FLAG_KINDS` gives
@@ -200,7 +201,14 @@ Descriptions:
   names, and `--language` the vanilla then the addon languages; the addon presets follow the built-in ones in
   `_jccs_preset_rows` and `__jccs_presets`; the fish script completes an enumerated operand; every script gets the
   line `# Addons: <name> <version>, ...` (`ADDONS_HEADER`, `CompletionAddons.header`) after its header comments.
-  `NO_ADDONS` writes none of this, so a vanilla script is byte-identical to the script before the addon system.
+  `CompletionAddons.rules` (`set_rules(<addon>, ruleset_folders(manifest))`), `rulesets` (`ruleset_rows`) and
+  `code_prefixes` (`code_prefixes`) come from the `rulesets` data directory of each manifest
+  (`sources/setup/addons.py:ruleset_folders`), read with `configparser`: no frontend, primitive or fixer is
+  imported. `completion_rules(addons)` appends the addon rules after the built-in ones; an addon code already
+  offered becomes its qualified ID. The rule, selector and code rows, the categories, the groups and the rulesets of
+  the three scripts use these lists; the addon code prefixes join `__BUILTIN_PREFIXES__` of the custom-rule
+  function. `NO_ADDONS` writes none of this, so a vanilla script is byte-identical to the script before the addon
+  system (`JT_completion_addon_rules`).
 - Shell commands: a `ValueSpec` whose metavar is `command` (`watch --on-change`) gets the kind `command`
   (`KIND_COMMAND`, `_value_kind`). The shell completes its own command names: bash `compgen -c` (sorted, unique),
   zsh `_cmdstring`, fish `__fish_complete_command`. Nothing is written into the script at generation time.
@@ -236,12 +244,12 @@ operands before it or use `--`.
 INVARIANT: the zsh front-end never declares a local named `words`, `PREFIX` or another compsys special parameter.
 INVARIANT: the zsh script keeps the caller's options: no `emulate`, only `setopt localoptions` inside functions
 (`JT_completion_zsh_compsys` runs it in a real compsys through `zsh/zpty`).
-LIMIT:     completion offers the codes and qualified IDs of the rules of the built-in rulesets only, not the custom rules
-           of a project.
+LIMIT:     the codes and qualified IDs embedded are those of the built-in rulesets and of the installed addons; the
+           custom rules of a project are read when Tab is pressed (`CUSTOM_RULE_ROWS_FUNCTION`).
 LIMIT:     `builtin_explain_codes` imports `sources/explain/internal.py`, which loads `sources/rules/definition.py`
 through `sources/explain/model.py`, when a completion script is generated (plan 01 forbids `cli` -> `rules`).
 LIMIT:     backup folder names with blanks are not offered (rows are split on blanks); `--restore` still accepts
            them typed in quotes.
 LIMIT:     completion has no dynamic values (journal IDs, release versions).
-LIMIT:     the rules, categories and codes of the addons are not embedded yet (plan 18 §11.9): only their names,
-           languages and presets; `jccs ui` (`sources/ui/backend/system.py`) still generates scripts without addons.
+INVARIANT: a script generated without addon is byte-identical to the vanilla script, and completion data of an addon
+           is read without importing its frontend, primitives or fixers (`JT_completion_addon_rules`).

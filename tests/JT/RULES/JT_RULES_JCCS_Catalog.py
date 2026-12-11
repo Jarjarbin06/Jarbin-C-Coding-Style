@@ -27,7 +27,7 @@ def JT_catalog_builtin_rules() -> None:
     Assertion(all(rule.builtin for rule in BUILTIN.rules.values()), "built-in rule not flagged")
     Assertion.eq(BUILTIN.get("C-F4").id, "jccs:epitech/functions/number_of_lines", "alias not resolved")
     Assertion.eq(BUILTIN.get("jccs:epitech/functions/number_of_lines").code, "C-F4", "qualified ID not resolved")
-    Assertion.eq(BUILTIN.get("LNX-F1").id, "jccs:linux/functions/line_length", "code of another set not resolved")
+    Assertion.eq(BUILTIN.get("CLINUX-F1").id, "jccs:linux/functions/line_length", "code of another set not resolved")
     Assertion("functions" in BUILTIN.categories, "category missing")
 
 

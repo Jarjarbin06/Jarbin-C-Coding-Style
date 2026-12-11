@@ -1,9 +1,12 @@
 import os
 import subprocess
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 
 from sources.constants import GIT_TIMEOUT, PROJECT_DIRECTORY_NAME
+from sources.errors.config import ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
 from sources.utils.git import git_run
 from sources.utils.globs import match_any_glob
@@ -11,6 +14,12 @@ from sources.utils.globs import match_any_glob
 
 # Directories never scanned (version control and JCCS state).
 IGNORED_DIRECTORIES: frozenset[str] = frozenset({".git", PROJECT_DIRECTORY_NAME})
+
+# Largest project file a frontend may read (`Language.project_files`), in bytes: they are small text files.
+PROJECT_FILE_MAX_SIZE: int = 256 * 1024
+
+# Hint of the errors about a project file a frontend reads.
+PROJECT_FILE_HINT: str = "The frontend of an enabled addon reads this file (project_files of its language): make it a small UTF-8 text file."
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,3 +183,44 @@ def load_files(root: Path, paths: list[str], *, max_file_size: int) -> LoadedFil
     if paths and not contents and all(reason.startswith("unreadable") for reason in skipped.values()):
         raise ProjectEnvironmentError(f"No file of '{root}' could be read.")
     return LoadedFiles(contents, skipped)
+
+
+def read_project_files(root: Path, paths: Iterable[str]) -> Mapping[str, str]:
+    """
+        Read, once per run, the project files the languages of the run declare (`Language.project_files`, such as
+        `pyproject.toml`), from the project root. A declared file the project does not have is left out.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        paths : Iterable[str]
+            Relative POSIX paths.
+
+        Returns
+        ----------
+        Mapping[str, str]
+            Text by relative path, sorted by path.
+
+        Raises
+        ----------
+        ProjectConfigError
+            A declared file is not a regular file, is larger than PROJECT_FILE_MAX_SIZE, is not valid UTF-8, or cannot be
+            read.
+    """
+    texts: dict[str, str] = {}
+    for path in sorted(set(paths)):
+        full: Path = root / path
+        if not full.exists() and not full.is_symlink():
+            continue
+        try:
+            if not full.is_file():
+                raise ProjectConfigError("Unreadable project file: it is not a regular file.", PROJECT_FILE_HINT, path=path)
+            if full.stat().st_size > PROJECT_FILE_MAX_SIZE:
+                raise ProjectConfigError(f"Unreadable project file: it is larger than {PROJECT_FILE_MAX_SIZE} bytes.", PROJECT_FILE_HINT, path=path)
+            texts[path] = full.read_bytes().decode("utf-8")
+        except UnicodeDecodeError:
+            raise ProjectConfigError("Unreadable project file: it is not valid UTF-8.", PROJECT_FILE_HINT, path=path) from None
+        except OSError as error:
+            raise ProjectConfigError(f"Unreadable project file: {error.strerror}.", PROJECT_FILE_HINT, path=path) from None
+    return MappingProxyType(texts)

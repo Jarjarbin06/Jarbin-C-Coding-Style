@@ -7,20 +7,17 @@ from typing import Any
 
 from jccs_api.primitives import CheckRun, Finding, Layer, Primitive, project_view, token_finding
 from jccs_sample.addon import ADDON, DEFAULT_MAX_STATEMENTS
-from jccs_sample.errors import SampleSettingsError
 from jccs_sample.frontend import KEYWORD_KIND, SampleUnit, statements
+from jccs_sample.settings import MAX_STATEMENTS_KEY
 
 
 __all__ = ["PRIMITIVES", "KeywordCase", "StatementCount", "statement_limit"]
 
 
-# Key of `[addon:sample]` read by StatementCount.
-MAX_STATEMENTS_KEY: str = "max_statements"
-
-
 def statement_limit(settings: Mapping[str, Any]) -> int:
     """
-        Most statements allowed in one file, from the `[addon:sample]` values of the project.
+        Most statements allowed in one file, from the `[addon:sample]` values of the project (already checked by
+        `jccs_sample.settings:validate_settings` when the configuration loaded).
 
         Parameters
         ----------
@@ -31,16 +28,8 @@ def statement_limit(settings: Mapping[str, Any]) -> int:
         ----------
         int
             The limit (the key default when absent).
-
-        Raises
-        ----------
-        SampleSettingsError
-            The value is not a whole number of 1 or more.
     """
-    value: Any = settings.get(MAX_STATEMENTS_KEY, DEFAULT_MAX_STATEMENTS)
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise SampleSettingsError(f"[addon:{ADDON.name}] {MAX_STATEMENTS_KEY} = {value!r} is not a whole number of 1 or more.")
-    return value
+    return int(settings.get(MAX_STATEMENTS_KEY, DEFAULT_MAX_STATEMENTS))
 
 
 class KeywordCase(Primitive):
@@ -127,11 +116,6 @@ class StatementCount(Primitive):
             ----------
             Iterator[Finding]
                 One finding per file over the limit.
-
-            Raises
-            ----------
-            SampleSettingsError
-                The configured limit is invalid (reported as an internal error of the addon).
         """
         view: Any = project_view(run)
         limit: int = statement_limit(view.settings(ADDON.name))

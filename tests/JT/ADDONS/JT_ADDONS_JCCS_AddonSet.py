@@ -75,8 +75,8 @@ def JT_set_empty() -> None:
 
 def JT_set_fake_addon() -> None:
     """
-        The fake addon: its language and kinds join the vanilla ones, its frontend is resolved, its origin is
-        `addon:<name>`, its ruleset folder and config keys are found.
+        The fake addon: its language and kinds join the vanilla ones, its frontend is resolved with the addon that
+        provides it (name and version), its origin is `addon:<name>`, its ruleset folder and config keys are found.
 
         Returns
         ----------
@@ -97,6 +97,9 @@ def JT_set_fake_addon() -> None:
         Assertion.eq(languages.languages, ("c", "make", "alpha"), "frontend languages")
         frontend: Any = languages.frontend("alpha")
         Assertion(frontend is not None and type(frontend).__name__ == "FakeFrontend" and frontend.name == "alpha", f"frontend: {frontend}")
+        origin: Any = languages.origin("alpha")
+        Assertion.eq((origin.addon, origin.version), ("alpha", "1.2.0"), "language origin")
+        Assertion.eq((languages.origin("c"), languages.origin("make")), (None, None), "vanilla origins")
         folders = addons.ruleset_folders()
         Assertion.eq([(item.name, folder.name) for item, folder in folders], [("alpha", "alphaset")], "ruleset folders")
         Assertion.eq([spec.name for spec in addons.config_keys("alpha")], ["width"], "config keys")
@@ -122,6 +125,7 @@ def JT_set_qualified_registries() -> None:
         Assertion.eq(list(addons.fixers), ["alpha:alpha_fix"], "fixers")
         names: Any = addons.fixer_names
         Assertion("alpha:alpha_fix" in names, "addon fixer name missing")
+        Assertion.eq((addons.fixer_languages["alpha:alpha_fix"], addons.fixer_languages["fix_spacing"]), (("alpha",), ("c",)), "fixer languages")
 
 
 def JT_set_kind_conflicts() -> None:

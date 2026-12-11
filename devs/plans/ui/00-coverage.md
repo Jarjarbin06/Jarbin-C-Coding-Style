@@ -141,6 +141,7 @@ when a flag has no row here (UIC-05).
 | `--exit-zero`                          | Console only (exit codes do not exist in the UI)                                | Console |
 | `--fix`, `--diff`, `--no-backup`       | Fixes > Session: Apply all, Preview diff, Keep a journal checkbox               | 04   |
 | `--rollback`                           | Fixes > Journals: Roll back                                                     | 04   |
+| `--unsafe-fixes`                       | Console only (the UI applies safe fixes only)                                   | Console |
 
 ### 4.3 `watch`
 
@@ -232,7 +233,7 @@ when a flag has no row here (UIC-05).
 | `UIC-05` | Coverage gate     | A JarTest walks `ROOT_COMMAND` and fails on a flag missing from the matrix                                 | accepted |
 | `UIC-06` | Same code paths   | A UI action calls the backend function of its command; `test` and `update` run the same entry point in a child interpreter (UIJ-02); never a shell | accepted |
 | `UIC-08` | Recording           | UI runs are not recorded in the history unless the Run panel `Record in history` is checked or the Insights action `Record a full check` runs (plans 04, 07); refines plan 17 UI-06 | accepted |
-| `UIC-07` | Console-only flags | Output-level flags (`-s`, `--super-silent`, `--extreme-silent`), `--ci`, `--exit-zero`, `--stdin`, `--no-clear` are console only | accepted |
+| `UIC-07` | Console-only flags | Output-level flags (`-s`, `--super-silent`, `--extreme-silent`), `--ci`, `--exit-zero`, `--stdin`, `--no-clear`, `--unsafe-fixes` are console only | accepted |
 
 ## 7. Invariants and limits
 

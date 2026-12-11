@@ -142,9 +142,9 @@ SAMPLE: dict[str, str] = {
         '  return contents;\n'
         '}\n'
     ),
-    # Line 1: no header comment (GNU-G3), no comment before the variable (GNU-G6), initialised then written
-    # (GNU-G1); line 2: no function comment (GNU-F3), name not in column one (GNU-F2), no space before the
-    # parenthesis (GNU-L4); line 5: if-else nested in an if without braces (GNU-C1).
+    # Line 1: no header comment (CGNU-G3), no comment before the variable (CGNU-G6), initialised then written
+    # (CGNU-G1); line 2: no function comment (CGNU-F3), name not in column one (CGNU-F2), no space before the
+    # parenthesis (CGNU-L4); line 5: if-else nested in an if without braces (CGNU-C1).
     "src/bad.c": (
         'int counter = 0;\n'
         'int main(void)\n'
@@ -161,13 +161,13 @@ SAMPLE: dict[str, str] = {
 
 # Findings (review items excluded) the sample gives with the `gnu` set: (path, line, code).
 EXPECTED: set[tuple[str, int, str]] = {
-    ("src/bad.c", 1, "GNU-G3"),
-    ("src/bad.c", 1, "GNU-G6"),
-    ("src/bad.c", 1, "GNU-G1"),
-    ("src/bad.c", 2, "GNU-F3"),
-    ("src/bad.c", 2, "GNU-F2"),
-    ("src/bad.c", 2, "GNU-L4"),
-    ("src/bad.c", 5, "GNU-C1"),
+    ("src/bad.c", 1, "CGNU-G3"),
+    ("src/bad.c", 1, "CGNU-G6"),
+    ("src/bad.c", 1, "CGNU-G1"),
+    ("src/bad.c", 2, "CGNU-F3"),
+    ("src/bad.c", 2, "CGNU-F2"),
+    ("src/bad.c", 2, "CGNU-L4"),
+    ("src/bad.c", 5, "CGNU-C1"),
 }
 
 
@@ -209,7 +209,7 @@ def _run(directory: Path, rulesets: tuple[str, ...]) -> CheckReport:
 
 def JT_gnu_rules_identity() -> None:
     """
-        Every rule of `gnu` has a qualified ID, a `GNU-` code made of its category letter and a number, a guide
+        Every rule of `gnu` has a qualified ID, a `CGNU-` code made of its category letter and a number, a guide
         section (`[standard] ref`), a rationale, and a major or minor severity; codes are numbered from 1 in each
         category without gaps.
 
@@ -225,15 +225,15 @@ def JT_gnu_rules_identity() -> None:
     }
     numbers: dict[str, list[int]] = {}
     for rule in rules:
-        Assertion(rule.id.startswith("jccs:gnu/") and rule.code.startswith("GNU-"), f"{rule.id}: identity {rule.code}")
+        Assertion(rule.id.startswith("jccs:gnu/") and rule.code.startswith("CGNU-"), f"{rule.id}: identity {rule.code}")
         Assertion(rule.standard.ref != "" and rule.rationale.strip() != "", f"{rule.id}: guide section or rationale missing")
         Assertion(rule.builtin and not rule.custom and rule.language == "c", f"{rule.id}: flags")
         Assertion(rule.severity in (SeverityLevel.MAJOR, SeverityLevel.MINOR), f"{rule.id}: severity {rule.severity}")
         letter: str = letters[rule.category]
-        Assertion(rule.code.startswith(f"GNU-{letter}") and rule.code[len(letter) + 4:].isdigit(), f"{rule.id}: code {rule.code}")
-        numbers.setdefault(letter, []).append(int(rule.code[len(letter) + 4:]))
+        Assertion(rule.code.startswith(f"CGNU-{letter}") and rule.code[len(letter) + len("CGNU-"):].isdigit(), f"{rule.id}: code {rule.code}")
+        numbers.setdefault(letter, []).append(int(rule.code[len(letter) + len("CGNU-"):]))
     for letter, found in numbers.items():
-        Assertion.eq(sorted(found), list(range(1, len(found) + 1)), f"GNU-{letter} numbering")
+        Assertion.eq(sorted(found), list(range(1, len(found) + 1)), f"CGNU-{letter} numbering")
 
 
 def JT_gnu_covers_every_category() -> None:
@@ -270,7 +270,7 @@ def JT_gnu_sample_project() -> None:
     """
         The sample project gives exactly the expected findings with `--ruleset gnu`: none in the files written in
         the GNU style, whose only outputs are review items of heuristic and manual checks; only rules of `gnu` run,
-        and the default set gives no `GNU-` finding.
+        and the default set gives no `CGNU-` finding.
 
         Returns
         ----------
@@ -285,7 +285,7 @@ def JT_gnu_sample_project() -> None:
         Assertion(reviewed and all(item.severity is SeverityLevel.INFO for item in reviewed), "review items")
         Assertion.eq({bound.rule.ruleset for bound in report.plan.rules}, {RULESET}, "only gnu rules run")
         default: CheckReport = _run(Path(directory), ())
-        Assertion(not any(item.code.startswith("GNU-") for item in default.result.diagnostics), "gnu findings with the default set")
+        Assertion(not any(item.code.startswith("CGNU-") for item in default.result.diagnostics), "gnu findings with the default set")
 
 
 # ---------------------------------------------------------------------------

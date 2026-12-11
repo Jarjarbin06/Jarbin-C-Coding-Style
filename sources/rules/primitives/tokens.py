@@ -1,17 +1,22 @@
 from collections.abc import Iterator, Mapping
+from types import MappingProxyType
 from typing import Any
 
 from sources.constants import DEFAULT_TOKEN_EXCLUDED_CONTEXTS
 from sources.enums import ArgumentType, CodeContext, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
-from sources.rules.primitives.base import CheckRun, Finding, Primitive, token_finding
+from sources.languages.frontend import Vocabulary
+from sources.rules.primitives import generic
+from sources.rules.primitives.base import CheckRun, Finding, Primitive, token_finding, unknown_vocabulary
 
 
 class TokenForbid(Primitive):
     """
         Forbid tokens by kind and/or exact text, in the selected contexts. Comments and strings are skipped by
-        default, unless the forbidden kinds are comments or strings themselves.
+        default, unless the forbidden kinds are comments or strings themselves. It accepts every language whose
+        frontend gives tokens: on a language other than C, `kinds` names token kinds of its vocabulary or common kinds
+        aliased to them, and the contexts of a token come from its kind (`comment`, `string`).
         (ABC -> Primitive)
 
         Attributes
@@ -28,6 +33,8 @@ class TokenForbid(Primitive):
     )
     where_keys = frozenset({"context", "not_context", "name"})
     default_message = "{code}: '{name}' is forbidden"
+    languages = ("*",)
+    vocabulary_parameters = MappingProxyType({"kinds": "token"})
 
     def validate(self, parameters: Mapping[str, Any], check: CheckDefinition) -> None:
         """
@@ -53,6 +60,62 @@ class TokenForbid(Primitive):
         if not parameters["kinds"] and not parameters["values"]:
             raise ValueError("token_forbid needs 'kinds', 'values' or both")
 
+    def check_vocabulary(self, check: CheckDefinition, parameters: Mapping[str, Any], language: str, vocabulary: Vocabulary) -> None:
+        """
+            Also require the `kinds` to be token names of the language.
+
+            Parameters
+            ----------
+            check : CheckDefinition
+                The check.
+            parameters : Mapping[str, Any]
+                Bound parameter values.
+            language : str
+                Language of the rule.
+            vocabulary : Vocabulary
+                Vocabulary of its frontend.
+
+            Returns
+            ----------
+            None
+                Nothing.
+
+            Raises
+            ----------
+            ValueError
+                A kind or a context is unknown to the language.
+        """
+        super().check_vocabulary(check, parameters, language, vocabulary)
+        unknown_vocabulary("token kind", parameters["kinds"], vocabulary.token_names, language)
+
+    def _generic(self, run: CheckRun, values: frozenset[str]) -> Iterator[Finding]:
+        """
+            The check on the files of a language other than C, through the generic `Token` protocol.
+
+            Parameters
+            ----------
+            run : CheckRun
+                Project context, files and parameters.
+            values : frozenset[str]
+                Forbidden token texts (empty: any text).
+
+            Returns
+            ----------
+            Iterator[Finding]
+                The problems found.
+        """
+        for unit, vocabulary in run.language_units():
+            kinds: frozenset[str] = generic.expand_tokens(vocabulary, run.parameters["kinds"])
+            excluded: set[str] = set(generic.TOKEN_KIND_CONTEXTS)
+            excluded.difference_update(context for context in generic.TOKEN_KIND_CONTEXTS if kinds & vocabulary.token_kinds_of(context))
+            for token in unit.tokens:
+                if run.parameters["kinds"] and token.kind not in kinds:
+                    continue
+                if values and token.text not in values:
+                    continue
+                if run.selection.name_matches(token.text) and run.selection.contexts_match(generic.token_contexts(token, vocabulary), frozenset(excluded)):  # type: ignore[arg-type]
+                    yield token_finding(unit.source.path, token, value=token.text)
+
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
             Run the check (see class description).
@@ -67,15 +130,19 @@ class TokenForbid(Primitive):
             Iterator[Finding]
                 The problems found.
         """
-        kinds: frozenset[TokenKind] = frozenset(TokenKind(kind) for kind in run.parameters["kinds"])
         values: frozenset[str] = frozenset(run.parameters["values"])
+        yield from self._generic(run, values)
+        units: list[Any] = list(run.units())
+        if not units:
+            return
+        kinds: frozenset[TokenKind] = frozenset(TokenKind(kind) for kind in run.parameters["kinds"])
         excluded: set[CodeContext] = set(DEFAULT_TOKEN_EXCLUDED_CONTEXTS)
         if TokenKind.COMMENT in kinds:
             excluded.discard(CodeContext.COMMENT)
         if kinds & {TokenKind.STRING, TokenKind.CHAR, TokenKind.HEADER_NAME}:
             excluded.discard(CodeContext.STRING)
         default_excluded: frozenset[CodeContext] = frozenset(excluded)
-        for unit in run.units():
+        for unit in units:
             for token in unit.tokens:
                 if kinds and token.kind not in kinds:
                     continue

@@ -195,11 +195,13 @@ def json_document(view: ReportView, *, include_timing: bool, summary_only: bool)
             "hidden": report.hidden,
             "counted": report.outcome.counted,
             "fixed": len(report.fixes),
+            "fixed_unsafe": sum(1 for record in report.fixes if record.applicability == "unsafe"),
             "by_rule": dict(sorted(by_rule.items())),
         },
         "diagnostics": [] if summary_only else [_diagnostic(view, item) for item in report.result.diagnostics],
         "fixes": [] if summary_only else [
-            {"path": record.path, "rule": record.rule_id, "check": record.check_id, "code": record.code, "kind": record.kind, "line": record.line}
+            {"path": record.path, "rule": record.rule_id, "check": record.check_id, "code": record.code, "kind": record.kind, "line": record.line,
+             "applicability": record.applicability}
             for record in report.fixes
         ],
         "errors": [],

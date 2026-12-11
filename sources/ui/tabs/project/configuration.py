@@ -2,6 +2,7 @@ import difflib
 import os
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -429,7 +430,7 @@ class ConfigurationView(Vertical):
             actions = ["alt+up/down move", "T test glob", "delete remove"]
         elif self.section == "limits":
             actions = ["L Epitech TA values"]
-        elif self.section == "jccs" and draft.scope != SCOPE_GLOBAL:
+        elif self.section == "jccs" and draft.scope != SCOPE_GLOBAL and self._schema_below_current():
             actions = [f"U upgrade to schema {PROJECT_CONFIG_VERSION}"]
         title.update(f"[{self.section}]" + (f"   {'   '.join(actions)}" if actions else ""))
         for field in self._fields:
@@ -438,6 +439,21 @@ class ConfigurationView(Vertical):
         if self._fields:
             table.move_cursor(row=min(max(cursor, 0), len(self._fields) - 1))
         self.render_description()
+
+    def _schema_below_current(self) -> bool:
+        """
+            Whether the `[jccs] version` of the draft is below the current schema (an absent or unreadable value is).
+
+            Returns
+            ----------
+            bool
+                True when `U upgrade` applies.
+        """
+        for field in self._fields:
+            if field.section == "jccs" and field.key == "version":
+                raw: str = (field.raw or "").strip()
+                return not (raw.isdigit() and int(raw) >= PROJECT_CONFIG_VERSION)
+        return True
 
     def _global_text(self, path: Path | None) -> str | None:
         """
@@ -1016,7 +1032,7 @@ class ConfigurationView(Vertical):
         self.jccs.push_screen(DiffPreviewModal(f"Save {shown_path(self.jccs, draft.path)} ({plural(len(draft.changes), 'change')})",
                                                [Hunk(shown_path(self.jccs, draft.path), tuple(lines))], confirm="Save", per_hunk=False), answer)
 
-    def _save_job(self, draft: ConfigDraft) -> None:
+    def _save_job(self, draft: ConfigDraft, after: Callable[[], None] | None = None) -> None:
         """
             Submit the `config-write` job of a draft.
 
@@ -1024,6 +1040,8 @@ class ConfigurationView(Vertical):
             ----------
             draft : ConfigDraft
                 The draft.
+            after : Callable[[], None] | None
+                Called once the file is written.
 
             Returns
             ----------
@@ -1065,8 +1083,96 @@ class ConfigurationView(Vertical):
             self.jccs.toast(f"{shown_path(self.jccs, path)} saved ({plural(count, 'change')})")
             self.render_all()
             self.schedule_validation(0.0)
+            if after is not None:
+                after()
         self.jccs.submit(JobSpec(JobKind.CONFIG_WRITE, "Save configuration", (), backend.body(lambda context: backend.save_config(path, scope, text, base_hash, root)),
                                  cwd=root, on_done=done, reloads=reloads))
+
+    def propose_change(self, path: Path, scope: str, description: str, change: Callable[[ConfigDraft], bool], *,
+                       title: str = "", after: Callable[[], None] | None = None) -> bool:
+        """
+            A configuration change made from another view (Project > Addons, Rules > Catalogue): recorded as a pending
+            change of the session draft of the file (UIP-04), validated by the loader of the command line (with the
+            enabled addons bound), then shown as the whole-file diff (UIP-08) and written by the save path of this
+            view. An invalid change is undone; Cancel keeps it pending in Configuration (Ctrl+S saves it, Revert drops
+            it). Other unsaved changes of the same draft are in the diff and saved with it.
+
+            Parameters
+            ----------
+            path : Path
+                Configuration file.
+            scope : str
+                SCOPE_PROJECT, SCOPE_CONFIG_ARGUMENT or SCOPE_GLOBAL.
+            description : str
+                What changes (undo history, diff title).
+            change : Callable[[ConfigDraft], bool]
+                Applies the change to the draft; False when it changes nothing.
+            title : str
+                Title of the diff preview (default: `description`).
+            after : Callable[[], None] | None
+                Called once the file is written.
+
+            Returns
+            ----------
+            bool
+                Whether a change was recorded.
+        """
+        draft: ConfigDraft | None = self.drafts.get(path)
+        if draft is None:
+            draft = self.jccs.backend.project.open_draft(path, scope)
+            self.drafts[path] = draft
+        state, text = read_disk(path)
+        if draft.pending == 0 and state != DISK_UNREADABLE and text != draft.base_text:
+            draft.restart(text)
+        target: Path = path if path.exists() else next((parent for parent in path.parents if parent.exists()), path.parent)
+        if not os.access(target, os.W_OK):
+            self.jccs.toast(f"Read-only: {target} (permission denied)", "warning")
+            return False
+        others: int = draft.pending
+        if not change(draft):
+            self.jccs.toast(f"{description}: nothing to change.")
+            return False
+        if draft is self.draft:
+            self.render_all()
+        pane: Any = self.parent_pane()
+        if pane is not None:
+            pane.refresh_marks()
+        backend: Any = self.jccs.backend.project
+        generation: int = draft.generation
+        text, root = draft.text, self.jccs.session.root
+        shown: str = shown_path(self.jccs, path)
+
+        def validated(job: Job) -> None:
+            result: Any = job.result
+            if not isinstance(result, Validation) or result.generation != draft.generation or generation != draft.generation:
+                return
+            draft.problems = result.problems
+            draft.validated = result.finished
+            if result.problems:
+                draft.undo()
+                draft.problems = ()
+                if draft is self.draft:
+                    self.render_all()
+                if pane is not None:
+                    pane.refresh_marks()
+                self.jccs.show_error(f"{description}: refused", result.problems[0].message, f"{shown} was not changed.")
+                return
+            lines: list[str] = draft.diff() if draft.base_text is not None else [f"+{line}" for line in draft.text.splitlines()]
+            heading: str = title or description
+            if others:
+                heading += f" (+{plural(others, 'other unsaved change')})"
+
+            def answer(accepted: set[int] | None) -> None:
+                if accepted is not None:
+                    self._save_job(draft, after)
+                else:
+                    self.jccs.toast(f"{description}: kept as an unsaved change of Project > Configuration (Ctrl+S saves it, u reverts it).")
+                    if draft is self.draft:
+                        self.render_all()
+            self.jccs.push_screen(DiffPreviewModal(f"{heading}: {shown}", [Hunk(shown, tuple(lines))], confirm="Save", per_hunk=False), answer)
+        self.jccs.submit(JobSpec(JobKind.READ, "Validate configuration", (), backend.body(lambda context: backend.validate(path, scope, text, root, generation)),
+                                 on_done=validated))
+        return True
 
     def action_revert(self) -> None:
         """

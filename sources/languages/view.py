@@ -188,7 +188,8 @@ class ContextView:
         """
         if language not in self._indexes:
             registry: Any = self.context.languages
-            frontend: LanguageFrontend | None = registry.frontend(language) if registry is not None else None
+            configured: Any = getattr(self.context, "frontend", None)
+            frontend: LanguageFrontend | None = configured(language) if callable(configured) else registry.frontend(language) if registry is not None else None
             if frontend is None:
                 self._indexes[language] = None
             else:

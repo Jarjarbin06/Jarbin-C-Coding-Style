@@ -105,15 +105,15 @@ def JT_selection_ruleset_flag() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(Path(directory))
         default: CheckReport = check_project(root)
-        Assertion(_sets(default) == {"epitech", "make"} and "C-G7" in _codes(default) and not any(code.startswith(("LNX-", "GNU-")) for code in _codes(default)), f"default set: {_codes(default)}")
+        Assertion(_sets(default) == {"epitech", "make"} and "C-G7" in _codes(default) and not any(code.startswith(("CLINUX-", "CGNU-")) for code in _codes(default)), f"default set: {_codes(default)}")
         Assertion.eq(dict(default.plan.rulesets.sets), {"c": "jccs:epitech", "make": "jccs:make"}, "default selection")  # type: ignore[union-attr]
         for value in ("linux", "c=linux", "c=jccs:linux", "jccs:linux"):
             report: CheckReport = check_project(root, CheckOptions(rulesets=(value,)))
-            Assertion.eq((_sets(report), _codes(report)), ({"linux"}, {"LNX-F1", "LNX-G1"}), f"--ruleset {value}")
+            Assertion.eq((_sets(report), _codes(report)), ({"linux"}, {"CLINUX-F1", "CLINUX-G1"}), f"--ruleset {value}")
             Assertion.eq(dict(report.plan.rulesets.non_default), {"c": "jccs:linux"}, f"--ruleset {value} reported")  # type: ignore[union-attr]
             Assertion.eq(dict(report.plan.rulesets.sets), {"c": "jccs:linux"}, f"--ruleset {value} selection")  # type: ignore[union-attr]
         gnu: CheckReport = check_project(root, CheckOptions(rulesets=("c=gnu",)))
-        Assertion("GNU-F1" in _codes(gnu) and all(code.startswith("GNU-") for code in _codes(gnu)), f"--ruleset c=gnu: {sorted(_codes(gnu))}")
+        Assertion("CGNU-F1" in _codes(gnu) and all(code.startswith("CGNU-") for code in _codes(gnu)), f"--ruleset c=gnu: {sorted(_codes(gnu))}")
         Assertion.eq(_codes(check_project(root, CheckOptions(rulesets=("linux", "gnu")))), _codes(gnu), "the last value of a language wins")
         refusals: tuple[tuple[str, str, str], ...] = (
             ("nope", "--ruleset: Unknown ruleset 'nope'.", "Known rulesets: epitech, gnu, linux, make."),
@@ -140,14 +140,14 @@ def JT_selection_config_rulesets() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(Path(directory) / "gnu", "\n[rulesets]\nc = gnu\n")
         configured: set[str] = _codes(check_project(root))
-        Assertion("GNU-F1" in configured and all(code.startswith("GNU-") for code in configured), f"[rulesets] c = gnu: {sorted(configured)}")
-        Assertion.eq(_codes(check_project(root, CheckOptions(rulesets=("linux",)))), {"LNX-F1", "LNX-G1"}, "--ruleset wins")
+        Assertion("CGNU-F1" in configured and all(code.startswith("CGNU-") for code in configured), f"[rulesets] c = gnu: {sorted(configured)}")
+        Assertion.eq(_codes(check_project(root, CheckOptions(rulesets=("linux",)))), {"CLINUX-F1", "CLINUX-G1"}, "--ruleset wins")
         Assertion.eq(_sets(check_project(root)), {"gnu"}, "[rulesets] c = gnu drops the make set")
         Assertion.eq(_sets(check_project(root, CheckOptions(rulesets=("epitech",)))), {"epitech", "make"}, "--ruleset back to the default sets")
         both: Path = _project(Path(directory) / "both", "\n[rulesets]\nc = gnu\nmake = make\n")
         Assertion.eq(_sets(check_project(both)), {"gnu", "make"}, "[rulesets] make = make")
         qualified: Path = _project(Path(directory) / "qualified", "\n[rulesets]\nc = jccs:linux\n")
-        Assertion.eq(_codes(check_project(qualified)), {"LNX-F1", "LNX-G1"}, "qualified set in [rulesets]")
+        Assertion.eq(_codes(check_project(qualified)), {"CLINUX-F1", "CLINUX-G1"}, "qualified set in [rulesets]")
         unknown: Path = _project(Path(directory) / "unknown", "\n[rulesets]\nc = nope\n")
         error = expect_error(ProjectConfigError, check_project, unknown)
         if error is not None:
@@ -173,17 +173,17 @@ def JT_selection_single_rules() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(Path(directory) / "only")
-        for only in (("LNX-G1",), ("jccs:linux/global_scope/trailing_whitespace",)):
+        for only in (("CLINUX-G1",), ("jccs:linux/global_scope/trailing_whitespace",)):
             report: CheckReport = check_project(root, CheckOptions(only=only))
-            Assertion.eq(([bound.rule.id for bound in report.plan.rules], _codes(report)), (["jccs:linux/global_scope/trailing_whitespace"], {"LNX-G1"}), f"--only {only}")
-        mixed: CheckReport = check_project(root, CheckOptions(only=("C-G7", "GNU-F1")))
-        Assertion.eq(_codes(mixed), {"C-G7", "GNU-F1"}, "rules of two sets in one run")
-        enabled: Path = _project(Path(directory) / "enable", "\n[rules]\nenable = LNX-F1\n    jccs:gnu/functions/line_length\ndisable = C-G7\n")
+            Assertion.eq(([bound.rule.id for bound in report.plan.rules], _codes(report)), (["jccs:linux/global_scope/trailing_whitespace"], {"CLINUX-G1"}), f"--only {only}")
+        mixed: CheckReport = check_project(root, CheckOptions(only=("C-G7", "CGNU-F1")))
+        Assertion.eq(_codes(mixed), {"C-G7", "CGNU-F1"}, "rules of two sets in one run")
+        enabled: Path = _project(Path(directory) / "enable", "\n[rules]\nenable = CLINUX-F1\n    jccs:gnu/functions/line_length\ndisable = C-G7\n")
         report = check_project(enabled)
         ids: set[str] = {bound.rule.id for bound in report.plan.rules}
         Assertion({"jccs:linux/functions/line_length", "jccs:gnu/functions/line_length"} <= ids and "jccs:linux/global_scope/trailing_whitespace" not in ids, f"[rules] enable: {sorted(ids)[:5]}")
         Assertion("jccs:epitech/global_scope/trailing_spaces" not in ids and "jccs:epitech/functions/number_of_lines" in ids, "selected set kept, disable applied")
-        Assertion({"LNX-F1", "GNU-F1"} <= _codes(report) and "LNX-G1" not in _codes(report), f"findings: {_codes(report)}")
+        Assertion({"CLINUX-F1", "CGNU-F1"} <= _codes(report) and "CLINUX-G1" not in _codes(report), f"findings: {_codes(report)}")
 
 
 def JT_selection_custom_rules() -> None:
@@ -220,7 +220,7 @@ def JT_selection_custom_rules() -> None:
 def JT_selection_wildcards_groups_patterns() -> None:
     """
         `*` is every rule of the selected sets plus the custom rules; qualified groups (`jccs:linux/*`,
-        `jccs:epitech/functions/*`, `project:*`) and code patterns (`C-F*`, `LNX-*`) select rules of any set and any
+        `jccs:epitech/functions/*`, `project:*`) and code patterns (`C-F*`, `CLINUX-*`) select rules of any set and any
         language (`C-F*` also selects the Makefile C-F3 of `jccs:make`).
 
         Returns
@@ -240,12 +240,12 @@ def JT_selection_wildcards_groups_patterns() -> None:
     linux_ids: set[str] = {rule.id for rule in catalog.rules.values() if rule.ruleset == "linux"}
     Assertion({"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"} <= linux_ids, "linux rules missing")
     Assertion.eq({item.rule_id for item in catalog.resolve("jccs:linux/*")}, linux_ids, "set group")
-    Assertion.eq({item.rule_id for item in catalog.resolve("LNX-*")}, linux_ids, "code pattern of another set")
+    Assertion.eq({item.rule_id for item in catalog.resolve("CLINUX-*")}, linux_ids, "code pattern of another set")
     functions: set[str] = {item.rule_id for item in catalog.resolve("jccs:epitech/functions/*", selection=linux)} | {"jccs:make/functions/number_of_columns"}
     Assertion.eq(functions, {item.rule_id for item in catalog.resolve("C-F*", selection=linux)}, "groups and code pattern agree")
     Assertion.eq(catalog.resolve("project:*"), (SelectedRule("project:team/no_todo"),), "project group")
     Assertion.eq(catalog.resolve("project:team"), (SelectedRule("project:team/no_todo"),), "project category group")
-    Assertion.eq(catalog.resolve("LNX-G1:trailing"), (SelectedRule("jccs:linux/global_scope/trailing_whitespace", "trailing"),), "check of another set")
+    Assertion.eq(catalog.resolve("CLINUX-G1:trailing"), (SelectedRule("jccs:linux/global_scope/trailing_whitespace", "trailing"),), "check of another set")
 
 
 # ---------------------------------------------------------------------------

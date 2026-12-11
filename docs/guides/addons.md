@@ -8,6 +8,7 @@ Install an addon, enable it in a project, set its options and turn it off when y
 ## Contents
 
 - [Before you start](#before-you-start)
+- [Official addons](#official-addons)
 - [Install an addon](#install-an-addon)
 - [Enable an addon in a project](#enable-an-addon-in-a-project)
 - [Require a version](#require-a-version)
@@ -30,6 +31,21 @@ Install an addon, enable it in a project, set its options and turn it off when y
 
 Out of the box, **JCCS** checks the vanilla languages `c` and `make` only. Installing an addon changes nothing until a
 project enables it: an addon that is installed but not enabled is never imported by `jccs check`.
+
+## Official addons
+
+The **JCCS** repository holds the official addons, each in its own `addons/jccs-<name>/` folder, with its own
+version and README:
+
+| Addon    | Distribution  | Languages | Rulesets                                                     | Presets                                                           |
+|----------|---------------|-----------|--------------------------------------------------------------|-------------------------------------------------------------------|
+| `cpp`    | `jccs-cpp`    | `cpp`     | `core` (C++ Core Guidelines, default), `google` (Google C++) | `cpp:core`, `cpp:google`                                          |
+| `python` | `jccs-python` | `python`  | `pep8` (PEP 8, default), `google` (Google Python), `pep257`  | `python:pep8`, `python:google`, `python:pep257`, `python:relaxed` |
+
+- **`cpp`:** C++ sources and headers, with a pure-**Python** frontend. Read the
+  [jccs-cpp README](../../addons/jccs-cpp/README.md) for its rulesets, presets and settings.
+- **`python`:** **Python** sources and stubs, on the standard `tokenize` and `ast` modules. Read the
+  [jccs-python README](../../addons/jccs-python/README.md) for its rulesets, presets and settings.
 
 ## Install an addon
 
@@ -101,6 +117,17 @@ needs another addon loads it too, even when the project does not list it: `jccs 
 Enabling is a decision of the project only: the global configuration file cannot enable an addon, so a project is
 checked the same way on every machine.
 
+In [`jccs ui`](ui.md#addons), **Project** > **Addons** does the same with `e`: the UI checks the file with the loader
+of `jccs check`, shows the diff of `.JCCS/.jccs.ini`, and writes it on **Save**:
+
+```diff
++[addons]
++enable = fake
+```
+
+`d` disables the addon again, and removes what only exists with it: its `[addon:<name>]` section, its languages in
+`[jccs] languages`, `[rulesets]` and `[files]`, and its rule selectors. The UI never installs or removes an addon.
+
 ## Require a version
 
 Add a [PEP 440](https://peps.python.org/pep-0440/) constraint after the name. **JCCS** refuses to run with an
@@ -128,7 +155,8 @@ hint: Install a matching version with: uv pip install --python /home/user/tools/
 ## Set the options of an addon
 
 An addon may declare settings. They go in an `[addon:<name>]` section of `.JCCS/.jccs.ini`. `jccs addons --show`
-lists them, with their type, default and limits:
+lists them, with their type, default and limits. Its `validation` line says whether the addon checks the values
+further when the configuration loads, and `project_files` names the project files its languages read:
 
 ```bash
 jccs addons --show fake
@@ -161,9 +189,15 @@ width = 120
 - The values are checked with the types the addon declares. An invalid value stops the run with exit code `3` and
   the line: `Invalid value '0' for 'width' in [addon:fake]: must be >= 1.`
 - A key the addon does not declare is refused, with its line: `Unknown key 'height' in [addon:fake].`
+- An addon may check its values further when the configuration loads, with its own message and error code, such as
+  `max_statements = 900 is more than 500.`, also with the line of the key and exit code `3`.
 - The section of an addon that is not in `[addons] enable` is refused, with the hint to enable it.
 - The checks of the addon read the values, and a changed value changes the cache key: the next `jccs check` runs
   again on the files of the addon.
+
+In `jccs ui`, `o` on the addon in **Project** > **Addons** opens a form generated from these settings: one field per
+key, with its type, default and description. A value of the wrong type disables **Save**, and the section is written
+after the diff.
 
 ## Choose the checked languages
 
@@ -363,6 +397,8 @@ disable = fake
 `jccs addons` then shows it as `disabled by [addons] disable of the global config`. `jccs addons --show` and
 `--check` refuse to run with `--no-addons` or `JCCS_DISABLE_ADDONS` (exit code `2`): they import addon code.
 `jccs ui --no-addons` turns addons off for every command the UI runs.
+In `jccs ui`, `D` on the addon in **Project** > **Addons** adds it to this list, or removes it, after the diff of
+the global `config.ini`.
 
 ## Develop an addon without installing it
 
@@ -410,4 +446,6 @@ To write an addon, start from the sample addon of the repository: see [Write add
 - [Configuration file](../reference/configuration-file.md#addons): `[addons]`, `[addon:<name>]` and `[files]`
 - [Environment variables](../reference/environment-variables.md#addons): `JCCS_DISABLE_ADDONS` and `JCCS_ADDON_PATH`
 - [Troubleshooting](../troubleshooting.md#addon-is-not-installed): the messages of a missing or refused addon
+- [Terminal UI](ui.md#addons): enable, set and turn off addons from **Project** > **Addons**
+- [Update JCCS](updating.md#keep-your-addons): what `jccs update` does with the installed addons
 - [Write addons](../addons/README.md): the author guide, to write your own addon

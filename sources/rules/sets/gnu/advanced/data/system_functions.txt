@@ -1,4 +1,4 @@
-# Functions of the C library and of POSIX (GNU-A14): a program must not declare them itself.
+# Functions of the C library and of POSIX (CGNU-A14): a program must not declare them itself.
 # One word per line. Edit through the system_functions argument of advanced/system_functions.
 abort
 abs

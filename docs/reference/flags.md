@@ -95,6 +95,7 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--fix`](cli/check.md#--fix) | - | off | Apply the safe fixes (whitespace and layout only) and rewrite the files |
 | [`--diff`](cli/check.md#--diff) | - | off | With --fix, print a unified diff instead of writing changes |
 | [`--no-backup`](cli/check.md#--no-backup) | - | off | With --fix, do not save the original files in a fix journal (.JCCS/fix-journal/) |
+| [`--unsafe-fixes`](cli/check.md#--unsafe-fixes) | - | off | With --fix, also apply the unsafe fixes (checks with fix = unsafe: they may change tokens, not only layout) |
 | [`--rollback`](cli/check.md#--rollback) | `<id>` | - | Restore the files of a fix journal (an ID, or 'latest'); files edited since the fix are kept |
 
 ## `jccs watch`

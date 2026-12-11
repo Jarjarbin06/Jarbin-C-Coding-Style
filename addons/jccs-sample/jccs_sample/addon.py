@@ -1,6 +1,6 @@
 """
     Manifest of the sample addon (plan 18, section 4): what the entry point `jccs.addons` named `sample` loads. It must
-    stay cheap to import: the frontend, primitives, fixers, errors and self-test are lazy references, imported only
+    stay cheap to import: the frontend, primitives, fixers, settings validator, errors and self-test are lazy references, imported only
     when a command needs them.
 """
 from jccs_api import Addon, ConfigKey, Language, ref
@@ -33,6 +33,7 @@ ADDON: Addon = Addon(
     config=(
         ConfigKey("max_statements", "int", default=DEFAULT_MAX_STATEMENTS, minimum=1, description="Most statements in one sample file."),
     ),
+    validate_settings=ref("jccs_sample.settings:validate_settings"),
     errors=ref("jccs_sample.errors"),
     selftest=ref("jccs_sample.selftest:cases"),
 )

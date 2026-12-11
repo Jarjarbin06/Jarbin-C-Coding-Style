@@ -116,7 +116,7 @@ def JT_builtin_set_files() -> None:
     """
     registry: RulesetRegistry = BUILTIN.rulesets
     Assertion.eq(list(registry.rulesets), ["jccs:epitech", "jccs:gnu", "jccs:linux", "jccs:make"], "built-in sets")
-    Assertion.eq({ruleset.name: ruleset.code_prefix for ruleset in registry.rulesets.values()}, {"epitech": "C-", "gnu": "GNU-", "linux": "LNX-", "make": "C-"}, "prefixes")
+    Assertion.eq({ruleset.name: ruleset.code_prefix for ruleset in registry.rulesets.values()}, {"epitech": "C-", "gnu": "CGNU-", "linux": "CLINUX-", "make": "C-"}, "prefixes")
     Assertion.eq(registry.languages, ("c", "make"), "languages")
     languages: dict[str, str] = {"epitech": "c", "gnu": "c", "linux": "c", "make": "make"}
     for ruleset in registry.rulesets.values():
@@ -151,10 +151,10 @@ def JT_prefixes_enforced() -> None:
         Assertion(rule.code == rule.id or rule.code.startswith(prefix), f"{rule.id}: code {rule.code} without {prefix}")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        Assertion("project:demo/sample" not in RuleCatalog([_set_rule(root, "linux", "LNX-X1")]).rules, "rule of a set loaded as a custom rule")
+        Assertion("project:demo/sample" not in RuleCatalog([_set_rule(root, "linux", "CLINUX-X1")]).rules, "rule of a set loaded as a custom rule")
         error = expect_error(RuleDefinitionError, RuleCatalog, [_set_rule(root, "linux", "C-X1")])
         if error is not None:
-            Assertion("does not start with 'LNX-', the prefix of 'jccs:linux'" in error_message(error), f"prefix message: {error_message(error)!r}")
+            Assertion("does not start with 'CLINUX-', the prefix of 'jccs:linux'" in error_message(error), f"prefix message: {error_message(error)!r}")
     error = expect_error(RuleDefinitionError, RulesetRegistry, [_ruleset("one", "c", "X-"), _ruleset("two", "c", "X-")])
     if error is not None:
         Assertion("share the code prefix 'X-'" in error_message(error), f"shared prefix: {error_message(error)!r}")

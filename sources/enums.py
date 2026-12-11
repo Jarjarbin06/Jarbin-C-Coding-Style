@@ -986,7 +986,7 @@ class MatchKind(StrEnum):
         EPITECH_CODE : str
             An Epitech code (`C-F4`).
         RULE_CODE : str
-            The code of a rule of another set (`LNX-F1`).
+            The code of a rule of another set (`CLINUX-F1`).
         RULE_ID : str
             A qualified rule ID (`jccs:epitech/functions/number_of_lines`).
         ALIAS : str
@@ -1003,7 +1003,7 @@ class MatchKind(StrEnum):
     CHECK_SELECTOR = "check_selector"
     # An Epitech code (`C-F4`).
     EPITECH_CODE = "epitech_code"
-    # The code of a rule of another set (`LNX-F1`).
+    # The code of a rule of another set (`CLINUX-F1`).
     RULE_CODE = "rule_code"
     # A qualified rule ID (`jccs:epitech/functions/number_of_lines`).
     RULE_ID = "rule_id"

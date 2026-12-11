@@ -3,7 +3,7 @@
 Code:    sources/configs/, sources/constants.py, sources/subcommands/rule/handler.py
 Plans:   02-cli-specification.md, 03-rule-system.md, 06-diagnostic-system.md, 08-output-and-reporting.md,
          13-insights.md, 14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md,
-         20-language-frontends.md, 21-extension-registries.md
+         20-language-frontends.md, 21-extension-registries.md, 25-inline-suppression.md
 Checked: 2026-12-10
 Status:  partial
 Version: 2.0.0 (global configuration and new keys: 2.2.0; schema 3 and addons: 3.0.0)
@@ -240,14 +240,16 @@ project writes `limit =` (not set) with the fallback in its comment.
 | `format`                             | `[jccs]`    | Default `--format`                       | proposed                                                |
 | `parallel`, `timeout`                | `[jccs]`    | Defaults of `--parallel`, `--timeout`    | deferred                                                |
 | `baseline`                           | `[jccs]`    | Baseline file (plan 06)                  | proposed                                                |
-| `allow_inline_suppression`           | `[jccs]`    | Inline suppression switch (plan 06)      | proposed                                                |
-| `require_suppression_reason`         | `[jccs]`    | Reason after `--` mandatory (plan 06)    | proposed                                                |
-| `report_unused_suppressions`         | `[jccs]`    | `jccs/unused-suppression` (plan 06)      | proposed                                                |
+| `allow_inline_suppression`           | `[jccs]`    | Inline suppression switch (plan 06)      | superseded by `[suppressions] policy` (SUP-19)          |
+| `require_suppression_reason`         | `[jccs]`    | Reason after `--` mandatory (plan 06)    | superseded by `policy = require-reason` (SUP-19)        |
+| `report_unused_suppressions`         | `[jccs]`    | `jccs/unused-suppression` (plan 06)      | superseded by `[suppressions] unused` (SUP-19)          |
 | `max_diagnostics_per_file`, `_total` | `[jccs]`    | Diagnostic caps (plan 06, DIAG-06)       | proposed                                                |
 | `allow`, module paths                | `[plugins]` | Code-loading plugins, user config only   | superseded by ADD-01, ADD-04 (`[addons]`, section 4.11) |
 
 - `extends` is superseded by presets rendered into the project file by `init --preset` (CFG-07, plan 16).
 - `inherit` has no use without a chain of parent configs (CFG-08, section 5).
+- The three suppression keys are superseded by the project-only `[suppressions]` section (`policy`, `native`,
+  `unused`) and the key `[rule:<id>] suppressible` of 25-inline-suppression.md, in 3.1.0 (`.jccs.ini` schema 4).
 - `languages = c, h` was the only key where commas separated items; configparser lists now accept commas everywhere.
   3.0.0 reuses the name with another meaning: the languages checked (section 4.11).
 - `[plugins]` is not built: addons replace it (18-addon-system.md). The project enables them; the global config can

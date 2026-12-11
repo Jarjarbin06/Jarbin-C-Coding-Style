@@ -251,7 +251,8 @@ def JT_addons_show() -> None:
             "  distribution  jccs-alpha", "  source        path", f"  location      {directory}", "  api           1", "  state         available",
             "  homepage      -", "  issues        https://example.org/alpha/issues", "  docs_url      https://example.org/alpha/{category}.html#{name}",
             "  requires      -", "  languages     alpha", "                alpha:source    *.alpha", "                alpha:build     Alphafile",
-            "                alpha shebangs  alpha", "  config        [addon:alpha]", "                width (int, default 80, minimum 1): Longest line.",
+            "                alpha shebangs  alpha", "  project_files -", "  config        [addon:alpha]",
+            "                width (int, default 80, minimum 1): Longest line.", "  validation    -",
             "  rulesets      alphaset", "  presets       -", "  rules         1", "  primitives    unchecked (run jccs addons --check)",
             "  fixers        unchecked (run jccs addons --check)", "  errors        unchecked (run jccs addons --check)",
             "  selftest      unchecked (run jccs addons --check)", f"  install       {install_command('alpha')}",
@@ -280,11 +281,13 @@ def JT_addons_show_json() -> None:
         entry: dict[str, Any] = entries[0]
         Assertion.eq((list(entry)[:-1], entry["state"]), (ENTRY_KEYS, "enabled"), "entry")
         details: dict[str, Any] = entry["details"]
-        Assertion.eq(details["languages"], [{"name": "alpha", "kinds": {"source": ["*.alpha"], "build": ["Alphafile"]}, "shebangs": ["alpha"]}], "languages")
+        Assertion.eq(details["languages"], [{"name": "alpha", "kinds": {"source": ["*.alpha"], "build": ["Alphafile"]}, "shebangs": ["alpha"], "project_files": []}],
+                     "languages")
         Assertion.eq(details["config"], [{"name": "width", "type": "int", "default": 80, "minimum": 1, "maximum": None, "choices": [], "description": "Longest line."}], "config")
         Assertion.eq((details["rulesets"], details["presets"], details["rules"], details["requires"]), (["alphaset"], [], 1, []), "data")
         Assertion.eq(details["references"], {"primitives": "unchecked", "fixers": "unchecked", "errors": "unchecked", "selftest": "unchecked"}, "references")
         Assertion.eq(details["install_command"], install_command("alpha"), "install command")
+        Assertion.eq(details["validate_settings"], False, "no settings validator")
         minimal: dict[str, Any] = _json(_run(["addons", "--show", "beta", "--json"], root, candidates)[1])["addons"][0]["details"]
         Assertion.eq(minimal["references"], {"primitives": None, "fixers": None, "errors": None, "selftest": None}, "no reference")
 

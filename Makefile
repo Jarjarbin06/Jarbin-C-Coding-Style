@@ -94,6 +94,9 @@ tests-addons:
 	@status=0; \
 	for dir in $(ADDON_DIRS); do \
 		echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Running the suite of $$dir$(NC)"; \
+		if [ ! -f "$$dir/tests/__main__.py" ]; then \
+			echo -e "$(RED) [TESTS] ($(SCRIPT_NAME)) $$dir has no tests/__main__.py$(NC)"; status=1; continue; \
+		fi; \
 		if (cd "$$dir" && PYTHONPATH="$(CURDIR)/$$dir" JCCS_ADDON_PATH="$(CURDIR)/$$dir" $(UV) run --project "$(CURDIR)" python -m tests); then \
 			echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Suite of $$dir passed$(NC)"; \
 		else \
@@ -109,6 +112,12 @@ tests-addons:
 docs:
 	@echo -e "$(YELLOW) [DOCS] ($(SCRIPT_NAME)) Generating the reference pages of docs/$(NC)"
 	@$(UV) run python scripts/generate_docs.py
+	@for dir in $(ADDON_DIRS); do \
+		if [ -f "$$dir/scripts/generate_docs.py" ]; then \
+			echo -e "$(YELLOW) [DOCS] ($(SCRIPT_NAME)) Generating the rule pages of $$dir$(NC)"; \
+			PYTHONPATH="$(CURDIR)/$$dir" $(UV) run python "$$dir/scripts/generate_docs.py" || exit 1; \
+		fi; \
+	done
 	@echo -e "$(GREEN) [DOCS] ($(SCRIPT_NAME)) Reference pages up to date$(NC)"
 
 # ------------------------------------------------------------

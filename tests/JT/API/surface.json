@@ -29,6 +29,7 @@
         "errors",
         "selftest",
         "requires",
+        "validate_settings",
         "module"
       ],
       "kind": "class",
@@ -54,7 +55,8 @@
         "rulesets": "attribute",
         "selftest": "attribute",
         "summary": "attribute",
-        "title": "attribute"
+        "title": "attribute",
+        "validate_settings": "attribute"
       }
     },
     "AddonError": {
@@ -129,7 +131,8 @@
         "frontend",
         "shebangs",
         "vocabulary",
-        "comment_syntax"
+        "comment_syntax",
+        "project_files"
       ],
       "kind": "class",
       "members": {
@@ -139,6 +142,7 @@
         "kind_specs": "method (self, package: str) -> tuple[typing.Any, ...]",
         "kinds": "attribute",
         "name": "attribute",
+        "project_files": "attribute",
         "shebangs": "attribute",
         "vocabulary": "attribute"
       }
@@ -190,6 +194,7 @@
         "errors",
         "selftest",
         "requires",
+        "validate_settings",
         "module"
       ],
       "kind": "class",
@@ -215,7 +220,8 @@
         "rulesets": "attribute",
         "selftest": "attribute",
         "summary": "attribute",
-        "title": "attribute"
+        "title": "attribute",
+        "validate_settings": "attribute"
       }
     },
     "ConfigKey": {
@@ -253,7 +259,8 @@
         "frontend",
         "shebangs",
         "vocabulary",
-        "comment_syntax"
+        "comment_syntax",
+        "project_files"
       ],
       "kind": "class",
       "members": {
@@ -263,6 +270,7 @@
         "kind_specs": "method (self, package: str) -> tuple[typing.Any, ...]",
         "kinds": "attribute",
         "name": "attribute",
+        "project_files": "attribute",
         "shebangs": "attribute",
         "vocabulary": "attribute"
       }
@@ -512,7 +520,8 @@
       ],
       "kind": "class",
       "members": {
-        "exit_code": "attribute"
+        "exit_code": "attribute",
+        "locate": "method (self, path: str, line: int | None) -> None"
       }
     },
     "ExitCode": {
@@ -629,6 +638,7 @@
       "members": {
         "description": "attribute",
         "kind": "attribute",
+        "languages": "attribute",
         "propose": "method (self, context: sources.fixers.model.FixContext) -> tuple[sources.fixers.model.Edit, ...]"
       }
     }
@@ -682,9 +692,14 @@
         "layers": "attribute",
         "link": "method (self, facts: collections.abc.Mapping[str, typing.Any], sources: collections.abc.Mapping[str, sources.analysis.source.SourceFile]) -> sources.languages.frontend.LanguageIndex",
         "name": "attribute",
+        "project_files": "property (self) -> collections.abc.Mapping[str, str]",
+        "settings": "property (self) -> collections.abc.Mapping[str, typing.Any]",
+        "syntax_errors": "method (self, unit: sources.languages.frontend.Unit) -> collections.abc.Sequence[typing.Any]",
         "verifier": "method (self) -> sources.languages.frontend.Verifier | None",
         "version": "attribute",
-        "vocabulary": "attribute"
+        "vocabulary": "attribute",
+        "with_project_files": "method (self, files: collections.abc.Mapping[str, str]) -> Self",
+        "with_settings": "method (self, settings: collections.abc.Mapping[str, typing.Any]) -> Self"
       }
     },
     "LanguageIndex": {
@@ -719,6 +734,16 @@
         "tree": "attribute"
       }
     },
+    "TokenVerifier": {
+      "bases": [
+        "sources.languages.frontend.Verifier"
+      ],
+      "kind": "class",
+      "members": {
+        "health": "method (self, unit: Any) -> sources.languages.frontend.Health",
+        "same_program": "method (self, before: Any, after: Any) -> str | None"
+      }
+    },
     "Verifier": {
       "bases": [
         "abc.ABC"
@@ -746,7 +771,11 @@
         "aliases": "attribute",
         "contexts": "attribute",
         "node_kinds": "attribute",
+        "node_kinds_of": "method (self, name: str) -> frozenset[str]",
+        "node_names": "property (self) -> frozenset[str]",
         "token_kinds": "attribute",
+        "token_kinds_of": "method (self, name: str) -> frozenset[str]",
+        "token_names": "property (self) -> frozenset[str]",
         "trivia_kinds": "attribute"
       }
     }
@@ -816,6 +845,7 @@
       "members": {
         "check": "attribute",
         "files": "attribute",
+        "language_units": "method (self) -> collections.abc.Iterator[tuple[typing.Any, sources.languages.frontend.Vocabulary]]",
         "node_selected": "method (self, unit: sources.analysis.unit.CUnit, node: sources.analysis.syntax.Node, storage: frozenset[str] | None = None) -> bool",
         "parameters": "attribute",
         "project": "attribute",
@@ -878,7 +908,9 @@
       ],
       "kind": "class",
       "members": {
+        "accepted_targets": "method (self, vocabulary: sources.languages.frontend.Vocabulary | None) -> tuple[str, ...]",
         "accepts_language": "method (self, language: str) -> bool",
+        "check_vocabulary": "method (self, check: sources.rules.definition.CheckDefinition, parameters: collections.abc.Mapping[str, typing.Any], language: str, vocabulary: sources.languages.frontend.Vocabulary) -> None",
         "data_keys": "attribute",
         "default_message": "attribute",
         "kind": "attribute",
@@ -886,10 +918,12 @@
         "layer": "attribute",
         "parameter": "method (self, key: str) -> sources.rules.arguments.ArgumentSpec | None",
         "parameters": "attribute",
+        "required_layer": "method (self, check: sources.rules.definition.CheckDefinition) -> sources.enums.Layer",
         "run": "method (self, run: sources.rules.primitives.base.CheckRun) -> collections.abc.Iterator[sources.rules.primitives.base.Finding]",
         "supported_languages": "method (self) -> tuple[str, ...]",
         "targets": "attribute",
         "validate": "method (self, parameters: collections.abc.Mapping[str, typing.Any], check: sources.rules.definition.CheckDefinition) -> None",
+        "vocabulary_parameters": "attribute",
         "where_keys": "attribute"
       }
     },

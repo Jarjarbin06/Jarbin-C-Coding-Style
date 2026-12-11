@@ -15,7 +15,7 @@ parentheses, 79 columns, comments, naming and robust code.
 | ID | `jccs:gnu` |
 | Language | `c` |
 | Guide | [GNU Coding Standards](https://www.gnu.org/prep/standards/html_node/Writing-C.html) (November 4, 2026 (chapter 5 Making The Best Use of C; sections 4.2 to 4.4)) |
-| Code prefix | `GNU-` |
+| Code prefix | `CGNU-` |
 | Default | No |
 | Rules | 49 |
 
@@ -37,55 +37,55 @@ Select this ruleset for one run with `jccs check --ruleset gnu`, or for the proj
 
 | Code | Rule | Severity | Detection | Safe fix |
 |---|---|---|---|---|
-| [`GNU-O1`](files-organization.md#gnu-o1-library-members) | Library members | `minor` | `manual` | No |
-| [`GNU-G1`](global-scope.md#gnu-g1-static-storage-initialization) | Static storage initialization | `major` | `automatic` | No |
-| [`GNU-G2`](global-scope.md#gnu-g2-form-feeds) | Form feeds | `minor` | `automatic` | No |
-| [`GNU-G3`](global-scope.md#gnu-g3-file-header-comment) | File header comment | `minor` | `automatic` | No |
-| [`GNU-G4`](global-scope.md#gnu-g4-comments-in-english) | Comments in English | `minor` | `manual` | No |
-| [`GNU-G5`](global-scope.md#gnu-g5-comment-sentences) | Comment sentences | `minor` | `heuristic` | No |
-| [`GNU-G6`](global-scope.md#gnu-g6-comments-on-static-and-global-variables) | Comments on static and global variables | `minor` | `automatic` | No |
-| [`GNU-G7`](global-scope.md#gnu-g7-comments-on-else-and-endif) | Comments on #else and #endif | `minor` | `automatic` | No |
-| [`GNU-G8`](global-scope.md#gnu-g8-placement-of-function-declarations) | Placement of function declarations | `minor` | `automatic` | No |
-| [`GNU-G9`](global-scope.md#gnu-g9-character-set) | Character set | `minor` | `heuristic` | No |
-| [`GNU-F1`](functions.md#gnu-f1-line-length) | Line length | `minor` | `automatic` | No |
-| [`GNU-F2`](functions.md#gnu-f2-function-definition-layout) | Function definition layout | `major` | `automatic` | No |
-| [`GNU-F3`](functions.md#gnu-f3-function-comments) | Function comments | `minor` | `automatic` | No |
-| [`GNU-L1`](layout.md#gnu-l1-no-open-bracket-in-column-one-inside-a-function) | No open bracket in column one inside a function | `major` | `automatic` | No |
-| [`GNU-L2`](layout.md#gnu-l2-indentation) | Indentation | `minor` | `heuristic` | No |
-| [`GNU-L3`](layout.md#gnu-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | No |
-| [`GNU-L4`](layout.md#gnu-l4-spaces) | Spaces | `minor` | `automatic` | Yes |
-| [`GNU-L5`](layout.md#gnu-l5-splitting-expressions) | Splitting expressions | `minor` | `automatic` | No |
-| [`GNU-L6`](layout.md#gnu-l6-no-extern-declaration-inside-a-function) | No extern declaration inside a function | `major` | `automatic` | No |
-| [`GNU-L7`](layout.md#gnu-l7-declarations-spanning-lines) | Declarations spanning lines | `major` | `automatic` | No |
-| [`GNU-V1`](variables-and-types.md#gnu-v1-library-name-prefix) | Library name prefix | `minor` | `manual` | No |
-| [`GNU-V2`](variables-and-types.md#gnu-v2-structure-and-enumeration-braces) | Structure and enumeration braces | `major` | `automatic` | No |
-| [`GNU-V3`](variables-and-types.md#gnu-v3-explicit-types) | Explicit types | `minor` | `automatic` | No |
-| [`GNU-V4`](variables-and-types.md#gnu-v4-one-local-variable-per-purpose) | One local variable per purpose | `minor` | `manual` | No |
-| [`GNU-V5`](variables-and-types.md#gnu-v5-no-shadowing-of-global-identifiers) | No shadowing of global identifiers | `major` | `automatic` | No |
-| [`GNU-V6`](variables-and-types.md#gnu-v6-structure-tags-declared-alone) | Structure tags declared alone | `major` | `automatic` | No |
-| [`GNU-V7`](variables-and-types.md#gnu-v7-meaningful-names) | Meaningful names | `major` | `manual` | No |
-| [`GNU-V8`](variables-and-types.md#gnu-v8-naming-identifiers) | Naming identifiers | `minor` | `automatic` | No |
-| [`GNU-V9`](variables-and-types.md#gnu-v9-command-line-option-variables) | Command-line option variables | `minor` | `manual` | No |
-| [`GNU-C1`](control-structures.md#gnu-c1-nested-if-statements) | Nested if statements | `major` | `automatic` | No |
-| [`GNU-C2`](control-structures.md#gnu-c2-no-assignment-in-an-if-condition) | No assignment in an if condition | `minor` | `automatic` | No |
-| [`GNU-H1`](header-files.md#gnu-h1-integer-constants) | Integer constants | `major` | `heuristic` | No |
-| [`GNU-A1`](advanced.md#gnu-a1-no-arbitrary-limits) | No arbitrary limits | `major` | `manual` | No |
-| [`GNU-A2`](advanced.md#gnu-a2-system-call-errors) | System call errors | `major` | `heuristic` | No |
-| [`GNU-A3`](advanced.md#gnu-a3-memory-allocation) | Memory allocation | `major` | `automatic` | No |
-| [`GNU-A4`](advanced.md#gnu-a4-decoding-arguments) | Decoding arguments | `major` | `manual` | No |
-| [`GNU-A5`](advanced.md#gnu-a5-high-level-interfaces) | High-level interfaces | `minor` | `heuristic` | No |
-| [`GNU-A6`](advanced.md#gnu-a6-impossible-conditions) | Impossible conditions | `major` | `manual` | No |
-| [`GNU-A7`](advanced.md#gnu-a7-exit-status) | Exit status | `major` | `manual` | No |
-| [`GNU-A8`](advanced.md#gnu-a8-temporary-files) | Temporary files | `major` | `heuristic` | No |
-| [`GNU-A9`](advanced.md#gnu-a9-reentrant-library-functions) | Reentrant library functions | `minor` | `manual` | No |
-| [`GNU-A10`](advanced.md#gnu-a10-error-messages) | Error messages | `minor` | `heuristic` | No |
-| [`GNU-A11`](advanced.md#gnu-a11-no-code-only-to-placate-checkers) | No code only to placate checkers | `major` | `heuristic` | No |
-| [`GNU-A12`](advanced.md#gnu-a12-names-of-gnu-extensions) | Names of GNU extensions | `minor` | `automatic` | No |
-| [`GNU-A13`](advanced.md#gnu-a13-portability-between-cpus) | Portability between CPUs | `major` | `heuristic` | No |
-| [`GNU-A14`](advanced.md#gnu-a14-no-own-declaration-of-system-functions) | No own declaration of system functions | `major` | `automatic` | No |
-| [`GNU-A15`](advanced.md#gnu-a15-internationalization) | Internationalization | `minor` | `heuristic` | No |
-| [`GNU-A16`](advanced.md#gnu-a16-quote-characters) | Quote characters | `minor` | `heuristic` | No |
-| [`GNU-A17`](advanced.md#gnu-a17-using-mmap) | Using mmap | `major` | `automatic` | No |
+| [`CGNU-O1`](files-organization.md#cgnu-o1-library-members) | Library members | `minor` | `manual` | No |
+| [`CGNU-G1`](global-scope.md#cgnu-g1-static-storage-initialization) | Static storage initialization | `major` | `automatic` | No |
+| [`CGNU-G2`](global-scope.md#cgnu-g2-form-feeds) | Form feeds | `minor` | `automatic` | No |
+| [`CGNU-G3`](global-scope.md#cgnu-g3-file-header-comment) | File header comment | `minor` | `automatic` | No |
+| [`CGNU-G4`](global-scope.md#cgnu-g4-comments-in-english) | Comments in English | `minor` | `manual` | No |
+| [`CGNU-G5`](global-scope.md#cgnu-g5-comment-sentences) | Comment sentences | `minor` | `heuristic` | No |
+| [`CGNU-G6`](global-scope.md#cgnu-g6-comments-on-static-and-global-variables) | Comments on static and global variables | `minor` | `automatic` | No |
+| [`CGNU-G7`](global-scope.md#cgnu-g7-comments-on-else-and-endif) | Comments on #else and #endif | `minor` | `automatic` | No |
+| [`CGNU-G8`](global-scope.md#cgnu-g8-placement-of-function-declarations) | Placement of function declarations | `minor` | `automatic` | No |
+| [`CGNU-G9`](global-scope.md#cgnu-g9-character-set) | Character set | `minor` | `heuristic` | No |
+| [`CGNU-F1`](functions.md#cgnu-f1-line-length) | Line length | `minor` | `automatic` | No |
+| [`CGNU-F2`](functions.md#cgnu-f2-function-definition-layout) | Function definition layout | `major` | `automatic` | No |
+| [`CGNU-F3`](functions.md#cgnu-f3-function-comments) | Function comments | `minor` | `automatic` | No |
+| [`CGNU-L1`](layout.md#cgnu-l1-no-open-bracket-in-column-one-inside-a-function) | No open bracket in column one inside a function | `major` | `automatic` | No |
+| [`CGNU-L2`](layout.md#cgnu-l2-indentation) | Indentation | `minor` | `heuristic` | No |
+| [`CGNU-L3`](layout.md#cgnu-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | No |
+| [`CGNU-L4`](layout.md#cgnu-l4-spaces) | Spaces | `minor` | `automatic` | Yes |
+| [`CGNU-L5`](layout.md#cgnu-l5-splitting-expressions) | Splitting expressions | `minor` | `automatic` | No |
+| [`CGNU-L6`](layout.md#cgnu-l6-no-extern-declaration-inside-a-function) | No extern declaration inside a function | `major` | `automatic` | No |
+| [`CGNU-L7`](layout.md#cgnu-l7-declarations-spanning-lines) | Declarations spanning lines | `major` | `automatic` | No |
+| [`CGNU-V1`](variables-and-types.md#cgnu-v1-library-name-prefix) | Library name prefix | `minor` | `manual` | No |
+| [`CGNU-V2`](variables-and-types.md#cgnu-v2-structure-and-enumeration-braces) | Structure and enumeration braces | `major` | `automatic` | No |
+| [`CGNU-V3`](variables-and-types.md#cgnu-v3-explicit-types) | Explicit types | `minor` | `automatic` | No |
+| [`CGNU-V4`](variables-and-types.md#cgnu-v4-one-local-variable-per-purpose) | One local variable per purpose | `minor` | `manual` | No |
+| [`CGNU-V5`](variables-and-types.md#cgnu-v5-no-shadowing-of-global-identifiers) | No shadowing of global identifiers | `major` | `automatic` | No |
+| [`CGNU-V6`](variables-and-types.md#cgnu-v6-structure-tags-declared-alone) | Structure tags declared alone | `major` | `automatic` | No |
+| [`CGNU-V7`](variables-and-types.md#cgnu-v7-meaningful-names) | Meaningful names | `major` | `manual` | No |
+| [`CGNU-V8`](variables-and-types.md#cgnu-v8-naming-identifiers) | Naming identifiers | `minor` | `automatic` | No |
+| [`CGNU-V9`](variables-and-types.md#cgnu-v9-command-line-option-variables) | Command-line option variables | `minor` | `manual` | No |
+| [`CGNU-C1`](control-structures.md#cgnu-c1-nested-if-statements) | Nested if statements | `major` | `automatic` | No |
+| [`CGNU-C2`](control-structures.md#cgnu-c2-no-assignment-in-an-if-condition) | No assignment in an if condition | `minor` | `automatic` | No |
+| [`CGNU-H1`](header-files.md#cgnu-h1-integer-constants) | Integer constants | `major` | `heuristic` | No |
+| [`CGNU-A1`](advanced.md#cgnu-a1-no-arbitrary-limits) | No arbitrary limits | `major` | `manual` | No |
+| [`CGNU-A2`](advanced.md#cgnu-a2-system-call-errors) | System call errors | `major` | `heuristic` | No |
+| [`CGNU-A3`](advanced.md#cgnu-a3-memory-allocation) | Memory allocation | `major` | `automatic` | No |
+| [`CGNU-A4`](advanced.md#cgnu-a4-decoding-arguments) | Decoding arguments | `major` | `manual` | No |
+| [`CGNU-A5`](advanced.md#cgnu-a5-high-level-interfaces) | High-level interfaces | `minor` | `heuristic` | No |
+| [`CGNU-A6`](advanced.md#cgnu-a6-impossible-conditions) | Impossible conditions | `major` | `manual` | No |
+| [`CGNU-A7`](advanced.md#cgnu-a7-exit-status) | Exit status | `major` | `manual` | No |
+| [`CGNU-A8`](advanced.md#cgnu-a8-temporary-files) | Temporary files | `major` | `heuristic` | No |
+| [`CGNU-A9`](advanced.md#cgnu-a9-reentrant-library-functions) | Reentrant library functions | `minor` | `manual` | No |
+| [`CGNU-A10`](advanced.md#cgnu-a10-error-messages) | Error messages | `minor` | `heuristic` | No |
+| [`CGNU-A11`](advanced.md#cgnu-a11-no-code-only-to-placate-checkers) | No code only to placate checkers | `major` | `heuristic` | No |
+| [`CGNU-A12`](advanced.md#cgnu-a12-names-of-gnu-extensions) | Names of GNU extensions | `minor` | `automatic` | No |
+| [`CGNU-A13`](advanced.md#cgnu-a13-portability-between-cpus) | Portability between CPUs | `major` | `heuristic` | No |
+| [`CGNU-A14`](advanced.md#cgnu-a14-no-own-declaration-of-system-functions) | No own declaration of system functions | `major` | `automatic` | No |
+| [`CGNU-A15`](advanced.md#cgnu-a15-internationalization) | Internationalization | `minor` | `heuristic` | No |
+| [`CGNU-A16`](advanced.md#cgnu-a16-quote-characters) | Quote characters | `minor` | `heuristic` | No |
+| [`CGNU-A17`](advanced.md#cgnu-a17-using-mmap) | Using mmap | `major` | `automatic` | No |
 
 ## Severity and detection
 

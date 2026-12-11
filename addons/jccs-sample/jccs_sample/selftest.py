@@ -37,7 +37,7 @@ def _tokens_lossless() -> None:
 
 def _settings_error() -> None:
     """
-        An invalid `max_statements` raises the addon error `sample:E0001`.
+        `validate_settings` accepts a valid `max_statements` and refuses an invalid one with the addon error `sample:E0001`.
 
         Returns
         ----------
@@ -50,11 +50,11 @@ def _settings_error() -> None:
             The error is not raised, or has another code.
     """
     from jccs_sample.errors import SampleSettingsError
-    from jccs_sample.primitives import statement_limit
+    from jccs_sample.settings import validate_settings
 
-    assert statement_limit({}) == 20 and statement_limit({"max_statements": 3}) == 3, "statement_limit does not read the key"
+    validate_settings({"max_statements": 3})
     try:
-        statement_limit({"max_statements": 0})
+        validate_settings({"max_statements": 0})
     except SampleSettingsError as error:
         assert error.code == "sample:E0001", f"unexpected code {error.code}"
         return

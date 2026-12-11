@@ -12,6 +12,7 @@ Every field of the addon manifest: `Addon`, `Language`, `ConfigKey` and the lazy
 - [`Addon`](#addon)
 - [`Language`](#language)
 - [`ConfigKey`](#configkey)
+- [Validate the settings](#validate-the-settings)
 - [Lazy references](#lazy-references)
 - [Names](#names)
 - [When the manifest is checked](#when-the-manifest-is-checked)
@@ -76,15 +77,17 @@ All fields are keyword-only.
 | `errors` | `LazyRef` | `None` | Reference to the module of the addon errors, for `jccs explain <code>` |
 | `selftest` | `LazyRef` | `None` | Reference to a function that returns `SelfTestCase`s |
 | `requires` | `tuple[str, ...]` | `()` | Other addons it needs, with PEP 440 constraints: `("cpp>=1.0",)` |
+| `validate_settings` | `LazyRef` | `None` | Reference to a function that validates the `[addon:<name>]` values when the configuration loads |
 | `module` | `str` | automatic | Module that created the manifest; package data is found next to it |
 
 - **`api`:** `1` for the whole **JCCS** 3.x series. `(1, 3)` also requires `API_REVISION` 3 or later.
-- **`docs_url`:** accepts the placeholders `{category}`, `{name}`, `{code}` and `{id}` only. A rule that sets its own
-  `docs_url` key is linked by `jccs explain` and in SARIF reports.
+- **`docs_url`:** accepts the placeholders `{category}`, `{name}`, `{code}`, `{id}` and `{set}` (the
+  ruleset of the rule) only. A rule that sets its own `docs_url` key is linked by `jccs explain` and in SARIF reports.
 - **`rulesets`:** holds one folder per ruleset, each with a `ruleset.ini` and `<category>/<name>.ini` rule files. The
   folder names are the ruleset names, qualified with the addon name (`sample:strict`).
 - **`requires`:** each item is an addon name, optionally followed by one specifier list (`cpp>=1.0,<2`). A project
   that enables the addon loads the required addons too, even when it does not list them.
+- **`validate_settings`:** see [Validate the settings](#validate-the-settings).
 - **`module`:** leave it unset; it is recorded from the module that creates the `Addon`.
 
 Two read-only properties help tests: `api_version` gives `(major, revision)`, and `required_names` the names in
@@ -100,6 +103,7 @@ Two read-only properties help tests: `api_version` gives `(major, revision)`, an
 | `shebangs` | `tuple[str, ...]` | `()` | Interpreter words of `#!` lines (`python3`) |
 | `vocabulary` | `Vocabulary`, `LazyRef` or `None` | `None` | The kinds the frontend produces; `None` takes the frontend's |
 | `comment_syntax` | `tuple[str, ...]` or `None` | `None` | Line comment markers (`#`) |
+| `project_files` | `tuple[str, ...]` | `()` | Small text files of the project the frontend reads (`pyproject.toml`) |
 
 - **`kinds`:** at least one kind. A kind name is snake_case; its qualified name is `<language>:<kind>`
   (`sample:source`). A pattern is an exact file name (`SConstruct`) or a relative glob (`*.py`, `src/**/*.inl`),
@@ -108,6 +112,9 @@ Two read-only properties help tests: `api_version` gives `(major, revision)`, an
   first kind. The first kind is also the one `[files] *.x = <language>` gives.
 - **`frontend`:** the frontend object, a class or an instance; `check_manifest` and `jccs addons --check` resolve it
   and check that its `name` is the language name.
+- **`project_files`:** paths relative to the project root, without glob, `..` or a leading `/`, each given once.
+  **JCCS** reads them once per run and gives their text to the frontend; see
+  [Project files](frontend.md#project-files).
 
 ## `ConfigKey`
 
@@ -133,24 +140,76 @@ The types are those of rule arguments: `int`, `float`, `bool`, `str`, `enum`, `r
                 max_statements (int, default 20, minimum 1): Most statements in one sample file.
 ```
 
+## Validate the settings
+
+`ConfigKey` checks the type, the limits and the choices of a value. For any other rule, give the manifest a settings
+validator: a function that receives the typed `[addon:<name>]` values and raises a `ConfigError` subclass of the addon
+for a value it refuses. Name the key at fault with `key=`:
+
+```python
+from collections.abc import Mapping
+from typing import Any
+
+from jccs_api.errors import ConfigError
+
+
+class SampleLimitError(ConfigError):
+    """max_statements is too large."""
+
+    code = "sample:E0002"
+    advice = "Set max_statements in [addon:sample] to 500 or less."
+
+
+def validate_settings(values: Mapping[str, Any]) -> None:
+    if values["max_statements"] > 500:
+        raise SampleLimitError(f"max_statements = {values['max_statements']} is more than 500.", SampleLimitError.advice, key="max_statements")
+```
+
+```python
+ADDON: Addon = Addon(
+    ...,
+    errors=ref("jccs_sample.errors"),
+    validate_settings=ref("jccs_sample.settings:validate_settings"),
+)
+```
+
+**JCCS** calls the validator each time it loads the configuration of a project that enables the addon, before any
+file is analysed. A refused value stops `jccs check` with exit code `3`, at the line of the key:
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini:8: max_statements = 900 is more than 500.
+hint: Set max_statements in [addon:sample] to 500 or less.
+```
+
+- **Values:** every key of `config`, typed, with its default when the project does not set it. Without an
+  `[addon:<name>]` section the validator receives the defaults, so they must pass: `check_manifest` calls it with them.
+- **Location:** an error raised without `path` gets the configuration file and the line of its `key`; without `key`, the
+  line of the `[addon:<name>]` section. An error that sets `path` itself keeps it.
+- **Codes:** keep the error classes in the module of `errors`, so that `jccs explain <addon>:<id>` finds them.
+- **Bugs:** any other exception is an internal error of the addon: the run exits with `1` and the message names the
+  addon and its version, with its `issues` address as the hint.
+- The validator sees the settings only. A value that depends on a [project file](frontend.md#project-files) is checked
+  by the frontend, in `hints`.
+
 ## Lazy references
 
 `ref("<package.module>:<attribute>")` returns a `LazyRef`: the module is imported the first time **JCCS** needs the
 value, never when the manifest is imported. `ref("<package.module>")` references a module.
 
-| Field        | Referenced value                                      | Imported by                                 |
-|--------------|-------------------------------------------------------|---------------------------------------------|
-| `frontend`   | A `LanguageFrontend` class or instance                | Commands that analyse files of the language |
-| `vocabulary` | A `Vocabulary`                                        | Commands that analyse files of the language |
-| `primitives` | A sequence of `Primitive` instances                   | Commands that load the rules                |
-| `fixers`     | A sequence of `Fixer` instances                       | Commands that load the rules                |
-| `errors`     | The module of the addon errors                        | `jccs explain <addon>:<code>`               |
-| `selftest`   | A function that returns a sequence of `SelfTestCase`s | `jccs addons --test`                        |
+| Field               | Referenced value                                          | Imported by                                       |
+|---------------------|-----------------------------------------------------------|---------------------------------------------------|
+| `frontend`          | A `LanguageFrontend` class or instance                    | Commands that analyse files of the language       |
+| `vocabulary`        | A `Vocabulary`                                            | Commands that analyse files of the language       |
+| `primitives`        | A sequence of `Primitive` instances                       | Commands that load the rules                      |
+| `fixers`            | A sequence of `Fixer` instances                           | Commands that load the rules                      |
+| `errors`            | The module of the addon errors                            | `jccs explain <addon>:<code>`                     |
+| `selftest`          | A function that returns a sequence of `SelfTestCase`s     | `jccs addons --test`                              |
+| `validate_settings` | A function `(values) -> None` that raises a `ConfigError` | Commands that load the configuration of a project |
 
-`primitives`, `fixers`, `errors` and `selftest` must be references: a manifest that imports them directly is
-refused. Keep the manifest module free of imports of the frontend, the primitives and the fixers, so that
-`jccs addons` and the startup of every command stay fast: `jccs doctor` warns when a manifest takes more than 50 ms
-to import.
+`primitives`, `fixers`, `errors`, `selftest` and `validate_settings` must be references: a manifest that imports
+them directly is refused. Keep the manifest module free of imports of the frontend, the primitives and the fixers, so
+that `jccs addons` and the startup of every command stay fast: `jccs doctor` warns when a manifest takes more than
+50 ms to import.
 
 ## Names
 
@@ -174,7 +233,8 @@ language can take them. The constant `jccs_api.addon.RESERVED_NAMES` holds the l
 | The manifest module is imported | Every static field: names, types, URLs, patterns, keys, requirements |
 | Any command lists the addon | The entry point names an `Addon`, the names match, the API, the package-data folders |
 | A command needs a reference | The import and the type of the referenced value |
-| `jccs addons --check` or `check_manifest` | Every reference, the rulesets and presets, no import of `sources` |
+| The configuration of a project loads | The `[addon:<name>]` values, by `validate_settings` |
+| `jccs addons --check` or `check_manifest` | Every reference, the rulesets and presets, no import of `sources`; `check_manifest` also calls `validate_settings` with the defaults |
 
 An addon that fails one of the first two checks is listed as `invalid` by `jccs addons`. A broken reference is only
 found by the command that needs it: `jccs addons` still lists the addon as `available`, and `jccs addons --check`
@@ -197,6 +257,9 @@ Messages raised when the manifest module is imported (`AddonLoadError`):
 | Kind patterns given as a string | `Invalid language 'demo': 'kinds['source']' must be a tuple of strings.` |
 | Absolute kind pattern | `Invalid language 'demo': pattern '/abs/*.dm' of kind 'source' must be a file name or a relative glob.` |
 | `frontend` given as a string | `Invalid language 'demo': 'frontend' must be ref('module:Class') or the frontend itself.` |
+| Project file outside the root | `Invalid language 'demo': project file '../pyproject.toml' must be a file path relative to the project root, without glob.` |
+| Project file given twice | `Invalid language 'demo': project file 'x.toml' is declared twice.` |
+| `validate_settings` given as a function | `Invalid addon 'demo': 'validate_settings' must be ref('module:attribute'), not function.` |
 | Malformed reference | `Invalid reference 'demo/frontend': expected 'package.module' or 'package.module:attribute'.` |
 | Unknown key type | `Invalid config key 'width': unknown type 'integer'.` |
 | `enum` key without choices | `Invalid config key 'mode': an enum key needs 'choices'.` |

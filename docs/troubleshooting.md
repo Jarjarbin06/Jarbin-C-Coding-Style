@@ -71,6 +71,9 @@ produced by `jccs` itself; paths in them are examples.
 - [Broken addon reference](#broken-addon-reference)
 - [Rule of an addon refused](#rule-of-an-addon-refused)
 - [Addon test fails](#addon-test-fails)
+- [A frontend raised on a file](#a-frontend-raised-on-a-file)
+- [Addon setting refused](#addon-setting-refused)
+- [Unreadable project file](#unreadable-project-file)
 - [See also](#see-also)
 
 ## Start with jccs doctor
@@ -87,13 +90,14 @@ means and what `--fix` repairs.
 
 ## Find the entry by exit code
 
-| Exit code | Meaning                                   | Entries                                                    |
-|----------:|-------------------------------------------|------------------------------------------------------------|
-| `2`       | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme) |
-| `3`       | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused) |
-| `4`       | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check) |
-| `84`      | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails) |
-| `127`     | The shell found no `jccs` command         | [Command not found](#command-not-found)                    |
+| Exit code | Meaning                                   | Entries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+|----------:|-------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|       `2` | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme)                                                     |
+|       `3` | Invalid configuration                     | [Error in .jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused), [Addon setting refused](#addon-setting-refused), [Unreadable project file](#unreadable-project-file) |
+|       `4` | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+|       `1` | A check or a frontend crashed             | [A frontend raised on a file](#a-frontend-raised-on-a-file)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+|      `84` | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+|     `127` | The shell found no `jccs` command         | [Command not found](#command-not-found)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Command not found
 
@@ -531,7 +535,8 @@ odd.c:10:5: info [jccs/syntax-error] 1 region(s) could not be parsed; syntax che
 
 **Cause:** `jccs/file-skipped` marks a file above `max_file_size` or unreadable. `jccs/syntax-error` marks code the
 parser could not read: **JCCS** does not expand macros, so unusual macro code or a type from a header outside the
-project can confuse it. Both are `info` items.
+project can confuse it. For a file of an addon language, the frontend of the addon reports the regions it could not
+parse. Both are `info` items.
 
 **Fix:** raise `max_file_size` in `.JCCS/.jccs.ini`, or exclude the file when it is generated. For a parse error,
 check that the reported line compiles, then run the check on that file alone to see what remains:
@@ -1091,6 +1096,15 @@ every installed addon:
 jccs addons --check
 ```
 
+`jccs update` warns before it installs a version that would leave an addon in this state (since 3.0.0):
+
+```text
+jccs: warning: the addon jccs-python 1.0.0 will be invalid: JCCS 4.0.0 provides jccs_api 2 and this JCCS jccs_api 1.0; it stays unused until a version for that API is installed
+```
+
+The update still runs. Install a version of the addon for the new API, or go back with `jccs update --rollback`. See
+[Keep your addons](guides/updating.md#keep-your-addons).
+
 ## Invalid addon manifest
 
 ```text
@@ -1175,6 +1189,58 @@ jccs addons --test --filter addons/sample/rules/sample/style/keyword_case/bad_1
 ```
 
 See [Test an addon](addons/testing.md#ship-self-test-cases).
+
+## A frontend raised on a file
+
+```text
+broken.smp:1:1: fatal [jccs/analysis-error] the sample frontend (addon sample 0.1.0) raised on this file, so its checks were skipped: RuntimeError: cannot tokenize this file; report it at https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues
+```
+
+```text
+Result: ERROR (1 file(s) could not be analysed)
+```
+
+**Cause:** the frontend of the file's language, provided by the addon the message names, crashed while analysing the
+file. It is a bug of the addon, not of the checked code. No rule checked that file; the other files were checked, and
+`jccs check` exits with `1`, even with `--exit-zero`. The results of the run are not cached.
+
+**Fix:** report the message to the addon, at the address it gives, with the output of `jccs info --build` and the
+smallest file that reproduces it. Until a fixed version is installed, exclude the file, or check the project without
+the addon:
+
+```bash
+jccs check --no-addons
+```
+
+`jccs explain jccs/analysis-error` prints this advice. See [When a frontend raises](addons/frontend.md#when-a-frontend-raises).
+
+## Addon setting refused
+
+```text
+jccs: error: /home/user/project/.JCCS/.jccs.ini:8: max_statements = 900 is more than 500.
+hint: Set max_statements in [addon:sample] to 500 or less.
+```
+
+**Cause:** the addon checks its `[addon:<name>]` values when the configuration loads, and refused the value of the key
+at that line. The message and the hint come from the addon. A file the frontend reads, such as `pyproject.toml`, may be
+refused the same way, with its own path and line. The run stops with exit code `3` before any file is analysed.
+
+**Fix:** change the value as the hint says. `jccs addons --show <name>` lists the keys of the addon and their
+defaults, and `jccs explain <addon>:<code>` explains an error code of the addon.
+
+## Unreadable project file
+
+```text
+jccs: error: sample.toml: Unreadable project file: it is not valid UTF-8.
+hint: The frontend of an enabled addon reads this file (project_files of its language): make it a small UTF-8 text file.
+```
+
+**Cause:** the language of an enabled addon reads this file of the project root to resolve a setting, and **JCCS**
+cannot give it its text: the file is not valid UTF-8, is larger than 256 KiB, is not a regular file, or cannot be read.
+The run stops with exit code `3`.
+
+**Fix:** save the file as UTF-8 text, or check its permissions. When the project does not use the language, leave it
+out of `[jccs] languages`: **JCCS** reads the files of the checked languages only.
 
 ## See also
 

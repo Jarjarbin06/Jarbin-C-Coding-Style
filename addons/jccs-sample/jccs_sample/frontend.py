@@ -7,6 +7,7 @@
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import Layer
@@ -47,6 +48,13 @@ TRIVIA_KINDS: frozenset[str] = frozenset({"newline", "whitespace", "comment"})
 
 # Every token kind the tokenizer produces.
 TOKEN_KINDS: frozenset[str] = frozenset({kind for kind, _ in TOKEN_PATTERNS} | {KEYWORD_KIND})
+
+# Common token kinds of JCCS (`jccs_api.analysis.CommonTokenKind`) that stand for sample kinds, so that rules using
+# the vanilla generic primitives (`token_forbid`) may name them: `kinds = punctuator` means the sample `symbol` tokens.
+TOKEN_ALIASES: Mapping[str, frozenset[str]] = MappingProxyType({
+    "identifier": frozenset({"word"}),
+    "punctuator": frozenset({"symbol"}),
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,13 +243,13 @@ class SampleFrontend(LanguageFrontend):
         layers : frozenset[Layer]
             REPOSITORY, TEXT and TOKENS.
         vocabulary : Vocabulary
-            Token kinds and trivia kinds.
+            Token kinds, trivia kinds, contexts and the common kinds aliased to sample kinds.
     """
 
     name = "sample"
     version = "1"
     layers = frozenset({Layer.REPOSITORY, Layer.TEXT, Layer.TOKENS})
-    vocabulary = Vocabulary(token_kinds=TOKEN_KINDS, trivia_kinds=TRIVIA_KINDS, contexts=frozenset({"comment", "string"}))
+    vocabulary = Vocabulary(token_kinds=TOKEN_KINDS, trivia_kinds=TRIVIA_KINDS, contexts=frozenset({"comment", "string"}), aliases=TOKEN_ALIASES)
 
     def analyse(self, source: SourceFile, hints: Mapping[str, Any]) -> SampleUnit:
         """

@@ -89,7 +89,7 @@ The group holds the tests `manifest`, `rules`, `primitives`, `fixers` and one `f
 
 | Helper | Checks |
 |---|---|
-| `check_manifest(addon)` | API version, every lazy reference (import and type), package-data folders, no module importing `sources` |
+| `check_manifest(addon)` | API version, every lazy reference (import and type), package-data folders, no module importing `sources`, `validate_settings` accepts the defaults |
 | `check_rules(addon, rules=())` | Every rule file loads, every example passes, fixes reach a fixpoint and are idempotent |
 | `check_primitives(addon, rules=())` | Declarations, bare unique kinds, known languages, the same findings on two runs of the examples |
 | `check_fixers(addon, rules=())` | Bare unique kind, a description, used by a rule of the addon, idempotent on its examples |

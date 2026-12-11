@@ -986,7 +986,7 @@ Every command exits 1 on an internal error. In 3.0.0, every command that loads t
 | `--no-backup`, `--rollback <ID\|latest>` | `check` | fixing safety (plan 07)                        | implemented                                             |
 | `--write-baseline <path>`                | `check` | creating baselines (plan 06)                   | proposed                                                |
 | `--color auto\|always\|never`            | global  | CI logs rendering ANSI without a TTY           | proposed                                                |
-| `--unsafe-fixes`                         | `check` | non-whitespace fixes (plan 07)                 | proposed                                                |
+| `--unsafe-fixes`                         | `check` | non-whitespace fixes (plan 07)                 | implemented (3.0.0)                                     |
 | `--scope project\|user`                  | `rule`  | where mutations are written (plans 03, 05)     | proposed                                                |
 | `--force`, `--dry-run`                   | `rule`  | overwrite on `--create`/`--import`, previews   | proposed                                                |
 | `--allow-plugins`                        | `check` | plugin rules (plan 03)                         | superseded by ADD-01 (`[addons] enable`, `--no-addons`) |

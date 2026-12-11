@@ -80,7 +80,12 @@ ADDONS_KEYS: tuple[KeyBinding, ...] = (
     KeyBinding("project.addons.copy_install", ("I",), SCOPE_ADDONS, "Copy the install command", show=False),
     KeyBinding("project.addons.test", ("t",), SCOPE_ADDONS, "Test the addon (addons --test <name>)"),
     KeyBinding("project.addons.test_all", ("T",), SCOPE_ADDONS, "Test every addon (addons --test)", show=False),
+    KeyBinding("project.addons.rerun_failed", ("F",), SCOPE_ADDONS, "Rerun the failed addon tests", show=False),
     KeyBinding("project.addons.export_tests", ("X",), SCOPE_ADDONS, "Export the test report", show=False),
+    KeyBinding("project.addons.enable", ("e",), SCOPE_ADDONS, "Enable the addon in the project ([addons] enable)"),
+    KeyBinding("project.addons.disable", ("d",), SCOPE_ADDONS, "Disable the addon in the project"),
+    KeyBinding("project.addons.settings", ("o",), SCOPE_ADDONS, "Settings of the addon ([addon:<name>])", show=False),
+    KeyBinding("project.addons.machine_disable", ("D",), SCOPE_ADDONS, "Disable or enable the addon on this machine (global [addons] disable)", show=False),
 )
 
 # Keys of the project tab (scope "project.<sub-tab>").

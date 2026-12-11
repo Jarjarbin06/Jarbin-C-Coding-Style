@@ -170,8 +170,8 @@ def addon_presets(services: Services, *, no_addons: bool = False, manifests: Map
 def completion_addons(services: Services, *, no_addons: bool = False) -> Any:
     """
         Installed addons a completion script embeds when it is generated (plan 18, section 11.9): names, versions,
-        languages and preset names, from the manifests and the preset files only (no frontend, primitive or fixer is
-        imported).
+        languages, preset names, rulesets, and the names, categories and codes of their rules, from the manifests and
+        the data directories only (preset, ruleset and rule files; no frontend, primitive or fixer is imported).
 
         Parameters
         ----------
@@ -185,7 +185,7 @@ def completion_addons(services: Services, *, no_addons: bool = False) -> Any:
         CompletionAddons
             The data (`NO_ADDONS` without usable addon).
     """
-    from sources.cli.completion import NO_ADDONS, CompletionAddons
+    from sources.cli.completion import NO_ADDONS, CompletionAddons, code_prefixes, ruleset_rows, set_rules
     from sources.configs.preset import parse_preset_text
     from sources.constants import PRESET_FILE_SUFFIX, PRESET_NAME_PATTERN, PRESET_SECTION
 
@@ -205,8 +205,42 @@ def completion_addons(services: Services, *, no_addons: bool = False) -> Any:
             entry: Any = meta.entries.get("description") if meta is not None else None
             summary: str = entry.values[0] if entry is not None and entry.values else f"preset of the addon {owner.addon}"
             rows.append((f"{owner.addon}:{path.stem}", summary))
+    rules: list[Any] = []
+    rulesets: list[tuple[str, str, str]] = []
+    prefixes: set[str] = set()
+    for name, manifest in manifests.items():
+        folders: list[Path] = ruleset_folders(manifest)
+        rules.extend(set_rules(name, folders))
+        rulesets.extend(ruleset_rows(folders))
+        prefixes.update(code_prefixes(folders))
     return CompletionAddons(
         addons=tuple((name, versions.get(name, "0"), str(manifest.summary)) for name, manifest in manifests.items()),
         languages=tuple(language.name for manifest in manifests.values() for language in manifest.languages),
         presets=tuple(rows),
+        rules=tuple(rules),
+        rulesets=tuple(rulesets),
+        code_prefixes=tuple(sorted(prefixes)),
     )
+
+
+def ruleset_folders(manifest: Any) -> list[Path]:
+    """
+        Set folders of an addon (sub-directories of its `rulesets` package-data directory), read without importing
+        anything but the manifest (plan 18, section 11.9).
+
+        Parameters
+        ----------
+        manifest : Any
+            The `Addon`.
+
+        Returns
+        ----------
+        list[Path]
+            The folders that hold a `ruleset.ini`, sorted by name (hidden and `_` folders skipped).
+    """
+    from sources.constants import RULESET_FILE_NAME
+
+    directory: Path | None = manifest.data_directory(manifest.rulesets)
+    if directory is None or not directory.is_dir():
+        return []
+    return sorted(path for path in directory.iterdir() if path.is_dir() and not path.name.startswith(("_", ".")) and (path / RULESET_FILE_NAME).is_file())

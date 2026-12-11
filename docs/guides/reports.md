@@ -351,8 +351,8 @@ The text report starts with a `Rulesets` line when a language uses another rules
 ```text
 Rulesets: c=linux
 
-src/main.c:14:13: major [LNX-L4:binary_operator] operator '+' must have one space on each side
-src/main.c:14:16: major [LNX-G1] trailing whitespace
+src/main.c:14:13: major [CLINUX-L4:binary_operator] operator '+' must have one space on each side
+src/main.c:14:16: major [CLINUX-G1] trailing whitespace
 ...
 ```
 
@@ -363,7 +363,7 @@ src/main.c:14:16: major [LNX-G1] trailing whitespace
 | `sarif`  | `runs[0].properties.rulesets`; `ruleset` in the `properties` of each rule descriptor      |
 | `junit`  | `<property name="ruleset.c" value="jccs:linux" />` at the start of each `<testsuite>`     |
 | `html`   | `rulesets c: jccs:linux` in the header; a **Ruleset** filter when items mix rulesets      |
-| `github` | Nothing; the codes (`LNX-G1`) show the ruleset                                            |
+| `github` | Nothing; the codes (`CLINUX-G1`) show the ruleset                                         |
 
 Custom rules of the project run with every ruleset, unless their file lists some under `rulesets`. Their ID is
 `project:<category>/<name>`, and the SARIF and HTML reports give them the ruleset `project`. Scripts that read 2.x

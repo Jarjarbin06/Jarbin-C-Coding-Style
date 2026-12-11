@@ -43,6 +43,82 @@ GROUP_INDENT: int = 4
 COLUMN_WIDTHS: dict[str, int] = {"code": 8, "severity": 7, "detection": 5, "status": 11, "origin": 8, "fix": 5, "hits": 5}
 
 
+def node_languages(model: RulesModel, key: str) -> tuple[str, ...]:
+    """
+        Languages a Catalogue node chooses the set of (ui/06 section 2): the language of a ruleset node, the
+        languages of the sets of a package node; none for a category or the custom rules.
+
+        Parameters
+        ----------
+        model : RulesModel
+            The model.
+        key : str
+            Node key: package (`jccs`), qualified set (`jccs:epitech`) or group.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The languages, in the order of the sets.
+    """
+    if key in model.rulesets:
+        return (model.rulesets[key].language,)
+    if ":" in key or "/" in key:
+        return ()
+    return tuple(dict.fromkeys(info.language for info in model.rulesets.values() if info.package == key))
+
+
+def ruleset_choices(model: RulesModel, language: str) -> list[tuple[str, str]]:
+    """
+        Sets of a language for the Ruleset choice: qualified name and label (`linux  Linux kernel coding style
+        (selected)`).
+
+        Parameters
+        ----------
+        model : RulesModel
+            The model.
+        language : str
+            Language.
+
+        Returns
+        ----------
+        list[tuple[str, str]]
+            (qualified, label) pairs, in the order of the tree.
+    """
+    choices: list[tuple[str, str]] = []
+    for qualified, info in model.rulesets.items():
+        if info.language != language:
+            continue
+        notes: list[str] = [note for note, on in (("selected", info.selected), ("default", info.default)) if on]
+        choices.append((qualified, f"{qualified}  {info.title}" + (f" ({', '.join(notes)})" if notes else "")))
+    return choices
+
+
+def ruleset_value(model: RulesModel, language: str, qualified: str) -> str:
+    """
+        Value written in `[rulesets] <language>` for a chosen set: empty for the default set, the bare name when no
+        other set of the language has it, else the qualified name.
+
+        Parameters
+        ----------
+        model : RulesModel
+            The model.
+        language : str
+            Language.
+        qualified : str
+            Chosen set.
+
+        Returns
+        ----------
+        str
+            The value.
+    """
+    info: Any = model.rulesets[qualified]
+    if info.default:
+        return ""
+    same: int = sum(1 for other in model.rulesets.values() if other.language == language and other.name == info.name)
+    return info.name if same == 1 else qualified
+
+
 class CatalogueView(Vertical):
     """
         Catalogue sub-tab (ui/06 section 4): filters, the rule tree with tri-state boxes and columns, the preview pane
@@ -841,6 +917,10 @@ class CatalogueView(Vertical):
                 MenuEntry("Toggle the rules shown", lambda: pane.toggle_node(ref, self._shown), key="Space"),
                 MenuEntry("Copy as JSON (rules shown)", pane.action_copy_json, key="c"),
             ]
+            languages: tuple[str, ...] = node_languages(model, ref.category)
+            if languages:
+                refusal: str = self.ruleset_refusal() or ""
+                entries.append(MenuEntry(f"Ruleset of {', '.join(languages)}...", (lambda: self.choose_ruleset(ref.category)) if not refusal else None, refusal, key="L"))
             self.app.open_menu(ref.category, entries, event.at)  # type: ignore[attr-defined]
             return
         view: RuleView = model.rules[ref.rule_id]
@@ -1130,6 +1210,118 @@ class CatalogueView(Vertical):
         """
         self.sort_reverse = not self.sort_reverse
         self._rebuild_tree()
+
+    def ruleset_refusal(self) -> str | None:
+        """
+            Why `[rulesets]` cannot be written now, None when it can.
+
+            Returns
+            ----------
+            str | None
+                The reason.
+        """
+        pane: Any = rules_pane(self)
+        refusal: str | None = pane.write_refusal()
+        if refusal is not None:
+            return refusal
+        if self.app.session.root is None and self.app.session.config_file is None:  # type: ignore[attr-defined]
+            return "Open a project first."
+        if len(pane.changes):
+            return f"Save or revert the {len(pane.changes)} pending rule changes first (Ctrl+S, u)."
+        return None
+
+    def action_ruleset(self) -> None:
+        """
+            `L`: the Ruleset action of the cursor node (ui/06 section 2, plan 22 SET-13): on a package or ruleset node,
+            choose the set of its language, then `[rulesets] <language> = <set>` is written after a diff preview.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        model: RulesModel | None = rules_pane(self).model
+        ref: NodeRef | None = self.cursor_ref()
+        if model is None or ref is None:
+            return
+        key: str = ref.category if ref.kind == "category" else (model.rules[ref.rule_id].group_keys[1] if ref.rule_id in model.rules and len(model.rules[ref.rule_id].group_keys) > 1 else "")
+        if not node_languages(model, key):
+            self.app.toast("Put the cursor on a package or a ruleset: their language gets the set.", "warning")  # type: ignore[attr-defined]
+            return
+        self.choose_ruleset(key)
+
+    def choose_ruleset(self, key: str) -> None:
+        """
+            Ask the language (a package with several) then its set, and propose `[rulesets] <language> = <set>`
+            through the Configuration save path (validation, diff, write); the default set writes an empty value.
+
+            Parameters
+            ----------
+            key : str
+                Package (`jccs`) or qualified set (`jccs:linux`) of the node.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        refusal: str | None = self.ruleset_refusal()
+        if refusal is not None:
+            self.app.toast(refusal, "warning")  # type: ignore[attr-defined]
+            return
+        model: RulesModel | None = rules_pane(self).model
+        if model is None:
+            return
+        languages: tuple[str, ...] = node_languages(model, key)
+
+        def language_chosen(language: str | None) -> None:
+            if language is None or model is None:
+                return
+            choices: list[tuple[str, str]] = ruleset_choices(model, language)
+            current: str = next((qualified for qualified, info in model.rulesets.items() if info.language == language and info.selected), choices[0][0])
+            preferred: str = key if key in model.rulesets and model.rulesets[key].language == language else current
+            self.app.push_screen(ChoiceModal(f"Ruleset of {language}", choices, preferred), lambda chosen: chosen and self.write_ruleset(language, chosen))
+        if len(languages) == 1:
+            language_chosen(languages[0])
+        else:
+            self.app.push_screen(ChoiceModal("Language", [(language, language) for language in languages], languages[0]), language_chosen)
+
+    def write_ruleset(self, language: str, qualified: str) -> None:
+        """
+            Propose `[rulesets] <language> = <set>` to the Configuration save path: the bare set name when no other
+            package has a set of that name for the language, else the qualified name; empty for the default set.
+
+            Parameters
+            ----------
+            language : str
+                Language.
+            qualified : str
+                Chosen set (`jccs:linux`).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        from sources.ui.tabs.project.configuration import ConfigurationView
+
+        model: RulesModel | None = rules_pane(self).model
+        if model is None:
+            return
+        value: str = ruleset_value(model, language, qualified)
+        session: Any = self.app.session  # type: ignore[attr-defined]
+        path, scope = self.app.backend.project.config_path(session.root, session.config_file)  # type: ignore[attr-defined]
+        if path is None:
+            return
+        flag: str | None = next((item for item in session.rulesets if (item.partition("=")[0] if "=" in item else
+                                                                     next((info.language for info in model.rulesets.values() if item in (info.name, info.qualified)), "")) == language), None)
+
+        def saved() -> None:
+            if flag is not None:
+                self.app.toast(f"[rulesets] {language} saved; this session keeps --ruleset {flag} until jccs ui is started without it.", "warning")  # type: ignore[attr-defined]
+        configuration: Any = self.app.pane("project").query_one(ConfigurationView)  # type: ignore[attr-defined]
+        configuration.propose_change(path, scope, f"Ruleset of {language}", lambda draft: draft.set_value("rulesets", language, value),
+                                     title=f"[rulesets] {language} = {value or '(default set)'}", after=saved)
 
     def action_copy_command(self) -> None:
         """

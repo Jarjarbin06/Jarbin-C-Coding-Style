@@ -100,21 +100,21 @@ file.
 
 ## Codes you can explain
 
-| Form              | Example                                  | Explains                                              |
-|-------------------|------------------------------------------|-------------------------------------------------------|
-| Rule code         | `C-F4`, `c-f4`, `LNX-G1`                 | The rule with that code, in any ruleset               |
-| Qualified rule ID | `jccs:epitech/functions/number_of_lines` | That rule, built-in or custom (`project:` prefix)     |
-| Check selector    | `C-L3:comma`                             | The rule, with that check marked by `>`               |
-| Alias             | a value of `aliases`                     | The rule that declares the alias                      |
-| Custom code       | the `code` of a custom rule              | That custom rule of the project                       |
-| Internal code     | `jccs/syntax-error`                      | A diagnostic of **JCCS** itself                       |
-| Addon error code  | `sample:E0001`                           | An error of an installed [addon](addons.md)           |
+| Form              | Example                                  | Explains                                          |
+|-------------------|------------------------------------------|---------------------------------------------------|
+| Rule code         | `C-F4`, `c-f4`, `CLINUX-G1`              | The rule with that code, in any ruleset           |
+| Qualified rule ID | `jccs:epitech/functions/number_of_lines` | That rule, built-in or custom (`project:` prefix) |
+| Check selector    | `C-L3:comma`                             | The rule, with that check marked by `>`           |
+| Alias             | a value of `aliases`                     | The rule that declares the alias                  |
+| Custom code       | the `code` of a custom rule              | That custom rule of the project                   |
+| Internal code     | `jccs/syntax-error`                      | A diagnostic of **JCCS** itself                   |
+| Addon error code  | `sample:E0001`                           | An error of an installed [addon](addons.md)       |
 
 A rule of a ruleset that the project does not select is explained too. A 2.x rule ID such as
 `functions/number_of_lines` is refused with exit code `2` and the qualified ID to use.
 
-The internal codes are `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`, `jccs/fix-rejected` and
-`jccs/internal-error`. Their explanation gives the reason and the fix:
+The internal codes are `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`, `jccs/fix-rejected`,
+`jccs/internal-error` and `jccs/analysis-error`. Their explanation gives the reason and the fix:
 
 ```bash
 jccs explain jccs/syntax-error
@@ -198,24 +198,25 @@ C-A3	Line break at the end of file
 jccs:epitech/extensions/language_extensions	Language extensions
 
 c: jccs:gnu, GNU Coding Standards
-GNU-A1	No arbitrary limits
-GNU-A2	System call errors
-GNU-A3	Memory allocation
+CGNU-A1	No arbitrary limits
+CGNU-A2	System call errors
+CGNU-A3	Memory allocation
 ...
-GNU-V9	Command-line option variables
+CGNU-V9	Command-line option variables
 
 c: jccs:linux, Linux kernel coding style
-LNX-A1	Allocating memory
-LNX-A2	Kernel macros
-LNX-A3	Crashing the kernel
+CLINUX-A1	Allocating memory
+CLINUX-A2	Kernel macros
+CLINUX-A3	Crashing the kernel
 ...
-LNX-V5	Using bool
+CLINUX-V5	Using bool
 
 Internal codes
 jccs/syntax-error	Syntax error
 ...
 jccs/fix-rejected	Fix rejected
 jccs/internal-error	Internal error
+jccs/analysis-error	Analysis error
 ```
 
 `--json` prints one JSON object instead of the text, for scripts and editors:

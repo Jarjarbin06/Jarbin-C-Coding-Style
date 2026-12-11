@@ -314,8 +314,8 @@ jccs:epitech / control_structures (c)
   C-C2    ternary_operators        major  stable     on   Ternary operators
 
 jccs:gnu / control_structures (c)
-  GNU-C2  assignment_in_condition  minor  stable     not selected  No assignment in an if condition
-  GNU-C1  nested_if_statements     major  stable     not selected  Nested if statements
+  CGNU-C2  assignment_in_condition  minor  stable     not selected  No assignment in an if condition
+  CGNU-C1  nested_if_statements     major  stable     not selected  Nested if statements
 ...
 
 8 rule(s), 3 active, 5 not selected.

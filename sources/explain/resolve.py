@@ -13,7 +13,7 @@ from sources.rules.definition import RuleDefinition
 from sources.rules.rulesets import PACKAGE_SEPARATOR, RulesetSelection
 
 
-# Shape of a rule code of any set (`C-F4`, `c-l3`, `LNX-F1`, `PRJ-T1`).
+# Shape of a rule code of any set (`C-F4`, `c-l3`, `CLINUX-F1`, `PRJ-T1`).
 EPITECH_CODE_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z]+-[A-Za-z]+[0-9]+")
 
 # Hint of an identifier that matches nothing and resembles nothing.

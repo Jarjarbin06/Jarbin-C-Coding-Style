@@ -7,8 +7,9 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.configs.project import ensure_project_directory, find_project_root, load_project_config
 from sources.constants import CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
 from sources.engine.api import CheckOptions, check_project
-from sources.engine.scanner import discover_files, load_files
+from sources.engine.scanner import PROJECT_FILE_MAX_SIZE, discover_files, load_files, read_project_files
 from sources.enums import ExitCode, SeverityLevel
+from sources.errors.base import error_message
 from sources.errors.config import ProjectConfigError, UnknownSelectorError
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UsageError
@@ -95,6 +96,33 @@ def JT_discover_and_load() -> None:
         Assertion.eq(paths, ["a.c", "big.c"], "invalid discovery")
         loaded = load_files(root, paths, max_file_size=10)
         Assertion.eq((list(loaded.contents), list(loaded.skipped)), (["a.c"], ["big.c"]), "size cap ignored")
+
+
+def JT_read_project_files() -> None:
+    """
+        `read_project_files` reads the declared project files from the root, once each, sorted, and leaves out a file
+        the project does not have; a directory, a file above PROJECT_FILE_MAX_SIZE or a file that is not UTF-8 is a
+        configuration error naming its path.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        _write(root, {"pyproject.toml": "[project]\nrequires-python = \">=3.12\"\n", "conf/demo.toml": "keyword = def\n"})
+        texts = read_project_files(root, ["pyproject.toml", "missing.toml", "conf/demo.toml", "pyproject.toml"])
+        Assertion.eq(dict(texts), {"conf/demo.toml": "keyword = def\n", "pyproject.toml": "[project]\nrequires-python = \">=3.12\"\n"}, "texts")
+        Assertion.eq(list(texts), ["conf/demo.toml", "pyproject.toml"], "order")
+        Assertion.eq(dict(read_project_files(root, [])), {}, "nothing declared")
+        (root / "big.toml").write_text("x" * (PROJECT_FILE_MAX_SIZE + 1), encoding="utf-8")
+        (root / "latin.toml").write_bytes(b"name = \xe9\n")
+        (root / "folder.toml").mkdir()
+        for name, reason in (("big.toml", f"it is larger than {PROJECT_FILE_MAX_SIZE} bytes"), ("latin.toml", "it is not valid UTF-8"), ("folder.toml", "it is not a regular file")):
+            error = expect_error(ProjectConfigError, read_project_files, root, [name], message=f"{name} accepted")
+            if error is not None:
+                Assertion.eq((error.path, error_message(error), int(error.exit_code)), (name, f"{name}: Unreadable project file: {reason}.", 3), name)
 
 
 def JT_discover_ignored_root() -> None:

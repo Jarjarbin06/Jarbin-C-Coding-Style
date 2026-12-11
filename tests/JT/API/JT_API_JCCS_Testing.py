@@ -328,7 +328,7 @@ def JT_kit_run_check_addons() -> None:
     both: CheckResult = run_check(files, addons=(sample,), only=(SAMPLE_CASE, TRAILING))
     Assertion.eq(both.codes, (f"hello.smp:1:{SAMPLE_CASE}", f"main.c:3:{TRAILING}"), "both languages")
     only_sample: CheckResult = run_check(files, addons=(sample,), languages=("sample",))
-    Assertion.eq(only_sample.codes, (f"hello.smp:1:{SAMPLE_CASE}",), "languages=('sample',)")
+    Assertion.eq(only_sample.codes, ("hello.smp:1:sample:sample/naming/file_names", f"hello.smp:1:{SAMPLE_CASE}"), "languages=('sample',)")
     Assertion.eq(only_sample.report.addons.names, ("sample",), "addons of the report")
     only_c: CheckResult = run_check(files, addons=(sample,), languages="c", only=(TRAILING,))
     Assertion.eq(only_c.codes, (f"main.c:3:{TRAILING}",), "languages='c'")

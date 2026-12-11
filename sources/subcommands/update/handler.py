@@ -7,10 +7,19 @@ from typing import Any
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.constants import INSTALL_ROOT, METHOD_GIT, METHOD_RELEASE, PROGRAM_NAME, PROGRAM_VERSION
 from sources.enums import ExitCode
+from sources.errors.base import JccsError
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UsageError
 from sources.integrations.git.repository import run_git
-from sources.integrations.update.addons import AddonDistribution, conflict_warning, incompatible, installed_addons
+from sources.integrations.update.addons import (
+    AddonDistribution,
+    TargetApi,
+    api_problem,
+    installed_addons,
+    invalid_addons,
+    revision_warning,
+    target_api,
+)
 from sources.integrations.update.installers import (
     INSTALLER_PIPX,
     INSTALLER_UV,
@@ -263,10 +272,11 @@ def _save(context: UpdateContext) -> None:
         raise ProjectEnvironmentError(f"Cannot write the update state in '{context.state_directory}': {error.strerror}.") from None
 
 
-def _warn_conflicts(context: UpdateContext, version: str) -> tuple[AddonDistribution, ...]:
+def _target_api(context: UpdateContext, version: str, release: Release | None) -> TargetApi:
     """
-        Warn, before installing, about every addon whose `Requires-Dist` refuses the target JCCS version (plan 18,
-        sections 8 and 11.8). The update goes on: the addon becomes invalid until a compatible version is installed.
+        Addon API of the target release (plan 18, section 8): the `Addon API:` line of its release notes, read only
+        when an addon is installed; when the notes cannot be read (offline, no section), the API major tied to the
+        JCCS major.
 
         Parameters
         ----------
@@ -274,19 +284,62 @@ def _warn_conflicts(context: UpdateContext, version: str) -> tuple[AddonDistribu
             The context.
         version : str
             Target JCCS version.
+        release : Release | None
+            Target release (None for a rollback: no notes are read).
 
         Returns
         ----------
-        tuple[AddonDistribution, ...]
-            The addons that refuse it.
+        TargetApi
+            The API.
     """
-    conflicts: tuple[AddonDistribution, ...] = incompatible(context.addons, version)
-    for addon in conflicts:
-        context.services.stderr.write(f"jccs: warning: {conflict_warning(addon, version)}\n")
-    return conflicts
+    notes: str | None = None
+    if context.addons and release is not None:
+        try:
+            notes = release_notes(context.fetch, context.environment or context.services.env, release)
+        except (JccsError, OSError, ValueError):
+            notes = None
+    return target_api(version, notes)
 
 
-def _addons_kept(context: UpdateContext, version: str, failed: tuple[str, ...]) -> tuple[list[dict[str, Any]], str]:
+def _warn_conflicts(context: UpdateContext, version: str, release: Release | None = None) -> frozenset[str]:
+    """
+        Warn, before installing, about every addon the target release would make invalid (plan 18, sections 8 and
+        11.8): its `Requires-Dist` refuses the target JCCS version, or the target provides another API major (read
+        from its release notes, else from its version). The update goes on: the addon stays installed and unused
+        until a compatible version is installed. No addon code is imported.
+
+        Parameters
+        ----------
+        context : UpdateContext
+            The context.
+        version : str
+            Target JCCS version.
+        release : Release | None
+            Target release, for its notes.
+
+        Returns
+        ----------
+        frozenset[str]
+            Names of the addons that would be invalid.
+    """
+    if not context.addons:
+        return frozenset()
+    from sources.addons.manifest import supported_api
+
+    current: tuple[int, int] = supported_api()
+    target: TargetApi = _target_api(context, version, release)
+    reason: str | None = api_problem(target, current)
+    invalid: list[str] = []
+    for name, message in invalid_addons(context.addons, version, target, current):
+        context.services.stderr.write(f"jccs: warning: {message}\n")
+        invalid.append(name)
+    older: str | None = revision_warning(target, current) if reason is None else None
+    if older is not None:
+        context.services.stderr.write(f"jccs: warning: {older}\n")
+    return frozenset(invalid)
+
+
+def _addons_kept(context: UpdateContext, version: str, failed: tuple[str, ...], invalid: frozenset[str] = frozenset()) -> tuple[list[dict[str, Any]], str]:
     """
         What happened to the addons during an install (plan 18, section 11.8): re-injected (pipx), reinstalled
         (uv tool), or left in the environment (pip, git checkout). A failed `pipx inject` is reported on stderr with
@@ -300,6 +353,8 @@ def _addons_kept(context: UpdateContext, version: str, failed: tuple[str, ...]) 
             Version installed.
         failed : tuple[str, ...]
             `pipx inject` commands that failed.
+        invalid : frozenset[str]
+            Addons the installed version makes invalid (`_warn_conflicts`): `compatible` is false for them.
 
         Returns
         ----------
@@ -316,7 +371,7 @@ def _addons_kept(context: UpdateContext, version: str, failed: tuple[str, ...]) 
         if command is not None:
             context.services.stderr.write(f"jccs: warning: the addon {addon.distribution} was not injected again; run: {command}\n")
         entries.append({
-            "name": addon.name, "distribution": addon.distribution, "version": addon.version, "compatible": addon.accepts(version),
+            "name": addon.name, "distribution": addon.distribution, "version": addon.version, "compatible": addon.accepts(version) and addon.name not in invalid,
             "result": "failed" if command is not None else done, "command": command,
         })
     kept: list[str] = [f"{entry['distribution']} {entry['version']}" for entry in entries if entry["result"] != "failed"]
@@ -354,9 +409,9 @@ def _rollback(context: UpdateContext, as_json: bool, assume_yes: bool) -> ExitCo
     if not _confirm(context, f"Roll back {_describe(context)} to {previous.version}?", assume_yes):
         context.services.stderr.write("jccs: rollback cancelled\n")
         return ExitCode.OK
-    _warn_conflicts(context, previous.version)
+    invalid: frozenset[str] = _warn_conflicts(context, previous.version)
     failed: tuple[str, ...] = restore(context.target, previous, runner=context.runner, environment=context.environment, addons=context.addons)
-    entries, line = _addons_kept(context, previous.version, failed)
+    entries, line = _addons_kept(context, previous.version, failed, invalid)
     reference: str = previous.reference if context.target.method == METHOD_RELEASE else ""
     if context.target.method == METHOD_GIT:
         reference = run_git(context.target.location, "rev-parse", "HEAD", environment=context.environment).decode().strip()
@@ -465,7 +520,7 @@ def run_update(
         status: str = f"pinned to {new_pin}" if new_pin else "up to date"
         _emit(context, as_json, _payload(context, action, channel, latest, result="up_to_date", to=desired.version.text), f"{_describe(context)} is {status}.")
         return ExitCode.OK
-    _warn_conflicts(context, desired.version.text)
+    invalid: frozenset[str] = _warn_conflicts(context, desired.version.text, desired)
     if not _confirm(context, f"Update {_describe(context)} to {desired.version.text}?", assume_yes):
         services.stderr.write("jccs: update cancelled\n")
         return ExitCode.OK
@@ -475,7 +530,7 @@ def run_update(
         context.target, desired, context.current.text,
         fetch=context.fetch, runner=context.runner, environment=context.environment, state_directory=context.state_directory, addons=context.addons,
     )
-    entries, line = _addons_kept(context, desired.version.text, failed)
+    entries, line = _addons_kept(context, desired.version.text, failed, invalid)
     context.state.previous = previous
     context.state.channel = channel
     context.state.pinned = new_pin

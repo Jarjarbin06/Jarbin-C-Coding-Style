@@ -3,7 +3,7 @@
 Code:    sources/addons/, sources/subcommands/addons/, sources/errors/addons.py, sources/services.py
 Plans:   devs/plans/18-addon-system.md, devs/plans/19-public-api.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/22-rulesets.md, devs/plans/05-configuration-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 The addon loader: discovery of the installed and path addons, validation of their manifests, the `AddonSet` that
 extends the registries of a run, the two-phase loading of a project, and `jccs addons`.
@@ -79,7 +79,7 @@ importlib.metadata entry points (group jccs.addons)     JCCS_ADDON_PATH director
   -> configs/project.py:load_project_config              [addon:<name>] typed, languages and kinds checked
   -> addons/project.py:checked_languages                 [jccs] languages or every loaded language
        |
-  -> AddonSet.kinds, .languages, .primitives, .fixers, .fixer_names, .ruleset_folders(), .config_keys()
+  -> AddonSet.kinds, .languages, .primitives, .fixers, .fixer_names, .fixer_languages, .ruleset_folders(), .config_keys()
   -> rules/catalog.py:RuleCatalog.load(addons=)          addon rulesets, reader_registries
   -> engine/plan.py:build_plan(primitives=, languages=)  rules of other languages never bound
   -> engine/api.py:check_project                         file kinds, frontends, cache run_fingerprint(addons)
@@ -125,16 +125,18 @@ range), `invalid` (refused at import or validation), `disabled` (`AddonState`).
 `AddonSet(addons, disabled=, skipped=)` keeps the `LoadedAddon`s in dependency order. Its registries are
 `cached_property`s, built on first use:
 
-| Member               | Builds                                                                                   | Raises                                 |
-|----------------------|------------------------------------------------------------------------------------------|----------------------------------------|
-| `kinds`              | `KindRegistry` of `VANILLA_KINDS` plus every `Language.kind_specs`                       | `AddonConflictError` (language, claim) |
-| `languages`          | `LanguageRegistry` of the C, Make and addon frontends (`LazyRef` resolved, name checked) | `AddonLoadError`, `AddonConflictError` |
-| `primitives`         | Copy of the vanilla primitive registry plus `<addon>:<kind>` entries, frozen             | `AddonLoadError`                       |
-| `fixers`             | `<addon>:<kind>` -> fixer instance                                                       | `AddonLoadError`                       |
-| `fixer_names`        | Copy of the vanilla fixer-name registry plus the addon fixer names, frozen               | -                                      |
-| `ruleset_folders`    | `(addon, folder)` of every `<rulesets>/<set>/`                                           | -                                      |
-| `preset_directories` | `(addon, directory)` of every `presets` folder                                           | -                                      |
-| `config_keys(name)`  | `ArgumentSpec`s of the manifest `config` of one addon                                    | -                                      |
+| Member                     | Builds                                                                                                                                                                       | Raises                                            |
+|----------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
+| `kinds`                    | `KindRegistry` of `VANILLA_KINDS` plus every `Language.kind_specs`                                                                                                           | `AddonConflictError` (language, claim)            |
+| `languages`                | `LanguageRegistry` of the C, Make and addon frontends (`LazyRef` resolved, name checked), with a `LanguageOrigin` (addon, version, issues, project files) per addon language | `AddonLoadError`, `AddonConflictError`            |
+| `primitives`               | Copy of the vanilla primitive registry plus `<addon>:<kind>` entries, frozen                                                                                                 | `AddonLoadError`                                  |
+| `fixers`                   | `<addon>:<kind>` -> fixer instance                                                                                                                                           | `AddonLoadError`                                  |
+| `fixer_names`              | Copy of the vanilla fixer-name registry plus the addon fixer names, frozen                                                                                                   | -                                                 |
+| `fixer_languages`          | Languages of every fixer by `fix.kind` name: `VANILLA_FIXER_LANGUAGES` plus each addon fixer's `languages` (the addon's languages when empty, REG-11)                        | `AddonLoadError` (through `fixers`)               |
+| `ruleset_folders`          | `(addon, folder)` of every `<rulesets>/<set>/`                                                                                                                               | -                                                 |
+| `preset_directories`       | `(addon, directory)` of every `presets` folder                                                                                                                               | -                                                 |
+| `config_keys(name)`        | `ArgumentSpec`s of the manifest `config` of one addon                                                                                                                        | -                                                 |
+| `settings_validator(name)` | The function of the manifest `validate_settings` (resolved on each call), None without one; called by `configs/project.py:_validate_addon_settings`                          | `AddonLoadError` (broken reference, not callable) |
 
 Without addons, `primitives` and `fixer_names` return the frozen vanilla registries themselves. `EMPTY_ADDONS` is the
 set of a run without addons. Other members: `names`, `packages` (`jccs` then the addon names), `versions`,
@@ -155,11 +157,12 @@ set of a run without addons. Other members: `names`, `packages` (`jccs` then the
 
 ### 3.5 Inspection
 
-`check_candidate(candidate, candidates)` is `jccs addons --check`: import and validate, check the `requires` against
-the candidates, then build a one-addon `AddonSet` and touch `kinds`, `languages` (and each `vocabulary` reference),
-`primitives`, `fixers`, the `errors` and `selftest` references, every rule file (`jccs_api._rulesets.package_rules`)
-and every preset (`parse_preset_text`). It returns the first problem prefixed with the stage, or `None`; nothing is
-kept. `peek_manifest` imports without validation, to show the API of an invalid addon.
+`check_candidate(candidate, candidates)` is `jccs addons --check`: import and validate, check the `requires` against the
+candidates, then build a one-addon `AddonSet` and touch `kinds`, `languages` (and each `vocabulary` reference),
+`primitives`, `fixers`, the `errors` and `selftest` references, `settings_validator` (stage `validate_settings`), every
+rule file (`jccs_api._rulesets.package_rules`) and every preset (`parse_preset_text`). It returns the first problem
+prefixed with the stage, or `None`; nothing is kept. `peek_manifest` imports without validation, to show the API of an
+invalid addon.
 
 `package_rules(manifest, addons)` reads the rules of an addon with the registries of the given `AddonSet` (its own
 languages, kinds, primitives and fixer names, through `load_ruleset(..., languages)` and `load_rule_file(addons=)`),

@@ -1286,6 +1286,78 @@ def JT_rules_context_menu_and_narrow_layout() -> None:
         Assertion(facts["pending_hidden"], "pending pane shown at 80 columns")
 
 
+def JT_rules_ruleset_action() -> None:
+    """
+        The Ruleset action of the Catalogue (ui/06 section 2, plan 22 SET-13): on a ruleset node, `L` asks the set of
+        its language, then the diff of `[rulesets] c = linux` and the Configuration save path write it (the model
+        reloads with linux selected); the default set writes an empty value; a node without a language and pending
+        rule changes are refused. `node_languages` gives the languages of a package node.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.modals.dialogs import ChoiceModal
+    from sources.ui.modals.tools import DiffPreviewModal
+    from sources.ui.tabs.rules.catalogue import CatalogueView, node_languages, ruleset_choices, ruleset_value
+    from sources.ui.widgets.rule_tree import NodeRef, RuleTree
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, "[jccs]\nversion = 3\n")
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            pane: Any = await _open_rules(app, pilot)
+            model: Any = pane.model
+            facts: dict[str, Any] = {
+                "languages": (node_languages(model, "jccs"), node_languages(model, "jccs:linux"), node_languages(model, "jccs:epitech/functions")),
+                "choices": [qualified for qualified, _ in ruleset_choices(model, "c")],
+                "values": (ruleset_value(model, "c", "jccs:linux"), ruleset_value(model, "c", "jccs:epitech")),
+            }
+            catalogue: Any = pane.query_one(CatalogueView)
+            tree: RuleTree = catalogue.query_one(RuleTree)
+            tree.select_ref(NodeRef("category", "jccs:linux"))
+            tree.focus()
+            await pilot.pause()
+            await pilot.press("L")
+            await wait_for(pilot, lambda: isinstance(app.screen, ChoiceModal))
+            facts["preferred"] = app.screen._current
+            app.screen.dismiss("jccs:linux")
+            await wait_for(pilot, lambda: isinstance(app.screen, DiffPreviewModal))
+            facts["diff"] = list(app.screen.hunks[0].lines)
+            await pilot.click("#confirm")
+            await wait_idle(app, pilot)
+            await wait_for(pilot, lambda: pane.model is not None and not pane._loading and pane.model.rulesets["jccs:linux"].selected)
+            facts["selected"] = [qualified for qualified, info in pane.model.rulesets.items() if info.selected]
+            facts["file"] = _config(root).read_text(encoding="utf-8")
+            catalogue.write_ruleset("c", "jccs:epitech")
+            await wait_for(pilot, lambda: isinstance(app.screen, DiffPreviewModal))
+            await pilot.click("#confirm")
+            await wait_idle(app, pilot)
+            facts["default"] = _config(root).read_text(encoding="utf-8")
+            await wait_for(pilot, lambda: pane.model is not None and not pane._loading)
+            tree.select_ref(NodeRef("category", "jccs:epitech/functions"))
+            await pilot.pause()
+            catalogue.action_ruleset()
+            await pilot.pause()
+            pane.set_rule_on(pane.model.rules[NUMBER_OF_LINES], False, "catalogue")
+            facts["refusal"] = catalogue.ruleset_refusal()
+            facts["toasts"] = [notice.text for notice in app.notifications.notices]
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq(facts["languages"], (("c", "make"), ("c",), ()), "languages of the nodes")
+        Assertion.eq(sorted(facts["choices"]), ["jccs:epitech", "jccs:gnu", "jccs:linux"], "sets of c")
+        Assertion.eq(facts["values"], ("linux", ""), "written values")
+        Assertion.eq(facts["preferred"], "jccs:linux", "the set of the node is highlighted")
+        Assertion("+c = linux" in facts["diff"], f"diff: {facts['diff']}")
+        Assertion("jccs:linux" in facts["selected"] and "jccs:epitech" not in facts["selected"], f"selected: {facts['selected']}")
+        Assertion("[rulesets]\nc = linux" in facts["file"], f"file: {facts['file']}")
+        Assertion("c =\n" in facts["default"] or facts["default"].rstrip().endswith("c ="), f"default set: {facts['default']}")
+        Assertion(any("package or a ruleset" in text for text in facts["toasts"]), f"toasts: {facts['toasts']}")
+        Assertion("pending rule changes" in (facts["refusal"] or ""), f"refusal: {facts['refusal']}")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

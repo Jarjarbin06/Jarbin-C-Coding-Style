@@ -200,12 +200,14 @@ class ReportView:
             Returns
             ----------
             str | None
-                e.g. "Fixed: 12 fix(es) in 3 file(s)", or None when the run did not fix.
+                e.g. "Fixed: 12 fix(es) in 3 file(s)" ("Fixed: 12 fix(es) in 3 file(s), 2 unsafe" with --unsafe-fixes),
+                or None when the run did not fix.
         """
         if not self.report.fixing:
             return None
         files: int = len({record.path for record in self.report.fixes})
-        return f"Fixed: {len(self.report.fixes)} fix(es) in {files} file(s)"
+        unsafe: int = sum(1 for record in self.report.fixes if record.applicability == "unsafe")
+        return f"Fixed: {len(self.report.fixes)} fix(es) in {files} file(s)" + (f", {unsafe} unsafe" if unsafe else "")
 
     def severity_totals(self, diagnostics: tuple[Diagnostic, ...]) -> dict[str, int]:
         """

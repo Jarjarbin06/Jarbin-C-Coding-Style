@@ -3,7 +3,7 @@
 Code:    sources/analysis/
 Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/20-language-frontends.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
@@ -170,7 +170,11 @@ Queries for cross-file rules: `file`, `unit`, `language_unit`, `files_of_kind`, 
 `dependency_digest`. The context is immutable (mapping proxies); a fixed project is a new context. `_memo` keeps derived
 indexes (files by name, resolved includes, name digests) built on first use. `language_unit(path)` returns the unit of
 any file from the frontend of its language: the `CUnit` of a C file, otherwise `LanguageFrontend.analyse` with the hints
-of that language, kept in `_memo`; None for `other`, binary and skipped files.
+of that language (`language_hints`), kept in `_memo`; None for `other`, binary and skipped files, and for a file whose
+frontend raised (`analysis_failure`, `hints_failure`); a `ConfigError` of `hints` propagates. `frontend(language)` is
+the frontend configured with the `[addon:<name>]` values of its addon (`addon_settings`) and the texts of the project
+files its language declares (`project_files`, given by `build_project_context(project_files=)`); `languages.md` §4.6
+and §4.7.
 
 ### 9.1 Facts
 
@@ -258,4 +262,3 @@ LIMIT:     the C indexes (`function_definitions` and the others) stay fields of 
 of plan 20 (LANG-06) does not exist.
 LIMIT:     the dependency digest is conservative: any change of a declaration of a name the file writes changes it,
 even when no check reads that declaration (`project.py:dependency_digest`).
-TODO:      plan 04 still names tree-sitter (SRC-01) while the code is the hand-written parser; update the plan.

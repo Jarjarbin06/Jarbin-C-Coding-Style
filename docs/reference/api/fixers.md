@@ -96,10 +96,11 @@ Returning no edit means the diagnostic cannot be fixed mechanically (e.g. a comm
 
 Attributes:
 
-| Name          | Type  | Description                                    |
-|---------------|-------|------------------------------------------------|
-| `kind`        | `str` | Name used in `fix.kind`                        |
+| Name | Type | Description |
+|---|---|---|
+| `kind` | `str` | Name used in `fix.kind` |
 | `description` | `str` | What the fix does (shown in reports and diffs) |
+| `languages` | `tuple[str, ...]` | Languages whose files the fixer can fix. Empty means the languages of the addon that declares it (every language for an addon without one); vanilla fixers name theirs. A check whose `fix.kind` names a fixer that does not accept the rule's language is refused at load |
 
 Methods and properties:
 

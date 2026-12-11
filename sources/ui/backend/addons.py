@@ -1,3 +1,4 @@
+import configparser
 import dataclasses
 import io
 import json
@@ -9,7 +10,9 @@ from typing import Any
 
 from sources.addons.discovery import DISABLE_ADDONS_VARIABLE
 from sources.addons.install import install_command
-from sources.constants import ROOT_COMMAND
+from sources.addons.versions import REQUIREMENT_PATTERN
+from sources.configs.editor import IniEditor
+from sources.constants import ADDON_SECTION_PREFIX, FILES_SECTION, INTERNAL_ERROR_CODE, OVERRIDE_SECTION_PREFIX, ROOT_COMMAND, RULE_SECTION_PREFIX
 from sources.enums import AddonState, ExitCode
 from sources.errors.base import JccsError, error_message
 from sources.services import Services
@@ -25,6 +28,14 @@ SESSION_DISABLED_REASON: str = f"jccs ui --no-addons or {DISABLE_ADDONS_VARIABLE
 
 # Start of the message of the check refusal when no language is left to check (plan 18 ADD-23, ui/10 E140).
 NO_LANGUAGE_PREFIX: str = "no language to check"
+
+# Section and keys of `[addons]` (plan 18, section 7): `enable` in a project file, `disable` in the global file.
+ADDONS_SECTION: str = "addons"
+ENABLE_KEY: str = "enable"
+DISABLE_KEY: str = "disable"
+
+# End of the message of a crashed addon check: the issues URL of its manifest (`; report it at <url>`).
+ISSUES_SUFFIX: re.Pattern[str] = re.compile(r"; report it at (\S+)$")
 
 # Colour sequences of a job stderr (jobs run with FORCE_COLOR).
 COLOUR_SEQUENCE: re.Pattern[str] = re.compile(r"\x1b\[[0-9;]*m")
@@ -322,3 +333,321 @@ def addons_test_argv(name: str | None, pattern: str | None, seed: int | None, ti
     if timeout is not None:
         argv += ["--timeout", f"{timeout:g}"]
     return tuple(argv + ["-f", "json"])
+
+
+def crash_lines(rows: Sequence[Any], plural: Callable[[int, str], str]) -> list[str]:
+    """
+        Banner lines of the `jccs/internal-error` rows of a report (ui/10 E42 and E137): one line for the crashes of
+        JCCS itself, then one line per addon whose checks crashed, naming the addon (distribution and version, from
+        `data.addon`) and the issues URL its manifest declares (the end of the diagnostic message).
+
+        Parameters
+        ----------
+        rows : Sequence[Any]
+            FindingRow objects of the report.
+        plural : Callable[[int, str], str]
+            `plural(2, "internal error")` gives `2 internal errors`.
+
+        Returns
+        ----------
+        list[str]
+            The lines, empty without internal errors.
+    """
+    crashes: list[Any] = [row for row in rows if row.rule_id == INTERNAL_ERROR_CODE]
+    vanilla: list[Any] = []
+    by_addon: dict[str, list[Any]] = {}
+    for row in crashes:
+        data: Any = getattr(row.diagnostic, "data", None) or {}
+        addon: str = str(data.get("addon") or "")
+        if addon:
+            by_addon.setdefault(addon, []).append(row)
+        else:
+            vanilla.append(row)
+    lines: list[str] = []
+    if vanilla:
+        paths: list[str] = sorted({row.path for row in vanilla})
+        lines.append(f"{plural(len(vanilla), 'internal error')}: a check crashed on {', '.join(paths)}. Its results are missing for that file; "
+                     "report the bug with the log (System > Logs).")
+    for addon, items in sorted(by_addon.items()):
+        paths = sorted({row.path for row in items})
+        found: re.Match[str] | None = next((match for row in items if (match := ISSUES_SUFFIX.search(row.message)) is not None), None)
+        where: str = f" at {found.group(1)}" if found is not None else ""
+        lines.append(f"{plural(len(items), 'internal error')} in addon {addon}: a check crashed on {', '.join(paths)}. "
+                     f"Report them to the addon author{where}.")
+    return lines
+
+
+def list_items(value: str | None) -> list[str]:
+    """
+        Items of a list value as the configuration loader splits them: one per line when it spans several lines, else
+        comma-separated.
+
+        Parameters
+        ----------
+        value : str | None
+            Raw value (IniEditor.get), None when the key is absent.
+
+        Returns
+        ----------
+        list[str]
+            The items, stripped.
+    """
+    text: str = value or ""
+    separator: str = "\n" if "\n" in text else ","
+    return [item.strip() for item in text.split(separator) if item.strip()]
+
+
+def _write_list(editor: IniEditor, section: str, key: str, before: str | None, items: list[str]) -> None:
+    """
+        Write a list value back in the layout it had: comma-separated on one line, or one item per line.
+
+        Parameters
+        ----------
+        editor : IniEditor
+            The editor.
+        section : str
+            Section.
+        key : str
+            Key.
+        before : str | None
+            Raw value before the change.
+        items : list[str]
+            New items.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    if before is not None and "\n" in before and len(items) > 1:
+        editor.set(section, key, items)
+    else:
+        editor.set(section, key, ", ".join(items))
+
+
+def requirement_name(item: str) -> str:
+    """
+        Addon name of an `[addons] enable` entry (`python`, `cpp>=1.0,<2`).
+
+        Parameters
+        ----------
+        item : str
+            The entry.
+
+        Returns
+        ----------
+        str
+            The name, or the entry itself when it is not a requirement.
+    """
+    found: re.Match[str] | None = REQUIREMENT_PATTERN.fullmatch(item)
+    return found.group("name") if found is not None else item.strip()
+
+
+def enable_addon(editor: IniEditor, name: str) -> bool:
+    """
+        Add an addon to `[addons] enable` of a project configuration (ui/08 section 9), keeping the layout of the
+        list; the `[addons]` section is created when missing.
+
+        Parameters
+        ----------
+        editor : IniEditor
+            Editor of the draft text.
+        name : str
+            Addon name.
+
+        Returns
+        ----------
+        bool
+            Whether the list changed (False when the addon is already enabled).
+    """
+    before: str | None = editor.get(ADDONS_SECTION, ENABLE_KEY)
+    items: list[str] = list_items(before)
+    if any(requirement_name(item) == name for item in items):
+        return False
+    _write_list(editor, ADDONS_SECTION, ENABLE_KEY, before, [*items, name])
+    return True
+
+
+def _drop_items(editor: IniEditor, section: str, key: str, keep: Callable[[str], bool]) -> None:
+    """
+        Remove the items of a list value that `keep` refuses (the key stays, empty when no item is left).
+
+        Parameters
+        ----------
+        editor : IniEditor
+            The editor.
+        section : str
+            Section.
+        key : str
+            Key.
+        keep : Callable[[str], bool]
+            Whether an item stays.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    before: str | None = editor.get(section, key)
+    items: list[str] = list_items(before)
+    kept: list[str] = [item for item in items if keep(item)]
+    if len(kept) != len(items):
+        _write_list(editor, section, key, before, kept)
+
+
+def disable_addon(editor: IniEditor, name: str, languages: Sequence[str]) -> bool:
+    """
+        Remove an addon from a project configuration (ui/08 section 9) with everything that only exists with it, so
+        that the file stays valid for `jccs check` (plan 18, section 7.2): its `[addons] enable` entry, its
+        `[addon:<name>]` section, its languages in `[jccs] languages`, `[rulesets]` and `[files]`, and its rules in
+        `[rules]`, `[rule:<name>:...]` and `[override:<glob>]`.
+
+        Parameters
+        ----------
+        editor : IniEditor
+            Editor of the draft text.
+        name : str
+            Addon name.
+        languages : Sequence[str]
+            Languages the addon provides.
+
+        Returns
+        ----------
+        bool
+            Whether the addon was enabled (False: nothing changed).
+    """
+    if not any(requirement_name(item) == name for item in list_items(editor.get(ADDONS_SECTION, ENABLE_KEY))):
+        return False
+    owned: set[str] = set(languages)
+    prefix: str = f"{name}:"
+    _drop_items(editor, ADDONS_SECTION, ENABLE_KEY, lambda item: requirement_name(item) != name)
+    editor.remove_section(f"{ADDON_SECTION_PREFIX}{name}")
+    if editor.get("jccs", "languages") is not None:
+        _drop_items(editor, "jccs", "languages", lambda item: item not in owned)
+    for language in owned:
+        editor.remove_key("rulesets", language)
+    parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None)
+    parser.optionxform = str  # type: ignore[assignment,method-assign]
+    try:
+        parser.read_string(editor.text())
+    except configparser.Error:
+        parser = configparser.ConfigParser(interpolation=None)
+    if parser.has_section(FILES_SECTION):
+        for glob, value in parser.items(FILES_SECTION):
+            if value.strip().partition(":")[0] in owned:
+                editor.remove_key(FILES_SECTION, glob)
+    for section in editor.sections():
+        if section.startswith(f"{RULE_SECTION_PREFIX}{prefix}"):
+            editor.remove_section(section)
+        elif section == "rules" or section.startswith(OVERRIDE_SECTION_PREFIX):
+            for key in ("enable", "disable"):
+                if editor.get(section, key) is not None:
+                    _drop_items(editor, section, key, lambda item: not item.startswith(prefix))
+    return True
+
+
+def toggle_machine_disable(editor: IniEditor, name: str) -> bool:
+    """
+        Machine disable (ui/08 section 9): add the addon to `[addons] disable` of the global configuration, or remove
+        it when it is there. The global configuration never enables an addon (ADD-04).
+
+        Parameters
+        ----------
+        editor : IniEditor
+            Editor of the global draft text.
+        name : str
+            Addon name.
+
+        Returns
+        ----------
+        bool
+            True when the addon is now disabled on this machine, False when it was enabled again.
+    """
+    before: str | None = editor.get(ADDONS_SECTION, DISABLE_KEY)
+    items: list[str] = list_items(before)
+    if name in items:
+        _write_list(editor, ADDONS_SECTION, DISABLE_KEY, before, [item for item in items if item != name])
+        return False
+    _write_list(editor, ADDONS_SECTION, DISABLE_KEY, before, [*items, name])
+    return True
+
+
+def set_addon_settings(editor: IniEditor, name: str, values: Mapping[str, str]) -> None:
+    """
+        Write the `[addon:<name>]` section from the Settings form (ui/08 section 9): a non-empty value sets its key,
+        an empty one removes it (back to the manifest default); the section is created when missing and removed when
+        no key is left.
+
+        Parameters
+        ----------
+        editor : IniEditor
+            Editor of the draft text.
+        name : str
+            Addon name.
+        values : Mapping[str, str]
+            Raw value by key, "" for the default.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    section: str = f"{ADDON_SECTION_PREFIX}{name}"
+    for key, value in values.items():
+        if value.strip():
+            editor.set(section, key, value.strip())
+        else:
+            editor.remove_key(section, key)
+    if editor.has_section(section) and not _section_has_keys(editor.text(), section):
+        editor.remove_section(section)
+
+
+def _section_has_keys(text: str, section: str) -> bool:
+    """
+        Whether a section of an INI text holds at least one key (comments and blank lines do not count).
+
+        Parameters
+        ----------
+        text : str
+            The text.
+        section : str
+            Section name.
+
+        Returns
+        ----------
+        bool
+            True when it holds a key.
+    """
+    parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read_string(text)
+    except configparser.Error:
+        return True
+    return parser.has_section(section) and bool(parser.options(section))
+
+
+def spec_type(spec: Any) -> str:
+    """
+        Type of a setting as the Settings form and `jccs addons --show` print it: `int, minimum 1`, `enum: a|b`,
+        `list of str`.
+
+        Parameters
+        ----------
+        spec : ArgumentSpec
+            The key.
+
+        Returns
+        ----------
+        str
+            The text.
+    """
+    kind: str = str(getattr(spec.type, "value", spec.type))
+    if spec.choices:
+        kind += ": " + "|".join(spec.choices)
+    if spec.item_type is not None:
+        kind += f" of {getattr(spec.item_type, 'value', spec.item_type)}"
+    if spec.minimum is not None:
+        kind += f", minimum {spec.minimum:g}"
+    if spec.maximum is not None:
+        kind += f", maximum {spec.maximum:g}"
+    return kind

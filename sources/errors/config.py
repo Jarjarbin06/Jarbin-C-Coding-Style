@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
 from sources.enums import ExitCode
-from sources.errors.base import JccsError, suggestion_hint
+from sources.errors.base import JccsError, error_message, suggestion_hint
 
 
 def _located(message: str, path: str | None, line: int | None) -> str:
@@ -42,11 +42,16 @@ class ConfigError(JccsError):
             File the problem was found in.
         line : int | None
             1-based line of the problem in that file.
+        key : str | None
+            Configuration key the problem is about, when the raiser knows it but not the file: an addon that validates
+            its `[addon:<name>]` values names the key, and JCCS fills `path` and `line` (`locate`).
+        detail : str
+            Description of the problem, without the location.
     """
 
     exit_code: ExitCode = ExitCode.CONFIG
 
-    def __init__(self, message: str, hint: str | None = None, *, path: str | None = None, line: int | None = None) -> None:
+    def __init__(self, message: str, hint: str | None = None, *, path: str | None = None, line: int | None = None, key: str | None = None) -> None:
         """
             Create the error.
 
@@ -60,6 +65,8 @@ class ConfigError(JccsError):
                 File the problem was found in.
             line : int | None
                 1-based line of the problem in that file.
+            key : str | None
+                Configuration key the problem is about (located later by `locate`).
 
             Returns
             ----------
@@ -69,6 +76,27 @@ class ConfigError(JccsError):
         super().__init__(_located(message, path, line), hint)
         self.path: str | None = path
         self.line: int | None = line
+        self.key: str | None = key
+        self.detail: str = message
+
+    def locate(self, path: str, line: int | None) -> None:
+        """
+            Give the error the file and line it was found at, when the raiser did not know them (an addon validating
+            its settings, plan 18 section 7.3). The message becomes `path:line: <description>`.
+
+            Parameters
+            ----------
+            path : str
+                File the problem was found in.
+            line : int | None
+                1-based line of the problem in that file, or None.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        ConfigError.__init__(self, getattr(self, "detail", error_message(self)), self.hint, path=path, line=line, key=getattr(self, "key", None))
 
 
 class IniSyntaxError(ConfigError):

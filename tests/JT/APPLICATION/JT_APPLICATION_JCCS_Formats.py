@@ -213,7 +213,7 @@ def JT_formats_rulesets() -> None:
         code, out, _ = run_main(["check", "--no-log"], root)
         Assertion(code == 84 and "Rulesets:" not in out, "header shown for the default set")
         code, out, _ = run_main(["check", "--no-log", "--ruleset", "linux"], root)
-        Assertion(code == 84 and out.startswith("Rulesets: c=linux\n\n") and "[LNX-G1]" in out and "[C-" not in out, out)
+        Assertion(code == 84 and out.startswith("Rulesets: c=linux\n\n") and "[CLINUX-G1]" in out and "[C-" not in out, out)
         Assertion.eq(run_main(["check", "--no-log", "-s", "--ruleset", "c=linux"], root)[1].splitlines()[0], "Rulesets: c=linux", "header at -s")
         code, out, _ = run_main(["check", "--no-log", "--super-silent", "--ruleset", "linux"], root)
         Assertion(code == 84 and out.startswith("Result: FAILED") and "Rulesets:" not in out, f"header at --super-silent: {out}")
@@ -221,7 +221,7 @@ def JT_formats_rulesets() -> None:
         Assertion.eq((document["schema_version"], document["run"]["rulesets"]), (2, {"c": "jccs:epitech", "make": "jccs:make"}), "default json run")
         Assertion("jccs:epitech/control_structures/goto" in {item["rule"] for item in document["diagnostics"]}, "rule ID not qualified")
         Assertion("jccs:epitech/control_structures/goto" in document["summary"]["by_rule"], "by_rule not qualified")
-        argv: list[str] = ["check", "--no-log", "--ruleset", "linux", "--only", "LNX-G1", "--only", "C-C3"]
+        argv: list[str] = ["check", "--no-log", "--ruleset", "linux", "--only", "CLINUX-G1", "--only", "C-C3"]
         document = json.loads(run_main([*argv, "-f", "json"], root)[1])
         Assertion.eq(document["run"]["rulesets"], {"c": "jccs:linux"}, "linux json run")
         Assertion.eq(sorted(item["rule"] for item in document["diagnostics"]),

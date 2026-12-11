@@ -7,7 +7,7 @@
 The rules of the `advanced` category of the Linux kernel coding style ruleset (`jccs:linux`): what each one checks, its
 checks, its arguments and an example of code that follows it and code that breaks it.
 
-## LNX-A1 Allocating memory
+## CLINUX-A1 Allocating memory
 
 The size of a structure is passed to an allocator through the pointer (kmalloc_obj(*p, ...)) rather than by spelling out
 the structure name; the void pointer returned by an allocator is not cast; arrays are allocated with kmalloc_objs or
@@ -20,7 +20,7 @@ allocators check the size multiplication for overflow, which a hand-written prod
 | Property      | Value                                   |
 |---------------|-----------------------------------------|
 | ID            | `jccs:linux/advanced/memory_allocation` |
-| Code          | `LNX-A1`                                |
+| Code          | `CLINUX-A1`                             |
 | Severity      | `minor`                                 |
 | Detection     | `heuristic`                             |
 | Applies to    | `c`, `h`                                |
@@ -49,7 +49,7 @@ struct foo *alloc_foo(int n)
 }
 ```
 
-Code that breaks rule `LNX-A1`:
+Code that breaks rule `CLINUX-A1`:
 
 ```c
 struct foo *alloc_foo(int n)
@@ -66,7 +66,7 @@ struct foo *alloc_foo(int n)
 
 Expected findings: line 3 (`structure_name`), line 4 (`cast`), line 5 (`array`).
 
-## LNX-A2 Kernel macros
+## CLINUX-A2 Kernel macros
 
 The macros of the kernel headers are used rather than re-invented: ARRAY_SIZE for the length of an array, sizeof_field
 for the size of a structure member, min and max for strict type-checked minimum and maximum.
@@ -77,7 +77,7 @@ shared macros keep one idea written one way across the code base.
 | Property      | Value                                 |
 |---------------|---------------------------------------|
 | ID            | `jccs:linux/advanced/kernel_macros`   |
-| Code          | `LNX-A2`                              |
+| Code          | `CLINUX-A2`                           |
 | Severity      | `minor`                               |
 | Detection     | `heuristic`                           |
 | Applies to    | `c`, `h`                              |
@@ -104,7 +104,7 @@ int count(void)
 }
 ```
 
-Code that breaks rule `LNX-A2`:
+Code that breaks rule `CLINUX-A2`:
 
 ```c
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -119,7 +119,7 @@ int count(void)
 
 Expected findings: line 1 (`local_variant`), line 6 (`array_size`), line 7 (`sizeof_field`).
 
-## LNX-A3 Crashing the kernel
+## CLINUX-A3 Crashing the kernel
 
 The decision to crash belongs to the user: panic() is used with care and mainly during boot; new code does not use the
 BUG() variants (BUG, BUG_ON, VM_BUG_ON...) but a WARN*() variant, preferably WARN_ON_ONCE(), with recovery code when
@@ -132,7 +132,7 @@ conditions turn into crashes for users who ask the kernel to panic on any warnin
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:linux/advanced/crashing_the_kernel` |
-| Code          | `LNX-A3`                                  |
+| Code          | `CLINUX-A3`                               |
 | Severity      | `major`                                   |
 | Detection     | `automatic`                               |
 | Applies to    | `c`, `h`                                  |
@@ -163,7 +163,7 @@ int setup(struct foo *foo)
 }
 ```
 
-Code that breaks rule `LNX-A3`:
+Code that breaks rule `CLINUX-A3`:
 
 ```c
 int setup(struct foo *foo)

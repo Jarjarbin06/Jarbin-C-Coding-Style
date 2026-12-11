@@ -5,7 +5,7 @@
  Name              Path                                                                     State
  root              ~/demo                                                                   dir  1 entry
  jccs_directory    ~/demo/.JCCS                                                             dir  5 entries
- config            ~/demo/.JCCS/.jccs.ini                                                   file  21.6 KiB
+ config            ~/demo/.JCCS/.jccs.ini                                                   file  21.8 KiB
  custom_rules      ~/demo/.JCCS/rules                                                       dir
  builtin_rules     /home/jarjarbin/Desktop/python/Jarbin-C-Coding-Style/sources/rules/sets  dir  4 entries
  logs              ~/demo/.JCCS/logs                                                        absent

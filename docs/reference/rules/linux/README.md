@@ -14,7 +14,7 @@ kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
 | ID | `jccs:linux` |
 | Language | `c` |
 | Guide | [Linux kernel coding style](https://www.kernel.org/doc/html/latest/process/coding-style.html) (Documentation/process/coding-style.rst) |
-| Code prefix | `LNX-` |
+| Code prefix | `CLINUX-` |
 | Default | No |
 | Rules | 32 |
 
@@ -36,38 +36,38 @@ Select this ruleset for one run with `jccs check --ruleset linux`, or for the pr
 
 | Code | Rule | Severity | Detection | Safe fix |
 |---|---|---|---|---|
-| [`LNX-O1`](files-organization.md#lnx-o1-assembly-files) | Assembly files | `minor` | `heuristic` | No |
-| [`LNX-G1`](global-scope.md#lnx-g1-trailing-whitespace) | Trailing whitespace | `major` | `automatic` | Yes |
-| [`LNX-G2`](global-scope.md#lnx-g2-separation-of-functions) | Separation of functions | `major` | `automatic` | Yes |
-| [`LNX-G3`](global-scope.md#lnx-g3-exported-functions) | Exported functions | `minor` | `automatic` | No |
-| [`LNX-G4`](global-scope.md#lnx-g4-editor-modelines) | Editor modelines | `major` | `automatic` | No |
-| [`LNX-G5`](global-scope.md#lnx-g5-inline-assembly) | Inline assembly | `major` | `automatic` | No |
-| [`LNX-F1`](functions.md#lnx-f1-line-length) | Line length | `minor` | `automatic` | No |
-| [`LNX-F2`](functions.md#lnx-f2-coherence-of-functions) | Coherence of functions | `minor` | `manual` | No |
-| [`LNX-F3`](functions.md#lnx-f3-number-of-lines) | Number of lines | `minor` | `heuristic` | No |
-| [`LNX-F4`](functions.md#lnx-f4-local-variables) | Local variables | `minor` | `heuristic` | No |
-| [`LNX-F5`](functions.md#lnx-f5-function-prototypes) | Function prototypes | `major` | `automatic` | No |
-| [`LNX-F6`](functions.md#lnx-f6-comments) | Comments | `minor` | `automatic` | No |
-| [`LNX-F7`](functions.md#lnx-f7-inline-functions) | Inline functions | `minor` | `heuristic` | No |
-| [`LNX-F8`](functions.md#lnx-f8-return-values-and-names) | Return values and names | `major` | `manual` | No |
-| [`LNX-L1`](layout.md#lnx-l1-indentation) | Indentation | `major` | `automatic` | No |
-| [`LNX-L2`](layout.md#lnx-l2-code-line-content) | Code line content | `major` | `automatic` | No |
-| [`LNX-L3`](layout.md#lnx-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | No |
-| [`LNX-L4`](layout.md#lnx-l4-spaces) | Spaces | `major` | `automatic` | Yes |
-| [`LNX-L5`](layout.md#lnx-l5-variable-declarations) | Variable declarations | `major` | `automatic` | No |
-| [`LNX-V1`](variables-and-types.md#lnx-v1-pointers) | Pointers | `minor` | `automatic` | Yes |
-| [`LNX-V2`](variables-and-types.md#lnx-v2-naming-identifiers) | Naming identifiers | `major` | `automatic` | No |
-| [`LNX-V3`](variables-and-types.md#lnx-v3-typedefs) | Typedefs | `major` | `automatic` | No |
-| [`LNX-V4`](variables-and-types.md#lnx-v4-data-structures) | Data structures | `major` | `manual` | No |
-| [`LNX-V5`](variables-and-types.md#lnx-v5-using-bool) | Using bool | `minor` | `automatic` | No |
-| [`LNX-C1`](control-structures.md#lnx-c1-indentation-depth) | Indentation depth | `minor` | `automatic` | No |
-| [`LNX-C2`](control-structures.md#lnx-c2-braces) | Braces | `major` | `automatic` | No |
-| [`LNX-C3`](control-structures.md#lnx-c3-centralized-exiting-of-functions) | Centralized exiting of functions | `minor` | `heuristic` | No |
-| [`LNX-H1`](header-files.md#lnx-h1-macros) | Macros | `major` | `automatic` | No |
-| [`LNX-H2`](header-files.md#lnx-h2-conditional-compilation) | Conditional compilation | `minor` | `heuristic` | No |
-| [`LNX-A1`](advanced.md#lnx-a1-allocating-memory) | Allocating memory | `minor` | `heuristic` | No |
-| [`LNX-A2`](advanced.md#lnx-a2-kernel-macros) | Kernel macros | `minor` | `heuristic` | No |
-| [`LNX-A3`](advanced.md#lnx-a3-crashing-the-kernel) | Crashing the kernel | `major` | `automatic` | No |
+| [`CLINUX-O1`](files-organization.md#clinux-o1-assembly-files) | Assembly files | `minor` | `heuristic` | No |
+| [`CLINUX-G1`](global-scope.md#clinux-g1-trailing-whitespace) | Trailing whitespace | `major` | `automatic` | Yes |
+| [`CLINUX-G2`](global-scope.md#clinux-g2-separation-of-functions) | Separation of functions | `major` | `automatic` | Yes |
+| [`CLINUX-G3`](global-scope.md#clinux-g3-exported-functions) | Exported functions | `minor` | `automatic` | No |
+| [`CLINUX-G4`](global-scope.md#clinux-g4-editor-modelines) | Editor modelines | `major` | `automatic` | No |
+| [`CLINUX-G5`](global-scope.md#clinux-g5-inline-assembly) | Inline assembly | `major` | `automatic` | No |
+| [`CLINUX-F1`](functions.md#clinux-f1-line-length) | Line length | `minor` | `automatic` | No |
+| [`CLINUX-F2`](functions.md#clinux-f2-coherence-of-functions) | Coherence of functions | `minor` | `manual` | No |
+| [`CLINUX-F3`](functions.md#clinux-f3-number-of-lines) | Number of lines | `minor` | `heuristic` | No |
+| [`CLINUX-F4`](functions.md#clinux-f4-local-variables) | Local variables | `minor` | `heuristic` | No |
+| [`CLINUX-F5`](functions.md#clinux-f5-function-prototypes) | Function prototypes | `major` | `automatic` | No |
+| [`CLINUX-F6`](functions.md#clinux-f6-comments) | Comments | `minor` | `automatic` | No |
+| [`CLINUX-F7`](functions.md#clinux-f7-inline-functions) | Inline functions | `minor` | `heuristic` | No |
+| [`CLINUX-F8`](functions.md#clinux-f8-return-values-and-names) | Return values and names | `major` | `manual` | No |
+| [`CLINUX-L1`](layout.md#clinux-l1-indentation) | Indentation | `major` | `automatic` | No |
+| [`CLINUX-L2`](layout.md#clinux-l2-code-line-content) | Code line content | `major` | `automatic` | No |
+| [`CLINUX-L3`](layout.md#clinux-l3-curly-brackets) | Curly brackets | `minor` | `automatic` | No |
+| [`CLINUX-L4`](layout.md#clinux-l4-spaces) | Spaces | `major` | `automatic` | Yes |
+| [`CLINUX-L5`](layout.md#clinux-l5-variable-declarations) | Variable declarations | `major` | `automatic` | No |
+| [`CLINUX-V1`](variables-and-types.md#clinux-v1-pointers) | Pointers | `minor` | `automatic` | Yes |
+| [`CLINUX-V2`](variables-and-types.md#clinux-v2-naming-identifiers) | Naming identifiers | `major` | `automatic` | No |
+| [`CLINUX-V3`](variables-and-types.md#clinux-v3-typedefs) | Typedefs | `major` | `automatic` | No |
+| [`CLINUX-V4`](variables-and-types.md#clinux-v4-data-structures) | Data structures | `major` | `manual` | No |
+| [`CLINUX-V5`](variables-and-types.md#clinux-v5-using-bool) | Using bool | `minor` | `automatic` | No |
+| [`CLINUX-C1`](control-structures.md#clinux-c1-indentation-depth) | Indentation depth | `minor` | `automatic` | No |
+| [`CLINUX-C2`](control-structures.md#clinux-c2-braces) | Braces | `major` | `automatic` | No |
+| [`CLINUX-C3`](control-structures.md#clinux-c3-centralized-exiting-of-functions) | Centralized exiting of functions | `minor` | `heuristic` | No |
+| [`CLINUX-H1`](header-files.md#clinux-h1-macros) | Macros | `major` | `automatic` | No |
+| [`CLINUX-H2`](header-files.md#clinux-h2-conditional-compilation) | Conditional compilation | `minor` | `heuristic` | No |
+| [`CLINUX-A1`](advanced.md#clinux-a1-allocating-memory) | Allocating memory | `minor` | `heuristic` | No |
+| [`CLINUX-A2`](advanced.md#clinux-a2-kernel-macros) | Kernel macros | `minor` | `heuristic` | No |
+| [`CLINUX-A3`](advanced.md#clinux-a3-crashing-the-kernel) | Crashing the kernel | `major` | `automatic` | No |
 
 ## Severity and detection
 

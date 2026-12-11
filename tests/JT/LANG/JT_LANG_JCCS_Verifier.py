@@ -14,12 +14,13 @@ from sources.fixers.engine import collect_fixes, fix_file
 from sources.fixers.model import Fix
 from sources.fixers.verify import syntax_health, whitespace_only
 from sources.languages.c.frontend import CFrontend, CVerifier
-from sources.languages.frontend import Health, LanguageFrontend, TextUnit, Unit, Verifier
+from sources.languages.frontend import Health, LanguageFrontend, TextUnit, TokenVerifier, Unit, Verifier
 from sources.languages.kinds import GLOB_STRENGTH, VANILLA_KINDS, Claim, KindRegistry, KindSpec
 from sources.languages.make.frontend import MakeFrontend
 from sources.languages.registry import LanguageRegistry
 from sources.rules.catalog import RuleCatalog
 from tests.JT.helpers import suite_exit_code
+from tests.JT.LANG.demo_addon.frontend import DemoFrontend, DemoUnit
 
 
 # Catalog of the built-in rules, loaded once.
@@ -219,6 +220,52 @@ def JT_default_structure() -> None:
             return Health(1 if "b" in unit.source.text else 0, 1)
 
     Assertion.eq(_Broken().structure(one, two), "parse errors went from 0 to 1", "error count")
+
+
+def _demo(text: str) -> DemoUnit:
+    """
+        Unit of a demo file.
+
+        Parameters
+        ----------
+        text : str
+            Content.
+
+        Returns
+        ----------
+        DemoUnit
+            The unit.
+    """
+    frontend: DemoFrontend = DemoFrontend()
+    source: SourceFile = build_source_file("a.demo", text.encode())
+    return frontend.analyse(source, frontend.hints([source], {}))
+
+
+def JT_token_verifier() -> None:
+    """
+        The generic token verifier (LANG-09): whitespace and newlines may change; a significant token, a comment (up
+        to whitespace) or the tree health may not; health counts the `error` nodes and the top-level items.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    verifier: TokenVerifier = TokenVerifier(DemoFrontend.vocabulary)
+    before: DemoUnit = _demo("fn f(a)  # note  here\n    print   a\nend\n")
+    cases: dict[str, tuple[str, str | None]] = {
+        "same": ("fn f(a)  # note  here\n    print   a\nend\n", None),
+        "layout": ("fn f( a )  # note here\n\tprint a\n\nend\n", None),
+        "token": ("fn f(b)  # note here\n    print a\nend\n", "the fix would change more than whitespace"),
+        "comment": ("fn f(a)  # other note\n    print a\nend\n", "the fix would change a comment"),
+    }
+    for label, (text, expected) in cases.items():
+        Assertion.eq(verifier.same_program(before, _demo(text)), expected, f"same_program: {label}")
+    Assertion.eq(verifier.health(before), Health(0, 1), "health")
+    Assertion.eq(verifier.health(_demo("end\nwhile x\n")), Health(2, 2), "health with errors")
+    Assertion.eq(verifier.health(TextUnit(build_source_file("a.txt", b"x\n"))), Health(0, 0), "health without tree")
+    unbalanced: DemoUnit = _demo("fn f(a)\nend\nfn g(b)\nend\n")
+    Assertion.eq(verifier.structure(before, unbalanced), "item count went from 1 to 2", "structure")
 
 
 # ---------------------------------------------------------------------------

@@ -43,7 +43,7 @@ REQUIREMENT_PATTERN: re.Pattern[str] = re.compile(
 SHEBANG_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9._+-]+")
 
 # Placeholders accepted by `docs_url` (plan 21).
-DOCS_URL_FIELDS: frozenset[str] = frozenset({"category", "name", "code", "id"})
+DOCS_URL_FIELDS: frozenset[str] = frozenset({"category", "name", "code", "id", "set"})
 
 # Characters that make a file kind pattern a glob rather than an exact file name.
 GLOB_CHARACTERS: frozenset[str] = frozenset("*?[")
@@ -65,6 +65,9 @@ DEFAULT_TYPES: Mapping[ArgumentType, tuple[type, ...]] = MappingProxyType({
 
 # Key types that accept `minimum` and `maximum`.
 BOUNDED_TYPES: frozenset[ArgumentType] = frozenset({ArgumentType.INT, ArgumentType.FLOAT, ArgumentType.LIST})
+
+# Fields of `Addon` that MUST be lazy references (ADD-07), in the order `Addon.references` gives them.
+REFERENCE_FIELDS: tuple[str, ...] = ("primitives", "fixers", "errors", "selftest", "validate_settings")
 
 # Modules skipped when looking for the module that creates a manifest.
 INTERNAL_MODULES: frozenset[str] = frozenset({__name__, "dataclasses"})
@@ -174,6 +177,40 @@ def _calling_module() -> str:
             return name
         frame = frame.f_back
     return ""
+
+
+def _project_files(owner: str, value: Any) -> tuple[str, ...]:
+    """
+        Normalise the `project_files` of a language: distinct relative POSIX file paths, without glob characters.
+
+        Parameters
+        ----------
+        owner : str
+            What holds the field.
+        value : Any
+            Its value.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The paths, in declaration order.
+
+        Raises
+        ----------
+        AddonLoadError
+            A path is absolute, a glob, leaves the project, or is repeated.
+    """
+    paths: tuple[str, ...] = _strings(owner, "project_files", value)
+    for path in paths:
+        parts: tuple[str, ...] = PurePosixPath(path).parts
+        if (path.startswith("/") or "\\" in path or set(path) & GLOB_CHARACTERS or any(character.isspace() for character in path)
+                or path.endswith("/") or ".." in parts or "." in path.split("/") or PurePosixPath(path).as_posix() != path):
+            raise _invalid(owner, f"project file {path!r} must be a file path relative to the project root, without glob.",
+                           'Write project_files=("pyproject.toml",).')
+    repeated: list[str] = sorted({path for path in paths if paths.count(path) > 1})
+    if repeated:
+        raise _invalid(owner, f"project file '{repeated[0]}' is declared twice.")
+    return paths
 
 
 @dataclass(frozen=True)
@@ -319,6 +356,10 @@ class Language:
             `Vocabulary`, `ref(...)` to one, or None to take the frontend's.
         comment_syntax : tuple[str, ...] | None
             Line comment markers of the language (`#`), or None when unknown.
+        project_files : tuple[str, ...]
+            Small text files of the project the frontend reads to resolve a setting (`pyproject.toml`), relative to the
+            project root: JCCS reads them once per run and gives their text to the frontend
+            (`LanguageFrontend.project_files`), and their content enters the cache keys of the files of the language.
     """
 
     name: str
@@ -327,6 +368,7 @@ class Language:
     shebangs: tuple[str, ...] = ()
     vocabulary: Any = None
     comment_syntax: tuple[str, ...] | None = None
+    project_files: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """
@@ -375,6 +417,7 @@ class Language:
             if not markers or any(not marker.strip() or "\n" in marker for marker in markers):
                 raise _invalid(owner, "'comment_syntax' must hold one-line, non-empty markers.")
             object.__setattr__(self, "comment_syntax", markers)
+        object.__setattr__(self, "project_files", _project_files(owner, self.project_files))
 
     def kind_ids(self) -> tuple[str, ...]:
         """
@@ -587,6 +630,10 @@ class Addon:
             Reference to a function returning `SelfTestCase`s.
         requires : tuple[str, ...]
             Other addons it needs, with PEP 440 constraints (`"cpp>=1.0"`).
+        validate_settings : LazyRef | None
+            Reference to a function `(values: Mapping[str, Any]) -> None` that validates the typed `[addon:<name>]`
+            values beyond their types when the configuration is loaded, and raises a `ConfigError` subclass of the addon
+            (with `key=` the key at fault) for a bad value.
         module : str
             Module that created the manifest (recorded automatically); package data is found next to it.
     """
@@ -607,6 +654,7 @@ class Addon:
     errors: LazyRef | None = None
     selftest: LazyRef | None = None
     requires: tuple[str, ...] = ()
+    validate_settings: LazyRef | None = None
     module: str = field(default="", compare=False)
 
     def __post_init__(self) -> None:
@@ -639,7 +687,7 @@ class Addon:
                     raise _invalid(owner, f"'{label}' must be an http(s) URL.")
         self._check_docs_url(owner)
         self._check_languages(owner)
-        for label in ("primitives", "fixers", "errors", "selftest"):
+        for label in REFERENCE_FIELDS:
             value = getattr(self, label)
             if value is not None and not isinstance(value, LazyRef):
                 raise _invalid(owner, f"'{label}' must be ref('module:attribute'), not {type(value).__name__}.", "Heavy parts are lazy references, imported only when used.")
@@ -713,7 +761,7 @@ class Addon:
         unknown: set[str] = fields - DOCS_URL_FIELDS
         if unknown:
             raise _invalid(owner, "'docs_url' uses unknown placeholder(s): " + ", ".join(sorted(unknown)) + ".",
-                           "Use {category}, {name}, {code} or {id}.")
+                           "Use {category}, {name}, {code}, {id} or {set}.")
 
     def _check_languages(self, owner: str) -> None:
         """
@@ -850,7 +898,7 @@ class Addon:
                 value: Any = getattr(language, label)
                 if isinstance(value, LazyRef):
                     yield f"languages.{language.name}.{label}", value
-        for label in ("primitives", "fixers", "errors", "selftest"):
+        for label in REFERENCE_FIELDS:
             value = getattr(self, label)
             if value is not None:
                 yield label, value

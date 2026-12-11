@@ -10,10 +10,10 @@ from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.api import CheckReport, FixRecord, remember_run
 from sources.engine.outcome import describe_outcome
 from sources.engine.runner import RunResult
-from sources.enums import SeverityLevel
+from sources.enums import FixApplicability, SeverityLevel
 from sources.fixers.diff import project_diff
 from sources.analysis.source import SourceFile
-from sources.fixers.engine import FileFixResult, FixOutcome, analysis_of, fix_project
+from sources.fixers.engine import FileFixResult, FixOptions, FixOutcome, analysis_of, fix_project
 from sources.fixers.interactive import InteractiveOutcome, fix_project_interactive
 from sources.fixers.model import Fix
 from sources.fixers.journal import JournalFile, create_journal
@@ -131,7 +131,7 @@ def _records(files: list[FileFixResult], codes: dict[str, str]) -> tuple[FixReco
             The records, sorted by path, line and rule.
     """
     records: list[FixRecord] = [
-        FixRecord(file.path, fix.rule_id, fix.check_id, codes.get(fix.rule_id, fix.diagnostic.code), fix.kind, fix.diagnostic.location.line)
+        FixRecord(file.path, fix.rule_id, fix.check_id, codes.get(fix.rule_id, fix.diagnostic.code), fix.kind, fix.diagnostic.location.line, fix.applicability.value)
         for file in files for fix in file.applied
     ]
     return tuple(sorted(records, key=lambda record: (record.path, record.line, record.rule_id, record.check_id or "", record.kind)))
@@ -181,7 +181,7 @@ def _fixed_report(report: CheckReport, outcome: FixOutcome, failed: set[str]) ->
 
 
 def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_directory: Path,
-              ask: Callable[[Fix, SourceFile], str] | None = None) -> FixRun:
+              ask: Callable[[Fix, SourceFile], str] | None = None, unsafe: bool = False) -> FixRun:
     """
         `check --fix`: fix the analysed files in memory, then either return the diff (`--diff`, nothing is
         written, no journal) or save a journal and rewrite the changed files atomically (plan 07, sections 4, 8
@@ -201,6 +201,9 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
             The .JCCS directory of the project.
         ask : Callable[[Fix, SourceFile], str] | None
             `--interactive`: asks before each fix (plan 07, section 12), or None to apply every safe fix.
+        unsafe : bool
+            `--unsafe-fixes`: apply the unsafe fixes too (verified by the structure check of the language, not the
+            same-program check; plan 07, FIX-08).
 
         Returns
         ----------
@@ -216,13 +219,16 @@ def run_fixes(report: CheckReport, *, diff_only: bool, backup: bool, project_dir
     contents: dict[str, bytes] = {path: source.raw for path, source in files.items() if source.skipped is None}
     skipped: dict[str, str] = {path: source.skipped for path, source in files.items() if source.skipped is not None}
     interrupted: bool = False
+    levels: frozenset[FixApplicability] = frozenset({FixApplicability.SAFE, FixApplicability.UNSAFE}) if unsafe else frozenset({FixApplicability.SAFE})
+    options: FixOptions = FixOptions(applicability=levels)
     if ask is not None:
         session: InteractiveOutcome = fix_project_interactive(report.plan, contents, ask, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root,
-                                                               analysis=analysis_of(report))
+                                                               options=options, analysis=analysis_of(report))
         outcome: FixOutcome = session.outcome
         interrupted = session.interrupted
     else:
-        outcome = fix_project(report.plan, contents, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root, analysis=analysis_of(report))
+        outcome = fix_project(report.plan, contents, targets=report.result.files_analyzed, skipped=skipped, root=report.project.root, options=options,
+                              analysis=analysis_of(report))
     changed: list[FileFixResult] = [file for file in outcome.files if file.changed]
     if diff_only:
         diff: str = project_diff((file.path, file.original, file.fixed) for file in changed)

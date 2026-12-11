@@ -344,7 +344,7 @@ def JT_rule_actions() -> None:
         "invalid export"
     )
     for action in ("show", "enable", "disable", "delete", "reset", "duplicate"):
-        Assertion.eq(_parse("rule", f"--{action}", "LNX-G1").value(action), "LNX-G1", f"invalid {action}")
+        Assertion.eq(_parse("rule", f"--{action}", "CLINUX-G1").value(action), "CLINUX-G1", f"invalid {action}")
         expect_error(UnexpectedArgumentError, _parse, "rule", f"--{action}", "functions", "number_of_lines", message=f"2.x --{action} pair accepted")
     parsed: ParsedArguments = _parse("rule", "--list-rulesets", "--json", "--ruleset", "linux")
     Assertion(parsed.is_called("list_rulesets") and parsed.is_called("json"), "invalid list-rulesets")

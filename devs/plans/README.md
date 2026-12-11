@@ -45,6 +45,9 @@ and this table is a bug.
 | `20-language-frontends.md`            | `LANG-`  | accepted    | 3.0.0   | Language frontends, file kinds, generic analysis model, C and Make frontends    |
 | `21-extension-registries.md`          | `REG-`   | accepted    | 3.0.0   | Qualified registries of primitives, fixers, rules, presets; rule schema 4       |
 | `22-rulesets.md`                      | `SET-`   | accepted    | 3.0.0   | Rulesets per language (`epitech`, `linux`, `gnu`), qualified rule IDs, migration |
+| `23-python-addon.md`                  | `PY-`    | accepted    | -       | Addon `jccs-python`: rulesets `pep8`, `google`, `pep257` on `tokenize` and `ast`  |
+| `24-cpp-addon.md`                     | `CPP-`   | accepted    | -       | Addon `jccs-cpp`: rulesets `core` (C++ Core Guidelines) and `google`              |
+| `25-inline-suppression.md`            | `SUP-`   | accepted    | 3.1.0   | `jccs: ignore[...]` directives for every language, tool forms, policy, hygiene    |
 | `flags.md`                            | -        | partial     | 2.0.0   | Inventory of every command and flag, one table per command                      |
 | `flags-status.xit`                    | -        | -           | -       | Implementation checklist of every flag (xit format, owned by the user)          |
 | `tree.md`                             | -        | partial     | 2.2.0   | Target source tree, the 2.2.0 and 3.0.0 packages included                       |
@@ -64,7 +67,9 @@ only on request of its owner.
    `17-terminal-ui.md`, then the folder `ui/` in the order of `ui/README.md`.
 7. 3.0.0: `18-addon-system.md` first (the model and every command), then `19-public-api.md`,
    `20-language-frontends.md`, `21-extension-registries.md`, `22-rulesets.md` (a breaking change: rule IDs).
-8. `tree.md` last, to map the decisions onto packages.
+8. `25-inline-suppression.md` (core, every language), then the official language addons, released apart from JCCS:
+   `23-python-addon.md`, `24-cpp-addon.md`.
+9. `tree.md` last, to map the decisions onto packages.
 
 ## 4. Adding a plan
 

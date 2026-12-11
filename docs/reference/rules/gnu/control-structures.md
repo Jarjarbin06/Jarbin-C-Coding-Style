@@ -7,7 +7,7 @@
 The rules of the `control_structures` category of the GNU Coding Standards ruleset (`jccs:gnu`): what each one checks,
 its checks, its arguments and an example of code that follows it and code that breaks it.
 
-## GNU-C1 Nested if statements
+## CGNU-C1 Nested if statements
 
 An if-else nested in another if always has braces around it; an if nested in an else is written else if on one line, or
 inside braces.
@@ -18,7 +18,7 @@ shows the chain of conditions as the compiler reads it.
 | Property      | Value                                              |
 |---------------|----------------------------------------------------|
 | ID            | `jccs:gnu/control_structures/nested_if_statements` |
-| Code          | `GNU-C1`                                           |
+| Code          | `CGNU-C1`                                          |
 | Severity      | `major`                                            |
 | Detection     | `automatic`                                        |
 | Applies to    | `c`, `h`                                           |
@@ -57,7 +57,7 @@ play (int foo, int bar)
 }
 ```
 
-Code that breaks rule `GNU-C1`:
+Code that breaks rule `CGNU-C1`:
 
 ```c
 /* Play.  */
@@ -77,7 +77,7 @@ play (int foo, int bar)
 
 Expected findings: line 6 (`nested_if_else`), line 11 (`else_if`).
 
-## GNU-C2 No assignment in an if condition
+## CGNU-C2 No assignment in an if condition
 
 Assignments are avoided inside if conditions; assignments inside while conditions are fine.
 
@@ -87,7 +87,7 @@ the order things happen.
 | Property      | Value                                                 |
 |---------------|-------------------------------------------------------|
 | ID            | `jccs:gnu/control_structures/assignment_in_condition` |
-| Code          | `GNU-C2`                                              |
+| Code          | `CGNU-C2`                                             |
 | Severity      | `minor`                                               |
 | Detection     | `automatic`                                           |
 | Applies to    | `c`, `h`                                              |
@@ -121,7 +121,7 @@ copy (char *foo)
 }
 ```
 
-Code that breaks rule `GNU-C2`:
+Code that breaks rule `CGNU-C2`:
 
 ```c
 #include <stdlib.h>

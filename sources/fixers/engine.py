@@ -16,7 +16,7 @@ from sources.fixers.conflicts import Resolution, apply_edits, resolve_conflicts
 from sources.fixers.model import Edit, Fix, FixContext
 from sources.fixers.registry import get_fixer
 from sources.fixers.verify import encode_text, fixable_file
-from sources.languages.frontend import Verifier
+from sources.languages.frontend import Health, Verifier
 
 
 # Largest number of analyse-and-fix passes (plan 07, FIX-03).
@@ -222,12 +222,15 @@ def _single_file(project: ProjectContext, path: str, content: bytes) -> ProjectC
         ProjectContext
             The one-file project.
     """
-    return build_project_context({path: content}, extra_type_names=project.type_names, languages=project.languages, addon_settings=project.addon_settings)
+    return build_project_context({path: content}, extra_type_names=project.type_names, languages=project.languages, addon_settings=project.addon_settings,
+                                 project_files=project.project_files)
 
 
 def _health(before: ProjectContext, after: ProjectContext, path: str, safe: bool) -> str | None:
     """
-        Structural verification of a fixed file (plan 07, FIX-02).
+        Structural verification of a fixed file (plan 07, FIX-02): only safe fixes, the same program
+        (`Verifier.same_program`); with an unsafe fix (`--unsafe-fixes`, FIX-08), no new parse error
+        (`Verifier.health`), since an unsafe fix may change tokens and split or add items.
 
         Parameters
         ----------
@@ -246,17 +249,23 @@ def _health(before: ProjectContext, after: ProjectContext, path: str, safe: bool
             Why the result is rejected, or None.
     """
     source: SourceFile = after.file(path)
-    frontend: Any = after.languages.frontend(source.language) if after.languages is not None else None
+    frontend: Any = after.frontend(source.language)
     verifier: Verifier | None = frontend.verifier() if frontend is not None else None
     if verifier is None:
         return f"the {source.language or 'other'} language has no fix verifier" if source.language else None
     old: Any = before.language_unit(path)
     new: Any = after.language_unit(path)
+    if new is None and after.analysis_failure(path) is not None:
+        return f"the {source.language} frontend raised on the fixed file"
     if old is None or new is None:
         return None
     if safe:
         return verifier.same_program(old, new)
-    return verifier.structure(old, new)
+    old_health: Health = verifier.health(old)
+    new_health: Health = verifier.health(new)
+    if new_health.errors > old_health.errors:
+        return f"parse errors went from {old_health.errors} to {new_health.errors}"
+    return None
 
 
 def _rule_counts(plan: ActivePlan, project: ProjectContext, path: str) -> Counter[str]:
@@ -448,7 +457,8 @@ def fix_project(
 def analysis_of(report: Any) -> dict[str, Any]:
     """
         How the files of a check run were analysed, as keyword arguments of `build_project_context` (`fix_project`
-        `analysis`): the languages of its addons, the checked languages, `[files]` and the `[addon:*]` values.
+        `analysis`): the languages of its addons, the checked languages, `[files]`, the `[addon:*]` values and the
+        declared project files.
 
         Parameters
         ----------
@@ -465,4 +475,5 @@ def analysis_of(report: Any) -> dict[str, Any]:
         "checked": report.languages.checked,
         "file_kinds": report.config.files,
         "addon_settings": report.config.addon_settings,
+        "project_files": report.project.project_files,
     }

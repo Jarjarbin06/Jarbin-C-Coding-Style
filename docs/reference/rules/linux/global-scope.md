@@ -9,14 +9,14 @@ its checks, its arguments and an example of code that follows it and code that b
 
 ## Contents
 
-- [LNX-G1 Trailing whitespace](#lnx-g1-trailing-whitespace)
-- [LNX-G2 Separation of functions](#lnx-g2-separation-of-functions)
-- [LNX-G3 Exported functions](#lnx-g3-exported-functions)
-- [LNX-G4 Editor modelines](#lnx-g4-editor-modelines)
-- [LNX-G5 Inline assembly](#lnx-g5-inline-assembly)
+- [CLINUX-G1 Trailing whitespace](#clinux-g1-trailing-whitespace)
+- [CLINUX-G2 Separation of functions](#clinux-g2-separation-of-functions)
+- [CLINUX-G3 Exported functions](#clinux-g3-exported-functions)
+- [CLINUX-G4 Editor modelines](#clinux-g4-editor-modelines)
+- [CLINUX-G5 Inline assembly](#clinux-g5-inline-assembly)
 - [See also](#see-also)
 
-## LNX-G1 Trailing whitespace
+## CLINUX-G1 Trailing whitespace
 
 Do not leave whitespace at the end of lines.
 
@@ -26,7 +26,7 @@ change context lines, which can make later patches of a series fail to apply.
 | Property      | Value                                         |
 |---------------|-----------------------------------------------|
 | ID            | `jccs:linux/global_scope/trailing_whitespace` |
-| Code          | `LNX-G1`                                      |
+| Code          | `CLINUX-G1`                                   |
 | Severity      | `major`                                       |
 | Detection     | `automatic`                                   |
 | Applies to    | `c`, `h`                                      |
@@ -49,7 +49,7 @@ int main(void)
 }
 ```
 
-Code that breaks rule `LNX-G1`:
+Code that breaks rule `CLINUX-G1`:
 
 Lines 1, 3 and 4 end with spaces or tabulations, not shown below:
 
@@ -63,7 +63,7 @@ int main(void)
 
 Expected findings: line 1 (`trailing`), line 3 (`trailing`), line 4 (`trailing`).
 
-## LNX-G2 Separation of functions
+## CLINUX-G2 Separation of functions
 
 In source files, functions are separated by one blank line.
 
@@ -73,7 +73,7 @@ everywhere keeps files regular and diffs free of whitespace noise.
 | Property      | Value                                             |
 |---------------|---------------------------------------------------|
 | ID            | `jccs:linux/global_scope/separation_of_functions` |
-| Code          | `LNX-G2`                                          |
+| Code          | `CLINUX-G2`                                       |
 | Severity      | `major`                                           |
 | Detection     | `automatic`                                       |
 | Applies to    | `c`, `h`                                          |
@@ -102,7 +102,7 @@ int two(void)
 }
 ```
 
-Code that breaks rule `LNX-G2`:
+Code that breaks rule `CLINUX-G2`:
 
 ```c
 int one(void)
@@ -124,7 +124,7 @@ int three(void)
 
 Expected findings: line 5 (`between_functions`), line 12 (`between_functions`).
 
-## LNX-G3 Exported functions
+## CLINUX-G3 Exported functions
 
 The EXPORT macro of an exported function follows the closing bracket of the function, on the next line.
 
@@ -134,7 +134,7 @@ are easy to miss and drift away from the functions they publish.
 | Property      | Value                                        |
 |---------------|----------------------------------------------|
 | ID            | `jccs:linux/global_scope/exported_functions` |
-| Code          | `LNX-G3`                                     |
+| Code          | `CLINUX-G3`                                  |
 | Severity      | `minor`                                      |
 | Detection     | `automatic`                                  |
 | Applies to    | `c`                                          |
@@ -162,7 +162,7 @@ int counter;
 EXPORT_SYMBOL_GPL(counter);
 ```
 
-Code that breaks rule `LNX-G3`:
+Code that breaks rule `CLINUX-G3`:
 
 ```c
 int system_is_up(void)
@@ -181,7 +181,7 @@ EXPORT_SYMBOL_GPL(system_is_up);
 
 Expected findings: line 6 (`export`), line 12 (`export`).
 
-## LNX-G4 Editor modelines
+## CLINUX-G4 Editor modelines
 
 Source files contain no editor configuration markers (emacs mode lines and local variables, vim modelines).
 
@@ -191,7 +191,7 @@ indentation or mode settings that the coding style already defines.
 | Property      | Value                                      |
 |---------------|--------------------------------------------|
 | ID            | `jccs:linux/global_scope/editor_modelines` |
-| Code          | `LNX-G4`                                   |
+| Code          | `CLINUX-G4`                                |
 | Severity      | `major`                                    |
 | Detection     | `automatic`                                |
 | Applies to    | `c`, `h`                                   |
@@ -214,7 +214,7 @@ Code that follows the rule:
 int vim_set;
 ```
 
-Code that breaks rule `LNX-G4`:
+Code that breaks rule `CLINUX-G4`:
 
 ```c
 /* -*- mode: c -*- */
@@ -227,7 +227,7 @@ End:
 
 Expected findings: line 1 (`emacs_mode`), line 3 (`emacs_variables`), line 6 (`vim_modeline`).
 
-## LNX-G5 Inline assembly
+## CLINUX-G5 Inline assembly
 
 Inline assembly is used only when C cannot do the job; in a template with several instructions, each instruction is a
 quoted string on its own line, and every string but the last ends with a newline and a tab escape.
@@ -238,7 +238,7 @@ instruction per string and line keeps the template readable, and the escapes ind
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:linux/global_scope/inline_assembly` |
-| Code          | `LNX-G5`                                  |
+| Code          | `CLINUX-G5`                               |
 | Severity      | `major`                                   |
 | Detection     | `automatic`                               |
 | Applies to    | `c`, `h`                                  |
@@ -264,7 +264,7 @@ void magic(void)
 }
 ```
 
-Code that breaks rule `LNX-G5`:
+Code that breaks rule `CLINUX-G5`:
 
 ```c
 void magic(void)

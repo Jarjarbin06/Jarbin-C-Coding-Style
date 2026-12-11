@@ -153,17 +153,17 @@ BROKEN: dict[str, str] = {
 
 # Findings (not review items) of the broken file with the `linux` set: (path, line, code).
 EXPECTED: set[tuple[str, int, str]] = {
-    ("drivers/demo/broken.c", 1, "LNX-G4"),
-    ("drivers/demo/broken.c", 2, "LNX-V3"),
-    ("drivers/demo/broken.c", 4, "LNX-V2"),
-    ("drivers/demo/broken.c", 4, "LNX-L3"),
-    ("drivers/demo/broken.c", 5, "LNX-L1"),
-    ("drivers/demo/broken.c", 5, "LNX-L5"),
-    ("drivers/demo/broken.c", 7, "LNX-L4"),
-    ("drivers/demo/broken.c", 8, "LNX-L2"),
-    ("drivers/demo/broken.c", 9, "LNX-A3"),
-    ("drivers/demo/broken.c", 10, "LNX-L4"),
-    ("drivers/demo/broken.c", 10, "LNX-G1"),
+    ("drivers/demo/broken.c", 1, "CLINUX-G4"),
+    ("drivers/demo/broken.c", 2, "CLINUX-V3"),
+    ("drivers/demo/broken.c", 4, "CLINUX-V2"),
+    ("drivers/demo/broken.c", 4, "CLINUX-L3"),
+    ("drivers/demo/broken.c", 5, "CLINUX-L1"),
+    ("drivers/demo/broken.c", 5, "CLINUX-L5"),
+    ("drivers/demo/broken.c", 7, "CLINUX-L4"),
+    ("drivers/demo/broken.c", 8, "CLINUX-L2"),
+    ("drivers/demo/broken.c", 9, "CLINUX-A3"),
+    ("drivers/demo/broken.c", 10, "CLINUX-L4"),
+    ("drivers/demo/broken.c", 10, "CLINUX-G1"),
 }
 
 # Every category of the Epitech style, each covered by at least one rule of `linux` (plan 22, SET-15).
@@ -230,7 +230,7 @@ def _findings(report: CheckReport) -> set[tuple[str, int, str]]:
 
 def JT_linux_rules_identity() -> None:
     """
-        Every rule of `linux` has a qualified ID, a `LNX-` code made of its category letter and a number, a guide section
+        Every rule of `linux` has a qualified ID, a `CLINUX-` code made of its category letter and a number, a guide section
         (`[standard] ref`) and a rationale; codes are numbered from 1 without gap in each category.
 
         Returns
@@ -246,10 +246,10 @@ def JT_linux_rules_identity() -> None:
     numbers: dict[str, list[int]] = {}
     for rule in rules:
         category: str = rule.id.split("/")[1]
-        Assertion(rule.id.startswith("jccs:linux/") and rule.code.startswith(f"LNX-{letters[category]}"), f"{rule.id}: identity {rule.code}")
+        Assertion(rule.id.startswith("jccs:linux/") and rule.code.startswith(f"CLINUX-{letters[category]}"), f"{rule.id}: identity {rule.code}")
         Assertion(rule.standard.ref != "" and rule.rationale.strip() != "", f"{rule.id}: guide section or rationale missing")
         Assertion(rule.builtin and not rule.custom and rule.language == "c", f"{rule.id}: flags")
-        numbers.setdefault(category, []).append(int(rule.code[len("LNX-") + 1:]))
+        numbers.setdefault(category, []).append(int(rule.code[len("CLINUX-") + 1:]))
     Assertion.eq(set(numbers), set(CATEGORIES), "categories covered")
     for category, found in numbers.items():
         Assertion.eq(sorted(found), list(range(1, len(found) + 1)), f"{category}: numbering")
@@ -286,7 +286,7 @@ def JT_linux_clean_project() -> None:
         report: CheckReport = _run(Path(directory), CLEAN, (RULESET,))
         Assertion.eq(_findings(report), set(), "findings in the clean project")
         reviews: set[str] = {item.code.split(":")[0] for item in report.result.diagnostics if item.review}
-        Assertion.eq(reviews, {"LNX-F2", "LNX-F5", "LNX-F6", "LNX-F8", "LNX-H1", "LNX-L2", "LNX-V2", "LNX-V4"}, "review items")
+        Assertion.eq(reviews, {"CLINUX-F2", "CLINUX-F5", "CLINUX-F6", "CLINUX-F8", "CLINUX-H1", "CLINUX-L2", "CLINUX-V2", "CLINUX-V4"}, "review items")
         Assertion.eq({bound.rule.ruleset for bound in report.plan.rules}, {RULESET}, "only linux rules run")
 
 
@@ -304,7 +304,7 @@ def JT_linux_sample_project() -> None:
         report: CheckReport = _run(Path(directory), CLEAN | BROKEN, (RULESET,))
         Assertion.eq(_findings(report), EXPECTED, "linux findings")
         default: CheckReport = _run(Path(directory), CLEAN | BROKEN, ())
-        Assertion(not any(item.code.startswith("LNX-") for item in default.result.diagnostics), "linux findings with the default set")
+        Assertion(not any(item.code.startswith("CLINUX-") for item in default.result.diagnostics), "linux findings with the default set")
 
 
 # ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@
 The rules of the `files_organization` category of the GNU Coding Standards ruleset (`jccs:gnu`): what each one checks,
 its checks, its arguments and an example of code that follows it and code that breaks it.
 
-## GNU-O1 Library members
+## CGNU-O1 Library members
 
 In a library, each source file defines only one external function or variable, except for two symbols that are always
 used together.
@@ -18,7 +18,7 @@ library is not visible in its code, so the rule is a review question.
 | Property      | Value                                         |
 |---------------|-----------------------------------------------|
 | ID            | `jccs:gnu/files_organization/library_members` |
-| Code          | `GNU-O1`                                      |
+| Code          | `CGNU-O1`                                     |
 | Severity      | `minor`                                       |
 | Detection     | `manual`                                      |
 | Applies to    | `c`                                           |
@@ -47,7 +47,7 @@ xstrdup (char const *string)
 }
 ```
 
-Code that breaks rule `GNU-O1`:
+Code that breaks rule `CGNU-O1`:
 
 ```c
 /* util.c -- several entry points of the library.  */

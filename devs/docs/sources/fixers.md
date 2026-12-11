@@ -4,7 +4,7 @@ Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
 `jccs ui`, diff, atomic writes, journal and rollback.
@@ -22,7 +22,7 @@ Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`
 
 | File             | Holds                                                                                                  |
 |------------------|--------------------------------------------------------------------------------------------------------|
-| `names.py`       | `VANILLA_FIXER_NAMES`, `vanilla_fixer_names`, `FIXER_NAME_REGISTRY`: names accepted in `fix.kind`      |
+| `names.py`       | `VANILLA_FIXER_NAMES`, `VANILLA_FIXER_LANGUAGES`, `vanilla_fixer_names`, `FIXER_NAME_REGISTRY`         |
 | `model.py`       | `Edit`, `Fix`, `FixContext`                                                                            |
 | `base.py`        | `Fixer` (abstract), `INDENT_WIDTH`, gap and line helpers (`set_gap_before`, `delete_line`)             |
 | `text.py`        | Line and file fixers (`StripTrailingWhitespace` ... `RemoveBlankLine`), `expand_tabs`                  |
@@ -43,6 +43,13 @@ Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`
 `fix.kind` resolves in `jccs` (in the addon first, for a rule of an addon); a qualified one (`jccs:fix_spacing`) only
 in its package, and the check stores the bare name for `jccs`. The 2.x constant `sources/constants.py:FIX_KINDS` no
 longer exists.
+
+Every fixer declares the languages it can fix (`Fixer.languages`, REG-11; `*` for every language). The text fixers
+work on the lines of any file (`("*",)`); `indent_directive` and the layout fixers read the C tree (`("c",)`).
+`names.py:VANILLA_FIXER_LANGUAGES` repeats them without importing a fixer, and
+`sources/addons/addon_set.py:AddonSet.fixer_languages` adds the addon fixers by qualified name (an addon fixer that
+declares none fixes the languages of its addon, or every language for an addon without one). The rule loader refuses a
+`fix.kind` whose fixer does not accept the rule's language (`rules.md` §4.3).
 
 ## 3. Data flow
 
@@ -86,26 +93,26 @@ returns edits or an empty tuple when the diagnostic cannot be fixed mechanically
 
 ## 5. Fixers
 
-| `fix.kind`                   | Class                     | Rule checks                                                         | File   |
-|------------------------------|---------------------------|---------------------------------------------------------------------|--------|
-| `strip_trailing_whitespace`  | `StripTrailingWhitespace` | C-G7 `trailing`, LNX-G1 `trailing`                                  | text   |
-| `remove_leading_blank_lines` | `RemoveLeadingBlankLines` | C-G8 `leading`                                                      | text   |
-| `trim_trailing_blank_lines`  | `TrimTrailingBlankLines`  | C-G8 `trailing`                                                     | text   |
-| `ensure_final_newline`       | `EnsureFinalNewline`      | C-A3 `final_newline`                                                | text   |
-| `normalize_line_endings`     | `NormalizeLineEndings`    | C-G6 `carriage_return`                                              | text   |
-| `indent_with_spaces`         | `IndentWithSpaces`        | C-L2 `tabulation`                                                   | text   |
-| `round_indentation`          | `RoundIndentation`        | C-L2 `unit`                                                         | text   |
-| `indent_directive`           | `IndentDirective`         | C-G3 `directive_indent`                                             | text   |
-| `remove_blank_line`          | `RemoveBlankLine`         | C-L6 `other_blank_line`                                             | text   |
-| `fix_spacing`                | `FixSpacing`              | C-L3 (7 checks), C-V3, LNX-L4 (4 checks), LNX-V1, GNU-L4 (3 checks) | layout |
-| `place_braces`               | `PlaceBraces`             | C-L4 `opening`, `closing`                                           | layout |
-| `separate_functions`         | `SeparateFunctions`       | C-G2 `between_functions`, LNX-G2 `between_functions`                | layout |
-| `blank_after_declarations`   | `BlankAfterDeclarations`  | C-L6 `after_declarations`                                           | layout |
+| `fix.kind`                   | Class                     | Rule checks                                                                | File   |
+|------------------------------|---------------------------|----------------------------------------------------------------------------|--------|
+| `strip_trailing_whitespace`  | `StripTrailingWhitespace` | C-G7 `trailing`, CLINUX-G1 `trailing`                                      | text   |
+| `remove_leading_blank_lines` | `RemoveLeadingBlankLines` | C-G8 `leading`                                                             | text   |
+| `trim_trailing_blank_lines`  | `TrimTrailingBlankLines`  | C-G8 `trailing`                                                            | text   |
+| `ensure_final_newline`       | `EnsureFinalNewline`      | C-A3 `final_newline`                                                       | text   |
+| `normalize_line_endings`     | `NormalizeLineEndings`    | C-G6 `carriage_return`                                                     | text   |
+| `indent_with_spaces`         | `IndentWithSpaces`        | C-L2 `tabulation`                                                          | text   |
+| `round_indentation`          | `RoundIndentation`        | C-L2 `unit`                                                                | text   |
+| `indent_directive`           | `IndentDirective`         | C-G3 `directive_indent`                                                    | text   |
+| `remove_blank_line`          | `RemoveBlankLine`         | C-L6 `other_blank_line`                                                    | text   |
+| `fix_spacing`                | `FixSpacing`              | C-L3 (7 checks), C-V3, CLINUX-L4 (4 checks), CLINUX-V1, CGNU-L4 (3 checks) | layout |
+| `place_braces`               | `PlaceBraces`             | C-L4 `opening`, `closing`                                                  | layout |
+| `separate_functions`         | `SeparateFunctions`       | C-G2 `between_functions`, CLINUX-G2 `between_functions`                    | layout |
+| `blank_after_declarations`   | `BlankAfterDeclarations`  | C-L6 `after_declarations`                                                  | layout |
 
 Fixers locate their target from the diagnostic: the line (`FixContext.line`), the token at the diagnostic column
 (`base.py:token_at`), or the syntax node starting there. `FixSpacing` reads the spacing class from
 `diagnostic.data["value"]` and the whitespace to write from `layout.py:SPACING_RULES` (before and after the token;
-None leaves a side alone). `space_before_paren` (GNU-L4 `parenthesis`) writes one space before the opening bracket of
+None leaves a side alone). `space_before_paren` (CGNU-L4 `parenthesis`) writes one space before the opening bracket of
 a call or a function declarator, the opposite of `call_paren`; `operator_break` has no entry and is not fixed.
 Blank-line and indentation fixers read the limit from `data["limit"]` or the check parameters.
 
@@ -134,22 +141,26 @@ kept edits in order.
 
 `sources/fixers/engine.py:fix_file` verifies the result of a file against a one-file project parsed with the
 typedef names and the `LanguageRegistry` of the whole project (`_single_file`,
-`build_project_context(extra_type_names=..., languages=...)`). `engine.py:_health` asks the frontend of the file's
-language for its `Verifier` (`LanguageFrontend.verifier`, `languages.md` §4.1) and compares the units of
+`build_project_context(extra_type_names=..., languages=..., addon_settings=...)`). `engine.py:_health` asks the
+frontend of the file's language, configured with its `[addon:<name>]` values (`ProjectContext.frontend`), for its
+`Verifier` (`LanguageFrontend.verifier`, `languages.md` §4.1) and compares the units of
 `ProjectContext.language_unit(path)` before and after:
 
-| Language       | Verifier    | Result                                                      |
-|----------------|-------------|-------------------------------------------------------------|
-| `c`            | `CVerifier` | Steps 1 and 2 below                                         |
-| `make`         | None        | Every fix rejected: `the make language has no fix verifier` |
-| `""` (`other`) | -           | No structural check; step 3 only                            |
+| Language       | Verifier                                                                 | Result                                                                                                                                        |
+|----------------|--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| `c`            | `CVerifier`                                                              | Steps 1 and 2 below                                                                                                                           |
+| `make`         | None                                                                     | Every fix rejected: `the make language has no fix verifier`                                                                                   |
+| `""` (`other`) | -                                                                        | No structural check; step 3 only                                                                                                              |
+| addon language | the frontend's `verifier()`, often `TokenVerifier` (`languages.md` §4.1) | Steps 1 and 2 with its rules; a frontend that raises on the fixed file rejects the batch (`the <language> frontend raised on the fixed file`) |
 
 1. Safe fixes: `Verifier.same_program`. For C, the significant token stream is unchanged
    (`verify.py:whitespace_only`). Whitespace and newlines are ignored, comments are compared without trailing spaces
    and line-ending style, and inside directives the presence of a space before a token is kept (`#define F(x)`
    differs from `#define F (x)`); then step 2.
-2. Other fixes, and safe fixes after step 1: `Verifier.structure`. For C, parse error regions do not increase and
-   the function count is unchanged (`verify.py:syntax_health`).
+2. Safe fixes after step 1: covered by `same_program` (for C, `verify.py:syntax_health`: parse error regions do not
+   increase and the function count is unchanged). A batch with an `unsafe` fix (`--unsafe-fixes`, plan 07 FIX-08)
+   skips step 1 and checks `Verifier.health` only: the error count does not increase. The item count may change,
+   since an unsafe fix may split or add items (`python:split_imports` turns one import into two).
 3. For each rule with an applied fix, its non-review diagnostic count in the file decreases (`_rule_counts`, run
    with a plan reduced to those rules).
 
@@ -260,7 +271,7 @@ file and the decisions:
 
 | Change                  | Where                                                                                                                                                                               |
 |-------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| New fixer               | Class in `text.py` or `layout.py`, entry in `registry.py:FIXERS`, name in `names.py:VANILLA_FIXER_NAMES`, `fix = safe` and `fix.kind` in the rule `.ini` (see `howto/add-fixer.md`) |
+| New fixer               | Class in `text.py` or `layout.py` with its `languages`, entry in `registry.py:FIXERS`, name in `names.py:VANILLA_FIXER_NAMES` and `VANILLA_FIXER_LANGUAGES`, `fix = safe` and `fix.kind` in the rule `.ini` (see `howto/add-fixer.md`) |
 | New applicability level | `sources/enums.py:FixApplicability`, `conflicts.py:APPLICABILITY_RANK`, `FixOptions`                                                                                                |
 | New verification        | `verify.py`, called from `CVerifier` (`sources/languages/c/frontend.py`) or from `engine.py:_try`                                                                                   |
 
@@ -278,12 +289,16 @@ INVARIANT: `FIXER_NAME_REGISTRY` holds exactly the keys of `FIXERS`, under `jccs
 (`JT_FIXERS_JCCS_Registry:JT_fixer_names_registry`).
 LIMIT:     the fix session of `jccs ui` (`session.py:compute_fixes`) calls `fix_project_interactive` without `analysis`:
 addon languages are not fixed there.
-TODO:      fixers declaring their languages (REG-11): `Fixer` has no `languages` attribute yet.
+INVARIANT: `VANILLA_FIXER_LANGUAGES` equals the `languages` of `FIXERS`, and a `fix.kind` whose fixer does not accept
+the rule's language is refused at load (`JT_FIXERS_JCCS_Registry:JT_fixer_languages_declared`,
+`JT_fixer_languages_refused`).
+LIMIT:     `FixContext.unit` is the `CUnit` of a C file and None for the other languages: an addon fixer reads
+`FixContext.source` (plan 21 §6 wants `Unit | None`).
 INVARIANT: the edits of one fix are applied together or not at all (`conflicts.py:resolve_conflicts`).
 INVARIANT: nothing is written by `fix_project`; writes happen only through `writer.py:replace_file`.
 INVARIANT: the journal is written before the first file is replaced (`subcommands/check/fixing.py:run_fixes`).
 INVARIANT: rollback never overwrites a file edited after the fix (`journal.py:rollback`).
-LIMIT:     only `safe` fixers exist; `FixOptions.applicability` accepts `unsafe` but no fixer emits it.
+LIMIT:     unsafe fixes are verified by the parse-error count and the effect check only, not `same_program`.
 LIMIT:     verification re-runs the rules of the file for every tried fix, so a file with many rejected fixes is slow.
 LIMIT:     a `jccs/fix-rejected` diagnostic carries the location of the diagnostic in the pass where it was rejected,
 which may be shifted by later passes.
@@ -302,4 +317,7 @@ INVARIANT: with every fix accepted, the UI writes the same bytes as `check --fix
 (`JT_UI_JCCS_Writes:JT_writes_fix_all_is_check_fix`).
 LIMIT:     `compute_fixes` runs the whole interactive pipeline of a file for each recompute; a decision on a large
 file costs one fix run.
-TODO:      `--unsafe-fixes` (plan 02 §9) once an unsafe fixer exists.
+INVARIANT: `--fix` alone never applies an `unsafe` fix: `run_fixes(unsafe=False)` keeps the default
+`FixOptions.applicability` (`safe`); `FixRecord.applicability` counts the unsafe ones apart (`fixed_line`, JSON
+`summary.fixed_unsafe`).
+LIMIT:     the fix session of `jccs ui` applies safe fixes only (`--unsafe-fixes` is console only, ui/00 UIC-07).

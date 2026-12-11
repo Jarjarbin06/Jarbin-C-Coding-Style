@@ -4,6 +4,14 @@ All notable changes to `jccs-sample` are documented in this file. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
+## [Unreleased]
+
+### Changed
+
+- The `max_statements` check of `[addon:sample]` moved from the primitive to `validate_settings` (manifest reference
+  `jccs_sample.settings:validate_settings`): a bad value is refused when the configuration loads, still with
+  `sample:E0001`.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added

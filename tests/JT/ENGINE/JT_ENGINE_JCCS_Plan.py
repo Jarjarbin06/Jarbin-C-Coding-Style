@@ -153,7 +153,7 @@ def JT_plan_rulesets() -> None:
     Assertion({"jccs:linux/functions/line_length", "jccs:linux/global_scope/trailing_whitespace"} <= set(_active(linux)), "linux rules missing from the plan")
     with_make = build_plan(catalog, ProjectConfig(rulesets=MappingProxyType({"c": "linux", "make": "make"})))
     Assertion.eq({bound.rule.ruleset for bound in with_make.rules}, {"linux", "make"}, "[rulesets] make = make ignored")
-    Assertion.eq(_active(build_plan(catalog, ProjectConfig(), only=("LNX-F1",))), ["jccs:linux/functions/line_length"], "code of another set not selected alone")
+    Assertion.eq(_active(build_plan(catalog, ProjectConfig(), only=("CLINUX-F1",))), ["jccs:linux/functions/line_length"], "code of another set not selected alone")
 
 
 def JT_plan_check_disable() -> None:

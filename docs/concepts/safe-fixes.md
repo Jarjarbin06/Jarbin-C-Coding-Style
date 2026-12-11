@@ -30,6 +30,10 @@ Renaming an identifier, splitting a function or adding an include guard changes 
 other files. These need a person, so they stay findings for you to fix. Review items are never fixed.
 `jccs rule --show <rule>` prints `fix: <kind>` next to each check that has a fix.
 
+Some addon checks have an **unsafe** fix (`fix = unsafe`): it changes tokens, like splitting `import os, sys` in two.
+`--fix` never applies it; `jccs check --fix --unsafe-fixes` does. An unsafe fix skips the same-tokens check below but
+keeps the parse-error and effect checks, the journal and the rollback.
+
 ## How a fix is verified
 
 A fixer proposes edits; it never writes. Before anything reaches the disk, **JCCS** applies the edits of a file in

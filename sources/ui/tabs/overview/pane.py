@@ -8,7 +8,7 @@ from textual.widgets import Button, OptionList
 from textual.widgets.option_list import Option
 
 from sources.ui.widgets.check_tile import PlainText
-from sources.ui.backend.addons import no_language_banner
+from sources.ui.backend.addons import crash_lines, no_language_banner
 from sources.ui.backend.check import CheckRun, ReportModel, top_counts
 from sources.ui.jobs import JobKind, JobSpec
 from sources.ui.run_settings import SEVERITIES, RunSettings, current
@@ -563,7 +563,8 @@ class Pane(TabPane):
 
     def _notes(self, model: ReportModel | None) -> str | None:
         """
-            Warning lines of the report (ui/10 E26, E27, E42): empty project, Makefiles only, internal errors.
+            Warning lines of the report (ui/10 E26, E27, E42, E137): empty project, Makefiles only, internal errors (by
+            addon for the checks of an addon).
 
             Parameters
             ----------
@@ -578,10 +579,7 @@ class Pane(TabPane):
         if model is None:
             return None
         lines: list[str] = []
-        crashes: list[Any] = [row for row in model.rows if row.rule_id == "jccs/internal-error"]
-        if crashes:
-            paths: list[str] = sorted({row.path for row in crashes})
-            lines.append(f"{plural(len(crashes), 'internal error')}: a check crashed on {', '.join(paths)}. Its results are missing for that file; report the bug with the log (System > Logs).")
+        lines.extend(crash_lines(model.rows, plural))
         if not model.files_analysed:
             if not model.file_kinds and not model.files_skipped and not model.rows:
                 lines.append(f"No file to check: jccs found no C file, header or Makefile under {home_relative(model.root, self.jccs.services.env)}. Check include and exclude in Project > Configuration.")

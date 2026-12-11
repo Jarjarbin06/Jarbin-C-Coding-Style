@@ -9,26 +9,26 @@ its arguments and an example of code that follows it and code that breaks it.
 
 ## Contents
 
-- [GNU-A1 No arbitrary limits](#gnu-a1-no-arbitrary-limits)
-- [GNU-A2 System call errors](#gnu-a2-system-call-errors)
-- [GNU-A3 Memory allocation](#gnu-a3-memory-allocation)
-- [GNU-A4 Decoding arguments](#gnu-a4-decoding-arguments)
-- [GNU-A5 High-level interfaces](#gnu-a5-high-level-interfaces)
-- [GNU-A6 Impossible conditions](#gnu-a6-impossible-conditions)
-- [GNU-A7 Exit status](#gnu-a7-exit-status)
-- [GNU-A8 Temporary files](#gnu-a8-temporary-files)
-- [GNU-A9 Reentrant library functions](#gnu-a9-reentrant-library-functions)
-- [GNU-A10 Error messages](#gnu-a10-error-messages)
-- [GNU-A11 No code only to placate checkers](#gnu-a11-no-code-only-to-placate-checkers)
-- [GNU-A12 Names of GNU extensions](#gnu-a12-names-of-gnu-extensions)
-- [GNU-A13 Portability between CPUs](#gnu-a13-portability-between-cpus)
-- [GNU-A14 No own declaration of system functions](#gnu-a14-no-own-declaration-of-system-functions)
-- [GNU-A15 Internationalization](#gnu-a15-internationalization)
-- [GNU-A16 Quote characters](#gnu-a16-quote-characters)
-- [GNU-A17 Using mmap](#gnu-a17-using-mmap)
+- [CGNU-A1 No arbitrary limits](#cgnu-a1-no-arbitrary-limits)
+- [CGNU-A2 System call errors](#cgnu-a2-system-call-errors)
+- [CGNU-A3 Memory allocation](#cgnu-a3-memory-allocation)
+- [CGNU-A4 Decoding arguments](#cgnu-a4-decoding-arguments)
+- [CGNU-A5 High-level interfaces](#cgnu-a5-high-level-interfaces)
+- [CGNU-A6 Impossible conditions](#cgnu-a6-impossible-conditions)
+- [CGNU-A7 Exit status](#cgnu-a7-exit-status)
+- [CGNU-A8 Temporary files](#cgnu-a8-temporary-files)
+- [CGNU-A9 Reentrant library functions](#cgnu-a9-reentrant-library-functions)
+- [CGNU-A10 Error messages](#cgnu-a10-error-messages)
+- [CGNU-A11 No code only to placate checkers](#cgnu-a11-no-code-only-to-placate-checkers)
+- [CGNU-A12 Names of GNU extensions](#cgnu-a12-names-of-gnu-extensions)
+- [CGNU-A13 Portability between CPUs](#cgnu-a13-portability-between-cpus)
+- [CGNU-A14 No own declaration of system functions](#cgnu-a14-no-own-declaration-of-system-functions)
+- [CGNU-A15 Internationalization](#cgnu-a15-internationalization)
+- [CGNU-A16 Quote characters](#cgnu-a16-quote-characters)
+- [CGNU-A17 Using mmap](#cgnu-a17-using-mmap)
 - [See also](#see-also)
 
-## GNU-A1 No arbitrary limits
+## CGNU-A1 No arbitrary limits
 
 No data structure has an arbitrary limit on its length or number (file names, lines, files, symbols): all are allocated
 dynamically.
@@ -39,7 +39,7 @@ data, so the rule is a review question.
 | Property      | Value                                |
 |---------------|--------------------------------------|
 | ID            | `jccs:gnu/advanced/arbitrary_limits` |
-| Code          | `GNU-A1`                             |
+| Code          | `CGNU-A1`                            |
 | Severity      | `major`                              |
 | Detection     | `manual`                             |
 | Applies to    | `c`                                  |
@@ -69,7 +69,7 @@ read_line (FILE *stream)
 }
 ```
 
-Code that breaks rule `GNU-A1`:
+Code that breaks rule `CGNU-A1`:
 
 ```c
 #include <stdio.h>
@@ -86,7 +86,7 @@ read_line (FILE *stream)
 
 Expected findings: line 4 (`dynamic_allocation`).
 
-## GNU-A2 System call errors
+## CGNU-A2 System call errors
 
 Every system call is checked for an error return, unless errors are deliberately ignored, and each message about a
 failed system call gives the system error text, the file name if any and the name of the utility.
@@ -97,7 +97,7 @@ system error text, the file and the utility tells the user what failed and why.
 | Property      | Value                                  |
 |---------------|----------------------------------------|
 | ID            | `jccs:gnu/advanced/system_call_errors` |
-| Code          | `GNU-A2`                               |
+| Code          | `CGNU-A2`                              |
 | Severity      | `major`                                |
 | Detection     | `heuristic`                            |
 | Applies to    | `c`                                    |
@@ -132,7 +132,7 @@ close_or_die (int fd)
 }
 ```
 
-Code that breaks rule `GNU-A2`:
+Code that breaks rule `CGNU-A2`:
 
 ```c
 #include <unistd.h>
@@ -147,7 +147,7 @@ close_fd (int fd)
 
 Expected findings: line 7 (`unchecked_call`), line 1 (`error_text`).
 
-## GNU-A3 Memory allocation
+## CGNU-A3 Memory allocation
 
 Every call to malloc or realloc is checked for a null result, realloc included when shrinking; nothing is fetched from a
 block after it is freed; a failed malloc is fatal in a noninteractive program and aborts the command in an interactive
@@ -159,7 +159,7 @@ contents of the block, so a read after it gets garbage.
 | Property      | Value                                 |
 |---------------|---------------------------------------|
 | ID            | `jccs:gnu/advanced/memory_allocation` |
-| Code          | `GNU-A3`                              |
+| Code          | `CGNU-A3`                             |
 | Severity      | `major`                               |
 | Detection     | `automatic`                           |
 | Applies to    | `c`                                   |
@@ -207,7 +207,7 @@ pop (struct node *n)
 }
 ```
 
-Code that breaks rule `GNU-A3`:
+Code that breaks rule `CGNU-A3`:
 
 ```c
 #include <stdlib.h>
@@ -234,7 +234,7 @@ pop (struct node *n)
 
 Expected findings: line 14 (`unchecked_allocation`), line 17 (`read_after_free`), line 1 (`failure_handling`).
 
-## GNU-A4 Decoding arguments
+## CGNU-A4 Decoding arguments
 
 Command-line arguments are decoded with getopt_long, unless the argument syntax makes this unreasonable.
 
@@ -244,7 +244,7 @@ beyond getopt_long is a judgment, so the rule is a review question.
 | Property      | Value                                 |
 |---------------|---------------------------------------|
 | ID            | `jccs:gnu/advanced/argument_decoding` |
-| Code          | `GNU-A4`                              |
+| Code          | `CGNU-A4`                             |
 | Severity      | `major`                               |
 | Detection     | `manual`                              |
 | Applies to    | `c`                                   |
@@ -271,7 +271,7 @@ main (int argc, char **argv)
 }
 ```
 
-Code that breaks rule `GNU-A4`:
+Code that breaks rule `CGNU-A4`:
 
 ```c
 #include <string.h>
@@ -286,7 +286,7 @@ main (int argc, char **argv)
 
 Expected findings: line 4 (`getopt_long`).
 
-## GNU-A5 High-level interfaces
+## CGNU-A5 High-level interfaces
 
 Low-level interfaces to obscure Unix data structures, such as the format of directories, utmp or the layout of kernel
 memory, are avoided in favor of high-level interfaces such as readdir.
@@ -297,7 +297,7 @@ by GNU, while reading the files directly breaks on the next system.
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:gnu/advanced/high_level_interfaces` |
-| Code          | `GNU-A5`                                  |
+| Code          | `CGNU-A5`                                 |
 | Severity      | `minor`                                   |
 | Detection     | `heuristic`                               |
 | Applies to    | `c`                                       |
@@ -325,7 +325,7 @@ first_entry (DIR *dir)
 }
 ```
 
-Code that breaks rule `GNU-A5`:
+Code that breaks rule `CGNU-A5`:
 
 ```c
 #include <fcntl.h>
@@ -340,7 +340,7 @@ open_records (void)
 
 Expected findings: line 7 (`system_database`), line 1 (`directory_format`).
 
-## GNU-A6 Impossible conditions
+## CGNU-A6 Impossible conditions
 
 An error check that detects an impossible condition just aborts, with no message, and a comment in the source explains
 the problem.
@@ -351,7 +351,7 @@ debugger, while a message adds code that users never need.
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:gnu/advanced/impossible_conditions` |
-| Code          | `GNU-A6`                                  |
+| Code          | `CGNU-A6`                                 |
 | Severity      | `major`                                   |
 | Detection     | `manual`                                  |
 | Applies to    | `c`                                       |
@@ -383,7 +383,7 @@ color_name (int color)
 }
 ```
 
-Code that breaks rule `GNU-A6`:
+Code that breaks rule `CGNU-A6`:
 
 ```c
 #include <stdio.h>
@@ -401,7 +401,7 @@ color_name (int color)
 
 Expected findings: line 1 (`abort`).
 
-## GNU-A7 Exit status
+## CGNU-A7 Exit status
 
 A count of errors is never used as the exit status of a program.
 
@@ -411,7 +411,7 @@ judgment, so the rule is a review question.
 | Property      | Value                           |
 |---------------|---------------------------------|
 | ID            | `jccs:gnu/advanced/exit_status` |
-| Code          | `GNU-A7`                        |
+| Code          | `CGNU-A7`                       |
 | Severity      | `major`                         |
 | Detection     | `manual`                        |
 | Applies to    | `c`                             |
@@ -440,7 +440,7 @@ main (void)
 }
 ```
 
-Code that breaks rule `GNU-A7`:
+Code that breaks rule `CGNU-A7`:
 
 ```c
 #include <stdlib.h>
@@ -457,7 +457,7 @@ main (void)
 
 Expected findings: line 4 (`error_count`).
 
-## GNU-A8 Temporary files
+## CGNU-A8 Temporary files
 
 Temporary files go in the directory named by TMPDIR when it is set, instead of /tmp, and are created safely with O_EXCL
 or mkstemps.
@@ -468,7 +468,7 @@ in a world-writable directory without exclusive creation can be hijacked.
 | Property      | Value                               |
 |---------------|-------------------------------------|
 | ID            | `jccs:gnu/advanced/temporary_files` |
-| Code          | `GNU-A8`                            |
+| Code          | `CGNU-A8`                           |
 | Severity      | `major`                             |
 | Detection     | `heuristic`                         |
 | Applies to    | `c`                                 |
@@ -498,7 +498,7 @@ temporary_directory (void)
 }
 ```
 
-Code that breaks rule `GNU-A8`:
+Code that breaks rule `CGNU-A8`:
 
 ```c
 /* Return the directory of temporary files.  */
@@ -511,7 +511,7 @@ temporary_directory (void)
 
 Expected findings: line 5 (`fixed_tmp`), line 1 (`exclusive_creation`).
 
-## GNU-A9 Reentrant library functions
+## CGNU-A9 Reentrant library functions
 
 Library functions are reentrant; when they allocate storage dynamically, they avoid any nonreentrancy other than that of
 malloc itself.
@@ -522,7 +522,7 @@ state is a judgment, so the rule is a review question.
 | Property      | Value                                   |
 |---------------|-----------------------------------------|
 | ID            | `jccs:gnu/advanced/reentrant_libraries` |
-| Code          | `GNU-A9`                                |
+| Code          | `CGNU-A9`                               |
 | Severity      | `minor`                                 |
 | Detection     | `manual`                                |
 | Applies to    | `c`                                     |
@@ -549,7 +549,7 @@ demo_add (int *total, int value)
 }
 ```
 
-Code that breaks rule `GNU-A9`:
+Code that breaks rule `CGNU-A9`:
 
 ```c
 /* bad.c -- part of the demo library.  */
@@ -567,7 +567,7 @@ demo_add (int value)
 
 Expected findings: line 1 (`reentrant`).
 
-## GNU-A10 Error messages
+## CGNU-A10 Error messages
 
 Error messages follow the GNU formats (sourcefile:lineno: message, program: message, no program name in interactive
 programs); a message after a program or file name starts in lower case, and no message ends with a period.
@@ -578,7 +578,7 @@ starts with a program or file name, so it is not a new sentence and needs no fin
 | Property      | Value                              |
 |---------------|------------------------------------|
 | ID            | `jccs:gnu/advanced/error_messages` |
-| Code          | `GNU-A10`                          |
+| Code          | `CGNU-A10`                         |
 | Severity      | `minor`                            |
 | Detection     | `heuristic`                        |
 | Applies to    | `c`                                |
@@ -606,7 +606,7 @@ report (char const *file)
 }
 ```
 
-Code that breaks rule `GNU-A10`:
+Code that breaks rule `CGNU-A10`:
 
 ```c
 #include <stdio.h>
@@ -621,7 +621,7 @@ report (char const *file)
 
 Expected findings: line 7 (`final_period`), line 1 (`format`).
 
-## GNU-A11 No code only to placate checkers
+## CGNU-A11 No code only to placate checkers
 
 The program is not made ugly to placate static analysis tools: no casts to void or calls to do-nothing functions merely
 to silence a warning.
@@ -632,7 +632,7 @@ are deliberate, so a match is a question rather than a verdict.
 | Property      | Value                                     |
 |---------------|-------------------------------------------|
 | ID            | `jccs:gnu/advanced/static_analysis_casts` |
-| Code          | `GNU-A11`                                 |
+| Code          | `CGNU-A11`                                |
 | Severity      | `major`                                   |
 | Detection     | `heuristic`                               |
 | Applies to    | `c`                                       |
@@ -659,7 +659,7 @@ hello (void)
 }
 ```
 
-Code that breaks rule `GNU-A11`:
+Code that breaks rule `CGNU-A11`:
 
 ```c
 #include <stdio.h>
@@ -674,7 +674,7 @@ hello (void)
 
 Expected findings: line 7 (`void_cast`).
 
-## GNU-A12 Names of GNU extensions
+## CGNU-A12 Names of GNU extensions
 
 Whether or not a program uses the GNU library extensions, it does not use their names for other meanings.
 
@@ -684,7 +684,7 @@ into other GNU programs.
 | Property      | Value                                   |
 |---------------|-----------------------------------------|
 | ID            | `jccs:gnu/advanced/gnu_extension_names` |
-| Code          | `GNU-A12`                               |
+| Code          | `CGNU-A12`                              |
 | Severity      | `minor`                                 |
 | Detection     | `automatic`                             |
 | Applies to    | `c`, `h`                                |
@@ -715,7 +715,7 @@ report_error (char const *file)
 }
 ```
 
-Code that breaks rule `GNU-A12`:
+Code that breaks rule `CGNU-A12`:
 
 ```c
 /* Report an error about FILE.  */
@@ -728,7 +728,7 @@ error (char const *file)
 
 Expected findings: line 3 (`extension_name`).
 
-## GNU-A13 Portability between CPUs
+## CGNU-A13 Portability between CPUs
 
 Differences of byte order and alignment between CPUs are handled; the address of an int is never taken as the address of
 its least significant byte; pointers are not cast to integers when it can be avoided.
@@ -739,7 +739,7 @@ pointer cast to an integer loses bits or meaning where word sizes differ.
 | Property      | Value                               |
 |---------------|-------------------------------------|
 | ID            | `jccs:gnu/advanced/cpu_portability` |
-| Code          | `GNU-A13`                           |
+| Code          | `CGNU-A13`                          |
 | Severity      | `major`                             |
 | Detection     | `heuristic`                         |
 | Applies to    | `c`                                 |
@@ -782,7 +782,7 @@ copy (int file_descriptor)
 }
 ```
 
-Code that breaks rule `GNU-A13`:
+Code that breaks rule `CGNU-A13`:
 
 ```c
 /* Return the address of P as a number.  */
@@ -795,7 +795,7 @@ address_of (char *p)
 
 Expected findings: line 5 (`pointer_cast`), line 1 (`byte_order`).
 
-## GNU-A14 No own declaration of system functions
+## CGNU-A14 No own declaration of system functions
 
 A program never makes its own declaration of a system function; it includes the header that declares it.
 
@@ -805,7 +805,7 @@ function wrongly, while the system header always matches the linked library.
 | Property      | Value                                |
 |---------------|--------------------------------------|
 | ID            | `jccs:gnu/advanced/system_functions` |
-| Code          | `GNU-A14`                            |
+| Code          | `CGNU-A14`                           |
 | Severity      | `major`                              |
 | Detection     | `automatic`                          |
 | Applies to    | `c`, `h`                             |
@@ -838,7 +838,7 @@ allocate (size_t n)
 }
 ```
 
-Code that breaks rule `GNU-A14`:
+Code that breaks rule `CGNU-A14`:
 
 ```c
 void *malloc (unsigned long n);
@@ -846,7 +846,7 @@ void *malloc (unsigned long n);
 
 Expected findings: line 1 (`own_declaration`).
 
-## GNU-A15 Internationalization
+## CGNU-A15 Internationalization
 
 Messages are written in English and wrapped in gettext so they can be translated; code makes no assumption about the
 structure of words or sentences, such as building a plural by adding "s" or inserting conditional words.
@@ -857,7 +857,7 @@ assembled from pieces cannot be translated correctly.
 | Property      | Value                                    |
 |---------------|------------------------------------------|
 | ID            | `jccs:gnu/advanced/internationalization` |
-| Code          | `GNU-A15`                                |
+| Code          | `CGNU-A15`                               |
 | Severity      | `minor`                                  |
 | Detection     | `heuristic`                              |
 | Applies to    | `c`                                      |
@@ -887,7 +887,7 @@ report (int nfiles)
 }
 ```
 
-Code that breaks rule `GNU-A15`:
+Code that breaks rule `CGNU-A15`:
 
 ```c
 #include <stdio.h>
@@ -903,7 +903,7 @@ report (int nfiles)
 
 Expected findings: line 8 (`plural_suffix`), line 1 (`gettext`).
 
-## GNU-A16 Quote characters
+## CGNU-A16 Quote characters
 
 In the C locale, messages quote with plain ASCII quotes, preferably " or ' for both the opening and the closing quote,
 rather than the old `like this' style.
@@ -914,7 +914,7 @@ look right everywhere and translations can still use the quotes of their locale.
 | Property      | Value                                |
 |---------------|--------------------------------------|
 | ID            | `jccs:gnu/advanced/quote_characters` |
-| Code          | `GNU-A16`                            |
+| Code          | `CGNU-A16`                           |
 | Severity      | `minor`                              |
 | Detection     | `heuristic`                          |
 | Applies to    | `c`                                  |
@@ -941,7 +941,7 @@ announce (char const *file)
 }
 ```
 
-Code that breaks rule `GNU-A16`:
+Code that breaks rule `CGNU-A16`:
 
 ```c
 #include <stdio.h>
@@ -956,7 +956,7 @@ announce (char const *file)
 
 Expected findings: line 7 (`grave_accent`).
 
-## GNU-A17 Using mmap
+## CGNU-A17 Using mmap
 
 A program that uses mmap does not assume it works on all files or fails on all of them: it tries mmap on the file and,
 when it fails, does the job with read and write.
@@ -967,7 +967,7 @@ its result and falling back on plain reads keeps the program working on every fi
 | Property      | Value                    |
 |---------------|--------------------------|
 | ID            | `jccs:gnu/advanced/mmap` |
-| Code          | `GNU-A17`                |
+| Code          | `CGNU-A17`               |
 | Severity      | `major`                  |
 | Detection     | `automatic`              |
 | Applies to    | `c`                      |
@@ -996,7 +996,7 @@ map_file (int fd, size_t size)
 }
 ```
 
-Code that breaks rule `GNU-A17`:
+Code that breaks rule `CGNU-A17`:
 
 ```c
 #include <sys/mman.h>

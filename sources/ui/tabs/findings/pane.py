@@ -8,7 +8,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.message import Message
 from textual.timer import Timer
 from textual.widget import Widget
-from textual.widgets import ContentSwitcher, DataTable, Input, Static
+from textual.widgets import ContentSwitcher, DataTable, Input, Select, Static
 
 from sources.ui.widgets.check_tile import PlainText
 from sources.ui.backend.addons import no_language_banner
@@ -42,6 +42,10 @@ FILTER_DELAY: float = 0.15
 
 # Width under which the optional columns are dropped, in drop order (ui/04 section 5.1).
 NARROW_WIDTH: int = 110
+
+# Value and label of the Language Select for every language (ui/04 section 5.2).
+LANGUAGE_ALL: str = "all"
+LANGUAGE_ALL_LABEL: str = "lang: all"
 
 # Fixed widths of the table columns (the message takes the rest).
 COLUMN_WIDTHS: dict[str, int] = {"mark": 2, "live": 4, "sev": 6, "code": 14, "location": 24, "fix": 4, "new": 3, "cnt": 3, "rule": 28, "category": 14, "language": 8}
@@ -270,6 +274,7 @@ class Pane(TabPane):
         self._groups_hidden: int = 0
         self._summary_rules: list[str] = []
         self._summary_files: list[str] = []
+        self._language_options: list[tuple[str, str]] = [(LANGUAGE_ALL_LABEL, LANGUAGE_ALL)]
 
     # ------------------------------------------------------------------ layout
 
@@ -291,7 +296,8 @@ class Pane(TabPane):
             yield Input(placeholder="category", id="filter-category", classes="findings-field")
             yield Input(placeholder="path", id="filter-path", classes="findings-field")
             yield CheckTile("fix: any", id="filter-fix", classes="findings-toggle")
-            yield CheckTile("lang: all", id="filter-language", classes="findings-toggle")
+            yield Select([(LANGUAGE_ALL_LABEL, LANGUAGE_ALL)], value=LANGUAGE_ALL, allow_blank=False, id="filter-language", compact=True,
+                         classes="findings-select")
             yield Input(placeholder="search", id="filter-search", classes="findings-field -search")
         with Horizontal(id="findings-options", classes="findings-bar"):
             yield CheckTile("group: flat", id="findings-group", classes="findings-toggle")
@@ -326,7 +332,6 @@ class Pane(TabPane):
         self.query_one("#toggle-review", CheckTile).set_action(self.action_toggle_review)
         self.query_one("#findings-min", CheckTile).set_action(self._choose_min)
         self.query_one("#filter-fix", CheckTile).set_action(self._cycle_fix)
-        self.query_one("#filter-language", CheckTile).set_action(self._choose_language)
         self.query_one("#findings-group", CheckTile).set_action(self._choose_group)
         self.query_one("#findings-top", CheckTile).set_action(self.action_set_top)
         self.query_one("#findings-new", CheckTile).set_action(self.action_toggle_new)
@@ -692,9 +697,17 @@ class Pane(TabPane):
             minimum = f"min: {settings.min_severity} ({model.min_severity}: fail-on)"
         self.query_one("#findings-min", CheckTile).update(minimum)
         self.query_one("#filter-fix", CheckTile).update(f"fix: {filters.fix}")
-        language: CheckTile = self.query_one("#filter-language", CheckTile)
-        language.display = bool(model is not None and model.languages)
-        language.update(f"lang: {filters.language or 'all'}")
+        language: Select[str] = self.query_one("#filter-language", Select)
+        languages: tuple[str, ...] = tuple(model.languages) if model is not None else ()
+        language.display = bool(languages)
+        options: list[tuple[str, str]] = [(LANGUAGE_ALL_LABEL, LANGUAGE_ALL), *((f"lang: {name}", name) for name in languages)]
+        wanted: str = filters.language if filters.language in languages else LANGUAGE_ALL
+        with language.prevent(Select.Changed):
+            if self._language_options != options:
+                self._language_options = options
+                language.set_options(options)
+            if language.value != wanted:
+                language.value = wanted
         language.tooltip = "Keep the findings of one language (addons)"
         for name, value in (("rule", filters.rules), ("category", filters.category), ("path", filters.path), ("search", filters.search)):
             field: Input = self.query_one(f"#filter-{name}", Input)
@@ -1461,28 +1474,28 @@ class Pane(TabPane):
         set_view_filters(self.jccs, replace(filters, fix=value))
         self.reload_view()
 
-    def _choose_language(self) -> None:
+    @on(Select.Changed, "#filter-language")
+    def _language_changed(self, event: Select.Changed) -> None:
         """
-            Click on `lang:`: one language of the report, or every language (3.0.0, only with addons, ui/04 section
-            5.2).
+            Language Select of the filter bar: one language of the report, or every language (3.0.0, only with
+            addons, ui/04 section 5.2). A view filter: no check runs.
+
+            Parameters
+            ----------
+            event : Select.Changed
+                The change.
 
             Returns
             ----------
             None
                 Nothing.
         """
-        from sources.ui.modals.dialogs import ChoiceModal
-
-        model: ReportModel | None = current_model(self.jccs)
-        if model is None or not model.languages:
-            return
-
-        def chosen(value: str | None) -> None:
-            if value is not None:
-                set_view_filters(self.jccs, replace(view_filters(self.jccs), language="" if value == "all" else value))
-                self.reload_view()
-        choices: list[tuple[str, str]] = [("all", "every language"), *((language, language) for language in model.languages)]
-        self.jccs.push_screen(ChoiceModal("Language", choices, view_filters(self.jccs).language or "all"), chosen)
+        event.stop()
+        value: str = str(event.value) if event.value is not Select.BLANK else LANGUAGE_ALL
+        language: str = "" if value == LANGUAGE_ALL else value
+        if view_filters(self.jccs).language != language:
+            set_view_filters(self.jccs, replace(view_filters(self.jccs), language=language))
+            self.reload_view()
 
     def action_toggle_new(self) -> None:
         """

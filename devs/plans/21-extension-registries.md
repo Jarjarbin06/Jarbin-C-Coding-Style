@@ -28,16 +28,16 @@ selection across packages, origins, collisions, and the consumers (`explain`, `r
 
 `<package>:<name>`, where `<package>` is `jccs` (vanilla) or an addon name (plan 18, ADD-02):
 
-| Item       | Qualified form                  | Example                    | Bare form allowed for               |
-|------------|---------------------------------|----------------------------|-------------------------------------|
-| Primitive  | `<package>:<kind>`              | `python:docstring`         | vanilla primitives                  |
-| Fixer      | `<package>:<kind>`              | `python:sort_imports`      | vanilla fixers                      |
-| Rule ID    | `<package>:<set>/<category>/<name>`, custom `project:<category>/<name>` (plan 22) | `python:pep8/naming/class_name` | never (SET-04) |
-| Ruleset    | `<package>:<set>`               | `jccs:linux`               | where unambiguous (plan 22, section 5.2) |
-| Rule code  | starts with its set prefix, unique per language | `PY-N1`, `C-F4`, `LNX-L1` | always bare           |
-| Preset     | `<package>:<name>`              | `python:strict`            | vanilla and global presets          |
-| Error code | `<package>:<id>`                | `python:E0001`             | vanilla internal codes (`jccs/...`) |
-| File kind  | `<language>:<kind>`             | `python:source`            | `c`, `h`, `make`, `other` (plan 20) |
+| Item       | Qualified form                                                                    | Example                         | Bare form allowed for                    |
+|------------|-----------------------------------------------------------------------------------|---------------------------------|------------------------------------------|
+| Primitive  | `<package>:<kind>`                                                                | `python:docstring`              | vanilla primitives                       |
+| Fixer      | `<package>:<kind>`                                                                | `python:sort_imports`           | vanilla fixers                           |
+| Rule ID    | `<package>:<set>/<category>/<name>`, custom `project:<category>/<name>` (plan 22) | `python:pep8/naming/class_name` | never (SET-04)                           |
+| Ruleset    | `<package>:<set>`                                                                 | `jccs:linux`                    | where unambiguous (plan 22, section 5.2) |
+| Rule code  | starts with its set prefix, unique per language                                   | `PY-N1`, `C-F4`, `CLINUX-L1`    | always bare                              |
+| Preset     | `<package>:<name>`                                                                | `python:strict`                 | vanilla and global presets               |
+| Error code | `<package>:<id>`                                                                  | `python:E0001`                  | vanilla internal codes (`jccs/...`)      |
+| File kind  | `<language>:<kind>`                                                               | `python:source`                 | `c`, `h`, `make`, `other` (plan 20)      |
 
 `:` is the separator everywhere (REG-02): it never appears in a category, rule, primitive, fixer or preset name
 (`IDENTIFIER_PATTERN`, `PRESET_NAME_PATTERN`), so parsing is unambiguous. The `/` of rule IDs and the `:check`
@@ -162,16 +162,16 @@ Every consumer of `builtin` switches:
 
 ### 5.3 Selection across packages
 
-| Selector                                   | Selects                                                                         |
-|--------------------------------------------|---------------------------------------------------------------------------------|
-| `*`                                        | every rule of the selected sets of the checked languages, and the custom rules  |
-| `jccs:*`                                   | every rule of the selected vanilla sets                                         |
-| `jccs:linux/*`                             | every rule of the set `linux` (when not selected: adds them, plan 22 SET-09)    |
-| `jccs:epitech/functions/*`                 | a category of a set                                                             |
-| `python:*`                                 | every rule of the selected sets of the addon `python`                           |
-| `project:*`, `project:naming/*`            | custom rules of the project                                                     |
-| `language:python`                          | every selected rule whose `language` is `python`, whatever its package (REG-10) |
-| `C-F4`, `PY-N1`, `LNX-L1`                  | a rule by code (codes are unique per language, section 5.4)                     |
+| Selector                        | Selects                                                                         |
+|---------------------------------|---------------------------------------------------------------------------------|
+| `*`                             | every rule of the selected sets of the checked languages, and the custom rules  |
+| `jccs:*`                        | every rule of the selected vanilla sets                                         |
+| `jccs:linux/*`                  | every rule of the set `linux` (when not selected: adds them, plan 22 SET-09)    |
+| `jccs:epitech/functions/*`      | a category of a set                                                             |
+| `python:*`                      | every rule of the selected sets of the addon `python`                           |
+| `project:*`, `project:naming/*` | custom rules of the project                                                     |
+| `language:python`               | every selected rule whose `language` is `python`, whatever its package (REG-10) |
+| `C-F4`, `PY-N1`, `CLINUX-L1`    | a rule by code (codes are unique per language, section 5.4)                     |
 
 `[rule:jccs:epitech/functions/number_of_lines]` and `[override:<glob>]` accept these selectors. A rule of a language
 that is not checked is dormant (plan 18, section 10.2).
@@ -179,7 +179,7 @@ that is not checked is dormant (plan 18, section 10.2).
 ### 5.4 Codes and aliases
 
 Every ruleset declares a code prefix and every code of the set MUST start with it (plan 22, SET-07): `C-` for
-`epitech`, `LNX-` for `linux`, `GNU-` for `gnu`, `PY-` for `python:pep8`. Codes and aliases are unique per language;
+`epitech`, `CLINUX-` for `linux`, `CGNU-` for `gnu`, `PY-` for `python:pep8`. Codes and aliases are unique per language;
 a collision is `AddonConflictError` (REG-13).
 
 ## 6. Fixers
