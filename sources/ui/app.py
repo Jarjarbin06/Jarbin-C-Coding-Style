@@ -237,7 +237,7 @@ class JccsApp(App[int]):
         self.wall_clock: Callable[[], float] = wall_clock
         self.global_info: GlobalInfo = global_info or self.backend.core.global_info()
         self.symbols: MappingProxyType[str, str] = choose_symbols(self.global_info.config.ui.symbols, self.services.stdout, self.services.env)
-        self.session: ProjectSession = ProjectSession()
+        self.session: ProjectSession = ProjectSession(rulesets=tuple(self.options.rulesets))
         self.notifications: NoticeCenter = NoticeCenter()
         self.state: UiState = UiState(self.backend.core.state_file(self.global_info))
         self.console_history: ConsoleHistory = ConsoleHistory(self.backend.core.console_history_file(self.global_info))
@@ -638,7 +638,9 @@ class JccsApp(App[int]):
         self.broadcast(EVENT_PROJECT)
         if self.session.config_error is not None:
             self.show_tab("project", "configuration")
-            self.toast(f"Configuration invalid: {self.session.config_error}", "error")
+            from sources.ui.backend.core import MIGRATION_BANNER, from_jccs_2
+
+            self.toast(MIGRATION_BANNER if from_jccs_2(self.session.config_error) else f"Configuration invalid: {self.session.config_error}", "error")
             return
         wanted: str = tab or (saved.get("tab") if isinstance(saved.get("tab"), str) else None) or "overview"
         if not self.show_tab(wanted):
@@ -1160,6 +1162,8 @@ class JccsApp(App[int]):
             self.show_tab("projects")
         elif part == "restart":
             self.ask_restart()
+        elif part == "addons":
+            self.show_tab("project", "addons")
 
     def palette_entries(self) -> list[PaletteEntry]:
         """

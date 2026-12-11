@@ -226,7 +226,7 @@ def JT_integrations_github() -> None:
         code, out, _ = _run(["check", "--no-log", "--ci"], root, env=env)
         Assertion(code == 84 and out.startswith("::"), "github format not selected")
         text: str = summary.read_text(encoding="utf-8")
-        Assertion(text.startswith("## jccs: failed") and "`C-C3` control_structures/goto" in text, "summary wrong")
+        Assertion(text.startswith("## jccs: failed") and "`C-C3` jccs:epitech/control_structures/goto" in text, "summary wrong")
         Assertion("findings=" in outputs.read_text(encoding="utf-8") and "exit_code=84" in outputs.read_text(encoding="utf-8"), "outputs wrong")
     report = {
         "run": {"status": "findings", "exit_reason": "a | b\nc", "exit_code": 84},

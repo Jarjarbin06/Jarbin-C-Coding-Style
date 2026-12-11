@@ -1207,7 +1207,8 @@ class JobManager:
 
     def _services_for(self, job: Job) -> Services:
         """
-            Seams of a thread job (UIJ-03): job streams, input channel, copied environment, project directory.
+            Seams of a thread job (UIJ-03): job streams, input channel, copied environment, project directory, and the
+            addon candidates injected in the UI services (tests).
 
             Parameters
             ----------
@@ -1229,6 +1230,7 @@ class JobManager:
             stderr=JobStream(job.output, "stderr", refresh),
             env=MappingProxyType(env),
             cwd=job.spec.cwd or self._services.cwd,
+            addon_candidates=self._services.addon_candidates,
         )
 
     def _run(self, job: Job) -> None:

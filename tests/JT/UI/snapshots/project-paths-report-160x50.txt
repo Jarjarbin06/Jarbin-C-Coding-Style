@@ -1,23 +1,23 @@
  jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                                                                                                 [?]
  0 Projects  1 Overview  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
- Configuration  Init  Presets  Maintenance  Paths
- project ~/demo   config .JCCS/.jccs.ini (schema 2)   global ~/.JCCS-global/config.ini (absent)
- Name              Path                                                                           State
- root              ~/demo                                                                         dir  2 entries
- jccs_directory    ~/demo/.JCCS                                                                   dir  5 entries
- config            ~/demo/.JCCS/.jccs.ini                                                         file  8.7 KiB
- custom_rules      ~/demo/.JCCS/rules                                                             dir
- builtin_rules     /home/jarjarbin/Desktop/python/Jarbin-C-Coding-Style/sources/rules/categories  dir  9 entries
- logs              ~/demo/.JCCS/logs                                                              absent
- fix_journal       ~/demo/.JCCS/fix-journal                                                       absent
- cache             ~/demo/.JCCS/cache                                                             dir  1 entry
+ Configuration  Init  Presets  Maintenance  Paths  Addons
+ project ~/demo   config .JCCS/.jccs.ini (schema 3)   global ~/.JCCS-global/config.ini (absent)
+ Name              Path                                                                     State
+ root              ~/demo                                                                   dir  2 entries
+ jccs_directory    ~/demo/.JCCS                                                             dir  5 entries
+ config            ~/demo/.JCCS/.jccs.ini                                                   file  21.8 KiB
+ custom_rules      ~/demo/.JCCS/rules                                                       dir
+ builtin_rules     /home/jarjarbin/Desktop/python/Jarbin-C-Coding-Style/sources/rules/sets  dir  4 entries
+ logs              ~/demo/.JCCS/logs                                                        absent
+ fix_journal       ~/demo/.JCCS/fix-journal                                                 absent
+ cache             ~/demo/.JCCS/cache                                                       dir  1 entry
  -- global
- global_directory  ~/.JCCS-global                                                                 dir  0700
- global_config     ~/.JCCS-global/config.ini                                                      absent
- presets           ~/.JCCS-global/presets                                                         absent
- backups           ~/.JCCS-global/backups                                                         absent
- global_logs       ~/.JCCS-global/logs                                                            absent
- update_state      ~/.local/state/jccs/update.json                                                absent
+ global_directory  ~/.JCCS-global                                                           dir  0700
+ global_config     ~/.JCCS-global/config.ini                                                absent
+ presets           ~/.JCCS-global/presets                                                   absent
+ backups           ~/.JCCS-global/backups                                                   absent
+ global_logs       ~/.JCCS-global/logs                                                      absent
+ update_state      ~/.local/state/jccs/update.json                                          absent
 
 
 

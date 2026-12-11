@@ -2,7 +2,8 @@ from jarbin_toolkit_error import JErrorValue, JException
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.enums import ExitCode
-from sources.errors.base import JccsError
+from sources.errors.base import JccsError, error_message
+from sources.errors.config import ConfigError
 from sources.errors.internal import FlagDefinitionError, InternalError
 from sources.errors.usage import (
     ConflictingFlagsError,
@@ -91,6 +92,35 @@ def JT_value_conversion_error() -> None:
 # ---------------------------------------------------------------------------
 # Hierarchy and exit codes
 # ---------------------------------------------------------------------------
+
+def JT_config_error_key_and_locate() -> None:
+    """
+        A ConfigError raised without location may name its key; `locate` gives it a file and a line afterwards and
+        rebuilds the message, keeping the hint and the key; a subclass keeps its class and code.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+
+    class WidthError(ConfigError):
+        """
+            An addon configuration error.
+            (JException -> JccsError -> ConfigError)
+        """
+
+        code = "demo:E9"
+
+    error: WidthError = WidthError("Invalid width.", "Use a number.", key="width")
+    Assertion.eq((error.path, error.line, error.key, error.detail, error_message(error)), (None, None, "width", "Invalid width.", "Invalid width."), "unlocated")
+    error.locate(".JCCS/.jccs.ini", 7)
+    Assertion.eq((error.path, error.line, error.key, error_message(error), error.hint, error.code, int(error.exit_code)),
+                 (".JCCS/.jccs.ini", 7, "width", ".JCCS/.jccs.ini:7: Invalid width.", "Use a number.", "demo:E9", 3), "located")
+    error.locate("other.ini", None)
+    Assertion.eq(error_message(error), "other.ini: Invalid width.", "located again without line")
+    Assertion.eq(ConfigError("x", path="a.ini", line=2).key, None, "default key")
+
 
 def JT_internal_errors_exit_code() -> None:
     """

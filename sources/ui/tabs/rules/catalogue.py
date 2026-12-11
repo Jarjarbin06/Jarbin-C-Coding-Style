@@ -9,7 +9,7 @@ from textual.widget import Widget
 from textual.widgets import Input, Select, Static
 from textual.widgets.tree import TreeNode
 
-from sources.ui.backend.rules import DETECTION_SHORT, SEVERITIES, RulesModel, RuleView, natural_key
+from sources.ui.backend.rules import DETECTION_SHORT, NOT_SELECTED, SEVERITIES, RulesModel, RuleView, natural_key
 from sources.ui.modals.dialogs import ChoiceModal
 from sources.ui.shell.tab import textual_bindings
 from sources.ui.tabs.rules.common import LOADING, box, pad, rules_pane, severity_rank, severity_style, theme_style
@@ -24,7 +24,7 @@ SEARCH_DEBOUNCE: float = 0.15
 FILTERS: dict[str, tuple[str, ...]] = {
     "status": ("all", "preview", "stable", "deprecated"),
     "origin": ("all", "builtin", "custom"),
-    "state": ("all", "on", "partly", "off"),
+    "state": ("all", "on", "partly", "off", NOT_SELECTED),
     "severity": ("all", *SEVERITIES),
     "detection": ("all", "automatic", "heuristic", "manual"),
     "fixable": ("any", "safe fix", "no safe fix"),
@@ -36,8 +36,87 @@ SORT_KEYS: tuple[str, ...] = ("code", "title", "severity", "detection", "status"
 # Columns dropped from the right when narrow, in this order (ui/06 section 2.2).
 DROP_ORDER: tuple[str, ...] = ("origin", "detection", "fix", "status")
 
+# Columns the package and ruleset levels add before a rule line (two tree guides, ui/06 section 2).
+GROUP_INDENT: int = 4
+
 # Width of each fixed column.
 COLUMN_WIDTHS: dict[str, int] = {"code": 8, "severity": 7, "detection": 5, "status": 11, "origin": 8, "fix": 5, "hits": 5}
+
+
+def node_languages(model: RulesModel, key: str) -> tuple[str, ...]:
+    """
+        Languages a Catalogue node chooses the set of (ui/06 section 2): the language of a ruleset node, the
+        languages of the sets of a package node; none for a category or the custom rules.
+
+        Parameters
+        ----------
+        model : RulesModel
+            The model.
+        key : str
+            Node key: package (`jccs`), qualified set (`jccs:epitech`) or group.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The languages, in the order of the sets.
+    """
+    if key in model.rulesets:
+        return (model.rulesets[key].language,)
+    if ":" in key or "/" in key:
+        return ()
+    return tuple(dict.fromkeys(info.language for info in model.rulesets.values() if info.package == key))
+
+
+def ruleset_choices(model: RulesModel, language: str) -> list[tuple[str, str]]:
+    """
+        Sets of a language for the Ruleset choice: qualified name and label (`linux  Linux kernel coding style
+        (selected)`).
+
+        Parameters
+        ----------
+        model : RulesModel
+            The model.
+        language : str
+            Language.
+
+        Returns
+        ----------
+        list[tuple[str, str]]
+            (qualified, label) pairs, in the order of the tree.
+    """
+    choices: list[tuple[str, str]] = []
+    for qualified, info in model.rulesets.items():
+        if info.language != language:
+            continue
+        notes: list[str] = [note for note, on in (("selected", info.selected), ("default", info.default)) if on]
+        choices.append((qualified, f"{qualified}  {info.title}" + (f" ({', '.join(notes)})" if notes else "")))
+    return choices
+
+
+def ruleset_value(model: RulesModel, language: str, qualified: str) -> str:
+    """
+        Value written in `[rulesets] <language>` for a chosen set: empty for the default set, the bare name when no
+        other set of the language has it, else the qualified name.
+
+        Parameters
+        ----------
+        model : RulesModel
+            The model.
+        language : str
+            Language.
+        qualified : str
+            Chosen set.
+
+        Returns
+        ----------
+        str
+            The value.
+    """
+    info: Any = model.rulesets[qualified]
+    if info.default:
+        return ""
+    same: int = sum(1 for other in model.rulesets.values() if other.language == language and other.name == info.name)
+    return info.name if same == 1 else qualified
 
 
 class CatalogueView(Vertical):
@@ -259,7 +338,7 @@ class CatalogueView(Vertical):
         if key == "hits":
             return -(view.hits or 0)
         if key == "state":
-            return ("on", "partly", "off").index(pane.rule_state(view))
+            return ("on", "partly", "off", NOT_SELECTED).index(pane.rule_state(view))
         return natural_key(view.code)
 
     # ------------------------------------------------------------------ drawing
@@ -357,31 +436,41 @@ class CatalogueView(Vertical):
         cursor: NodeRef | None = tree.cursor_ref
         width: int = max(tree.size.width or (self.app.size.width * 62 // 100), 60)
         self._columns = self._columns_for(width - 6)
-        self._title_width = max(12, width - 6 - 4 - COLUMN_WIDTHS["code"] - sum(COLUMN_WIDTHS[column] for column in self._columns) - 4)
+        self._title_width = max(12, width - 6 - 4 - COLUMN_WIDTHS["code"] - sum(COLUMN_WIDTHS[column] for column in self._columns) - 4 - GROUP_INDENT)
         header.update(self._header_text())
         shown: list[str] = []
-        by_category: dict[str, list[tuple[RuleView, bool]]] = {}
+        by_group: dict[str, list[tuple[RuleView, bool]]] = {}
         for view in model.rules.values():
             visible, by_check = self._matches(view, pane.rule_state(view))
             if visible:
-                by_category.setdefault(view.category, []).append((view, by_check))
+                by_group.setdefault(view.group, []).append((view, by_check))
         tree.clear()
-        for category in model.categories:
-            items: list[tuple[RuleView, bool]] = by_category.get(category, [])
+        searching: bool = bool(self.filters["search"])
+        parents: dict[str, TreeNode[NodeRef]] = {}
+        for group in dict.fromkeys(view.group for view in model.rules.values()):
+            items: list[tuple[RuleView, bool]] = by_group.get(group, [])
             if not items:
                 continue
+            first: RuleView = items[0][0]
+            parent: TreeNode[NodeRef] = tree.root
+            for key in first.group_keys[:-1]:
+                if key not in parents:
+                    members: list[RuleView] = [view for views in by_group.values() for view, _ in views if key in view.group_keys]
+                    opened: bool = (first_build and (key not in model.rulesets or model.rulesets[key].selected)) or key in expanded or searching
+                    parents[key] = parent.add(self._group_label(model, key, members), NodeRef("category", key), expand=opened)
+                parent = parents[key]
             items.sort(key=lambda item: self._sort_value(item[0]), reverse=self.sort_reverse)
-            category_node: TreeNode[NodeRef] = tree.root.add(self._category_label(model, category, [view for view, _ in items]),
-                                                             NodeRef("category", category), expand=first_build or category in expanded or bool(self.filters["search"]))
+            category_node: TreeNode[NodeRef] = parent.add(self._group_label(model, group, [view for view, _ in items]),
+                                                          NodeRef("category", group), expand=first_build or group in expanded or searching)
             for view, by_check in items:
                 shown.append(view.rule_id)
                 with_checks: bool = len(view.checks) > 1 or any(check.configured_enabled is not None or check.configured_severity is not None
                                                                 for check in view.checks) or by_check
-                ref: NodeRef = NodeRef("rule", category, view.rule_id)
+                ref: NodeRef = NodeRef("rule", group, view.rule_id)
                 if with_checks:
                     rule_node: TreeNode[NodeRef] = category_node.add(self._rule_label(view, True), ref, expand=view.rule_id in expanded or by_check)
                     for check in view.checks:
-                        rule_node.add_leaf(self._check_label(view, check.id), NodeRef("check", category, view.rule_id, check.id))
+                        rule_node.add_leaf(self._check_label(view, check.id), NodeRef("check", group, view.rule_id, check.id))
                 else:
                     category_node.add_leaf(self._rule_label(view, False), ref)
         self._shown = shown
@@ -430,7 +519,7 @@ class CatalogueView(Vertical):
         model: RulesModel | None = rules_pane(self).model
         if model is None or rule_id not in model.rules:
             return
-        self.call_after_refresh(self._restore_cursor, NodeRef("rule", model.rules[rule_id].category, rule_id))
+        self.call_after_refresh(self._restore_cursor, NodeRef("rule", model.rules[rule_id].group, rule_id))
 
     def _all_nodes(self, tree: RuleTree) -> list[TreeNode[NodeRef]]:
         """
@@ -470,22 +559,23 @@ class CatalogueView(Vertical):
 
         def title(name: str, width: int) -> str:
             return pad(titles[name] + (mark if self.sort_key == name else ""), width)
-        parts: list[str] = ["       " + title("code", COLUMN_WIDTHS["code"]) + title("title", self._title_width)]
+        parts: list[str] = [" " * (7 + GROUP_INDENT) + title("code", COLUMN_WIDTHS["code"]) + title("title", self._title_width)]
         parts.extend(title(column, COLUMN_WIDTHS[column]) for column in self._columns)
         return Text("".join(parts), style="bold")
 
-    def _category_label(self, model: RulesModel, category: str, views: list[RuleView]) -> Text:
+    def _group_label(self, model: RulesModel, key: str, views: list[RuleView]) -> Text:
         """
-            Label of a category: box, name, prefix, number of rules shown, sum of hits.
+            Label of a group node (ui/06 section 2): a package (`jccs`), a ruleset (`epitech  C-  selected`) or a
+            category (`functions  C-F (7)`), with its box, number of rules shown and sum of hits.
 
             Parameters
             ----------
             model : RulesModel
                 The model.
-            category : str
-                The category.
+            key : str
+                Node key: package, qualified set or group (`jccs:epitech/functions`, `project:functions`).
             views : list[RuleView]
-                Rules shown.
+                Rules shown under it.
 
             Returns
             ----------
@@ -493,12 +583,22 @@ class CatalogueView(Vertical):
                 The label.
         """
         pane: Any = rules_pane(self)
-        states: list[str] = [pane.rule_state(view) for view in views]
+        states: list[str] = ["off" if item == NOT_SELECTED else item for item in (pane.rule_state(view) for view in views)]
         state: str = "on" if all(item == "on" for item in states) else "off" if all(item == "off" for item in states) else "partly"
         hits: list[int] = [view.hits for view in views if view.hits is not None and pane.rule_is_on(view)]
+        muted: Any = theme_style(self, "jccs-text-muted")
         text: Text = Text(f"{box(self, state)} ")
-        text.append(category, style="bold")
-        text.append(f"  {model.prefixes.get(category) or 'custom'} ({len(views)})", style=theme_style(self, "jccs-text-muted"))
+        if key in model.rulesets:
+            ruleset: Any = model.rulesets[key]
+            text.append(ruleset.name, style="bold")
+            text.append(f"  {ruleset.title}  {ruleset.code_prefix} ({len(views)})", style=muted)
+            text.append(f"  {'selected' if ruleset.selected else NOT_SELECTED}")
+        elif ":" not in key:
+            text.append(key, style="bold")
+            text.append(f"  {'custom rules of this project' if key == 'project' else 'package'} ({len(views)})", style=muted)
+        else:
+            text.append(key.rpartition("/")[2] if "/" in key else key.partition(":")[2], style="bold")
+            text.append(f"  {model.prefixes.get(key) or 'custom'} ({len(views)})", style=muted)
         if model.has_report:
             text.append(f"  {sum(hits)} hits")
         return text
@@ -543,7 +643,7 @@ class CatalogueView(Vertical):
             elif column == "fix":
                 text.append(pad("safe" if view.safe_fix else "", width))
             elif column == "hits":
-                hits: str = "" if view.hits is None else ("-" if state == "off" else str(view.hits))
+                hits: str = "" if view.hits is None else ("-" if state in ("off", NOT_SELECTED) else str(view.hits))
                 text.append(hits.rjust(width - 1) + " ")
         return text
 
@@ -617,8 +717,8 @@ class CatalogueView(Vertical):
             elif ref.kind == "check":
                 node.set_label(self._check_label(model.rules[ref.rule_id], ref.check_id))
             else:
-                views: list[RuleView] = [model.rules[rule_id] for rule_id in self._shown if model.rules[rule_id].category == ref.category]
-                node.set_label(self._category_label(model, ref.category, views))
+                views: list[RuleView] = [model.rules[rule_id] for rule_id in self._shown if ref.category in model.rules[rule_id].group_keys]
+                node.set_label(self._group_label(model, ref.category, views))
         self._refresh_preview()
 
     def _equivalent_command(self) -> str | None:
@@ -658,9 +758,16 @@ class CatalogueView(Vertical):
             target.update("")
             return
         if ref.kind == "category":
-            views: list[RuleView] = [model.rules[rule_id] for rule_id in self._shown if model.rules[rule_id].category == ref.category]
+            views: list[RuleView] = [model.rules[rule_id] for rule_id in self._shown if ref.category in model.rules[rule_id].group_keys]
             on: int = sum(1 for view in views if pane.rule_is_on(view))
-            target.update(Text(f"{ref.category}  {model.prefixes.get(ref.category) or 'custom'}\n\n{len(views)} rules shown, {on} on\n\n"
+            if ref.category in model.rulesets:
+                ruleset: Any = model.rulesets[ref.category]
+                state: str = "selected" if ruleset.selected else f"{NOT_SELECTED}: its rules run only when enabled one by one"
+                head: str = f"{ruleset.qualified}  {ruleset.title}\nLanguage {ruleset.language}, codes {ruleset.code_prefix}" \
+                            f"{', default set' if ruleset.default else ''}\n{state}"
+            else:
+                head = f"{ref.category}  {model.prefixes.get(ref.category) or ('package' if ':' not in ref.category else 'custom')}"
+            target.update(Text(f"{head}\n\n{len(views)} rules shown, {on} on\n\n"
                                "Space toggles the rules shown\nc copies rule --list --json of them"))
             return
         view: RuleView = model.rules[ref.rule_id]
@@ -810,6 +917,10 @@ class CatalogueView(Vertical):
                 MenuEntry("Toggle the rules shown", lambda: pane.toggle_node(ref, self._shown), key="Space"),
                 MenuEntry("Copy as JSON (rules shown)", pane.action_copy_json, key="c"),
             ]
+            languages: tuple[str, ...] = node_languages(model, ref.category)
+            if languages:
+                refusal: str = self.ruleset_refusal() or ""
+                entries.append(MenuEntry(f"Ruleset of {', '.join(languages)}...", (lambda: self.choose_ruleset(ref.category)) if not refusal else None, refusal, key="L"))
             self.app.open_menu(ref.category, entries, event.at)  # type: ignore[attr-defined]
             return
         view: RuleView = model.rules[ref.rule_id]
@@ -1099,6 +1210,118 @@ class CatalogueView(Vertical):
         """
         self.sort_reverse = not self.sort_reverse
         self._rebuild_tree()
+
+    def ruleset_refusal(self) -> str | None:
+        """
+            Why `[rulesets]` cannot be written now, None when it can.
+
+            Returns
+            ----------
+            str | None
+                The reason.
+        """
+        pane: Any = rules_pane(self)
+        refusal: str | None = pane.write_refusal()
+        if refusal is not None:
+            return refusal
+        if self.app.session.root is None and self.app.session.config_file is None:  # type: ignore[attr-defined]
+            return "Open a project first."
+        if len(pane.changes):
+            return f"Save or revert the {len(pane.changes)} pending rule changes first (Ctrl+S, u)."
+        return None
+
+    def action_ruleset(self) -> None:
+        """
+            `L`: the Ruleset action of the cursor node (ui/06 section 2, plan 22 SET-13): on a package or ruleset node,
+            choose the set of its language, then `[rulesets] <language> = <set>` is written after a diff preview.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        model: RulesModel | None = rules_pane(self).model
+        ref: NodeRef | None = self.cursor_ref()
+        if model is None or ref is None:
+            return
+        key: str = ref.category if ref.kind == "category" else (model.rules[ref.rule_id].group_keys[1] if ref.rule_id in model.rules and len(model.rules[ref.rule_id].group_keys) > 1 else "")
+        if not node_languages(model, key):
+            self.app.toast("Put the cursor on a package or a ruleset: their language gets the set.", "warning")  # type: ignore[attr-defined]
+            return
+        self.choose_ruleset(key)
+
+    def choose_ruleset(self, key: str) -> None:
+        """
+            Ask the language (a package with several) then its set, and propose `[rulesets] <language> = <set>`
+            through the Configuration save path (validation, diff, write); the default set writes an empty value.
+
+            Parameters
+            ----------
+            key : str
+                Package (`jccs`) or qualified set (`jccs:linux`) of the node.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        refusal: str | None = self.ruleset_refusal()
+        if refusal is not None:
+            self.app.toast(refusal, "warning")  # type: ignore[attr-defined]
+            return
+        model: RulesModel | None = rules_pane(self).model
+        if model is None:
+            return
+        languages: tuple[str, ...] = node_languages(model, key)
+
+        def language_chosen(language: str | None) -> None:
+            if language is None or model is None:
+                return
+            choices: list[tuple[str, str]] = ruleset_choices(model, language)
+            current: str = next((qualified for qualified, info in model.rulesets.items() if info.language == language and info.selected), choices[0][0])
+            preferred: str = key if key in model.rulesets and model.rulesets[key].language == language else current
+            self.app.push_screen(ChoiceModal(f"Ruleset of {language}", choices, preferred), lambda chosen: chosen and self.write_ruleset(language, chosen))
+        if len(languages) == 1:
+            language_chosen(languages[0])
+        else:
+            self.app.push_screen(ChoiceModal("Language", [(language, language) for language in languages], languages[0]), language_chosen)
+
+    def write_ruleset(self, language: str, qualified: str) -> None:
+        """
+            Propose `[rulesets] <language> = <set>` to the Configuration save path: the bare set name when no other
+            package has a set of that name for the language, else the qualified name; empty for the default set.
+
+            Parameters
+            ----------
+            language : str
+                Language.
+            qualified : str
+                Chosen set (`jccs:linux`).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        from sources.ui.tabs.project.configuration import ConfigurationView
+
+        model: RulesModel | None = rules_pane(self).model
+        if model is None:
+            return
+        value: str = ruleset_value(model, language, qualified)
+        session: Any = self.app.session  # type: ignore[attr-defined]
+        path, scope = self.app.backend.project.config_path(session.root, session.config_file)  # type: ignore[attr-defined]
+        if path is None:
+            return
+        flag: str | None = next((item for item in session.rulesets if (item.partition("=")[0] if "=" in item else
+                                                                     next((info.language for info in model.rulesets.values() if item in (info.name, info.qualified)), "")) == language), None)
+
+        def saved() -> None:
+            if flag is not None:
+                self.app.toast(f"[rulesets] {language} saved; this session keeps --ruleset {flag} until jccs ui is started without it.", "warning")  # type: ignore[attr-defined]
+        configuration: Any = self.app.pane("project").query_one(ConfigurationView)  # type: ignore[attr-defined]
+        configuration.propose_change(path, scope, f"Ruleset of {language}", lambda draft: draft.set_value("rulesets", language, value),
+                                     title=f"[rulesets] {language} = {value or '(default set)'}", after=saved)
 
     def action_copy_command(self) -> None:
         """

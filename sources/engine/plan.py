@@ -1,19 +1,22 @@
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Any
 
 from sources.configs.project import PathOverride, ProjectConfig, RuleSettings
-from sources.constants import PROGRAM_VERSION
-from sources.enums import Detection, FileKind, Layer, RuleStatus, SeverityLevel
-from sources.errors.config import ProjectConfigError
-from sources.errors.usage import ValueConversionError
+from sources.constants import PROGRAM_VERSION, VANILLA_LANGUAGES
+from sources.enums import Detection, Layer, RuleStatus, SeverityLevel
+from sources.errors.base import error_message
+from sources.errors.config import BareRuleIdError, ProjectConfigError, UnknownSelectorError
+from sources.errors.usage import UsageError, ValueConversionError
 from sources.rules.arguments import ArgumentSpec
-from sources.rules.catalog import RuleCatalog, SelectedRule
+from sources.rules.catalog import RuleCatalog, SelectedRule, rule_in_scope
+from sources.rules.rulesets import RulesetSelection, parse_ruleset_values
 from sources.rules.definition import CheckDefinition, RuleDefinition
 from sources.rules.loader import bind_parameters
 from sources.rules.primitives.base import Primitive
-from sources.rules.primitives.registry import PRIMITIVES
+from sources.rules.primitives.registry import PRIMITIVE_REGISTRY
+from sources.registries.registry import Registry
 from sources.utils.globs import match_any_glob, match_glob
 from sources.utils.versions import check_constraint
 
@@ -38,7 +41,7 @@ class BoundCheck:
             Effective severity.
         detection : Detection
             Effective detection level.
-        file_kinds : frozenset[FileKind]
+        file_kinds : frozenset[str]
             Kinds of the files it analyses.
     """
 
@@ -48,7 +51,7 @@ class BoundCheck:
     parameters: Mapping[str, Any]
     severity: SeverityLevel
     detection: Detection
-    file_kinds: frozenset[FileKind]
+    file_kinds: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +72,11 @@ class BoundRule:
             Only check files matching these globs (empty: every file).
         exclude : tuple[str, ...]
             Never check files matching these globs.
+        addon : str | None
+            Distribution and version of the addon of the rule or of one of its primitives (`jccs-sample 0.1.0`), named
+            when a check crashes (plan 18, section 9.3); None for vanilla code.
+        addon_issues : str | None
+            Where to report a crash of that addon (`issues` of its manifest), or None.
     """
 
     rule: RuleDefinition
@@ -76,6 +84,8 @@ class BoundRule:
     checks: tuple[BoundCheck, ...]
     include: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
+    addon: str | None = None
+    addon_issues: str | None = None
 
     def accepts(self, path: str) -> bool:
         """
@@ -135,6 +145,10 @@ class ActivePlan:
             Highest analysis layer needed.
         warnings : tuple[str, ...]
             Non-fatal remarks (skipped rules...).
+        rulesets : RulesetSelection | None
+            Set of each language for the run (None for a plan built by hand).
+        fixers : Mapping[str, Any]
+            Fixers of the loaded addons by qualified name (`fix.kind = <addon>:<name>`).
     """
 
     rules: tuple[BoundRule, ...]
@@ -142,6 +156,26 @@ class ActivePlan:
     overrides: tuple[ResolvedOverride, ...] = ()
     layer: Layer = Layer.REPOSITORY
     warnings: tuple[str, ...] = field(default=())
+    rulesets: RulesetSelection | None = None
+    fixers: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+
+    def language_layer(self, language: str) -> Layer:
+        """
+            Highest analysis layer the rules of one language need, active or dormant (plan 20, section 6.1): the gate
+            of `jccs/syntax-error` on the files of that language.
+
+            Parameters
+            ----------
+            language : str
+                The language (`c`, `make`, an addon language).
+
+            Returns
+            ----------
+            Layer
+                The layer (REPOSITORY when the language has no rule).
+        """
+        return max((check.primitive.layer for bound in (*self.rules, *self.dormant) if bound.rule.language == language for check in bound.checks),
+                   default=Layer.REPOSITORY)
 
     def check_enabled_for(self, bound: BoundCheck, path: str, active_by_default: bool) -> bool:
         """
@@ -174,7 +208,147 @@ class ActivePlan:
         return state
 
 
-def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | None) -> set[SelectedRule]:
+def _qualified(rule: RuleDefinition, name: str) -> str:
+    """
+        Qualified ID of a rule named by another rule (`supersedes`, `conflicts_with`): a `<category>/<name>` is a
+        rule of the same set (or of the project, for a custom rule).
+
+        Parameters
+        ----------
+        rule : RuleDefinition
+            The rule that names it.
+        name : str
+            The name as written.
+
+        Returns
+        ----------
+        str
+            The qualified ID.
+    """
+    if ":" in name:
+        return name
+    return rule.id[:-len(rule.local_id)] + name
+
+
+def config_rulesets(catalog: RuleCatalog, config: ProjectConfig) -> RulesetSelection:
+    """
+        The set of each language for a run: `[rulesets]` of the config (where `--ruleset` values were merged by
+        `with_ruleset_flags`), else the default set of the language (plan 22, SET-13).
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Known rules and sets.
+        config : ProjectConfig
+            Project config.
+
+        Returns
+        ----------
+        RulesetSelection
+            The selection.
+
+        Raises
+        ----------
+        ProjectConfigError
+            `[rulesets]` names an unknown set, or a set of another language.
+    """
+    chosen: dict[str, str] = {}
+    known: frozenset[str] = frozenset((*VANILLA_LANGUAGES, *catalog.rulesets.languages))
+    for language, value in config.rulesets.items():
+        if language not in known:
+            # A language of a disabled addon: the binding of the configuration refused every other unknown language.
+            continue
+        if _skipped(value, skipped_packages(catalog, config)):
+            # A set of an addon that is not loaded (`make = fake:fakeset` with --no-addons): the default set applies.
+            continue
+        found, problems = parse_ruleset_values(catalog.rulesets, [f"{language}={value}"])
+        if problems:
+            message, hint = problems[0]
+            raise ProjectConfigError(message.replace(f"'{language}={value}'", f"'{value}' for {language} in [rulesets]"), hint, path=config.source)
+        chosen.update(found)
+    return catalog.selection(chosen)
+
+
+def with_ruleset_flags(config: ProjectConfig, catalog: RuleCatalog, values: Iterable[str]) -> ProjectConfig:
+    """
+        Merge `--ruleset <[language=]set>` values into a config: they win over `[rulesets]` (SET-13).
+
+        Parameters
+        ----------
+        config : ProjectConfig
+            Project config.
+        catalog : RuleCatalog
+            Known rules and sets.
+        values : Iterable[str]
+            The flag values.
+
+        Returns
+        ----------
+        ProjectConfig
+            The config with the qualified sets of the flags.
+
+        Raises
+        ----------
+        UsageError
+            A value names an unknown set or language, or a bare set several languages have.
+    """
+    items: tuple[str, ...] = tuple(values)
+    if not items:
+        return config
+    chosen, problems = parse_ruleset_values(catalog.rulesets, items)
+    if problems:
+        message, hint = problems[0]
+        raise UsageError(f"--ruleset: {message}", hint)
+    return replace(config, rulesets=MappingProxyType({**config.rulesets, **chosen}))
+
+
+
+def skipped_packages(catalog: RuleCatalog, config: ProjectConfig) -> frozenset[str]:
+    """
+        Addons the project enables that are not loaded in this run (`--no-addons`, global `[addons] disable`, or a
+        command that loads no addon): their qualified selectors and `[rule:<addon>:...]` sections are ignored
+        instead of refused (plan 18, section 6.1).
+
+        Parameters
+        ----------
+        catalog : RuleCatalog
+            Known rules (with the addons they were loaded with).
+        config : ProjectConfig
+            Project config.
+
+        Returns
+        ----------
+        frozenset[str]
+            Addon names.
+    """
+    from sources.addons.versions import REQUIREMENT_PATTERN
+
+    enabled: set[str] = {match.group("name") for item in config.addons if (match := REQUIREMENT_PATTERN.fullmatch(item))}
+    loaded: set[str] = set(catalog.addons.names) if catalog.addons is not None else set()
+    return frozenset(enabled - loaded)
+
+
+def _skipped(selector: str, skipped: frozenset[str]) -> bool:
+    """
+        Whether a selector or rule ID belongs to an addon that is not loaded.
+
+        Parameters
+        ----------
+        selector : str
+            Selector, qualified ID or code.
+        skipped : frozenset[str]
+            Addons enabled but not loaded.
+
+        Returns
+        ----------
+        bool
+            True when it is qualified by one of them.
+    """
+    package, separator, _ = selector.partition(":")
+    return bool(separator) and package in skipped
+
+def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | None, selection: RulesetSelection | None = None,
+                 ignored: frozenset[str] = frozenset(), unresolved: list[str] | None = None) -> set[SelectedRule]:
     """
         Resolve several selectors.
 
@@ -186,6 +360,13 @@ def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | N
             The selectors.
         source : str | None
             File the selectors come from.
+        selection : RulesetSelection | None
+            Selected sets (`*` and suggestions).
+        ignored : frozenset[str]
+            Addons enabled but not loaded: their qualified selectors are skipped, and an unknown unqualified selector
+            (a code of one of their rules) is skipped too.
+        unresolved : list[str] | None
+            Receives the unqualified selectors skipped that way.
 
         Returns
         ----------
@@ -199,7 +380,19 @@ def _resolve_all(catalog: RuleCatalog, selectors: Iterable[str], source: str | N
     """
     selected: set[SelectedRule] = set()
     for selector in selectors:
-        selected.update(catalog.resolve(selector, source=source))
+        if _skipped(selector, ignored) or selector in catalog.left_out:
+            continue
+        try:
+            selected.update(catalog.resolve(selector, source=source, selection=selection))
+        except BareRuleIdError:
+            raise
+        except UnknownSelectorError:
+            if not ignored or ":" in selector:
+                raise
+            # A code or pattern of a rule of an addon that is not loaded (`FL-L1` with --no-addons): codes of
+            # unloaded addons are unknown, so it is ignored with a warning instead of refused.
+            if unresolved is not None:
+                unresolved.append(selector)
     return selected
 
 
@@ -246,7 +439,8 @@ def _effective_arguments(rule: RuleDefinition, settings: RuleSettings | None, ov
     return values
 
 
-def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: Mapping[str, str], config: ProjectConfig, check_filter: set[str] | None, disabled_checks: set[str]) -> BoundRule:
+def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: Mapping[str, str], config: ProjectConfig, check_filter: set[str] | None, disabled_checks: set[str],
+               primitives: Registry[Primitive] = PRIMITIVE_REGISTRY) -> BoundRule:
     """
         Bind a rule: effective arguments, then every active check with its parameters and settings.
 
@@ -264,6 +458,8 @@ def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: M
             Only these checks run (None: every check).
         disabled_checks : set[str]
             Checks disabled by selectors.
+        primitives : Registry[Primitive]
+            Primitives of the run.
 
         Returns
         ----------
@@ -288,7 +484,7 @@ def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: M
             enabled = settings.check_enabled[check.id]
         if not enabled:
             continue
-        primitive: Primitive = PRIMITIVES[check.kind]
+        primitive: Primitive = primitives.resolve(check.kind).item
         try:
             parameters: dict[str, Any] = bind_parameters(primitive, check, arguments)
         except ValueError as error:
@@ -298,7 +494,7 @@ def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: M
             severity = settings.severity
         if settings is not None and check.id in settings.check_severity:
             severity = settings.check_severity[check.id]
-        file_kinds: frozenset[FileKind] = check.applies_to or rule.applies_to
+        file_kinds: frozenset[str] = check.applies_to or rule.applies_to
         if check.selection.file_kinds:
             file_kinds &= check.selection.file_kinds
         checks.append(BoundCheck(
@@ -319,9 +515,9 @@ def _bind_rule(rule: RuleDefinition, settings: RuleSettings | None, overrides: M
     )
 
 
-def rule_settings(catalog: RuleCatalog, config: ProjectConfig) -> dict[str, RuleSettings]:
+def rule_settings(catalog: RuleCatalog, config: ProjectConfig, selection: RulesetSelection | None = None) -> dict[str, RuleSettings]:
     """
-        `[rule:<id>]` sections keyed by resolved rule ID (aliases accepted).
+        `[rule:<id>]` sections keyed by resolved rule ID (qualified IDs, codes and aliases accepted).
 
         Parameters
         ----------
@@ -329,6 +525,8 @@ def rule_settings(catalog: RuleCatalog, config: ProjectConfig) -> dict[str, Rule
             Known rules.
         config : ProjectConfig
             Project config.
+        selection : RulesetSelection | None
+            Selected sets (suggestions for 2.x IDs).
 
         Returns
         ----------
@@ -343,13 +541,57 @@ def rule_settings(catalog: RuleCatalog, config: ProjectConfig) -> dict[str, Rule
             Two sections name the same rule.
     """
     settings: dict[str, RuleSettings] = {}
+    ignored: frozenset[str] = skipped_packages(catalog, config)
     for written, value in config.rules.items():
-        rule_id: str = catalog.get(written, source=config.source).id
+        if _skipped(written, ignored) or written in catalog.left_out:
+            continue
+        try:
+            rule_id: str = catalog.get(written, source=config.source, selection=selection).id
+        except BareRuleIdError as error:
+            suggestion: str | None = catalog.qualified_suggestion(written, selection)
+            section: str | None = f"[rule:{suggestion.split(' ')[0]}]" if suggestion else None
+            raise ProjectConfigError(
+                f"[rule:{written}] names a rule by its 2.x ID" + (f"; write {section}." if section else "."),
+                error.hint, path=config.source,
+            ) from None
+        except UnknownSelectorError:
+            if ignored and ":" not in written:
+                # `[rule:<code>]` of a rule of an addon that is not loaded.
+                continue
+            raise
         if rule_id in settings:
             raise ProjectConfigError(f"Rule '{rule_id}' is configured twice.", path=config.source)
         settings[rule_id] = value
     return settings
 
+
+
+def _with_addon(bound: BoundRule, catalog: RuleCatalog) -> BoundRule:
+    """
+        Name the addon of a bound rule: the package of an addon rule, else the package of the first qualified
+        primitive of its checks (a custom rule using `kind = <addon>:<name>`).
+
+        Parameters
+        ----------
+        bound : BoundRule
+            The rule.
+        catalog : RuleCatalog
+            Known rules, with the addons they were loaded with.
+
+        Returns
+        ----------
+        BoundRule
+            The rule, with `addon` and `addon_issues` set when an addon is involved.
+    """
+    addons: Any = catalog.addons
+    if addons is None or not len(addons):
+        return bound
+    names: list[str] = [bound.rule.package] + [check.check.kind.partition(":")[0] for check in bound.checks if ":" in check.check.kind]
+    for name in names:
+        addon: Any = addons.get(name)
+        if addon is not None:
+            return replace(bound, addon=addon.candidate.label, addon_issues=addon.manifest.issues)
+    return bound
 
 def build_plan(
         catalog: RuleCatalog,
@@ -357,6 +599,8 @@ def build_plan(
         *,
         only: Iterable[str] = (),
         argument_overrides: Mapping[str, Mapping[str, str]] | None = None,
+        primitives: Registry[Primitive] | None = None,
+        languages: Iterable[str] | None = None,
     ) -> ActivePlan:
     """
         Select the active rules and bind them (plan 01, phase 6). Without `only`, the active set is every
@@ -373,6 +617,11 @@ def build_plan(
             Selectors that replace the active set (command line `--only`).
         argument_overrides : Mapping[str, Mapping[str, str]] | None
             Raw argument values by rule ID or alias (command line `--override`).
+        primitives : Registry[Primitive] | None
+            Primitives of the run (None: those of the addons the catalog was loaded with, else vanilla).
+        languages : Iterable[str] | None
+            Checked languages (`[jccs] languages`): the rules of the other languages are never bound, run nor counted
+            (None: every language).
 
         Returns
         ----------
@@ -383,23 +632,45 @@ def build_plan(
         ----------
         UnknownSelectorError
             A selector matches nothing.
+        BareRuleIdError
+            The config names a rule by its 2.x ID.
+        UsageError
+            `only` or `argument_overrides` (the `--only` and `--override` flags) name a rule by its 2.x ID.
         ProjectConfigError
             A setting is invalid, or two conflicting rules are active.
     """
-    settings: dict[str, RuleSettings] = rule_settings(catalog, config)
-    overrides: dict[str, Mapping[str, str]] = {catalog.get(name).id: values for name, values in (argument_overrides or {}).items()}
-    only_selected: set[SelectedRule] = _resolve_all(catalog, only, None)
-    enabled: set[SelectedRule] = _resolve_all(catalog, config.enable, config.source)
-    disabled: set[SelectedRule] = _resolve_all(catalog, config.disable, config.source)
+    selection: RulesetSelection = config_rulesets(catalog, config)
+    settings: dict[str, RuleSettings] = rule_settings(catalog, config, selection)
+    ignored: frozenset[str] = skipped_packages(catalog, config)
+    if primitives is None:
+        primitives = catalog.addons.primitives if catalog.addons is not None else PRIMITIVE_REGISTRY
+    try:
+        overrides: dict[str, Mapping[str, str]] = {catalog.get(name, selection=selection).id: values for name, values in (argument_overrides or {}).items()}
+    except BareRuleIdError as error:
+        raise UsageError(f"--override: {error_message(error)}", error.hint) from None
+    try:
+        only_selected: set[SelectedRule] = _resolve_all(catalog, only, None, selection)
+    except BareRuleIdError as error:
+        raise UsageError(f"--only: {error_message(error)}", error.hint) from None
+    unresolved: list[str] = []
+    enabled: set[SelectedRule] = _resolve_all(catalog, config.enable, config.source, selection, ignored, unresolved)
+    disabled: set[SelectedRule] = _resolve_all(catalog, config.disable, config.source, selection, ignored, unresolved)
     resolved_overrides: tuple[ResolvedOverride, ...] = tuple(
-        ResolvedOverride(item.glob, frozenset(_resolve_all(catalog, item.enable, config.source)), frozenset(_resolve_all(catalog, item.disable, config.source)))
+        ResolvedOverride(item.glob, frozenset(_resolve_all(catalog, item.enable, config.source, selection, ignored, unresolved)),
+                         frozenset(_resolve_all(catalog, item.disable, config.source, selection, ignored, unresolved)))
         for item in config.overrides
     )
-    warnings: list[str] = []
+    warnings: list[str] = [
+        f"selector '{selector}' matches no loaded rule; ignored while the addon(s) {', '.join(sorted(ignored))} are not loaded"
+        for selector in dict.fromkeys(unresolved)
+    ]
     active: list[BoundRule] = []
     dormant: list[BoundRule] = []
     override_enabled: set[str] = {selected.rule_id for item in resolved_overrides for selected in item.enable}
+    checked: frozenset[str] | None = frozenset(languages) if languages is not None else None
     for rule in catalog.rules.values():
+        if checked is not None and rule.language not in checked:
+            continue
         check_filter: set[str] | None = None
         disabled_checks: set[str] = {selected.check_id for selected in disabled if selected.rule_id == rule.id and selected.check_id}
         if only_selected:
@@ -408,7 +679,7 @@ def build_plan(
             if chosen and all(selected.check_id for selected in chosen):
                 check_filter = {selected.check_id for selected in chosen if selected.check_id}
         else:
-            is_active = rule.status is not RuleStatus.PREVIEW or SelectedRule(rule.id) in enabled
+            is_active = (rule_in_scope(rule, selection) and rule.status is not RuleStatus.PREVIEW) or SelectedRule(rule.id) in enabled
             if SelectedRule(rule.id) in disabled:
                 is_active = False
             if rule.id in settings and settings[rule.id].enabled is not None:
@@ -423,19 +694,21 @@ def build_plan(
             if not compatible:
                 warnings.append(f"Rule '{rule.id}' needs JCCS {rule.requires_jccs}; skipped.")
                 continue
-        bound: BoundRule = _bind_rule(rule, settings.get(rule.id), overrides.get(rule.id, {}), config, check_filter, disabled_checks)
+        bound: BoundRule = _bind_rule(rule, settings.get(rule.id), overrides.get(rule.id, {}), config, check_filter, disabled_checks, primitives)
+        bound = _with_addon(bound, catalog)
         (active if is_active else dormant).append(bound)
     active_ids: set[str] = {bound.rule.id for bound in active}
     for bound in list(active):
-        for superseded in bound.rule.supersedes:
+        for superseded in (_qualified(bound.rule, name) for name in bound.rule.supersedes):
             if superseded in active_ids:
                 warnings.append(f"Rule '{superseded}' is superseded by '{bound.rule.id}'; disabled.")
                 active_ids.discard(superseded)
     active = [bound for bound in active if bound.rule.id in active_ids]
     for bound in active:
-        for conflict in bound.rule.conflicts_with:
+        for conflict in (_qualified(bound.rule, name) for name in bound.rule.conflicts_with):
             if conflict in active_ids:
                 raise ProjectConfigError(f"Rules '{bound.rule.id}' and '{conflict}' cannot be active together.", path=config.source)
     every: list[BoundRule] = active + dormant
     layer: Layer = max((check.primitive.layer for bound in every for check in bound.checks), default=Layer.REPOSITORY)
-    return ActivePlan(tuple(active), tuple(dormant), resolved_overrides, layer, tuple(warnings))
+    fixers: Mapping[str, Any] = catalog.addons.fixers if catalog.addons is not None and len(catalog.addons) else MappingProxyType({})
+    return ActivePlan(tuple(active), tuple(dormant), resolved_overrides, layer, tuple(warnings), selection, fixers)

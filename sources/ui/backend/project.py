@@ -35,6 +35,7 @@ from sources.configs.project import (
     resolve_config_argument,
 )
 from sources.constants import (
+    ADDON_SECTION_PREFIX,
     ALL_BACKUPS,
     BACKUP_ORIGIN_FILE_NAME,
     CHECK_SETTING_KEYS,
@@ -1765,6 +1766,8 @@ class ProjectBackend:
             specs = [(spec.name, spec) for spec in FIXED_SECTIONS[section]]
         elif section.startswith(OVERRIDE_SECTION_PREFIX):
             specs = [(spec.name, spec) for spec in OVERRIDE_KEYS]
+        elif section.startswith(ADDON_SECTION_PREFIX):
+            specs = [(spec.name, spec) for spec in self.addon_config_specs(section[len(ADDON_SECTION_PREFIX):])]
         elif section.startswith(RULE_SECTION_PREFIX):
             specs = [(spec.name, spec) for spec in RULE_SETTING_KEYS]
             rule: Any = self.rule(section[len(RULE_SECTION_PREFIX):])
@@ -1798,8 +1801,31 @@ class ProjectBackend:
             note: str = f"needs schema {needs}" if read_only_section else ""
             if draft.scope == SCOPE_GLOBAL:
                 note = "applies to every project on this machine unless the project file sets the key"
+                if section == "addons":
+                    note = "applies to every project on this machine"
             result.append(FieldInfo(section, key, spec, raw, line, default, origin, error, read_only, note))
         return result
+
+    def addon_config_specs(self, name: str) -> tuple[ArgumentSpec, ...]:
+        """
+            Keys of the `[addon:<name>]` section: the `config` specs of the manifest of the installed addon (plan 18,
+            section 7.3), the same specs the configuration reader types the section with. Only the manifest is
+            imported (no frontend, primitive or fixer).
+
+            Parameters
+            ----------
+            name : str
+                Addon name.
+
+            Returns
+            ----------
+            tuple[ArgumentSpec, ...]
+                The specs; none when the addon is not installed, invalid, or addons are disabled.
+        """
+        from sources.setup.addons import usable_manifests
+
+        manifest: Any = usable_manifests(self.services).get(name)
+        return tuple(key.spec() for key in manifest.config) if manifest is not None else ()
 
     def rule(self, rule_id: str) -> Any:
         """
@@ -1924,6 +1950,7 @@ class ProjectBackend:
                 directory: Path = draft_path.parent
                 try:
                     config: Any = load_config_text(text, str(temporary), directory)
+                    config = self._bind_addons(config, text, str(temporary), directory)
                 except JccsError as error:
                     problems.append(problem(error))
                 else:
@@ -1936,6 +1963,52 @@ class ProjectBackend:
                     except JccsError as error:
                         problems.append(problem(error))
         return Validation(draft_path, generation, tuple(problems), time.time())
+
+    def _bind_addons(self, config: Any, text: str, path: str, directory: Path) -> Any:
+        """
+            Second phase of the loading of a project configuration (plan 18 section 10.1, CFG-22): with the enabled
+            addons loaded, `[addon:<name>]` keys, addon languages and `[files]` are checked by the same reader as
+            `jccs check`. An addon that cannot be loaded (missing, invalid, disabled) leaves the first phase as it is:
+            Project > Addons reports it, it is not a problem of the file.
+
+            Parameters
+            ----------
+            config : Any
+                First-phase ProjectConfig.
+            text : str
+                The text.
+            path : str
+                File named in messages.
+            directory : Path
+                JCCS directory.
+
+            Returns
+            ----------
+            Any
+                The bound configuration, or `config`.
+
+            Raises
+            ----------
+            ProjectConfigError
+                The text is invalid for the loaded addons.
+        """
+        from sources.addons.project import project_addons
+        from sources.errors.config import ProjectConfigError
+
+        if not config.addons:
+            return config
+        try:
+            addons: Any = project_addons(config, self.services)
+        except JccsError:
+            return config
+        if addons.disabled or not len(addons):
+            return config
+        try:
+            return load_config_text(text, path, directory, addons=addons)
+        except ProjectConfigError:
+            raise
+        except JccsError:
+            return config
 
     def save_config(self, path: Path, scope: str, text: str, base_hash: str, root: Path | None) -> SaveResult:
         """
@@ -2078,9 +2151,27 @@ class ProjectBackend:
 
     # ------------------------------------------------------------------ init
 
+    def addon_presets(self) -> tuple[Any, ...]:
+        """
+            Presets of the installed addons (`<addon>:<preset>`, plan 18 section 11.7), from their manifests; none
+            with `--no-addons` or when the addons cannot be read (`jccs addons` reports why).
+
+            Returns
+            ----------
+            tuple[Any, ...]
+                The AddonPresets.
+        """
+        from sources.setup.addons import addon_presets
+
+        try:
+            return addon_presets(self.services)
+        except JccsError:
+            return ()
+
     def inspect(self, root: Path) -> InitInspection:
         """
-            Step 1 of the wizard (ui/08 section 5.3): `inspect_init` (UIJ-07).
+            Step 1 of the wizard (ui/08 section 5.3): `inspect_init` (UIJ-07). A file written from an addon preset
+            (`# Preset: <addon>:<preset>`) is untouched when it still has the bytes of that preset, as `init` decides.
 
             Parameters
             ----------
@@ -2092,7 +2183,17 @@ class ProjectBackend:
             InitInspection
                 The inspection.
         """
-        return inspect_init(root, self.services, self.rules())
+        from dataclasses import replace
+
+        from sources.setup.project_init import config_state
+
+        inspection: InitInspection = inspect_init(root, self.services, self.rules())
+        if inspection.state == CONFIG_EDITED and inspection.current_preset is not None and ":" in inspection.current_preset:
+            presets: tuple[Any, ...] = self.addon_presets()
+            if presets:
+                path: Path = inspection.root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
+                inspection = replace(inspection, state=config_state(path, self.rules(), self.services.env, presets))
+        return inspection
 
     def plan_init(self, answers: InitAnswers, services: Services | None = None) -> InitPlan:
         """
@@ -2148,7 +2249,7 @@ class ProjectBackend:
     def presets(self, directory: Path | None = None) -> list[PresetRow]:
         """
             Every preset (ui/08 section 6.1): `available_presets`, the data of `init --list-presets` (SETUP-34), with
-            the file text and the rendered `.jccs.ini`.
+            the file text and the rendered `.jccs.ini`; addon presets follow, qualified (`python:pep8`, source `addon`).
 
             Parameters
             ----------
@@ -2163,7 +2264,7 @@ class ProjectBackend:
         gdir: Path | None = directory if directory is not None else self.global_directory()
         rows: list[PresetRow] = []
         listing: PresetListing
-        for listing in available_presets(gdir):
+        for listing in available_presets(gdir, self.addon_presets()):
             try:
                 text: str = listing.path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):

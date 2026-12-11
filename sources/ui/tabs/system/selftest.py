@@ -70,6 +70,67 @@ class TestRow:
     rerun: bool = False
 
 
+def fill_test_tree(tree: Tree[Any], test_ids: list[str]) -> None:
+    """
+        Fill a test tree with test ids grouped by their `/` segments, with counts; the top groups are expanded (System >
+        Self-test, Project > Addons Test). A group node holds `("group", <prefix>)`, a leaf `("test", <id>)`.
+
+        Parameters
+        ----------
+        tree : Tree[Any]
+            The tree.
+        test_ids : list[str]
+            Ids from `test --list -f json` or `addons --test --list -f json`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    tree.clear()
+    counts: dict[str, int] = {}
+    for test_id in test_ids:
+        parts: list[str] = test_id.split("/")
+        for depth in range(1, len(parts)):
+            counts["/".join(parts[:depth])] = counts.get("/".join(parts[:depth]), 0) + 1
+    nodes: dict[str, TreeNode[Any]] = {}
+    for test_id in test_ids:
+        parts = test_id.split("/")
+        parent: TreeNode[Any] = tree.root
+        for depth in range(1, len(parts)):
+            key: str = "/".join(parts[:depth])
+            if key not in nodes:
+                nodes[key] = parent.add(f"{parts[depth - 1]}  ({counts[key]})", data=("group", key))
+            parent = nodes[key]
+        parent.add_leaf(parts[-1], data=("test", test_id))
+    for key, node in nodes.items():
+        if "/" not in key:
+            node.expand()
+
+
+def merged_report(report: dict[str, Any], rows: dict[str, TestRow]) -> dict[str, Any]:
+    """
+        A JSON test report with the rows of the reruns of its failures.
+
+        Parameters
+        ----------
+        report : dict[str, Any]
+            Report of the complete run.
+        rows : dict[str, TestRow]
+            Current rows, by id.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The report.
+    """
+    tests: list[dict[str, Any]] = []
+    for entry in report.get("tests", []):
+        row: TestRow | None = rows.get(str(entry.get("id")))
+        tests.append(entry if row is None else {**entry, "status": row.status, "duration_ms": row.duration_ms, "message": row.message, "output": row.output})
+    return {**report, "tests": tests}
+
+
 class SelfTestView(SystemView):
     """
         System > Self-test (ui/09 section 5): test tree, filter, seed, timeout, run with live progress, cancel,
@@ -271,26 +332,7 @@ class SelfTestView(SystemView):
             None
                 Nothing.
         """
-        tree: Tree[Any] = self.query_one("#selftest-tree", Tree)
-        tree.clear()
-        counts: dict[str, int] = {}
-        for test_id in self.test_ids:
-            parts: list[str] = test_id.split("/")
-            for depth in range(1, len(parts)):
-                counts["/".join(parts[:depth])] = counts.get("/".join(parts[:depth]), 0) + 1
-        nodes: dict[str, TreeNode[Any]] = {}
-        for test_id in self.test_ids:
-            parts = test_id.split("/")
-            parent: TreeNode[Any] = tree.root
-            for depth in range(1, len(parts)):
-                key: str = "/".join(parts[:depth])
-                if key not in nodes:
-                    nodes[key] = parent.add(f"{parts[depth - 1]}  ({counts[key]})", data=("group", key))
-                parent = nodes[key]
-            parent.add_leaf(parts[-1], data=("test", test_id))
-        for key, node in nodes.items():
-            if "/" not in key:
-                node.expand()
+        fill_test_tree(self.query_one("#selftest-tree", Tree), self.test_ids)
 
     @on(Tree.NodeSelected, "#selftest-tree")
     def _node_selected(self, event: Tree.NodeSelected[Any]) -> None:
@@ -611,11 +653,7 @@ class SelfTestView(SystemView):
                 The report.
         """
         assert self.report is not None
-        tests: list[dict[str, Any]] = []
-        for entry in self.report.get("tests", []):
-            row: TestRow | None = self.rows.get(str(entry.get("id")))
-            tests.append(entry if row is None else {**entry, "status": row.status, "duration_ms": row.duration_ms, "message": row.message, "output": row.output})
-        return {**self.report, "tests": tests}
+        return merged_report(self.report, self.rows)
 
     def _banner_text(self) -> str:
         """

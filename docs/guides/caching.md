@@ -147,6 +147,11 @@ A file is analysed again, instead of read from the cache, when one of these chan
 - **The settings:** the active rules, their arguments and severities, `[override:<glob>]` sections, the content of
   custom rule files, and `max_file_size`.
 - **JCCS itself:** a new version or any change to the installed **JCCS**. The whole cache is then cleared.
+- **The language of the file:** the language **JCCS** reads it as (C or Make), or a new version of the analysis of
+  that language.
+
+The first run after an update to 3.0.0 analyses every file once: the cache format changed and the old cache is
+cleared. The runs after it use the cache again.
 
 Other settings, such as `fail_on`, `max_errors` or `--min-severity`, apply after the analysis: they reuse the cache.
 The directory checks of rule `C-O4` are never cached; they are fast and run every time.

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from sources.configs.project import SeverityLimits
-from sources.constants import DEFAULT_LIMITS_NAME, INTERNAL_ERROR_CODE, NEVER_COUNTED_CODES, SEVERITY_RANK
+from sources.constants import ANALYSIS_ERROR_CODE, CRASH_CODES, DEFAULT_LIMITS_NAME, INTERNAL_ERROR_CODE, NEVER_COUNTED_CODES, SEVERITY_RANK
 from sources.diagnostics.model import Diagnostic
 from sources.enums import Detection, ExitCode, SeverityLevel
 
@@ -57,7 +57,7 @@ def evaluate_outcome(diagnostics: Iterable[Diagnostic], *, fail_on: SeverityLeve
     """
     failing: int = 0
     for diagnostic in diagnostics:
-        if diagnostic.rule_id == INTERNAL_ERROR_CODE:
+        if diagnostic.rule_id in CRASH_CODES:
             return ExitCode.INTERNAL
         if counts_toward_failure(diagnostic, fail_on, strict_heuristics):
             failing += 1
@@ -215,10 +215,12 @@ def describe_outcome(
     """
     items: list[Diagnostic] = list(diagnostics)
     crashes: int = sum(1 for diagnostic in items if diagnostic.rule_id == INTERNAL_ERROR_CODE)
+    failures: int = sum(1 for diagnostic in items if diagnostic.rule_id == ANALYSIS_ERROR_CODE)
     counted: int = sum(1 for diagnostic in items if counts_toward_failure(diagnostic, fail_on, strict_heuristics))
     verdict: LimitsVerdict | None = judge_limits(items, limits, strict_heuristics) if limits is not None else None
-    if crashes:
-        return Outcome(ExitCode.INTERNAL, counted, f"{crashes} check(s) crashed", verdict)
+    if crashes or failures:
+        reasons: list[str] = ([f"{crashes} check(s) crashed"] if crashes else []) + ([f"{failures} file(s) could not be analysed"] if failures else [])
+        return Outcome(ExitCode.INTERNAL, counted, "; ".join(reasons), verdict)
     comparison: str = "exceeded" if counted > max_errors else "within"
     reviewed: int = sum(1 for diagnostic in items if diagnostic.review and counts_toward_failure(diagnostic, fail_on, strict_heuristics))
     included: str = f" (including {reviewed} heuristic review item(s))" if reviewed else ""

@@ -3,9 +3,9 @@
 Code:    jccs_api/, sources/addons/, pyproject.toml
 Plans:   01-core-architecture.md, 12-distribution-and-maintenance.md, 18-addon-system.md, 20-language-frontends.md,
          21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-10
 Status:  accepted
-Version: 2.3.0
+Version: 3.0.0
 Prefix:  API-
 
 What `jccs_api` is: the second top-level package of the `jarbin-c-coding-style` distribution, the only module an
@@ -44,11 +44,11 @@ jccs_api/
 
 - `jccs_api` is shipped in the same wheel and sdist as `sources` (`[tool.hatch.build.targets.wheel] packages =
   ["sources", "jccs_api"]`); there is no separate `jccs-api` distribution (API-02). An addon depends on
-  `jarbin-c-coding-style>=2.3,<3`.
+  `jarbin-c-coding-style>=3.0,<4`.
 - `bin/jccs` already puts the repository root on `sys.path`, so a git checkout imports `jccs_api` like `sources`.
 - `tool.uv.package` is `false` up to 2.2.0: a checkout imports `sources` and `jccs_api` through the `sys.path` of
   `bin/jccs`. An addon's own test suite depends on JCCS from PyPI or from a path
-  (`uv add --editable ../Jarbin-C-Coding-Style`), which needs `package = true` for editable installs, so 2.3.0
+  (`uv add --editable ../Jarbin-C-Coding-Style`), which needs `package = true` for editable installs, so 3.0.0
   switches `tool.uv.package` to `true` (API-08, plan 12 DIST decisions).
 
 ### 2.2 Relation with `sources`
@@ -80,7 +80,7 @@ or, for a removal, `API_VERSION` (API-04).
 
 | Name                                                                                          | Kind      | Content                                                          |
 |-----------------------------------------------------------------------------------------------|-----------|------------------------------------------------------------------|
-| `Addon(...)`                                                                                  | dataclass | The manifest (plan 18, section 4.1)                              |
+| `Addon(...)`                                                                                  | dataclass | The manifest (plan 18, section 4.1), `rulesets` field (plan 22)  |
 | `Language(name, kinds, frontend, shebangs=(), vocabulary=None, comment_syntax=None)`          | dataclass | A language (plan 20, section 3)                                  |
 | `ConfigKey(name, type, default=None, minimum=None, maximum=None, choices=(), description="")` | dataclass | One key of `[addon:<name>]`                                      |
 | `ref("module:attribute") -> LazyRef`                                                          | function  | Lazy reference resolved on first use                             |
@@ -151,7 +151,8 @@ are not part of the API (C stays vanilla, addons have their own index).
 
 ## 7. Versioning
 
-- `API_VERSION = 1` for the whole 2.x series (ADD-08); `API_REVISION` starts at `0` in 2.3.0.
+- `API_VERSION = 1` for the whole 3.x series (ADD-08); `API_REVISION` starts at `0` in 3.0.0.
+- A deprecated name works, with its warning, until the last 3.x release and is removed by 4.0.0 (API 2) (API-10).
 - `jccs_api.require(revision)` lets an addon fail early with a clear message when it needs newer additions.
 - The surface snapshot (section 3) is the source of truth; `CHANGELOG.md` gets a `### API` subsection whenever
   `API_REVISION` changes.
@@ -199,20 +200,19 @@ are not part of the API (C stays vanilla, addons have their own index).
 | `API-07` | API documentation    | Generated from docstrings into `docs/reference/api/`, checked by `make docs --check`              | accepted |
 | `API-08` | Editable installs    | `tool.uv.package = true` so addon authors can depend on a checkout                                | accepted |
 | `API-09` | Test kit dependency  | `jarbin-c-coding-style[addon-dev]` pulls `jarbin-toolkit-jartest`; the kit uses JarTest only      | accepted |
+| `API-10` | Deprecation          | Deprecated names live until the end of the major version (3.x) and are removed by the next (4.0.0) | accepted |
+| `API-11` | No stub distribution | `jccs_api` is never published alone; addons depend on `jarbin-c-coding-style`                      | accepted |
 
 ## 11. Invariants and limits
 
-INVARIANT: an addon that imports only `jccs_api` keeps working across every JCCS 2.x release with API 1
+INVARIANT: an addon that imports only `jccs_api` keeps working across every JCCS 3.x release with API 1
            (`JT_API_JCCS_Surface`).
 INVARIANT: `import jccs_api` loads no analysis or engine module (`JT_API_JCCS_Isolation`).
 INVARIANT: errors raised by addons are instances of `sources.errors` classes and are reported by
            `sources/application.py` without special cases beyond the `[<addon>]` prefix.
 LIMIT:     Python cannot forbid an addon from importing `sources`; `check_manifest` detects it in the addon's tests and
            `jccs addons --check` reports it as a warning.
-TODO:      decide how long a deprecated name lives after the 3.0.0 break (open question 2).
 
 ## 12. Open questions
 
-1. Should `jccs_api` be published later as its own small distribution so that addons can be type-checked without
-   installing JCCS?
-2. Deprecation policy across majors: one major (removed in 4.0.0) or immediate removal in 3.0.0?
+None: a stub distribution was declined (API-11) and the deprecation policy decided (API-10) on 2026-12-10.

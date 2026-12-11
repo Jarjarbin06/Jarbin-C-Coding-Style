@@ -96,7 +96,7 @@ def JT_check_console_levels() -> None:
 
 def JT_check_json_and_output() -> None:
     """
-        The JSON report follows contract v1; --output writes it atomically; --ci removes timing.
+        The JSON report follows contract v2; --output writes it atomically; --ci removes timing.
 
         Returns
         ----------
@@ -107,7 +107,7 @@ def JT_check_json_and_output() -> None:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE})
         code, out, _ = run_main(["check", "--no-log", "-f", "json"], root)
         document = json.loads(out)
-        Assertion.eq((code, document["schema_version"], document["run"]["status"]), (84, 1, "findings"), "invalid JSON run")
+        Assertion.eq((code, document["schema_version"], document["run"]["status"]), (84, 2, "findings"), "invalid JSON run")
         Assertion("timing" in document["run"], "timing missing without --ci")
         Assertion.eq(document["summary"]["diagnostics"]["major"], 1, "invalid totals")
         codes = {item["code"] for item in document["diagnostics"] if not item["review"]}
@@ -125,7 +125,8 @@ def JT_check_json_and_output() -> None:
 
 def JT_check_selection_and_targets() -> None:
     """
-        --only, --override, operands, --exclude and --config change what is checked.
+        --only, --override, operands, --exclude and --config change what is checked; selectors and rule references are
+        qualified IDs, groups or codes, and a bare 2.x ID is refused (exit 2 on the command line, 3 in a config file).
 
         Returns
         ----------
@@ -134,17 +135,70 @@ def JT_check_selection_and_targets() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE, "lib/tool.c": DIRTY_SOURCE})
-        _, out, _ = run_main(["check", "--no-log", "--ci", "-R", "global_scope", "*"], root)
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-R", "jccs:epitech/global_scope/*"], root)
         Assertion("[C-G7]" in out and "[C-C3]" not in out, "--only ignored")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-R", "C-C*"], root)
+        Assertion("[C-C3]" in out and "[C-G7]" not in out, "--only code pattern ignored")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "--only", "C-G7", "jccs:epitech/control_structures/goto"], root)
+        Assertion("[C-C3]" in out and "[C-G7]" in out, "--only with a code and a qualified ID ignored")
+        code, _, err = run_main(["check", "--no-log", "-R", "global_scope/trailing_spaces"], root)
+        Assertion(code == 2 and "'global_scope/trailing_spaces' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/global_scope/trailing_spaces (C-G7)?" in err, "bare --only ID accepted")
         _, out, _ = run_main(["check", "--no-log", "--ci", "lib"], root)
         Assertion("lib/tool.c" in out and "src/main.c:" not in out, "operands ignored")
         _, out, _ = run_main(["check", "--no-log", "--ci", "-e", "lib/**"], root)
         Assertion("lib/tool.c" not in out, "--exclude ignored")
-        code, _, _ = run_main(["check", "--no-log", "-R", "functions", "number_of_lines", "-S", "functions", "number_of_lines", "max_lines", "1"], root)
+        Assertion.eq(run_main(["check", "--no-log", "-R", "C-F4"], root)[0], 0, "C-F4 failed without --override")
+        code, _, _ = run_main(["check", "--no-log", "-R", "jccs:epitech/functions/number_of_lines", "-S", "C-F4", "max_lines", "1"], root)
         Assertion.eq(code, 84, "--override ignored")
-        (root / "custom.ini").write_text("[rules]\ndisable = control_structures\n[rule:C-G7]\nenabled = false\n", encoding="utf-8")
+        code, _, _ = run_main(["check", "--no-log", "-R", "C-F4", "-S", "jccs:epitech/functions/number_of_lines", "max_lines", "1"], root)
+        Assertion.eq(code, 84, "--override by qualified ID ignored")
+        (root / "bare.ini").write_text("[rules]\ndisable = functions/number_of_lines\n", encoding="utf-8")
+        code, _, err = run_main(["check", "--no-log", "--config", "bare.ini"], root)
+        Assertion(code == 3 and "did you mean jccs:epitech/functions/number_of_lines (C-F4)?" in err and "migrating-to-3.md" in err, "bare ID accepted in a config file")
+        (root / "custom.ini").write_text("[rules]\ndisable = jccs:epitech/control_structures/*\n[rule:C-G7]\nenabled = false\n", encoding="utf-8")
         _, out, _ = run_main(["check", "--no-log", "--ci", "--config", "custom.ini"], root)
         Assertion("[C-C3]" not in out and "[C-G7]" not in out, "--config ignored")
+
+
+def JT_check_rulesets() -> None:
+    """
+        --ruleset selects the ruleset of C for one run (`linux` or `c=gnu`), wins over `[rulesets]` of the project
+        config, and refuses an unknown set (exit 2, known sets in the hint; exit 3 in the config file). A rule of
+        an unselected set named by --only joins the run alone.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    long_line: str = "int main(void)\n{\n    return 1000000000 + 1000000000 + 1000000000 + 1000000000 + 1000000000 + 1000;\n}\n"
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE})
+        code, out, _ = run_main(["check", "--no-log", "--ci", "--ruleset", "linux"], root)
+        Assertion(code == 84 and "src/main.c:12:14: major [CLINUX-G1] trailing whitespace" in out and "[C-" not in out, "--ruleset linux ignored")
+        Assertion("Rulesets: c=linux" in out, "header does not name the selected set")
+        code, out, _ = run_main(["check", "--no-log", "--ci"], root)
+        Assertion("[C-C3]" in out and "[CLINUX-" not in out and "Rulesets:" not in out, "default set is not epitech")
+        (root / "src/main.c").write_text(long_line, encoding="utf-8")
+        code, out, _ = run_main(["check", "--no-log", "--ci", "--ruleset", "c=gnu"], root)
+        Assertion(code == 84 and "src/main.c:3:80: minor [CGNU-F1] line is 81 columns long (max 79)" in out and "Rulesets: c=gnu" in out and "[C-" not in out, "--ruleset c=gnu ignored")
+        code, _, err = run_main(["check", "--no-log", "--ruleset", "nope"], root)
+        Assertion(code == 2 and "Unknown ruleset 'nope'" in err and "Known rulesets: epitech, gnu, linux, make." in err, "unknown --ruleset accepted")
+        (root / "src/main.c").write_text(DIRTY_SOURCE, encoding="utf-8")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "-R", "C-C3", "CLINUX-G1"], root)
+        Assertion("[C-C3]" in out and "[CLINUX-G1]" in out and "[C-G7]" not in out, "rule of an unselected set not added by --only")
+        (root / ".JCCS").mkdir(exist_ok=True)
+        (root / ".JCCS/.jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = linux\n", encoding="utf-8")
+        _, out, _ = run_main(["check", "--no-log", "--ci"], root)
+        Assertion("[CLINUX-G1]" in out and "[C-" not in out and "Rulesets: c=linux" in out, "[rulesets] c = linux ignored")
+        _, out, _ = run_main(["check", "--no-log", "--ci", "--ruleset", "epitech"], root)
+        Assertion("[C-C3]" in out and "[CLINUX-" not in out, "--ruleset did not win over [rulesets]")
+        (root / ".JCCS/.jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = nope\n", encoding="utf-8")
+        code, _, err = run_main(["check", "--no-log"], root)
+        Assertion(code == 3 and "Unknown ruleset 'nope' for c in [rulesets]." in err and "epitech, gnu, linux" in err, "unknown [rulesets] set accepted")
+        (root / ".JCCS/.jccs.ini").write_text("[jccs]\nversion = 2\n", encoding="utf-8")
+        code, _, err = run_main(["check", "--no-log"], root)
+        Assertion(code == 3 and "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3." in err, "2.x configuration accepted")
 
 
 def JT_check_strict_counts_heuristics() -> None:
@@ -160,12 +214,12 @@ def JT_check_strict_counts_heuristics() -> None:
     source: str = HEADER + "int helper(void)\n{\n    return 0;\n}\n\nint main(void)\n{\n    return helper();\n}\n"
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": source})
-        code, out, _ = run_main(["check", "--no-log", "--min-severity", "info", "--only", "advanced", "static"], root)
+        code, out, _ = run_main(["check", "--no-log", "--min-severity", "info", "--only", "jccs:epitech/advanced/static"], root)
         Assertion("C-A4" in out and code == 0, "heuristic review item failed the run without --strict")
-        code, out, _ = run_main(["check", "--no-log", "--strict", "--only", "advanced", "static"], root)
+        code, out, _ = run_main(["check", "--no-log", "--strict", "--only", "C-A4"], root)
         Assertion.eq(code, 84, "--strict did not count the heuristic review item")
         Assertion("heuristic review item(s)" in out, "result line does not explain the counted review items")
-        code, _, _ = run_main(["check", "--no-log", "--strict", "--only", "functions", "coherence_of_functions"], root)
+        code, _, _ = run_main(["check", "--no-log", "--strict", "--only", "jccs:epitech/functions/coherence_of_functions"], root)
         Assertion.eq(code, 0, "--strict counted a manual review item")
 
 

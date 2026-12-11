@@ -45,6 +45,8 @@ class SnapshotDiagnostic:
             Whether a safe fix exists.
         fingerprint : str
             Fingerprint of the diagnostic, for `check --since-last` ("" when the snapshot has none).
+        language : str
+            Language of its rule, or of its file for an internal code ("" when the snapshot has none).
     """
 
     rule_id: str
@@ -58,6 +60,7 @@ class SnapshotDiagnostic:
     review: bool
     fixable: bool
     fingerprint: str = ""
+    language: str = ""
 
     def counts(self, fail_on: SeverityLevel, strict_heuristics: bool) -> bool:
         """
@@ -87,7 +90,7 @@ class SnapshotDiagnostic:
 @dataclass(frozen=True, slots=True)
 class Snapshot:
     """
-        The last full `check` run of a project, kept in `<global>/projects/<id>.json` (plan 13, section 4.4).
+        The last full `check` run of a project, kept in `<global>/projects-3/<id>.json` (plan 13, section 4.4).
         (dataclass)
 
         Attributes
@@ -97,7 +100,9 @@ class Snapshot:
         root : str
             Project root.
         run : dict[str, Any]
-            The recorded run: id, started_at, version, scope, selection, fail_on, strict, exit_code, score, grade.
+            The recorded run: id, started_at, version, scope, selection, fail_on, strict, exit_code, score, grade,
+            rulesets (qualified set by language, plan 22, section 9), and addons (version by name, only for a run
+            with addons, plan 18, section 10.5).
         files : dict[str, int]
             Lines of code of each analysed file, by path.
         diagnostics : tuple[SnapshotDiagnostic, ...]
@@ -128,14 +133,39 @@ def snapshot_path(global_directory: Path, project: str) -> Path:
         Returns
         ----------
         Path
-            `<global>/projects/<id>.json`.
+            `<global>/projects-3/<id>.json`.
     """
     return global_directory / SNAPSHOT_DIRECTORY_NAME / f"{project}.json"
 
 
+def diagnostic_language(report: CheckReport, item: Any) -> str:
+    """
+        Language of a diagnostic: the language of its rule, else of its file (internal codes).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+        item : Diagnostic
+            The diagnostic.
+
+        Returns
+        ----------
+        str
+            The language ("" when unknown).
+    """
+    rule: Any = report.catalog.rules.get(item.rule_id)
+    if rule is not None:
+        return str(rule.language)
+    source: Any = report.project.files.get(item.location.path)
+    return str(source.language) if source is not None else ""
+
+
 def build_snapshot(report: CheckReport, project: str, run_id: int, run: RunRecord, selection: str) -> dict[str, Any]:
     """
-        JSON document of the snapshot of a run (plan 13, section 4.4).
+        JSON document of the snapshot of a run (plan 13, section 4.4). It keeps the title, the code and the
+        language of every rule with a diagnostic, so that `stats` still shows the rules of an addon uninstalled since
+        (plan 18, section 11.6); `run.addons` is written only for a run with addons.
 
         Parameters
         ----------
@@ -155,16 +185,20 @@ def build_snapshot(report: CheckReport, project: str, run_id: int, run: RunRecor
         dict[str, Any]
             The document.
     """
+    recorded: dict[str, Any] = {
+        "id": run_id, "started_at": run.started_at, "version": run.version, "scope": run.scope, "selection": selection,
+        "fail_on": run.fail_on, "strict": bool(run.strict), "exit_code": run.exit_code, "score": run.score, "grade": run.grade,
+        "rulesets": run.ruleset_map(),
+    }
+    if run.addon_map():
+        recorded["addons"] = run.addon_map()
     files: dict[str, int] = {
         path: count_code_lines(report.project.files[path].text) for path in report.result.files_analyzed if path in report.project.files
     }
     return {
         "schema_version": SNAPSHOT_SCHEMA_VERSION,
         "project": {"id": project, "root": str(report.root.resolve())},
-        "run": {
-            "id": run_id, "started_at": run.started_at, "version": run.version, "scope": run.scope, "selection": selection,
-            "fail_on": run.fail_on, "strict": bool(run.strict), "exit_code": run.exit_code, "score": run.score, "grade": run.grade,
-        },
+        "run": recorded,
         "totals": {
             "files": run.files, "lines": run.lines, "counted": run.counted, "review": run.review,
             "fatal": run.fatal, "major": run.major, "minor": run.minor, "info": run.info,
@@ -180,6 +214,7 @@ def build_snapshot(report: CheckReport, project: str, run_id: int, run: RunRecor
                 "severity": item.severity.value, "path": item.location.path, "line": item.location.line,
                 "counted": counts_toward_failure(item, report.fail_on, report.strict_heuristics),
                 "detection": item.detection.value, "review": item.review, "fixable": item.fix is FixApplicability.SAFE,
+                "language": diagnostic_language(report, item),
             }
             for item in report.result.diagnostics
         ],
@@ -256,6 +291,7 @@ def read_snapshot(global_directory: Path, project: str) -> Snapshot | None:
                 rule_id=item["rule_id"], code=item["code"], check=item["check"], severity=SeverityLevel(item["severity"]),
                 path=item["path"], line=int(item["line"]), counted=bool(item["counted"]), detection=Detection(item["detection"]),
                 review=bool(item["review"]), fixable=bool(item["fixable"]), fingerprint=str(item.get("fingerprint", "")),
+                language=str(item.get("language", "")),
             )
             for item in document["diagnostics"]
         )
@@ -364,7 +400,7 @@ def describe_run(run: dict[str, Any]) -> str:
         Returns
         ----------
         str
-            E.g. "last check 2026-12-04 14:02, jccs 2.2.0".
+            E.g. "last check 2026-12-04 14:02, jccs 3.0.0".
     """
     started: str = str(run.get("started_at", ""))
     try:

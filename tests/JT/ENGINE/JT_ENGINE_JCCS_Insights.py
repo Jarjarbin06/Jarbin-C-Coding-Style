@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import sqlite3
 import stat
@@ -8,14 +9,14 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.constants import HISTORY_FILE_NAME, PROJECT_GITIGNORE, SCHEMA_VERSION, STATUS_FILE_NAME
+from sources.constants import HISTORY_FILE_NAME, LEGACY_HISTORY_FILE_NAME, PROJECT_GITIGNORE, SCHEMA_VERSION, STATUS_FILE_NAME
 from sources.diagnostics.model import Diagnostic, Location
 from sources.enums import Detection, ExitCode, RunScope, RunState, SeverityLevel
 from sources.errors.environment import HistoryStoreError
 from sources.insights.recorder import RunStatus, format_status, state_of, write_status
 from sources.insights.score import ScoreCounts, compute_score, count_code_lines, count_diagnostics, grade_of, score_files
 from sources.insights.recorder import git_metadata, utc_timestamp
-from sources.insights.store import HistoryStore, RunRecord, global_directory, project_id
+from sources.insights.store import HistoryStore, RunRecord, global_directory, legacy_history_file, project_id
 from tests.JT.helpers import expect_error, suite_exit_code
 
 
@@ -239,6 +240,43 @@ def JT_store_write_read() -> None:
         Assertion.eq(writer.forget("p1"), [], "forget twice")
         Assertion.eq([item.id for item in writer.forget(None)], ["p2"], "forget all")
         writer.close()
+
+
+def JT_store_rulesets() -> None:
+    """
+        The 3.0.0 store is a new file created at schema 3 with `runs.rulesets` and `runs.addons` (plan 13, INS-25;
+        plan 22, SET-12; plan 18, section 10.5):
+        runs keep their sets, a row without sets reads as none, an unreadable value as none, and the 2.x file next to
+        it is neither opened nor changed.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as temporary:
+        directory: Path = Path(temporary)
+        Assertion(legacy_history_file(directory) is None and legacy_history_file(None) is None, "2.x store found in an empty directory")
+        (directory / LEGACY_HISTORY_FILE_NAME).write_bytes(b"2.x" * 100)
+        Assertion.eq(legacy_history_file(directory), directory / LEGACY_HISTORY_FILE_NAME, "2.x store not found")
+        store = HistoryStore.open_writer(directory)
+        assert store is not None
+        store.record("p1", Path("/x/one"), dataclasses.replace(_record(), rulesets='{"c":"jccs:linux"}'), 10)
+        store.record("p1", Path("/x/one"), _record(started="2026-12-07T10:00:01Z"), 10)
+        store.close()
+        Assertion.eq((directory / LEGACY_HISTORY_FILE_NAME).read_bytes(), b"2.x" * 100, "2.x store changed")
+        connection = sqlite3.connect(directory / HISTORY_FILE_NAME)
+        version: str = connection.execute("SELECT value FROM meta WHERE name = 'schema_version'").fetchone()[0]
+        columns: list[str] = [row[1] for row in connection.execute("PRAGMA table_info(runs)")]
+        connection.close()
+        Assertion.eq((version, SCHEMA_VERSION, columns[-2:]), ("3", 3, ["rulesets", "addons"]), "schema 3 with runs.rulesets and runs.addons")
+        reader = HistoryStore.open_reader(directory)
+        assert reader is not None
+        runs = reader.runs("p1")
+        reader.close()
+        Assertion.eq([run.record.ruleset_map() for run in runs], [{}, {"c": "jccs:linux"}], "recorded sets")
+        Assertion.eq(dataclasses.replace(_record(), rulesets="not json").ruleset_map(), {}, "unreadable sets")
+        Assertion.eq(dataclasses.replace(_record(), rulesets="[1]").ruleset_map(), {}, "sets that are not an object")
 
 
 def JT_store_unusable() -> None:

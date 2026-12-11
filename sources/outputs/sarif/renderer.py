@@ -3,12 +3,14 @@ from typing import Any
 from urllib.parse import quote
 
 from sources.constants import (
+    ANALYSIS_ERROR_CODE,
     ENCODING_CODE,
     FILE_SKIPPED_CODE,
     INTERNAL_ERROR_CODE,
     PROGRAM_NAME,
     PROGRAM_URL,
     PROGRAM_VERSION,
+    PROJECT_PACKAGE,
     SYNTAX_ERROR_CODE,
 )
 from sources.diagnostics.model import Diagnostic
@@ -43,6 +45,7 @@ LEVEL_BY_SEVERITY: dict[SeverityLevel, str] = {
 # Description of the internal `jccs/*` codes (plan 06, section 4), for `tool.driver.rules`.
 INTERNAL_RULES: dict[str, str] = {
     INTERNAL_ERROR_CODE: "A rule or analysis step crashed",
+    ANALYSIS_ERROR_CODE: "A language frontend raised on the file",
     SYNTAX_ERROR_CODE: "File only partially parsed",
     ENCODING_CODE: "File is not valid UTF-8",
     FILE_SKIPPED_CODE: "File not analysed",
@@ -76,8 +79,9 @@ def _help_markdown(code: str, short: ShortExplanation) -> str:
 
 def _rule_descriptor(rule: RuleDefinition, short: ShortExplanation | None = None) -> dict[str, Any]:
     """
-        SARIF reporting descriptor of a rule; under `--explain`, `help` gains a Markdown text and `helpUri` falls back
-        to the reference page of the rule.
+        SARIF reporting descriptor of a rule, `id` being its qualified ID and `properties.ruleset` its qualified set
+        (`project` for a custom rule, plan 22, section 7.1); under `--explain`, `help` gains a Markdown text and
+        `helpUri` falls back to the reference page of the rule.
 
         Parameters
         ----------
@@ -106,7 +110,10 @@ def _rule_descriptor(rule: RuleDefinition, short: ShortExplanation | None = None
     elif short is not None and short.doc:
         descriptor["helpUri"] = short.doc
     descriptor["defaultConfiguration"] = {"level": LEVEL_BY_SEVERITY[rule.severity]}
-    descriptor["properties"] = {"tags": list(rule.tags), "category": rule.category, "detection": rule.detection.value}
+    descriptor["properties"] = {
+        "tags": list(rule.tags), "category": rule.category, "detection": rule.detection.value,
+        "ruleset": rule.qualified_set or PROJECT_PACKAGE,
+    }
     return descriptor
 
 
@@ -135,9 +142,11 @@ def _internal_descriptor(code: str, short: ShortExplanation | None = None) -> di
     return descriptor
 
 
-def _result(view: ReportView, item: Diagnostic, index: int) -> dict[str, Any]:
+def _result(view: ReportView, item: Diagnostic, index: int, component: int | None = None) -> dict[str, Any]:
     """
-        SARIF result of one diagnostic. Review items get `kind: review` (SARIF then requires `level: none`).
+        SARIF result of one diagnostic. Review items get `kind: review` (SARIF then requires `level: none`). A rule of
+        an addon is referenced by `rule` (its index in the rules of its extension and the index of that extension)
+        instead of `ruleIndex` (plan 18, section 10.6).
 
         Parameters
         ----------
@@ -146,7 +155,9 @@ def _result(view: ReportView, item: Diagnostic, index: int) -> dict[str, Any]:
         item : Diagnostic
             The diagnostic.
         index : int
-            Index of its rule in `tool.driver.rules`.
+            Index of its rule in `tool.driver.rules`, or in the rules of its extension.
+        component : int | None
+            Index of the extension (`tool.extensions`) that holds the rule, or None for the driver.
 
         Returns
         ----------
@@ -159,9 +170,12 @@ def _result(view: ReportView, item: Diagnostic, index: int) -> dict[str, Any]:
         region["endLine"] = location.end_line
     if location.end_column is not None:
         region["endColumn"] = location.end_column
+    reference: dict[str, Any] = {"ruleIndex": index} if component is None else {
+        "rule": {"id": item.rule_id, "index": index, "toolComponent": {"index": component}},
+    }
     result: dict[str, Any] = {
         "ruleId": item.rule_id,
-        "ruleIndex": index,
+        **reference,
         "kind": "review" if item.review else "fail",
         "level": "none" if item.review else LEVEL_BY_SEVERITY[item.severity],
         "message": {"text": f"{view.code(item)}: {view.message(item)}"},
@@ -185,7 +199,9 @@ def _result(view: ReportView, item: Diagnostic, index: int) -> dict[str, Any]:
 
 def render_sarif(view: ReportView, *, summary_only: bool) -> str:
     """
-        Render the SARIF 2.1.0 report (plan 08, section 5). Deterministic: no timestamp, rules sorted by ID.
+        Render the SARIF 2.1.0 report (plan 08, section 5). Deterministic: no timestamp, rules sorted by ID. With
+        addons, `tool.extensions` holds one component per addon (name, version, homepage, the rules of that addon);
+        the driver keeps the built-in, custom and internal rules (plan 18, section 10.6).
 
         Parameters
         ----------
@@ -202,16 +218,29 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
     report = view.report
     diagnostics: tuple[Diagnostic, ...] = report.result.diagnostics
     rule_ids: set[str] = {bound.rule.id for bound in report.plan.rules} | {item.rule_id for item in diagnostics}
-    ordered: list[str] = sorted(rule_ids)
-    index: dict[str, int] = {rule_id: position for position, rule_id in enumerate(ordered)}
+    components: dict[str, int] = {entry.name: position for position, entry in enumerate(view.addon_entries())}
+    extensions: list[dict[str, Any]] = []
+    for entry in view.addon_entries():
+        extension: dict[str, Any] = {"name": entry.name, "version": entry.version}
+        if entry.homepage:
+            extension["informationUri"] = entry.homepage
+        extension["rules"] = []
+        extensions.append(extension)
     descriptors: list[dict[str, Any]] = []
-    for rule_id in ordered:
+    index: dict[str, tuple[int, int | None]] = {}
+    for rule_id in sorted(rule_ids):
         rule: RuleDefinition | None = report.catalog.rules.get(rule_id)
         short: ShortExplanation | None = view.explanations.get(rule_id)
-        descriptors.append(_rule_descriptor(rule, short) if rule is not None else _internal_descriptor(rule_id, short))
+        addon: str | None = view.addon_of(rule) if rule is not None else None
+        target: list[dict[str, Any]] = descriptors if addon not in components else extensions[components[addon]]["rules"]
+        index[rule_id] = (len(target), components.get(addon) if addon is not None else None)
+        target.append(_rule_descriptor(rule, short) if rule is not None else _internal_descriptor(rule_id, short))
     root_uri: str = report.root.as_uri().rstrip("/") + "/"
+    tool: dict[str, Any] = {"driver": {"name": PROGRAM_NAME, "version": PROGRAM_VERSION, "informationUri": PROGRAM_URL, "rules": descriptors}}
+    if extensions:
+        tool["extensions"] = extensions
     run: dict[str, Any] = {
-        "tool": {"driver": {"name": PROGRAM_NAME, "version": PROGRAM_VERSION, "informationUri": PROGRAM_URL, "rules": descriptors}},
+        "tool": tool,
         "originalUriBaseIds": {SOURCE_ROOT: {"uri": root_uri}},
         "invocations": [{
             "executionSuccessful": report.exit_code is not ExitCode.INTERNAL,
@@ -219,7 +248,7 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             "exitCodeDescription": report.outcome.reason,
         }],
         "columnKind": "unicodeCodePoints",
-        "results": [] if summary_only else [_result(view, item, index[item.rule_id]) for item in diagnostics],
+        "results": [] if summary_only else [_result(view, item, *index[item.rule_id]) for item in diagnostics],
         "properties": {
             "findings": len(view.findings),
             "review": len(view.review_items),
@@ -227,6 +256,8 @@ def render_sarif(view: ReportView, *, summary_only: bool) -> str:
             "fixed": len(report.fixes),
             "severities": view.severity_totals(view.findings),
             "limits": limits_payload(report.outcome.limits),
+            "rulesets": view.rulesets(),
+            **({"addons": "disabled"} if view.addons_disabled else {}),
         },
     }
     document: dict[str, Any] = {"$schema": SARIF_SCHEMA, "version": SARIF_VERSION, "runs": [run]}

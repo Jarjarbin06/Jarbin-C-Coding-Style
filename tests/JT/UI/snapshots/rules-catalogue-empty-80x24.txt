@@ -3,22 +3,22 @@
  Catalogue  Detail  Editor  Custom  Explain
  writes .JCCS/.jccs.ini
   Search (rule --search)
-  filters: 0 active (f)                                                42 rules
-        Code▲   Title                    Sev    Det  Status     Fix  Hit
-▾ [x] files_organization  C-O (4)  0 hits
-├ ▸ [x] C-O1    Contents of the reposit… major  auto stable             0
-├ ▸ [x] C-O2    File extension           major  heu  stable             0
-├ ▸ [x] C-O3    File coherence           major  auto stable             0     ▁▁
-└ ▸ [x] C-O4    Naming files and folders minor  auto stable             0
-▾ [x] global_scope  C-G (10)  0 hits
-├ ▸ [x] C-G1    File header              minor  auto stable             0
-├   [x] C-G2    Separation of functions  minor  auto stable     safe    0
-├   [x] C-G3    Indentation of preproce… minor  auto stable     safe    0
-├   [x] C-G4    Global variables         major  auto stable             0
-├   [x] C-G5    include                  major  auto stable             0
-├ ▸ [x] C-G6    Line endings             minor  auto stable     safe    0
-├   [x] C-G7    Trailing spaces          minor  auto stable     safe    0
-├ ▸ [x] C-G8    Leading/trailing lines   minor  auto stable     safe    0
+  filters: 0 active (f)                                               125 rules
+            Code▲   Title                Sev    Det  Status     Fix  Hit
+▾ [-] jccs  package (125)  0 hits
+├ ▾ [x] epitech  Epitech C Coding Style  C- (42)  selected  0 hits
+│ ├ ▾ [x] files_organization  C-O (4)  0 hits                                 ▁▁
+│ │ ├ ▸ [x] C-O1    Contents of the rep… major  auto stable             0
+│ │ ├ ▸ [x] C-O2    File extension       major  heu  stable             0
+│ │ ├ ▸ [x] C-O3    File coherence       major  auto stable             0
+│ │ └ ▸ [x] C-O4    Naming files and fo… minor  auto stable             0
+│ ├ ▾ [x] global_scope  C-G (10)  0 hits
+│ │ ├   [x] C-G1    File header          minor  auto stable             0
+│ │ ├   [x] C-G2    Separation of funct… minor  auto stable     safe    0
+│ │ ├   [x] C-G3    Indentation of prep… minor  auto stable     safe    0
+│ │ ├   [x] C-G4    Global variables     major  auto stable             0
+│ │ ├   [x] C-G5    include              major  auto stable             0
+                                                                        ▌
  jccs rule --list   (y copies it)
 
  i Detail  e Explain  f Filters  / Search  Ctrl+S Save the pending c▏^p palette

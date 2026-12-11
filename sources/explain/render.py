@@ -11,6 +11,7 @@ from sources.constants import (
     EXPLAIN_SEPARATOR,
     EXPLAIN_WRAP_WIDTH,
     PROGRAM_VERSION,
+    PROJECT_PACKAGE,
 )
 from sources.enums import Detection, ExampleMode, ExplanationKind, MatchKind
 from sources.explain.links import rule_order
@@ -18,6 +19,7 @@ from sources.explain.model import CheckExplanation, ExampleFileExcerpt, Explanat
 from sources.outputs.terminal.style import Style
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import RuleDefinition
+from sources.rules.rulesets import Ruleset, RulesetSelection
 
 
 # Indent of the content of a section.
@@ -446,10 +448,12 @@ def render_json(query: str, matched_by: MatchKind, project: dict[str, Any] | Non
     return json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
 
 
-def list_entries(catalog: RuleCatalog, internal: dict[str, str]) -> list[dict[str, Any]]:
+def list_entries(catalog: RuleCatalog, internal: dict[str, str], selection: RulesetSelection | None = None, *, selected_only: bool = False) -> list[dict[str, Any]]:
     """
-        Every code of `jccs explain --list` (plan 15, section 8): built-in rules by code in natural order, then
-        built-in rules without an Epitech code by ID, then custom rules by code, then internal codes.
+        Every code of `jccs explain --list` (plan 15, section 8; plan 22, section 7), grouped by language and set:
+        for each language, its selected set first, then its other sets by qualified name; in each set the rules by
+        code in natural order, then the rules without a code by ID; then the custom rules by code, then the internal
+        codes.
 
         Parameters
         ----------
@@ -457,27 +461,68 @@ def list_entries(catalog: RuleCatalog, internal: dict[str, str]) -> list[dict[st
             Known rules.
         internal : dict[str, str]
             Titles of the internal codes, by code.
+        selection : RulesetSelection | None
+            Set of each language (None: the default sets).
+        selected_only : bool
+            Whether only the selected sets are listed (`--ruleset`).
 
         Returns
         ----------
         list[dict[str, Any]]
-            One entry per rule or internal code: code, title, rule_id, kind, builtin.
+            One entry per rule or internal code: code, title, rule_id, kind, builtin, language, ruleset (qualified
+            set, `project` for a custom rule, None for an internal code), ruleset_title and selected.
     """
-    def key(rule: RuleDefinition) -> tuple[Any, ...]:
-        return (not rule.builtin, rule.code == rule.id, *rule_order(rule))
+    chosen: RulesetSelection = selection or catalog.selection()
+    sets: dict[str, Ruleset] = dict(catalog.rulesets.rulesets)
 
-    entries: list[dict[str, Any]] = [
-        {"code": rule.code, "title": rule.title, "rule_id": rule.id, "kind": "rule", "builtin": rule.builtin}
-        for rule in sorted(catalog.rules.values(), key=key)
-    ]
-    entries.extend({"code": code, "title": title, "rule_id": None, "kind": "internal", "builtin": True} for code, title in internal.items())
+    def key(rule: RuleDefinition) -> tuple[Any, ...]:
+        qualified: str = rule.qualified_set or PROJECT_PACKAGE
+        return (rule.custom, rule.language, qualified not in chosen.qualified, qualified, rule.code == rule.id, *rule_order(rule))
+
+    entries: list[dict[str, Any]] = []
+    for rule in sorted(catalog.rules.values(), key=key):
+        qualified: str = rule.qualified_set or PROJECT_PACKAGE
+        selected: bool = rule.custom or qualified in chosen.qualified
+        if selected_only and not selected:
+            continue
+        entries.append({
+            "code": rule.code, "title": rule.title, "rule_id": rule.id, "kind": "rule", "builtin": rule.builtin,
+            "language": rule.language, "ruleset": qualified,
+            "ruleset_title": sets[qualified].title if qualified in sets else "Custom rules", "selected": selected,
+        })
+    entries.extend(
+        {"code": code, "title": title, "rule_id": None, "kind": "internal", "builtin": True, "language": None, "ruleset": None,
+         "ruleset_title": "Internal codes", "selected": True}
+        for code, title in internal.items()
+    )
     return entries
+
+
+def _group_header(entry: dict[str, Any]) -> str:
+    """
+        Header line of a group of `jccs explain --list`.
+
+        Parameters
+        ----------
+        entry : dict[str, Any]
+            First entry of the group.
+
+        Returns
+        ----------
+        str
+            `c: jccs:epitech, Epitech C Coding Style (selected)`, `c: project, Custom rules` or `Internal codes`.
+    """
+    if entry["ruleset"] is None:
+        return "Internal codes"
+    state: str = " (selected)" if entry["selected"] and entry["ruleset"] != PROJECT_PACKAGE else ""
+    return f"{entry['language']}: {entry['ruleset']}, {entry['ruleset_title']}{state}"
 
 
 def render_list(entries: list[dict[str, Any]], as_json: bool) -> str:
     """
-        `jccs explain --list`: `<code><TAB><title>`, with the rule ID in a third column for codes shared by several
-        rules; or JSON.
+        `jccs explain --list`: one group per language and set, each under a header line and separated by a blank
+        line; one `<code><TAB><title>` line per entry, with the rule ID in a third column for codes shared by
+        several rules; or JSON.
 
         Parameters
         ----------
@@ -496,8 +541,14 @@ def render_list(entries: list[dict[str, Any]], as_json: bool) -> str:
     counts: dict[str, int] = {}
     for entry in entries:
         counts[entry["code"]] = counts.get(entry["code"], 0) + 1
-    lines: list[str] = [
-        f"{entry['code']}\t{entry['title']}" + (f"\t{entry['rule_id']}" if counts[entry["code"]] > 1 else "")
-        for entry in entries
-    ]
+    lines: list[str] = []
+    group: tuple[Any, Any] | None = None
+    for entry in entries:
+        current: tuple[Any, Any] = (entry.get("language"), entry.get("ruleset"))
+        if "ruleset" in entry and current != group:
+            if lines:
+                lines.append("")
+            lines.append(_group_header(entry))
+            group = current
+        lines.append(f"{entry['code']}\t{entry['title']}" + (f"\t{entry['rule_id']}" if counts[entry["code"]] > 1 else ""))
     return "\n".join(lines) + "\n"

@@ -2,7 +2,7 @@
 
 Code:    sources/ui/screens/rules/, sources/ui/widgets/, sources/configs/, sources/rules/, sources/explain/
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 15-explanations.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  accepted
 Version: 2.2.0
 Prefix:  UIR-
@@ -32,6 +32,14 @@ editor of the other sections of `.jccs.ini` (plan `08-project-and-setup.md`), co
 `04-check-findings-fixes.md`).
 
 ## 2. Layout of the Rules tab
+
+3.0.0 (plan 22): the catalogue tree gains two levels above the categories, package then ruleset
+(`jccs` > `epitech` (selected) / `linux` / `gnu`, then `project` for custom rules, then each addon). Rules of a set
+that is not selected show the state `not selected`; `Space` on one of them adds it as a single rule
+(`[rules] enable`, SET-09) after the usual diff preview. A `Ruleset` action on a language node changes
+`[rulesets] <language>` of the configuration (diff preview, then the configuration save path of plan 08).
+Every ID shown, copied or written is qualified; codes stay the short form.
+
 
 ### 2.1 Sub-tabs
 
@@ -107,7 +115,7 @@ Every value shown in Catalogue, Detail and Editor carries its origin, the place 
 
 | Condition                                            | Effect                                                                                                 |
 |------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
-| Built-in rule (and addon rule, 2.3.0, plan 17 UI-17) | Rule file read-only; settings editable; Custom shows the file read-only with `D duplicate`             |
+| Built-in rule (and addon rule, 3.0.0, plan 17 UI-17) | Rule file read-only; settings editable; Custom shows the file read-only with `D duplicate`             |
 | Configuration file not writable                      | Every toggle and field disabled, banner `.JCCS/.jccs.ini is read-only: <reason>`                       |
 | Configuration invalid                                | Built-in values, settings read-only, banner with the loader message and `Open configuration` (plan 08) |
 | Custom rules directory not writable                  | New, Duplicate, Import, Save, Delete and Reset disabled with the reason as tooltip                     |
@@ -178,7 +186,7 @@ Tri-state boxes (UIR-04):
 | Sev    | Effective severity, `*` when its origin is not the rule file                           | fatal > major > minor > info          |
 | Det    | `auto`, `heu`, `man`                                                                   | text                                  |
 | Status | `preview`, `stable`, `deprecated`                                                      | text                                  |
-| Origin | `builtin`, `custom`, `addon:<name>` (2.3.0)                                            | text                                  |
+| Origin | `builtin`, `custom`, `addon:<name>` (3.0.0)                                            | text                                  |
 | Fix    | `safe` when a check has a safe fix                                                     | text                                  |
 | Hit    | Findings of the rule in the current report; `-` when off; blank before the first check | number                                |
 
@@ -193,7 +201,7 @@ The filter bar sits above the tree. Filters combine with AND and apply after a 1
 | Search    | text                                                  | empty   | `--search <keyword>` |
 | Category  | every category of the catalogue                       | all     | `--category <name>`  |
 | Status    | preview, stable, deprecated (multi)                   | all     | -                    |
-| Origin    | builtin, custom, addon (2.3.0) (multi)                | all     | -                    |
+| Origin    | builtin, custom, addon (3.0.0) (multi)                | all     | -                    |
 | State     | on, partly, off (multi)                               | all     | -                    |
 | Severity  | fatal, major, minor, info (multi, effective severity) | all     | -                    |
 | Detection | automatic, heuristic, manual (multi)                  | all     | -                    |
@@ -783,7 +791,7 @@ built-in rules, custom rules of the project, internal codes (UIR-16).
 |--------|--------------------------------------------------------------|
 | Code   | Code; rules that share a code appear once per rule           |
 | Title  | Title                                                        |
-| Kind   | `builtin`, `custom`, `internal` (2.3.0: `addon:<name>`)      |
+| Kind   | `builtin`, `custom`, `internal` (3.0.0: `addon:<name>`)      |
 | Sev    | Effective severity; `-` for internal codes                   |
 | State  | `on`, `partly`, `off` in the project; `-` for internal codes |
 

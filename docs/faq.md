@@ -9,6 +9,7 @@ Short answers about what **JCCS** is, what it covers, where it runs and how to g
 
 - [Relation with the official checker](#relation-with-the-official-checker)
 - [Covered version of the coding style](#covered-version-of-the-coding-style)
+- [Other coding styles](#other-coding-styles)
 - [Supported platforms and Python](#supported-platforms-and-python)
 - [Licence](#licence)
 - [Files written without fix](#files-written-without-fix)
@@ -24,21 +25,40 @@ results. Its results are advisory: a project that passes `jccs check` can still 
 checker or from a reviewer, and the reverse.
 
 Use **JCCS** to find and fix style problems early. Treat its review items as questions for you, not as verdicts.
-The same holds for the `Limits (Epitech TA)` line of the `epitech` and `strict` presets: it compares the findings of
+The same holds for the `Limits (Epitech TA)` line of the `epitech` preset: it compares the findings of
 **JCCS** with the usual thresholds of the automated tests, and the official count can differ. See
 [Compare with grader limits](guides/limits.md).
 
 ## Covered version of the coding style
 
-Each built-in rule records the item of the **Epitech C Coding Style** it implements and the version of the document
-it follows. `jccs rule --show <category> <rule>` prints them on its `epitech:` line:
+Each rule of the `epitech` ruleset records the item of the **Epitech C Coding Style** it implements and the version
+of the document it follows. `jccs rule --show <rule>` prints them on its `epitech:` line:
 
 ```bash
-jccs rule --show layout_inside_a_function_scope spaces
+jccs rule --show C-L3
 ```
 
 The [rule reference](reference/rules/README.md) lists every rule of the current version. `jccs info` prints the
 number of rules and checks your installation has.
+
+## Other coding styles
+
+Since 3.0.0, **JCCS** checks C against one ruleset per run: the **Epitech C Coding Style** (`epitech`, the default),
+the **Linux** kernel coding style (`linux`) or the **GNU Coding Standards** (`gnu`). The `linux` and `gnu` rulesets
+cover their whole guide: the same categories as the **Epitech C Coding Style**, plus syntax and naming. Each rule
+prints the section of its guide on a `guide:` line of `jccs rule --show`, and `jccs rule --list-rulesets` prints how
+many rules each ruleset has.
+
+What a checker cannot decide, such as whether a name is meaningful, becomes an `info` review item: a question for you
+to answer. Review items are hidden by default; `jccs check --min-severity info` shows them. See
+[Select rules](guides/selecting-rules.md#choose-a-ruleset).
+
+Makefiles are checked by their own ruleset, `make`, only while C uses `epitech`: the `linux` and `gnu` guides say
+nothing about Makefiles. See [Makefiles](guides/selecting-rules.md#makefiles) to check them with another ruleset.
+
+Other languages than C and Makefiles come from addons, packages named `jccs-<name>` that a project enables in
+`[addons] enable`. **JCCS** itself ships none. See [Use addons](guides/addons.md). To add a language or a style
+yourself, write an addon from the sample addon of the repository: see [Write addons](addons/README.md).
 
 ## Supported platforms and Python
 
@@ -117,4 +137,4 @@ and add it to the report.
 - [Troubleshooting](troubleshooting.md): error messages, their cause and their fix
 - [Findings and review items](concepts/findings-and-review-items.md): what the results mean and what fails a run
 - [Installation](getting-started/installation.md): install **JCCS** from the checkout
-- [Rules](reference/rules/README.md): every rule and the item of the coding style it covers
+- [Rules](reference/rules/README.md): every ruleset, its rules and the item of the guide each rule covers

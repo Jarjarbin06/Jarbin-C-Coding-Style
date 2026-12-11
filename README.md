@@ -1,13 +1,13 @@
 # Jarbin C Coding Style
 
-![Version](https://img.shields.io/badge/version-2.2.0-1f6feb)
+![Version](https://img.shields.io/badge/version-3.0.0-1f6feb)
 ![Python](https://img.shields.io/badge/python-3.12%2B-1f6feb)
 ![Platform](https://img.shields.io/badge/platform-Linux-1a7f37)
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-9a6700)
 ![WakAPI](https://wakapi.dev/api/badge/Jarjarbin06/interval:last_30_days/project:Jarbin-C-Coding-Style)
 
-**JCCS** checks that C sources follow the **Epitech C Coding Style**, or your own rules, explains every finding, and
-fixes the safe cases for you.
+**JCCS** checks that C sources follow the **Epitech C Coding Style**, and since 3.0.0 the **Linux** kernel coding
+style or the **GNU Coding Standards**, or your own rules, explains every finding, and fixes the safe cases for you.
 
 ```bash
 jccs check
@@ -30,6 +30,10 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 
 ## Why JCCS
 
+- **One ruleset per convention.** Check C against the `epitech` ruleset (the default), `linux` or `gnu`, chosen
+  per project in `[rulesets]` or per run with `--ruleset`. The `linux` and `gnu` rulesets cover their whole guide, each
+  rule citing the section it checks. Makefiles have their own `make` ruleset, which follows `epitech`. Rules keep
+  their short codes (`C-F4`, `CLINUX-G1`) and have qualified IDs such as `jccs:epitech/functions/number_of_lines`.
 - **The whole project at once.** Rules see every file together: headers, prototypes, file organisation, unused
   functions that should be `static`.
 - **Findings and review items.** Exact checks fail the run; heuristic and manual checks become review items that a
@@ -39,6 +43,13 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   finding and how to turn the rule off; `jccs check --explain` adds the reason under each finding.
 - **Safe fixes.** `--fix` rewrites whitespace and layout only, verifies every change before writing, keeps a journal,
   and `--rollback` undoes a run. Add `-i` to review and accept each fix one by one.
+- **Addons for other languages.** Install a `jccs-<name>` package and enable it per project in `[addons] enable`: it
+  brings its own languages, rulesets, rules and fixers. `jccs addons` lists, shows and checks the installed addons,
+  and `--no-addons` turns them off for one run.
+- **C++ addon.** The official addon `jccs-cpp` checks C++ against the **C++ Core Guidelines** or the **Google C++
+  Style Guide**: see [its README](addons/jccs-cpp/README.md).
+- **Python addon.** The official addon `jccs-python` checks **Python** against **PEP 8**, the **Google Python
+  Style Guide** or **PEP 257**: see [its README](addons/jccs-python/README.md).
 - **Your own rules.** Every rule is an `.ini` file. Tune arguments and severities per project, or write new rules with
   `jccs rule`.
 - **Reports for every tool.** Text, JSON, JUnit, SARIF, GitHub annotations, and an interactive HTML page. Group the
@@ -54,8 +65,8 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
   the commands to run next.
 - **A score and a badge.** `jccs score` turns the last full check into a score from 0 to 100 and a grade from A to
   F, writes an SVG badge for your README or a shields.io endpoint, and fails a pipeline under a minimum score.
-- **One command to set up.** `jccs init` creates `.JCCS/` from a built-in preset (`epitech`, `strict` or `relaxed`)
-  or a preset of your team, installs a git or pre-commit hook and the shell completion, and completes the
+- **One command to set up.** `jccs init` creates `.JCCS/` from a built-in preset (`epitech`, `linux` or `gnu`) or a
+  preset of your team, installs a git or pre-commit hook and the shell completion, and completes the
   `.gitignore`, with a dry run and backups.
 - **Grader limits.** Set the findings a grader tolerates per severity, such as the **Epitech** automated tests, and
   every run says whether the project would be accepted or rejected, in the terminal, every report and CI.
@@ -106,40 +117,45 @@ jccs check --fix --diff
 
 ## Common commands
 
-| Command                                                  | Does                                                    |
-|----------------------------------------------------------|---------------------------------------------------------|
-| `jccs init --hooks git`                                  | Sets up the project and installs a git pre-commit hook  |
-| `jccs check`                                             | Checks the project in the current directory             |
-| `jccs check src/ include/`                               | Reports only on these paths                             |
-| `jccs check --min-severity info`                         | Also shows `info` results, most review items included   |
-| `jccs check --fix`                                       | Applies the safe fixes                                  |
-| `jccs check --fix -i`                                    | Shows each safe fix and asks before applying it         |
-| `jccs check --group-by rule --top 5`                     | Shows the five rules with the most findings             |
-| `jccs check --since-last`                                | Shows only the findings new since the last full check   |
-| `jccs check --report html:../jccs.html`                  | Also writes an interactive HTML report                  |
-| `jccs check --ci --report sarif:jccs.sarif`              | Runs for a pipeline and writes a SARIF report           |
-| `jccs check --changed-only main`                         | Reports only on files changed since `main`              |
-| `jccs check --no-cache`                                  | Analyses every file again, without the result cache     |
-| `jccs watch`                                             | Checks again after every save, until `q` + Enter        |
-| `jccs ui`                                                | Opens the terminal UI on the project                    |
-| `jccs explain C-F4`                                      | Explains a rule: why, settings, fix, examples, opt-out  |
-| `jccs rule --list`                                       | Lists the rules, built-in and custom                    |
-| `jccs rule --show layout_inside_a_function_scope spaces` | Explains one rule (`C-L3`): checks, arguments, examples |
-| `jccs info`                                              | Prints the version, paths and environment               |
-| `jccs stats --graph`                                     | Draws the findings of the last full check as bars       |
-| `jccs score --badge docs/coding-style.svg`               | Prints the score and writes it as a badge for a README  |
-| `jccs history --graph`                                   | Charts the findings of the recorded runs of the project |
-| `jccs prompt --shell zsh`                                | Prints the snippet showing the last result in a prompt  |
-| `jccs doctor`                                            | Checks the installation, shell files and project        |
-| `jccs check --clean`                                     | Removes the cache, logs and status, then checks again   |
-| `jccs --help`                                            | Lists every command; `jccs <command> --help` every flag |
+| Command                                     | Does                                                    |
+|---------------------------------------------|---------------------------------------------------------|
+| `jccs init --hooks git`                     | Sets up the project and installs a git pre-commit hook  |
+| `jccs check`                                | Checks the project in the current directory             |
+| `jccs check src/ include/`                  | Reports only on these paths                             |
+| `jccs check --min-severity info`            | Also shows `info` results, most review items included   |
+| `jccs check --fix`                          | Applies the safe fixes                                  |
+| `jccs check --fix -i`                       | Shows each safe fix and asks before applying it         |
+| `jccs check --group-by rule --top 5`        | Shows the five rules with the most findings             |
+| `jccs check --since-last`                   | Shows only the findings new since the last full check   |
+| `jccs check --ruleset linux`                | Checks against the Linux kernel ruleset for this run    |
+| `jccs check --only 'C-F*'`                  | Runs only the rules whose code starts with `C-F`        |
+| `jccs check --report html:../jccs.html`     | Also writes an interactive HTML report                  |
+| `jccs check --ci --report sarif:jccs.sarif` | Runs for a pipeline and writes a SARIF report           |
+| `jccs check --changed-only main`            | Reports only on files changed since `main`              |
+| `jccs check --no-cache`                     | Analyses every file again, without the result cache     |
+| `jccs watch`                                | Checks again after every save, until `q` + Enter        |
+| `jccs ui`                                   | Opens the terminal UI on the project                    |
+| `jccs explain C-F4`                         | Explains a rule: why, settings, fix, examples, opt-out  |
+| `jccs rule --list`                          | Lists the rules, built-in and custom                    |
+| `jccs rule --list-rulesets`                 | Lists the rulesets and the one each language uses       |
+| `jccs rule --show C-L3`                     | Shows one rule: checks, arguments, examples             |
+| `jccs info`                                 | Prints the version, paths and environment               |
+| `jccs addons`                               | Lists the installed addons and their state              |
+| `jccs stats --graph`                        | Draws the findings of the last full check as bars       |
+| `jccs score --badge docs/coding-style.svg`  | Prints the score and writes it as a badge for a README  |
+| `jccs history --graph`                      | Charts the findings of the recorded runs of the project |
+| `jccs prompt --shell zsh`                   | Prints the snippet showing the last result in a prompt  |
+| `jccs doctor`                               | Checks the installation, shell files and project        |
+| `jccs check --clean`                        | Removes the cache, logs and status, then checks again   |
+| `jccs --help`                               | Lists every command; `jccs <command> --help` every flag |
 
 Every flag of every command is in the [flag reference](docs/reference/flags.md).
 
 ## Documentation
 
 - **[User documentation](docs/README.md):** tutorials, how-to guides, integrations (GitHub Actions, GitLab CI, git
-  hooks, editors), the complete reference of commands, rules and formats, and troubleshooting.
+  hooks, editors), the complete reference of commands, rules and formats, and troubleshooting. Coming from **JCCS**
+  2.x: [Migrate to JCCS 3](docs/guides/migrating-to-3.md).
 - **[Developer documentation](devs/docs/README.md):** architecture, code conventions, every source package, the test
   suite, and step-by-step guides to add a flag, a rule, a fixer, a report format or a subcommand.
 

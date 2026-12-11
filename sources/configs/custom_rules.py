@@ -6,13 +6,14 @@ from pathlib import Path
 
 from sources.configs.editor import IniEditor
 from sources.configs.ini import IniDocument, parse_ini
-from sources.constants import IDENTIFIER_PATTERN
+from sources.constants import DEFAULT_CUSTOM_PREFIX, IDENTIFIER_PATTERN
 from sources.engine.examples import run_rule_examples
-from sources.errors.config import RuleDefinitionError
+from sources.errors.base import error_message
+from sources.errors.config import BareRuleIdError, RuleDefinitionError, UnknownSelectorError
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UnknownRuleError, UsageError
 from sources.outputs.report import write_atomically
-from sources.rules.catalog import BUILTIN_RULES_DIRECTORY, RuleCatalog
+from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_text
 from sources.rules.template import render_rule_skeleton
@@ -63,37 +64,16 @@ def custom_file(rules_directory: Path, category: str, name: str) -> Path:
     return rules_directory / category / f"{name}.ini"
 
 
-def builtin_file(category: str, name: str) -> Path:
+def find_rule(catalog: RuleCatalog, reference: str) -> RuleDefinition:
     """
-        Location of a built-in rule file (it may not exist).
-
-        Parameters
-        ----------
-        category : str
-            Category.
-        name : str
-            Name.
-
-        Returns
-        ----------
-        Path
-            The file path.
-    """
-    return BUILTIN_RULES_DIRECTORY / category / f"{name}.ini"
-
-
-def find_rule(catalog: RuleCatalog, category: str, name: str) -> RuleDefinition:
-    """
-        Rule named by a `<category> <rule>` pair.
+        Rule named on the command line by its qualified ID or its code (plan 22, SET-04).
 
         Parameters
         ----------
         catalog : RuleCatalog
             Known rules.
-        category : str
-            Category.
-        name : str
-            Rule name.
+        reference : str
+            Qualified ID (`jccs:epitech/functions/number_of_lines`), code (`C-F4`) or alias.
 
         Returns
         ----------
@@ -102,15 +82,17 @@ def find_rule(catalog: RuleCatalog, category: str, name: str) -> RuleDefinition:
 
         Raises
         ----------
+        UsageError
+            The reference is a 2.x ID (`functions/number_of_lines`).
         UnknownRuleError
-            No rule has this ID.
+            No rule has this ID or code.
     """
-    rule_id: str = f"{category}/{name}"
-    rule: RuleDefinition | None = catalog.rules.get(rule_id)
-    if rule is None:
-        raise UnknownRuleError(rule_id, difflib.get_close_matches(rule_id, list(catalog.rules), n=2))
-    return rule
-
+    try:
+        return catalog.get(reference)
+    except BareRuleIdError as error:
+        raise UsageError(error_message(error), error.hint) from None
+    except UnknownSelectorError:
+        raise UnknownRuleError(reference, difflib.get_close_matches(reference, [*catalog.rules, *(rule.code for rule in catalog.rules.values())], n=2)) from None
 
 def check_identifier(value: str, what: str) -> None:
     """
@@ -135,18 +117,6 @@ def check_identifier(value: str, what: str) -> None:
     """
     if not IDENTIFIER_PATTERN.fullmatch(value):
         raise UsageError(f"Invalid {what} '{value}'.", "Use snake_case: lowercase letters, digits and underscores, starting with a letter.")
-
-
-def builtin_names() -> frozenset[str]:
-    """
-        Names of the built-in rules (custom rules may not reuse them, RULE-10).
-
-        Returns
-        ----------
-        frozenset[str]
-            The names.
-    """
-    return frozenset(path.stem for path in BUILTIN_RULES_DIRECTORY.glob("*/*.ini"))
 
 
 def fixture_paths(text: str, display: str) -> list[str]:
@@ -296,50 +266,14 @@ def rule_id_of(text: str, display: str) -> tuple[str, str]:
     return category, name
 
 
-def create_rule(rules_directory: Path, category: str, name: str) -> Path:
+def check_language(language: str) -> None:
     """
-        `rule --create`: write a new custom rule skeleton (valid, in preview).
+        Refuse a language `rule --create --language` cannot write a rule for.
 
         Parameters
         ----------
-        rules_directory : Path
-            Custom rules directory.
-        category : str
-            Category.
-        name : str
-            Rule name.
-
-        Returns
-        ----------
-        Path
-            The file written.
-
-        Raises
-        ----------
-        UsageError
-            Invalid name, or the name of a built-in rule.
-        ProjectEnvironmentError
-            The file exists or cannot be written.
-    """
-    check_new_name(category, name)
-    target: Path = custom_file(rules_directory, category, name)
-    require_new(target)
-    write_atomically(target, render_rule_skeleton(category, name))
-    return target
-
-
-def check_new_name(category: str, name: str, hint: str = "Custom rules cannot reuse built-in rule names; choose another name.") -> None:
-    """
-        Validation of the category and name of a new custom rule (`--create`, `--duplicate`).
-
-        Parameters
-        ----------
-        category : str
-            Category.
-        name : str
-            Rule name.
-        hint : str
-            Hint of the built-in name refusal.
+        language : str
+            The language given.
 
         Returns
         ----------
@@ -349,27 +283,88 @@ def check_new_name(category: str, name: str, hint: str = "Custom rules cannot re
         Raises
         ----------
         UsageError
-            Invalid name, or the name of a built-in rule.
+            The language is not loaded.
+    """
+    from sources.languages.registry import VANILLA_LANGUAGES
+
+    languages: tuple[str, ...] = VANILLA_LANGUAGES.languages
+    if language not in languages:
+        close: list[str] = difflib.get_close_matches(language, languages, n=1)
+        raise UsageError(f"Unknown language '{language}'." + (f" Did you mean '{close[0]}'?" if close else ""), "Languages: " + ", ".join(languages) + ".")
+
+
+def create_rule(rules_directory: Path, category: str, name: str, language: str | None = None) -> Path:
+    """
+        `rule --create`: write a new custom rule skeleton (valid, in preview), `project:<category>/<name>`.
+
+        Parameters
+        ----------
+        rules_directory : Path
+            Custom rules directory.
+        category : str
+            Category.
+        name : str
+            Rule name.
+        language : str | None
+            `--language`: language written in `[rule] language` (None: unset, a C rule).
+
+        Returns
+        ----------
+        Path
+            The file written.
+
+        Raises
+        ----------
+        UsageError
+            Invalid name, or unknown language.
+        ProjectEnvironmentError
+            The file exists or cannot be written.
+    """
+    check_new_name(category, name)
+    if language is not None:
+        check_language(language)
+    target: Path = custom_file(rules_directory, category, name)
+    require_new(target)
+    write_atomically(target, render_rule_skeleton(category, name, language))
+    return target
+
+def check_new_name(category: str, name: str) -> None:
+    """
+        Validation of the category and name of a new custom rule (`--create`). Custom rule IDs are
+        `project:<category>/<name>`, so they never clash with the rules of a set (plan 22, SET-06).
+
+        Parameters
+        ----------
+        category : str
+            Category.
+        name : str
+            Rule name.
+
+        Returns
+        ----------
+        None
+            Nothing.
+
+        Raises
+        ----------
+        UsageError
+            Invalid name.
     """
     check_identifier(category, "category")
     check_identifier(name, "rule name")
-    if name in builtin_names():
-        raise UsageError(f"'{name}' is the name of a built-in rule.", hint)
 
-
-def duplicate_text(rule: RuleDefinition, category: str, new_name: str) -> str:
+def duplicate_text(rule: RuleDefinition, custom_prefix: str = DEFAULT_CUSTOM_PREFIX) -> str:
     """
-        Text of a copy of a rule under a new name: ID rewritten, code, aliases and Epitech reference cleared, loaded
-        once to prove it is valid.
+        Text of the copy of a rule as a custom rule (SET-14): same `<category>/<name>`, code `<custom prefix><code>`
+        (`PRJ-C-F4`), the original code as its only alias, Epitech reference cleared; loaded once to prove it is
+        valid.
 
         Parameters
         ----------
         rule : RuleDefinition
             The rule copied.
-        category : str
-            Category (the rule's).
-        new_name : str
-            Name of the copy.
+        custom_prefix : str
+            Prefix of custom rule codes.
 
         Returns
         ----------
@@ -383,33 +378,30 @@ def duplicate_text(rule: RuleDefinition, category: str, new_name: str) -> str:
     """
     source: Path = Path(rule.source)
     editor: IniEditor = IniEditor(source.read_text(encoding="utf-8"))
-    editor.set("rule", "id", f"{category}/{new_name}")
-    editor.set("rule", "code", "")
-    editor.set("rule", "aliases", "")
+    has_code: bool = rule.code != rule.id
+    editor.set("rule", "code", f"{custom_prefix}{rule.code}" if has_code else "")
+    editor.set("rule", "aliases", rule.code if has_code else "")
     if editor.has_section("epitech"):
         editor.set("epitech", "ref", "")
     text: str = editor.text()
-    load_rule_text(text, category, new_name, base_directory=source.parent.parent)
+    load_rule_text(text, rule.category, rule.name, base_directory=source.parent.parent)
     return text
 
-
-def duplicate_rule(rules_directory: Path, load_catalog: Callable[[], RuleCatalog], category: str, name: str, new_name: str) -> Path:
+def duplicate_rule(rules_directory: Path, load_catalog: Callable[[], RuleCatalog], reference: str, custom_prefix: str = DEFAULT_CUSTOM_PREFIX) -> Path:
     """
-        `rule --duplicate`: copy a rule under a new name in the same category, as a custom rule (its Epitech
-        reference, code and aliases are cleared so that selectors stay unique), with its fixtures.
+        `rule --duplicate`: copy a rule of any set into the project as `project:<category>/<name>`, with its
+        fixtures (SET-14).
 
         Parameters
         ----------
         rules_directory : Path
             Custom rules directory.
         load_catalog : Callable[[], RuleCatalog]
-            Loads the known rules (called after the name checks, like the command).
-        category : str
-            Category.
-        name : str
-            Rule name.
-        new_name : str
-            Name of the copy.
+            Loads the known rules.
+        reference : str
+            Qualified ID or code of the rule copied.
+        custom_prefix : str
+            Prefix of custom rule codes.
 
         Returns
         ----------
@@ -419,24 +411,22 @@ def duplicate_rule(rules_directory: Path, load_catalog: Callable[[], RuleCatalog
         Raises
         ----------
         UsageError
-            Invalid new name.
+            The reference is a 2.x ID, or names a custom rule.
         UnknownRuleError
             No such rule.
         ProjectEnvironmentError
             The target exists or cannot be written.
     """
-    check_identifier(new_name, "rule name")
-    if new_name in builtin_names():
-        raise UsageError(f"'{new_name}' is the name of a built-in rule.", "Choose another name.")
-    rule: RuleDefinition = find_rule(load_catalog(), category, name)
-    target: Path = custom_file(rules_directory, category, new_name)
+    rule: RuleDefinition = find_rule(load_catalog(), reference)
+    if rule.custom:
+        raise UsageError(f"'{rule.id}' is already a custom rule of the project.", "Edit its file, or copy it by hand under another name.")
+    target: Path = custom_file(rules_directory, rule.category, rule.name)
     require_new(target)
-    text: str = duplicate_text(rule, category, new_name)
+    text: str = duplicate_text(rule, custom_prefix)
     install_rule(text, Path(rule.source).parent, target)
     return target
 
-
-def delete_rule(rules_directory: Path, category: str, name: str) -> Path:
+def delete_rule(rules_directory: Path, catalog: RuleCatalog, reference: str) -> Path:
     """
         `rule --delete`: remove a custom rule file (fixtures are kept; the project settings are removed by the
         caller with `rule_settings.reset_rule`).
@@ -445,10 +435,10 @@ def delete_rule(rules_directory: Path, category: str, name: str) -> Path:
         ----------
         rules_directory : Path
             Custom rules directory.
-        category : str
-            Category.
-        name : str
-            Rule name.
+        catalog : RuleCatalog
+            Known rules.
+        reference : str
+            Qualified ID or code.
 
         Returns
         ----------
@@ -458,86 +448,69 @@ def delete_rule(rules_directory: Path, category: str, name: str) -> Path:
         Raises
         ----------
         UsageError
-            The rule is built-in.
+            The rule belongs to a ruleset.
         UnknownRuleError
-            No such custom rule.
+            No such rule.
         ProjectEnvironmentError
             The file cannot be removed.
     """
-    target: Path = custom_file(rules_directory, category, name)
+    rule: RuleDefinition = find_rule(catalog, reference)
+    if not rule.custom:
+        raise UsageError(f"'{rule.id}' belongs to the ruleset {rule.qualified_set} and cannot be deleted.", f"Turn it off with: rule --disable {rule.code}")
+    target: Path = custom_file(rules_directory, rule.category, rule.name)
     if not target.is_file():
-        if builtin_file(category, name).is_file():
-            raise UsageError(f"'{category}/{name}' is a built-in rule and cannot be deleted.", f"Turn it off with: rule --disable {category} {name}")
-        raise UnknownRuleError(f"{category}/{name}")
+        raise UnknownRuleError(rule.id)
     try:
         target.unlink()
     except OSError as error:
         raise ProjectEnvironmentError(f"Cannot delete '{target}': {error.strerror}.") from None
     return target
 
-
-def reset_selectors(rules_directory: Path, category: str, name: str) -> tuple[str, ...]:
+def reset_selectors(rule: RuleDefinition) -> tuple[str, ...]:
     """
-        Selectors whose sections `rule --reset` removes: the rule ID, plus the aliases of a built-in rule.
+        Selectors whose sections `rule --reset` removes: the qualified ID, the code and the aliases of the rule.
 
         Parameters
         ----------
-        rules_directory : Path
-            Custom rules directory.
-        category : str
-            Category.
-        name : str
-            Rule name.
+        rule : RuleDefinition
+            The rule.
 
         Returns
         ----------
         tuple[str, ...]
             The selectors.
-
-        Raises
-        ----------
-        UnknownRuleError
-            Neither a custom nor a built-in rule.
     """
-    target: Path = custom_file(rules_directory, category, name)
-    builtin: bool = builtin_file(category, name).is_file()
-    if not target.is_file() and not builtin:
-        raise UnknownRuleError(f"{category}/{name}")
-    rule_id: str = f"{category}/{name}"
-    if builtin:
-        return RuleCatalog.load().get(rule_id).selectors
-    return (rule_id,)
+    return rule.selectors
 
-
-def reset_rule_file(rules_directory: Path, category: str, name: str) -> Path | None:
+def reset_rule_file(rules_directory: Path, rule: RuleDefinition) -> Path | None:
     """
-        File part of `rule --reset`: a custom rule file is re-rendered from the template.
+        File part of `rule --reset`: a custom rule file is re-rendered from the template, in the language of the
+        rule.
 
         Parameters
         ----------
         rules_directory : Path
             Custom rules directory.
-        category : str
-            Category.
-        name : str
-            Rule name.
+        rule : RuleDefinition
+            The rule.
 
         Returns
         ----------
         Path | None
-            The file re-rendered, None for a built-in rule.
+            The file re-rendered, None for a rule of a set.
 
         Raises
         ----------
         ProjectEnvironmentError
             The file cannot be written.
     """
-    target: Path = custom_file(rules_directory, category, name)
+    if not rule.custom:
+        return None
+    target: Path = custom_file(rules_directory, rule.category, rule.name)
     if not target.is_file():
         return None
-    write_atomically(target, render_rule_skeleton(category, name))
+    write_atomically(target, render_rule_skeleton(rule.category, rule.name, None if rule.language == "c" else rule.language))
     return target
-
 
 def export_text(rule: RuleDefinition, configured: dict[str, str], config_file: Path) -> str:
     """
@@ -583,7 +556,7 @@ def export_text(rule: RuleDefinition, configured: dict[str, str], config_file: P
     return editor.text()
 
 
-def export_rule(catalog: RuleCatalog, category: str, name: str, configured_of: dict[str, str] | None, config_file: Path, target: Path) -> Path:
+def export_rule(catalog: RuleCatalog, reference: str, configured_of: dict[str, str] | None, config_file: Path, target: Path) -> Path:
     """
         `rule --export`: write the rule definition with its effective argument values (project config applied).
 
@@ -591,10 +564,8 @@ def export_rule(catalog: RuleCatalog, category: str, name: str, configured_of: d
         ----------
         catalog : RuleCatalog
             Known rules.
-        category : str
-            Category.
-        name : str
-            Rule name.
+        reference : str
+            Qualified ID or code.
         configured_of : dict[str, str] | None
             Raw values set for the rule in the project config (None: none).
         config_file : Path
@@ -609,20 +580,21 @@ def export_rule(catalog: RuleCatalog, category: str, name: str, configured_of: d
 
         Raises
         ----------
+        UsageError
+            The reference is a 2.x ID.
         UnknownRuleError
             No such rule.
         ProjectEnvironmentError
             The destination exists or cannot be written.
     """
-    rule: RuleDefinition = find_rule(catalog, category, name)
+    rule: RuleDefinition = find_rule(catalog, reference)
     require_new(target)
     write_atomically(target, export_text(rule, configured_of or {}, config_file))
     return target
 
-
 def read_import(source: Path) -> ImportedRule:
     """
-        Read and load a rule file for `rule --import` (the built-in name refusal comes first, like the command).
+        Read and load a rule file for `rule --import`, as the custom rule `project:<category>/<name>`.
 
         Parameters
         ----------
@@ -636,8 +608,6 @@ def read_import(source: Path) -> ImportedRule:
 
         Raises
         ----------
-        UsageError
-            The rule reuses a built-in rule name.
         RuleDefinitionError
             The file is not a valid rule.
         IniSyntaxError
@@ -646,13 +616,11 @@ def read_import(source: Path) -> ImportedRule:
             The file cannot be read.
     """
     text, category, name = read_rule_file(source)
-    if name in builtin_names():
-        raise UsageError(f"'{name}' is the name of a built-in rule.", "Rename the rule (id) before importing it.")
     imported: RuleDefinition = load_rule_text(text, category, name, base_directory=source.parent.parent)
     return ImportedRule(text, category, name, imported)
 
 
-def import_rule(rules_directory: Path, load_catalog: Callable[[], RuleCatalog], source: Path) -> Path:
+def import_rule(rules_directory: Path, load_catalog: Callable[[], RuleCatalog], source: Path, custom_prefix: str = DEFAULT_CUSTOM_PREFIX) -> Path:
     """
         `rule --import`: validate an external rule file and install it as a custom rule (with its fixtures).
 
@@ -664,6 +632,8 @@ def import_rule(rules_directory: Path, load_catalog: Callable[[], RuleCatalog], 
             Loads the rules of the project (built-in and custom), after the file checks, like the command.
         source : Path
             The rule file.
+        custom_prefix : str
+            Prefix of custom rule codes.
 
         Returns
         ----------
@@ -672,16 +642,15 @@ def import_rule(rules_directory: Path, load_catalog: Callable[[], RuleCatalog], 
 
         Raises
         ----------
-        UsageError
-            The rule reuses a built-in rule name.
         RuleDefinitionError
-            The file is invalid, or its selectors clash with another rule.
+            The file is invalid, or its code or selectors clash with another rule.
         ProjectEnvironmentError
             The target exists, or a file cannot be read or written.
     """
     imported: ImportedRule = read_import(source)
     target: Path = custom_file(rules_directory, imported.category, imported.name)
     require_new(target)
-    RuleCatalog([*load_catalog().rules.values(), imported.rule])
+    catalog: RuleCatalog = load_catalog()
+    RuleCatalog([*catalog.rules.values(), imported.rule], catalog.rulesets, custom_prefix=custom_prefix)
     install_rule(imported.text, source.parent, target)
     return target

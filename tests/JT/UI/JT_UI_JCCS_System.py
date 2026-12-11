@@ -11,8 +11,9 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.application import main
 from sources.cli.completion import generate_completion
-from sources.constants import ROOT_COMMAND
+from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND
 from sources.enums import ExitCode, Shell
+from sources.integrations.update.addons import AddonDistribution
 from sources.services import Services
 from sources.ui.backend.system import (
     LOG_LOAD_LIMIT,
@@ -117,7 +118,7 @@ def _corrupt_history(env: dict[str, str]) -> Path:
         Path
             The store.
     """
-    store: Path = Path(env["JCCS_GLOBAL_DIR"]) / "history.sqlite"
+    store: Path = Path(env["JCCS_GLOBAL_DIR"]) / HISTORY_FILE_NAME
     store.parent.mkdir(parents=True, exist_ok=True)
     store.write_bytes(b"this is not a database" * 64)
     return store
@@ -383,7 +384,7 @@ def JT_system_doctor_groups_offline_and_refusals() -> None:
             app.show_tab("system", "doctor")
             await pilot.pause()
             view: Any = _system(app).view("doctor")
-            for group in ("install", "global", "integrations"):
+            for group in ("install", "global", "integrations", "addons"):
                 view.query_one(f"#doctor-group-{group}").value = False
             view.query_one("#doctor-tree").focus()
             await pilot.press("o")
@@ -746,6 +747,60 @@ def JT_system_update_pin_and_rollback() -> None:
         Assertion.eq(launcher.launched[1][0][4:], ["update", "--rollback", "-y", "--json"], "rollback argv")
 
 
+def JT_system_update_confirm_lists_invalid_addons() -> None:
+    """
+        The confirmation of `u` and `b` lists the installed addons the target version would make invalid, with the
+        warnings of `jccs update` (ui/09 section 4.3): a `Requires-Dist` that refuses the target, a target without
+        the addon API; no addon, no list.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    addons: tuple[AddonDistribution, ...] = (AddonDistribution("old", "jccs-old", "1.0.0", "<3.1"), AddonDistribution("new", "jccs-new", "2.0.0", ">=3.0"))
+    with temporary_global() as env:
+        state: Path = Path(env["HOME"]) / "state" / "jccs"
+        state.mkdir(parents=True)
+        (state / "update.json").write_text(json.dumps({"channel": "stable", "pinned": None, "previous": {"version": "2.4.0", "method": "pypi"}}), encoding="utf-8")
+        app, _ = _update_app(env, FakeChildLauncher(), version="3.0.0")
+        app.backend.system.addons = addons
+        backend: Any = app.backend.system
+        upgrade: list[str] = backend.update_addon_warnings("3.2.0")
+        down: list[str] = backend.update_addon_warnings("2.4.0")
+        same: list[str] = backend.update_addon_warnings("3.0.1")
+
+        async def scenario(app: Any, pilot: Any) -> tuple[str, str, str]:
+            view: Any = await _open_update(app, pilot)
+            view.latest = "3.2.0"
+            await pilot.press("u")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "ConfirmModal", 10)
+            update: str = " ".join(screen_text(app))
+            await pilot.press("escape")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "Screen", 10)
+            await pilot.press("b")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "ConfirmModal", 10)
+            rollback: str = " ".join(screen_text(app))
+            await pilot.press("escape")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "Screen", 10)
+            app.backend.system.addons = ()
+            await pilot.press("u")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "ConfirmModal", 10)
+            none: str = " ".join(screen_text(app))
+            await pilot.press("escape")
+            await wait_idle(app, pilot)
+            return update, rollback, none
+        update, rollback, none = run_pilot(app, scenario)
+        Assertion.eq(len(upgrade), 1, f"3.2.0 warnings {upgrade}")
+        Assertion("jccs-old 1.0.0 requires" in upgrade[0] and "<3.1" in upgrade[0], f"Requires-Dist warning {upgrade}")
+        Assertion.eq(len(down), 2, f"2.4.0 warnings {down}")
+        Assertion("has no addon support" in down[0] and "does not satisfy it" in down[1], f"API and Requires-Dist warnings {down}")
+        Assertion.eq(same, [], "same API, no warning")
+        Assertion("Addons that would become invalid with 3.2.0" in update and "jccs-old" in update and "jccs-new" not in update, f"update confirmation {update}")
+        Assertion("Addons that would become invalid with 2.4.0" in rollback and "jccs-new" in rollback, f"rollback confirmation {rollback}")
+        Assertion("Addons that would become invalid" not in none, f"no addon: {none}")
+
+
 # ---------------------------------------------------------------------------
 # Self-test
 # ---------------------------------------------------------------------------
@@ -1029,7 +1084,7 @@ def JT_system_shell_completion_install() -> None:
 
 def JT_system_shell_prompt_snippet() -> None:
     """
-        The snippet equals `jccs prompt --shell <s> --symbols <y>`; `p` saves it to the path `init --prompt` names
+        The snippet equals `jccs prompt --shell <s> --symbols <y>`; `p` saves it to the path `init --install-prompt` names
         after the path dialog; the current segment is `prompt --status` (ui/09 section 7.3).
 
         Returns

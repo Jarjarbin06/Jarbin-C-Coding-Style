@@ -36,10 +36,11 @@ COLUMNS: tuple[tuple[str, str, bool, int], ...] = (
     ("cnt", "Cnt", True, 6),
     ("rule", "Rule", False, 1),
     ("category", "Category", False, 2),
+    ("language", "Language", False, 1),
 )
 
 # Sortable columns, in the order `s` cycles them.
-SORT_COLUMNS: tuple[str, ...] = ("sev", "code", "location", "message", "fix", "new", "cnt", "rule", "category")
+SORT_COLUMNS: tuple[str, ...] = ("sev", "code", "location", "message", "fix", "new", "cnt", "rule", "category", "language")
 
 # Fix filter values.
 FIX_FILTERS: tuple[str, ...] = ("any", "safe", "none")
@@ -70,6 +71,8 @@ class ViewFilters:
             Substring of the message, code or path (case-insensitive).
         files : frozenset[str]
             Exact files (summary view, Overview top files), empty for all.
+        language : str
+            Language of the rows (3.0.0, only with addons, UI-17), "" for every language.
     """
 
     severities: frozenset[str] = frozenset(SEVERITIES)
@@ -80,6 +83,7 @@ class ViewFilters:
     fix: str = "any"
     search: str = ""
     files: frozenset[str] = frozenset()
+    language: str = ""
 
     @property
     def active(self) -> bool:
@@ -129,6 +133,8 @@ class ViewFilters:
             if needle not in row.message.lower() and needle not in row.code.lower() and needle not in row.path.lower():
                 return False
         if self.files and row.path not in self.files:
+            return False
+        if self.language and row.language != self.language:
             return False
         return True
 
@@ -209,6 +215,7 @@ def sort_key(column: str, new_indexes: frozenset[int]) -> Callable[[FindingRow],
         "cnt": lambda row: (not row.counted, base(row)),
         "rule": lambda row: (row.rule_id, base(row)),
         "category": lambda row: (row.category, base(row)),
+        "language": lambda row: (row.language, base(row)),
     }
     return keys.get(column, base)
 

@@ -4,88 +4,35 @@
 
 [Documentation](../../README.md) › Reference › Rules
 
-Every built-in rule of **JCCS**, grouped by category in the order of the **Epitech C Coding Style**. Results are
-advisory: **JCCS** is not the official checker.
+Every ruleset of **JCCS**: the conventions each language can be checked against. Results are advisory: **JCCS** is not
+the official checker of any of them.
 
-## Categories
+## Rulesets
 
-1. [Files organization](files-organization.md)
-2. [Global scope](global-scope.md)
-3. [Functions](functions.md)
-4. [Layout inside a function scope](layout.md)
-5. [Variables and types](variables-and-types.md)
-6. [Control structures](control-structures.md)
-7. [Header files](header-files.md)
-8. [Advanced](advanced.md)
-9. [Extensions](extensions.md)
+| Ruleset | ID | Language | Prefix | Rules | Default |
+|---|---|---|---|--:|---|
+| [**Epitech C Coding Style**](epitech/README.md) | `jccs:epitech` | `c` | `C-` | 42 | Yes |
+| [GNU Coding Standards](gnu/README.md) | `jccs:gnu` | `c` | `CGNU-` | 49 | No |
+| [Linux kernel coding style](linux/README.md) | `jccs:linux` | `c` | `CLINUX-` | 32 | No |
+| [Makefile rules of the **Epitech C Coding Style**](make/README.md) | `jccs:make` | `make` | `C-` | 2 | Yes |
 
-## All rules
+## Rule IDs and codes
 
-| Code | Rule | Severity | Detection | Safe fix |
-|---|---|---|---|---|
-| [`C-O1`](files-organization.md#c-o1-contents-of-the-repository) | Contents of the repository | `major` | `automatic` | No |
-| [`C-O2`](files-organization.md#c-o2-file-extension) | File extension | `major` | `heuristic` | No |
-| [`C-O3`](files-organization.md#c-o3-file-coherence) | File coherence | `major` | `automatic` | No |
-| [`C-O4`](files-organization.md#c-o4-naming-files-and-folders) | Naming files and folders | `minor` | `automatic` | No |
-| [`C-G1`](global-scope.md#c-g1-file-header) | File header | `minor` | `automatic` | No |
-| [`C-G2`](global-scope.md#c-g2-separation-of-functions) | Separation of functions | `minor` | `automatic` | Yes |
-| [`C-G3`](global-scope.md#c-g3-indentation-of-preprocessor-directives) | Indentation of preprocessor directives | `minor` | `automatic` | Yes |
-| [`C-G4`](global-scope.md#c-g4-global-variables) | Global variables | `major` | `automatic` | No |
-| [`C-G5`](global-scope.md#c-g5-include) | include | `major` | `automatic` | No |
-| [`C-G6`](global-scope.md#c-g6-line-endings) | Line endings | `minor` | `automatic` | Yes |
-| [`C-G7`](global-scope.md#c-g7-trailing-spaces) | Trailing spaces | `minor` | `automatic` | Yes |
-| [`C-G8`](global-scope.md#c-g8-leadingtrailing-lines) | Leading/trailing lines | `minor` | `automatic` | Yes |
-| [`C-G9`](global-scope.md#c-g9-constant-values) | Constant values | `minor` | `heuristic` | No |
-| [`C-G10`](global-scope.md#c-g10-inline-assembly) | Inline assembly | `fatal` | `automatic` | No |
-| [`C-F1`](functions.md#c-f1-coherence-of-functions) | Coherence of functions | `minor` | `manual` | No |
-| [`C-F2`](functions.md#c-f2-naming-functions) | Naming functions | `minor` | `automatic` | No |
-| [`C-F3`](functions.md#c-f3-number-of-columns) | Number of columns | `major` | `automatic` | No |
-| [`C-F4`](functions.md#c-f4-number-of-lines) | Number of lines | `major` | `automatic` | No |
-| [`C-F5`](functions.md#c-f5-number-of-parameters) | Number of parameters | `major` | `automatic` | No |
-| [`C-F6`](functions.md#c-f6-functions-without-parameters) | Functions without parameters | `major` | `automatic` | No |
-| [`C-F7`](functions.md#c-f7-structures-as-parameters) | Structures as parameters | `major` | `automatic` | No |
-| [`C-F8`](functions.md#c-f8-comments-inside-a-function) | Comments inside a function | `minor` | `automatic` | No |
-| [`C-L1`](layout.md#c-l1-code-line-content) | Code line content | `major` | `automatic` | No |
-| [`C-L2`](layout.md#c-l2-indentation) | Indentation | `minor` | `automatic` | Yes |
-| [`C-L3`](layout.md#c-l3-spaces) | Spaces | `minor` | `automatic` | Yes |
-| [`C-L4`](layout.md#c-l4-curly-brackets) | Curly brackets | `minor` | `automatic` | Yes |
-| [`C-L5`](layout.md#c-l5-variable-declarations) | Variable declarations | `major` | `automatic` | No |
-| [`C-L6`](layout.md#c-l6-blank-lines) | Blank lines | `minor` | `automatic` | Yes |
-| [`C-V1`](variables-and-types.md#c-v1-naming-identifiers) | Naming identifiers | `minor` | `automatic` | No |
-| [`C-V2`](variables-and-types.md#c-v2-structures) | Structures | `major` | `manual` | No |
-| [`C-V3`](variables-and-types.md#c-v3-pointers) | Pointers | `minor` | `automatic` | Yes |
-| [`C-C1`](control-structures.md#c-c1-conditional-branching) | Conditional branching | `major` | `automatic` | No |
-| [`C-C2`](control-structures.md#c-c2-ternary-operators) | Ternary operators | `major` | `automatic` | No |
-| [`C-C3`](control-structures.md#c-c3-goto) | goto | `major` | `automatic` | No |
-| [`C-H1`](header-files.md#c-h1-content) | Content | `major` | `automatic` | No |
-| [`C-H2`](header-files.md#c-h2-include-guard) | Include guard | `major` | `automatic` | No |
-| [`C-H3`](header-files.md#c-h3-macros) | Macros | `major` | `automatic` | No |
-| [`C-A1`](advanced.md#c-a1-constant-pointers) | Constant pointers | `info` | `heuristic` | No |
-| [`C-A2`](advanced.md#c-a2-typing) | Typing | `info` | `heuristic` | No |
-| [`C-A3`](advanced.md#c-a3-line-break-at-the-end-of-file) | Line break at the end of file | `info` | `automatic` | Yes |
-| [`C-A4`](advanced.md#c-a4-static) | static | `info` | `heuristic` | No |
-| [`extensions/language_extensions`](extensions.md#language-extensions) | Language extensions | `info` | `automatic` | No |
+A rule has a qualified ID, `<package>:<set>/<category>/<name>` (`jccs:epitech/functions/number_of_lines`), and a code
+that starts with the prefix of its ruleset (`C-F4`). Reports show the code; selectors accept both, plus groups such as
+`jccs:epitech/functions/*` and code patterns such as `C-F*`. Custom rules of a project are `project:<category>/<name>`.
 
-## Severity and detection
+## Select and tune
 
-Severities, from lowest to highest: `info`, `minor`, `major`, `fatal`. Detection levels:
-
-- **Automatic:** decided from the source; a finding.
-- **Heuristic:** an approximation; a review item, counted only with `--strict`.
-- **Manual:** cannot be decided by a program; a review item, never counted.
-
-A rule with a safe fix has at least one check that `jccs check --fix` can fix without changing what the program does.
-
-## Tune a rule
-
-Change an argument for one run with `jccs check --override <category> <rule> <arg> <value>`, or keep the change with
-`jccs rule --set <category> <rule> <arg> <value>`. `<category>` is the directory name shown in each rule's ID, before
-the `/`. `jccs rule --list` prints the rules of the running version, custom rules included.
+Each language uses one ruleset per run: the one of `--ruleset`, else `[rulesets]` of `.JCCS/.jccs.ini`, else the default
+ruleset of the language. Change an argument for one run with `jccs check --override <rule> <arg> <value>`, or keep the
+change with `jccs rule --set <rule> <arg> <value>`, where `<rule>` is a code or a qualified ID. `jccs rule --list`
+prints the rules of the running version, custom rules included, and `jccs rule --list-rulesets` the rulesets.
 
 ## See also
 
 - [`jccs rule`](../cli/rule.md): manage rules from the command line
-- [`jccs check`](../cli/check.md): select rules for one run
-- [Selecting rules](../../guides/selecting-rules.md): run only some rules, or change their arguments
+- [`jccs check`](../cli/check.md): select a ruleset and rules for one run
+- [Selecting rules](../../guides/selecting-rules.md): choose a ruleset, run only some rules, or tune them
 - [Custom rules](../../guides/custom-rules.md): write your own rules
-- [Rule file format](../rule-file-format.md): the schema of rule files
+- [Rule file format](../rule-file-format.md): the schema of rule and ruleset files

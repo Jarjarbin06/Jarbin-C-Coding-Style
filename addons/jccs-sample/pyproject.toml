@@ -1,0 +1,33 @@
+[project]
+name = "jccs-sample"
+version = "0.1.0"
+description = "Sample addon of JCCS: the template of every addon and the fixture of the JCCS tests (never published)."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+classifiers = [
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "jarbin-c-coding-style>=3.0,<4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "jarbin-toolkit-jartest==0.3.0.3",
+]
+
+[project.entry-points."jccs.addons"]
+sample = "jccs_sample.addon:ADDON"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["jccs_sample"]
+
+[tool.hatch.build.targets.sdist]
+include = ["jccs_sample", "tests", "README.md", "CHANGELOG.md"]

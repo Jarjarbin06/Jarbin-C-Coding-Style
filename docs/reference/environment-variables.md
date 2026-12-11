@@ -16,6 +16,7 @@ are described in the [generated reference](flags.md); this page lists only what 
 - [Init](#init)
 - [Watch](#watch)
 - [Terminal UI](#terminal-ui)
+- [Addons](#addons)
 - [Git and Python](#git-and-python)
 - [See also](#see-also)
 
@@ -79,16 +80,17 @@ The content of the summary and outputs is in [Report formats](report-formats.md#
 Read by `jccs check` (recording), `jccs history`, `jccs stats`, `--clean-all`, `--restore` and `--clean-backups`
 (backups), and by `jccs init` (presets).
 
-| Variable          | Value              | Used for                                                                  | Default              |
-|-------------------|--------------------|---------------------------------------------------------------------------|----------------------|
-| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history.sqlite`, `projects/`, `config.ini`, `backups/`... | `$HOME/.JCCS-global` |
-| `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                           | Home of the user     |
+| Variable          | Value              | Used for                                                                      | Default              |
+|-------------------|--------------------|-------------------------------------------------------------------------------|----------------------|
+| `JCCS_GLOBAL_DIR` | Absolute directory | Global folder: `history-3.sqlite`, `projects-3/`, `config.ini`, `backups/`... | `$HOME/.JCCS-global` |
+| `HOME`            | Directory          | Global folder when `JCCS_GLOBAL_DIR` is not set                               | Home of the user     |
 
 - A relative `JCCS_GLOBAL_DIR` is refused: `jccs check` prints `jccs: warning: history not recorded: ...` and
   `jccs history` stops with exit code `4`.
 - Without `JCCS_GLOBAL_DIR` and without `HOME`, the history is off: nothing is recorded and `jccs history` prints
   `no history yet`. `jccs stats`, `--clean-all`, `--restore` and `--clean-backups` stop with exit code `4`.
-- `projects/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. See
+- `projects-3/` holds one snapshot per project, the last full `jccs check`, read by `jccs stats`. The 2.x files
+  `history.sqlite` and `projects/` stay in the folder and are never read since 3.0.0. See
   [Files of the global folder](../guides/history.md#files-of-the-global-folder).
 - `presets/` holds the presets you write for `jccs init --preset <name>`. See
   [Preset format](preset-format.md).
@@ -139,13 +141,13 @@ Read by `jccs init` (since 2.2.0), besides `PATH` for `git`.
 |-------------------|--------------------|------------------------------------------------------------------------------|----------------------|
 | `JCCS_GLOBAL_DIR` | Absolute directory | Your presets, in its `presets/` folder                                       | `$HOME/.JCCS-global` |
 | `HOME`            | Directory          | Global folder, completion paths, start-up files, `~` in the printed paths    | Home of the user     |
-| `SHELL`           | Path of a shell    | Shell of `--completion` and `--prompt`: `bash`, `zsh` or `fish`              | Not set              |
+| `SHELL`           | Path of a shell    | Shell of `init --install-completion` and `--install-prompt`: `bash`, `zsh` or `fish`              | Not set              |
 | `XDG_DATA_HOME`   | Directory          | **Bash** completion file `bash-completion/completions/jccs` under it         | `$HOME/.local/share` |
 | `XDG_CONFIG_HOME` | Directory          | **fish** completion file `fish/completions/jccs.fish` and `fish/config.fish` | `$HOME/.config`      |
 | `ZDOTDIR`         | Directory          | **Zsh** completion file `.zfunc/_jccs` and `.zshrc` under it                 | `$HOME`              |
 
-- Without a supported `SHELL`, or without `HOME`, `jccs init --completion` stops with exit code `4`; `--prompt` prints
-  the list of shells instead.
+- Without a supported `SHELL`, or without `HOME`, `jccs init --install-completion` stops with exit code `4`;
+  `--install-prompt` prints the list of shells instead.
 - `jccs init` reads the start-up file of your shell to skip a completion or prompt it already loads. It never writes
   it. See [Set up a project](../guides/init.md).
 
@@ -187,6 +189,24 @@ Read by [`jccs ui`](../guides/ui.md) (since 2.2.0), besides the variables of the
 The live hook of the **Live** tab gets the same `JCCS_EXIT`, `JCCS_COUNTED`, `JCCS_NEW` and `JCCS_FIXED` variables as
 the `--on-change` command of [Watch](#watch).
 
+## Addons
+
+Read by every command that loads or lists addons: `jccs check`, `jccs watch`, `jccs rule`, `jccs explain` and
+`jccs addons`. Since 3.0.0. See [Use addons](../guides/addons.md).
+
+| Variable              | Value                      | Effect                                              | Default |
+|-----------------------|----------------------------|-----------------------------------------------------|---------|
+| `JCCS_DISABLE_ADDONS` | `1`, `true`, `yes`         | No addon is loaded, as with `--no-addons`           | Not set |
+| `JCCS_ADDON_PATH`     | Directories, `:`-separated | Addons in development, found as if installed        | Not set |
+
+- **`JCCS_DISABLE_ADDONS`:** only the vanilla languages `c` and `make` are checked. Any value turns addons off,
+  except an empty one and `0`, `false`, `no` or `off`, in any case. `jccs ui --no-addons` sets it to `1` for every
+  command the UI runs.
+- **`JCCS_ADDON_PATH`:** each directory holds the `pyproject.toml` of an addon, with its
+  `[project.entry-points."jccs.addons"]` table. A relative directory starts from the working directory. An addon
+  found there wins over an installed addon of the same name and is listed with the source `path`. It is meant for
+  addon authors: unset it to check a project with the installed addons only.
+
 ## Git and Python
 
 | Variable                                    | Effect                                                                                                                |
@@ -206,3 +226,4 @@ repository and git never waits for a password.
 - [GitHub Actions](../integrations/ci-github.md): a workflow that uses the job summary and outputs
 - [Update JCCS](../guides/updating.md): channels, pins and rollback
 - [Exit codes](exit-codes.md): what an internal error returns
+- [Use addons](../guides/addons.md): enable, inspect and turn off addons

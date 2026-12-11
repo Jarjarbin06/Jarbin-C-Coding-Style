@@ -14,6 +14,7 @@ from sources.rules.primitives.layout import gap_after, gap_before, next_code
 SPACING_CLASSES: tuple[str, ...] = (
     "comma", "semicolon", "for_semicolon", "keyword", "else", "call_paren", "unary_operator",
     "binary_operator", "ternary_operator", "separator", "tab_separator", "pointer_star",
+    "space_before_paren", "operator_break",
 )
 
 # Keywords that take an argument and must be followed by a space when they have one.
@@ -55,7 +56,8 @@ class Spacing(Primitive):
         Whitespace around tokens, by token class: commas, semicolons (and the `for` header rule), keywords with
         arguments, `else`, function call/declaration parentheses, unary, binary and ternary operators,
         separators (one space, never a tab), and pointer asterisks (attached to their right, preceded by a space
-        unless after `(` or `*`).
+        unless after `(` or `*`). `space_before_paren` requires one space between a function name and its bracket
+        (the opposite of `call_paren`); `operator_break` reports an operator that ends a line (break before it).
         (ABC -> Primitive)
 
         Attributes
@@ -189,6 +191,24 @@ class Spacing(Primitive):
                 before_ok: bool = (previous is not None and previous.text in ("(", "*")) or gap_before(unit, star) in OPERATOR_BEFORE
                 if gap_after(unit, star) != "" or not before_ok:
                     yield _finding(unit, star, "pointer_star")
+        if "space_before_paren" in classes:
+            for call in unit.nodes(NodeKind.CALL_EXPRESSION):
+                opening = call.fields.get("open_paren")
+                if opening is not None and not call.fields.get("opaque") and gap_before(unit, opening) != " ":
+                    yield _finding(unit, opening, "space_before_paren")
+            for declarator in unit.nodes(NodeKind.FUNCTION_DECLARATOR):
+                parameters = declarator.fields.get("own_parameters")
+                name = declarator.fields.get("name_token")
+                if parameters is None or name is None or declarator.fields.get("nested") is not None:
+                    continue
+                if gap_before(unit, parameters.first) != " ":  # type: ignore[arg-type]
+                    yield _finding(unit, parameters.first, "space_before_paren")  # type: ignore[arg-type]
+        if "operator_break" in classes:
+            operators: list[Token] = [node.fields["operator_token"] for node in unit.nodes(NodeKind.BINARY_EXPRESSION, NodeKind.LOGICAL_EXPRESSION, NodeKind.ASSIGNMENT_EXPRESSION)]
+            operators.extend(token for node in unit.nodes(NodeKind.CONDITIONAL_EXPRESSION) for token in (node.fields["question_token"], node.fields["colon_token"]))
+            for token in sorted(operators, key=lambda item: item.index):
+                if gap_after(unit, token) == LINE_END:
+                    yield _finding(unit, token, "operator_break")
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """

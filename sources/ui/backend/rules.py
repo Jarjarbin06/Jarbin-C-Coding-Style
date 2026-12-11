@@ -35,6 +35,9 @@ INTERNAL_GROUP: str = "Internal codes"
 # Group of the custom rules in the Explain browser.
 CUSTOM_GROUP: str = "Custom rules of this project"
 
+# State of an off rule of a set the run does not use (ui/06 section 2, plan 22 SET-09).
+NOT_SELECTED: str = "not selected"
+
 
 class ChangeKind(StrEnum):
     """
@@ -123,9 +126,9 @@ class PendingChange:
             Returns
             ----------
             str
-                The category.
+                The category (the folder before the name of the qualified ID).
         """
-        return self.rule_id.partition("/")[0]
+        return self.rule_id.rsplit("/", 2)[-2] if self.rule_id.count("/") >= 1 else ""
 
     @property
     def name(self) -> str:
@@ -137,7 +140,7 @@ class PendingChange:
             str
                 The name.
         """
-        return self.rule_id.partition("/")[2]
+        return self.rule_id.rpartition("/")[2]
 
     def describe(self) -> str:
         """
@@ -166,8 +169,8 @@ class PendingChange:
         if self.kind is not ChangeKind.SET or self.after is None:
             return None
         if self.key == "enabled" and self.after in ("true", "false"):
-            return ("rule", "--enable" if self.after == "true" else "--disable", self.category, self.name)
-        return ("rule", "--set", self.category, self.name, self.key, self.after)
+            return ("rule", "--enable" if self.after == "true" else "--disable", self.rule_id)
+        return ("rule", "--set", self.rule_id, self.key, self.after)
 
     def command_text(self, section: str = "") -> str:
         """
@@ -516,7 +519,7 @@ class RuleView:
         advice : str
             Advice on one line.
         origin : str
-            `builtin` or `custom`.
+            `builtin`, `addon:<name>` or `custom`.
         source : str
             Rule file.
         status : str
@@ -567,6 +570,15 @@ class RuleView:
             Whether `-R` of the Run panel selects it (None without `-R`).
         lifecycle : Mapping[str, str]
             `since`, `deprecated_by`, `requires_jccs` (non-empty ones).
+        package : str
+            Package of the rule (`jccs`, `project`).
+        ruleset : str | None
+            Qualified set of the rule (`jccs:epitech`), None for a custom rule.
+        language : str
+            Language the rule checks.
+        selected : bool
+            Whether the rule belongs to a selected set (or is a custom rule in scope); a rule of another set shows
+            `not selected` and runs only when named (plan 22, SET-09).
     """
 
     rule_id: str
@@ -603,18 +615,60 @@ class RuleView:
     examples: int
     run_only: bool | None = None
     lifecycle: Mapping[str, str] = field(default_factory=dict)
+    package: str = "jccs"
+    ruleset: str | None = None
+    language: str = "c"
+    selected: bool = True
+
+    @property
+    def local_id(self) -> str:
+        """
+            ID of the rule inside its set, as written in its file.
+
+            Returns
+            ----------
+            str
+                `<category>/<name>`.
+        """
+        return f"{self.category}/{self.name}"
+
+    @property
+    def group(self) -> str:
+        """
+            Key of the category node of the rule in the Catalogue tree (ui/06 section 2).
+
+            Returns
+            ----------
+            str
+                `jccs:epitech/functions`, or `project:functions` for a custom rule.
+        """
+        return self.rule_id[:-len(self.name) - 1]
+
+    @property
+    def group_keys(self) -> tuple[str, ...]:
+        """
+            Keys of every tree node above the rule: package, set (not for a custom rule), category.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                `("jccs", "jccs:epitech", "jccs:epitech/functions")`.
+        """
+        if self.ruleset is None:
+            return (self.package, self.group)
+        return (self.package, self.ruleset, self.group)
 
     @property
     def builtin(self) -> bool:
         """
-            Whether the rule ships with JCCS (its file is read-only, UIR-19).
+            Whether the rule belongs to a ruleset of JCCS or of an addon (its file is read-only, UIR-19).
 
             Returns
             ----------
             bool
-                True for a built-in rule.
+                True for a built-in or addon rule.
         """
-        return self.origin == "builtin"
+        return self.origin != "custom"
 
     def check(self, check_id: str) -> CheckView | None:
         """
@@ -665,14 +719,16 @@ class CustomFile:
     @property
     def rule_id(self) -> str:
         """
-            ID the file must hold.
+            Qualified ID of the custom rule of the file.
 
             Returns
             ----------
             str
-                `<category>/<name>`.
+                `project:<category>/<name>`.
         """
-        return f"{self.category}/{self.name}"
+        from sources.constants import PROJECT_PACKAGE
+
+        return f"{PROJECT_PACKAGE}:{self.category}/{self.name}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -706,6 +762,42 @@ class ExplainEntry:
     group: str
     severity: str
     state: str
+
+
+@dataclass(frozen=True, slots=True)
+class RulesetInfo:
+    """
+        One ruleset as the Catalogue tree shows it (ui/06 section 2, plan 22).
+        (dataclass)
+
+        Attributes
+        ----------
+        qualified : str
+            `jccs:epitech`.
+        package : str
+            `jccs`.
+        name : str
+            `epitech`.
+        language : str
+            `c`.
+        title : str
+            Display name.
+        code_prefix : str
+            Prefix of its codes.
+        default : bool
+            Whether it is the default set of its language.
+        selected : bool
+            Whether the run uses it.
+    """
+
+    qualified: str
+    package: str
+    name: str
+    language: str
+    title: str
+    code_prefix: str
+    default: bool
+    selected: bool
 
 
 @dataclass
@@ -760,6 +852,10 @@ class RulesModel:
             Rule catalog (backend only).
         config : Any
             Project configuration (backend only).
+        rulesets : dict[str, RulesetInfo]
+            Known sets by qualified name, in tree order.
+        selection : dict[str, str]
+            Qualified set of each language (`--ruleset`, then `[rulesets]`, then the default set).
     """
 
     root: Path
@@ -784,6 +880,8 @@ class RulesModel:
     rule_json: dict[str, str]
     catalog: Any = None
     config: Any = None
+    rulesets: dict[str, "RulesetInfo"] = field(default_factory=dict)
+    selection: dict[str, str] = field(default_factory=dict)
 
     def rule(self, rule_id: str | None) -> RuleView | None:
         """
@@ -815,9 +913,14 @@ class RulesModel:
             RuleView | None
                 The rule.
         """
-        name: str = code.partition(":")[0]
+        name: str = strip_check(code)
+        if name in self.rules:
+            return self.rules[name]
         for view in self.rules.values():
-            if name in (view.code, view.rule_id, *view.aliases):
+            if name == view.code:
+                return view
+        for view in self.rules.values():
+            if name in view.aliases:
                 return view
         return None
 
@@ -926,6 +1029,8 @@ class Validation:
             `rule --validate --json`.
         id_matches : bool
             Whether the `[rule] id` matches the file name.
+        notes : tuple[tuple[str, str | None], ...]
+            (message, hint) of each note: remarks that do not make the rule invalid.
     """
 
     path: Path
@@ -936,6 +1041,7 @@ class Validation:
     examples_passed: int
     json: str
     id_matches: bool = True
+    notes: tuple[tuple[str, str | None], ...] = ()
 
     @property
     def valid(self) -> bool:
@@ -959,6 +1065,17 @@ class Validation:
                 The lines.
         """
         return [(f"{line}: " if line else "") + message + (f" ({hint})" if hint else "") for line, message, hint in self.problems]
+
+    def note_lines(self) -> list[str]:
+        """
+            Notes as `rule --validate` prints them (`note: <message> (<hint>)`).
+
+            Returns
+            ----------
+            list[str]
+                The lines.
+        """
+        return [f"note: {message}" + (f" ({hint})" if hint else "") for message, hint in self.notes]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1040,6 +1157,25 @@ class ExplainResult:
     suggestions: tuple[str, ...] = ()
 
 
+def package_key(package: str) -> tuple[int, str]:
+    """
+        Tree order of a package: `jccs`, then `project`, then the addons by name (ui/06 section 2).
+
+        Parameters
+        ----------
+        package : str
+            The package.
+
+        Returns
+        ----------
+        tuple[int, str]
+            The key.
+    """
+    from sources.constants import BUILTIN_PACKAGE, PROJECT_PACKAGE
+
+    return ({BUILTIN_PACKAGE: 0, PROJECT_PACKAGE: 1}.get(package, 2), package)
+
+
 def category_key(category: str) -> tuple[int, int, str]:
     """
         Sort key of a category in the tree: built-in order, other categories, then `extensions`.
@@ -1059,6 +1195,25 @@ def category_key(category: str) -> tuple[int, int, str]:
     if category == LAST_CATEGORY:
         return 2, 0, category
     return 1, 0, category
+
+
+def strip_check(selector: str) -> str:
+    """
+        A selector without its `:<check>` suffix (`C-L3:comma`, `jccs:epitech/layout/spaces:comma`); the package
+        separator of a qualified ID is kept.
+
+        Parameters
+        ----------
+        selector : str
+            The selector.
+
+        Returns
+        ----------
+        str
+            The rule part.
+    """
+    head, separator, tail = selector.rpartition(":")
+    return selector if not separator or "/" in tail or not head else head
 
 
 def natural_key(code: str) -> tuple[Any, ...]:
@@ -1235,7 +1390,7 @@ class RulesBackend:
         """
         return sorted(directory.glob("*/*.ini")) if directory.is_dir() else []
 
-    def model_body(self, root: Path, config_file: Path | None, report: Any, run_settings: Any) -> Callable[[JobContext], JobResult]:
+    def model_body(self, root: Path, config_file: Path | None, report: Any, run_settings: Any, session_rulesets: tuple[str, ...] = ()) -> Callable[[JobContext], JobResult]:
         """
             Body of the job that builds the rules model (`jccs rule --list --json`, ui/06 section 14).
 
@@ -1249,6 +1404,8 @@ class RulesBackend:
                 Current report of the session (hits), or None.
             run_settings : Any
                 Run settings of the session (RunSettings or None).
+            session_rulesets : tuple[str, ...]
+                `jccs ui --ruleset` values.
 
             Returns
             ----------
@@ -1257,12 +1414,14 @@ class RulesBackend:
         """
         def body(context: JobContext) -> JobResult:
             context.progress("load rules")
-            return JobResult(result=self.build_model(root, config_file, report, run_settings))
+            return JobResult(result=self.build_model(root, config_file, report, run_settings, session_rulesets))
         return body
 
-    def build_model(self, root: Path, config_file: Path | None, report: Any = None, run_settings: Any = None) -> RulesModel:
+    def build_model(self, root: Path, config_file: Path | None, report: Any = None, run_settings: Any = None, session_rulesets: tuple[str, ...] = ()) -> RulesModel:
         """
-            Build the rules model; never writes (unlike `jccs rule`, `.JCCS` is not created, ui/06 section 3.1).
+            Build the rules model; never writes (unlike `jccs rule`, `.JCCS` is not created, ui/06 section 3.1). The
+            addons the project enables are loaded as `rule --list` loads them (two-phase configuration, plan 18
+            section 10.1): their packages join the tree; none with `--no-addons` (ui/10 E138).
 
             Parameters
             ----------
@@ -1273,13 +1432,16 @@ class RulesBackend:
             report : Any
                 Current report (hits), or None.
             run_settings : Any
-                Run settings (`only`, `overrides`), or None.
+                Run settings (`rulesets`, `only`, `overrides`), or None.
+            session_rulesets : tuple[str, ...]
+                `jccs ui --ruleset` values (the sets shown as selected, with the Ruleset fields of the Run panel).
 
             Returns
             ----------
             RulesModel
                 The model.
         """
+        from sources.addons.project import project_addons
         from sources.configs.editor import text_digest
         from sources.configs.project import ProjectConfig, load_project_config_file, render_config_template
         from sources.constants import PROJECT_DIRECTORY_NAME
@@ -1303,12 +1465,18 @@ class RulesBackend:
             text = render_config_template(builtin.rules.values())
         config_error: str | None = None
         config: Any = ProjectConfig(directory=root / PROJECT_DIRECTORY_NAME)
+        addons: Any = None
         if exists and read_only is None:
             try:
                 config = load_project_config_file(path)
+                addons = project_addons(config, self.services)
+                if len(addons):
+                    config = load_project_config_file(path, addons)
+                    builtin = RuleCatalog.load(addons=addons)
             except JccsError as error:
                 config_error = error_message(error) + (f" ({error.hint})" if error.hint else "")
                 config = ProjectConfig(directory=root / PROJECT_DIRECTORY_NAME)
+                addons = None
         rules_directory: Path = config.custom_rules_directory or root / PROJECT_DIRECTORY_NAME / "rules"
         custom_files: list[CustomFile] = []
         valid_rules: list[Any] = []
@@ -1316,7 +1484,7 @@ class RulesBackend:
             content: str = ""
             try:
                 content = file.read_text(encoding="utf-8")
-                rule: Any = load_rule_file(file, rules_directory, builtin=False)
+                rule: Any = load_rule_file(file, rules_directory, builtin=False, addons=addons)
                 valid_rules.append(rule)
                 custom_files.append(CustomFile(file, file.parent.name, file.stem, content, text_digest(content), None))
             except (OSError, UnicodeDecodeError) as error:
@@ -1328,24 +1496,23 @@ class RulesBackend:
         catalog: Any = builtin
         if valid_rules:
             try:
-                catalog = RuleCatalog([*builtin.rules.values(), *valid_rules])
+                catalog = RuleCatalog([*builtin.rules.values(), *valid_rules], builtin.rulesets, custom_prefix=config.custom_prefix)
             except JccsError as error:
                 message: str = error_message(error).split("\n")[0]
                 source: str = str(getattr(error, "path", "") or "")
                 custom_files = [replace_error(item, message) if str(item.path) == source or not source else item for item in custom_files]
+        from sources.engine.plan import build_plan
+
+        flags: tuple[str, ...] = tuple(session_rulesets) + tuple(f"{language}={name}" for language, name in getattr(run_settings, "rulesets", ()) or ())
         plan: Any = None
         if config_error is None:
             try:
-                from sources.engine.plan import build_plan
-
-                plan = build_plan(catalog, config)
+                plan = build_plan(catalog, self._with_rulesets(config, catalog, flags))
             except JccsError as error:
                 config_error = error_message(error) + (f" ({error.hint})" if error.hint else "")
                 config = ProjectConfig(directory=root / PROJECT_DIRECTORY_NAME)
         if plan is None:
-            from sources.engine.plan import build_plan
-
-            plan = build_plan(catalog, config)
+            plan = build_plan(catalog, self._with_rulesets(config, catalog, flags))
         if read_only is None:
             reason: str | None = _writable(path if exists else root / PROJECT_DIRECTORY_NAME / path.name)
             if reason is not None:
@@ -1354,6 +1521,38 @@ class RulesBackend:
             read_only = "the configuration is invalid"
         return self._assemble(root, path, config_file is not None, exists, text, digest, config_error, read_only, rules_directory,
                               custom_files, catalog, config, plan, report, run_settings)
+
+    @staticmethod
+    def _with_rulesets(config: Any, catalog: Any, flags: tuple[str, ...]) -> Any:
+        """
+            The configuration with the `--ruleset` values of the session and the Run panel; values that do not
+            resolve are left out (the check reports them).
+
+            Parameters
+            ----------
+            config : Any
+                ProjectConfig.
+            catalog : Any
+                RuleCatalog.
+            flags : tuple[str, ...]
+                `--ruleset` values, the last one of a language wins.
+
+            Returns
+            ----------
+            Any
+                The configuration.
+        """
+        from sources.engine.plan import with_ruleset_flags
+        from sources.errors.base import JccsError
+
+        kept: list[str] = []
+        for value in flags:
+            try:
+                with_ruleset_flags(config, catalog, [value])
+            except JccsError:
+                continue
+            kept.append(value)
+        return with_ruleset_flags(config, catalog, kept)
 
     def _assemble(self, root: Path, path: Path, session_config: bool, exists: bool, text: str, digest: str, config_error: str | None,
                   read_only: str | None, rules_directory: Path, custom_files: list[CustomFile], catalog: Any, config: Any, plan: Any,
@@ -1416,23 +1615,27 @@ class RulesBackend:
                 hits[diagnostic.rule_id] = hits.get(diagnostic.rule_id, 0) + 1
                 if diagnostic.check_id:
                     check_hits[(diagnostic.rule_id, diagnostic.check_id)] = check_hits.get((diagnostic.rule_id, diagnostic.check_id), 0) + 1
+        from sources.rules.catalog import rule_in_scope
+
         active: dict[str, Any] = {bound.rule.id: bound for bound in plan.rules}
+        selection: Any = plan.rulesets if plan.rulesets is not None else catalog.selection()
         only: set[str] | None = None
         run_overrides: dict[tuple[str, str], str] = {}
         if run_settings is not None:
             selected: Any = getattr(run_settings, "only", None)
             if selected is not None:
-                only = {f"{category}/{name}" for category, name in selected}
+                only = {item.rule_id for _, items in self._resolve_list(catalog, selected, selection) for item in items}
             for rule_id, argument, value in getattr(run_settings, "overrides", ()) or ():
                 run_overrides[(rule_id, argument)] = value
-        enabled_selectors: list[tuple[str, Any]] = self._resolve_list(catalog, config.enable)
-        disabled_selectors: list[tuple[str, Any]] = self._resolve_list(catalog, config.disable)
+        enabled_selectors: list[tuple[str, Any]] = self._resolve_list(catalog, config.enable, selection)
+        disabled_selectors: list[tuple[str, Any]] = self._resolve_list(catalog, config.disable, selection)
         states: dict[str, Any] = {}
         views: list[RuleView] = []
         for rule in catalog.rules.values():
             settings: Any = rule_settings.rule_settings_of(config, rule)
             configured: dict[str, str] = rule_settings.configured_values(config, rule)
-            states[rule.id] = RuleState(rule, rule.id in active, configured)
+            in_scope: bool = rule_in_scope(rule, selection)
+            states[rule.id] = RuleState(rule, rule.id in active, configured, in_scope)
             bound: Any = active.get(rule.id)
             checks: list[CheckView] = []
             for check in rule.checks:
@@ -1482,7 +1685,7 @@ class RulesBackend:
             state: str = "off"
             if bound is not None:
                 state = "on" if all(item.enabled for item in checks) else "partly"
-            enabled_origin: str = self._enabled_origin(rule, settings, enabled_selectors, disabled_selectors)
+            enabled_origin: str = self._enabled_origin(rule, settings, enabled_selectors, disabled_selectors, in_scope)
             run_only: bool | None = None if only is None else rule.id in only
             if run_only is not None:
                 enabled_origin = f"run (-R {'selects' if run_only else 'leaves out'} it); file: {enabled_origin}"
@@ -1495,25 +1698,34 @@ class RulesBackend:
             views.append(RuleView(
                 rule_id=rule.id, category=rule.category, name=rule.name, code=rule.code, title=rule.title,
                 summary=one_line(rule.summary), rationale=one_line(rule.rationale), advice=one_line(rule.advice),
-                origin="builtin" if rule.builtin else "custom", source=rule.source, status=rule.status.value,
+                origin="custom" if rule.custom else rule.origin, source=rule.source, status=rule.status.value,
                 detection=rule.detection.value, severity=severity_view, severity_origin=severity_view_origin,
                 file_severity=rule.severity.value, state=state, active=bound is not None, enabled_origin=enabled_origin,
                 checks=tuple(checks), arguments=tuple(arguments), overrides=tuple(self._overrides(catalog, config, rule)),
                 configured=configured, section=rule_settings.section_name(config, rule), aliases=tuple(rule.selectors[1:]),
-                tags=tuple(rule.tags), applies_to=tuple(sorted(kind.value for kind in rule.applies_to)), suppressible=rule.suppressible,
+                tags=tuple(rule.tags), applies_to=tuple(sorted(str(kind) for kind in rule.applies_to)), suppressible=rule.suppressible,
                 epitech={"ref": rule.epitech.ref or "", "version": str(rule.epitech.version or ""),
                          "banana": rule.epitech.banana.value if rule.epitech.banana else "", "manual_part": rule.epitech.manual_part or ""},
                 safe_fix=any(item.safe_fix for item in checks), hits=None if hits is None else hits.get(rule.id, 0),
-                doc=reference_link(rule), examples=len(rule.examples), run_only=run_only, lifecycle=lifecycle,
+                doc=reference_link(rule, catalog.addons), examples=len(rule.examples), run_only=run_only, lifecycle=lifecycle,
+                package=rule.package, ruleset=rule.qualified_set, language=rule.language, selected=in_scope,
             ))
-        views.sort(key=lambda view: (category_key(view.category), view.origin != "builtin", natural_key(view.code), view.rule_id))
-        categories: list[str] = list(dict.fromkeys(view.category for view in views))
+        selected_sets: frozenset[str] = selection.qualified
+        rulesets: dict[str, RulesetInfo] = {}
+        for ruleset in sorted(catalog.rulesets.rulesets.values(), key=lambda item: (item.package != "jccs", item.package, item.qualified not in selected_sets, item.name)):
+            rulesets[ruleset.qualified] = RulesetInfo(ruleset.qualified, ruleset.package, ruleset.name, ruleset.language, ruleset.title,
+                                                      ruleset.code_prefix, ruleset.default, ruleset.qualified in selected_sets)
+        set_rank: dict[str, int] = {name: index for index, name in enumerate(rulesets)}
+        views.sort(key=lambda view: (package_key(view.package), set_rank.get(view.ruleset or "", len(set_rank)), category_key(view.category),
+                                     natural_key(view.code), view.rule_id))
+        categories: list[str] = sorted(dict.fromkeys(view.category for view in views), key=category_key)
         prefixes: dict[str, str] = {}
-        for category in categories:
-            codes: list[str] = [view.code for view in views if view.category == category and view.code != view.rule_id]
+        for group in dict.fromkeys(view.group for view in views):
+            members: list[RuleView] = [view for view in views if view.group == group]
+            codes: list[str] = [view.code for view in members if view.code != view.rule_id]
             prefix: str = codes[0].rstrip("0123456789") if codes else ""
-            prefixes[category] = prefix if prefix and all(code.startswith(prefix) for code in codes) else "custom" if all(
-                view.origin == "custom" for view in views if view.category == category) else ""
+            prefixes[group] = prefix if prefix and all(code.startswith(prefix) for code in codes) else "custom" if all(
+                view.origin == "custom" for view in members) else ""
         by_id: dict[str, RuleView] = {view.rule_id: view for view in views}
         entries_raw: list[dict[str, Any]] = list_entries(catalog, {code: entry.title for code, entry in INTERNAL_CODES.items()})
         entries: list[ExplainEntry] = []
@@ -1522,7 +1734,8 @@ class RulesBackend:
             if view is None:
                 entries.append(ExplainEntry(entry["code"], entry["title"], None, "internal", INTERNAL_GROUP, "-", "-"))
             else:
-                group: str = CUSTOM_GROUP if view.origin == "custom" else f"{view.category}  {prefixes.get(view.category, '')}".rstrip()
+                set_name: str = (view.ruleset or "").partition(":")[2]
+                group: str = CUSTOM_GROUP if view.origin == "custom" else f"{set_name}/{view.category}  {prefixes.get(view.group, '')}".rstrip()
                 entries.append(ExplainEntry(entry["code"], entry["title"], view.rule_id, view.origin, group, view.severity, view.state))
         label: str = project_relative(path, root, self.services.env)
         rules_reason: str | None = _writable(rules_directory)
@@ -1534,10 +1747,10 @@ class RulesBackend:
             list_json=render_rules_json([states[view.rule_id] for view in views]),
             explain_list_json=render_list(entries_raw, True),
             rule_json={rule_id: render_rule_json(state) for rule_id, state in states.items()},
-            catalog=catalog, config=config,
+            catalog=catalog, config=config, rulesets=rulesets, selection=dict(selection.sets),
         )
 
-    def _resolve_list(self, catalog: Any, selectors: Iterable[str]) -> list[tuple[str, Any]]:
+    def _resolve_list(self, catalog: Any, selectors: Iterable[str], selection: Any = None) -> list[tuple[str, Any]]:
         """
             Selectors of a `[rules]` list with what they select (unknown ones are left out).
 
@@ -1547,6 +1760,8 @@ class RulesBackend:
                 RuleCatalog.
             selectors : Iterable[str]
                 The selectors.
+            selection : Any
+                RulesetSelection of `*`, None for the default sets.
 
             Returns
             ----------
@@ -1558,12 +1773,12 @@ class RulesBackend:
         result: list[tuple[str, Any]] = []
         for selector in selectors:
             try:
-                result.append((selector, catalog.resolve(selector)))
+                result.append((selector, catalog.resolve(selector, selection=selection)))
             except JccsError:
                 continue
         return result
 
-    def _enabled_origin(self, rule: Any, settings: Any, enabled: list[tuple[str, Any]], disabled: list[tuple[str, Any]]) -> str:
+    def _enabled_origin(self, rule: Any, settings: Any, enabled: list[tuple[str, Any]], disabled: list[tuple[str, Any]], in_scope: bool = True) -> str:
         """
             Origin of the enabled state of a rule (ui/06 section 3.2).
 
@@ -1577,6 +1792,8 @@ class RulesBackend:
                 `[rules] enable` selectors.
             disabled : list[tuple[str, Any]]
                 `[rules] disable` selectors.
+            in_scope : bool
+                Whether the rule belongs to a selected set.
 
             Returns
             ----------
@@ -1595,6 +1812,8 @@ class RulesBackend:
         for written, selected in enabled:
             if any(item.rule_id == rule.id for item in selected):
                 return f"[rules] enable = {written}"
+        if not in_scope:
+            return f"not selected (ruleset {rule.qualified_set} is not selected; enable it to add this rule alone)"
         return "default (stable rule)" if rule.status.value != "preview" else "default (preview rules are off)"
 
     def _overrides(self, catalog: Any, config: Any, rule: Any) -> list[OverrideView]:
@@ -1632,7 +1851,7 @@ class RulesBackend:
                     target: str = rule.code + (f":{mine[0].check_id}" if mine[0].check_id else "")
                     verb: str = "enables" if key == "enable" else "disables"
                     result.append(OverrideView(override.glob, key, selector, editable,
-                                               f"{verb} {target} for {override.glob}" + ("" if editable else f" ({'category' if selector in catalog.categories else 'selector'})")))
+                                               f"{verb} {target} for {override.glob}" + ("" if editable else f" ({'group' if selector.endswith('*') else 'selector'})")))
         return result
 
     # ------------------------------------------------------------------ settings
@@ -1907,7 +2126,7 @@ class RulesBackend:
 
     # ------------------------------------------------------------------ custom rules
 
-    def skeleton(self, category: str, name: str) -> str:
+    def skeleton(self, category: str, name: str, language: str | None = None) -> str:
         """
             Text `rule --create` writes (preview of the New modal; a template render, in memory).
 
@@ -1917,6 +2136,8 @@ class RulesBackend:
                 Category.
             name : str
                 Name.
+            language : str | None
+                `--language` (None: not set, a C rule).
 
             Returns
             ----------
@@ -1925,7 +2146,20 @@ class RulesBackend:
         """
         from sources.rules.template import render_rule_skeleton
 
-        return render_rule_skeleton(category or "category", name or "name")
+        return render_rule_skeleton(category or "category", name or "name", language)
+
+    def languages(self) -> tuple[str, ...]:
+        """
+            Languages a new custom rule can be written for (`rule --create --language`).
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The language names, in registration order.
+        """
+        from sources.languages.registry import VANILLA_LANGUAGES
+
+        return VANILLA_LANGUAGES.languages
 
     def check_new_name(self, model: RulesModel, category: str, name: str) -> str | None:
         """
@@ -1956,9 +2190,9 @@ class RulesBackend:
             return f"{project_path(model, custom_file(model.rules_directory, category, name))} already exists."
         return None
 
-    def create_body(self, model: RulesModel, category: str, name: str) -> Callable[[JobContext], JobResult]:
+    def create_body(self, model: RulesModel, category: str, name: str, language: str | None = None) -> Callable[[JobContext], JobResult]:
         """
-            Body of `rule --create <category> <name>`.
+            Body of `rule --create <category> <name> [--language <language>]`.
 
             Parameters
             ----------
@@ -1968,6 +2202,8 @@ class RulesBackend:
                 Category.
             name : str
                 Name.
+            language : str | None
+                `--language` (None: not set, a C rule).
 
             Returns
             ----------
@@ -1977,14 +2213,15 @@ class RulesBackend:
         def body(context: JobContext) -> JobResult:
             from sources.configs.custom_rules import create_rule
 
-            path: Path = create_rule(model.rules_directory, category, name)
+            path: Path = create_rule(model.rules_directory, category, name, language)
             context.services.stdout.write(f"{path}\n")
             return JobResult(result=FileOutcome(path, message=f"Created {project_path(model, path)}"))
         return body
 
-    def duplicate_body(self, model: RulesModel, rule_id: str, new_name: str) -> Callable[[JobContext], JobResult]:
+    def duplicate_target(self, model: RulesModel, rule_id: str) -> tuple[str, str, str | None]:
         """
-            Body of `rule --duplicate <category> <rule> <new-name>`.
+            What `rule --duplicate <id>` gives (SET-14): the qualified ID and code of the copy, and why it cannot be
+            made (the rule is custom, or the file exists).
 
             Parameters
             ----------
@@ -1992,26 +2229,59 @@ class RulesBackend:
                 The model.
             rule_id : str
                 Rule copied.
-            new_name : str
-                Name of the copy.
+
+            Returns
+            ----------
+            tuple[str, str, str | None]
+                (`project:<category>/<name>`, `PRJ-<code>` or the ID when the rule has no code, refusal or None).
+        """
+        from sources.configs.custom_rules import custom_file
+        from sources.constants import DEFAULT_CUSTOM_PREFIX, PROJECT_PACKAGE
+
+        view: RuleView | None = model.rules.get(rule_id)
+        if view is None:
+            return rule_id, rule_id, f"Unknown rule '{rule_id}'."
+        target_id: str = f"{PROJECT_PACKAGE}:{view.category}/{view.name}"
+        prefix: str = getattr(model.config, "custom_prefix", DEFAULT_CUSTOM_PREFIX)
+        code: str = f"{prefix}{view.code}" if view.code != view.rule_id else target_id
+        if view.origin == "custom":
+            return target_id, code, f"{rule_id} is already a custom rule of the project."
+        target: Path = custom_file(model.rules_directory, view.category, view.name)
+        if target.exists():
+            return target_id, code, f"{project_path(model, target)} already exists: {target_id} is already in the project."
+        return target_id, code, None
+
+    def duplicate_body(self, model: RulesModel, rule_id: str) -> Callable[[JobContext], JobResult]:
+        """
+            Body of `rule --duplicate <id>`: the copy is `project:<category>/<name>`, its code `PRJ-<code>`, the
+            original code its alias (SET-14).
+
+            Parameters
+            ----------
+            model : RulesModel
+                The model.
+            rule_id : str
+                Rule copied.
 
             Returns
             ----------
             Callable[[JobContext], JobResult]
                 The body; its result is a FileOutcome.
         """
+        target_id, code, _ = self.duplicate_target(model, rule_id)
+        prefix: str = getattr(model.config, "custom_prefix", "PRJ-")
+
         def body(context: JobContext) -> JobResult:
             from sources.configs.custom_rules import duplicate_rule
 
-            category, _, name = rule_id.partition("/")
-            path: Path = duplicate_rule(model.rules_directory, lambda: model.catalog, category, name, new_name)
+            path: Path = duplicate_rule(model.rules_directory, lambda: model.catalog, rule_id, prefix)
             context.services.stdout.write(f"{path}\n")
-            return JobResult(result=FileOutcome(path, message=f"Duplicated {rule_id} as {category}/{new_name}"))
+            return JobResult(result=FileOutcome(path, message=f"Duplicated {rule_id} as {target_id} ({code})"))
         return body
 
     def delete_body(self, model: RulesModel, rule_id: str) -> Callable[[JobContext], JobResult]:
         """
-            Body of `rule --delete <category> <rule>`: the file, then its sections of the configuration (fixtures kept).
+            Body of `rule --delete <id>`: the file, then its sections of the configuration (fixtures kept).
 
             Parameters
             ----------
@@ -2030,11 +2300,11 @@ class RulesBackend:
             from sources.configs.custom_rules import delete_rule
             from sources.configs.editor import edit_config_file
 
-            category, _, name = rule_id.partition("/")
             kept: tuple[str, ...] = self.fixtures_of(model, rule_id)
-            path: Path = delete_rule(model.rules_directory, category, name)
-            if model.config_path.is_file() and rule_settings.rule_sections(model.config, (rule_id,)):
-                edit_config_file(model.config_path, lambda editor: rule_settings.reset_rule(editor, model.config, (rule_id,)))
+            rule: Any = model.catalog.rules[rule_id]
+            path: Path = delete_rule(model.rules_directory, model.catalog, rule_id)
+            if model.config_path.is_file() and rule_settings.rule_sections(model.config, rule.selectors):
+                edit_config_file(model.config_path, lambda editor: rule_settings.reset_rule(editor, model.config, rule.selectors))
             context.services.stdout.write(f"deleted {path}\n")
             return JobResult(result=FileOutcome(path, message=f"Deleted {rule_id}", kept=kept))
         return body
@@ -2087,13 +2357,13 @@ class RulesBackend:
         from sources.configs.editor import IniEditor
         from sources.rules.template import render_rule_skeleton
 
-        category, _, name = rule_id.partition("/")
         view: RuleView | None = model.rules.get(rule_id)
-        selectors: tuple[str, ...] = (rule_id, *(view.aliases if view is not None and view.builtin else ()))
+        selectors: tuple[str, ...] = (rule_id, *(view.aliases if view is not None else ()))
         file_diff: list[str] = []
         item: CustomFile | None = next((file for file in model.custom_files if file.rule_id == rule_id), None)
         if item is not None:
-            file_diff = unified_diff(item.text, render_rule_skeleton(category, name), project_path(model, item.path))
+            language: str | None = view.language if view is not None and view.language != "c" else None
+            file_diff = unified_diff(item.text, render_rule_skeleton(item.category, item.name, language), project_path(model, item.path))
         editor: IniEditor = IniEditor(model.config_text)
         rule_settings.reset_rule(editor, model.config, selectors)
         config_diff: list[str] = unified_diff(model.config_text, editor.text(), model.config_label) if model.config_exists else []
@@ -2101,7 +2371,7 @@ class RulesBackend:
 
     def reset_body(self, model: RulesModel, rule_id: str) -> Callable[[JobContext], JobResult]:
         """
-            Body of `rule --reset <category> <rule>`.
+            Body of `rule --reset <id>`.
 
             Parameters
             ----------
@@ -2119,9 +2389,9 @@ class RulesBackend:
             from sources.configs import custom_rules, rule_settings
             from sources.configs.editor import edit_config_file
 
-            category, _, name = rule_id.partition("/")
-            selectors: tuple[str, ...] = custom_rules.reset_selectors(model.rules_directory, category, name)
-            target: Path | None = custom_rules.reset_rule_file(model.rules_directory, category, name)
+            rule: Any = custom_rules.find_rule(model.catalog, rule_id)
+            selectors: tuple[str, ...] = custom_rules.reset_selectors(rule)
+            target: Path | None = custom_rules.reset_rule_file(model.rules_directory, rule)
             if model.config_path.is_file() and rule_settings.rule_sections(model.config, selectors):
                 edit_config_file(model.config_path, lambda editor: rule_settings.reset_rule(editor, model.config, selectors))
             context.services.stdout.write(f"reset {rule_id}" + (f" ({target} re-rendered)" if target is not None else "") + "\n")
@@ -2130,7 +2400,7 @@ class RulesBackend:
 
     def export_body(self, model: RulesModel, rule_id: str, target: Path) -> Callable[[JobContext], JobResult]:
         """
-            Body of `rule --export <category> <rule> <path>`.
+            Body of `rule --export <id> <path>`.
 
             Parameters
             ----------
@@ -2149,9 +2419,8 @@ class RulesBackend:
         def body(context: JobContext) -> JobResult:
             from sources.configs.custom_rules import export_rule
 
-            category, _, name = rule_id.partition("/")
             configured: dict[str, str] = dict(model.rules[rule_id].configured) if rule_id in model.rules else {}
-            path: Path = export_rule(model.catalog, category, name, configured, model.config_path, target)
+            path: Path = export_rule(model.catalog, rule_id, configured, model.config_path, target)
             context.services.stdout.write(f"{path}\n")
             return JobResult(result=FileOutcome(path, message=f"Exported {rule_id} to {path}"))
         return body
@@ -2174,7 +2443,8 @@ class RulesBackend:
 
         id_matches: bool = not any("must be named" in str(problem["message"]) for problem in result.problems)
         return Validation(result.path, result.loads, tuple((problem["line"], str(problem["message"]), problem["hint"]) for problem in result.problems),
-                          result.examples_run, result.examples_total, result.examples_passed, json.dumps(result.payload(), indent=2), id_matches)
+                          result.examples_run, result.examples_total, result.examples_passed, json.dumps(result.payload(), indent=2), id_matches,
+                          tuple((str(note["message"]), note["hint"]) for note in result.notes))
 
     def validate_text_body(self, text: str, path: Path, examples: bool) -> Callable[[JobContext], JobResult]:
         """
@@ -2220,7 +2490,7 @@ class RulesBackend:
             from sources.rules.validation import validate_rule_file
 
             validation: Validation = self._validation(validate_rule_file(path))
-            for line in validation.lines() or ["valid"]:
+            for line in [*(validation.lines() or ["valid"]), *validation.note_lines()]:
                 context.services.stdout.write(f"{path}: {line}\n")
             return JobResult(ExitCode.OK if validation.valid else ExitCode.CONFIG, validation)
         return body
@@ -2342,7 +2612,9 @@ class RulesBackend:
             category, name = custom_rules.rule_id_of(text, str(source))
         except JccsError as error:
             return ImportCheck(source, text, "", "", None, None, (), error_message(error), False)
-        rule_id: str = f"{category}/{name}"
+        from sources.constants import PROJECT_PACKAGE
+
+        rule_id: str = f"{PROJECT_PACKAGE}:{category}/{name}"
         target: Path = custom_rules.custom_file(model.rules_directory, category, name)
         fixtures: list[tuple[str, bool]] = []
         try:
@@ -2350,8 +2622,6 @@ class RulesBackend:
         except JccsError:
             fixtures = []
         refusal: str | None = None
-        if name in custom_rules.builtin_names():
-            refusal = f"'{name}' is the name of a built-in rule. Rename the rule (id) before importing it."
         validation: Validation = self._validation(validate_rule_text(text, source.parent.parent / category / f"{name}.ini", examples=True))
         if refusal is None and not validation.loads:
             refusal = "The file does not load: " + "; ".join(validation.lines())
@@ -2366,7 +2636,7 @@ class RulesBackend:
             title = imported.title
             others: list[Any] = [rule for rule in model.catalog.rules.values() if rule.id != rule_id]
             try:
-                RuleCatalog([*others, imported])
+                RuleCatalog([*others, imported], model.catalog.rulesets, custom_prefix=getattr(model.config, "custom_prefix", "PRJ-"))
             except JccsError as error:
                 refusal = error_message(error)
         return ImportCheck(source, text, rule_id, title, target, validation, tuple(fixtures), refusal, exists)
@@ -2398,12 +2668,12 @@ class RulesBackend:
             from sources.rules.loader import load_rule_text
 
             if mode == "import":
-                path: Path = custom_rules.import_rule(model.rules_directory, lambda: model.catalog, check.source)
+                path: Path = custom_rules.import_rule(model.rules_directory, lambda: model.catalog, check.source, getattr(model.config, "custom_prefix", "PRJ-"))
             else:
-                category, _, name = check.rule_id.partition("/")
+                category, _, name = check.rule_id.partition(":")[2].partition("/")
                 text: str = check.text
                 if mode == "as":
-                    custom_rules.check_new_name(category, new_name, "Choose another name.")
+                    custom_rules.check_new_name(category, new_name)
                     editor: IniEditor = IniEditor(text)
                     editor.set("rule", "id", f"{category}/{new_name}")
                     text = editor.text()

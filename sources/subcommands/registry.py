@@ -21,6 +21,7 @@ COMMANDS: MappingProxyType[str, str] = MappingProxyType({
     "init": "sources.subcommands.init.command:InitCommand",
     "prompt": "sources.subcommands.prompt.command:PromptCommand",
     "ui": "sources.subcommands.ui.command:UiCommand",
+    "addons": "sources.subcommands.addons.command:AddonsCommand",
 })
 
 

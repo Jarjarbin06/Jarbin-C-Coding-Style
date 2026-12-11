@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
-from typing import TextIO
+from typing import Any, TextIO
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,6 +26,9 @@ class Services:
             Environment variables.
         cwd : Path
             Working directory.
+        addon_candidates : tuple[Any, ...] | None
+            Addons JCCS can see (`AddonCandidate`); None discovers them from the environment (entry points and
+            JCCS_ADDON_PATH). Tests inject their own, never touching the real environment (plan 18, ADD-15).
     """
 
     stdin: TextIO
@@ -33,6 +36,22 @@ class Services:
     stderr: TextIO
     env: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     cwd: Path = field(default_factory=Path.cwd)
+    addon_candidates: tuple[Any, ...] | None = None
+
+    def candidates(self) -> tuple[Any, ...]:
+        """
+            Addons JCCS can see: the injected ones, else the entry points and JCCS_ADDON_PATH of the environment.
+
+            Returns
+            ----------
+            tuple[AddonCandidate, ...]
+                The candidates.
+        """
+        if self.addon_candidates is not None:
+            return self.addon_candidates
+        from sources.addons.discovery import find_candidates
+
+        return find_candidates(self.env, self.cwd)
 
     @classmethod
     def from_process(cls) -> "Services":

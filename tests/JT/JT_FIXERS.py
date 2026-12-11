@@ -3,6 +3,7 @@ from jarbin_toolkit_jartest import JarTest
 from .helpers import suite_exit_code
 
 from .FIXERS.JT_FIXERS_JCCS_Fixers import JTT_JCCS_FIXERS_Fixers
+from .FIXERS.JT_FIXERS_JCCS_Registry import JTT_JCCS_FIXERS_Registry
 
 
 # ---------------------------------------------------------------------------

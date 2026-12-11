@@ -26,3 +26,15 @@ uv.lock
 # --- FORCE INCLUDE --- #
 !sources/outputs/json/report.schema.json
 !sources/build_info.json
+!tests/JT/API/surface.json
+
+# --- CLAUDE TMP FILES --- #
+.bash_profile
+.bashrc
+.gitconfig
+.gitmodules
+.profile
+.ripgreprc
+.vscode
+.zprofile
+.zshrc

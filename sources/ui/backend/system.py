@@ -448,6 +448,8 @@ class SystemBackend:
             Install target (None: detected).
         fetch_calls : int
             Number of network reads started by this backend (UIS-03 checks).
+        addons : Any
+            Installed addon distributions seen by the update confirmation (None: `installed_addons()`).
     """
 
     def __init__(self, services: Services, core: CoreBackend) -> None:
@@ -473,6 +475,7 @@ class SystemBackend:
         self.build: Any = None
         self.target: Any = None
         self.fetch_calls: int = 0
+        self.addons: Any = None
 
     # ------------------------------------------------------------------ doctor
 
@@ -672,6 +675,36 @@ class SystemBackend:
         from sources.integrations.update.installers import InstallTarget, manual_command
 
         return manual_command(InstallTarget(info.method, info.installer, info.location, info.problem), version)
+
+    def update_addon_warnings(self, version: str, notes: str | None = None) -> list[str]:
+        """
+            Installed addons a target version would make invalid, as `jccs update` warns before installing (ui/09
+            section 4.3, plan 18 section 8): from the addon metadata and the API of the target (its notes when given,
+            else its major version). No addon code is imported, no network is used.
+
+            Parameters
+            ----------
+            version : str
+                Target JCCS version.
+            notes : str | None
+                Release notes of the target, None when not read.
+
+            Returns
+            ----------
+            list[str]
+                One line per invalid addon, then the API revision warning; empty without addon.
+        """
+        from sources.addons.manifest import supported_api
+        from sources.integrations.update.addons import api_problem, installed_addons, invalid_addons, revision_warning, target_api
+
+        addons: tuple[Any, ...] = tuple(installed_addons() if self.addons is None else self.addons)
+        if not addons:
+            return []
+        current: tuple[int, int] = supported_api()
+        target: Any = target_api(version, notes)
+        lines: list[str] = [message for _, message in invalid_addons(addons, version, target, current)]
+        older: str | None = revision_warning(target, current) if api_problem(target, current) is None else None
+        return lines + ([older] if older is not None else [])
 
     def update_info_body(self) -> Callable[[JobContext], JobResult]:
         """
@@ -1102,14 +1135,17 @@ class SystemBackend:
             return JobResult(ExitCode.OK, run_checks(doctor, [DoctorGroup.SHELL]))
         return body
 
-    def completion_script(self, shell: Shell) -> str:
+    def completion_script(self, shell: Shell, services: Services | None = None) -> str:
         """
-            Bytes of `jccs --completion <shell>`.
+            Bytes of `jccs --completion <shell>`, with the installed addons embedded as the command embeds them (plan
+            18 section 11.9; none with `--no-addons`).
 
             Parameters
             ----------
             shell : Shell
                 The shell.
+            services : Services | None
+                Seams of the job (environment, addon candidates), default: the UI ones.
 
             Returns
             ----------
@@ -1117,8 +1153,9 @@ class SystemBackend:
                 The script.
         """
         from sources.cli.completion import generate_completion
+        from sources.setup.addons import completion_addons
 
-        return generate_completion(ROOT_COMMAND, shell)
+        return generate_completion(ROOT_COMMAND, shell, completion_addons(services or self.services))
 
     def completion_target(self, shell: Shell, env: Mapping[str, str]) -> Path | None:
         """
@@ -1259,7 +1296,7 @@ class SystemBackend:
 
     def prompt_file(self, shell: PromptShell) -> str:
         """
-            File the snippet is saved to, as `init --prompt` names it (plan 16 section 3.8).
+            File the snippet is saved to, as `init --install-prompt` names it (plan 16 section 3.8).
 
             Parameters
             ----------
@@ -1277,7 +1314,7 @@ class SystemBackend:
 
     def prompt_instructions(self, shell: PromptShell, env: Mapping[str, str]) -> list[tuple[str, str]]:
         """
-            Install steps for a shell, as `init --prompt` prints them (plan 16 section 3.8); nothing is written.
+            Install steps for a shell, as `init --install-prompt` prints them (plan 16 section 3.8); nothing is written.
 
             Parameters
             ----------

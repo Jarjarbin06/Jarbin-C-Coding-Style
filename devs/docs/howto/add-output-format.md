@@ -2,7 +2,7 @@
 
 Code:    sources/outputs/, sources/enums.py, sources/subcommands/check/handler.py
 Plans:   devs/plans/08-output-and-reporting.md
-Checked: 2026-12-07
+Checked: 2026-12-10
 
 Recipe for a new report format of `jccs check`, usable with `--format` and/or `--report [FORMAT:]PATH`.
 
@@ -55,3 +55,5 @@ bin/jccs test --filter selftest/golden
 
 - `make tests` passes.
 - `bin/jccs check --ci -f <format>` and `bin/jccs check --report <format>:out.<ext>` produce the same text.
+- A versioned format, or a JSON report changed beyond an added field, has its row in `devs/docs/schemas.md`: a schema
+  is bumped once per release, compared with the last published release.

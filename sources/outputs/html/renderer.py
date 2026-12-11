@@ -136,7 +136,7 @@ footer { color: var(--muted); font-size: 0.8rem; margin: 32px 0 0; border-top: 1
                details.group, article.item { break-inside: avoid; } }
 """
 
-# Inline script: theme switch, filters (text, severity, kind), grouping (file, rule, none), expand and collapse,
+# Inline script: theme switch, filters (text, severity, kind, ruleset), grouping (file, rule, none), expand and collapse,
 # sortable rule table, copy of a location, download of the embedded JSON report. Without it the page still shows every
 # group open, grouped by file.
 SCRIPT: str = """
@@ -245,12 +245,14 @@ SCRIPT: str = """
   function apply() {
     var text = form.elements.search.value.trim().toLowerCase();
     var kind = form.elements.kind.value;
+    var ruleset = form.elements.ruleset ? form.elements.ruleset.value : "";
     var allowed = {};
     form.querySelectorAll("input[name=severity]").forEach(function (box) { allowed[box.value] = box.checked; });
     var shown = 0;
     items.forEach(function (item) {
       var visible = allowed[item.dataset.severity] !== false
         && (kind === "all" || item.dataset.kind === kind)
+        && (!ruleset || item.dataset.ruleset === ruleset)
         && (!text || item.dataset.search.indexOf(text) !== -1);
       item.hidden = !visible;
       if (visible) { shown += 1; }
@@ -282,6 +284,7 @@ SCRIPT: str = """
       var wanted = button.dataset.showSeverity;
       form.querySelectorAll("input[name=severity]").forEach(function (box) { box.checked = !wanted || box.value === wanted; });
       form.elements.kind.value = button.dataset.showKind || "all";
+      if (form.elements.ruleset) { form.elements.ruleset.value = ""; }
       form.elements.search.value = "";
       apply();
       form.scrollIntoView({ behavior: "smooth" });
@@ -311,6 +314,43 @@ SCRIPT: str = """
   apply();
 })();
 """
+
+
+# Changes of SCRIPT for a run with addons: the language filter (`select[name=language]`, items `data-language`). They
+# are applied only with addons, so that the page of a vanilla run stays byte-identical (plan 18, section 10.6).
+LANGUAGE_SCRIPT_PATCHES: tuple[tuple[str, str], ...] = (
+    ('    var ruleset = form.elements.ruleset ? form.elements.ruleset.value : "";\n',
+     '    var ruleset = form.elements.ruleset ? form.elements.ruleset.value : "";\n'
+     '    var language = form.elements.language ? form.elements.language.value : "";\n'),
+    ("        && (!ruleset || item.dataset.ruleset === ruleset)\n",
+     "        && (!ruleset || item.dataset.ruleset === ruleset)\n"
+     "        && (!language || item.dataset.language === language)\n"),
+    ('      if (form.elements.ruleset) { form.elements.ruleset.value = ""; }\n',
+     '      if (form.elements.ruleset) { form.elements.ruleset.value = ""; }\n'
+     '      if (form.elements.language) { form.elements.language.value = ""; }\n'),
+)
+
+
+def page_script(view: ReportView) -> str:
+    """
+        Inline script of a report page: SCRIPT, with the language filter when an addon is enabled.
+
+        Parameters
+        ----------
+        view : ReportView
+            The report.
+
+        Returns
+        ----------
+        str
+            The script.
+    """
+    if not view.has_addons:
+        return SCRIPT
+    script: str = SCRIPT
+    for anchor, replacement in LANGUAGE_SCRIPT_PATCHES:
+        script = script.replace(anchor, replacement, 1)
+    return script
 
 
 def _column_offset(text: str, column: int) -> int:
@@ -470,10 +510,11 @@ def _item(view: ReportView, item: Diagnostic, order: int) -> str:
         tags.append(f'<span class="tag">to review ({escape(item.detection.value)})</span>')
     if view.counted(item):
         tags.append('<span class="tag counted">counts toward failure</span>')
+    language: str = f' data-language="{escape(view.language_of(item))}"' if view.has_addons else ""
     return (
         f'<article class="item" id="{anchor}" data-order="{order}" data-severity="{escape(item.severity.value)}" '
-        f'data-kind="{kind}" data-file="{escape(location.path)}" data-rule="{escape(item.rule_id)}" '
-        f'data-code="{escape(item.code)}" data-title="{escape(title)}" data-search="{escape(search)}">'
+        f'data-kind="{kind}" data-file="{escape(location.path)}" data-rule="{escape(item.rule_id)}" data-ruleset="{escape(view.ruleset_of(item))}" '
+        f'data-code="{escape(item.code)}" data-title="{escape(title)}" data-search="{escape(search)}"{language}>'
         '<div class="head">'
         f'<span class="sev sev-{escape(item.severity.value)}">{escape(item.severity.value)}</span>'
         f"<code>{escape(code)}</code>"
@@ -550,12 +591,16 @@ def _card(count: int, label: str, css: str, severity: str = "", kind: str = "all
             f"<strong>{count}</strong><span>{escape(label)}</span></button></li>")
 
 
-def _toolbar(diagnostics: tuple[Diagnostic, ...]) -> list[str]:
+def _toolbar(view: ReportView, diagnostics: tuple[Diagnostic, ...]) -> list[str]:
     """
-        Filter and grouping controls of the item list (shown only when the script runs).
+        Filter and grouping controls of the item list (shown only when the script runs). The ruleset filter appears
+        when the items come from several sets (plan 22, section 7.1); with an addon, the language filter appears
+        beside the severity filter when the items belong to several languages (plan 18, section 10.6).
 
         Parameters
         ----------
+        view : ReportView
+            The report.
         diagnostics : tuple[Diagnostic, ...]
             Every diagnostic.
 
@@ -569,12 +614,24 @@ def _toolbar(diagnostics: tuple[Diagnostic, ...]) -> list[str]:
         f'<label class="chip sev-{level.value}"><input type="checkbox" name="severity" value="{level.value}" checked>{level.value}</label>'
         for level in SEVERITY_ORDER if level.value in present
     )
+    sets: list[str] = sorted({name for name in (view.ruleset_of(item) for item in diagnostics) if name})
+    ruleset: list[str] = [
+        '<label>Ruleset<select name="ruleset"><option value="">Every ruleset</option>'
+        + "".join(f'<option value="{escape(name)}">{escape(name)}</option>' for name in sets) + "</select></label>"
+    ] if len(sets) > 1 else []
+    languages: list[str] = sorted({name for name in (view.language_of(item) for item in diagnostics) if name}) if view.has_addons else []
+    language: list[str] = [
+        '<label>Language<select name="language"><option value="">Every language</option>'
+        + "".join(f'<option value="{escape(name)}">{escape(name)}</option>' for name in languages) + "</select></label>"
+    ] if len(languages) > 1 else []
     return [
         '<form id="filters" class="toolbar js-only" aria-label="Filter and group items">',
         '<label>Search<input name="search" type="search" placeholder="path, rule, message  ( / )" autocomplete="off"></label>',
         f"<fieldset><legend>Severity</legend>{chips}</fieldset>",
+        *language,
         '<label>Show<select name="kind"><option value="all">Findings and review items</option>'
         '<option value="findings">Findings only</option><option value="review">Review items only</option></select></label>',
+        *ruleset,
         '<label>Group by<select name="group"><option value="file">File</option><option value="rule">Rule</option>'
         '<option value="none">Nothing</option></select></label>',
         '<span class="actions"><button type="button" id="expand">Expand all</button>'
@@ -659,7 +716,8 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
         in a browser. It shows the result, summary cards and a severity bar, a sortable per-rule table, the fixes of a
         `--fix` run, and every diagnostic in dropdown groups (by file, rule or none) with text, severity and kind
         filters, a source excerpt and the rule description. The JSON report is embedded and downloadable. Without
-        JavaScript, every group is open and grouped by file.
+        JavaScript, every group is open and grouped by file. With addons, the header names them and the items can be
+        filtered by language.
 
         Parameters
         ----------
@@ -686,6 +744,12 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
     bar: str = "".join(f'<span class="sev-{name}" style="flex-grow: {count}" title="{count} {name}"></span>'
                        for name, count in totals.items() if count)
     strict: str = ", heuristic review items counted" if report.strict_heuristics else ""
+    sets: str = ", ".join(f"{language}: {qualified}" for language, qualified in view.rulesets().items())
+    rulesets: str = f' &middot; <span class="rulesets">rulesets {escape(sets)}</span>' if sets else ""
+    named: str = ", ".join(f"{entry.name} {entry.version}" for entry in view.addon_entries())
+    addons: str = f' &middot; <span class="addons">addons {escape(named)}</span>' if named else ""
+    if view.addons_disabled:
+        addons = ' &middot; <span class="addons">addons disabled</span>'
     parts: list[str] = [
         "<!doctype html>",
         '<html lang="en" class="no-js">',
@@ -701,7 +765,7 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
         '<header class="top">',
         f'<div><div class="title"><h1>{escape(PROGRAM_NAME)} report</h1><span class="badge {state}">{state.upper()}</span></div>',
         f'<p class="meta"><span class="mono">{escape(str(report.root))}</span> &middot; {escape(PROGRAM_NAME)} '
-        f"{escape(PROGRAM_VERSION)} &middot; {len(report.result.files_analyzed)} file(s) analysed</p></div>",
+        f"{escape(PROGRAM_VERSION)} &middot; {len(report.result.files_analyzed)} file(s) analysed{rulesets}{addons}</p></div>",
         '<div class="actions js-only"><button type="button" id="theme">Theme: auto</button>'
         '<button type="button" id="download">Download JSON</button></div>',
         "</header>",
@@ -730,7 +794,7 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
     if not summary_only:
         parts += ['<section aria-labelledby="items-title">', '<h2 id="items-title">Findings and review items</h2>']
         if diagnostics:
-            parts += [*_toolbar(diagnostics), '<div id="items">', *_file_groups(view, diagnostics), "</div>"]
+            parts += [*_toolbar(view, diagnostics), '<div id="items">', *_file_groups(view, diagnostics), "</div>"]
         else:
             parts.append('<p class="empty">No finding and no review item.</p>')
         parts.append("</section>")
@@ -739,7 +803,7 @@ def render_html(view: ReportView, *, include_timing: bool, summary_only: bool) -
         'page (<code>script#jccs-report</code>).</footer>',
         "</main>",
         f'<script type="application/json" id="jccs-report">{data}</script>',
-        f"<script>{SCRIPT}</script>",
+        f"<script>{page_script(view)}</script>",
         "</body>",
         "</html>",
     ]

@@ -7,11 +7,16 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+import sources.setup.doctor as doctor_module
+from sources.addons.install import install_command
 from sources.application import main
 from sources.cli.completion import generate_completion
-from sources.constants import ROOT_COMMAND
+from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND, SNAPSHOT_DIRECTORY_NAME
 from sources.enums import ExitCode, Shell
 from sources.services import Services
+from sources.setup.addons import completion_addons
+from tests.JT.ADDONS.sandbox import addon_sandbox
+from tests.JT.APPLICATION.addon_fixtures import run_with_addons
 from tests.JT.helpers import suite_exit_code
 
 
@@ -195,10 +200,10 @@ def JT_doctor_fix() -> None:
         script.parent.mkdir()
         script.write_text(OLD_ZSH_SCRIPT, encoding="utf-8")
         global_directory: Path = Path(env["JCCS_GLOBAL_DIR"])
-        (global_directory / "projects").mkdir(parents=True)
+        (global_directory / SNAPSHOT_DIRECTORY_NAME).mkdir(parents=True)
         global_directory.chmod(0o755)
-        (global_directory / "history.sqlite").write_bytes(b"garbage" * 200)
-        (global_directory / "projects" / "broken.json").write_text("{not json", encoding="utf-8")
+        (global_directory / HISTORY_FILE_NAME).write_bytes(b"garbage" * 200)
+        (global_directory / SNAPSHOT_DIRECTORY_NAME / "broken.json").write_text("{not json", encoding="utf-8")
         code, _, err = _run(["doctor", "--offline", "--fix"], root, env)
         Assertion(code == int(ExitCode.USAGE) and "needs a terminal" in err and "repair: regenerate ~/.zfunc/_jccs" in err, f"no terminal: {err!r}")
         code, _, err = _run(["doctor", "--offline", "--fix"], root, env, answer="n")
@@ -209,8 +214,8 @@ def JT_doctor_fix() -> None:
         Assertion(all(item["result"] == "done" for item in document["repairs"]) and len(document["repairs"]) == 5, f"repairs: {document['repairs']}")
         Assertion(script.read_text(encoding="utf-8") == generate_completion(ROOT_COMMAND, Shell.ZSH), "completion not regenerated")
         Assertion((root / ".JCCS").is_dir() and (global_directory.stat().st_mode & 0o777) == 0o700, ".JCCS or mode")
-        Assertion(any(path.name.startswith("history.sqlite.corrupt-") for path in global_directory.iterdir()), "history not moved aside")
-        Assertion(any(path.name.startswith("broken.json.corrupt-") for path in (global_directory / "projects").iterdir()), "snapshot not moved aside")
+        Assertion(any(path.name.startswith(f"{HISTORY_FILE_NAME}.corrupt-") for path in global_directory.iterdir()), "history not moved aside")
+        Assertion(any(path.name.startswith("broken.json.corrupt-") for path in (global_directory / SNAPSHOT_DIRECTORY_NAME).iterdir()), "snapshot not moved aside")
         Assertion(any((global_directory / "logs").glob("doctor-*.log")), "no repair log")
         code, _, err = _run(["doctor", "--offline", "--fix", "-y"], root, env)
         Assertion(code == int(ExitCode.OK) and "Nothing to repair" in err, f"nothing to repair: {err!r}")
@@ -244,6 +249,120 @@ def JT_doctor_project_and_refusals() -> None:
         Assertion.eq(json.loads(out)["root"], None, "root outside a project")
         for argv in (["doctor", "-y"], ["doctor", "--only", "nope"], ["doctor", "-r", "missing"]):
             Assertion.eq(_run(argv, root, env)[0], int(ExitCode.USAGE), f"{argv}")
+
+
+def _enable(root: Path, enable: str) -> None:
+    """
+        Write a `.JCCS/.jccs.ini` that enables some addons.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        enable : str
+            Value of `[addons] enable`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    (root / ".JCCS").mkdir(exist_ok=True)
+    (root / ".JCCS" / ".jccs.ini").write_text(f"[jccs]\nversion = 3\n\n[addons]\nenable = {enable}\n", encoding="utf-8")
+
+
+def JT_doctor_addons_vanilla() -> None:
+    """
+        Without addon installed or enabled and without JCCS_ADDON_PATH, the `addons` group is one ok line, also in
+        a project that enables nothing (plan 18, ADD-13).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root, env = _sandbox(Path(directory))
+        code, out, err = run_with_addons(["--no-color", "doctor", "--offline", "--only", "addons"], root, env, ())
+        Assertion.eq((code, err), (int(ExitCode.OK), ""), "exit code")
+        Assertion.eq(out.splitlines()[2:4], ["addons", "  ok       project               no addon installed or enabled"], "one line")
+        _enable(root, "")
+        checks = _checks(run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, env, ())[1])
+        Assertion.eq(list(checks), ["addons.project"], "json ids")
+
+
+def JT_doctor_addons() -> None:
+    """
+        Every installed addon gets `manifest`, `api` and `startup` results; `addons.project` is an error naming the
+        enabled addons that are not installed, with the install command as hint and no repair; `addons.path` warns
+        when JCCS_ADDON_PATH is set; a slow manifest import warns; JCCS_DISABLE_ADDONS skips the imports.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
+        root, env = _sandbox(Path(directory))
+        _enable(root, "alpha>=1.0, ghost")
+        candidates = sandbox.candidates(sandbox.fake("alpha", "1.2.0"), sandbox.minimal("broken", "0.1.0", api="2"))
+        code, out, _ = run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, env, candidates)
+        checks = _checks(out)
+        Assertion.eq(code, int(ExitCode.ENVIRONMENT), "exit code")
+        Assertion.eq(list(checks), ["addons.alpha.manifest", "addons.alpha.api", "addons.alpha.startup", "addons.broken.manifest", "addons.broken.api",
+                                    "addons.broken.startup", "addons.project", "addons.path"], "ids")
+        Assertion.eq([checks[f"addons.alpha.{name}"]["status"] for name in ("manifest", "api")], ["ok", "ok"], "alpha")
+        Assertion.eq((checks["addons.alpha.manifest"]["message"], checks["addons.alpha.api"]["message"]), ("jccs-alpha 1.2.0 (path)", "API 1"), "alpha messages")
+        Assertion(checks["addons.alpha.startup"]["status"] in ("ok", "warning") and "manifest imported in" in checks["addons.alpha.startup"]["message"], "startup")
+        Assertion.eq(checks["addons.broken.manifest"]["status"], "ok", "broken manifest is valid")
+        Assertion(checks["addons.broken.api"]["status"] == "error" and "targets API 2" in checks["addons.broken.api"]["message"], f"api: {checks['addons.broken.api']}")
+        project = checks["addons.project"]
+        Assertion.eq((project["status"], project["message"], project["hint"], project["fixable"]), ("error", "ghost: not installed", install_command("ghost"), False), "project")
+        Assertion.eq((checks["addons.path"]["status"], checks["addons.path"]["message"]), ("ok", "JCCS_ADDON_PATH unset"), "path")
+        code, _, err = run_with_addons(["doctor", "--offline", "--only", "addons", "--fix", "-y"], root, env, candidates)
+        Assertion.eq((code, err), (int(ExitCode.ENVIRONMENT), "Nothing to repair.\n"), "fix installs nothing")
+        _enable(root, "alpha>=2")
+        project = _checks(run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, env, candidates)[1])["addons.project"]
+        Assertion.eq(project["message"], "alpha: 1.2.0 is installed, the project needs alpha>=2", "out of range")
+        _enable(root, "alpha")
+        checks = _checks(run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, {**env, "JCCS_ADDON_PATH": "/src/alpha"}, candidates)[1])
+        Assertion.eq((checks["addons.project"]["status"], checks["addons.project"]["message"]), ("ok", "enabled and installed: alpha"), "project ok")
+        Assertion(checks["addons.path"]["status"] == "warning" and "/src/alpha" in checks["addons.path"]["message"], "path warning")
+        saved: float = doctor_module.ADDON_STARTUP_LIMIT
+        doctor_module.ADDON_STARTUP_LIMIT = -1.0
+        try:
+            startup = _checks(run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, env, candidates)[1])["addons.alpha.startup"]
+        finally:
+            doctor_module.ADDON_STARTUP_LIMIT = saved
+        Assertion(startup["status"] == "warning" and "lazily" in startup["hint"], f"slow import: {startup}")
+        checks = _checks(run_with_addons(["doctor", "--offline", "--only", "addons", "--json"], root, {**env, "JCCS_DISABLE_ADDONS": "1"}, candidates)[1])
+        Assertion.eq({checks[f"addons.alpha.{name}"]["message"] for name in ("manifest", "api", "startup")}, {"disabled (JCCS_DISABLE_ADDONS)"}, "disabled")
+        Assertion.eq(checks["addons.project"]["status"], "ok", "project read from metadata")
+
+
+def JT_doctor_addons_completion() -> None:
+    """
+        A completion script made before an addon was installed is stale ("generated with other addons", repairable);
+        the repair writes the script with the `# Addons:` line, which is then current.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
+        root, env = _sandbox(Path(directory))
+        script: Path = Path(env["HOME"]) / ".zfunc" / "_jccs"
+        script.parent.mkdir()
+        script.write_text(generate_completion(ROOT_COMMAND, Shell.ZSH), encoding="utf-8")
+        candidates = sandbox.candidates(sandbox.fake("alpha", "1.2.0"))
+        check = _checks(run_with_addons(["doctor", "--offline", "--only", "shell", "--json"], root, env, candidates)[1])["shell.completion.zsh"]
+        Assertion.eq((check["status"], check["fixable"], check["message"]), ("warning", True, "~/.zfunc/_jccs: stale, generated with other addons"), "stale")
+        run_with_addons(["doctor", "--offline", "--only", "shell", "--fix", "-y"], root, env, candidates)
+        Assertion("\n# Addons: alpha 1.2.0\n" in script.read_text(encoding="utf-8"), "addons line")
+        check = _checks(run_with_addons(["doctor", "--offline", "--only", "shell", "--json"], root, env, candidates)[1])["shell.completion.zsh"]
+        Assertion.eq(check["status"], "ok", "current after the repair")
+        Assertion.eq(completion_addons(Services(io.StringIO(), io.StringIO(), io.StringIO(), env, root, addon_candidates=candidates)).names, ("alpha",), "names")
 
 
 # ---------------------------------------------------------------------------

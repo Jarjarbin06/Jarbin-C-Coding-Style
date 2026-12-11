@@ -3,13 +3,13 @@
 Code:    sources/constants.py, sources/cli/, sources/subcommands/
 Plans:   01-core-architecture.md, 05-configuration-system.md, 08-output-and-reporting.md, 13-insights.md,
          18-addon-system.md, 21-extension-registries.md, flags.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  partial
 Version: 2.0.0
 Prefix:  CLI-
 
 Every command, flag, value type, default, combination rule, conflict and exit code of `jccs`, including the 2.2.0
-commands and the 2.3.0 addon surface.
+commands and the 3.0.0 addon surface.
 
 ## 1. Purpose and scope
 
@@ -19,7 +19,7 @@ repeatability, combination and conflict rules, exit codes, the stdout and stderr
 commands, and an audit of the flag names (section 21).
 
 In scope: the command line of every command (`check`, `rule`, `info`, `update`, `test`, and the 2.2.0 commands
-`watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt`, and the 2.3.0 command `addons`
+`watch`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `ui`, `prompt`, and the 3.0.0 command `addons`
 with the addon flags of the other commands, section 24).
 
 Out of scope: what the commands compute. Each 2.2.0 command has its own plan for its behaviour
@@ -27,7 +27,7 @@ Out of scope: what the commands compute. Each 2.2.0 command has its own plan for
 plan fixes only their command-line surface. Configuration files are plan 05, report formats plan 08.
 
 The flags of 2.0.0 and 2.1.0 are implemented as described here unless the row says otherwise. Sections 4.3, 4.5, 4.7 and
-9 to 19 describe 2.2.0; each row, rule and decision gives its own status. Section 24 describes 2.3.0 (plan 18) and is
+9 to 19 describe 2.2.0; each row, rule and decision gives its own status. Section 24 describes 3.0.0 (plan 18) and is
 `accepted`, not built.
 
 ## 2. Grammar and conventions
@@ -38,7 +38,7 @@ The flags of 2.0.0 and 2.1.0 are implemented as described here unless the row sa
 jccs [GLOBAL FLAGS] <command> [COMMAND FLAGS] [OPERAND ...]
 jccs -h | --help | -v | --version | --completion <shell> | --paths | --restore <project> | --clean-backups <project|all>
 jccs --clean | --clean-all
-jccs [--clean | --clean-all] <command> ...
+jccs [--clean] <command> ...
 ```
 
 - Flags are POSIX style: `-x`, `--long`, `--long=value`, `--long value`. `--` ends flag parsing.
@@ -83,7 +83,7 @@ Implemented: `NO_COLOR`, `JCCS_NO_COLOR`, `FORCE_COLOR`, `TERM=dumb` (colour), `
 Accepted for 2.2.0: `JCCS_GLOBAL_DIR` (location of `~/.JCCS-global`, plan 13), and `JCCS_EXIT`, `JCCS_COUNTED`,
 `JCCS_NEW`, `JCCS_FIXED` set for the `watch --on-change` command (section 10).
 
-Accepted for 2.3.0 (plan 18 §7.4): `JCCS_DISABLE_ADDONS=1` (same as `--no-addons` for every command) and
+Accepted for 3.0.0 (plan 18 §7.4): `JCCS_DISABLE_ADDONS=1` (same as `--no-addons` for every command) and
 `JCCS_ADDON_PATH` (`:`-separated source directories of addons in development). Neither maps to a flag of the CLI-09
 scheme: `--no-addons` is the only flag form, and `JCCS_ADDON_PATH` has none (CLI-35).
 
@@ -111,10 +111,10 @@ columns below list the proposed names; none of them is read today.
 | `--completion`    | enum `bash\|zsh\|fish` | Completion script on stdout, exit 0                                       |
 | `--paths`         | -                      | Resolved project, config, rule, cache, log directories, exit 0            |
 | `--clean`         | -                      | Remove the generated files of `.JCCS`; inherited (plan 05, 10.1)          |
-| `--clean-all`     | -                      | Back up then remove `.JCCS` after a question; inherited                   |
+| `--clean-all`     | -                      | Back up then remove `.JCCS` after a question; alone, not inherited        |
 | `--restore`       | `<project>`            | Copy the latest `--clean-all` backup into `.JCCS`, exit 0                 |
 | `--clean-backups` | `<project\|all>`       | Delete the `--clean-all` backups of a project or of all, after a question |
-| `--no-addons`     | -                      | Load no addon for this run (2.3.0, section 24.1); inherited               |
+| `--no-addons`     | -                      | Load no addon for this run (3.0.0, section 24.1); inherited               |
 
 Rules:
 
@@ -123,8 +123,9 @@ Rules:
 - An unknown command or flag exits 2 with a `Did you mean` hint. `check -v` hints `-V`.
 - `--paths` exits 3 when the project config is invalid.
 - `--restore` and `--clean-backups` join the exclusive group; they never run with a command (exit 2). `--clean` and
-  `--clean-all` conflict with each other and with every action flag; before or after a command, they clean first, then
-  the command runs. `--clean-all` needs a terminal (exit 2); a "no" stops the run (exit 0); file errors exit 4.
+  `--clean-all` conflict with each other and with every action flag. `--clean` before or after a command cleans
+  first, then the command runs. `--clean-all` never runs with a command (3.0.0: exit 2 before it, unknown flag after
+  it), needs a terminal (exit 2); a "no" stops the run (exit 0); file errors exit 4.
 
 ## 4. Command check
 
@@ -328,7 +329,7 @@ Exactly one action per invocation (`RULE_EXCLUSIVE_GROUPS`, exit 2); with none, 
 - `--create` refuses to overwrite an existing file (exit 4) and prints the created path on stdout.
 - `--validate`: exit 0 valid, 3 invalid (each problem as `file:line: message`).
 - An unknown rule exits 2 with suggestions (`UnknownRuleError`).
-- 2.3.0 (section 24.3): `--create <category> <name> --language <name>`; addon rules are immutable like built-in ones.
+- 3.0.0 (section 24.3): `--create <category> <name> --language <name>`; addon rules are immutable like built-in ones.
 
 ## 6. Command info
 
@@ -344,7 +345,7 @@ Exactly one action per invocation (`RULE_EXCLUSIVE_GROUPS`, exit 2); with none, 
   `jccs --paths` and exits 3 on an invalid config.
 - `--check-env`: exit 0 healthy, 4 on a failing check (Python version, pinned dependency, built-in catalog); a missing
   git or an invalid project config only warns. `doctor` (section 15) is the human-facing superset; `--check-env` stays.
-- 2.3.0 (section 24.4): query flag `--addons` joins the exclusive group.
+- 3.0.0 (section 24.4): query flag `--addons` joins the exclusive group.
 
 ## 7. Command update
 
@@ -537,7 +538,7 @@ jccs stats [FLAGS]
 - The text leaves out the rows without failing findings of the rule, file, category and directory sections, with a
   line that counts them; `--all-rows` lists them. JSON always keeps every row (plan 13 §8.1, INS-23).
 - `--top` here limits the rows of each section; in `check` it limits groups (F14).
-- `--by language` (2.3.0, plan 13): findings per language of the recorded run; read from the snapshot, no addon
+- `--by language` (3.0.0, plan 13): findings per language of the recorded run; read from the snapshot, no addon
   loaded.
 
 | ID   | Rule                                                                                      | Result                                                   | Status      |
@@ -699,19 +700,19 @@ or a pre-commit entry, the completion script and the prompt instructions.
 jccs init [FLAGS]
 ```
 
-| Flag             | Value                          | Default   | Repeatable | Config key |
-|------------------|--------------------------------|-----------|------------|------------|
-| `-r`, `--root`   | path (a directory)             | `.`       | no         | -          |
-| `--preset`       | preset name, file path, `none` | `epitech` | no         | -          |
-| `--list-presets` | -                              | off       | no         | -          |
-| `--force`        | -                              | off       | no         | -          |
-| `--hooks`        | enum `none\|git\|pre-commit`   | `none`    | no         | -          |
-| `--completion`   | -                              | off       | no         | -          |
-| `--prompt`       | -                              | off       | no         | -          |
-| `--gitignore`    | -                              | on        | no         | -          |
-| `--no-gitignore` | -                              | off       | no         | -          |
-| `-y`, `--yes`    | -                              | off       | no         | -          |
-| `--dry-run`      | -                              | off       | no         | -          |
+| Flag                   | Value                          | Default   | Repeatable | Config key |
+|------------------------|--------------------------------|-----------|------------|------------|
+| `-r`, `--root`         | path (a directory)             | `.`       | no         | -          |
+| `--preset`             | preset name, file path, `none` | `epitech` | no         | -          |
+| `--list-presets`       | -                              | off       | no         | -          |
+| `--force`              | -                              | off       | no         | -          |
+| `--hooks`              | enum `none\|git\|pre-commit`   | `none`    | no         | -          |
+| `--install-completion` | -                              | off       | no         | -          |
+| `--install-prompt`     | -                              | off       | no         | -          |
+| `--gitignore`          | -                              | on        | no         | -          |
+| `--no-gitignore`       | -                              | off       | no         | -          |
+| `-y`, `--yes`          | -                              | off       | no         | -          |
+| `--dry-run`            | -                              | off       | no         | -          |
 
 - `-r` names the directory set up; there is no upward search.
 - `--preset` takes a name of `--list-presets` (built-in, then `<global>/presets/<name>.ini`), the path of a preset
@@ -727,9 +728,9 @@ jccs init [FLAGS]
 - `--hooks git` writes the hook at `git rev-parse --git-path hooks/pre-commit`, running
   `jccs check --changed-only :staged --ci --cache <cache_dir>` (the cache stays on under `--ci`); `--hooks pre-commit`
   adds the jccs hook to `.pre-commit-config.yaml`.
-- `--completion` installs the completion script for the shell of `$SHELL` at the standard user path and prints the rc
-  line; it reads rc files and never edits them (SETUP-35). It is a switch, unlike the global `--completion <shell>`
-  (F13).
+- `--install-completion` (`--completion` before 3.0.0) installs the completion script for the shell of `$SHELL` at
+  the standard user path and prints the rc line; it reads rc files and never edits them (SETUP-35). The global
+  `--completion <shell>` prints the script (F13).
 - `check` keeps creating `.JCCS` with the built-in defaults when it is absent (SETUP-02).
 - Spec: `sources/constants.py:INIT_FLAGS`; handler: `sources/subcommands/init/handler.py:run_init` (2.2.0).
 
@@ -743,8 +744,8 @@ jccs init [FLAGS]
 | I6  | `--dry-run` with a TTY and without `-y`                  | wizard runs, then the actions are printed                           | implemented |
 | I7  | no TTY and no `-y`                                       | same as `-y`                                                        | implemented |
 | I8  | unknown `--preset` name or file, unknown `--hooks` value | exit 2; an invalid preset file is exit 3                            | implemented |
-| I9  | `--completion` with an unsupported `$SHELL`              | exit 4                                                              | implemented |
-| I10 | `--prompt` with an unsupported `$SHELL`                  | allowed: prints the list of shells                                  | implemented |
+| I9  | `--install-completion` with an unsupported `$SHELL`      | exit 4                                                              | implemented |
+| I10 | `--install-prompt` with an unsupported `$SHELL`          | allowed: prints the list of shells                                  | implemented |
 | I11 | `--force` without an existing file to replace            | allowed, no effect                                                  | implemented |
 | I12 | `-y` with explicit flags                                 | allowed: flags win, defaults fill the rest                          | implemented |
 | I13 | Ctrl-C or end of input in the wizard                     | exit 130, nothing written                                           | implemented |
@@ -881,7 +882,7 @@ no `--only` and no `--include`; any other run is `partial`. Only `full` runs rew
 | `init`             | writes                              | -             | -              | -                   | -                                   | -                           |
 | `ui`               | reads, writes (rule, config writer) | reads, writes | writes         | writes, reads       | reads; never records                | reads                       |
 | `prompt`           | -                                   | -             | reads          | -                   | -                                   | reads                       |
-| `addons` (2.3.0)   | reads `[addons]`                    | -             | -              | -                   | -                                   | reads `[addons] disable`    |
+| `addons` (3.0.0)   | reads `[addons]`                    | -             | -              | -                   | -                                   | reads `[addons] disable`    |
 | `rule`             | reads, writes                       | -             | -              | -                   | -                                   | -                           |
 
 - The project config wins over the global config; flags win over both. Keys that change the verdict (`fail_on`,
@@ -949,7 +950,7 @@ No letter is used twice inside one command. Across commands, `-r`, `-c`, `-e`, `
 | `prompt`  | printed             | usage                          | -                      | -                                            | never                  | yes           |
 | `addons`  | shown               | usage, unknown addon           | broken addon (`--check`) | -                                          | never                  | yes           |
 
-Every command exits 1 on an internal error. In 2.3.0, every command that loads the addons of the project (plan 18
+Every command exits 1 on an internal error. In 3.0.0, every command that loads the addons of the project (plan 18
 §5.2) exits 4 when an enabled addon is missing or outside its version range (ADD-18) and 3 when it is invalid.
 
 ## 21. Audit of the flag names
@@ -968,7 +969,7 @@ Every command exits 1 on an internal error. In 2.3.0, every command that loads t
 | F10 | `update --check` and `info --check-env` read like the `check` command              | Kept; `doctor` (2.2.0) is the human-facing environment check                               | resolved |
 | F11 | `--changed-only <ref>` could not express staged files                              | Special value `:staged`                                                                    | resolved |
 | F12 | `--version` in global and `info`                                                   | Kept; global prints name and author, `info --version` the bare version                     | resolved |
-| F13 | `init --completion` is a switch; global `--completion` takes a shell               | Accepted: different positions on the command line, no parser clash; documented             | open     |
+| F13 | `init --completion` is a switch; global `--completion` takes a shell               | 3.0.0: renamed `init --install-completion` and `init --install-prompt`                     | resolved |
 | F14 | `--top` limits groups in `check`/`watch` and rows per section in `stats`           | Accepted: both limit what is listed; each help line names its unit                         | open     |
 | F15 | `--only` selects rules in `check` and check groups in `doctor`                     | Accepted; `doctor --only` has no short form so `-R` stays rule-only                        | open     |
 | F16 | `--strict` in `score` changes weights; in `check` it changes the threshold         | Accepted: both mean "count review items"; documented in `score --help`                     | open     |
@@ -985,7 +986,7 @@ Every command exits 1 on an internal error. In 2.3.0, every command that loads t
 | `--no-backup`, `--rollback <ID\|latest>` | `check` | fixing safety (plan 07)                        | implemented                                             |
 | `--write-baseline <path>`                | `check` | creating baselines (plan 06)                   | proposed                                                |
 | `--color auto\|always\|never`            | global  | CI logs rendering ANSI without a TTY           | proposed                                                |
-| `--unsafe-fixes`                         | `check` | non-whitespace fixes (plan 07)                 | proposed                                                |
+| `--unsafe-fixes`                         | `check` | non-whitespace fixes (plan 07)                 | implemented (3.0.0)                                     |
 | `--scope project\|user`                  | `rule`  | where mutations are written (plans 03, 05)     | proposed                                                |
 | `--force`, `--dry-run`                   | `rule`  | overwrite on `--create`/`--import`, previews   | proposed                                                |
 | `--allow-plugins`                        | `check` | plugin rules (plan 03)                         | superseded by ADD-01 (`[addons] enable`, `--no-addons`) |
@@ -998,13 +999,13 @@ Every command exits 1 on an internal error. In 2.3.0, every command that loads t
 - One declarative spec per command (`sources/constants.py`) feeds the parser, `-h` and `--help`, the completion
   scripts (`bash`, `zsh`, `fish`) and the generated reference (`make docs`, `scripts/generate_docs.py`).
 - The `Docs` JarTest group fails when the generated reference is out of date (plan 11).
-- `FlagSpec.since` gives the release of each flag; 2.2.0 flags MUST set `since="2.2.0"`, 2.3.0 flags
-  `since="2.3.0"`.
+- `FlagSpec.since` gives the release of each flag; 2.2.0 flags MUST set `since="2.2.0"`, 3.0.0 flags
+  `since="3.0.0"`.
 - Completion scripts embed the rule names, categories, codes and presets of the installed addons at generation
   (plan 18 §11.9).
 - Colour in help follows the output rules (plan 08), with an ASCII fallback when the stream encoding is not UTF-8.
 
-## 24. Addon surface (2.3.0)
+## 24. Addon surface (3.0.0)
 
 Plan 18 decides the behaviour; this section fixes the command line.
 
@@ -1019,7 +1020,7 @@ Plan 18 decides the behaviour; this section fixes the command line.
 ### 24.2 Command addons
 
 ```text
-jccs addons [--list | --show <name> | --check [<name>]] [--json]
+jccs addons [--list | --show <name> | --check [<name>] | --test [<name>]] [--json]
 ```
 
 | Flag      | Value      | Default         | Effect                                                                                                       |
@@ -1027,11 +1028,13 @@ jccs addons [--list | --show <name> | --check [<name>]] [--json]
 | `--list`  | -          | action          | Every installed addon: name, version, source, API, state for this project                                    |
 | `--show`  | `<name>`   | -               | One addon: manifest, languages, file kinds, primitives, fixers, rules, presets, config keys, install command |
 | `--check` | `[<name>]` | every installed | Full load (references, rule files, presets, examples)                                                        |
+| `--test`  | `[<name>]` | every installed | Shipped checks: manifest, rule examples, `selftest` cases; takes `--filter`, `--seed`, `--timeout`, `-f`, `-o`, `--list` of `test` (ADD-21) |
 | `--json`  | -          | off             | JSON on stdout (`ADDONS_SCHEMA_VERSION = 1`)                                                                 |
 
 | ID  | Rule                                                    | Result                                                            | Status   |
 |-----|---------------------------------------------------------|-------------------------------------------------------------------|----------|
-| A1  | `--list`, `--show`, `--check` together                  | exit 2 (mutually exclusive)                                       | accepted |
+| A1  | `--list`, `--show`, `--check`, `--test` together        | exit 2 (mutually exclusive)                                       | accepted |
+| A7  | `--test` with a failing case                            | exit 84 (like `jccs test`); every case still runs                 | accepted |
 | A2  | `--show` or `--check` with a name that is not installed | exit 2 with suggestions and the install command                   | accepted |
 | A3  | `--check` finds an invalid or broken addon              | exit 3; every addon is still checked                              | accepted |
 | A4  | `--no-addons` or `JCCS_DISABLE_ADDONS=1`                | listed with the state `disabled`; `--check` loads nothing, exit 0 | accepted |
@@ -1040,7 +1043,8 @@ jccs addons [--list | --show <name> | --check [<name>]] [--json]
 
 - `--check` takes an optional value; since `FlagSpec` has no optional value (section 27), `--check` alone checks
   every addon and the name is an operand: `jccs addons --check python` (the handler checks the count).
-- Read-only: writes nothing, records nothing. Exit codes: 0 shown, 1, 2, 3, 130; never 4 nor 84.
+- Read-only: writes nothing, records nothing (except the report file of `--test -o`). Exit codes: 0 shown, 1, 2, 3,
+  130, and 84 for `--test` only; never 4.
 
 ### 24.3 Changes to existing commands
 
@@ -1051,8 +1055,11 @@ jccs addons [--list | --show <name> | --check [<name>]] [--json]
 | `rule`                 | `--category`                                    | Accepts qualified categories (`python:naming`)                                                                                                              |
 | `info`                 | `--addons`                                      | Query flag, exclusive with the other query flags; one line per installed addon (`name version state api`); `--json` gains `addons`                          |
 | `stats`                | `--by language`                                 | New section value (section 12)                                                                                                                              |
-| `check`, `watch`, `ui` | selectors                                       | `-R/--only` and `-S` accept qualified names (`python:naming/*`, `language:python`)                                                                          |
-| `test`                 | `--filter addons/<name>/*`                      | Selects the self-test cases of one addon (plan 18 §12.3)                                                                                                    |
+| `check`, `watch`, `ui` | selectors                                       | `-R/--only` and `-S` take qualified names (`jccs:epitech/functions/*`, `python:*`, `language:python`) or codes; bare 2.x IDs exit 2 with the qualified suggestion (SET-04) |
+| `check`, `watch`, `ui`, `rule`, `explain` | `--ruleset <[language=]set>` | Repeatable; selects the ruleset of a language for the run (plan 22, SET-13); unknown set exit 2 with the sets of the language |
+| `rule`                 | `--list-rulesets`                               | Query flag: every ruleset of every loaded language (package, language, title, prefix, default, selected)                                                    |
+| `stats`                | `--by ruleset`                                  | New section value                                                                                                                                           |
+| `test`                 | -                                               | Unchanged: vanilla self-test only; addons are tested with `jccs addons --test` (ADD-21)                                                                     |
 | `init`                 | `--preset <addon>:<name>`                       | Writes the preset and enables its addon (plan 16, REG-12)                                                                                                   |
 | `--paths`              | -                                               | Lists the location of each enabled addon                                                                                                                    |
 

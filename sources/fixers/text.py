@@ -70,6 +70,7 @@ class StripTrailingWhitespace(Fixer):
     """
 
     kind = "strip_trailing_whitespace"
+    languages = ("*",)
     description = "remove trailing whitespace"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -100,6 +101,7 @@ class RemoveLeadingBlankLines(Fixer):
     """
 
     kind = "remove_leading_blank_lines"
+    languages = ("*",)
     description = "remove leading empty lines"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -134,6 +136,7 @@ class TrimTrailingBlankLines(Fixer):
     """
 
     kind = "trim_trailing_blank_lines"
+    languages = ("*",)
     description = "remove extra trailing empty lines"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -168,6 +171,7 @@ class EnsureFinalNewline(Fixer):
     """
 
     kind = "ensure_final_newline"
+    languages = ("*",)
     description = "add the final line break"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -198,6 +202,7 @@ class NormalizeLineEndings(Fixer):
     """
 
     kind = "normalize_line_endings"
+    languages = ("*",)
     description = "use UNIX line endings"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -227,6 +232,7 @@ class IndentWithSpaces(Fixer):
     """
 
     kind = "indent_with_spaces"
+    languages = ("*",)
     description = "indent with spaces"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -260,6 +266,7 @@ class RoundIndentation(Fixer):
     """
 
     kind = "round_indentation"
+    languages = ("*",)
     description = "indent by whole levels"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -300,6 +307,7 @@ class IndentDirective(Fixer):
     """
 
     kind = "indent_directive"
+    languages = ("c",)
     description = "indent the preprocessor directive"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:
@@ -332,6 +340,7 @@ class RemoveBlankLine(Fixer):
     """
 
     kind = "remove_blank_line"
+    languages = ("*",)
     description = "remove the blank line"
 
     def propose(self, context: FixContext) -> tuple[Edit, ...]:

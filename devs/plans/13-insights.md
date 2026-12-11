@@ -6,8 +6,8 @@ Code:    sources/insights/store.py, sources/insights/recorder.py, sources/insigh
          sources/subcommands/check/handler.py, sources/outputs/terminal/layout.py
 Plans:   01-core-architecture.md, 02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md,
          08-output-and-reporting.md, 09-performance.md, 14-watch-and-shell.md, 17-terminal-ui.md,
-         18-addon-system.md, 21-extension-registries.md
-Checked: 2026-12-09
+         18-addon-system.md, 21-extension-registries.md, 25-inline-suppression.md
+Checked: 2026-12-10
 Status:  partial
 Version: 2.2.0
 Prefix:  INS-
@@ -182,6 +182,10 @@ Rules:
 - The per-severity columns count every diagnostic after baseline filtering, counted or not, before `--min-severity`.
   `counted + review` is not their sum: an `info` diagnostic below `fail_on` is neither counted nor a review item.
 - `lines` is stored so that density and score of old rows can be shown without the source (§6.2).
+- 3.1.0 (25-inline-suppression.md §7.6): the per-severity columns, `counted` and `review` exclude inline-suppressed
+  diagnostics; a `suppressed` column counts them (store schema 4), snapshots mark them `suppressed` (snapshot
+  schema 3), `--since-last` reports them as a third number, `suppressed`, never as `fixed`; `--no-suppressions` runs
+  are not recorded.
 
 ### 3.2 Statements
 
@@ -209,10 +213,12 @@ The upsert, the insert and the prune of one run are in the same `BEGIN IMMEDIATE
 - A store with a newer version than known: writers do not record (warning
   `history store written by a newer jccs (schema N)`), readers exit 4 with the same text.
 - A new database is created with the full current schema, not by replaying migrations.
-- 2.3.0 (INS-25): migration `1 -> 2` adds `runs.addons TEXT NOT NULL DEFAULT '{}'`, the JSON object
-  `{name: version}` of the addons enabled for the run (`{}` for a vanilla run and for every older row), and
-  `runs.languages TEXT NOT NULL DEFAULT 'c,make'`, the checked languages. Runs under `--no-addons` or
-  `JCCS_DISABLE_ADDONS` are not recorded (ADD-16).
+- 3.0.0 (INS-25, changed by plan 22 SET-12): the history starts again. Rule IDs change in 3.0.0, so 2.x rows are not
+  comparable: 3.0.0 writes a new store file `history-3.sqlite` (store schema 3, created with `runs.addons`, the JSON
+  object `{name: version}` of the enabled addons, `runs.languages` and `runs.rulesets`), leaves `history.sqlite` of
+  2.x untouched and never reads it; snapshots move to `projects-3/` the same way. `history` says once per project
+  that the history restarted and where the 2.x file is. Runs under `--no-addons` or `JCCS_DISABLE_ADDONS` are not
+  recorded (ADD-16).
 
 ### 3.4 Retention
 
@@ -320,7 +326,7 @@ diagnostic after baseline filtering, before `--min-severity`:
   `history snapshot not written: <reason>`.
 - `history --forget` deletes the snapshot with the project (`sources/insights/snapshot.py:delete_snapshots`).
 - A snapshot with a greater `schema_version`, or that is not a valid snapshot, makes its readers exit 4 (§2.5).
-- 2.3.0 (INS-25), optional keys, `schema_version` stays 1: `run.addons` (`{name: version}`), `run.languages`, a
+- 3.0.0 (INS-25), optional keys, `schema_version` stays 1: `run.addons` (`{name: version}`), `run.languages`, a
   `languages` object mapping each analysed file to its language (files of no language are left out), and for each
   rule of `rules` an object `{title, code, language}` instead of the bare title when the run has addons. Rule ids of
   addon rules are qualified (`python:naming/class_name`, REG-02). The snapshot is self-sufficient: `stats` and
@@ -654,7 +660,7 @@ after that check does not change the output until the next recorded full `check`
 | Categories  | `category`  | first component of the rule id (`layout`, `functions`)               | failing, all               |
 | Directories | `directory` | first path component, `(root)` for files at the root (`.` in JSON)   | failing, all, per kLOC     |
 | Severities  | `severity`  | fatal, major, minor, info                                            | failing, all, note         |
-| Languages   | `language`  | language of the file (`c`, `make`, `python`), from the snapshot (2.3.0) | failing, all, per kLOC  |
+| Languages   | `language`  | language of the file (`c`, `make`, `python`), from the snapshot (3.0.0) | failing, all, per kLOC  |
 | Next        | always      | commands to run next (text only)                                     | command, explanation       |
 
 - `failing` is the counted findings (`counted` in JSON): at or above the effective `fail_on`, the ones that make
@@ -676,7 +682,7 @@ after that check does not change the output until the next recorded full `check`
   safe fix exists; always `jccs history --graph`.
 - Without `--by`, every section is printed; with `--by`, Totals, Density, Fixable, the named sections and Next, in the
   order of the table whatever the order of the flags. A repeated value is kept once.
-- Languages (2.3.0, INS-26): printed without `--by` only when the snapshot holds more than one language, so that the
+- Languages (3.0.0, INS-26): printed without `--by` only when the snapshot holds more than one language, so that the
   output of a C-only project stays the 2.2.0 one (ADD-13); `--by language` always prints it. Rows are ordered like
   the other sections; findings on files of no language are counted under `(none)`. Rule rows of addon rules show
   the qualified id.
@@ -1044,7 +1050,8 @@ LIMIT:     a run with another addon set compares with the last full run all the 
 LIMIT:     `score --strict` shows no trend (`trend` is null): the history keeps only the normal score of each check.
 LIMIT:     `score` shows the project as of its last full check; later edits appear after the next recorded full run.
 TODO:      `info --schema` for the JSON outputs of this plan (proposed).
-TODO:      store schema 2, snapshot additions and `stats --by language` (INS-25 to INS-27, 2.3.0).
+TODO:      store schema 2, snapshot additions and `stats --by language` (INS-25 to INS-27, 3.0.0).
+TODO:      suppressed counts in the store, snapshots, `stats`, `history` and `--since-last` (plan 25, 3.1.0).
 
 ## 13. Open questions
 

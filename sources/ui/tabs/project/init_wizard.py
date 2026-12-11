@@ -260,10 +260,10 @@ class InitView(Vertical):
                     yield Checkbox("Replace it (--force)", id="init-force-hook", compact=True)
                 with VerticalScroll(id="init-step-4"):
                     yield Static("JCCS never edits your shell files: the lines to add are printed as next steps.", markup=False, classes="init-help")
-                    yield Checkbox("Install the completion (--completion)", id="init-completion", compact=True)
+                    yield Checkbox("Install the completion (--install-completion)", id="init-completion", compact=True)
                     yield Static("", markup=False, id="init-completion-detail")
                     yield Checkbox("Replace it (--force)", id="init-force-completion", compact=True)
-                    yield Checkbox("Show the prompt instructions (--prompt)", id="init-prompt", compact=True)
+                    yield Checkbox("Show the prompt instructions (--install-prompt)", id="init-prompt", compact=True)
                     yield Static("", markup=False, id="init-prompt-detail")
                 with VerticalScroll(id="init-step-5"):
                     yield Checkbox("Add the local state to the root .gitignore", True, id="init-gitignore", compact=True)
@@ -789,7 +789,7 @@ class InitView(Vertical):
             return
         shell: str = inspection.shell or "unsupported shell"
         completion.disabled = bool(inspection.completion.error and not inspection.completion.actions)
-        completion.label = f"Install the {shell} completion (--completion)"
+        completion.label = f"Install the {shell} completion (--install-completion)"
         self.query_one("#init-completion-detail", Static).update(_preview_text(inspection.completion, self.jccs) if state.completion or completion.disabled else
                                                                f"shell {shell}" + ("  (already loaded)" if inspection.completion_loaded else ""))
         force.display = state.completion and inspection.completion.needs_force

@@ -15,6 +15,7 @@ before any subcommand.
 - [`--help`](#--help)
 - [`--version`](#--version)
 - [`--no-color`](#--no-color)
+- [`--no-addons`](#--no-addons)
 - [`--completion`](#--completion)
 - [`--paths`](#--paths)
 - [`--clean`](#--clean)
@@ -27,7 +28,7 @@ before any subcommand.
 ## Synopsis
 
 ```text
-jccs [FLAGS] <check|watch|rule|info|update|test|explain|stats|score|history|doctor|init|prompt|ui> [...]
+jccs [FLAGS] <check|watch|rule|info|update|test|explain|stats|score|history|doctor|init|prompt|ui|addons> [...]
 ```
 
 ## Commands
@@ -48,6 +49,7 @@ jccs [FLAGS] <check|watch|rule|info|update|test|explain|stats|score|history|doct
 | [`jccs init`](init.md) | Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore |
 | [`jccs prompt`](prompt.md) | Show the last check result in the shell prompt |
 | [`jccs ui`](ui.md) | Open the terminal user interface: every jccs command with mouse and keyboard |
+| [`jccs addons`](addons.md) | List, show, check and test the installed addons (read-only) |
 
 ## `-h`
 
@@ -114,6 +116,21 @@ Example:
 jccs --no-color
 ```
 
+## `--no-addons`
+
+| Syntax        | Default | Since |
+|---------------|---------|-------|
+| `--no-addons` | off     | 3.0.0 |
+
+Load no addon, like JCCS_DISABLE_ADDONS=1: only the vanilla languages (c, make) are checked, inherited by every
+subcommand. Also accepted after a subcommand: `jccs check --no-addons`.
+
+Example:
+
+```bash
+jccs --no-addons
+```
+
 ## `--completion`
 
 | Syntax                           | Default | Since |
@@ -170,10 +187,10 @@ jccs check --clean
 |---------------|---------|-------|
 | `--clean-all` | off     | 2.2.0 |
 
-Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation. Also
-accepted after a subcommand: `jccs check --clean-all`. Cannot be combined with [`--clean`](#--clean), [`-h`](#-h),
-[`--help`](#--help), [`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths),
-[`--restore`](#--restore), [`--clean-backups`](#--clean-backups).
+Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirmation; alone, never
+with a command. Cannot be combined with [`--clean`](#--clean), [`-h`](#-h), [`--help`](#--help),
+[`--version`](#--version), [`--completion`](#--completion), [`--paths`](#--paths), [`--restore`](#--restore),
+[`--clean-backups`](#--clean-backups).
 
 Example:
 

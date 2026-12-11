@@ -3,7 +3,7 @@
  History  Stats  Score
                                                                                                                                          no recorded full check
  The current report (run #1, 00:00) is newer and not recorded.
- By [x] rule [x] file [x] category [x] directory [x] severity (b)   View (•) table ( ) bars (v)   Top [10] (+ -)
+ By [x] rule [x] file [x] category [x] ruleset [x] language [x] directory [x] severity (b)   View (•) table ( ) bars (v)   Top [10] (+ -)
  [ ] All rows (a)   Fail on [recorded: minor] (f)   Min severity [info] (< >)   jccs stats
 
 

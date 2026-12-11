@@ -131,7 +131,7 @@ def JT_prompt_check_writes_status() -> None:
         run_main(["check", "src/main.c"], cwd=root)
         run_main(["check"], cwd=root)
         Assertion.eq(_status(root)[5], "full", "full scope")
-        run_main(["check", "--only", "control_structures", "goto"], cwd=root)
+        run_main(["check", "--only", "jccs:epitech/control_structures/goto"], cwd=root)
         Assertion.eq(_status(root)[5], "partial", "--only gives a partial scope")
 
 

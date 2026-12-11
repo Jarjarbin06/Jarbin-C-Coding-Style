@@ -57,6 +57,7 @@ docs/
 │   ├── caching.md
 │   ├── reviewing.md
 │   ├── updating.md
+│   ├── migrating-to-3.md
 │   ├── shell-completion.md
 │   ├── history.md
 │   ├── cleaning.md
@@ -65,7 +66,8 @@ docs/
 │   ├── score.md
 │   ├── doctor.md
 │   ├── watch.md
-│   └── ui.md
+│   ├── ui.md
+│   └── addons.md
 ├── integrations/                 How-to guides for external tools
 │   ├── ci-github.md
 │   ├── ci-gitlab.md
@@ -79,6 +81,13 @@ docs/
 │       ├── vim.md                Vim and Neovim
 │       ├── emacs.md
 │       └── clion.md              External Tool and File Watcher
+├── addons/                       Author guide: write, test and release an addon
+│   ├── README.md                 Reading order, what an addon is, the sample addon
+│   ├── writing-an-addon.md       How-to: from the sample addon to a release
+│   ├── manifest.md               Reference: every field of the manifest
+│   ├── frontend.md               The frontend of a language and its verifier
+│   ├── primitives-and-fixers.md
+│   └── testing.md                The test kit, self-test cases, jccs addons --test
 ├── reference/                    Exact descriptions, looked up rather than read
 │   ├── flags.md                  Generated: every flag of every command, one table per command
 │   ├── cli/                      Generated: one page per command
@@ -96,10 +105,16 @@ docs/
 │   │   ├── score.md
 │   │   ├── doctor.md
 │   │   ├── init.md
-│   │   └── ui.md
-│   ├── rules/                    Generated: one page per category (C-O, C-G, C-F, C-L, C-V, C-C, C-H, C-A, extensions)
-│   │   ├── README.md
-│   │   └── <category>.md
+│   │   ├── ui.md
+│   │   └── addons.md
+│   ├── rules/                    Generated: the rulesets, then per ruleset its rules by category
+│   │   ├── README.md             Every ruleset of every language
+│   │   └── <set>/                One folder per ruleset (epitech, linux, gnu, make)
+│   │       ├── README.md         The ruleset and its rule table
+│   │       └── <category>.md
+│   ├── api/                      Generated: the jccs_api package of addons
+│   │   ├── README.md             The modules and the stability promise
+│   │   └── <module>.md           One page per module, one section per public name
 │   ├── configuration-file.md
 │   ├── rule-file-format.md
 │   ├── preset-format.md
@@ -121,7 +136,8 @@ Rules for the tree:
 - File and folder names are lowercase **kebab-case**, in English, naming the topic: `git-hooks.md`, not
   `GitHooks.md` or `hooks2.md`.
 - A folder with more than one page and a reading order has a `README.md` listing its pages in that order.
-- Maximum depth: `docs/<type>/<group>/<page>.md`. No deeper.
+- Maximum depth: `docs/<type>/<group>/<page>.md`. No deeper, except the generated rule pages,
+  `docs/reference/rules/<set>/<category>.md`.
 - Every page is linked from `docs/README.md` (directly or through a folder `README.md`). No orphan page.
 - Moving or renaming a page updates every link to it in the same change.
 
@@ -138,6 +154,7 @@ Each page has exactly one type. The type decides its folder, its template and it
 | Reference   | `reference/`                            | "What exactly is X?"        | Complete, dry, tables over prose  |
 | Concept     | `concepts/`                             | "Why does X work this way?" | Explanatory, no step lists        |
 | Help        | `troubleshooting.md`, `faq.md`          | "Why does X fail?"          | Symptom first, then the fix       |
+| Author      | `addons/`                               | "How do I extend JCCS?"     | How-to or reference, for authors  |
 
 ## Page anatomy
 
@@ -228,6 +245,8 @@ jccs check --ci --report json:jccs.json
 | `ini`      | `.jccs.ini` and rule files                    |
 | `yaml`     | CI files, pre-commit configuration            |
 | `json`     | Reports and `--json` output                   |
+| `python`   | Python code of addons (manifests, frontends)  |
+| `toml`     | `pyproject.toml` of addons                    |
 | `markdown` | Examples of documentation syntax              |
 
 Rules:
@@ -349,7 +368,7 @@ Never in headings, titles, prose, list bullets, callouts or commit messages.
 
 ### Generated pages
 
-`reference/flags.md`, `reference/cli/` and `reference/rules/` are generated from the code by
+`reference/flags.md`, `reference/cli/`, `reference/rules/` and `reference/api/` are generated from the code by
 [generate_docs.py](../scripts/generate_docs.py). They follow this guide like any other page.
 
 - Never edit them by hand: change the code (flag specifications, rule files) or the generator, then run `make docs`.

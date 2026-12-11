@@ -258,6 +258,40 @@ def JT_findings_table_and_count() -> None:
         Assertion.eq(cleared, total, "x did not clear the filters")
 
 
+def JT_findings_language_select_without_addons() -> None:
+    """
+        The Language filter is a Select of the filter bar (ui/04 section 5.2), hidden without addons so that the
+        vanilla bar is unchanged (ADD-13): its only option is `lang: all`, and a language filter left from another
+        project (a language the report does not have) shows `all`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from dataclasses import replace
+
+    from sources.ui.tabs.findings.model import set_view_filters, view_filters
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo")
+        app: Any = make_app(env, root, start_tab="findings")
+
+        async def scenario(app: Any, pilot: Any) -> tuple[str, bool, list[str], Any, int]:
+            await _report(app, pilot)
+            app.show_tab("findings")
+            await pilot.pause()
+            pane: Any = app.pane("findings")
+            select: Any = pane.query_one("#filter-language")
+            set_view_filters(app, replace(view_filters(app), language="python"))
+            pane.reload_view()
+            await pilot.pause()
+            return type(select).__name__, select.display, [value for _, value in select._options], select.value, len(pane.listed)
+        kind, shown, options, value, rows = run_pilot(app, scenario)
+        Assertion.eq((kind, shown, options, value), ("Select", False, ["all"], "all"), "vanilla Language Select")
+        Assertion.eq(rows, 0, "the view filter still applies (no row of that language)")
+
+
 def JT_findings_min_severity_live() -> None:
     """
         `>` raises the minimum severity without a run; a counted finding is never hidden (`hide_below`, UIK-11).

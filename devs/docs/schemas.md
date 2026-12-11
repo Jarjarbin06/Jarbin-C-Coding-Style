@@ -1,0 +1,264 @@
+# Schema registry
+
+Code:    sources/constants.py, sources/outputs/json/renderer.py, sources/outputs/json/report.schema.json,
+         sources/rules/payload.py, sources/rules/validation.py, sources/subcommands/rule/handler.py,
+         sources/insights/history_view.py, sources/setup/info.py, sources/engine/incremental.py,
+         sources/subcommands/test/render.py, sources/subcommands/update/handler.py, sources/fixers/journal.py,
+         sources/integrations/update/state.py, sources/analysis/project.py, sources/setup/hooks.py, sources/ui/state.py,
+         jccs_api/__init__.py
+Plans:   devs/plans/08-output-and-reporting.md, devs/plans/12-distribution-and-maintenance.md,
+         devs/plans/13-insights.md, devs/plans/22-rulesets.md
+Checked: 2026-12-11
+
+Every versioned format of JCCS (JSON outputs, files it reads and writes, cache keys, the addon API), its constant, and
+its version in each published release.
+
+## 1. Rule
+
+A schema whose format changes is bumped once per release, compared with the last published release; record it here
+in the same change.
+
+- The comparison is with the last published tag (`git show v<x.y.z>:<file>`), not with the previous commit: several
+  changes made during one release cycle share one bump.
+- Every change of the format bumps it, additive ones included (a new key, a new value of an enumeration): a reader
+  can always tell from `schema_version` which keys to expect.
+- A bump updates, in the same change: the constant, the table of the schema below, the `schema_version` shown in
+  `docs/` (`grep -rn 'schema_version' docs devs/docs README.md`) and the `CHANGELOG.md` entry, marked breaking when
+  older readers fail.
+
+`-` in a table means that the release does not have the format.
+
+## 2. Overview
+
+| Schema                        | Constant                                         | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 |
+|-------------------------------|--------------------------------------------------|-------|-------|-------|-------|
+| JSON report                   | `JSON_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   |
+| `rule --list/--show --json`   | `RULE_JSON_SCHEMA_VERSION`                       | `1`   | `1`   | `1`   | `2`   |
+| `rule --validate --json`      | `RULE_VALIDATE_SCHEMA_VERSION`                   | `1`   | `1`   | `1`   | `2`   |
+| `rule --list-rulesets --json` | `RULESETS_JSON_SCHEMA_VERSION`                   | -     | -     | -     | `1`   |
+| `info --json` / `--plain`     | `INFO_SCHEMA_VERSION`                            | `1`   | `1`   | `1`   | `2`   |
+| `explain --json`              | `EXPLAIN_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   |
+| `doctor --json`               | `DOCTOR_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   |
+| `score --json`                | `SCORE_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   |
+| `stats --json`                | `STATS_SCHEMA_VERSION`                           | -     | -     | `1`   | `2`   |
+| `history --json`              | `HISTORY_SCHEMA_VERSION`                         | -     | -     | `1`   | `2`   |
+| `watch -f json`               | `WATCH_JSON_SCHEMA_VERSION`                      | -     | -     | `1`   | `2`   |
+| `addons --json`               | `ADDONS_SCHEMA_VERSION`                          | -     | -     | -     | `1`   |
+| `test --format json`          | `TEST_REPORT_VERSION`                            | `1`   | `1`   | `1`   | `1`   |
+| `update --json`               | `UPDATE_REPORT_VERSION`                          | `1`   | `1`   | `1`   | `1`   |
+| `.jccs.ini`                   | `PROJECT_CONFIG_VERSION`                         | `1`   | `1`   | `2`   | `3`   |
+| Rule files                    | `RULE_SCHEMA_VERSION`                            | `2`   | `2`   | `3`   | `4`   |
+| Presets                       | `PRESET_SCHEMA_VERSION`                          | -     | -     | `1`   | `2`   |
+| Result cache                  | `CACHE_SCHEMA_VERSION`                           | -     | `1`   | `1`   | `2`   |
+| Cache file keys               | `FILE_KEY_VERSION`                               | -     | `1`   | `1`   | `2`   |
+| Dependency digest             | `DIGEST_VERSION`                                 | -     | `1`   | `1`   | `1`   |
+| History store                 | `SCHEMA_VERSION`                                 | -     | -     | `1`   | `3`   |
+| History snapshots             | `SNAPSHOT_SCHEMA_VERSION`                        | -     | -     | `1`   | `2`   |
+| Fix journal manifest          | `MANIFEST_VERSION`                               | `1`   | `1`   | `1`   | `1`   |
+| Update state file             | `STATE_VERSION`                                  | `1`   | `1`   | `1`   | `1`   |
+| Git hook script               | `HOOK_VERSION`                                   | -     | -     | `1`   | `1`   |
+| `jccs ui` state file          | `STATE_SCHEMA`                                   | -     | -     | `1`   | `1`   |
+| Addon API                     | `API_VERSION`                                    | -     | -     | -     | `1`   |
+
+## 3. Command outputs
+
+### 3.1 JSON report
+
+Constant: `sources/outputs/json/renderer.py:JSON_SCHEMA_VERSION`, with the `const` of `schema_version` in
+`sources/outputs/json/report.schema.json`. Versions: the object of `check -f json` and `--report json:<path>`. The
+versions written are listed by `jccs info` as `report_schema_versions` (`sources/setup/info.py:REPORT_SCHEMA_VERSIONS`).
+
+| Release | Version | Change                                                                                        |
+|---------|---------|-----------------------------------------------------------------------------------------------|
+| 2.0.0   | `1`     | First version                                                                                 |
+| 2.1.0   | `1`     | Added `run.cache` and `summary.files.cache_hits`                                              |
+| 2.2.0   | `1`     | Added `run.limits`, `summary.since_last` and `diagnostics[].explanation`                      |
+| 3.0.0   | `2`     | Qualified rule IDs in `diagnostics[].rule`, `summary.by_rule`, `fixes[].rule`; `run.rulesets` |
+
+### 3.2 Rule JSON
+
+Constant: `sources/rules/payload.py:RULE_JSON_SCHEMA_VERSION` (`sources/subcommands/rule/render.py` before 2.2.0).
+Versions: `rule --list --json` and `rule --show --json`, and the rule export of `jccs ui`.
+
+| Release | Version | Change                                                                   |
+|---------|---------|--------------------------------------------------------------------------|
+| 2.0.0   | `1`     | First version                                                            |
+| 3.0.0   | `2`     | Qualified IDs; `package`, `ruleset`, `language`, `selected` and `origin` |
+
+### 3.3 Rule validation and rulesets JSON
+
+Constants: `sources/constants.py:RULE_VALIDATE_SCHEMA_VERSION` for `rule --validate --json` (a literal `1` in
+`sources/rules/validation.py` until 2.2.0, in `sources/subcommands/rule/handler.py` before), and
+`sources/constants.py:RULESETS_JSON_SCHEMA_VERSION` for `rule --list-rulesets --json`.
+
+| Release | Output                        | Version | Change        |
+|---------|-------------------------------|---------|---------------|
+| 2.0.0   | `rule --validate --json`      | `1`     | First version |
+| 3.0.0   | `rule --validate --json`      | `2`     | Added `notes` |
+| 3.0.0   | `rule --list-rulesets --json` | `1`     | First version |
+
+### 3.4 Info
+
+Constant: `sources/setup/info.py:INFO_SCHEMA_VERSION` (`sources/subcommands/info/handler.py` before 2.2.0).
+Versions: `info --json`, the `--plain` records (`schema_version=<n>`) and the one-key `--json` queries.
+
+| Release | Version | Change                                                                                          |
+|---------|---------|-------------------------------------------------------------------------------------------------|
+| 2.0.0   | `1`     | First version                                                                                   |
+| 3.0.0   | `2`     | Rule counts `by_ruleset`, `by_package`, `by_language`; `addons`; `report_schema_versions` `[2]` |
+
+### 3.5 Explain
+
+Constant: `sources/constants.py:EXPLAIN_SCHEMA_VERSION`. Versions: `explain --json` and `explain --list --json`.
+
+| Release | Version | Change                                                                                    |
+|---------|---------|-------------------------------------------------------------------------------------------|
+| 2.2.0   | `1`     | First version                                                                             |
+| 3.0.0   | `2`     | Qualified `rule_id`; list entries gain `language`, `ruleset`, `ruleset_title`, `selected` |
+
+### 3.6 Doctor
+
+Constant: `sources/constants.py:DOCTOR_SCHEMA_VERSION`. Versions: `doctor --json`.
+
+| Release | Version | Change                                                                            |
+|---------|---------|-----------------------------------------------------------------------------------|
+| 2.2.0   | `1`     | First version                                                                     |
+| 3.0.0   | `2`     | Group `addons`; checks of the selectors and rulesets; messages with qualified IDs |
+
+### 3.7 Score
+
+Constant: `sources/constants.py:SCORE_SCHEMA_VERSION`. Versions: `score --json`.
+
+| Release | Version | Change                                                            |
+|---------|---------|-------------------------------------------------------------------|
+| 2.2.0   | `1`     | First version                                                     |
+| 3.0.0   | `2`     | `run.rulesets`; `trend` compares only runs with the same rulesets |
+
+### 3.8 Stats
+
+Constant: `sources/constants.py:STATS_SCHEMA_VERSION`. Versions: `stats --json`.
+
+| Release | Version | Change                                                              |
+|---------|---------|---------------------------------------------------------------------|
+| 2.2.0   | `1`     | First version                                                       |
+| 3.0.0   | `2`     | Qualified `rule_id` in rule rows; `run.rulesets`; section `ruleset` |
+
+### 3.9 History
+
+Constant: `sources/insights/history_view.py:HISTORY_SCHEMA_VERSION`. Versions: `history --json`, with `--projects`
+and with `--forget`.
+
+| Release | Version | Change                                                                         |
+|---------|---------|--------------------------------------------------------------------------------|
+| 2.2.0   | `1`     | First version                                                                  |
+| 3.0.0   | `2`     | `runs[].rulesets` and `runs[].addons`; `delta` is `null` across other rulesets |
+
+### 3.10 Watch
+
+Constant: `sources/constants.py:WATCH_JSON_SCHEMA_VERSION`. Versions: the JSON lines of `watch -f json`.
+
+| Release | Version | Change                                                 |
+|---------|---------|--------------------------------------------------------|
+| 2.2.0   | `1`     | First version                                          |
+| 3.0.0   | `2`     | The `report` of each `run` line is the JSON report `2` |
+
+### 3.11 Addons
+
+Constant: `sources/constants.py:ADDONS_SCHEMA_VERSION`. Versions: `addons --json`.
+
+| Release | Version | Change        |
+|---------|---------|---------------|
+| 3.0.0   | `1`     | First version |
+
+### 3.12 Test and update
+
+Constants: `sources/subcommands/test/render.py:TEST_REPORT_VERSION` (`test --format json`, also with `--list`) and
+`sources/subcommands/update/handler.py:UPDATE_REPORT_VERSION` (`update --json`).
+
+| Release | Output               | Version | Change        |
+|---------|----------------------|---------|---------------|
+| 2.0.0   | `test --format json` | `1`     | First version |
+| 2.0.0   | `update --json`      | `1`     | First version |
+
+## 4. Files
+
+### 4.1 Project configuration
+
+Constant: `sources/constants.py:PROJECT_CONFIG_VERSION`, with `MIN_PROJECT_CONFIG_VERSION` (3.0.0) and
+`CONFIG_SECTION_SCHEMAS` (`sources/configs/schema/project.py` before 2.2.0). Versions: `[jccs] version` of
+`.JCCS/.jccs.ini`.
+
+| Release | Version | Change                                                                                    |
+|---------|---------|-------------------------------------------------------------------------------------------|
+| 2.0.0   | `1`     | First version                                                                             |
+| 2.2.0   | `2`     | Sections `[limits]` and `[watch]`                                                         |
+| 3.0.0   | `3`     | Qualified rule IDs; `[rulesets]`, `[addons]`, `[files]`; versions `1` and `2` are refused |
+
+### 4.2 Rule files
+
+Constant: `sources/constants.py:RULE_SCHEMA_VERSION`, with `SUPPORTED_RULE_SCHEMAS`, `RULE_KEY_SCHEMAS` and
+`RULE_SECTION_SCHEMAS` (`sources/rules/loader.py` before 2.2.0). Versions: `[rule] schema` of a rule `.ini` file.
+
+| Release | Version | Change                                                                                  |
+|---------|---------|-----------------------------------------------------------------------------------------|
+| 2.0.0   | `2`     | First published version                                                                 |
+| 2.2.0   | `3`     | `[rule] advice`; schema `2` still loads                                                 |
+| 3.0.0   | `4`     | `[rule] rulesets`, `language`, `requires`; section `[standard]`; `2` and `3` still load |
+
+### 4.3 Presets
+
+Constant: `sources/constants.py:PRESET_SCHEMA_VERSION`, with `MIN_PRESET_SCHEMA_VERSION` (3.0.0). Versions:
+`[preset] schema` of a preset file of `jccs init`.
+
+| Release | Version | Change                                                     |
+|---------|---------|------------------------------------------------------------|
+| 2.2.0   | `1`     | First version                                              |
+| 3.0.0   | `2`     | Qualified rule IDs and `[rulesets]`; schema `1` is refused |
+
+### 4.4 Result cache
+
+Constants: `sources/constants.py:CACHE_SCHEMA_VERSION` (`sources/cache/store.py` in 2.1.0), the table layout and
+entry encoding of `.JCCS/cache/cache.sqlite`; `sources/engine/incremental.py:FILE_KEY_VERSION`, the recipe of the
+per-file keys; `sources/analysis/project.py:DIGEST_VERSION`, the recipe of the dependency digest.
+
+| Release | Schema | File keys | Digest | Change                                                                                       |
+|---------|--------|-----------|--------|----------------------------------------------------------------------------------------------|
+| 2.1.0   | `1`    | `1`       | `1`    | First version                                                                                |
+| 3.0.0   | `2`    | `2`       | `1`    | Keys hold the language, the frontend version and the hints hash of the language (plan 20 §7) |
+
+### 4.5 History store and snapshots
+
+Constants: `sources/constants.py:SCHEMA_VERSION` (`meta.schema_version` of the history database) and
+`sources/constants.py:SNAPSHOT_SCHEMA_VERSION` (the snapshot files of the last full run of each project).
+
+| Release | Store | Snapshot | Change                                                                                  |
+|---------|-------|----------|-----------------------------------------------------------------------------------------|
+| 2.2.0   | `1`   | `1`      | First version: `history.sqlite`, `projects/`                                            |
+| 3.0.0   | `3`   | `2`      | New files `history-3.sqlite`, `projects-3/`; `runs.rulesets`; qualified IDs, `language` |
+
+The store went from `1` to `3`: no release has schema `2`, and no 2.x file is migrated (`devs/docs/sources/insights.md`
+§5.2).
+
+### 4.6 Other files
+
+| Constant                                             | Versions                                | 2.0.0 | 2.1.0 | 2.2.0 | 3.0.0 |
+|------------------------------------------------------|-----------------------------------------|-------|-------|-------|-------|
+| `sources/fixers/journal.py:MANIFEST_VERSION`         | Manifest of a fix journal               | `1`   | `1`   | `1`   | `1`   |
+| `sources/integrations/update/state.py:STATE_VERSION` | Update state file of the global folder  | `1`   | `1`   | `1`   | `1`   |
+| `sources/setup/hooks.py:HOOK_VERSION`                | `# jccs-hook: <n>` line of the git hook | -     | -     | `1`   | `1`   |
+| `sources/ui/state.py:STATE_SCHEMA`                   | `<global>/ui/state.json` of `jccs ui`   | -     | -     | `1`   | `1`   |
+
+## 5. Addon API
+
+Constant: `jccs_api/__init__.py:API_VERSION`, with `API_REVISION`. Versions: the public API of addons; its own
+stability rule is in `devs/docs/jccs_api.md`.
+
+| Release | Version | Change        |
+|---------|---------|---------------|
+| 3.0.0   | `1`     | First version |
+
+## 6. Invariants and limits
+
+INVARIANT: real JSON reports validate against `report.schema.json`, so both carry the same version
+(`JT_APPLICATION_JCCS_Info:JT_info_schema_contract`).
+LIMIT:     no test compares this page with the constants; it is kept by the rule of §1.

@@ -35,7 +35,7 @@ jccs:
   image: python:3.12
   variables:
     GIT_DEPTH: "0"
-    JCCS_VERSION: "2.2.0"
+    JCCS_VERSION: "3.0.0"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -88,6 +88,9 @@ A failing test case looks like this:
   <failure type="C-G7" message="trailing space(s)">src/add.c:12:18: minor [C-G7] trailing space(s)</failure>
 </testcase>
 ```
+
+Since 3.0.0, each test suite also starts with a `<properties>` block that names the ruleset of each language, such as
+`<property name="ruleset.c" value="jccs:epitech" />`.
 
 **GitLab** shows the failed cases in the test summary of the merge request and in the **Tests** tab of the
 pipeline. With [`--summary-only`](../reference/cli/check.md#--summary-only), the report holds one test case per file

@@ -1,20 +1,22 @@
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs import custom_rules, rule_settings
 from sources.configs.editor import edit_config_file
-from sources.configs.project import ProjectConfig, ensure_project_directory, find_project_root, load_project_config
-from sources.constants import CONFIG_FILE_NAME
-from sources.engine.plan import build_plan
+from sources.configs.project import ProjectConfig, ensure_project_directory, find_project_root
+from sources.constants import CONFIG_FILE_NAME, RULESETS_JSON_SCHEMA_VERSION
+from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
 from sources.enums import ExitCode
 from sources.errors.usage import UsageError
 from sources.outputs.terminal.style import Style
 from sources.rules.catalog import RuleCatalog, matches_keyword
 from sources.rules.definition import RuleDefinition
+from sources.rules.rulesets import Ruleset, RulesetSelection
 from sources.rules.validation import RuleValidation, validate_rule_file
+from sources.addons.project import load_project
 from sources.services import Services
 from sources.subcommands.rule.render import RuleState, render_rule_json, render_rule_text, render_rules_json, render_rules_text
 
@@ -22,14 +24,17 @@ from sources.subcommands.rule.render import RuleState, render_rule_json, render_
 # Action flags of `rule`, at most one per run; `list` is the default (plan 02, section 5).
 ACTIONS: tuple[str, ...] = (
     "list", "create", "show", "set", "enable", "disable", "delete", "validate", "reset", "duplicate", "export",
-    "import_rule", "search",
+    "import_rule", "search", "list_rulesets",
 )
 
 # Actions that accept `--category`.
 CATEGORY_ACTIONS: frozenset[str] = frozenset({"list", "search"})
 
+# Actions that accept `--language`.
+LANGUAGE_ACTIONS: frozenset[str] = frozenset({"create"})
+
 # Actions that accept `--json`.
-JSON_ACTIONS: frozenset[str] = frozenset({"list", "show", "search", "validate"})
+JSON_ACTIONS: frozenset[str] = frozenset({"list", "show", "search", "validate", "list_rulesets"})
 
 @dataclass(frozen=True, slots=True)
 class Workspace:
@@ -47,12 +52,15 @@ class Workspace:
             Loaded project config.
         rules_directory : Path
             Directory of the custom rules.
+        addons : Any
+            `AddonSet` of the project (plan 18, section 11.2): its rules are listed and its primitives usable.
     """
 
     root: Path
     config_file: Path
     config: ProjectConfig
     rules_directory: Path
+    addons: Any = None
 
     def custom_file(self, category: str, name: str) -> Path:
         """
@@ -73,14 +81,16 @@ class Workspace:
         return self.rules_directory / category / f"{name}.ini"
 
 
-def _open_workspace(services: Services) -> Workspace:
+def _open_workspace(services: Services, no_addons: bool = False) -> Workspace:
     """
-        Find the project of the working directory, create `.JCCS` when missing and load its config.
+        Find the project of the working directory, create `.JCCS` when missing and load its config with its addons.
 
         Parameters
         ----------
         services : Services
             Process seams.
+        no_addons : bool
+            Whether `--no-addons` was given.
 
         Returns
         ----------
@@ -97,9 +107,9 @@ def _open_workspace(services: Services) -> Workspace:
     root: Path = find_project_root(services.cwd)
     builtin: RuleCatalog = RuleCatalog.load()
     directory: Path = ensure_project_directory(root, builtin.rules.values())
-    config: ProjectConfig = load_project_config(directory)
+    config, addons = load_project(directory, services, no_addons=no_addons)
     rules_directory: Path = config.custom_rules_directory or directory / "rules"
-    return Workspace(root, directory / CONFIG_FILE_NAME, config, rules_directory)
+    return Workspace(root, directory / CONFIG_FILE_NAME, config, rules_directory, addons)
 
 
 def _catalog(workspace: Workspace) -> RuleCatalog:
@@ -123,7 +133,7 @@ def _catalog(workspace: Workspace) -> RuleCatalog:
         IniSyntaxError
             A rule file breaks the INI dialect.
     """
-    return RuleCatalog.load([workspace.rules_directory])
+    return RuleCatalog.load([workspace.rules_directory], custom_prefix=workspace.config.custom_prefix, addons=workspace.addons)
 
 
 def _states(workspace: Workspace, catalog: RuleCatalog) -> list[RuleState]:
@@ -142,8 +152,8 @@ def _states(workspace: Workspace, catalog: RuleCatalog) -> list[RuleState]:
         list[RuleState]
             The states, sorted by rule ID.
     """
-    active: list[str] = [bound.rule.id for bound in build_plan(catalog, workspace.config).rules]
-    return rule_settings.rule_states(catalog, workspace.config, active)
+    plan: ActivePlan = build_plan(catalog, workspace.config)
+    return rule_settings.rule_states(catalog, workspace.config, [bound.rule.id for bound in plan.rules], plan.rulesets)
 
 
 def _edit_config(workspace: Workspace, change: Any) -> None:
@@ -270,7 +280,7 @@ class RuleActions:
             self._out(render_rules_text(states, self.style, with_arguments=keyword is None))
         return ExitCode.OK
 
-    def show(self, workspace: Workspace, category: str, name: str) -> ExitCode:
+    def show(self, workspace: Workspace, reference: str) -> ExitCode:
         """
             `--show`: everything about one rule.
 
@@ -278,10 +288,8 @@ class RuleActions:
             ----------
             workspace : Workspace
                 The project.
-            category : str
-                Category.
-            name : str
-                Rule name.
+            reference : str
+                Qualified ID or code.
 
             Returns
             ----------
@@ -289,12 +297,12 @@ class RuleActions:
                 Always OK.
         """
         catalog: RuleCatalog = _catalog(workspace)
-        rule: RuleDefinition = custom_rules.find_rule(catalog, category, name)
+        rule: RuleDefinition = custom_rules.find_rule(catalog, reference)
         state: RuleState = next(item for item in _states(workspace, catalog) if item.rule.id == rule.id)
         self._out(render_rule_json(state) if self.flags["json"].is_called else render_rule_text(state, self.style))
         return ExitCode.OK
 
-    def create(self, workspace: Workspace, category: str, name: str) -> ExitCode:
+    def create(self, workspace: Workspace, category: str, name: str, language: str | None = None) -> ExitCode:
         """
             `--create`: write a new custom rule skeleton (valid, in preview) and print its path.
 
@@ -306,16 +314,18 @@ class RuleActions:
                 Category.
             name : str
                 Rule name.
+            language : str | None
+                `--language`: language of the rule (None: unset, a C rule).
 
             Returns
             ----------
             ExitCode
                 Always OK.
         """
-        self._out(str(custom_rules.create_rule(workspace.rules_directory, category, name)))
+        self._out(str(custom_rules.create_rule(workspace.rules_directory, category, name, language)))
         return ExitCode.OK
 
-    def set(self, workspace: Workspace, category: str, name: str, key: str, value: str) -> ExitCode:
+    def set(self, workspace: Workspace, reference: str, key: str, value: str) -> ExitCode:
         """
             `--set`: persist a rule argument (or universal key) in the project config.
 
@@ -323,10 +333,8 @@ class RuleActions:
             ----------
             workspace : Workspace
                 The project.
-            category : str
-                Category.
-            name : str
-                Rule name.
+            reference : str
+                Qualified ID or code.
             key : str
                 Argument or key.
             value : str
@@ -337,25 +345,24 @@ class RuleActions:
             ExitCode
                 Always OK.
         """
-        rule: RuleDefinition = custom_rules.find_rule(_catalog(workspace), category, name)
+        rule: RuleDefinition = custom_rules.find_rule(_catalog(workspace), reference)
         rule_settings.validate_setting(rule, key, value)
         section: str = rule_settings.section_name(workspace.config, rule)
         _edit_config(workspace, lambda editor: rule_settings.set_setting(editor, workspace.config, rule, key, value))
         self._out(f"[{section}] {key} = {value}  ({workspace.config_file})")
         return ExitCode.OK
 
-    def toggle(self, workspace: Workspace, category: str, name: str, enabled: bool) -> ExitCode:
+    def toggle(self, workspace: Workspace, reference: str, enabled: bool) -> ExitCode:
         """
-            `--enable` / `--disable`: turn a rule on or off for the project.
+            `--enable` / `--disable`: turn a rule on or off for the project (a rule of a set that is not selected
+            joins the run alone, SET-09).
 
             Parameters
             ----------
             workspace : Workspace
                 The project.
-            category : str
-                Category.
-            name : str
-                Rule name.
+            reference : str
+                Qualified ID or code.
             enabled : bool
                 New state.
 
@@ -364,9 +371,9 @@ class RuleActions:
             ExitCode
                 Always OK.
         """
-        return self.set(workspace, category, name, "enabled", "true" if enabled else "false")
+        return self.set(workspace, reference, "enabled", "true" if enabled else "false")
 
-    def delete(self, workspace: Workspace, category: str, name: str) -> ExitCode:
+    def delete(self, workspace: Workspace, reference: str) -> ExitCode:
         """
             `--delete`: remove a custom rule file and its project settings.
 
@@ -374,18 +381,17 @@ class RuleActions:
             ----------
             workspace : Workspace
                 The project.
-            category : str
-                Category.
-            name : str
-                Rule name.
+            reference : str
+                Qualified ID or code.
 
             Returns
             ----------
             ExitCode
                 Always OK.
         """
-        target: Path = custom_rules.delete_rule(workspace.rules_directory, category, name)
-        self._remove_settings(workspace, (f"{category}/{name}",))
+        rule: RuleDefinition = custom_rules.find_rule(_catalog(workspace), reference)
+        target: Path = custom_rules.delete_rule(workspace.rules_directory, _catalog(workspace), reference)
+        self._remove_settings(workspace, rule.selectors)
         self._out(f"deleted {target}")
         return ExitCode.OK
 
@@ -398,7 +404,7 @@ class RuleActions:
             workspace : Workspace
                 The project.
             selectors : tuple[str, ...]
-                The selectors (the rule ID, plus the aliases of a built-in rule).
+                The selectors (qualified ID, code and aliases).
 
             Returns
             ----------
@@ -408,7 +414,7 @@ class RuleActions:
         if rule_settings.rule_sections(workspace.config, selectors):
             _edit_config(workspace, lambda editor: rule_settings.reset_rule(editor, workspace.config, selectors))
 
-    def reset(self, workspace: Workspace, category: str, name: str) -> ExitCode:
+    def reset(self, workspace: Workspace, reference: str) -> ExitCode:
         """
             `--reset`: bring a rule back to what `--create` produced (custom rule file re-rendered) and remove
             every value set for it in the project config.
@@ -417,47 +423,41 @@ class RuleActions:
             ----------
             workspace : Workspace
                 The project.
-            category : str
-                Category.
-            name : str
-                Rule name.
+            reference : str
+                Qualified ID or code.
 
             Returns
             ----------
             ExitCode
                 Always OK.
         """
-        selectors: tuple[str, ...] = custom_rules.reset_selectors(workspace.rules_directory, category, name)
-        target: Path | None = custom_rules.reset_rule_file(workspace.rules_directory, category, name)
-        self._remove_settings(workspace, selectors)
-        self._out(f"reset {category}/{name}" + (f" ({target} re-rendered)" if target is not None else ""))
+        rule: RuleDefinition = custom_rules.find_rule(_catalog(workspace), reference)
+        target: Path | None = custom_rules.reset_rule_file(workspace.rules_directory, rule)
+        self._remove_settings(workspace, custom_rules.reset_selectors(rule))
+        self._out(f"reset {rule.id}" + (f" ({target} re-rendered)" if target is not None else ""))
         return ExitCode.OK
 
-    def duplicate(self, workspace: Workspace, category: str, name: str, new_name: str) -> ExitCode:
+    def duplicate(self, workspace: Workspace, reference: str) -> ExitCode:
         """
-            `--duplicate`: copy a rule under a new name in the same category, as a custom rule (its Epitech
-            reference, code and aliases are cleared so that selectors stay unique).
+            `--duplicate`: copy a rule of any set into the project as `project:<category>/<name>`, code
+            `PRJ-<code>`, the original code as alias (SET-14).
 
             Parameters
             ----------
             workspace : Workspace
                 The project.
-            category : str
-                Category.
-            name : str
-                Rule name.
-            new_name : str
-                Name of the copy.
+            reference : str
+                Qualified ID or code.
 
             Returns
             ----------
             ExitCode
                 Always OK.
         """
-        self._out(str(custom_rules.duplicate_rule(workspace.rules_directory, lambda: _catalog(workspace), category, name, new_name)))
+        self._out(str(custom_rules.duplicate_rule(workspace.rules_directory, lambda: _catalog(workspace), reference, workspace.config.custom_prefix)))
         return ExitCode.OK
 
-    def export(self, workspace: Workspace, category: str, name: str, destination: Any) -> ExitCode:
+    def export(self, workspace: Workspace, reference: str, destination: Any) -> ExitCode:
         """
             `--export`: write the rule definition with its effective argument values (project config applied).
 
@@ -465,10 +465,8 @@ class RuleActions:
             ----------
             workspace : Workspace
                 The project.
-            category : str
-                Category.
-            name : str
-                Rule name.
+            reference : str
+                Qualified ID or code.
             destination : Any
                 Destination path.
 
@@ -478,9 +476,9 @@ class RuleActions:
                 Always OK.
         """
         catalog: RuleCatalog = _catalog(workspace)
-        rule: RuleDefinition = custom_rules.find_rule(catalog, category, name)
+        rule: RuleDefinition = custom_rules.find_rule(catalog, reference)
         configured: dict[str, str] = rule_settings.configured_values(workspace.config, rule)
-        self._out(str(custom_rules.export_rule(catalog, category, name, configured, workspace.config_file, self._path(destination))))
+        self._out(str(custom_rules.export_rule(catalog, rule.id, configured, workspace.config_file, self._path(destination))))
         return ExitCode.OK
 
     def import_rule(self, workspace: Workspace, source_value: Any) -> ExitCode:
@@ -499,13 +497,61 @@ class RuleActions:
             ExitCode
                 Always OK.
         """
-        self._out(str(custom_rules.import_rule(workspace.rules_directory, lambda: _catalog(workspace), self._path(source_value))))
+        self._out(str(custom_rules.import_rule(workspace.rules_directory, lambda: _catalog(workspace), self._path(source_value), workspace.config.custom_prefix)))
+        return ExitCode.OK
+
+    def list_rulesets(self, workspace: Workspace) -> ExitCode:
+        """
+            `--list-rulesets`: every ruleset of every language, with its prefix, default and selected state, its
+            number of rules and the categories its guide is silent on (plan 22, section 7).
+
+            Parameters
+            ----------
+            workspace : Workspace
+                The project.
+
+            Returns
+            ----------
+            ExitCode
+                Always OK.
+        """
+        catalog: RuleCatalog = _catalog(workspace)
+        selection: RulesetSelection | None = build_plan(catalog, workspace.config).rulesets
+        chosen: frozenset[str] = selection.qualified if selection is not None else frozenset()
+        counts: dict[str, int] = {}
+        for rule in catalog.rules.values():
+            if rule.qualified_set is not None:
+                counts[rule.qualified_set] = counts.get(rule.qualified_set, 0) + 1
+        sets: list[Ruleset] = list(catalog.rulesets.rulesets.values())
+        if self.flags["json"].is_called:
+            self._out(json.dumps({"schema_version": RULESETS_JSON_SCHEMA_VERSION, "rulesets": [
+                {
+                    "id": ruleset.qualified, "package": ruleset.package, "name": ruleset.name, "language": ruleset.language,
+                    "title": ruleset.title, "summary": ruleset.summary, "code_prefix": ruleset.code_prefix,
+                    "default": ruleset.default, "selected": ruleset.qualified in chosen, "rules": counts.get(ruleset.qualified, 0),
+                    "silent": list(ruleset.silent),
+                    "standard": {"name": ruleset.standard.name, "version": ruleset.standard.version, "url": ruleset.standard.url},
+                }
+                for ruleset in sets
+            ]}, indent=2, ensure_ascii=False))
+            return ExitCode.OK
+        id_width: int = max((len(ruleset.qualified) for ruleset in sets), default=2)
+        lines: list[str] = [self.style.bold(f"{'RULESET':<{id_width}}  LANGUAGE  PREFIX  RULES  STATE")]
+        for ruleset in sets:
+            state: str = ("selected" if ruleset.qualified in chosen else "-") + (", default" if ruleset.default else "")
+            lines.append(f"{ruleset.qualified:<{id_width}}  {ruleset.language:<8}  {ruleset.code_prefix:<6}  {counts.get(ruleset.qualified, 0):>5}  {state}")
+            lines.append(f"{'':<{id_width}}  {self.style.dim(ruleset.title + (': ' + ruleset.summary if ruleset.summary else ''))}")
+            if ruleset.silent:
+                lines.append(f"{'':<{id_width}}  {self.style.dim('Not covered by its guide: ' + ', '.join(ruleset.silent))}")
+        self._out("\n".join(lines))
         return ExitCode.OK
 
     def validate(self, path_value: Any) -> ExitCode:
         """
-            `--validate`: check a rule file (schema 2) and run its examples. Prints "path: valid", or one
-            "path:line: message" per problem.
+            `--validate`: every check of a rule file (sources/rules/validation.py): syntax, schema, location, code
+            prefix, clashes with the other rules, references, binding, project settings and activity, examples. Prints
+            "path: valid", or one "path:line: message" per problem, then one "path: note: ..." per note (notes never
+            make the file invalid).
 
             Parameters
             ----------
@@ -521,13 +567,32 @@ class RuleActions:
         path: Path = result.path
         if self.flags["json"].is_called:
             self._out(json.dumps(result.payload(), indent=2))
-        elif result.valid:
-            self._out(f"{path}: valid")
         else:
+            if result.valid:
+                self._out(f"{path}: valid")
             for problem in result.problems:
                 location: str = f"{path}:{problem['line']}" if problem["line"] else str(path)
                 self._out(f"{location}: {problem['message']}" + (f" ({problem['hint']})" if problem["hint"] else ""))
+            for note in result.notes:
+                self._out(f"{path}: note: {note['message']}" + (f" ({note['hint']})" if note["hint"] else ""))
         return ExitCode.OK if result.valid else ExitCode.CONFIG
+
+
+def _one(value: Any) -> str:
+    """
+        The single value of a one-value flag (the parser gives a bare value or a 1-tuple).
+
+        Parameters
+        ----------
+        value : Any
+            Flag value.
+
+        Returns
+        ----------
+        str
+            The value.
+    """
+    return str(value[0] if isinstance(value, tuple) else value)
 
 
 def _selected_action(flags: CommandArguments) -> str:
@@ -547,11 +612,16 @@ def _selected_action(flags: CommandArguments) -> str:
         Raises
         ----------
         UsageError
-            `--category` or `--json` used with an action that does not accept it.
+            `--category`, `--language` or `--json` used with an action that does not accept it, or an unknown
+            `--language`.
     """
     action: str = next((name for name in ACTIONS if flags[name].is_called), "list")
     if flags["category"].is_called and action not in CATEGORY_ACTIONS:
         raise UsageError("--category only applies to --list and --search.")
+    if flags["language"].is_called:
+        if action not in LANGUAGE_ACTIONS:
+            raise UsageError("--language only applies to --create.")
+        custom_rules.check_language(_one(flags["language"].value))
     if flags["json"].is_called and action not in JSON_ACTIONS:
         raise UsageError("--json only applies to --list, --show, --search and --validate.")
     return action
@@ -584,27 +654,31 @@ def run_rule(arguments: ParsedArguments, services: Services) -> ExitCode:
     actions: RuleActions = RuleActions(services, flags, style)
     if action == "validate":
         return actions.validate(flags["validate"].value[0] if isinstance(flags["validate"].value, tuple) else flags["validate"].value)
-    workspace: Workspace = _open_workspace(services)
+    workspace: Workspace = _open_workspace(services, bool(arguments.value("no_addons")))
+    if flags["ruleset"].value:
+        workspace = replace(workspace, config=with_ruleset_flags(workspace.config, _catalog(workspace), flags["ruleset"].value))
     value: Any = flags[action].value
     match action:
         case "list":
             return actions.list(workspace)
+        case "list_rulesets":
+            return actions.list_rulesets(workspace)
         case "search":
             return actions.list(workspace, value)
         case "show":
-            return actions.show(workspace, *value)
+            return actions.show(workspace, _one(value))
         case "create":
-            return actions.create(workspace, *value)
+            return actions.create(workspace, *value, language=_one(flags["language"].value) if flags["language"].is_called else None)
         case "set":
             return actions.set(workspace, *value)
         case "enable" | "disable":
-            return actions.toggle(workspace, *value, enabled=action == "enable")
+            return actions.toggle(workspace, _one(value), enabled=action == "enable")
         case "delete":
-            return actions.delete(workspace, *value)
+            return actions.delete(workspace, _one(value))
         case "reset":
-            return actions.reset(workspace, *value)
+            return actions.reset(workspace, _one(value))
         case "duplicate":
-            return actions.duplicate(workspace, *value)
+            return actions.duplicate(workspace, _one(value))
         case "export":
             return actions.export(workspace, *value)
         case "import_rule":

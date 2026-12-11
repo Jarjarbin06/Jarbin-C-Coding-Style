@@ -12,6 +12,7 @@ from sources.analysis.source import SourceFile, build_source_file
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, build_unit, lex_unit
 from sources.enums import FileKind
+from sources.errors.config import ConfigError
 
 
 # Version of the dependency digest rule; changing the rule changes every digest.
@@ -234,6 +235,13 @@ class ProjectContext:
             Macro definitions by name.
         includes : Mapping[str, tuple[IncludeFact, ...]]
             `#include` directives by including file.
+        languages : Any
+            The LanguageRegistry of the run: frontend and file kinds of every language (plan 20).
+        addon_settings : Mapping[str, Mapping[str, Any]]
+            Typed `[addon:<name>]` values, read by addon primitives through `ProjectView.settings` (plan 18, 7.3).
+        project_files : Mapping[str, str]
+            Text of the project files the languages of the run declare (`Language.project_files`), by relative path,
+            read once from the project root; each frontend receives those of its language (`frontend`).
     """
 
     root: str
@@ -249,6 +257,9 @@ class ProjectContext:
     typedefs: Mapping[str, tuple[Located[TypedefFact], ...]]
     macros: Mapping[str, tuple[Located[MacroFact], ...]]
     includes: Mapping[str, tuple[IncludeFact, ...]]
+    languages: Any = None
+    addon_settings: Mapping[str, Mapping[str, Any]] = field(default_factory=lambda: MappingProxyType({}))
+    project_files: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     _memo: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     def file(self, path: str) -> SourceFile:
@@ -287,6 +298,163 @@ class ProjectContext:
                 The unit, or None when the file is not a C/H file of the project.
         """
         return self.units[path] if path in self.units else None
+
+    def frontend(self, language: str) -> Any:
+        """
+            Frontend of a language configured for this project: `LanguageFrontend.with_settings` with the
+            `[addon:<name>]` values of the addon that provides the language (plan 24, section 6), then
+            `with_project_files` with the project files the language declares, built once.
+
+            Parameters
+            ----------
+            language : str
+                The language ("" for `other` files).
+
+            Returns
+            ----------
+            Any
+                The LanguageFrontend, or None for `other` files and languages without frontend.
+        """
+        if not language or self.languages is None:
+            return None
+        frontends: dict[str, Any] = self._memo.setdefault("frontends", {})
+        if language not in frontends:
+            frontend: Any = self.languages.frontend(language)
+            origin: Any = self.languages.origin(language) if frontend is not None and hasattr(self.languages, "origin") else None
+            if frontend is not None and origin is not None:
+                frontend = frontend.with_settings(self.addon_settings.get(origin.addon, MappingProxyType({})))
+                frontend = frontend.with_project_files({path: self.project_files[path] for path in origin.project_files if path in self.project_files})
+            frontends[language] = frontend
+        return frontends[language]
+
+    def language_hints(self, language: str) -> Mapping[str, Any]:
+        """
+            Result of the `hints` pre-pass of a language over its files (built once). A frontend that raises gives
+            empty hints and an analysis failure on every file of the language (`analysis_failure`), except for a
+            `ConfigError`: a setting or a project file the frontend refuses stops the run as a configuration error.
+
+            Parameters
+            ----------
+            language : str
+                The language.
+
+            Returns
+            ----------
+            Mapping[str, Any]
+                The hints (empty without frontend or when the pre-pass raised).
+
+            Raises
+            ----------
+            ConfigError
+                The pre-pass refused a setting or a project file (the addon's own subclass).
+        """
+        key: str = f"hints:{language}"
+        if key not in self._memo:
+            frontend: Any = self.frontend(language)
+            hints: Mapping[str, Any] = MappingProxyType({})
+            if frontend is not None:
+                try:
+                    hints = frontend.hints([item for item in self.files.values() if item.language == language and not item.binary and item.skipped is None], {})
+                except ConfigError:
+                    raise
+                except Exception as error:  # noqa: BLE001 - a frontend bug is reported as jccs/analysis-error
+                    self._memo.setdefault("hint_failures", {})[language] = error
+            self._memo[key] = hints
+        return self._memo[key]
+
+    def hints_failure(self, language: str) -> BaseException | None:
+        """
+            Exception the `hints` pre-pass of a language raised, once `language_hints(language)` was asked.
+
+            Parameters
+            ----------
+            language : str
+                The language.
+
+            Returns
+            ----------
+            BaseException | None
+                The exception, or None.
+        """
+        failure: BaseException | None = self._memo.get("hint_failures", {}).get(language)
+        return failure
+
+    def language_unit(self, path: str) -> Any:
+        """
+            Analysis of any file by the frontend of its language (plan 20, LANG-06): the CUnit of a C file, the unit
+            of the language's frontend otherwise (built on first access and kept). A frontend that raises on the file
+            gives None and an analysis failure (`analysis_failure`, plan 20 section 6.3).
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+
+            Returns
+            ----------
+            Any
+                The unit, or None for `other` files, files without content, languages without frontend and files
+                whose analysis raised.
+        """
+        if path in self.units:
+            return self.units[path]
+        source: SourceFile | None = self.files.get(path)
+        if source is None or not source.language or source.binary or source.skipped is not None or self.languages is None:
+            return None
+        frontend: Any = self.frontend(source.language)
+        if frontend is None:
+            return None
+        cache: dict[str, Any] = self._memo.setdefault("language_units", {})
+        if path not in cache:
+            hints: Mapping[str, Any] = self.language_hints(source.language)
+            if self.hints_failure(source.language) is not None:
+                cache[path] = None
+            else:
+                try:
+                    cache[path] = frontend.analyse(source, hints)
+                except Exception as error:  # noqa: BLE001 - a frontend bug is reported as jccs/analysis-error
+                    self._memo.setdefault("unit_failures", {})[path] = error
+                    cache[path] = None
+        return cache[path]
+
+    def analysis_failure(self, path: str) -> BaseException | None:
+        """
+            Exception the frontend raised while analysing a file (its `hints` pre-pass or its `analyse`), once
+            `language_unit(path)` was asked.
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+
+            Returns
+            ----------
+            BaseException | None
+                The exception, or None when the analysis did not raise (or did not run yet).
+        """
+        failure: BaseException | None = self._memo.get("unit_failures", {}).get(path)
+        if failure is not None:
+            return failure
+        source: SourceFile | None = self.files.get(path)
+        if source is None or "language_units" not in self._memo or path not in self._memo["language_units"]:
+            return None
+        return self.hints_failure(source.language)
+
+    def files_of_language(self, language: str) -> tuple[SourceFile, ...]:
+        """
+            Files of a language, sorted by path.
+
+            Parameters
+            ----------
+            language : str
+                The language ("" for `other` files).
+
+            Returns
+            ----------
+            tuple[SourceFile, ...]
+                The files.
+        """
+        return tuple(source for source in self.files.values() if source.language == language)
 
     def files_of_kind(self, *kinds: FileKind) -> tuple[SourceFile, ...]:
         """
@@ -586,6 +754,11 @@ def build_project_context(
         facts: Mapping[str, FileFacts] | None = None,
         lexical_names: Mapping[str, frozenset[str]] | None = None,
         extra_type_names: Iterable[str] = (),
+        languages: Any = None,
+        checked: Iterable[str] | None = None,
+        file_kinds: Iterable[tuple[str, str]] = (),
+        addon_settings: Mapping[str, Mapping[str, Any]] | None = None,
+        project_files: Mapping[str, str] | None = None,
 ) -> ProjectContext:
     """
         Load a whole project: decode every file, collect the typedef names of the whole project (lexing only),
@@ -608,18 +781,36 @@ def build_project_context(
             Known `lexical_typedef_names` by path (same content); the other files are lexed.
         extra_type_names : Iterable[str]
             Typedef names declared outside these files (re-analysis of one file of a larger project).
+        languages : Any
+            LanguageRegistry of the run (None: the vanilla languages, C and Make).
+        checked : Iterable[str] | None
+            Languages checked (`[jccs] languages`); files of the others are `other` (None: every language).
+        file_kinds : Iterable[tuple[str, str]]
+            `[files]` entries as (glob, value), applied before detection (plan 20, section 3.3).
+        addon_settings : Mapping[str, Mapping[str, Any]] | None
+            Typed `[addon:<name>]` values of the project.
+        project_files : Mapping[str, str] | None
+            Text of the declared project files, by relative path (`sources/engine/scanner.py:read_project_files`).
 
         Returns
         ----------
         ProjectContext
             The project context.
     """
+    from sources.languages.kinds import assign_kind
+    from sources.languages.registry import VANILLA_LANGUAGES
+
+    registry: Any = languages if languages is not None else VANILLA_LANGUAGES
+    entries: tuple[tuple[str, str], ...] = tuple(file_kinds)
+    checked_languages: tuple[str, ...] | None = tuple(checked) if checked is not None else None
     known_facts: Mapping[str, FileFacts] = facts or {}
     known_names: Mapping[str, frozenset[str]] = lexical_names or {}
     files: dict[str, SourceFile] = {}
     for path in sorted(set(contents) | set(skipped or {})):
         reason: str | None = (skipped or {}).get(path)
-        files[path] = build_source_file(path, b"" if reason else contents[path], skipped=reason)
+        raw: bytes = b"" if reason else contents[path]
+        kind: str = assign_kind(path, raw[:256], registry=registry.kinds, languages=checked_languages, files=entries)
+        files[path] = build_source_file(path, raw, skipped=reason, kind=kind, language=registry.kinds.language_of(kind))
     c_files: dict[str, SourceFile] = {path: source for path, source in files.items() if source.is_c_like}
     tokens: dict[str, tuple[Token, ...]] = {}
     type_names: set[str] = set(extra_type_names)
@@ -654,4 +845,7 @@ def build_project_context(
         typedefs=_group((item.name, Located(path, item)) for path, data in ordered for item in data.typedefs),
         macros=_group((item.name, Located(path, item)) for path, data in ordered for item in data.macros),
         includes=MappingProxyType({path: data.includes for path, data in ordered}),
+        languages=registry,
+        addon_settings=MappingProxyType(dict(addon_settings or {})),
+        project_files=MappingProxyType(dict(project_files or {})),
     )

@@ -1,7 +1,8 @@
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from sources.ui.backend.rules import COPY_LIMIT, ChangeKind, ChangePreview, FileOutcome, ImportCheck, PendingChange, RulesModel, RuleView, SaveOutcome, Validation
+from sources.constants import PROJECT_PACKAGE
+from sources.ui.backend.rules import COPY_LIMIT, NOT_SELECTED, ChangeKind, ChangePreview, FileOutcome, ImportCheck, PendingChange, RulesModel, RuleView, SaveOutcome, Validation
 from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.modals.dialogs import ChoiceModal, InputModal
@@ -170,7 +171,7 @@ class RulesActions:
             return False
         if "[rules] enable" in origin:
             return True
-        return view.status != "preview"
+        return view.selected and view.status != "preview"
 
     def check_is_on(self, view: RuleView, check_id: str) -> bool:
         """
@@ -198,7 +199,8 @@ class RulesActions:
 
     def rule_state(self, view: RuleView) -> str:
         """
-            Tri-state of a rule with the pending changes (`on`, `partly`, `off`).
+            State of a rule with the pending changes (`on`, `partly`, `off`, or `not selected` for an off rule of a
+            set the run does not use).
 
             Parameters
             ----------
@@ -211,7 +213,7 @@ class RulesActions:
                 The state.
         """
         if not self.rule_is_on(view):
-            return "off"
+            return "off" if view.selected else NOT_SELECTED
         return "on" if all(self.check_is_on(view, check.id) for check in view.checks) else "partly"
 
     def set_rule_on(self, view: RuleView, on: bool, origin: str) -> None:
@@ -297,14 +299,14 @@ class RulesActions:
             state: str = self.rule_state(view)
             if state == "on":
                 self.set_rule_on(view, False, "catalogue")
-            elif state == "off":
+            elif state in ("off", NOT_SELECTED):
                 self.set_rule_on(view, True, "catalogue")
             else:
                 for check in view.checks:
                     if not self.check_is_on(view, check.id):
                         self.set_check_on(view, check.id, True, "catalogue")
             return
-        views: list[RuleView] = [model.rules[rule_id] for rule_id in shown if model.rules[rule_id].category == ref.category]
+        views: list[RuleView] = [model.rules[rule_id] for rule_id in shown if ref.category in model.rules[rule_id].group_keys]
         if not views:
             return
         every_on: bool = all(self.rule_state(view) == "on" for view in views)
@@ -675,7 +677,7 @@ class RulesActions:
             if ref is None or ref.kind == "category" or catalogue.filters_focused():
                 shown: list[str] = catalogue.shown_rules()
                 if ref is not None and ref.kind == "category" and not catalogue.filters_focused():
-                    shown = [rule_id for rule_id in shown if model.rules[rule_id].category == ref.category]
+                    shown = [rule_id for rule_id in shown if ref.category in model.rules[rule_id].group_keys]
                 self.copy_payload(self.jccs.backend.rules.rules_list_json(model, shown), "rule --list --json", "rules.json")
                 return
         view: RuleView | None = self.current_rule()
@@ -797,9 +799,10 @@ class RulesActions:
         def created(answer: Any) -> None:
             if not answer:
                 return
-            category, name = answer
-            self._submit_write(f"Create {category}/{name}", ("rule", "--create", category, name),
-                               self.jccs.backend.rules.create_body(model, category, name), lambda job: self._created(job, f"{category}/{name}"))
+            category, name, language = answer
+            command: tuple[str, ...] = ("rule", "--create", category, name) + (("--language", language) if language else ())
+            self._submit_write(f"Create {category}/{name}", command, self.jccs.backend.rules.create_body(model, category, name, language),
+                               lambda job: self._created(job, f"{PROJECT_PACKAGE}:{category}/{name}"))
         self.jccs.push_screen(NewRuleModal(model, self.jccs.backend.rules), created)
 
     def _created(self, job: Job, rule_id: str) -> None:
@@ -848,7 +851,8 @@ class RulesActions:
 
     def duplicate_flow(self, rule_id: str) -> None:
         """
-            Ask the new name (default `<name>_copy`), then `rule --duplicate`.
+            Confirm, then `rule --duplicate <id>`: the copy is `project:<category>/<name>` with the code
+            `PRJ-<code>` and the original code as alias; there is no name to choose (SET-14).
 
             Parameters
             ----------
@@ -865,17 +869,20 @@ class RulesActions:
         def run(model: RulesModel) -> None:
             if not self._custom_ok() or rule_id not in model.rules:
                 return
-            category, _, name = rule_id.partition("/")
+            target_id, code, refusal = self.jccs.backend.rules.duplicate_target(model, rule_id)
+            if refusal is not None:
+                self.jccs.toast(refusal, "warning")
+                return
+            view: RuleView = model.rules[rule_id]
 
-            def named(new_name: Any) -> None:
-                if not new_name:
-                    return
-                self._submit_write(f"Duplicate {rule_id}", ("rule", "--duplicate", category, name, new_name),
-                                   self.jccs.backend.rules.duplicate_body(model, rule_id, new_name),
-                                   lambda job: self._file_done(job, f"Cannot duplicate {rule_id}", f"{category}/{new_name}"))
-            self.jccs.push_screen(InputModal(f"Duplicate {model.rules[rule_id].code} as a custom rule", f"Name of the copy (category {category})",
-                                             f"{name}_copy", validate=lambda value: self.jccs.backend.rules.check_new_name(model, category, value),
-                                             confirm="Duplicate"), named)
+            def duplicate() -> None:
+                self._submit_write(f"Duplicate {rule_id}", ("rule", "--duplicate", rule_id),
+                                   self.jccs.backend.rules.duplicate_body(model, rule_id),
+                                   lambda job: self._file_done(job, f"Cannot duplicate {rule_id}", target_id))
+            alias: str = f"; {view.code} stays its alias" if view.code != view.rule_id else ""
+            self.jccs.confirm(f"Duplicate {view.code} as {target_id}?",
+                              f"The copy is the custom rule {target_id}, code {code}{alias}. It runs with every ruleset.",
+                              "Duplicate", duplicate)
         pane.ensure_model(run)
 
     def _file_done(self, job: Job, title: str, open_rule: str | None) -> None:
@@ -936,8 +943,7 @@ class RulesActions:
             body.append("Kept: " + ", ".join(kept))
 
         def delete() -> None:
-            category, _, name = view.rule_id.partition("/")
-            self._submit_write(f"Delete {view.rule_id}", ("rule", "--delete", category, name), self.jccs.backend.rules.delete_body(model, view.rule_id),
+            self._submit_write(f"Delete {view.rule_id}", ("rule", "--delete", view.rule_id), self.jccs.backend.rules.delete_body(model, view.rule_id),
                                lambda job: self._deleted(job, view.rule_id))
         self.jccs.confirm(f"Delete {view.rule_id}?", "\n".join(body), "Delete", delete, destructive=True)
 
@@ -997,12 +1003,10 @@ class RulesActions:
             hunks.append(Hunk("Reset replaces the whole file with the template", tuple(file_diff)))
         if config_diff:
             hunks.append(Hunk(f"Remove every setting of {view.code} from {model.config_label}", tuple(config_diff)))
-        category, _, name = view.rule_id.partition("/")
-
         def answer(accepted: Any) -> None:
             if accepted is None:
                 return
-            self._submit_write(f"Reset {view.rule_id}", ("rule", "--reset", category, name), self.jccs.backend.rules.reset_body(model, view.rule_id),
+            self._submit_write(f"Reset {view.rule_id}", ("rule", "--reset", view.rule_id), self.jccs.backend.rules.reset_body(model, view.rule_id),
                                lambda job: self._reset_done(job, view.rule_id))
         title: str = (f"Reset {view.rule_id}?" if file_diff else f"Remove every setting of {view.code} from {model.config_label}?")
         self.jccs.push_screen(SettingsDiffModal(title, hunks, confirm="Reset", default_cancel=True), answer)
@@ -1077,8 +1081,7 @@ class RulesActions:
                 self.jccs.toast(f"'{target}' already exists. Delete it first, or choose another name.", "error")
                 self._export_pick(model, view, str(target))
                 return
-            category, _, name = view.rule_id.partition("/")
-            self.jccs.submit(JobSpec(JobKind.EXPORT, f"Export {view.rule_id}", ("rule", "--export", category, name, str(target)),
+            self.jccs.submit(JobSpec(JobKind.EXPORT, f"Export {view.rule_id}", ("rule", "--export", view.rule_id, str(target)),
                                      self.jccs.backend.rules.export_body(model, view.rule_id, target), cwd=model.root,
                                      on_done=lambda job: self._file_done(job, f"Cannot export {view.rule_id}", None)))
         self.jccs.push_screen(FilePickerModal(f"Export {view.code} to", model.root, value=value, confirm="Export"), chosen)
@@ -1148,14 +1151,14 @@ class RulesActions:
                     run()
                 return
             if choice == "as":
-                category: str = check.rule_id.partition("/")[0]
+                category, _, old_name = check.rule_id.partition(":")[2].partition("/")
 
                 def named(new_name: Any) -> None:
                     if new_name:
-                        self._submit_write(f"Import {check.source.name} as {category}/{new_name}", ("#", "(no jccs rule command: import as)"),
+                        self._submit_write(f"Import {check.source.name} as {PROJECT_PACKAGE}:{category}/{new_name}", ("#", "(no jccs rule command: import as)"),
                                            self.jccs.backend.rules.import_body(model, check, "as", new_name),
-                                           lambda job: self._file_done(job, "Cannot import the rule", f"{category}/{new_name}"))
-                self.jccs.push_screen(InputModal("Import as", f"New name (category {category})", check.rule_id.partition("/")[2] + "_imported",
+                                           lambda job: self._file_done(job, "Cannot import the rule", f"{PROJECT_PACKAGE}:{category}/{new_name}"))
+                self.jccs.push_screen(InputModal("Import as", f"New name (category {category})", old_name + "_imported",
                                                  validate=lambda value: self.jccs.backend.rules.check_new_name(model, category, value),
                                                  confirm="Import"), named)
                 return

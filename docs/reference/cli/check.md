@@ -14,6 +14,7 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--exclude`](#--exclude)
 - [`--only`](#--only)
 - [`--override`](#--override)
+- [`--ruleset`](#--ruleset)
 - [`--silent`](#--silent)
 - [`--super-silent`](#--super-silent)
 - [`--extreme-silent`](#--extreme-silent)
@@ -54,6 +55,7 @@ Scan the project against rules. Every flag of `jccs check`, in the order of `jcc
 - [`--fix`](#--fix)
 - [`--diff`](#--diff)
 - [`--no-backup`](#--no-backup)
+- [`--unsafe-fixes`](#--unsafe-fixes)
 - [`--rollback`](#--rollback)
 - [Global flags](#global-flags)
 - [Exit codes](#exit-codes)
@@ -105,31 +107,47 @@ jccs check --exclude tests build
 
 ## `--only`
 
-| Syntax                             | Default | Since |
-|------------------------------------|---------|-------|
-| `-R, --only <category> <rule> ...` | none    | 2.0.0 |
+| Syntax                      | Default | Since |
+|-----------------------------|---------|-------|
+| `-R, --only <selector> ...` | none    | 2.0.0 |
 
-Restrict this run to specific rule(s). Takes one or more `<category>` `<rule>` groups after the flag. Can be given
-several times; the values add up.
+Restrict this run to specific rule(s): qualified IDs, groups such as jccs:epitech/functions/*, codes or code patterns
+such as C-F*. Takes one or more `<selector>` values after the flag. Can be given several times; the values add up.
 
 Example:
 
 ```bash
-jccs check --only functions number_of_lines
+jccs check --only C-F4
 ```
 
 ## `--override`
 
-| Syntax                                           | Default | Since |
-|--------------------------------------------------|---------|-------|
-| `-S, --override <category> <rule> <arg> <value>` | none    | 2.0.0 |
+| Syntax                                | Default | Since |
+|---------------------------------------|---------|-------|
+| `-S, --override <rule> <arg> <value>` | none    | 2.0.0 |
 
-Override a rule argument for this run only, not persisted. Can be given several times; the values add up.
+Override a rule argument for this run only, not persisted (rule: qualified ID or code). Can be given several times; the
+values add up.
 
 Example:
 
 ```bash
-jccs check --override functions number_of_lines max_lines 25
+jccs check --override C-F4 max_lines 25
+```
+
+## `--ruleset`
+
+| Syntax                       | Default | Since |
+|------------------------------|---------|-------|
+| `--ruleset <[language=]set>` | none    | 3.0.0 |
+
+Ruleset of a language for this run (repeatable): linux, or c=linux; wins over [rulesets]. Can be given several times;
+the values add up.
+
+Example:
+
+```bash
+jccs check --ruleset linux
 ```
 
 ## `--silent`
@@ -738,6 +756,21 @@ Example:
 jccs check --fix --no-backup
 ```
 
+## `--unsafe-fixes`
+
+| Syntax           | Default | Since |
+|------------------|---------|-------|
+| `--unsafe-fixes` | off     | 3.0.0 |
+
+With --fix, also apply the unsafe fixes (checks with fix = unsafe: they may change tokens, not only layout). Requires
+[`--fix`](#--fix).
+
+Example:
+
+```bash
+jccs check --fix --unsafe-fixes
+```
+
 ## `--rollback`
 
 | Syntax            | Default | Since |
@@ -756,7 +789,7 @@ jccs check --rollback latest
 ## Global flags
 
 These flags of `jccs` are also accepted after `check`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
+[`--no-color`](global.md#--no-color), [`--no-addons`](global.md#--no-addons), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

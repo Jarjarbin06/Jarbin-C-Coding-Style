@@ -4,7 +4,7 @@ Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sourc
          sources/enums.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
-         devs/plans/17-terminal-ui.md
+         devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
@@ -13,7 +13,8 @@ packages.
 ## 1. Responsibility
 
 `sources/` is the JCCS import package. Its top-level modules hold what every package shares; everything else lives
-in a package with its own page (section 7).
+in a package with its own page (section 7). `jccs_api/`, next to it, is the public API for addons
+(`devs/docs/jccs_api.md`); no module of `sources` outside `sources/addons/` imports it.
 
 | File             | Holds                                                            |
 |------------------|------------------------------------------------------------------|
@@ -53,17 +54,20 @@ Standard streams are flushed in a `finally` block; flush errors are ignored.
 
 ## 3. services.py
 
-`sources/services.py:Services` is a frozen dataclass of the process seams: `stdin`, `stdout`, `stderr`, `env`, `cwd`.
-Handlers receive it and never read `sys.stdin`, `sys.stdout`, `os.environ` or `Path.cwd()` themselves.
+`sources/services.py:Services` is a frozen dataclass of the process seams: `stdin`, `stdout`, `stderr`, `env`, `cwd`,
+and `addon_candidates`. Handlers receive it and never read `sys.stdin`, `sys.stdout`, `os.environ` or `Path.cwd()`
+themselves.
 
 | Member                   | Role                                                                                                  |
 |--------------------------|-------------------------------------------------------------------------------------------------------|
 | `Services.from_process`  | Real streams, a frozen copy of `os.environ`, the current directory                                    |
 | `Services.is_tty`        | Whether a stream is a terminal (false on any error)                                                   |
 | `Services.color_enabled` | Off with a flag, `NO_COLOR` or `JCCS_NO_COLOR`; on with `FORCE_COLOR`; else tty and `TERM` not `dumb` |
+| `Services.candidates`    | `addon_candidates` when injected, else `sources/addons/discovery.py:find_candidates(env, cwd)`        |
 
 Tests build `Services(io.StringIO(), stdout, stderr, env, cwd)` and call `main` in-process
-(`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Entry.py:run_main`).
+(`tests/JT/APPLICATION/JT_APPLICATION_JCCS_Entry.py:run_main`). The addon tests also pass `addon_candidates`, so that
+no test reads the entry points of the real environment (ADD-15, `devs/docs/sources/addons.md`).
 
 ## 4. constants.py
 
@@ -92,28 +96,30 @@ DOCTOR_FLAGS                                         -> DOCTOR_COMMAND
 INIT_FLAGS                                           -> INIT_COMMAND
 PROMPT_FLAGS              + PROMPT_EXCLUSIVE_GROUPS  -> PROMPT_COMMAND
 UI_FLAGS                                             -> UI_COMMAND
-ROOT_COMMAND              program name, GLOBAL_FLAGS, the fourteen subcommands
+ADDONS_FLAGS              + ADDONS_EXCLUSIVE_GROUPS  -> ADDONS_COMMAND
+ROOT_COMMAND              program name, GLOBAL_FLAGS, the fifteen subcommands
 ```
 
 Each subcommand block starts with a banner comment (`# === ... ===`), and every `FlagSpec` has a one-line comment
 above it. The tree is data only: parsing (`sources/cli/parser.py`), help (`sources/cli/help.py`) and shell completion
 (`sources/cli/completion.py`) are generated from it.
 
-Shared constants of `jccs explain` sit before the CLI tree: `CATEGORY_PAGES` and `REPOSITORY_FILE_URL` (reference
-links, also used by `scripts/generate_docs.py`), `INTERNAL_CODE_PREFIX`, `EXPLAIN_SUGGESTION_COUNT`,
-`EXPLAIN_SUGGESTION_CUTOFF`, `EXPLAIN_INDENT`, `EXPLAIN_SCHEMA_VERSION`, `EXPLAIN_WRAP_WIDTH`, `EXPLAIN_SEPARATOR`,
-the example truncation budget (`EXAMPLE_LINE_BUDGET`, `EXAMPLE_HEAD_LINES`, `EXAMPLE_CONTEXT_LINES`,
-`EXAMPLE_TAIL_LINES`), and the rule file schemas (`RULE_SCHEMA_VERSION`, `SUPPORTED_RULE_SCHEMAS`,
-`RULE_KEY_SCHEMAS`). See `devs/docs/sources/explain.md` and `devs/docs/sources/rules.md` §4.1.
+Shared constants of `jccs explain` sit before the CLI tree: `CATEGORY_PAGES` and `REPOSITORY_FILE_URL` (reference links;
+`CATEGORY_PAGES` also orders the pages of `sources/docs/rules.py`), `INTERNAL_CODE_PREFIX`, `EXPLAIN_SUGGESTION_COUNT`,
+`EXPLAIN_SUGGESTION_CUTOFF`, `EXPLAIN_INDENT`, `EXPLAIN_SCHEMA_VERSION`, `EXPLAIN_WRAP_WIDTH`, `EXPLAIN_SEPARATOR`, the
+example truncation budget (`EXAMPLE_LINE_BUDGET`, `EXAMPLE_HEAD_LINES`, `EXAMPLE_CONTEXT_LINES`, `EXAMPLE_TAIL_LINES`),
+and the rule file schemas (`RULE_SCHEMA_VERSION`, `SUPPORTED_RULE_SCHEMAS`, `RULE_KEY_SCHEMAS`). See
+`devs/docs/sources/explain.md` and `devs/docs/sources/rules.md` §4.1.
 
-Shared constants of the insights and terminal layout sit there too: `ANY_RULE` (`*` in `--only <category> *`, used
-by `check`), `LINES_PER_KLOC` (score and stats densities), `STORE_TIME_FORMAT` (UTC times of the history store and
-the snapshots) and `LOCAL_TIME_FORMAT` (local times of the `history` tables and the `stats` header),
-`SNAPSHOT_DIRECTORY_NAME` (`projects`) and `SNAPSHOT_SCHEMA_VERSION` (snapshot files), `MAXIMUM_SCORE` (highest score,
-`--fail-under` bound), `BADGE_LABEL` and `SCORE_SCHEMA_VERSION` (`jccs score`), `STATS_SCHEMA_VERSION`,
-`DEFAULT_STATS_TOP`, `STATS_BAR_WIDTH`, `STATS_BAR_CHARS` and `ASCII_STATS_BAR_CHARS` (`stats --graph`), and
-`DEFAULT_TERMINAL_WIDTH` (`sources/outputs/terminal/layout.py:terminal_width`). See
-`devs/docs/sources/insights.md` §3, §6.5 and §7 and `devs/docs/sources/subcommands.md` §12 and §13.
+Shared constants of the insights and terminal layout sit there too: `ANY_RULE` (`*`; since 3.0.0 `check` takes selectors
+and no longer reads it), `LINES_PER_KLOC` (score and stats densities), `STORE_TIME_FORMAT` (UTC times of the history
+store and the snapshots) and `LOCAL_TIME_FORMAT` (local times of the `history` tables and the `stats` header),
+`SNAPSHOT_DIRECTORY_NAME` (`projects-3`; the 2.x `LEGACY_SNAPSHOT_DIRECTORY_NAME`, `projects`, is never read) and
+`SNAPSHOT_SCHEMA_VERSION` (snapshot files), `MAXIMUM_SCORE` (highest score, `--fail-under` bound), `BADGE_LABEL` and
+`SCORE_SCHEMA_VERSION` (`jccs score`), `STATS_SCHEMA_VERSION`, `DEFAULT_STATS_TOP`, `STATS_BAR_WIDTH`, `STATS_BAR_CHARS`
+and `ASCII_STATS_BAR_CHARS` (`stats --graph`), and `DEFAULT_TERMINAL_WIDTH`
+(`sources/outputs/terminal/layout.py:terminal_width`). See `devs/docs/sources/insights.md` §3, §6.5 and §7 and
+`devs/docs/sources/subcommands.md` §12 and §13.
 
 Shared constants of `jccs doctor`: `DOCTOR_HTTP_TIMEOUT` (3 s, update check), `DOCTOR_SCHEMA_VERSION` (`--json`),
 `CACHE_WARNING_SIZE` (512 MiB, `project.cache`), `HOOK_MARKER` (`# jccs-hook:`, `project.hooks`),
@@ -123,13 +129,14 @@ Shared constants of `jccs doctor`: `DOCTOR_HTTP_TIMEOUT` (3 s, update check), `D
 Shared constants of `jccs doctor` and `jccs init`: `COMPLETION_HEADER`, `COMPLETION_LOADER`, `PROMPT_LOADER`,
 `PRE_COMMIT_ENTRY` and `PRE_COMMIT_FILE` (texts looked for in completion scripts, rc files and
 `.pre-commit-config.yaml`). Constants of the presets of `jccs init`: `BUILTIN_PRESETS_DIRECTORY`,
-`GLOBAL_PRESETS_DIRECTORY_NAME` (`presets`), `PRESET_FILE_SUFFIX`, `PRESET_SECTION`, `PRESET_SCHEMA_VERSION` (`1`),
+`GLOBAL_PRESETS_DIRECTORY_NAME` (`presets`), `PRESET_FILE_SUFFIX`, `PRESET_SECTION`, `PRESET_SCHEMA_VERSION` (`2`),
 `PRESET_NAME_PATTERN`, `NO_PRESET` (`none`), `DEFAULT_PRESET` (`epitech`), `PRESET_EXTENDS_DEPTH` (`8`) and
 `PRESET_KEYS`. See `devs/docs/sources/configs.md` §6.8 and `devs/docs/sources/setup.md` §6.
 
-Constants of the `.jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`2`), `FIXED_SECTIONS` (with `limits` and `watch`),
-`CONFIG_SECTION_SCHEMAS` (`limits` and `watch` need schema `2`), `LIMITS_KEYS`, `DEFAULT_LIMITS_NAME` (`limits`),
-`WATCH_KEYS` (`[watch]`, also in `GLOBAL_SECTIONS`). See `devs/docs/sources/configs.md` §6.2 and §6.9.
+Constants of the `.jccs.ini` schema: `PROJECT_CONFIG_VERSION` (`3`), `FIXED_SECTIONS` (with `limits` and `watch`),
+`CONFIG_SECTION_SCHEMAS` (`limits` and `watch` need schema `2`, `rulesets`, `addons` and `files` schema `3`),
+`LIMITS_KEYS`, `DEFAULT_LIMITS_NAME` (`limits`), `WATCH_KEYS` (`[watch]`, also in `GLOBAL_SECTIONS`). See
+`devs/docs/sources/configs.md` §6.2 and §6.9.
 
 Constants of `jccs ui`: `UI_KEYS` (the `[ui]` section of the global config, in `GLOBAL_SECTIONS` only; every key
 without a default), `UI_DEFAULT_THEME` (`jccs-dark`, when neither `--theme` nor `[ui] theme` names one),
@@ -139,7 +146,7 @@ and `devs/docs/sources/ui.md`.
 
 Constants of `jccs watch`, in its CLI block: `WATCH_SHARED_FLAGS` (check flags copied into `WATCH_FLAGS`),
 `WATCH_UNAVAILABLE_FLAGS` (`group_by`, `top`), `WATCH_FORMATS` (`text`, `json`), `WATCH_DEFAULT_INTERVAL` (0.5 s),
-`WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`1`),
+`WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`2`),
 and the notification constants `NOTIFY_MIN_GAP` (2 s), `NOTIFY_TIMEOUT` (2 s), `NOTIFY_EXPIRE_MS` (5000) and
 `NOTIFY_MAX_FAILURES` (3). See `devs/docs/sources/watch.md` and `devs/docs/sources/integrations.md`.
 
@@ -163,6 +170,7 @@ has a comment above it and the class docstring lists every member.
 | Init            | `PresetSource` (`built-in`, `global`, `file`), `HookKind` (`init --hooks`), `InitAction` (kind of a step of `init`)                                 |
 | Watch           | `NotifyOn` (`watch --notify-on`, `[watch] notify_on`: `change`, `new`, `always`)                                                                    |
 | Terminal UI     | `UiScreen` (`ui --screen`: the tabs, `history` an alias of `insights`)                                                                              |
+| Addons          | `AddonSource` (`installed`, `path`), `AddonState` (`enabled`, `required`, `available`, `missing`, `invalid`, `disabled`)                            |
 | Fix session     | `FixDecision` (`pending`, `accepted`, `skipped`), `FixItemState` (`pending`, `accepted`, `skipped`, `rejected`); `devs/docs/sources/fixers.md` §6.9 |
 
 `ExitCode` values are part of the CLI contract (plan 02, section 8); `tests/JT/JT_JCCS_Enums.py` pins them.
@@ -183,17 +191,21 @@ bin/jccs or python -m sources
 
 | Package        | Page              | Role                                                                                                |
 |----------------|-------------------|-----------------------------------------------------------------------------------------------------|
+| `addons`       | `addons.md`       | Addon discovery, manifests, loader, `AddonSet` registries, two-phase project loading                |
 | `analysis`     | `analysis.md`     | Decode, lex and parse C/H files; facts; the project context                                         |
 | `cache`        | `cache.md`        | Result cache: SQLite store, engine fingerprint, diagnostic codec                                    |
 | `cli`          | `cli.md`          | Flag and command specs, parser, help, shell completion                                              |
 | `configs`      | `configs.md`      | Strict INI reader and editor, `.JCCS/.jccs.ini` and global config, rule settings, custom rule files |
 | `diagnostics`  | `diagnostics.md`  | `Diagnostic`, `Location`, fingerprints                                                              |
+| `docs`         | `docs.md`         | Markdown helpers and rule pages of the generated reference (`make docs`, `jccs_api.docs`)           |
 | `engine`       | `engine.md`       | `check_project` with result cache: plan, run, outcome; rule examples                                |
 | `explain`      | `explain.md`      | Rule explanations: resolution, model, text and JSON, reference links                                |
 | `errors`       | `errors.md`       | `JccsError` hierarchy with hints and exit codes                                                     |
 | `fixers`       | `fixers.md`       | Fix model, fixers, conflicts, verification, journal, writer, diff                                   |
 | `insights`     | `insights.md`     | Score, `.JCCS/status` file, history store and snapshots, statistics from the snapshot               |
 | `integrations` | `integrations.md` | git, GitHub Actions files, self-update (network), shell prompt, notifications                       |
+| `languages`    | `languages.md`    | File kinds and their assignment, language frontends (C, Make), fix verifiers, the language registry |
+| `registries`   | `registries.md`   | `Registry` of qualified names (`<package>:<name>`); primitive and fixer-name registries             |
 | `outputs`      | `outputs.md`      | Report renderers (text, json, junit, sarif, github, html), terminal layout helpers                  |
 | `rules`        | `rules.md`        | Rule `.ini` loader, catalog, check primitives, built-in rules                                       |
 | `selftest`     | `selftest.md`     | Self-test shipped with the program (`jccs test`, `selftest/...`)                                    |

@@ -6,7 +6,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.analysis.project import build_project_context
 from sources.configs.project import ProjectConfig
 from sources.diagnostics.model import Diagnostic, Location
-from sources.engine.outcome import counts_toward_failure, evaluate_outcome
+from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome, evaluate_outcome
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule, build_plan
 from sources.engine.runner import render_message, run_plan
 from sources.enums import Detection, ExitCode, FileKind, Layer, SeverityLevel
@@ -84,7 +84,7 @@ def JT_runner_targets_and_kinds() -> None:
             Nothing.
     """
     rule = load_rule_text(RULE_TEXT, "demo", "todo")
-    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/todo",))
+    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",))
     project = build_project_context({"a.c": b"// TODO\n", "b.c": b"// TODO\n", "a.h": b"// TODO\n"})
     everything = run_plan(plan, project)
     Assertion.eq([item.location.path for item in everything.diagnostics], ["a.c", "b.c"], "file kinds ignored")
@@ -103,12 +103,12 @@ def JT_runner_crash_isolation() -> None:
             Nothing.
     """
     rule = load_rule_text(RULE_TEXT, "demo", "todo")
-    good = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/todo",)).rules[0]
+    good = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",)).rules[0]
     crashing = BoundCheck(rule, rule.checks[0], CrashingPrimitive(), MappingProxyType({}), SeverityLevel.MINOR, Detection.AUTOMATIC, frozenset({FileKind.C}))
     plan = ActivePlan((BoundRule(rule, MappingProxyType({}), (crashing,)), good), layer=Layer.TEXT)
     result = run_plan(plan, build_project_context({"a.c": b"TODO\n"}))
     Assertion.eq(result.internal_errors, 1, "crash not counted")
-    Assertion.eq(sorted(item.rule_id for item in result.diagnostics), ["demo/todo", "jccs/internal-error"], "crash not isolated")
+    Assertion.eq(sorted(item.rule_id for item in result.diagnostics), ["jccs/internal-error", "project:demo/todo"], "crash not isolated")
     Assertion(evaluate_outcome(result.diagnostics, fail_on=SeverityLevel.FATAL, max_errors=99, strict_heuristics=False) is ExitCode.INTERNAL, "crash masked")
 
 
@@ -122,7 +122,7 @@ def JT_runner_file_diagnostics() -> None:
             Nothing.
     """
     rule = load_rule_text(RULE_TEXT.replace("text_regex\npattern = TODO", "node_metric\nmeasure = body_lines\nmax = 99"), "demo", "todo")
-    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/todo",))
+    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",))
     project = build_project_context({"bad.c": b"int f(void)\n{\n    x = ;\n}\n", "latin.c": b"int x; // \xe9\n", "big.c": b""}, skipped={"big.c": "too large"})
     codes = sorted((item.location.path, item.rule_id) for item in run_plan(plan, project).diagnostics)
     Assertion.eq(codes, [("bad.c", "jccs/syntax-error"), ("big.c", "jccs/file-skipped"), ("latin.c", "jccs/encoding")], "invalid file diagnostics")
@@ -138,7 +138,7 @@ def JT_runner_sorted_and_unique() -> None:
             Nothing.
     """
     rule = load_rule_text(RULE_TEXT + "[check:again]\nkind = text_regex\npattern = TODO\n", "demo", "todo")
-    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("demo/todo",))
+    plan = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",))
     result = run_plan(plan, build_project_context({"b.c": b"x TODO\n", "a.c": b"TODO\nTODO\n"}))
     keys = [(item.location.path, item.location.line, item.check_id) for item in result.diagnostics]
     Assertion.eq(keys, sorted(keys), "diagnostics not sorted")
@@ -176,6 +176,25 @@ def JT_outcome_threshold() -> None:
     Assertion(not counts_toward_failure(heuristic, SeverityLevel.INFO, False), "heuristic counted")
     Assertion(counts_toward_failure(heuristic, SeverityLevel.INFO, True), "strict heuristics ignored")
     Assertion(not counts_toward_failure(manual, SeverityLevel.INFO, True), "manual item counted")
+
+
+def JT_outcome_analysis_errors() -> None:
+    """
+        `jccs/analysis-error` makes the run INTERNAL like `jccs/internal-error`, whatever the threshold, and the
+        reason counts both kinds.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    analysis: Diagnostic = Diagnostic("jccs/analysis-error", None, "jccs/analysis-error", SeverityLevel.FATAL, "m", Location("a.demo", 1, 1))
+    internal: Diagnostic = Diagnostic("jccs/internal-error", None, "jccs/internal-error", SeverityLevel.FATAL, "m", Location("a.c", 1, 1))
+    Assertion(evaluate_outcome([analysis], fail_on=SeverityLevel.FATAL, max_errors=10, strict_heuristics=False) is ExitCode.INTERNAL, "analysis error not internal")
+    alone: Outcome = describe_outcome([analysis], fail_on=SeverityLevel.MINOR, max_errors=10, strict_heuristics=False)
+    Assertion.eq((alone.exit_code, alone.reason), (ExitCode.INTERNAL, "1 file(s) could not be analysed"), "analysis error alone")
+    both: Outcome = describe_outcome([analysis, internal], fail_on=SeverityLevel.MINOR, max_errors=10, strict_heuristics=False)
+    Assertion.eq(both.reason, "1 check(s) crashed; 1 file(s) could not be analysed", "both reasons")
 
 
 # ---------------------------------------------------------------------------

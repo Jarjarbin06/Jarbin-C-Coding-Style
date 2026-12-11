@@ -11,7 +11,7 @@ from tests.JT.helpers import suite_exit_code
 
 
 # Settings of the test projects: an argument, a severity and an override that names C-F4.
-PROJECT_SETTINGS: str = "[rule:C-F4]\nmax_lines = 25\nseverity = minor\n\n[override:tests/]\ndisable = functions\n"
+PROJECT_SETTINGS: str = "[rule:C-F4]\nmax_lines = 25\nseverity = minor\n\n[override:tests/]\ndisable = jccs:epitech/functions/*\n"
 
 
 def _project(directory: str, settings: str = PROJECT_SETTINGS) -> Path:
@@ -214,10 +214,10 @@ def JT_explain_browser_equals_list() -> None:
         codes, screen, code = run_pilot(app, scenario)
         _, listing, _ = run_main(["explain", "--list"], root)
         _, payload, _ = run_main(["explain", "--list", "--json"], root)
-        Assertion.eq(codes, [line.split("\t")[0] for line in listing.splitlines()], "codes differ from explain --list")
+        Assertion.eq(codes, [line.split("\t")[0] for line in listing.splitlines() if "\t" in line], "codes differ from explain --list")
         Assertion.eq(copies[0], payload, "copied list JSON")
         Assertion.eq(screen, "ExplainViewer", "Enter did not open the viewer")
-        Assertion.eq(code, "team/no_todo", "viewer code of the custom rule")
+        Assertion.eq(code, "project:team/no_todo", "viewer code of the custom rule")
 
 
 def JT_explain_disable_goes_through_diff() -> None:
@@ -250,7 +250,7 @@ def JT_explain_disable_goes_through_diff() -> None:
         diff, before, after = run_pilot(app, scenario)
         Assertion(diff, "no diff before the write")
         Assertion.eq(before, "", "written before Apply")
-        Assertion("[rule:global_scope/trailing_spaces]\nenabled = false" in after, f"not disabled: {after!r}")
+        Assertion("[rule:jccs:epitech/global_scope/trailing_spaces]\nenabled = false" in after, f"not disabled: {after!r}")
 
 
 def JT_explain_without_project_and_internal() -> None:

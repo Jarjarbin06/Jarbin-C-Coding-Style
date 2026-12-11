@@ -3,7 +3,8 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.errors.config import RuleDefinitionError, UnknownSelectorError
+from sources.errors.base import error_message
+from sources.errors.config import BareRuleIdError, RuleDefinitionError, UnknownSelectorError
 from sources.rules.catalog import RuleCatalog, SelectedRule
 from sources.rules.loader import load_rule_text
 from tests.JT.helpers import expect_error, suite_exit_code
@@ -15,7 +16,7 @@ BUILTIN: RuleCatalog = RuleCatalog.load()
 
 def JT_catalog_builtin_rules() -> None:
     """
-        Every built-in rule file loads, with its Epitech reference as alias.
+        Every built-in rule file loads with its qualified ID, with its Epitech reference as alias.
 
         Returns
         ----------
@@ -24,46 +25,78 @@ def JT_catalog_builtin_rules() -> None:
     """
     Assertion(len(BUILTIN.rules) >= 14, "built-in rules missing")
     Assertion(all(rule.builtin for rule in BUILTIN.rules.values()), "built-in rule not flagged")
-    Assertion.eq(BUILTIN.get("C-F4").id, "functions/number_of_lines", "alias not resolved")
+    Assertion.eq(BUILTIN.get("C-F4").id, "jccs:epitech/functions/number_of_lines", "alias not resolved")
+    Assertion.eq(BUILTIN.get("jccs:epitech/functions/number_of_lines").code, "C-F4", "qualified ID not resolved")
+    Assertion.eq(BUILTIN.get("CLINUX-F1").id, "jccs:linux/functions/line_length", "code of another set not resolved")
     Assertion("functions" in BUILTIN.categories, "category missing")
 
 
 def JT_catalog_selectors() -> None:
     """
-        Selectors resolve categories, wildcards, IDs, aliases and single checks.
+        Selectors resolve qualified groups, wildcards, qualified IDs, codes, code patterns and single checks. A code
+        two languages share (`C-G1` of C files and of Makefiles) selects both rules; with a check, the rule that has it.
 
         Returns
         ----------
         None
             Nothing.
     """
-    functions = BUILTIN.resolve("functions")
-    Assertion(SelectedRule("functions/number_of_lines") in functions, "category selector incomplete")
-    Assertion.eq(BUILTIN.resolve("functions/*"), functions, "category wildcard differs from category")
-    Assertion.eq(BUILTIN.resolve("C-C3"), (SelectedRule("control_structures/goto"),), "alias selector")
-    Assertion.eq(BUILTIN.resolve("C-G8:leading"), (SelectedRule("global_scope/leading_trailing_lines", "leading"),), "check selector")
-    Assertion.eq(len(BUILTIN.resolve("*")), len(BUILTIN.rules), "wildcard selector")
+    functions = BUILTIN.resolve("jccs:epitech/functions/*")
+    Assertion(SelectedRule("jccs:epitech/functions/number_of_lines") in functions, "group selector incomplete")
+    Assertion.eq(set(BUILTIN.resolve("jccs:epitech/functions")), set(functions), "group without wildcard differs")
+    make_functions = BUILTIN.resolve("jccs:make/functions/*")
+    Assertion.eq(make_functions, (SelectedRule("jccs:make/functions/number_of_columns"),), "make group selector")
+    Assertion.eq(set(BUILTIN.resolve("C-F*")), set(functions) | set(make_functions), "code pattern differs from the groups of both languages")
+    Assertion.eq(BUILTIN.resolve("C-C3"), (SelectedRule("jccs:epitech/control_structures/goto"),), "code selector")
+    Assertion.eq(
+        BUILTIN.resolve("C-G1"),
+        (SelectedRule("jccs:epitech/global_scope/file_header"), SelectedRule("jccs:make/global_scope/file_header")), "code shared by two languages",
+    )
+    Assertion.eq(BUILTIN.resolve("C-G1:makefile_header"), (SelectedRule("jccs:make/global_scope/file_header", "makefile_header"),), "check of the make rule")
+    Assertion.eq(BUILTIN.resolve("C-G1:c_header"), (SelectedRule("jccs:epitech/global_scope/file_header", "c_header"),), "check of the C rule")
+    Assertion.eq(BUILTIN.resolve("C-G8:leading"), (SelectedRule("jccs:epitech/global_scope/leading_trailing_lines", "leading"),), "check selector")
+    Assertion.eq(
+        BUILTIN.resolve("jccs:epitech/global_scope/leading_trailing_lines:leading"),
+        (SelectedRule("jccs:epitech/global_scope/leading_trailing_lines", "leading"),), "qualified check selector",
+    )
+    epitech: int = sum(1 for rule in BUILTIN.rules.values() if rule.ruleset == "epitech")
+    make: int = sum(1 for rule in BUILTIN.rules.values() if rule.ruleset == "make")
+    Assertion.eq(make, 2, "make set rules")
+    Assertion.eq(len(BUILTIN.resolve("*")), epitech + make, "wildcard selects the default sets only")
+    Assertion.eq(len(BUILTIN.resolve("jccs:epitech/*")), epitech, "set selector")
+    linux: tuple[SelectedRule, ...] = tuple(SelectedRule(rule_id) for rule_id in sorted(rule.id for rule in BUILTIN.rules.values() if rule.ruleset == "linux"))
+    Assertion(SelectedRule("jccs:linux/functions/line_length") in linux and SelectedRule("jccs:linux/global_scope/trailing_whitespace") in linux, "linux rules missing")
+    Assertion.eq(BUILTIN.resolve("jccs:linux/*"), linux, "other set selector")
 
 
 def JT_catalog_unknown_selector() -> None:
     """
-        Unknown selectors and checks fail with suggestions.
+        Unknown selectors and checks fail with suggestions; 2.x forms fail with their qualified form.
 
         Returns
         ----------
         None
             Nothing.
     """
-    error = expect_error(UnknownSelectorError, BUILTIN.resolve, "functions/number_of_line")
+    error = expect_error(UnknownSelectorError, BUILTIN.resolve, "jccs:epitech/functions/number_of_line")
     if error is not None:
-        Assertion("functions/number_of_lines" in (error.hint or ""), "no suggestion")
+        Assertion("jccs:epitech/functions/number_of_lines" in (error.hint or ""), "no suggestion")
     expect_error(UnknownSelectorError, BUILTIN.resolve, "C-G8:nope")
     expect_error(UnknownSelectorError, BUILTIN.get, "nothing")
+    bare = expect_error(BareRuleIdError, BUILTIN.resolve, "functions/number_of_lines")
+    if bare is not None:
+        Assertion("did you mean jccs:epitech/functions/number_of_lines (C-F4)?" in error_message(bare), f"bare ID suggestion: {error_message(bare)!r}")
+        Assertion("migrating-to-3.md" in (bare.hint or ""), "migration guide missing")
+    category = expect_error(BareRuleIdError, BUILTIN.resolve, "functions")
+    if category is not None:
+        Assertion("jccs:epitech/functions/*" in error_message(category), f"bare category suggestion: {error_message(category)!r}")
+    expect_error(BareRuleIdError, BUILTIN.get, "functions/number_of_lines")
 
 
 def JT_catalog_custom_rules() -> None:
     """
-        Custom rules load from a directory; reusing a built-in rule name is forbidden.
+        Custom rules load from a directory as `project:<category>/<name>`; a custom rule may reuse the name of a
+        built-in rule (its ID differs); a code without the custom prefix is refused.
 
         Returns
         ----------
@@ -76,10 +109,17 @@ def JT_catalog_custom_rules() -> None:
         (root / "team").mkdir()
         (root / "team" / "no_todo.ini").write_text(header.format(id="team/no_todo"), encoding="utf-8")
         catalog = RuleCatalog.load([root])
-        Assertion(not catalog.get("team/no_todo").builtin, "custom rule flagged built-in")
+        Assertion(not catalog.get("project:team/no_todo").builtin, "custom rule flagged built-in")
+        Assertion(catalog.get("project:team/no_todo").custom, "custom rule not custom")
         Assertion.eq(len(catalog.rules), len(BUILTIN.rules) + 1, "custom rule missing")
-        (root / "team" / "goto.ini").write_text(header.format(id="team/goto"), encoding="utf-8")
+        Assertion(SelectedRule("project:team/no_todo") in catalog.resolve("*"), "custom rule not in *")
+        Assertion.eq(catalog.resolve("project:*"), (SelectedRule("project:team/no_todo"),), "project selector")
+        (root / "control_structures").mkdir()
+        (root / "control_structures" / "goto.ini").write_text(header.format(id="control_structures/goto"), encoding="utf-8")
+        Assertion("project:control_structures/goto" in RuleCatalog.load([root]).rules, "built-in name refused for a custom rule")
+        (root / "team" / "coded.ini").write_text(header.format(id="team/coded").replace("severity", "code = TEAM-1\nseverity"), encoding="utf-8")
         expect_error(RuleDefinitionError, RuleCatalog.load, [root])
+        Assertion("project:team/coded" in RuleCatalog.load([root], custom_prefix="TEAM-").rules, "custom prefix not applied")
 
 
 def JT_catalog_duplicate_alias() -> None:

@@ -6,9 +6,10 @@ from sources.configs.project import ProjectConfig, RuleSettings
 from sources.constants import CHECK_SETTING_KEYS, RULE_SETTING_KEYS
 from sources.errors.usage import UsageError, ValueConversionError
 from sources.rules.arguments import ArgumentSpec, split_list
-from sources.rules.catalog import RuleCatalog
+from sources.rules.catalog import RuleCatalog, rule_in_scope
 from sources.rules.definition import RuleDefinition
 from sources.rules.payload import RuleState
+from sources.rules.rulesets import RulesetSelection
 
 
 # Prefix of per-rule sections of the project config.
@@ -81,9 +82,9 @@ def configured_values(config: ProjectConfig, rule: RuleDefinition) -> dict[str, 
     return values
 
 
-def rule_states(catalog: RuleCatalog, config: ProjectConfig, active: Iterable[str]) -> list[RuleState]:
+def rule_states(catalog: RuleCatalog, config: ProjectConfig, active: Iterable[str], selection: RulesetSelection | None = None) -> list[RuleState]:
     """
-        Every rule with its state in the project (`rule --list`).
+        Every rule of every set with its state in the project (`rule --list`).
 
         Parameters
         ----------
@@ -93,6 +94,8 @@ def rule_states(catalog: RuleCatalog, config: ProjectConfig, active: Iterable[st
             Project config.
         active : Iterable[str]
             IDs of the rules of the active plan (`build_plan(catalog, config).rules`).
+        selection : RulesetSelection | None
+            Selected sets (None: the default sets); rules of other sets are `not selected`.
 
         Returns
         ----------
@@ -100,7 +103,8 @@ def rule_states(catalog: RuleCatalog, config: ProjectConfig, active: Iterable[st
             The states, sorted by rule ID.
     """
     running: set[str] = set(active)
-    return [RuleState(rule, rule.id in running, configured_values(config, rule)) for rule in catalog.rules.values()]
+    chosen: RulesetSelection = selection or catalog.selection()
+    return [RuleState(rule, rule.id in running, configured_values(config, rule), rule_in_scope(rule, chosen)) for rule in catalog.rules.values()]
 
 
 def section_name(config: ProjectConfig, rule: RuleDefinition) -> str:

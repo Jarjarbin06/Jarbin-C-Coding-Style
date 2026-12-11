@@ -96,7 +96,7 @@ def JT_formats_outputs() -> None:
         names = {suite.get("name"): suite for suite in suites}
         clean = names["src/ok.c"]
         Assertion(clean.get("failures") == "0" and clean.find("testcase/failure") is None, "clean file has a failing case")
-        Assertion(all(case.get("name") == "clean" for case in clean) or clean.find("testcase/system-out") is not None, "clean file without passing case")
+        Assertion(all(case.get("name") == "clean" for case in clean.findall("testcase")) or clean.find("testcase/system-out") is not None, "clean file without passing case")
         code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "sarif"], root)
         run = json.loads(out)["runs"][0]
         rule_ids = [rule["id"] for rule in run["tool"]["driver"]["rules"]]
@@ -147,7 +147,7 @@ def JT_formats_report_artifacts() -> None:
         Assertion(code == 2 and "same destination" in err, "K9 not enforced with --output")
         Assertion.eq(run_main(["check", "--no-log", "--report", "json:-"], root)[0], 2, "K9 not enforced with stdout")
         code, out, _ = run_main(["check", "--no-log", "-o", str(out_dir / "main.txt"), "--report", "json:-"], root)
-        Assertion(code == 84 and json.loads(out)["schema_version"] == 1, "--report - not written to a free stdout")
+        Assertion(code == 84 and json.loads(out)["schema_version"] == 2, "--report - not written to a free stdout")
         Assertion.eq(run_main(["check", "--no-log", "--report", "r.pdf"], root)[0], 2, "unknown extension accepted")
 
 
@@ -195,6 +195,52 @@ def JT_formats_ci_github_actions() -> None:
             main(argv, Services(io.StringIO(), stdout, io.StringIO(), {"GITHUB_ACTIONS": "true"}, root))
             Assertion(stdout.getvalue().startswith(expected), f"{argv} under GitHub Actions")
         Assertion(run_main(["check", "--no-log", "--ci"], root)[1].startswith("src/main.c:"), "github selected outside GitHub Actions")
+
+
+def JT_formats_rulesets() -> None:
+    """
+        Reports name the sets of the run (plan 22, section 7.1): the text header `Rulesets: c=linux` only for a
+        non-default set, JSON v2 with `run.rulesets` and qualified rule IDs, SARIF `properties.ruleset`, JUnit
+        `ruleset.c` properties, and the HTML header with a ruleset filter when the items come from several sets.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as reports:
+        root = _project(directory, {"src/main.c": DIRTY_SOURCE})
+        code, out, _ = run_main(["check", "--no-log"], root)
+        Assertion(code == 84 and "Rulesets:" not in out, "header shown for the default set")
+        code, out, _ = run_main(["check", "--no-log", "--ruleset", "linux"], root)
+        Assertion(code == 84 and out.startswith("Rulesets: c=linux\n\n") and "[CLINUX-G1]" in out and "[C-" not in out, out)
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--ruleset", "c=linux"], root)[1].splitlines()[0], "Rulesets: c=linux", "header at -s")
+        code, out, _ = run_main(["check", "--no-log", "--super-silent", "--ruleset", "linux"], root)
+        Assertion(code == 84 and out.startswith("Result: FAILED") and "Rulesets:" not in out, f"header at --super-silent: {out}")
+        document: dict = json.loads(run_main(["check", "--no-log", "-f", "json"], root)[1])
+        Assertion.eq((document["schema_version"], document["run"]["rulesets"]), (2, {"c": "jccs:epitech", "make": "jccs:make"}), "default json run")
+        Assertion("jccs:epitech/control_structures/goto" in {item["rule"] for item in document["diagnostics"]}, "rule ID not qualified")
+        Assertion("jccs:epitech/control_structures/goto" in document["summary"]["by_rule"], "by_rule not qualified")
+        argv: list[str] = ["check", "--no-log", "--ruleset", "linux", "--only", "CLINUX-G1", "--only", "C-C3"]
+        document = json.loads(run_main([*argv, "-f", "json"], root)[1])
+        Assertion.eq(document["run"]["rulesets"], {"c": "jccs:linux"}, "linux json run")
+        Assertion.eq(sorted(item["rule"] for item in document["diagnostics"]),
+                     ["jccs:epitech/control_structures/goto", "jccs:linux/global_scope/trailing_whitespace"], "json rules")
+        run = json.loads(run_main([*argv, "-f", "sarif"], root)[1])["runs"][0]
+        sets = {rule["id"]: rule["properties"]["ruleset"] for rule in run["tool"]["driver"]["rules"]}
+        Assertion.eq(sets, {"jccs:epitech/control_structures/goto": "jccs:epitech", "jccs:linux/global_scope/trailing_whitespace": "jccs:linux"}, "sarif sets")
+        Assertion.eq(run["properties"]["rulesets"], {"c": "jccs:linux"}, "sarif run sets")
+        suites = ElementTree.fromstring(run_main([*argv, "-f", "junit"], root)[1].split("\n", 1)[1])
+        Assertion(all(suite.find("properties/property[@name='ruleset.c']").get("value") == "jccs:linux" for suite in suites), "junit property")
+        page_path: Path = Path(reports) / "r.html"
+        run_main([*argv, "-s", "--report", f"html:{page_path}"], root)
+        page: str = page_path.read_text(encoding="utf-8")
+        HTMLParser().feed(page)
+        Assertion('<span class="rulesets">rulesets c: jccs:linux</span>' in page, "html header without the set")
+        Assertion('<select name="ruleset"><option value="">Every ruleset</option><option value="jccs:epitech">' in page, "html ruleset filter")
+        Assertion('data-ruleset="jccs:linux"' in page and 'data-ruleset="jccs:epitech"' in page, "html items without their set")
+        run_main(["check", "--no-log", "-s", "--ruleset", "linux", "--report", f"html:{page_path}"], root)
+        Assertion('name="ruleset"' not in page_path.read_text(encoding="utf-8"), "ruleset filter with one set")
 
 
 # ---------------------------------------------------------------------------

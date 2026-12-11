@@ -8,7 +8,6 @@ from sources.enums import (
     CodeContext,
     Detection,
     ExampleKind,
-    FileKind,
     FixApplicability,
     NodeKind,
     ReportMode,
@@ -17,6 +16,7 @@ from sources.enums import (
     StorageFilter,
 )
 from sources.rules.arguments import ArgumentSpec
+from sources.rules.rulesets import PACKAGE_SEPARATOR, StandardInfo
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +53,7 @@ class Selection:
         ----------
         target : str | None
             What the check looks at (primitive-specific), or None for the primitive default.
-        file_kinds : frozenset[FileKind]
+        file_kinds : frozenset[str]
             `where.file_kind` (empty: no restriction besides `applies_to`).
         contexts : frozenset[CodeContext]
             `where.context`: the item must be in at least one of them (empty: no restriction).
@@ -68,7 +68,7 @@ class Selection:
     """
 
     target: str | None = None
-    file_kinds: frozenset[FileKind] = frozenset()
+    file_kinds: frozenset[str] = frozenset()
     contexts: frozenset[CodeContext] = frozenset()
     not_contexts: frozenset[CodeContext] | None = None
     nodes: frozenset[NodeKind] = frozenset()
@@ -187,7 +187,7 @@ class CheckDefinition:
             Severity override (None: the rule severity).
         detection : Detection | None
             Detection override (None: the rule detection).
-        applies_to : frozenset[FileKind] | None
+        applies_to : frozenset[str] | None
             File kinds override (None: the rule file kinds).
         selection : Selection
             `target` and `where.*` keys.
@@ -210,7 +210,7 @@ class CheckDefinition:
     description: str
     severity: SeverityLevel | None
     detection: Detection | None
-    applies_to: frozenset[FileKind] | None
+    applies_to: frozenset[str] | None
     selection: Selection
     parameters: Mapping[str, ParameterValue]
     report: ReportMode
@@ -303,21 +303,22 @@ class ExampleDefinition:
 @dataclass(frozen=True, slots=True)
 class RuleDefinition:
     """
-        A rule loaded from its `.ini` file (schema 2 or 3).
+        A rule loaded from its `.ini` file (schema 2 to 4).
         (dataclass)
 
         Attributes
         ----------
         id : str
-            `<category>/<name>`.
+            Qualified ID: `<package>:<set>/<category>/<name>`, or `project:<category>/<name>` for a custom rule
+            (plan 22, section 4.1).
         category : str
             Category directory.
         name : str
             Rule name.
         source : str
             File the rule was loaded from.
-        builtin : bool
-            Whether the rule ships with JCCS.
+        origin : str
+            Where the rule comes from: `builtin` (a ruleset of JCCS), `addon:<name>`, or `custom` (plan 21, REG-07).
         code : str
             Code shown in reports (`code`, else the Epitech reference, else the ID).
         title : str
@@ -328,7 +329,7 @@ class RuleDefinition:
             Why the rule exists (`jccs explain`, `check --explain`).
         advice : str
             How to fix a finding by hand (schema 3; `jccs explain`, section Fix).
-        applies_to : frozenset[FileKind]
+        applies_to : frozenset[str]
             File kinds the rule checks.
         severity : SeverityLevel
             Default severity.
@@ -362,19 +363,31 @@ class RuleDefinition:
             Checks, in file order.
         examples : tuple[ExampleDefinition, ...]
             Executable examples.
+        package : str
+            Package of the rule (`jccs`, `project`).
+        ruleset : str | None
+            Set of the rule (None for a custom rule).
+        language : str
+            Language the rule checks.
+        rulesets : tuple[str, ...]
+            `[rule] rulesets` of a custom rule: the sets it runs with (empty: every set).
+        standard : StandardInfo
+            `[standard]` section: the guide section the rule follows.
+        requires : tuple[str, ...]
+            `[rule] requires`: packages and version constraints the rule needs (schema 4).
     """
 
     id: str
     category: str
     name: str
     source: str
-    builtin: bool
+    origin: str
     code: str
     title: str
     summary: str
     rationale: str
     advice: str
-    applies_to: frozenset[FileKind]
+    applies_to: frozenset[str]
     severity: SeverityLevel
     detection: Detection
     status: RuleStatus
@@ -391,6 +404,72 @@ class RuleDefinition:
     arguments: Mapping[str, ArgumentSpec]
     checks: tuple[CheckDefinition, ...]
     examples: tuple[ExampleDefinition, ...]
+    package: str = "project"
+    ruleset: str | None = None
+    language: str = "c"
+    rulesets: tuple[str, ...] = ()
+    standard: StandardInfo = StandardInfo()
+    requires: tuple[str, ...] = ()
+
+    @property
+    def builtin(self) -> bool:
+        """
+            Whether the rule ships with JCCS.
+
+            Returns
+            ----------
+            bool
+                True for `origin == "builtin"`.
+        """
+        return self.origin == "builtin"
+
+    @property
+    def from_addon(self) -> bool:
+        """
+            Whether the rule comes from an addon.
+
+            Returns
+            ----------
+            bool
+                True for `origin == "addon:<name>"`.
+        """
+        return self.origin.startswith("addon:")
+
+    @property
+    def local_id(self) -> str:
+        """
+            ID of the rule inside its set, as written in its file.
+
+            Returns
+            ----------
+            str
+                `<category>/<name>`.
+        """
+        return f"{self.category}/{self.name}"
+
+    @property
+    def qualified_set(self) -> str | None:
+        """
+            Qualified name of the set of the rule.
+
+            Returns
+            ----------
+            str | None
+                `<package>:<set>`, or None for a custom rule.
+        """
+        return f"{self.package}{PACKAGE_SEPARATOR}{self.ruleset}" if self.ruleset is not None else None
+
+    @property
+    def custom(self) -> bool:
+        """
+            Whether the rule is a custom rule of the project.
+
+            Returns
+            ----------
+            bool
+                True for `project:` rules.
+        """
+        return self.ruleset is None
 
     def check(self, check_id: str) -> CheckDefinition:
         """
@@ -419,7 +498,7 @@ class RuleDefinition:
     @property
     def selectors(self) -> tuple[str, ...]:
         """
-            Every name that selects this rule: ID, Epitech reference and aliases.
+            Every name that selects this rule: qualified ID, code, Epitech reference and aliases.
 
             Returns
             ----------
@@ -427,7 +506,9 @@ class RuleDefinition:
                 The selectors.
         """
         names: list[str] = [self.id]
-        if self.epitech.ref:
+        if self.code != self.id:
+            names.append(self.code)
+        if self.epitech.ref and self.epitech.ref not in names:
             names.append(self.epitech.ref)
         names.extend(alias for alias in self.aliases if alias not in names)
         return tuple(names)

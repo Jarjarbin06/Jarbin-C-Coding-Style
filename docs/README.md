@@ -13,6 +13,7 @@ This page is the entry point: start with the section that matches what you need.
 - [Start here](#start-here)
 - [Guides](#guides)
 - [Integrations](#integrations)
+- [Addon authors](#addon-authors)
 - [Reference](#reference)
 - [Concepts](#concepts)
 - [Help](#help)
@@ -36,13 +37,14 @@ How-to guides, one task per page.
 | [Set up a project](guides/init.md)                | Create `.JCCS/` from a preset, with hooks and completion    |
 | [Configuration](guides/configuration.md)          | Configure a project with `.JCCS/.jccs.ini`                  |
 | [Grader limits](guides/limits.md)                 | Tell whether the Epitech TA would accept the project        |
-| [Selecting rules](guides/selecting-rules.md)      | Run only some rules, or change their arguments              |
+| [Selecting rules](guides/selecting-rules.md)      | Choose a ruleset, run only some rules, or tune them         |
 | [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
 | [Reports](guides/reports.md)                      | Choose formats and layouts, see what changed, run in CI     |
 | [Fixing](guides/fixing.md)                        | Fix files safely, confirm each fix, and undo a fix run      |
 | [Caching](guides/caching.md)                      | Speed up checks by reusing the results of unchanged files   |
 | [Reviewing](guides/reviewing.md)                  | Handle the review items that need a human decision          |
 | [Updating](guides/updating.md)                    | Update, pin or roll back `jccs`                             |
+| [Migrating to 3](guides/migrating-to-3.md)        | Update a project, its scripts and CI from **JCCS** 2.x      |
 | [Shell completion](guides/shell-completion.md)    | Complete commands and flags in bash, zsh and fish           |
 | [History](guides/history.md)                      | Follow the findings and the score of a project over time    |
 | [Cleaning](guides/cleaning.md)                    | Reset `.JCCS/`, back it up, restore it, delete old backups  |
@@ -52,6 +54,7 @@ How-to guides, one task per page.
 | [Doctor](guides/doctor.md)                        | Check the installation, shell files and project, and repair |
 | [Watch](guides/watch.md)                          | Check the project again after every change, until you stop  |
 | [Terminal UI](guides/ui.md)                       | Run every command from one full-screen terminal application |
+| [Addons](guides/addons.md)                        | Install, enable and configure addons for other languages    |
 
 ## Integrations
 
@@ -66,6 +69,19 @@ How-to guides for the tools around your code.
 | [Git hooks](integrations/git-hooks.md)       | Check staged files before each commit                 |
 | [Editors](integrations/editors/README.md)    | See findings in VS Code, Vim, Neovim, Emacs and CLion |
 | [Shell prompt](integrations/shell-prompt.md) | Show the last result in your Bash, Zsh or fish prompt |
+
+## Addon authors
+
+How to write, test and release an addon that teaches **JCCS** a new language, rulesets, rules and fixers. Start with
+[Write addons](addons/README.md).
+
+| Page                                                     | You learn to                                           |
+|----------------------------------------------------------|--------------------------------------------------------|
+| [Write an addon](addons/writing-an-addon.md)             | Build an addon from the sample, test it and release it |
+| [Manifest](addons/manifest.md)                           | Fill every field of the manifest                       |
+| [Frontend](addons/frontend.md)                           | Analyse the files of a language and verify the fixes   |
+| [Primitives and fixers](addons/primitives-and-fixers.md) | Write the checks and fixes that rule files use         |
+| [Test an addon](addons/testing.md)                       | Check the contract, run checks in memory, self-test    |
 
 ## Reference
 
@@ -89,13 +105,15 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs doctor`](reference/cli/doctor.md)                      | The doctor command (generated)                      |
 | [`jccs init`](reference/cli/init.md)                          | The init command (generated)                        |
 | [`jccs ui`](reference/cli/ui.md)                              | The terminal UI command (generated)                 |
-| [Rules](reference/rules/README.md)                            | Every built-in rule, by category (generated)        |
+| [`jccs addons`](reference/cli/addons.md)                      | The addons command (generated)                      |
+| [Rules](reference/rules/README.md)                            | Every ruleset and its rules (generated)             |
 | [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |
 | [Preset format](reference/preset-format.md)                   | The format of the presets of `jccs init`            |
 | [Report formats](reference/report-formats.md)                 | What each report format contains                    |
 | [Exit codes](reference/exit-codes.md)                         | What each exit code means                           |
 | [Environment variables](reference/environment-variables.md)   | The variables `jccs` reads                          |
+| [API reference](reference/api/README.md)                      | The `jccs_api` package of addons (generated)        |
 
 ## Concepts
 

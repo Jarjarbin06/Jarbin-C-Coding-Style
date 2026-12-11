@@ -253,13 +253,11 @@ jccs watch -f json
 The output looks like this, with each `report` object replaced by `{}` to keep the lines short:
 
 ```text
-{"schema_version": 1, "kind": "run", "run": 1, "started_at": "2026-12-09T12:43:58Z", "duration_ms": 84, "changed": [], "exit_code": 0, "new": 0, "fixed": 0, "report": {}}
-{"schema_version": 1, "kind": "run", "run": 2, "started_at": "2026-12-09T12:44:01Z", "duration_ms": 43, "changed": ["src/main.c"], "exit_code": 84, "new": 2, "fixed": 0, "report": {}}
-...
-{"schema_version": 1, "kind": "error", "run": 4, "started_at": "2026-12-09T12:44:06Z", "exit_code": 3, "message": "/home/user/project/.JCCS/.jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
-{"schema_version": 1, "kind": "run", "run": 5, "started_at": "2026-12-09T12:44:08Z", "duration_ms": 38, "changed": [".JCCS/.jccs.ini"], "exit_code": 84, "new": 0, "fixed": 0, "report": {}}
-...
-{"schema_version": 1, "kind": "stop", "runs": 6}
+{"schema_version": 2, "kind": "run", "run": 1, "started_at": "2026-12-10T21:52:49Z", "duration_ms": 89, "changed": [], "exit_code": 0, "new": 0, "fixed": 0, "report": {}}
+{"schema_version": 2, "kind": "run", "run": 2, "started_at": "2026-12-10T21:52:52Z", "duration_ms": 12, "changed": ["src/main.c"], "exit_code": 84, "new": 1, "fixed": 0, "report": {}}
+{"schema_version": 2, "kind": "error", "run": 3, "started_at": "2026-12-10T21:52:55Z", "exit_code": 3, "message": "/home/user/project/.JCCS/.jccs.ini:22: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
+{"schema_version": 2, "kind": "run", "run": 4, "started_at": "2026-12-10T21:52:58Z", "duration_ms": 9, "changed": [".JCCS/.jccs.ini"], "exit_code": 84, "new": 0, "fixed": 0, "report": {}}
+{"schema_version": 2, "kind": "stop", "runs": 4}
 ```
 
 | `kind`  | Written                    | Fields                                                                           |
@@ -271,6 +269,7 @@ The output looks like this, with each `report` object replaced by `{}` to keep t
 - `report` is the full JSON report of `jccs check -f json`, described in [Report formats](../reference/report-formats.md).
 - `changed` lists the paths seen changed since the previous run, relative to the project root; it is empty for run 1.
 - Each line is flushed at once. There is no header, footer or colour.
+- Since 3.0.0, `schema_version` is `2`: the embedded `report` is the JSON report of contract version `2`.
 
 ## Report files
 
@@ -289,8 +288,8 @@ Every format of `jccs check` is accepted here, `sarif` and `junit` included. Onl
 
 ## Settings in the configuration
 
-The `[watch]` section sets your defaults. It goes in the project configuration `.JCCS/.jccs.ini` (it needs
-`version = 2`) or in your global configuration `~/.JCCS-global/config.ini`:
+The `[watch]` section sets your defaults. It goes in the project configuration `.JCCS/.jccs.ini` or in your global
+configuration `~/.JCCS-global/config.ini`:
 
 ```ini
 [watch]
@@ -316,7 +315,7 @@ The values are read when `jccs watch` starts; restart it after you change them. 
 ## Flags shared with check
 
 These flags of `jccs check` work the same way and apply to every run: `-r`, `-c`, `-e`, `--include`, `-R`,
-`--cache`, `--no-cache`, `--fail-on`, `--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`,
+`--ruleset`, `--cache`, `--no-cache`, `--fail-on`, `--strict`, `--min-severity`, `--max-errors`, `--explain`, `-s`,
 `--summary-only`, `-f text|json`, `--report`, `--changed-only`, `--group-by` and `--top`. The global flag
 `--no-color` works too.
 
@@ -330,21 +329,19 @@ jccs watch --group-by rule --top 2
 A run looks like this:
 
 ```text
-jccs watch  /home/user/project  run #1  14:23:03  0.07 s
+jccs watch  /home/user/demo  run #1  14:31:43  0.07 s
 
-C-L3 layout_inside_a_function_scope/spaces (5)
-  src/main.c:10:18 no space before a comma and one space after it
-  src/main.c:12:20 no space before a comma and one space after it
-  src/main.c:14:12 operator '>' must have one space on both sides
-  src/utils.c:10:14 no space before a comma and one space after it
-  src/utils.c:12:13 operator '+' must have one space on both sides
+C-C1 jccs:epitech/control_structures/conditional_branching (1)
+  src/compute.c:16:13 nested conditional branches with a depth of 3
 
-C-F3 functions/number_of_columns (1)
-  src/utils.c:15:81 line is 81 columns long (max 80)
+C-G7 jccs:epitech/global_scope/trailing_spaces (1)
+  src/compute.c:13:15 trailing space(s)
 
 ... 2 more rules hidden (--top 2)
 ...
 ```
+
+Each group is headed by the code and the qualified ID of its rule.
 
 Without `--group-by`, the `group_by` key of `[jccs]` in `.JCCS/.jccs.ini` decides. Both flags change the text
 layout only: with `-f json` and no text `--report`, they stop with exit code `2`. See

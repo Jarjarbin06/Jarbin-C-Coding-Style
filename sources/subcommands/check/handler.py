@@ -8,7 +8,6 @@ from typing import Any
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import GlobalConfig, find_project_root, history_settings, load_global_config
 from sources.constants import (
-    ANY_RULE,
     GLOBAL_CONFIG_FILE_NAME,
     LATEST_JOURNAL,
     LEVEL_EXTREME_SILENT,
@@ -104,6 +103,8 @@ class CheckSettings:
             Whether only the findings new since the last full run are shown (`--since-last`).
         interactive : bool
             Whether each fix is confirmed (`-i`, `--interactive`).
+        unsafe_fixes : bool
+            Whether the unsafe fixes are applied too (`--unsafe-fixes`).
     """
 
     level: int
@@ -129,6 +130,7 @@ class CheckSettings:
     top: int | None = None
     since_last: bool = False
     interactive: bool = False
+    unsafe_fixes: bool = False
 
 
 def _reject_unavailable(flags: CommandArguments) -> None:
@@ -281,6 +283,7 @@ def read_settings(arguments: ParsedArguments, services: Services) -> CheckSettin
         top=int(flags["top"].value) if flags["top"].is_called else None,
         since_last=flags["since_last"].is_called,
         interactive=flags["interactive"].is_called,
+        unsafe_fixes=flags["unsafe_fixes"].is_called,
     )
 
 
@@ -382,10 +385,10 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
             The options.
     """
     flags: CommandArguments = arguments.command
-    only: list[str] = [category if rule == ANY_RULE else f"{category}/{rule}" for category, rule in flags["only"].value]
+    only: list[str] = list(flags["only"].value)
     overrides: dict[str, dict[str, str]] = {}
-    for category, rule, name, value in flags["override"].value:
-        overrides.setdefault(f"{category}/{rule}", {})[name] = value
+    for rule, name, value in flags["override"].value:
+        overrides.setdefault(rule, {})[name] = value
     config: Any = flags["config"].value
     strict: bool = flags["strict"].is_called
     targets: list[Path] = [services.cwd / Path(operand) for operand in arguments.operands]
@@ -428,6 +431,9 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         strict_heuristics=True if strict else None,
         use_cache=use_cache,
         cache_directory=cache_directory,
+        rulesets=tuple(flags["ruleset"].value),
+        no_addons=bool(arguments.value("no_addons")),
+        services=services,
     )
 
 
@@ -613,6 +619,16 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
             Nothing.
     """
     warnings: list[str] = list(report.plan.warnings)
+    if report.languages is not None and report.languages.skipped:
+        for language in report.languages.skipped:
+            unchecked: int = report.unchecked_files.get(language, 0)
+            files: str = f" ({unchecked} file{'s' if unchecked != 1 else ''})" if unchecked else ""
+            warnings.append(f"addons are disabled ({report.languages.reason}): {language} files are not checked{files}")
+    if report.languages is not None and report.languages.skipped_addons and not report.languages.skipped:
+        names: str = ", ".join(report.languages.skipped_addons)
+        warnings.append(f"addons are disabled ({report.languages.reason}): the files of the addon(s) {names} are not checked")
+    for rule_id in sorted(report.catalog.left_out):
+        warnings.append(f"custom rule {rule_id} needs an addon that is not loaded; left out")
     if not report.result.files_analyzed:
         warnings.append(f"no file to analyse under '{report.root}' (check the include/exclude settings and .gitignore)")
     for warning in warnings:
@@ -792,8 +808,9 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
         Record a run in the history of the global directory (plan 13, section 4), and the snapshot of a full run that
         `jccs stats` reads (section 4.4), when the run allows it: not with
         --no-history, --ci or --stdin, only for outcome 0 or 84, only when both the project and the global config
-        allow it. Without a global directory (no HOME, no JCCS_GLOBAL_DIR) history is off. Problems are warnings: the
-        exit code never changes.
+        allow it, never when the project enables addons that are disabled (`--no-addons`, JCCS_DISABLE_ADDONS: the run
+        is not comparable, plan 18, section 6.1; ADD-16). Without a global directory (no HOME, no JCCS_GLOBAL_DIR)
+        history is off. Problems are warnings: the exit code never changes.
 
         Parameters
         ----------
@@ -818,6 +835,8 @@ def _record_history(report: CheckReport, hidden: int, options: CheckOptions, set
             Nothing.
     """
     if settings.no_history or settings.ci or options.buffer is not None or report.exit_code not in (ExitCode.OK, ExitCode.FINDINGS):
+        return
+    if report.addons.disabled and report.addons.skipped:
         return
     try:
         directory: Path | None = global_directory(services.env)
@@ -1064,7 +1083,8 @@ def _run_fix(report: CheckReport, settings: CheckSettings, services: Services, l
     if settings.ci and not settings.diff:
         services.stderr.write("jccs: notice: --fix rewrites files in a CI run; the exit code reflects the remaining findings\n")
     ask = make_asker(services, Style(services.color_enabled(services.stderr, disabled=settings.no_color))) if settings.interactive else None
-    run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask)
+    run: FixRun = run_fixes(report, diff_only=settings.diff, backup=settings.backup, project_directory=report.root / PROJECT_DIRECTORY_NAME, ask=ask,
+                           unsafe=settings.unsafe_fixes)
     changed: list[str] = [file.path for file in run.outcome.files if file.changed]
     _trace(services, settings, log, "INFO", f"fix: {len(changed)} file(s) changed in {run.outcome.passes} pass(es){'' if run.outcome.converged else ' (pass limit reached)'}")
     if not settings.diff:

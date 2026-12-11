@@ -6,13 +6,14 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from sources.constants import BACKUP_DIRECTORY_NAME, DISTRIBUTION_NAME, GIT_TIMEOUT, METHOD_GIT, METHOD_RELEASE
 from sources.errors.environment import ProjectEnvironmentError
 from sources.integrations.git.repository import run_git
+from sources.integrations.update.addons import AddonDistribution
 from sources.integrations.update.releases import Fetcher, Release, git_tag_releases, github_releases, pypi_releases
 from sources.integrations.update.state import PreviousInstall
 
@@ -117,7 +118,7 @@ def requirement(version: str, ui_extra: bool) -> str:
         Returns
         ----------
         str
-            e.g. `jarbin-c-coding-style[ui]==2.2.0`.
+            e.g. `jarbin-c-coding-style[ui]==3.0.0`.
     """
     return f"{DISTRIBUTION_NAME}[{UI_EXTRA}]=={version}" if ui_extra else f"{DISTRIBUTION_NAME}=={version}"
 
@@ -272,7 +273,7 @@ def available_releases(target: InstallTarget, fetch: Fetcher, environment: Mappi
     return pypi_releases(fetch, environment)
 
 
-def _install_git(target: InstallTarget, release: Release, environment: Mapping[str, str], runner: CommandRunner) -> str:
+def _install_git(target: InstallTarget, release: Release, environment: Mapping[str, str], runner: CommandRunner, keep_extra: bool = False) -> str:
     """
         Move a git checkout to a release tag (refused when the working tree has changes), then sync the
         dependencies with uv.
@@ -287,6 +288,8 @@ def _install_git(target: InstallTarget, release: Release, environment: Mapping[s
             Process environment.
         runner : CommandRunner
             Command runner (uv).
+        keep_extra : bool
+            Whether packages outside the lock file (installed addons) are kept by `uv sync --inexact`.
 
         Returns
         ----------
@@ -304,14 +307,15 @@ def _install_git(target: InstallTarget, release: Release, environment: Mapping[s
     previous: str = run_git(root, "rev-parse", "HEAD", environment=environment).decode().strip()
     run_git(root, "fetch", "--tags", "--quiet", "origin", environment=environment)
     run_git(root, "checkout", "--quiet", "--end-of-options", f"refs/tags/{release.tag}", environment=environment)
-    _sync_dependencies(root, runner)
+    _sync_dependencies(root, runner, keep_extra=keep_extra)
     return previous
 
 
-def _sync_dependencies(root: Path, runner: CommandRunner, ui_extra: bool | None = None) -> None:
+def _sync_dependencies(root: Path, runner: CommandRunner, ui_extra: bool | None = None, keep_extra: bool = False) -> None:
     """
-        Sync the virtual environment of a git checkout (`uv sync`, with `--extra ui` when the extra is installed),
-        when uv is available.
+        Sync the virtual environment of a git checkout (`uv sync`, with `--extra ui` when the extra is installed,
+        and `--inexact` when addons are installed in it so that they stay, plan 18 section 11.8), when uv is
+        available.
 
         Parameters
         ----------
@@ -321,6 +325,8 @@ def _sync_dependencies(root: Path, runner: CommandRunner, ui_extra: bool | None 
             Command runner.
         ui_extra : bool | None
             Whether the `[ui]` extra is kept (default: whether it is installed).
+        keep_extra : bool
+            Whether packages outside the lock file (installed addons) are kept (`--inexact`).
 
         Returns
         ----------
@@ -335,15 +341,85 @@ def _sync_dependencies(root: Path, runner: CommandRunner, ui_extra: bool | None 
     if shutil.which("uv") is None:
         return
     extra: list[str] = ["--extra", UI_EXTRA] if (ui_extra_installed() if ui_extra is None else ui_extra) else []
-    code, output = runner(["uv", "sync", *extra], root)
+    inexact: list[str] = ["--inexact"] if keep_extra else []
+    code, output = runner(["uv", "sync", *extra, *inexact], root)
     if code != 0:
         raise ProjectEnvironmentError(f"uv sync failed in '{root}': {output.strip().splitlines()[-1] if output.strip() else code}.", "Run make update in the checkout.")
 
 
-def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner, ui_extra: bool | None = None) -> None:
+def addon_requirement(addon: AddonDistribution, version: str) -> str:
+    """
+        Requirement an addon is installed again with after an update (plan 18, section 11.8): the same version when it
+        accepts the new JCCS, else the distribution alone (the installer picks the newest compatible one).
+
+        Parameters
+        ----------
+        addon : AddonDistribution
+            The addon.
+        version : str
+            New JCCS version.
+
+        Returns
+        ----------
+        str
+            `jccs-python==1.0.0` or `jccs-python`.
+    """
+    return addon.pinned if addon.accepts(version) else addon.distribution
+
+
+def reinject_command(addon: AddonDistribution, version: str) -> list[str]:
+    """
+        `pipx inject` command that puts an addon back into the pipx venv of JCCS after `pipx install --force`.
+
+        Parameters
+        ----------
+        addon : AddonDistribution
+            The addon.
+        version : str
+            New JCCS version.
+
+        Returns
+        ----------
+        list[str]
+            The command.
+    """
+    return ["pipx", "inject", DISTRIBUTION_NAME, addon_requirement(addon, version)]
+
+
+def _reinject(addons: Sequence[AddonDistribution], version: str, runner: CommandRunner) -> tuple[str, ...]:
+    """
+        Inject every addon again into the pipx venv (ADD-22): a failure is collected, never raised, so the update
+        itself is never undone.
+
+        Parameters
+        ----------
+        addons : Sequence[AddonDistribution]
+            Addons injected before the update.
+        version : str
+            New JCCS version.
+        runner : CommandRunner
+            Command runner.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The exact commands that failed, to run by hand.
+    """
+    failed: list[str] = []
+    for addon in addons:
+        command: list[str] = reinject_command(addon, version)
+        code, _ = runner(command, None)
+        if code != 0:
+            failed.append(" ".join(command))
+    return tuple(failed)
+
+
+def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner, ui_extra: bool | None = None,
+                  addons: Sequence[AddonDistribution] = ()) -> tuple[str, ...]:
     """
         Install a PyPI version with the installer that owns this installation, keeping the `[ui]` extra when it is
-        installed (plan 12 section 3.4: `pipx install --force` drops injected packages otherwise).
+        installed (plan 12 section 3.4: `pipx install --force` drops injected packages otherwise) and the addons
+        (plan 18 section 11.8): uv reinstalls with one `--with` per addon, pipx injects them again afterwards.
 
         Parameters
         ----------
@@ -355,11 +431,13 @@ def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner, ui
             Command runner.
         ui_extra : bool | None
             Whether the `[ui]` extra is kept (default: whether it is installed).
+        addons : Sequence[AddonDistribution]
+            Addons installed next to JCCS (pip keeps them in the environment).
 
         Returns
         ----------
-        None
-            Nothing.
+        tuple[str, ...]
+            `pipx inject` commands that failed (the update is kept; they are reported).
 
         Raises
         ----------
@@ -367,9 +445,10 @@ def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner, ui
             The installer is missing or failed.
     """
     wanted: str = requirement(version, ui_extra_installed() if ui_extra is None else ui_extra)
+    with_addons: list[str] = [argument for addon in addons for argument in ("--with", addon_requirement(addon, version))]
     commands: dict[str, list[str]] = {
         INSTALLER_PIPX: ["pipx", "install", "--force", wanted],
-        INSTALLER_UV: ["uv", "tool", "install", "--force", wanted],
+        INSTALLER_UV: ["uv", "tool", "install", "--force", *with_addons, wanted],
         INSTALLER_PIP: [str(target.location / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")), "-m", "pip", "install", wanted],
     }
     command: list[str] = commands[target.installer or INSTALLER_PIP]
@@ -379,6 +458,9 @@ def _install_pypi(target: InstallTarget, version: str, runner: CommandRunner, ui
     if code != 0:
         tail: str = output.strip().splitlines()[-1] if output.strip() else f"exit {code}"
         raise ProjectEnvironmentError(f"{command[0]} failed: {tail}", f"Run it by hand: {' '.join(command)}")
+    if target.installer == INSTALLER_PIPX:
+        return _reinject(addons, version, runner)
+    return ()
 
 
 def _sha256_of(text: str) -> str | None:
@@ -494,9 +576,11 @@ def install(
         runner: CommandRunner,
         environment: Mapping[str, str],
         state_directory: Path,
-) -> PreviousInstall:
+        addons: Sequence[AddonDistribution] = (),
+) -> tuple[PreviousInstall, tuple[str, ...]]:
     """
-        Install a release with the method of this installation.
+        Install a release with the method of this installation, keeping the addons of a pipx or uv install (plan 18,
+        section 11.8).
 
         Parameters
         ----------
@@ -514,11 +598,13 @@ def install(
             Process environment.
         state_directory : Path
             Update state directory.
+        addons : Sequence[AddonDistribution]
+            Addons installed next to JCCS.
 
         Returns
         ----------
-        PreviousInstall
-            What --rollback needs to come back.
+        tuple[PreviousInstall, tuple[str, ...]]
+            What --rollback needs to come back, and the `pipx inject` commands that failed.
 
         Raises
         ----------
@@ -528,16 +614,18 @@ def install(
     if target.problem is not None:
         raise ProjectEnvironmentError(f"Cannot update: {target.problem}.", f"Install it yourself: {manual_command(target, release.version.text)}")
     if target.method == METHOD_GIT:
-        return PreviousInstall(current_version, METHOD_GIT, _install_git(target, release, environment, runner))
+        return PreviousInstall(current_version, METHOD_GIT, _install_git(target, release, environment, runner, bool(addons))), ()
     if target.method == METHOD_RELEASE:
-        return PreviousInstall(current_version, METHOD_RELEASE, _install_release(target, release, current_version, fetch, state_directory))
-    _install_pypi(target, release.version.text, runner)
-    return PreviousInstall(current_version, METHOD_PYPI)
+        return PreviousInstall(current_version, METHOD_RELEASE, _install_release(target, release, current_version, fetch, state_directory)), ()
+    failed: tuple[str, ...] = _install_pypi(target, release.version.text, runner, addons=addons)
+    return PreviousInstall(current_version, METHOD_PYPI), failed
 
 
-def restore(target: InstallTarget, previous: PreviousInstall, *, runner: CommandRunner, environment: Mapping[str, str]) -> None:
+def restore(target: InstallTarget, previous: PreviousInstall, *, runner: CommandRunner, environment: Mapping[str, str],
+            addons: Sequence[AddonDistribution] = ()) -> tuple[str, ...]:
     """
-        Go back to the installation recorded before the last update (`--rollback`).
+        Go back to the installation recorded before the last update (`--rollback`), keeping the addons of a pipx or
+        uv install.
 
         Parameters
         ----------
@@ -549,11 +637,13 @@ def restore(target: InstallTarget, previous: PreviousInstall, *, runner: Command
             Command runner.
         environment : Mapping[str, str]
             Process environment.
+        addons : Sequence[AddonDistribution]
+            Addons installed next to JCCS.
 
         Returns
         ----------
-        None
-            Nothing.
+        tuple[str, ...]
+            `pipx inject` commands that failed.
 
         Raises
         ----------
@@ -568,11 +658,12 @@ def restore(target: InstallTarget, previous: PreviousInstall, *, runner: Command
         if run_git(target.location, "status", "--porcelain", "--untracked-files=no", environment=environment).strip():
             raise ProjectEnvironmentError(f"The JCCS checkout '{target.location}' has local changes.", "Commit or stash them first.")
         run_git(target.location, "checkout", "--quiet", "--end-of-options", previous.reference, environment=environment)
-        _sync_dependencies(target.location, runner)
+        _sync_dependencies(target.location, runner, keep_extra=bool(addons))
     elif target.method == METHOD_RELEASE:
         kept: Path = Path(previous.reference)
         if not kept.is_file():
             raise ProjectEnvironmentError(f"The kept binary '{kept}' is missing.")
         _replace_binary(target.location, kept.read_bytes())
     else:
-        _install_pypi(target, previous.version, runner)
+        return _install_pypi(target, previous.version, runner, addons=addons)
+    return ()

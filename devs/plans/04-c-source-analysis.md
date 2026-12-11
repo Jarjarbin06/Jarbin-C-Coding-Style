@@ -26,7 +26,7 @@ includes).
 The code is described in `devs/docs/sources/analysis.md`; this plan keeps the requirements, the options and the
 decisions.
 
-2.3.0 (20-language-frontends.md, LANG-10): this analysis becomes the C frontend,
+3.0.0 (20-language-frontends.md, LANG-10): this analysis becomes the C frontend,
 `sources/languages/c/frontend.py:CFrontend`, behind `LanguageFrontend`, with byte-identical results. Its hooks wrap
 the existing functions (`hints`: `lexical_typedef_names`; `analyse`: `build_unit`; `facts`: `extract_facts`; `link`:
 the indexes of `ProjectContext`; `dependency_digest`; `verifier`: `whitespace_only`, `syntax_health`).
@@ -210,7 +210,7 @@ Differential testing against the official Epitech checker is described in 10-int
 | `SRC-07` | File size cap      | 1 MiB default, `max_file_size` config key; skipped files reported as `jccs/file-skipped`                                                     | implemented |
 | `SRC-08` | Symlinks           | Not followed                                                                                                                                 | implemented |
 | `SRC-09` | Makefiles          | Text only: Makefiles are never lexed or parsed; rules C-G1 and C-F3 read their text                                                          | implemented |
-| `SRC-10` | C frontend (2.3.0) | This analysis is the C frontend behind `LanguageFrontend`; generic types move to `sources/languages/model.py`; behaviour unchanged (LANG-10) | accepted    |
+| `SRC-10` | C frontend (3.0.0) | This analysis is the C frontend behind `LanguageFrontend`; generic types move to `sources/languages/model.py`; behaviour unchanged (LANG-10) | accepted    |
 
 ## 15. Invariants and limits
 
@@ -220,7 +220,7 @@ INVARIANT: no function of `sources/analysis/` raises on file content; bad input 
 nodes (`devs/docs/sources/analysis.md`).
 INVARIANT: offsets and columns count code points of the decoded text, not bytes.
 INVARIANT: `sources/analysis/` imports only `sources/enums.py` and the standard library, and never reads the disk.
-           2.3.0: it MAY also import the leaf module `sources/languages/model.py` (SRC-10).
+           3.0.0: it MAY also import the leaf module `sources/languages/model.py` (SRC-10).
 INVARIANT: a context built from cached facts gives the same diagnostics as one built by parsing every file
 (`JT_facts_only_context_diagnostics`).
 LIMIT:     no preprocessing: macros are not expanded, conditionals are not evaluated, includes are not read.
@@ -228,7 +228,7 @@ LIMIT:     a typedef from an unseen header is unknown unless it ends in `_t` or 
 using it MAY parse as expressions.
 LIMIT:     `jccs/encoding` has the fixed severity `minor`; it is not configurable (`sources/engine/runner.py`).
 LIMIT:     a binary file (NUL byte) gets empty text and no diagnostic of its own.
-LIMIT:     only `.c` and `.h` files get a `CUnit`; other C extensions cannot be added by config. 2.3.0: `[files]`
+LIMIT:     only `.c` and `.h` files get a `CUnit`; other C extensions cannot be added by config. 3.0.0: `[files]`
            maps other globs to a C kind (`*.inl = c:header`, LANG-04).
 TODO:      skip generated files by configurable markers (05-configuration-system.md).
 TODO:      assemble the hostile, clean, real-world and student-style corpora (11-testing-and-quality-assurance.md).

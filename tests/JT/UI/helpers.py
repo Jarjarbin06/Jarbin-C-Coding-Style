@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import hashlib
 import io
 import os
@@ -355,7 +356,8 @@ def make_services(env: Mapping[str, str], cwd: Path) -> Services:
 
 def make_app(env: Mapping[str, str], root: Path | None, *, cwd: Path | None = None, executor: Executor | None = None,
              launcher: ChildLauncher | None = None, backend: Backend | None = None, options: UiOptions | None = None,
-             start_tab: str | None = None, clock: FakeClock | None = None, global_info: GlobalInfo | None = None) -> Any:
+             start_tab: str | None = None, clock: FakeClock | None = None, global_info: GlobalInfo | None = None,
+             addon_candidates: tuple[Any, ...] | None = None) -> Any:
     """
         A JccsApp for a pilot test, with the fakes given (UIQ-15).
 
@@ -381,6 +383,8 @@ def make_app(env: Mapping[str, str], root: Path | None, *, cwd: Path | None = No
             Clock (default: the real monotonic clock).
         global_info : GlobalInfo | None
             Global directory information (default: from the environment).
+        addon_candidates : tuple[Any, ...] | None
+            Addons JCCS can see (default: discovered from the environment).
 
         Returns
         ----------
@@ -390,6 +394,8 @@ def make_app(env: Mapping[str, str], root: Path | None, *, cwd: Path | None = No
     from sources.ui.app import JccsApp
 
     services: Services = make_services(env, cwd or root or Path(env["HOME"]))
+    if addon_candidates is not None:
+        services = dataclasses.replace(services, addon_candidates=addon_candidates)
     kwargs: dict[str, Any] = {}
     if clock is not None:
         kwargs["clock"] = clock.now

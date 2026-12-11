@@ -392,7 +392,7 @@ Purpose: browse the catalog, enable or disable rules and checks, edit arguments 
 - Invalid input is refused in the field (red border plus the message under it, for example `must be at least 1`);
   `Save` is disabled while a field is invalid.
 - Custom rules appear under their category with a `custom` tag; preview rules with `preview`.
-- 2.3.0 (UI-17): with enabled addons, the tree gains a package level (`jccs`, then each addon); addon rules carry an
+- 3.0.0 (UI-17): with enabled addons, the tree gains a package level (`jccs`, then each addon); addon rules carry an
   `addon:<name>` tag, are read-only like built-in ones (toggles and arguments are still written to `.jccs.ini`), and
   rules of a language that is not checked show `language off`. The Findings filters gain `language`. Without addons,
   both screens are unchanged (ADD-13). `ui` loads the addons the project enables, like `check`.

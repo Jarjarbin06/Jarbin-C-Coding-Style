@@ -28,7 +28,7 @@ jccs explain C-F4
 The output looks like this:
 
 ```text
-C-F4  Number of lines  (functions/number_of_lines)
+C-F4  Number of lines  (jccs:epitech/functions/number_of_lines)
 Severity: major   Detection: automatic   Status: stable, enabled in this project
 
 Why
@@ -72,16 +72,17 @@ Turn off
     [override:<glob>]
     disable = C-F4
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/reference/rules/functions.md#c-f4-number-of-lines
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
-`jccs explain` takes exactly one code. It only reads: it never creates `.JCCS/` and never changes a file.
+`jccs explain` takes exactly one code, of any ruleset. It only reads: it never creates `.JCCS/` and never changes a
+file.
 
 ## Read the explanation
 
 | Section   | Content                                                                                       |
 |-----------|-----------------------------------------------------------------------------------------------|
-| Title     | Code, title and rule ID                                                                       |
+| Title     | Code, title and qualified rule ID                                                             |
 | Status    | Severity, detection, status, and whether the rule is enabled in the project                   |
 | Why       | Why the rule exists                                                                           |
 | Rule      | What the rule requires                                                                        |
@@ -99,17 +100,21 @@ See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/refere
 
 ## Codes you can explain
 
-| Form           | Example                     | Explains                                            |
-|----------------|-----------------------------|-----------------------------------------------------|
-| Epitech code   | `C-F4`, `c-f4`              | The rule with that code                             |
-| Rule ID        | `functions/number_of_lines` | That rule, built-in or custom (`team/no_todo`)      |
-| Check selector | `C-L3:comma`                | The rule, with that check marked by `>`             |
-| Alias          | a value of `aliases`        | The rule that declares the alias                    |
-| Custom code    | the `code` of a custom rule | That custom rule of the project                     |
-| Internal code  | `jccs/syntax-error`         | A diagnostic of **JCCS** itself                     |
+| Form              | Example                                  | Explains                                          |
+|-------------------|------------------------------------------|---------------------------------------------------|
+| Rule code         | `C-F4`, `c-f4`, `CLINUX-G1`              | The rule with that code, in any ruleset           |
+| Qualified rule ID | `jccs:epitech/functions/number_of_lines` | That rule, built-in or custom (`project:` prefix) |
+| Check selector    | `C-L3:comma`                             | The rule, with that check marked by `>`           |
+| Alias             | a value of `aliases`                     | The rule that declares the alias                  |
+| Custom code       | the `code` of a custom rule              | That custom rule of the project                   |
+| Internal code     | `jccs/syntax-error`                      | A diagnostic of **JCCS** itself                   |
+| Addon error code  | `sample:E0001`                           | An error of an installed [addon](addons.md)       |
 
-The internal codes are `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`, `jccs/fix-rejected` and
-`jccs/internal-error`. Their explanation gives the reason and the fix:
+A rule of a ruleset that the project does not select is explained too. A 2.x rule ID such as
+`functions/number_of_lines` is refused with exit code `2` and the qualified ID to use.
+
+The internal codes are `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`, `jccs/fix-rejected`,
+`jccs/internal-error` and `jccs/analysis-error`. Their explanation gives the reason and the fix:
 
 ```bash
 jccs explain jccs/syntax-error
@@ -126,7 +131,7 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.0.0/docs/troubleshooting.md
 ```
 
 ## See the values of a project
@@ -134,14 +139,14 @@ See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v2.2.0/docs/troubl
 Inside a project, `jccs explain` shows the effective values of `.JCCS/.jccs.ini`: severity, arguments and whether
 the rule is enabled. The project is found the same way as for `jccs check`, starting from the current directory.
 
-With `severity = minor` and `max_columns = 100` in `[rule:functions/number_of_columns]`:
+With `severity = minor` and `max_columns = 100` in `[rule:C-F3]`:
 
 ```bash
 jccs explain C-F3 --no-examples
 ```
 
 ```text
-C-F3  Number of columns  (functions/number_of_columns)
+C-F3  Number of columns  (jccs:epitech/functions/number_of_columns)
 Severity: minor (rule file: major)   Detection: automatic   Status: stable, enabled in this project
 ...
 Checks
@@ -159,6 +164,7 @@ When the project turns the rule off, the status says `disabled in this project` 
 |-------------------|----------------------------------------------------------------------------|
 | `-r <dir>`        | Find the project from `<dir>` instead of the current directory             |
 | `-c <path>`       | Read this configuration file, or the `.jccs.ini` of this directory         |
+| `--ruleset <set>` | Use this ruleset for the values shown; `--list` then shows only that set   |
 
 Outside a project, the status line ends with `(built-in values)`. Your global configuration
 (`~/.JCCS-global/config.ini`) is never read.
@@ -175,33 +181,55 @@ Outside a project, the status line ends with `(built-in values)`. Your global co
 
 ## List the codes and use JSON
 
-`--list` prints every code with its title, separated by a tab: built-in codes first, in natural order, then the
-internal codes.
+`--list` prints every code with its title, separated by a tab, grouped by language and ruleset: the selected ruleset
+is marked `(selected)`. Codes come in natural order; a rule without a code is listed by its qualified ID. The internal
+codes come last.
 
 ```bash
 jccs explain --list
 ```
 
 ```text
+c: jccs:epitech, Epitech C Coding Style (selected)
 C-A1	Constant pointers
 C-A2	Typing
 C-A3	Line break at the end of file
 ...
+jccs:epitech/extensions/language_extensions	Language extensions
+
+c: jccs:gnu, GNU Coding Standards
+CGNU-A1	No arbitrary limits
+CGNU-A2	System call errors
+CGNU-A3	Memory allocation
+...
+CGNU-V9	Command-line option variables
+
+c: jccs:linux, Linux kernel coding style
+CLINUX-A1	Allocating memory
+CLINUX-A2	Kernel macros
+CLINUX-A3	Crashing the kernel
+...
+CLINUX-V5	Using bool
+
+Internal codes
+jccs/syntax-error	Syntax error
+...
 jccs/fix-rejected	Fix rejected
 jccs/internal-error	Internal error
+jccs/analysis-error	Analysis error
 ```
 
 `--json` prints one JSON object instead of the text, for scripts and editors:
 
 ```bash
-jccs explain functions/number_of_lines --json
+jccs explain jccs:epitech/functions/number_of_lines --json
 ```
 
 ```json
 {
-  "schema_version": 1,
-  "jccs_version": "2.2.0",
-  "query": "functions/number_of_lines",
+  "schema_version": 2,
+  "jccs_version": "3.0.0",
+  "query": "jccs:epitech/functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {
     "root": "/home/user/demo",
@@ -212,20 +240,23 @@ jccs explain functions/number_of_lines --json
 ...
 ```
 
-| Field            | Content                                                                                     |
-|------------------|---------------------------------------------------------------------------------------------|
-| `schema_version` | Always `1`                                                                                  |
-| `jccs_version`   | Version of **JCCS**                                                                         |
-| `query`          | The code as you typed it                                                                    |
-| `matched_by`     | `epitech_code`, `rule_id`, `check_selector`, `alias`, `custom_code` or `internal`           |
-| `project`        | `root`, `config` and `valid`; `null` outside a project                                      |
-| `explanations`   | One object per explained rule or code                                                       |
+| Field            | Content                                                                                      |
+|------------------|----------------------------------------------------------------------------------------------|
+| `schema_version` | Always `2`                                                                                   |
+| `jccs_version`   | Version of **JCCS**                                                                          |
+| `query`          | The code as you typed it                                                                     |
+| `matched_by`     | `epitech_code`, `rule_code`, `rule_id`, `check_selector`, `alias`, `custom_code`, `internal` |
+| `project`        | `root`, `config` and `valid`; `null` outside a project                                       |
+| `explanations`   | One object per explained rule or code                                                        |
 
 Each explanation holds `kind` (`rule` or `internal`), `code`, `rule_id`, `title`, `severity`, `default_severity`,
 `detection`, `status`, `builtin`, `source`, `enabled`, `rationale`, `rationale_origin` (`rationale`; `summary` when the
 rule has no rationale; `none` when it has neither), `summary`, `advice`, `doc`, `selected_check`, `arguments`, `checks`,
 `examples` and `turn_off`. JSON examples are never cut. `jccs explain --list --json` prints the list as `codes`, each
-with `code`, `title`, `rule_id`, `kind` and `builtin`.
+with `code`, `title`, `rule_id`, `kind`, `builtin`, and since 3.0.0 `language`, `ruleset`, `ruleset_title` and
+`selected`.
+
+Since 3.0.0, `schema_version` is `2`: `rule_id` is a qualified ID, and the `--list` entries gain the fields above.
 
 ## Explain every finding of a check
 
@@ -276,6 +307,7 @@ refused.
 |-------------------------------------------------------|-----------------------------------------------------------------------------------|
 | `Unknown rule or code 'C-F44'.`                       | No such code: take one from the `Did you mean` hint, or run `jccs explain --list` |
 | `'functions' is a category, not a rule.`              | Give a rule of the category: `jccs rule --list --category functions`              |
+| `'functions/number_of_lines' is not a rule ID in ...` | A 2.x rule ID: use the code or the qualified ID the message suggests              |
 | `Rule 'C-L3' has no check 'comas'.`                   | Wrong check name: the hint lists the closest checks                               |
 | `explain needs a code or --list.`                     | Add a code: `jccs explain C-F4`                                                   |
 | `explain takes one code.`                             | Run one `jccs explain` per code                                                   |
@@ -287,7 +319,7 @@ refused.
 ## See also
 
 - [`jccs explain` reference](../reference/cli/explain.md): every flag of `jccs explain`
-- [Rules](../reference/rules/README.md): every built-in rule, with its rationale and examples
+- [Rules](../reference/rules/README.md): every ruleset and its rules, with their rationale and examples
 - [Rule file format](../reference/rule-file-format.md#rule): write `rationale` and `advice` for your own rules
 - [Select rules](selecting-rules.md): turn a rule off for the project or for some files
 - [Report formats](../reference/report-formats.md): the `explanation` field of JSON reports

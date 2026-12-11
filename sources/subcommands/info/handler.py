@@ -6,8 +6,12 @@ from sources.constants import PROGRAM_LICENSE, REPORT_SCHEMA_FILE, STATUS_FAIL
 from sources.enums import ExitCode
 from sources.services import Services
 from sources.setup.info import (
+    FAILING_STATUSES,
     INFO_SCHEMA_VERSION,
     QUERY_FLAGS,
+    STATUS_DISABLED,
+    STATUS_INVALID,
+    STATUS_MISSING,
     STATUS_OK,
     STATUS_WARN,
     EnvironmentCheck,
@@ -50,13 +54,13 @@ def _build_line(build: dict[str, Any]) -> str:
     return f"{origin} ({', '.join(details)}) - {runtime['implementation']} {runtime['python']} on {runtime['platform']}"
 
 
-def _rules_line(counts: dict[str, int] | None) -> str:
+def _rules_line(counts: dict[str, Any] | None) -> str:
     """
         One-line description of the rule catalog.
 
         Parameters
         ----------
-        counts : dict[str, int] | None
+        counts : dict[str, Any] | None
             `rules_count` value.
 
         Returns
@@ -121,6 +125,44 @@ class _Painter:
         return getattr(self.style, kind)(text) if self.style is not None else text
 
 
+def _addons_text(rows: list[dict[str, Any]]) -> str:
+    """
+        `info --addons` as text: one aligned `name version state api` line per addon (plan 18, section 11.5).
+
+        Parameters
+        ----------
+        rows : list[dict[str, Any]]
+            `addons` value.
+
+        Returns
+        ----------
+        str
+            The lines, or one line saying that no addon is installed.
+    """
+    if not rows:
+        return "No addon installed.\n"
+    cells: list[tuple[str, str, str, str]] = [(row["name"], row["version"] or "-", row["state"], f"api {row['api'] or '-'}") for row in rows]
+    widths: list[int] = [max(len(cell[index]) for cell in cells) for index in range(3)]
+    return "".join(f"{name:<{widths[0]}}  {version:<{widths[1]}}  {state:<{widths[2]}}  {api}\n" for name, version, state, api in cells)
+
+
+def _addons_line(rows: list[dict[str, Any]]) -> str:
+    """
+        Addons row of the `info` summary.
+
+        Parameters
+        ----------
+        rows : list[dict[str, Any]]
+            `addons` value.
+
+        Returns
+        ----------
+        str
+            e.g. "python 1.0.0 (enabled), cpp 1.2.0 (available)".
+    """
+    return ", ".join(f"{row['name']} {row['version'] or '-'} ({row['state']})" for row in rows)
+
+
 def render_human(query: str | None, value: Any, painter: _Painter) -> str:
     """
         Human output of `info` (no --json/--plain).
@@ -153,9 +195,14 @@ def render_human(query: str | None, value: Any, painter: _Painter) -> str:
         return (
             f"categories: {value['categories']}\nrules: {value['rules']} ({value['builtin']} built-in, {value['custom']} custom)\n"
             f"checks: {value['checks']} ({value['fixable_checks']} fixable)\n"
+            + "".join(f"ruleset {name}: {count}\n" for name, count in value.get("by_ruleset", {}).items())
+            + "".join(f"package {name}: {count}\n" for name, count in value.get("by_package", {}).items())
+            + "".join(f"language {name}: {count}\n" for name, count in value.get("by_language", {}).items())
         )
     if query == "config_path":
         return "".join(f"{name}: {path}\n" for name, path in value.items())
+    if query == "addons":
+        return _addons_text(value)
     if query == "license":
         local: str = f"\nLicense file: {value['file']}" if value["file"] else ""
         return f"{value['spdx']}\n{LICENSE_NOTICE}\nFull text: {value['url']}{local}\n"
@@ -167,6 +214,8 @@ def render_human(query: str | None, value: Any, painter: _Painter) -> str:
         ("Build", build),
         ("Rules", _rules_line(value.get("rules_count"))),
     ]
+    if value.get("addons"):
+        rows.append(("Addons", _addons_line(value["addons"])))
     width: int = max(len(key) for key, _ in rows) + 1
     lines: list[str] = [painter.paint("bold", f"{value['name']} {value['version']}")]
     lines.extend(painter.paint("bold", (key + ":").ljust(width)) + f" {text}" for key, text in rows)
@@ -191,7 +240,7 @@ def _render_checks(checks: list[EnvironmentCheck], mode: str, painter: _Painter)
         str
             The text.
     """
-    healthy: bool = all(check.status != STATUS_FAIL for check in checks)
+    healthy: bool = all(check.status not in FAILING_STATUSES for check in checks)
     if mode == "json":
         payload: dict[str, Any] = {
             "schema_version": INFO_SCHEMA_VERSION,
@@ -201,10 +250,12 @@ def _render_checks(checks: list[EnvironmentCheck], mode: str, painter: _Painter)
     if mode == "plain":
         records: list[str] = [f"check_env.{check.name}={check.status} {check.detail}" for check in checks]
         return "\n".join(records + [f"check_env.healthy={'true' if healthy else 'false'}"]) + "\n"
-    colours: dict[str, str] = {STATUS_OK: "success", STATUS_WARN: "notice", STATUS_FAIL: "failure"}
+    colours: dict[str, str] = {STATUS_OK: "success", STATUS_WARN: "notice", STATUS_FAIL: "failure", STATUS_INVALID: "failure", STATUS_MISSING: "failure",
+                               STATUS_DISABLED: "dim"}
     width: int = max(len(check.name) for check in checks)
-    lines: list[str] = [f"  {painter.paint(colours[check.status], f'{check.status:<4}')}  {check.name:<{width}}  {check.detail}" for check in checks]
-    problems: int = sum(1 for check in checks if check.status == STATUS_FAIL)
+    status_width: int = max(4, *(len(check.status) for check in checks))
+    lines: list[str] = [f"  {painter.paint(colours[check.status], f'{check.status:<{status_width}}')}  {check.name:<{width}}  {check.detail}" for check in checks]
+    problems: int = sum(1 for check in checks if check.status in FAILING_STATUSES)
     verdict: str = painter.paint("success", "healthy") if healthy else painter.paint("failure", f"broken ({problems} problem(s))")
     return "\n".join(lines + [f"Environment: {verdict}"]) + "\n"
 
@@ -212,7 +263,7 @@ def _render_checks(checks: list[EnvironmentCheck], mode: str, painter: _Painter)
 def run_info(arguments: ParsedArguments, services: Services) -> ExitCode:
     """
         `jccs info` (plan 02, section 6): one query flag at most (`--version`, `--author`, `--contact`, `--build`,
-        `--rules-count`, `--schema`, `--config-path`, `--check-env`, `--license`), or a summary; `--json` for a
+        `--rules-count`, `--schema`, `--config-path`, `--check-env`, `--license`, `--addons`), or a summary; `--json` for a
         JSON object (`schema_version` included), `--plain` for `key=value` records. Never imports the engine.
 
         Parameters
@@ -234,6 +285,7 @@ def run_info(arguments: ParsedArguments, services: Services) -> ExitCode:
     """
     flags: CommandArguments = arguments.command
     query: str | None = next((name for name in QUERY_FLAGS if flags[name].is_called), None)
+    no_addons: bool = bool(arguments.value("no_addons"))
     mode: str = "json" if flags["json"].is_called else "plain" if flags["plain"].is_called else "human"
     painter: _Painter = _Painter(mode == "human" and services.color_enabled(services.stdout, disabled=bool(arguments.value("no_color"))))
     if query == "schema":
@@ -241,15 +293,15 @@ def run_info(arguments: ParsedArguments, services: Services) -> ExitCode:
         services.stdout.write(json.dumps(schema, ensure_ascii=False, separators=(",", ":")) + "\n" if mode == "plain" else json.dumps(schema, indent=2, ensure_ascii=False) + "\n")
         return ExitCode.OK
     if query == "check_env":
-        checks: list[EnvironmentCheck] = environment_checks(services)
+        checks: list[EnvironmentCheck] = environment_checks(services, no_addons=no_addons)
         services.stdout.write(_render_checks(checks, mode, painter))
-        return ExitCode.ENVIRONMENT if any(check.status == STATUS_FAIL for check in checks) else ExitCode.OK
+        return ExitCode.ENVIRONMENT if any(check.status in FAILING_STATUSES for check in checks) else ExitCode.OK
     data: dict[str, Any]
     if query is None:
-        data = info_summary(services)
+        data = info_summary(services, no_addons=no_addons)
         value: Any = data
     else:
-        value = info_value(query, services)
+        value = info_value(query, services, no_addons=no_addons)
         data = {"schema_version": INFO_SCHEMA_VERSION, query: value}
     if mode == "json":
         services.stdout.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")

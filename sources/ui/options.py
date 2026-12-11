@@ -31,6 +31,8 @@ class UiOptions:
             Message of an invalid project configuration at start (UIE-04: the UI opens on Project > Configuration).
         pin_warning : str | None
             Text of the Textual version warning (E4), shown again as a toast at first paint.
+        rulesets : tuple[str, ...]
+            `--ruleset` values (already validated): every check of the session runs with them (plan 22, SET-13).
     """
 
     root: Path | None = None
@@ -42,3 +44,4 @@ class UiOptions:
     monochrome: bool = False
     config_error: str | None = None
     pin_warning: str | None = None
+    rulesets: tuple[str, ...] = ()

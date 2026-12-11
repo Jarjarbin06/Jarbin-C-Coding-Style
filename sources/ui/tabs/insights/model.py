@@ -22,7 +22,7 @@ METRICS: tuple[str, ...] = ("counted", "score", "severity")
 SEVERITY_SERIES: tuple[str, ...] = ("fatal", "major", "minor", "info")
 
 # Stats sections in CLI order (`--by` values).
-STATS_SECTIONS: tuple[str, ...] = ("rule", "file", "category", "directory", "severity")
+STATS_SECTIONS: tuple[str, ...] = ("rule", "file", "category", "ruleset", "language", "directory", "severity")
 
 # Severity levels, lowest first.
 SEVERITY_LEVELS: tuple[str, ...] = ("info", "minor", "major", "fatal")

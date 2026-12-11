@@ -3,7 +3,7 @@
 Code:    sources/setup/, sources/configs/preset.py, sources/configs/presets/, sources/subcommands/{init,doctor}/
 Plans:   02-cli-specification.md, 05-configuration-system.md, 10-integrations.md, 12-distribution-and-maintenance.md,
          18-addon-system.md, 21-extension-registries.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  partial
 Version: 2.2.0
 Prefix:  SETUP-
@@ -214,15 +214,15 @@ The rendered file MUST load with `load_project_config` and give the preset value
 | holds `/` or ends with `.ini` | `file`                  | the path, relative to the current directory                       |
 | name, built-in file exists    | `built-in`              | `BUILTIN_PRESETS_DIRECTORY/<name>.ini`                            |
 | name, global file exists      | `global`                | `<global>/presets/<name>.ini` (`GLOBAL_PRESETS_DIRECTORY_NAME`)   |
-| `<addon>:<name>` (2.3.0)      | `addon`                 | package data `presets/<name>.ini` of the installed addon (REG-12) |
-| `jccs:<name>` (2.3.0)         | `built-in`              | same as the bare built-in name                                    |
+| `<addon>:<name>` (3.0.0)      | `addon`                 | package data `presets/<name>.ini` of the installed addon (REG-12) |
+| `jccs:<name>` (3.0.0)         | `built-in`              | same as the bare built-in name                                    |
 
 - `<global>` is `JCCS_GLOBAL_DIR`, else `~/.JCCS-global` (plan 13 section 2).
 - A global preset with the name of a built-in one is listed as invalid by `available_presets` and never used.
 - Without `--preset`, `init` uses `DEFAULT_PRESET` (`epitech`) when its built-in file exists (SETUP-38).
 - An unknown name is `UnknownPresetError` (exit `2`) with close matches, or the hint `jccs init --list-presets`; a
   missing path is `No preset file at '<path>'.` (exit `2`).
-- 2.3.0: `<addon>:<name>` is looked up in that addon only, so a global preset never shadows an addon preset
+- 3.0.0: `<addon>:<name>` is looked up in that addon only, so a global preset never shadows an addon preset
   (REG-12). An addon that is not installed exits 4 with the install command (plan 18 §3.2), like a missing enabled
   addon (ADD-18).
 
@@ -237,7 +237,7 @@ The rendered file MUST load with `load_project_config` and give the preset value
   child key has none; the child comments of a section header win when present; base sections come first.
 - `Preset.chain` records the names, deepest base first; the description is the child's; `min_jccs_version` is the
   child's, else the base's.
-- 2.3.0: `extends` accepts qualified names (`extends = python:pep8`, `extends = epitech`); `Preset.chain` keeps them
+- 3.0.0: `extends` accepts qualified names (`extends = python:pep8`, `extends = epitech`); `Preset.chain` keeps them
   qualified, and every addon of the chain is enabled when the preset is written (section 3.12).
 
 ### 2.6 Listing
@@ -246,7 +246,7 @@ The rendered file MUST load with `load_project_config` and give the preset value
 (`  <name>  <source>  <summary>` or `invalid: <error>`), a `built on: <bases>` line for a chain,
 `none: the built-in defaults.` and `Write your own presets in <global>/presets/<name>.ini.`. With no preset at all
 (no built-in file, no global one): `No preset is available yet.`, where to write one, and the `none` line; since
-`epitech` ships, this text is not reached by an intact installation. In 2.3.0 the presets of every installed addon
+`epitech` ships, this text is not reached by an intact installation. In 3.0.0 the presets of every installed addon
 follow the vanilla and global ones, named `<addon>:<name>` with the source `addon:<name>` (plan 18 §11.7); with no
 addon installed the listing is the 2.2.0 one.
 
@@ -569,9 +569,13 @@ shell prints the command with `--shell <bash|zsh|fish|p10k>` instead.
 | I15 | parent directory already a JCCS project                       | warning, nested project created            |
 | I18 | `--list-presets` with another flag of `init`                  | exit 2                                     |
 
-### 3.12 Addon presets (2.3.0)
+### 3.12 Addon presets and rulesets (3.0.0)
 
-Plan 18 §7.5 and §11.7, plan 21 §7 (REG-12):
+Plan 18 §7.5 and §11.7, plan 21 §7 (REG-12), plan 22 §6 (SET-10):
+
+- Every ruleset ships a default preset of its name: the vanilla presets become `epitech`, `strict`, `relaxed`
+  (ruleset `epitech`), `linux` and `gnu`; each writes `[rulesets]` for its language. The wizard groups presets by
+  language and ruleset.
 
 - The wizard lists the presets of every installed addon after the vanilla ones, qualified
   (`Preset (none, epitech, relaxed, strict, python:pep8, python:strict) [epitech]`). It reads the manifests and the
@@ -815,7 +819,7 @@ repairs is written to `<global dir>/logs/doctor-<UTC timestamp>.log`; without `-
 | D9  | `--fix` with nothing to repair                                | no prompt, exit on the results                      |
 | D10 | Ctrl-C at the confirmation                                    | exit 130, nothing repaired                          |
 
-### 4.10 Addon checks (2.3.0)
+### 4.10 Addon checks (3.0.0)
 
 New group `addons` (`DoctorGroup.ADDONS`, SETUP-41), run after `project`, for every installed addon (plan 18 §11.4):
 
@@ -989,7 +993,7 @@ LIMIT:     `doctor` prints no line for an applied repair; the second run and the
 TODO:      `sources/outputs/json/doctor.schema.json` and a schema test of `doctor --json` (section 4.5).
 TODO:      the `integrations.notify` check of `doctor`; `watch --notify` exists (SETUP-28, plan 14).
 TODO:      a fake fetcher test of `install.update`, and a test of the `project.gitignore` repair (section 7).
-TODO:      addon presets in `init` and the doctor group `addons` (SETUP-40, SETUP-41, 2.3.0).
+TODO:      addon presets in `init` and the doctor group `addons` (SETUP-40, SETUP-41, 3.0.0).
 
 ## 10. Open questions
 

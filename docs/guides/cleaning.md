@@ -49,8 +49,7 @@ The configuration, the custom rules and the `.gitignore` stay. The next `jccs ch
 
 ## Clean before a command
 
-Add `--clean` or `--clean-all` to a command: **JCCS** cleans first, then runs the command, which recreates the
-directory.
+Add `--clean` to a command: **JCCS** cleans first, then runs the command, which recreates the directory.
 
 ```bash
 jccs check --clean
@@ -80,11 +79,11 @@ removed /home/user/demo/.JCCS
 restore it with: jccs --restore demo
 ```
 
-- **JCCS** asks for a confirmation; answer `y` or `yes`. Any other answer removes nothing, and a command given after
-  `--clean-all` does not run.
+- **JCCS** asks for a confirmation; answer `y` or `yes`. Any other answer removes nothing.
 - Before removing, **JCCS** copies `.jccs.ini`, `rules/` and every other file except the generated ones to
   `~/.JCCS-global/backups/<folder name>-<id>/<date>/`. Each project keeps its last 5 backups.
-- With a command, `jccs check --clean-all` starts again from a default configuration.
+- `--clean-all` runs alone: with a command (`jccs --clean-all check`, `jccs check --clean-all`), it stops with exit
+  code `2` and asks nothing. Run `jccs check` afterwards to start again from a default configuration.
 
 > [!NOTE]
 > `--clean-all` needs a terminal to ask its question. In a script, use `--clean`, or remove `.JCCS/` yourself.

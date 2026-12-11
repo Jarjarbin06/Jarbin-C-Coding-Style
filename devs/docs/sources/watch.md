@@ -183,7 +183,7 @@ With `-f json` (`WatchSession.json_lines`), `_render` writes one object per run 
 | `stop`  | `schema_version`, `runs`                                                                                   |
 
 `report` is the `check -f json` document of the shown report (`check_report_view`, `render_report`). The schema
-version is `WATCH_JSON_SCHEMA_VERSION` (`1`).
+version is `WATCH_JSON_SCHEMA_VERSION` (`2`).
 
 ### 7.3 Report files and hook
 

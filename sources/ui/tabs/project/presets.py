@@ -31,7 +31,7 @@ VIEW_MODES: tuple[str, ...] = ("file", "rendered", "diff")
 VIEW_TITLES: dict[str, str] = {"file": "Preset file", "rendered": "Rendered .jccs.ini", "diff": "Diff with current config"}
 
 # Read-only tooltip of built-in presets (ui/08 section 6.1).
-READ_ONLY_TEXT: str = "Built-in presets are read-only; duplicate it as a global preset"
+READ_ONLY_TEXT: str = "Built-in and addon presets are read-only; duplicate it as a global preset"
 
 # Body of a new preset.
 NEW_BODY: str = "[jccs]\nfail_on = major\n"
@@ -175,7 +175,7 @@ class PresetEditorModal(JccsModal):
                 yield Label("extends", classes="preset-label")
                 yield Input(self._values.get("extends", ""), placeholder="epitech (optional)", id="preset-extends")
                 yield Label("min version", classes="preset-label")
-                yield Input(self._values.get("min_jccs_version", ""), placeholder="2.2.0 (optional)", id="preset-minimum")
+                yield Input(self._values.get("min_jccs_version", ""), placeholder="3.0.0 (optional)", id="preset-minimum")
             with Horizontal(classes="preset-form"):
                 yield Label("description", classes="preset-label")
                 yield Input(self._values.get("description", "").replace("\n", " "), placeholder="What the preset is for", id="preset-description")

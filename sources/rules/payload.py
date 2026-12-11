@@ -9,7 +9,7 @@ from sources.rules.definition import RuleDefinition
 
 
 # Version of the JSON documents printed by `rule --json`.
-RULE_JSON_SCHEMA_VERSION: int = 1
+RULE_JSON_SCHEMA_VERSION: int = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,11 +26,15 @@ class RuleState:
             Whether `check` runs it in this project.
         configured : Mapping[str, str]
             Raw values set for it in the project config (`[rule:<id>]`), by key.
+        selected : bool
+            Whether the rule belongs to a selected ruleset (or is a custom rule in scope); a rule of another set
+            runs only when named (plan 22, SET-09).
     """
 
     rule: RuleDefinition
     active: bool
     configured: Mapping[str, str]
+    selected: bool = True
 
 
 def argument_text(spec: ArgumentSpec, value: Any) -> str:
@@ -91,6 +95,9 @@ def rule_object(state: RuleState, detailed: bool) -> dict[str, Any]:
     ]
     item: dict[str, Any] = {
         "id": rule.id,
+        "package": rule.package,
+        "ruleset": rule.ruleset,
+        "language": rule.language,
         "category": rule.category,
         "name": rule.name,
         "code": rule.code,
@@ -99,7 +106,9 @@ def rule_object(state: RuleState, detailed: bool) -> dict[str, Any]:
         "detection": rule.detection.value,
         "status": rule.status.value,
         "builtin": rule.builtin,
+        "origin": rule.origin,
         "active": state.active,
+        "selected": state.selected,
         "source": rule.source,
         "arguments": arguments,
     }
@@ -107,9 +116,11 @@ def rule_object(state: RuleState, detailed: bool) -> dict[str, Any]:
         item.update({
             "summary": rule.summary,
             "rationale": rule.rationale,
-            "applies_to": sorted(kind.value for kind in rule.applies_to),
+            "applies_to": sorted(str(kind) for kind in rule.applies_to),
             "aliases": list(rule.selectors[1:]),
             "tags": list(rule.tags),
+            "rulesets": list(rule.rulesets),
+            "standard": {"ref": rule.standard.ref} if rule.standard.ref else None,
             "epitech": {
                 "ref": rule.epitech.ref,
                 "version": rule.epitech.version,

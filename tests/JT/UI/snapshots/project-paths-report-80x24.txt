@@ -1,7 +1,7 @@
  jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✘ FAILED 5                 [?]
  0 Prjs  1 Over  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst
- Configuration  Init  Presets  Maintenance  Paths
- project ~/demo   config .JCCS/.jccs.ini (schema 2)   global
+ Configuration  Init  Presets  Maintenance  Paths  Addons
+ project ~/demo   config .JCCS/.jccs.ini (schema 3)   global
  Name              Path
  root              ~/demo
  jccs_directory    ~/demo/.JCCS
@@ -19,6 +19,6 @@
  global_logs       ~/.JCCS-global/logs
  update_state      ~/.local/state/jccs/update.json
 
-                                                        ▊
+                                                           ▉
 
  y Copy the path  o Open  v Reveal in the file manager  P Copy all a▏^p palette

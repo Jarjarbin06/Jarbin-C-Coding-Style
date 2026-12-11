@@ -3,7 +3,9 @@
 Code:    sources/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/09-performance.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
-         devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md
+         devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md, devs/plans/20-language-frontends.md,
+         devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
+         devs/plans/18-addon-system.md
 Checked: 2026-12-10
 
 The layers of `sources/`, the dependencies they really have, the path of a `jccs check` run, and where JCCS touches
@@ -31,55 +33,65 @@ the outside world.
           |      |             |                       |
         cache  rules        configs                    |
                  |             |                       |
+             languages         |                       |
+                 |             |                       |
              analysis     diagnostics                  |
                  |             |                       |
        enums  constants  errors  utils  services  <---+
 ```
 
-| Layer   | Packages and modules                                                       | Role                                        |
-|---------|----------------------------------------------------------------------------|---------------------------------------------|
-| Entry   | `application.py`, `__main__.py`                                            | Process boundary                            |
-| Command | `cli`, `subcommands`                                                       | Parse argv, run one command                 |
-| UI      | `ui`                                                                       | `jccs ui`: Textual application, jobs        |
-| Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `analysis`, `diagnostics` | Check and fix C projects; result cache      |
-| Measure | `insights`                                                                 | Score, status, history, snapshot, stats     |
-| Explain | `explain`                                                                  | Rule explanations, links to the reference   |
-| Setup   | `setup`                                                                    | `doctor` checks, repairs, `init` operations |
-| Watch   | `watch`                                                                    | Poller, loop, runs and screen of `watch`    |
-| Edges   | `outputs`, `integrations`, `selftest`                                      | Serialise results, git, CI, network, shells |
-| Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`               | Shared definitions                          |
+| Layer   | Packages and modules                                                                              | Role                                                         |
+|---------|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------|
+| Entry   | `application.py`, `__main__.py`                                                                   | Process boundary                                             |
+| Command | `cli`, `subcommands`                                                                              | Parse argv, run one command                                  |
+| UI      | `ui`                                                                                              | `jccs ui`: Textual application, jobs                         |
+| Domain  | `engine`, `cache`, `fixers`, `rules`, `configs`, `addons`, `languages`, `analysis`, `diagnostics` | Check and fix projects; result cache; addon loader           |
+| Measure | `insights`                                                                                        | Score, status, history, snapshot, stats                      |
+| Explain | `explain`                                                                                         | Rule explanations, links to the reference                    |
+| Setup   | `setup`                                                                                           | `doctor` checks, repairs, `init` operations                  |
+| Watch   | `watch`                                                                                           | Poller, loop, runs and screen of `watch`                     |
+| Edges   | `outputs`, `integrations`, `selftest`, `docs`                                                     | Serialise results, git, CI, network, shells, generated pages |
+| Base    | `enums.py`, `constants.py`, `errors`, `utils`, `services.py`, `registries`                        | Shared definitions                                           |
+
+`jccs_api/`, outside `sources/`, sits above every layer: it imports the domain packages and re-exports their public
+objects for addons; no package of `sources` but the addon loader imports it (`devs/docs/jccs_api.md`).
 
 ## 2. Dependencies
 
 Imports between packages of `sources/` (module-level and function-level), as found in the code:
 
-| Package        | Imports from                                                                                                                   |
-|----------------|--------------------------------------------------------------------------------------------------------------------------------|
-| `analysis`     | `constants`, `enums`, `errors`                                                                                                 |
-| `diagnostics`  | `enums`                                                                                                                        |
-| `cache`        | `constants`, `diagnostics`, `enums`, `errors`                                                                                  |
-| `errors`       | `analysis`, `enums`                                                                                                            |
-| `cli`          | `constants`, `enums`, `errors`, `explain` (function-level, completion)                                                         |
-| `utils`        | `constants`, `errors`                                                                                                          |
-| `integrations` | `constants`, `enums`, `errors`, `utils`                                                                                        |
-| `insights`     | `constants`, `diagnostics`, `engine`, `enums`, `errors`, `utils`                                                               |
-| `configs`      | `constants`, `engine`, `enums`, `errors`, `insights`, `outputs`, `rules`, `utils`                                              |
-| `rules`        | `analysis`, `configs`, `constants`, `engine`, `enums`, `errors`, `utils`                                                       |
-| `explain`      | `configs`, `constants`, `engine`, `enums`, `errors`, `outputs`, `rules`                                                        |
-| `engine`       | `analysis`, `cache`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `rules`, `utils`                      |
-| `fixers`       | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `rules`                                                   |
-| `outputs`      | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `explain`, `rules`, `services`                            |
-| `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils`        |
-| `setup`        | `cli`, `configs`, `constants`, `engine`, `enums`, `errors`, `fixers`, `insights`, `integrations`, `rules`, `services`, `utils` |
-| `watch`        | `analysis`, `constants`, `engine`, `enums`, `errors`, `integrations`, `outputs`, `services`, `subcommands`, `utils`            |
-| `subcommands`  | every package except `cache` directly (`ui` from `subcommands/ui/handler.py:run_ui` only)                                      |
-| `ui`           | every package except `cache` and `diagnostics`, plus `application` (console) and `subcommands` (backend)                       |
-| `constants.py` | `cli`, `enums`, `integrations`, `rules` (leaf modules only, see §6)                                                            |
+| Package        | Imports from                                                                                                                                               |
+|----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `addons`       | `configs`, `constants`, `enums`, `errors`, `fixers`, `insights`, `integrations`, `languages`, `registries`, `rules`, `utils`; `jccs_api`                   |
+| `analysis`     | `constants`, `enums`, `errors`, `languages`                                                                                                                |
+| `languages`    | `analysis`, `enums`, `fixers`, `utils`                                                                                                                     |
+| `diagnostics`  | `enums`                                                                                                                                                    |
+| `cache`        | `constants`, `diagnostics`, `enums`, `errors`                                                                                                              |
+| `errors`       | `analysis`, `enums`                                                                                                                                        |
+| `cli`          | `constants`, `enums`, `errors`, `explain` (function-level, completion), `languages`                                                                        |
+| `utils`        | `constants`, `errors`                                                                                                                                      |
+| `integrations` | `addons`, `constants`, `enums`, `errors`, `utils`                                                                                                          |
+| `insights`     | `constants`, `diagnostics`, `engine`, `enums`, `errors`, `utils`                                                                                           |
+| `configs`      | `addons`, `constants`, `engine`, `enums`, `errors`, `insights`, `languages`, `outputs`, `rules`, `utils`                                                   |
+| `registries`   | nothing (standard library only)                                                                                                                            |
+| `rules`        | `analysis`, `configs`, `constants`, `engine`, `enums`, `errors`, `fixers` (`names.py` only), `languages`, `registries`, `utils`                            |
+| `docs`         | `constants`, `enums`, `explain`, `rules`                                                                                                                   |
+| `explain`      | `addons`, `configs`, `constants`, `engine`, `enums`, `errors`, `outputs`, `rules`                                                                          |
+| `engine`       | `addons`, `analysis`, `cache`, `configs`, `constants`, `diagnostics`, `enums`, `errors`, `fixers`, `languages`, `registries`, `rules`, `services`, `utils` |
+| `fixers`       | `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `languages`, `registries`, `rules`                                                    |
+| `outputs`      | `addons`, `analysis`, `constants`, `diagnostics`, `engine`, `enums`, `errors`, `explain`, `rules`, `services`                                              |
+| `selftest`     | `analysis`, `configs`, `constants`, `engine`, `enums`, `fixers`, `outputs`, `rules`, `services`, `subcommands`, `utils`                                    |
+| `setup`        | `addons`, `cli`, `configs`, `constants`, `engine`, `enums`, `errors`, `fixers`, `insights`, `integrations`, `rules`, `services`, `utils`                   |
+| `watch`        | `analysis`, `constants`, `engine`, `enums`, `errors`, `integrations`, `outputs`, `services`, `subcommands`, `utils`                                        |
+| `subcommands`  | every package except `cache` directly (`ui` from `subcommands/ui/handler.py:run_ui` only)                                                                  |
+| `ui`           | every package except `cache` and `diagnostics`, plus `application` (console) and `subcommands` (backend)                                                   |
+| `constants.py` | `cli`, `enums`, `integrations`, `rules` (leaf modules only, see §6)                                                                                        |
+| `services.py`  | `addons` (function-level, `Services.candidates`)                                                                                                           |
 
 Command to regenerate the table:
 
 ```bash
-for p in analysis cache cli configs diagnostics engine errors explain fixers insights integrations outputs rules selftest setup subcommands ui utils watch; do
+for p in addons analysis cache cli configs diagnostics docs engine errors explain fixers insights integrations languages outputs registries rules selftest setup subcommands ui utils watch; do
     echo "$p: $(grep -rhoE '^\s*(from|import) sources\.[a-z_]+' sources/$p | sed -E 's/.*sources\.//' | sort -u | grep -v "^$p$" | tr '\n' ' ')"
 done
 ```
@@ -89,8 +101,11 @@ Rules followed by the code:
 - `cli` MUST NOT import `subcommands`, `engine` or `rules`: the parser and the generated help and completion only
   read `sources/constants.py`. `sources/cli/completion.py:builtin_rule_names` lists rule files from
   `sources/constants.py:BUILTIN_RULES_DIRECTORY` instead of loading the catalog.
-- `analysis` imports nothing but `constants`, `enums` and `errors` (`sources/errors/control.py:ParseError`);
-  `diagnostics` imports nothing but `enums`.
+- `analysis` imports nothing but `constants`, `enums`, `errors` (`sources/errors/control.py:ParseError`) and
+  `languages` (`sources/languages/kinds.py` at module level, `sources/languages/registry.py` inside
+  `build_project_context`); `diagnostics` imports nothing but `enums`.
+- `languages` holds the language-specific entry points (`devs/docs/sources/languages.md`); the engine, the fixer and
+  the rule loader reach file kinds, frontends and verifiers through it.
 - A module-level constant used by more than one file lives in `sources/constants.py`; an error class lives in the
   file of its kind under `sources/errors/` (`devs/docs/sources/errors.md` §2).
 - `cache` MUST NOT import `analysis`, `engine`, `rules`, `configs` or any upper layer: it stores opaque keys and JSON
@@ -151,14 +166,19 @@ argv
       read_settings, read_options                         CheckSettings, CheckOptions
       (integrations.git.repository.changed_files)         --changed-only
  -> engine.api.check_project
-      configs.project.find_project_root, ensure_project_directory, load_project_config
-      rules.catalog.RuleCatalog.load
-      engine.plan.build_plan                              ActivePlan
+      configs.project.find_project_root, ensure_project_directory
+      addons.project.load_project                         ProjectConfig (two phases), AddonSet
+      addons.project.checked_languages                    CheckedLanguages (exit 4: none left)
+      rules.catalog.RuleCatalog.load                      built-in and addon rulesets, custom rules
+      engine.plan.with_ruleset_flags                      --ruleset over [rulesets]
+      engine.plan.build_plan                              ActivePlan (one ruleset per language)
       engine.api.resolve_cache_directory                  cache directory or None
       engine.scanner.discover_files, load_files           file contents (cache directory excluded)
       engine.incremental.open_cache                       cache.store.CacheStore or None
       engine.incremental.load_project                     ProjectContext from cached names and facts
         or analysis.project.build_project_context         ProjectContext (no cache)
+          languages.kinds.assign_kind                     kind and language of every file
+          AddonSet.languages or VANILLA_LANGUAGES         frontends of C, Make and addons, ProjectContext.languages
       engine.incremental.run_with_cache                   RunResult, cached files reused
         or engine.runner.run_plan                         RunResult (diagnostics with fingerprints)
       cache.store.CacheStore.close                        one write transaction, pruning
@@ -171,7 +191,7 @@ argv
  -> subcommands.check.handler.render_check_report         outputs.registry.render_report or terminal renderer
  -> stdout or --output, then write_report_files (--report), _github_files (--ci in GitHub Actions)
  -> subcommands.check.handler._record_history             insights.store.HistoryStore.record
-      (insights.snapshot.write_snapshot)                  full runs: <global directory>/projects/<id>.json
+      (insights.snapshot.write_snapshot)                  full runs: <global directory>/projects-3/<id>.json
  -> ExitCode returned to application.main
 ```
 
@@ -196,8 +216,8 @@ Every place where JCCS leaves the process:
 | Config edits       | `sources/configs/editor.py:edit_config_file` (`jccs rule`, settings writes of `jccs ui`)                                                                                                         |
 | UI state           | `sources/ui/state.py` (`<global directory>/ui/state.json`), `sources/ui/console/runner.py` (`<global directory>/ui/console-history`)                                                             |
 | Prompt status      | `sources/insights/recorder.py:write_status` (`.JCCS/status`), called by `sources/subcommands/check/handler.py:write_run_status` (`check`, each `watch` run)                                      |
-| History store      | `sources/insights/store.py:HistoryStore` (`<global directory>/history.sqlite`, 0600), written by `sources/subcommands/check/handler.py:_record_history` and `history --forget`                   |
-| Run snapshot       | `sources/insights/snapshot.py:write_snapshot` (`<global directory>/projects/<id>.json`, 0600), called by `_record_history` for full runs; `delete_snapshots` by `history --forget`               |
+| History store      | `sources/insights/store.py:HistoryStore` (`<global directory>/history-3.sqlite`, 0600), written by `sources/subcommands/check/handler.py:_record_history` and `history --forget`                 |
+| Run snapshot       | `sources/insights/snapshot.py:write_snapshot` (`<global directory>/projects-3/<id>.json`, 0600), called by `_record_history` for full runs; `delete_snapshots` by `history --forget`             |
 | User state         | `sources/integrations/update/state.py:save_state`, `sources/integrations/update/installers.py:_install_release`                                                                                  |
 | CI files           | `sources/integrations/ci/github.py:write_github_files`                                                                                                                                           |
 | Doctor repairs     | `sources/setup/repairs.py` and the `Repair` callables of `sources/setup/doctor.py`, run by `sources/subcommands/doctor/handler.py:apply_repairs`; log by `write_repair_log` (`<global>/logs/`)   |
@@ -241,6 +261,12 @@ higher layer than the domain.
 LIMIT:     `sources/constants.py` imports leaf modules of upper packages (`sources/cli/arguments.py`,
 `sources/cli/converters.py`, `sources/rules/arguments.py`, `sources/integrations/shell/symbols.py`); those modules
 MUST NOT import `sources/constants.py`, which would create an import cycle.
+LIMIT:     `analysis` and `languages` import each other: `sources/languages/frontend.py` uses
+`sources/analysis/source.py:SourceFile`, and `sources/analysis/project.py` imports `sources/languages/registry.py`
+inside `build_project_context`; `sources/languages/kinds.py` imports no `analysis` module, so there is no
+module-level cycle.
+LIMIT:     `languages` imports `fixers` (`sources/languages/c/frontend.py` uses `sources/fixers/verify.py`), and
+`fixers` imports `languages` (`sources/fixers/engine.py` uses `Verifier`); `verify.py` imports no `languages` module.
 LIMIT:     `errors` imports `analysis` (`sources/errors/control.py` uses `sources/analysis/tokens.py:Token` for
 `ParseError`); `tokens.py` does not import `errors`, so there is no cycle.
 LIMIT:     registries built from classes or handlers (`PRIMITIVES`, `FIXERS`, `COMMANDS`) and `AUTO_KEYWORD` stay in
@@ -262,3 +288,10 @@ LIMIT:     plan 01 names the dispatcher `cli`; the code has it in `sources/subco
 LIMIT:     `watch` imports `subcommands` (`sources/watch/session.py` uses the public helpers of
 `sources/subcommands/check/handler.py`), a domain package depending on the command layer.
 LIMIT:     there is no import-linter contract; the table of section 2 is the only check.
+LIMIT:     `rules` imports `fixers`, but only `sources/fixers/names.py`, which imports nothing but
+`sources/registries/`: the rule loader validates `fix.kind` without loading a fixer.
+INVARIANT: no module of `sources` outside `sources/addons/` imports `jccs_api`
+(`JT_API_JCCS_Surface:JT_sources_never_imports_jccs_api`).
+LIMIT:     `addons` and `configs` import each other, function-level only: `configs/project.py` uses
+`addons/loader.py:parse_requirements`, `addons/project.py` uses `load_project_config`.
+LIMIT:     `docs` is imported only by `scripts/generate_docs.py` and `jccs_api/docs.py`, never by a command.

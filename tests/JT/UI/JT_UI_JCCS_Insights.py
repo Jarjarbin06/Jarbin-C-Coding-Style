@@ -8,7 +8,7 @@ from typing import Any
 from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.application import main
-from sources.constants import ROOT_COMMAND
+from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND, SNAPSHOT_DIRECTORY_NAME
 from sources.services import Services
 from sources.ui.backend.insights import (
     NO_RUN_RECORDED, ONLY_PARTIAL_RUNS, STORE_BUSY, STORE_CORRUPT, STORE_NEWER, STORE_NO_DIRECTORY, HistoryLoad, InsightsBackend, StoreProblem,
@@ -314,7 +314,7 @@ def JT_insights_history_handler_unchanged() -> None:
         root: Path = make_project(Path(directory) / "demo")
         code, out, _ = jccs(env, root, ("history", "--forget", "-y"))
         Assertion.eq((code, out), (0, "nothing to forget\n"), "nothing to forget")
-        Assertion(not (Path(env["JCCS_GLOBAL_DIR"]) / "history.sqlite").exists(), "forget created the store")
+        Assertion(not (Path(env["JCCS_GLOBAL_DIR"]) / HISTORY_FILE_NAME).exists(), "forget created the store")
         record(env, root, 2)
         code, _, err = jccs(env, root, ("history", "--forget"))
         Assertion.eq(code, 2, f"forget without a terminal: {err}")
@@ -429,19 +429,19 @@ def JT_insights_store_states() -> None:
         Assertion.eq(backend.load_snapshot(root).missing_reason, ONLY_PARTIAL_RUNS, "only partial runs")
         record(env, root)
         global_dir: Path = Path(env["JCCS_GLOBAL_DIR"])
-        snapshot_file: Path = next((global_dir / "projects").glob("*.json"))
+        snapshot_file: Path = next((global_dir / SNAPSHOT_DIRECTORY_NAME).glob("*.json"))
         snapshot_file.write_text("{not json", encoding="utf-8")
         problem = backend.load_snapshot(root).problem
         Assertion(problem is not None and problem.kind == STORE_CORRUPT and "snapshot" in problem.message, "malformed snapshot")
-        connection: sqlite3.Connection = sqlite3.connect(global_dir / "history.sqlite")
+        connection: sqlite3.Connection = sqlite3.connect(global_dir / HISTORY_FILE_NAME)
         connection.execute("UPDATE meta SET value = '999' WHERE name = 'schema_version'")
         connection.commit()
         connection.close()
         problem = backend.load_history(root, limit=20, since="", all_scopes=False).problem
         Assertion(problem is not None and problem.kind == STORE_NEWER, f"newer store: {problem}")
-        (global_dir / "history.sqlite").write_bytes(b"this is not a database" * 100)
+        (global_dir / HISTORY_FILE_NAME).write_bytes(b"this is not a database" * 100)
         for suffix in ("-wal", "-shm"):
-            (global_dir / f"history.sqlite{suffix}").unlink(missing_ok=True)
+            (global_dir / f"{HISTORY_FILE_NAME}{suffix}").unlink(missing_ok=True)
         problem = backend.load_history(root, limit=20, since="", all_scopes=False).problem
         Assertion(problem is not None and problem.kind == STORE_CORRUPT, f"corrupt store: {problem}")
         from sources.errors.environment import HistoryStoreError
@@ -810,7 +810,7 @@ def JT_insights_empty_states() -> None:
         Assertion("only partial runs. a shows them." in history, f"partial only: {history}")
         Assertion(ONLY_PARTIAL_RUNS in stats, f"stats reason: {stats}")
         record(env, root)
-        snapshot_file: Path = next((Path(env["JCCS_GLOBAL_DIR"]) / "projects").glob("*.json"))
+        snapshot_file: Path = next((Path(env["JCCS_GLOBAL_DIR"]) / SNAPSHOT_DIRECTORY_NAME).glob("*.json"))
         snapshot_file.write_text("[]", encoding="utf-8")
         app = make_app(env, root, start_tab="insights")
 
@@ -839,7 +839,7 @@ def JT_insights_store_errors() -> None:
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root: Path = make_project(Path(directory) / "demo", SOURCES)
         record(env, root)
-        (Path(env["JCCS_GLOBAL_DIR"]) / "history.sqlite").write_bytes(b"garbage" * 200)
+        (Path(env["JCCS_GLOBAL_DIR"]) / HISTORY_FILE_NAME).write_bytes(b"garbage" * 200)
         app: Any = make_app(env, root, start_tab="insights")
 
         async def scenario(app: Any, pilot: Any) -> str:

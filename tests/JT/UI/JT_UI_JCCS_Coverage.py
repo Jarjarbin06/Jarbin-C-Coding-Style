@@ -7,7 +7,7 @@ from tests.JT.helpers import suite_exit_code
 
 # Flags only the console offers (ui/00 UIC-07), by command path.
 CONSOLE_ONLY_FLAGS: dict[str, frozenset[str]] = {
-    "check": frozenset({"silent", "super_silent", "extreme_silent", "ci", "exit_zero", "stdin", "stdin_filename"}),
+    "check": frozenset({"silent", "super_silent", "extreme_silent", "ci", "exit_zero", "stdin", "stdin_filename", "unsafe_fixes"}),
     "watch": frozenset({"no_clear"}),
 }
 

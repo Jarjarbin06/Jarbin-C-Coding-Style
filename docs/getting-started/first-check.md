@@ -122,12 +122,12 @@ src/add.c:12:13: minor [C-L3:binary_operator] operator '+' must have one space o
 | `src/add.c`                       | File, relative to the project root                                |
 | `12:13`                           | Line and column: the `+` of `return a+b;`                         |
 | `minor`                           | Severity: `info`, `minor`, `major` or `fatal`                     |
-| `C-L3`                            | Rule code, as in the **Epitech C Coding Style**                   |
+| `C-L3`                            | Rule code, as in the **Epitech C Coding Style** (the default)     |
 | `binary_operator`                 | Check of the rule that found the problem                          |
 | `operator '+' must have one ...`  | Message: what is wrong                                            |
 
 To read the full description of a rule, look it up in the [rules reference](../reference/rules/README.md), for
-example [`C-L3`](../reference/rules/layout.md#c-l3-spaces).
+example [`C-L3`](../reference/rules/epitech/layout.md#c-l3-spaces).
 
 ## Read the review items
 

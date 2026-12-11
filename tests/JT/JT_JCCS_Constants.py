@@ -13,6 +13,7 @@ from sources.errors.usage import (
     ConflictingFlagsError,
     InvalidFlagValueError,
     MissingRequiredFlagError,
+    UnexpectedArgumentError,
     UnknownFlagError,
 )
 from tests.JT.helpers import expect_error
@@ -50,7 +51,7 @@ def _parse(*argv: str) -> ParsedArguments:
 
 def JT_tree_root() -> None:
     """
-        The root command is the program and owns the fourteen documented subcommands.
+        The root command is the program and owns the fifteen documented subcommands.
 
         Returns
         ----------
@@ -61,7 +62,7 @@ def JT_tree_root() -> None:
     Assertion.eq(PROGRAM_NAME, "jccs", "invalid program name")
     Assertion.eq(
         ROOT_COMMAND.subcommand_names,
-        ("check", "watch", "rule", "info", "update", "test", "explain", "stats", "score", "history", "doctor", "init", "prompt", "ui"),
+        ("check", "watch", "rule", "info", "update", "test", "explain", "stats", "score", "history", "doctor", "init", "prompt", "ui", "addons"),
         "invalid subcommands"
     )
 
@@ -216,7 +217,7 @@ def JT_check_defaults() -> None:
 
 def JT_check_rule_selection() -> None:
     """
-        `-R` collects (category, rule) pairs and `-S` (category, rule, arg, value) tuples.
+        `-R` collects selectors, `-S` (rule, arg, value) tuples and `--ruleset` sets.
 
         Returns
         ----------
@@ -225,21 +226,20 @@ def JT_check_rule_selection() -> None:
     """
     parsed: ParsedArguments = _parse(
         "check",
-        "-R", "functions", "too-long", "global_scope", "no-globals",
-        "-S", "functions", "too-long", "max", "30",
-        "--override", "layout", "indent", "width", "4",
+        "-R", "C-F4", "jccs:epitech/functions/*",
+        "--only", "C-L*:indent",
+        "-S", "C-F4", "max_lines", "30",
+        "--override", "jccs:linux/functions/line_length", "max_columns", "100",
+        "--ruleset", "linux", "--ruleset", "c=gnu",
     )
 
-    Assertion.eq(
-        parsed.value("only"),
-        (("functions", "too-long"), ("global_scope", "no-globals")),
-        "invalid --only"
-    )
+    Assertion.eq(parsed.value("only"), ("C-F4", "jccs:epitech/functions/*", "C-L*:indent"), "invalid --only")
     Assertion.eq(
         parsed.value("override"),
-        (("functions", "too-long", "max", "30"), ("layout", "indent", "width", "4")),
+        (("C-F4", "max_lines", "30"), ("jccs:linux/functions/line_length", "max_columns", "100")),
         "invalid --override"
     )
+    Assertion.eq(parsed.value("ruleset"), ("linux", "c=gnu"), "invalid --ruleset")
 
 
 def JT_check_paths() -> None:
@@ -327,7 +327,8 @@ def JT_check_relations() -> None:
 
 def JT_rule_actions() -> None:
     """
-        `rule` actions parse their values; their short tokens do not clash with `check`.
+        `rule` actions parse their values (one qualified ID or code per rule); their short tokens do not clash with
+        `check`.
 
         Returns
         ----------
@@ -335,17 +336,19 @@ def JT_rule_actions() -> None:
             Nothing.
     """
     Assertion.eq(_parse("rule", "-c", "custom", "my-rule").value("create"), ("custom", "my-rule"), "invalid create")
-    Assertion.eq(
-        _parse("rule", "-s", "functions", "too-long", "max", "20").value("set"),
-        ("functions", "too-long", "max", "20"),
-        "invalid set"
-    )
+    Assertion.eq(_parse("rule", "-s", "C-F4", "max_lines", "20").value("set"), ("C-F4", "max_lines", "20"), "invalid set")
     Assertion.eq(_parse("rule", "--import", "a.ini").value("import_rule"), Path("a.ini"), "invalid import")
     Assertion.eq(
-        _parse("rule", "--export", "functions", "too-long", "out.ini").value("export"),
-        ("functions", "too-long", Path("out.ini")),
+        _parse("rule", "--export", "jccs:epitech/functions/number_of_lines", "out.ini").value("export"),
+        ("jccs:epitech/functions/number_of_lines", Path("out.ini")),
         "invalid export"
     )
+    for action in ("show", "enable", "disable", "delete", "reset", "duplicate"):
+        Assertion.eq(_parse("rule", f"--{action}", "CLINUX-G1").value(action), "CLINUX-G1", f"invalid {action}")
+        expect_error(UnexpectedArgumentError, _parse, "rule", f"--{action}", "functions", "number_of_lines", message=f"2.x --{action} pair accepted")
+    parsed: ParsedArguments = _parse("rule", "--list-rulesets", "--json", "--ruleset", "linux")
+    Assertion(parsed.is_called("list_rulesets") and parsed.is_called("json"), "invalid list-rulesets")
+    Assertion.eq(parsed.value("ruleset"), ("linux",), "invalid rule --ruleset")
 
 
 def JT_rule_actions_exclusive() -> None:
@@ -357,7 +360,8 @@ def JT_rule_actions_exclusive() -> None:
         None
             Nothing.
     """
-    expect_error(ConflictingFlagsError, _parse, "rule", "-l", "--show", "a", "b", message="two actions accepted")
+    expect_error(ConflictingFlagsError, _parse, "rule", "-l", "--show", "C-F4", message="two actions accepted")
+    expect_error(ConflictingFlagsError, _parse, "rule", "--list-rulesets", "--show", "C-F4", message="--list-rulesets with another action accepted")
 
     parsed: ParsedArguments = _parse("rule", "--list", "--json", "--category", "functions")
 

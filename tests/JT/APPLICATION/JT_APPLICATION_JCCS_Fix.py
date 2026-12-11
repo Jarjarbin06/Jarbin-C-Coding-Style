@@ -117,6 +117,7 @@ def JT_fix_usage() -> None:
         for argv in (
             ["check", "--diff"],
             ["check", "--no-backup"],
+            ["check", "--unsafe-fixes"],
             ["check", "--fix", "--diff", "-f", "json"],
             ["check", "--fix", "--diff", "--no-backup"],
             ["check", "--fix", "--rollback", "latest"],

@@ -27,6 +27,7 @@ KEYS: tuple[KeyBinding, ...] = (
     KeyBinding("rules.catalogue.sort", ("s",), "rules.catalogue", "Sort", show=False),
     KeyBinding("rules.catalogue.reverse_sort", ("S",), "rules.catalogue", "Reverse sort", show=False),
     KeyBinding("rules.catalogue.copy_command", ("y",), "rules.catalogue", "Copy the equivalent command", show=False),
+    KeyBinding("rules.catalogue.ruleset", ("L",), "rules.catalogue", "Ruleset of the language ([rulesets])", show=False),
     KeyBinding("rules.detail.open_editor", ("enter",), "rules.detail", "Edit settings"),
     KeyBinding("rules.detail.open_link", ("o",), "rules.detail", "Open the documentation link"),
     KeyBinding("rules.detail.open_file", ("F",), "rules.detail", "View the rule file", show=False),

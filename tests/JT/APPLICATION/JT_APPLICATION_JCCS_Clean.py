@@ -171,7 +171,7 @@ def JT_clean_cache_outside() -> None:
         env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(Path(directory) / "global")}
         _run(["check", "-s"], root, env)
         config: Path = root / ".JCCS" / ".jccs.ini"
-        config.write_text("[jccs]\nversion = 1\ncache_dir = build/cache\n", encoding="utf-8")
+        config.write_text("[jccs]\nversion = 3\ncache_dir = build/cache\n", encoding="utf-8")
         _run(["check", "-s"], root, env)
         cache: Path = root / "build" / "cache"
         (cache / "keep.txt").write_text("mine\n", encoding="utf-8")
@@ -184,7 +184,7 @@ def JT_clean_cache_outside() -> None:
 def JT_clean_all_and_restore() -> None:
     """
         `--clean-all` asks, backs up the config and the custom rules to the global directory, removes .JCCS;
-        `--restore <name>` copies them back; a subcommand after `--clean-all` recreates a default .JCCS.
+        `--restore <name>` copies them back; a second `--clean-all` makes a second backup.
 
         Returns
         ----------
@@ -211,16 +211,16 @@ def JT_clean_all_and_restore() -> None:
         Assertion.eq((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), CUSTOM_CONFIG, "config restored")
         Assertion.eq((root / ".JCCS" / "rules" / "mine.ini").read_text(encoding="utf-8"), CUSTOM_RULE, "rule restored")
         Assertion("restored" in out, f"restore message: {out!r}")
-        code, _, err = _run(["check", "--clean-all", "-s"], root, env, answer="yes")
-        Assertion.eq(code, int(ExitCode.FINDINGS), "check after clean-all (default config: C-G1 counts)")
-        Assertion((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8") != CUSTOM_CONFIG, "default config not recreated")
+        code, _, err = _run(["--clean-all"], root, env, answer="yes")
+        Assertion.eq(code, int(ExitCode.OK), "second clean-all")
+        Assertion(not (root / ".JCCS").exists(), ".JCCS not removed again")
         Assertion.eq(len(list(backups.iterdir())), 2, "second backup")
 
 
 def JT_clean_all_refusals() -> None:
     """
-        `--clean-all` refuses without a terminal (exit 2), stops on a "no" without running the subcommand, and
-        refuses without a global directory (exit 4); .JCCS stays every time.
+        `--clean-all` refuses without a terminal (exit 2), with a subcommand, before or after it (exit 2, nothing
+        asked), stops on a "no", and refuses without a global directory (exit 4); .JCCS stays every time.
 
         Returns
         ----------
@@ -233,8 +233,11 @@ def JT_clean_all_refusals() -> None:
         _run(["check", "-s"], root, env)
         code, _, err = _run(["--clean-all"], root, env)
         Assertion(code == int(ExitCode.USAGE) and "needs a terminal" in err, f"no terminal: {err!r}")
-        code, out, err = _run(["check", "--clean-all"], root, env, answer="n")
-        Assertion(code == int(ExitCode.OK) and "nothing removed" in err and out == "", f"declined: out={out!r} err={err!r}")
+        for argv, expected in ((["check", "--clean-all"], "Unknown flag '--clean-all' for 'check'."), (["--clean-all", "check"], "--clean-all cannot be combined with a subcommand.")):
+            code, out, err = _run(argv, root, env, answer="y")
+            Assertion(code == int(ExitCode.USAGE) and expected in err and "[y/N]" not in err, f"{argv}: {err!r}")
+        code, out, err = _run(["--clean-all"], root, env, answer="n")
+        Assertion(code == int(ExitCode.OK) and out == "nothing removed\n" and (root / ".JCCS").is_dir(), f"declined: out={out!r} err={err!r}")
         code, _, err = _run(["--clean-all"], root, {}, answer="y")
         Assertion(code == int(ExitCode.ENVIRONMENT) and "JCCS_GLOBAL_DIR" in err, f"no global directory: {err!r}")
         Assertion((root / ".JCCS" / ".jccs.ini").is_file(), ".JCCS removed by a refused --clean-all")

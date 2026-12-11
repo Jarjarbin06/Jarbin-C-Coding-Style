@@ -8,7 +8,10 @@ from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
 from sources.enums import ArgumentType, Layer, NodeKind, TokenKind
+from sources.languages.frontend import Vocabulary
 from sources.rules.arguments import ArgumentSpec
+from sources.rules.definition import CheckDefinition
+from sources.rules.primitives import generic
 from sources.rules.primitives.base import CheckRun, Finding, Primitive
 
 
@@ -18,6 +21,15 @@ NAME_CLASSES: tuple[str, ...] = (
     "macro_parameter", "label", "file", "directory",
 )
 
+
+# Target of `naming` that checks file and directory names, on every language (REPOSITORY layer).
+PATH_TARGET: str = "path_component"
+
+# Name classes of a language other than C, with the common node kinds that declare them (plan 20, section 5.3).
+GENERIC_NAME_CLASSES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("function", ("function_definition", "function_declaration")),
+    ("parameter", ("parameter",)),
+)
 
 # Boundaries between the words of a name: underscores, digits, and lower-to-upper case changes.
 WORD_SPLIT_PATTERN: re.Pattern[str] = re.compile(r"_+|(?<=[a-z0-9])(?=[A-Z])|\d+")
@@ -159,6 +171,36 @@ def _identifiers(unit: CUnit) -> Iterator[NamedItem | None]:
                     yield _token_item(token, "macro_parameter", path)
 
 
+def _generic_identifiers(unit: Any, vocabulary: Vocabulary) -> Iterator[NamedItem]:
+    """
+        Names declared in a file of a language other than C: the nodes of the common kinds of GENERIC_NAME_CLASSES
+        (functions and parameters), located on their name token when the node has one.
+
+        Parameters
+        ----------
+        unit : Any
+            The unit.
+        vocabulary : Vocabulary
+            Vocabulary of its language.
+
+        Returns
+        ----------
+        Iterator[NamedItem]
+            The items.
+    """
+    if unit.tree is None:
+        return
+    classes: dict[str, str] = {kind: name_class for name_class, commons in GENERIC_NAME_CLASSES for common in commons for kind in vocabulary.node_kinds_of(common)}
+    for node, _ in generic.walk_nodes(unit.tree):
+        name_class: str | None = classes.get(str(node.kind))
+        name: str | None = generic.node_name(node) if name_class is not None else None
+        if name_class is None or not name:
+            continue
+        token: Any = generic.name_token(node)
+        located: Any = token if token is not None else node
+        yield NamedItem(name, name_class, unit.source.path, located.line, located.column)
+
+
 def _paths(run: CheckRun) -> Iterator[NamedItem]:
     """
         File names (without extension) and the directories that contain them, each directory once.
@@ -186,7 +228,9 @@ def _paths(run: CheckRun) -> Iterator[NamedItem]:
 
 class Naming(Primitive):
     """
-        Names of identifiers or paths. Each class can be given a full-match regular expression
+        Names of identifiers or paths. Target `path_component` accepts every language; target `identifier` accepts
+        every language whose frontend gives a syntax tree (on a language other than C, the classes `function` and
+        `parameter` only, from the common node kinds). Each class can be given a full-match regular expression
         (`case.<class>`); a word list can be required in the names of some classes (any word of the name, split on `_` and case
         changes, must be in `require_word`, e.g. a verb in function names) and a list of names can be forbidden
         (`forbid_names`, e.g. vague file names).
@@ -212,6 +256,23 @@ class Naming(Primitive):
     where_keys = frozenset({"name"})
     data_keys = frozenset({"class", "expected"})
     default_message = "{code}: invalid {class} name '{name}'"
+    languages = ("*",)
+
+    def required_layer(self, check: CheckDefinition) -> Layer:
+        """
+            REPOSITORY for target `path_component`, SYNTAX for `identifier`.
+
+            Parameters
+            ----------
+            check : CheckDefinition
+                The check.
+
+            Returns
+            ----------
+            Layer
+                The layer.
+        """
+        return Layer.REPOSITORY if (check.selection.target or self.targets[0]) == PATH_TARGET else Layer.SYNTAX
 
     def _problem(self, item: NamedItem, parameters: dict[str, Any]) -> str | None:
         """
@@ -258,11 +319,13 @@ class Naming(Primitive):
         parameters: dict[str, Any] = dict(run.parameters)
         exempt: frozenset[str] = frozenset(parameters["exempt"])
         items: list[NamedItem] = []
-        if (run.selection.target or self.targets[0]) == "path_component":
+        if (run.selection.target or self.targets[0]) == PATH_TARGET:
             items.extend(_paths(run))
         else:
             for unit in run.units():
                 items.extend(item for item in _identifiers(unit) if item is not None)
+            for language_unit, vocabulary in run.language_units():
+                items.extend(_generic_identifiers(language_unit, vocabulary))
         seen: set[tuple[str, int, int, str]] = set()
         for item in sorted(items, key=lambda entry: (entry.path, entry.line, entry.column)):
             key: tuple[str, int, int, str] = (item.path, item.line, item.column, item.name_class)

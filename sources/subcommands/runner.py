@@ -93,8 +93,10 @@ def _global_action(arguments: ParsedArguments, services: Services) -> ExitCode:
     if arguments.flag("completion").is_called:
         from sources.cli.completion import generate_completion
         from sources.enums import Shell
+        from sources.setup.addons import completion_addons
 
-        services.stdout.write(generate_completion(ROOT_COMMAND, Shell(arguments.value("completion"))))
+        addons = completion_addons(services, no_addons=bool(arguments.value("no_addons")))
+        services.stdout.write(generate_completion(ROOT_COMMAND, Shell(arguments.value("completion")), addons))
         return ExitCode.OK
     raise MissingCommandError(f"{render_usage((ROOT_COMMAND,))}\nRun '{PROGRAM_NAME} --help' for the list of commands.")
 
@@ -128,10 +130,11 @@ def dispatch(arguments: ParsedArguments, services: Services) -> ExitCode:
     if arguments.value("usage"):
         _write(services, render_usage(chain))
         return ExitCode.OK
-    for name in ("restore", "clean_backups"):
+    for name in ("clean_all", "restore", "clean_backups"):
         if arguments.path and arguments.root[name].is_called:
             token: str = arguments.root[name].token or name
-            raise UsageError(f"{token} cannot be combined with a subcommand.", f"Run '{PROGRAM_NAME} {token} <project>' alone.")
+            alone: str = f"{PROGRAM_NAME} {token}" + ("" if name == "clean_all" else " <project>")
+            raise UsageError(f"{token} cannot be combined with a subcommand.", f"Run '{alone}' alone.")
     if arguments.is_called("clean") or arguments.is_called("clean_all"):
         from sources.subcommands.clean import run_clean
 

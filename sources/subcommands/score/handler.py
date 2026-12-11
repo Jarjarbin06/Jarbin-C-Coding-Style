@@ -8,7 +8,7 @@ from sources.enums import ExitCode
 from sources.errors.environment import HistoryStoreError
 from sources.errors.usage import UsageError
 from sources.insights.badge import render_badge, shields_payload
-from sources.insights.score import Score, local_day, score_payload, trend_reference
+from sources.insights.score import Score, local_day, other_rulesets, score_payload, trend_reference
 from sources.insights.snapshot import Snapshot, describe_run, read_snapshot, snapshot_score
 from sources.insights.store import StoredRun, global_directory, project_id
 from sources.outputs.terminal.style import Style
@@ -18,7 +18,10 @@ from sources.services import Services
 # Width of the labels of the text output.
 SCORE_LABEL_WIDTH: int = 9
 
-def render_score(score: Score, snapshot: Snapshot, strict: bool, reference: StoredRun | None, style: Style) -> str:
+# Trend note when the earlier runs used other rulesets (plan 22, section 9).
+OTHER_RULESETS_NOTE: str = "not compared: the earlier runs used other rulesets"
+
+def render_score(score: Score, snapshot: Snapshot, strict: bool, reference: StoredRun | None, style: Style, other_sets: bool = False) -> str:
     """
         Text output of `jccs score`: the score and grade, how it is computed, what counted, and the trend.
 
@@ -34,6 +37,8 @@ def render_score(score: Score, snapshot: Snapshot, strict: bool, reference: Stor
             Trend reference.
         style : Style
             Styling.
+        other_sets : bool
+            Whether there is no reference because the earlier runs used other rulesets (a note replaces the trend).
 
         Returns
         ----------
@@ -52,6 +57,8 @@ def render_score(score: Score, snapshot: Snapshot, strict: bool, reference: Stor
     if reference is not None:
         delta: int = score.value - reference.record.score
         rows.append(("Trend", f"{'+' if delta >= 0 else ''}{delta} since {local_day(reference.record.started_at)}", f"score then: {reference.record.score}"))
+    elif other_sets:
+        rows.append(("Trend", "-", OTHER_RULESETS_NOTE))
     width: int = max(len(value) for _, value, _ in rows)
     lines: list[str] = [f"{style.bold('jccs score')}  {snapshot.root}  ({describe_run(snapshot.run)})", ""]
     for index, (label, value, note) in enumerate(rows):
@@ -109,7 +116,8 @@ def run_score(arguments: ParsedArguments, services: Services) -> ExitCode:
         services.stdout.write(json.dumps(score_payload(score, snapshot, strict, reference, fail_under), indent=2) + "\n")
     else:
         style: Style = Style(services.color_enabled(services.stdout, disabled=bool(arguments.value("no_color"))))
-        services.stdout.write(render_score(score, snapshot, strict, reference, style))
+        other_sets: bool = reference is None and not strict and other_rulesets(directory, project, snapshot)
+        services.stdout.write(render_score(score, snapshot, strict, reference, style, other_sets))
     if flags["badge"].is_called:
         from sources.outputs.report import write_atomically
 

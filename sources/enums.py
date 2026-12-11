@@ -985,12 +985,16 @@ class MatchKind(StrEnum):
             `<rule>:<check>`.
         EPITECH_CODE : str
             An Epitech code (`C-F4`).
+        RULE_CODE : str
+            The code of a rule of another set (`CLINUX-F1`).
         RULE_ID : str
-            A rule ID (`functions/number_of_lines`).
+            A qualified rule ID (`jccs:epitech/functions/number_of_lines`).
         ALIAS : str
             An alias of a rule.
         CUSTOM_CODE : str
             The `code` of a custom rule.
+        ADDON_ERROR : str
+            The code of an error defined by an addon (`sample:E0001`).
     """
 
     # An internal `jccs/` code.
@@ -999,12 +1003,16 @@ class MatchKind(StrEnum):
     CHECK_SELECTOR = "check_selector"
     # An Epitech code (`C-F4`).
     EPITECH_CODE = "epitech_code"
-    # A rule ID (`functions/number_of_lines`).
+    # The code of a rule of another set (`CLINUX-F1`).
+    RULE_CODE = "rule_code"
+    # A qualified rule ID (`jccs:epitech/functions/number_of_lines`).
     RULE_ID = "rule_id"
     # An alias of a rule.
     ALIAS = "alias"
     # The `code` of a custom rule.
     CUSTOM_CODE = "custom_code"
+    # The code of an error defined by an addon.
+    ADDON_ERROR = "addon_error"
 
 
 class ExampleMode(StrEnum):
@@ -1043,6 +1051,10 @@ class StatsSection(StrEnum):
             Top files.
         CATEGORY : str
             Rule categories.
+        RULESET : str
+            Qualified sets of the rules (plan 22, section 7).
+        LANGUAGE : str
+            Languages of the rules (plan 18, section 11.6).
         DIRECTORY : str
             First path component.
         SEVERITY : str
@@ -1055,6 +1067,10 @@ class StatsSection(StrEnum):
     FILE = "file"
     # Rule categories.
     CATEGORY = "category"
+    # Qualified sets of the rules (plan 22, section 7).
+    RULESET = "ruleset"
+    # Languages of the rules (plan 18, section 11.6).
+    LANGUAGE = "language"
     # First path component.
     DIRECTORY = "directory"
     # fatal, major, minor, info.
@@ -1078,6 +1094,8 @@ class DoctorGroup(StrEnum):
             The global directory.
         INTEGRATIONS : str
             External tools.
+        ADDONS : str
+            The installed addons and the addons the project enables (plan 18, section 11.4).
     """
 
     # The JCCS installation.
@@ -1090,6 +1108,8 @@ class DoctorGroup(StrEnum):
     GLOBAL = "global"
     # External tools.
     INTEGRATIONS = "integrations"
+    # The installed addons and the addons the project enables.
+    ADDONS = "addons"
 
 
 class DoctorStatus(StrEnum):
@@ -1132,6 +1152,8 @@ class PresetSource(StrEnum):
             Written by the user in `~/.JCCS-global/presets/`.
         FILE : str
             Named by its path on the command line.
+        ADDON : str
+            Shipped by an installed addon, named `<addon>:<preset>` (plan 18, section 7.5).
     """
 
     # Shipped with JCCS.
@@ -1140,6 +1162,8 @@ class PresetSource(StrEnum):
     GLOBAL = "global"
     # Named by its path.
     FILE = "file"
+    # Shipped by an installed addon.
+    ADDON = "addon"
 
 
 class HookKind(StrEnum):
@@ -1349,3 +1373,196 @@ class FixItemState(StrEnum):
     SKIPPED = "skipped"
     # Refused by verification.
     REJECTED = "rejected"
+
+
+class CommonNodeKind(StrEnum):
+    """
+        Node kinds that most languages have (plan 20, section 5.3). A frontend uses them when they apply, so that the
+        generic primitives work across languages; `Vocabulary.aliases` maps one onto several kinds of a language.
+        (StrEnum)
+
+        Attributes
+        ----------
+        FILE : str
+            Root node of a file.
+        FUNCTION_DEFINITION : str
+            Function with a body.
+        FUNCTION_DECLARATION : str
+            Function declared without a body.
+        PARAMETER : str
+            Parameter of a function.
+        BLOCK : str
+            Sequence of statements.
+        IF : str
+            Conditional statement.
+        ELSE : str
+            Alternative branch of a conditional.
+        LOOP : str
+            Any loop statement.
+        SWITCH : str
+            Multi-way branch.
+        CASE : str
+            Branch of a switch.
+        RETURN : str
+            Return statement.
+        CALL : str
+            Function call.
+        IDENTIFIER : str
+            Name.
+        COMMENT : str
+            Comment.
+        STRING : str
+            String literal.
+        NUMBER : str
+            Number literal.
+        CLASS_DEFINITION : str
+            Class, structure or record with a body.
+        IMPORT : str
+            Import or include of another file or module.
+        ERROR : str
+            Region the parser could not understand.
+    """
+
+    # Root node of a file.
+    FILE = "file"
+    # Function with a body.
+    FUNCTION_DEFINITION = "function_definition"
+    # Function declared without a body.
+    FUNCTION_DECLARATION = "function_declaration"
+    # Parameter of a function.
+    PARAMETER = "parameter"
+    # Sequence of statements.
+    BLOCK = "block"
+    # Conditional statement.
+    IF = "if"
+    # Alternative branch.
+    ELSE = "else"
+    # Any loop statement.
+    LOOP = "loop"
+    # Multi-way branch.
+    SWITCH = "switch"
+    # Branch of a switch.
+    CASE = "case"
+    # Return statement.
+    RETURN = "return"
+    # Function call.
+    CALL = "call"
+    # Name.
+    IDENTIFIER = "identifier"
+    # Comment.
+    COMMENT = "comment"
+    # String literal.
+    STRING = "string"
+    # Number literal.
+    NUMBER = "number"
+    # Class, structure or record with a body.
+    CLASS_DEFINITION = "class_definition"
+    # Import or include.
+    IMPORT = "import"
+    # Unparsed region.
+    ERROR = "error"
+
+
+class CommonTokenKind(StrEnum):
+    """
+        Token kinds that most languages have (plan 20, section 5.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        IDENTIFIER : str
+            Name.
+        KEYWORD : str
+            Reserved word.
+        NUMBER : str
+            Number literal.
+        STRING : str
+            String literal.
+        COMMENT : str
+            Comment.
+        PUNCTUATOR : str
+            Bracket, separator or other punctuation.
+        OPERATOR : str
+            Operator.
+        WHITESPACE : str
+            Spaces and tabs.
+        NEWLINE : str
+            End of line.
+        UNKNOWN : str
+            Character the lexer does not recognise.
+    """
+
+    # Name.
+    IDENTIFIER = "identifier"
+    # Reserved word.
+    KEYWORD = "keyword"
+    # Number literal.
+    NUMBER = "number"
+    # String literal.
+    STRING = "string"
+    # Comment.
+    COMMENT = "comment"
+    # Punctuation.
+    PUNCTUATOR = "punctuator"
+    # Operator.
+    OPERATOR = "operator"
+    # Spaces and tabs.
+    WHITESPACE = "whitespace"
+    # End of line.
+    NEWLINE = "newline"
+    # Unrecognised character.
+    UNKNOWN = "unknown"
+
+
+class AddonSource(StrEnum):
+    """
+        Where an addon was found (plan 18, sections 3.1 and 3.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        INSTALLED : str
+            Entry point of an installed distribution.
+        PATH : str
+            Source directory of JCCS_ADDON_PATH (development).
+    """
+
+    # Installed distribution.
+    INSTALLED = "installed"
+    # JCCS_ADDON_PATH directory.
+    PATH = "path"
+
+
+class AddonState(StrEnum):
+    """
+        State of an addon for one project (plan 18, section 6.2).
+        (StrEnum)
+
+        Attributes
+        ----------
+        ENABLED : str
+            Listed by `[addons] enable` and loadable.
+        REQUIRED : str
+            Loaded because an enabled addon requires it.
+        AVAILABLE : str
+            Installed, not enabled.
+        MISSING : str
+            Enabled, not installed (or not in the required version range).
+        INVALID : str
+            Manifest refused.
+        DISABLED : str
+            `--no-addons`, JCCS_DISABLE_ADDONS or the global `[addons] disable`.
+    """
+
+    # Enabled by the project.
+    ENABLED = "enabled"
+    # Required by an enabled addon.
+    REQUIRED = "required"
+    # Installed, not enabled.
+    AVAILABLE = "available"
+    # Enabled, not installed.
+    MISSING = "missing"
+    # Manifest refused.
+    INVALID = "invalid"
+    # Disabled on this machine or for this run.
+    DISABLED = "disabled"

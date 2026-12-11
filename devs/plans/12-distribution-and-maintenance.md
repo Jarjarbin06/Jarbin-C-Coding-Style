@@ -5,7 +5,7 @@ Code:    pyproject.toml, Makefile, bin/, scripts/write_build_info.py, sources/ut
 Plans:   01-core-architecture.md, 02-cli-specification.md, 03-rule-system.md, 05-configuration-system.md,
          08-output-and-reporting.md, 11-testing-and-quality-assurance.md, 13-insights.md, 16-project-setup.md,
          17-terminal-ui.md, 18-addon-system.md, 19-public-api.md
-Checked: 2026-12-08
+Checked: 2026-12-10
 Status:  partial
 Version: 2.2.0
 Prefix:  DIST-
@@ -54,7 +54,7 @@ One source repository, one Python distribution, several delivery methods (DIST-0
 | Repository        | `Jarbin-C-Coding-Style`            | GitHub repository               |
 | PyPI distribution | `jarbin-c-coding-style`            | Package installation            |
 | Python import     | `sources`                          | Importable package of the wheel |
-| Public API import | `jccs_api` (2.3.0)                 | The only module addons import   |
+| Public API import | `jccs_api` (3.0.0)                 | The only module addons import   |
 | Entry point       | `jccs = "sources.application:run"` | Main command                    |
 | Module execution  | `python -m sources`                | Alternative entry point         |
 | Checkout launcher | `bin/jccs`                         | Runs a checkout with `.venv/`   |
@@ -114,11 +114,11 @@ ui = ["textual==<pinned version>"]
 - `jccs update` MUST keep the extra: when Textual is importable, the PyPI installer reinstalls
   `jarbin-c-coding-style[ui]==<version>` (a `pipx install --force` drops injected packages otherwise).
 
-### 3.5 Public API and addon development (2.3.0)
+### 3.5 Public API and addon development (3.0.0)
 
 - `jccs_api` (plan 19) ships in the same wheel and sdist as `sources`: `tool.hatch.build.targets.wheel` gets
   `packages = ["sources", "jccs_api"]`; there is no separate `jccs-api` distribution (API-02, DIST-14). Addons depend
-  on `jarbin-c-coding-style>=2.3,<3`.
+  on `jarbin-c-coding-style>=3.0,<4`.
 - `tool.uv.package` becomes `true` (API-08, DIST-15) so that an addon author can depend on a checkout with
   `uv add --editable ../Jarbin-C-Coding-Style`; `bin/jccs` keeps putting the repository root on `sys.path`.
 - Extra `[addon-dev]` (API-09, DIST-16) pulls `jarbin-toolkit-jartest` for the test kit `jccs_api.testing`:
@@ -130,6 +130,13 @@ addon-dev = ["jarbin-toolkit-jartest==<pinned version>"]
 
 - Addons are separate distributions `jccs-<name>` installed next to JCCS with the command of plan 18 §3.2
   (`pipx inject`, `uv tool install --with`, the venv's `pip`); JCCS never installs them.
+- `jccs update` keeps the installed addons (ADD-22): with pipx it lists the injected `jccs-*` distributions, installs
+  the target with `pipx install --force` (keeping the `[ui]` extra), then injects them again; uv tool reinstalls with
+  every `--with jccs-<name>`; pip and checkout installs leave them in the environment.
+- Official addons (`addons/<name>/`, ADD-20) are built and published separately, each with its own version and
+  CHANGELOG; the release of JCCS does not release them. `jccs-sample` is never published (ADD-12).
+- 3.0.0 is a major version (rule IDs, plan 22): the release notes start with the breaking changes and link
+  `docs/guides/migrating-to-3.md`.
 
 ## 4. Build
 
@@ -176,7 +183,7 @@ dist/
 | Checkout | `git clone ...`, then `make install`          | `uv venv`, `uv sync`, launcher in `~/.local/bin` (`bin/install-launcher.sh`) |
 
 A checkout is not an installed package up to 2.2.0 (`tool.uv.package = false`): `uv sync` installs the dependencies
-into `.venv/` and `bin/jccs` runs `sources.application:run` with `python -I`. In 2.3.0 `uv sync` also installs the
+into `.venv/` and `bin/jccs` runs `sources.application:run` with `python -I`. In 3.0.0 `uv sync` also installs the
 checkout itself in editable mode (`tool.uv.package = true`, section 3.5); `bin/jccs` is unchanged. Development
 dependencies are the `dev` dependency group, separate from the runtime dependencies.
 
@@ -252,7 +259,7 @@ docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/jarjarbin06/jccs:2.2.
   write permission, checksum: 4.
 - `update` never touches the global directory (section 10); a schema migration it needs happens on the next run
   that opens the store.
-- Addons (2.3.0, DIST-17, plan 18 §11.8): `update` keeps the installed addons. pipx upgrades with `pipx upgrade`
+- Addons (3.0.0, DIST-17, plan 18 §11.8): `update` keeps the installed addons. pipx upgrades with `pipx upgrade`
   (which keeps injected packages) instead of `pipx install --force`; uv tool reinstalls with one `--with jccs-<name>`
   per installed addon; in a pip venv and a git checkout the addons stay in the environment. Before installing,
   `update` compares the target version with the `Requires-Dist` constraint of each installed addon on
@@ -272,8 +279,8 @@ Semantic Versioning (DIST-07): `MAJOR.MINOR.PATCH`.
 - Rule IDs are immutable after release (plan 03); rule behaviour changes are listed in `CHANGELOG.md`.
 - Report schemas carry their own `schema_version`; the history store has its own schema version (section 10.2).
 - Configuration changes come with migration notes when needed. New config keys of 2.2.0 are additive: a 2.1.0
-  `.jccs.ini` stays valid. 2.3.0 adds configuration schema 3 and rule schema 4; older files stay valid.
-- `jccs_api` has its own version: `API_VERSION` stays `1` for the whole 2.x series and `API_REVISION` grows with
+  `.jccs.ini` stays valid. 3.0.0 adds configuration schema 3 and rule schema 4; older files stay valid.
+- `jccs_api` has its own version: `API_VERSION` stays `1` for the whole 3.x series and `API_REVISION` grows with
   additions (ADD-08, plan 19 §7); `CHANGELOG.md` gets a `### API` subsection when it changes.
 - Deprecated behaviour is announced in one MINOR release and removed in the next MAJOR.
 - Pre-releases use `X.Y.Z-beta.N` and `X.Y.Z-rc.N` tags, reached with `jccs update --channel beta`.

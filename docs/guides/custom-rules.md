@@ -11,6 +11,7 @@ share rules between projects.
 - [Create a rule](#create-a-rule)
 - [Validate and try the rule](#validate-and-try-the-rule)
 - [Enable the rule](#enable-the-rule)
+- [Write a rule for Makefiles](#write-a-rule-for-makefiles)
 - [Start from a built-in rule](#start-from-a-built-in-rule)
 - [Share rules between projects](#share-rules-between-projects)
 - [Reset or delete a rule](#reset-or-delete-a-rule)
@@ -22,8 +23,10 @@ share rules between projects.
   `.JCCS/` when it is missing.
 - Custom rules live in `.JCCS/rules/<category>/<name>.ini` (the `rules_dir` key of `[paths]` moves them). Commit
   them with the project.
-- Category and rule names are snake_case: lowercase letters, digits and underscores, starting with a letter. A custom
-  rule cannot reuse the name of a built-in rule.
+- Category and rule names are snake_case: lowercase letters, digits and underscores, starting with a letter. Since
+  3.0.0, a custom rule may reuse the category and the name of a built-in rule.
+- A custom rule has the ID `project:<category>/<name>` (`project:team/no_todo`). The commands below name it by that
+  ID, or by its code when it has one.
 
 ## Create a rule
 
@@ -38,7 +41,7 @@ share rules between projects.
 
 2. Open the file. Every field of the rule format is present, with a comment, and the values already make a valid rule:
    one check that forbids the word `TODO` in the code, one good and one bad example. The rule starts in `preview`
-   status, so it does not run yet. Since 2.2.0 the file uses schema 3; files in schema 2 still load.
+   status, so it does not run yet. Since 3.0.0 the file uses schema 4; files in schemas 2 and 3 still load.
 
 3. Edit the rule. Give it a title, a summary, a rationale and an advice in `[rule]`, then adapt the argument and the
    check:
@@ -72,7 +75,13 @@ share rules between projects.
    - **`rationale`:** why the rule exists, in 1 to 4 sentences. Keep the first sentence under 100 characters:
      `jccs check --explain` shows it alone under each finding.
    - **`advice`:** how to fix a finding by hand. `jccs explain` shows it in its **Fix** section. It needs
-     `schema = 3`: a schema 2 file with `advice` is refused.
+     `schema = 3` or later: a schema 2 file with `advice` is refused.
+   - **`code`:** optional. A code must start with the prefix of `[rules] custom_prefix` in `.JCCS/.jccs.ini`
+     (`PRJ-` by default), such as `PRJ-T1`; another prefix stops every run with exit code `3`. Without a code, reports
+     show the rule ID.
+   - **`rulesets`:** optional. A custom rule runs whatever the ruleset of the project; `rulesets = linux, gnu` limits
+     it to those rulesets.
+   - **`language`:** empty in a rule for C files. See [Write a rule for Makefiles](#write-a-rule-for-makefiles).
 
 4. Update the `[example:...]` sections so they match what the rule reports. A `bad` example lists the expected
    findings as `<line>:<column>:<check_id>` in `expect`.
@@ -85,26 +94,48 @@ The [rule file format](../reference/rule-file-format.md) describes every section
 
 ## Validate and try the rule
 
-Validate the file after each change. `--validate` checks the syntax and the schema, then runs the examples:
+Validate the file after each change:
 
 ```bash
 jccs rule --validate .JCCS/rules/team/no_todo.ini
 ```
 
-It prints `<path>: valid` and exits with `0`, or one line per problem and exit code `3`. For example, after changing
-`default` to `FIXME` without updating the bad example, it reports `example 'bad_1': missing bad.c:1:4:forbidden_word`.
-Add `--json` for a machine-readable result.
+`--validate` checks everything `jccs check` would refuse about the rule, so a valid file never stops a check:
+
+- the syntax, the schema and every key of the file;
+- the file name and its folder, which must repeat the `id`;
+- the code prefix (`PRJ-` by default) and the clashes of ID, code and aliases with every other rule of the project;
+- the rules named by `supersedes`, `conflicts_with` and `deprecated_by`, the rulesets named by `rulesets`, and
+  `requires_jccs`;
+- every check, bound with the default argument values, and the `[rule:<id>]` settings of the project for this rule;
+- the examples.
+
+It prints `<path>: valid` and exits with `0`, or one line per problem and exit code `3`. With a code that does not start
+with `PRJ-` and an unknown ruleset, the output looks like this:
+
+```text
+/home/user/demo/.JCCS/rules/team/no_todo.ini: Code 'T-1' of custom rule 'project:team/no_todo' does not start with 'PRJ-'. (Custom rule codes start with the [rules] custom_prefix ('PRJ-').)
+/home/user/demo/.JCCS/rules/team/no_todo.ini: 'rulesets' names an unknown ruleset: bsd (Known rulesets of c: epitech, gnu, linux.)
+/home/user/demo/.JCCS/rules/team/no_todo.ini: note: the rule has no summary: jccs rule --list and jccs explain show nothing about it (Describe what the rule checks in [rule] summary.)
+/home/user/demo/.JCCS/rules/team/no_todo.ini: note: the rule has no rationale: jccs explain cannot say why it exists (Write why the rule exists in [rule] rationale.)
+/home/user/demo/.JCCS/rules/team/no_todo.ini: note: the examples did not run and the project was not checked: fix the problems above first, then validate again
+```
+
+Lines with `note:` never make the file invalid: they say what is legal but probably not what you want, such as a rule
+that `jccs check` does not run in the project (and why), an argument no check uses, or a rule without example. A
+failing example gives a line such as `example 'bad_1': missing bad.c:1:4:forbidden_word`. Add `--json` for a
+machine-readable result, with the `problems` and the `notes`.
 
 Read the rule as its users will see it:
 
 ```bash
-jccs explain team/no_todo --no-examples
+jccs explain project:team/no_todo --no-examples
 ```
 
 The output looks like this:
 
 ```text
-team/no_todo  No TODO markers
+project:team/no_todo  No TODO markers
 Severity: minor   Detection: automatic   Status: preview, disabled in this project   Source: /home/user/demo/.JCCS/rules/team/no_todo.ini
 
 Why
@@ -123,25 +154,25 @@ Fix
 Turn off
   For the whole project, in .JCCS/.jccs.ini:
     [rules]
-    disable = team/no_todo
+    disable = project:team/no_todo
   For some files only:
     [override:<glob>]
-    disable = team/no_todo
+    disable = project:team/no_todo
 ```
 
 `--only` runs a preview rule without enabling it, so you can try it on your code:
 
 ```bash
-jccs check --only team no_todo
+jccs check --only project:team/no_todo
 ```
 
 The output looks like this:
 
 ```text
-src/compute.c:13:8: minor [team/no_todo] 'TODO' must not appear in the code
+src/compute.c:12:21: minor [project:team/no_todo] 'TODO' must not appear in the code
 
 Findings by rule:
-  team/no_todo     1  No TODO markers
+  project:team/no_todo     1  No TODO markers
 
 Files analysed: 4  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
 Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
@@ -153,10 +184,11 @@ Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
 
 ## Enable the rule
 
-Turn the rule on for the project. This writes `enabled = true` in `[rule:team/no_todo]` of `.JCCS/.jccs.ini`:
+Turn the rule on for the project. This writes `enabled = true` in `[rule:project:team/no_todo]` of
+`.JCCS/.jccs.ini`:
 
 ```bash
-jccs rule --enable team no_todo
+jccs rule --enable project:team/no_todo
 ```
 
 Check the result in the list of the category:
@@ -168,12 +200,14 @@ jccs rule --list --category team
 The output looks like this:
 
 ```text
-team
-  team/no_todo  no_todo  minor  preview    on  custom  No TODO markers
-            - forbidden_word = TODO [regex]
+project / team (c)
+  -  no_todo  minor  preview    on  custom  No TODO markers
+       - forbidden_word = TODO [regex]
 
-1 rule(s), 1 active.
+1 rule(s), 1 active, 0 not selected.
 ```
+
+The heading names the package, the category and, in brackets, the language of the rules.
 
 Once the rule is ready, you can instead set `status = stable` in its file: stable rules run by default. A stable rule
 needs at least one good and one bad example.
@@ -181,38 +215,102 @@ needs at least one good and one bad example.
 Its arguments are set like those of a built-in rule, for the project or for one run:
 
 ```bash
-jccs rule --set team no_todo forbidden_word 'FIXME|TODO'
-jccs check --override team no_todo forbidden_word XXX
+jccs rule --set project:team/no_todo forbidden_word 'FIXME|TODO'
+jccs check --override project:team/no_todo forbidden_word XXX
 ```
 
-`jccs rule --show team no_todo` prints everything about the rule: source file, status, arguments with their values,
-checks and examples. Add `--json` for a machine-readable view.
+`jccs rule --show project:team/no_todo` prints everything about the rule: package, language, source file and origin
+(`custom`), status, arguments with their values, checks and examples. Add `--json` for a machine-readable view.
+
+## Write a rule for Makefiles
+
+Since 3.0.0, a custom rule checks the files of one language: C (`.c` and `.h` files) by default, or Makefiles
+(`Makefile`, `makefile`, `GNUmakefile`, `*.mk`). Add `--language make` to create a rule for Makefiles:
+
+```bash
+jccs rule --create build no_todo --language make
+```
+
+The file sets `language = make` and `applies_to = make`, and its examples are Makefiles:
+
+```ini
+[rule]
+schema = 4
+id = build/no_todo
+language = make
+...
+applies_to = make
+```
+
+Validate it and try it as any other rule, here on a Makefile whose second line holds a `TODO` comment:
+
+```bash
+jccs check --only project:build/no_todo
+```
+
+The output looks like this:
+
+```text
+Makefile:2:15: minor [project:build/no_todo] 'TODO' must not appear in the code
+
+Findings by rule:
+  project:build/no_todo     1  No todo
+
+Files analysed: 2  |  Findings: 1 (0 fatal, 0 major, 1 minor, 0 info)  |  To review: 0
+Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
+```
+
+A Make rule has fewer tools than a C rule:
+
+- **Primitives:** only those that read paths or lines, `path_pattern`, `content_sniff`, `text_regex` and
+  `line_metric`. Another primitive is refused when the rule loads, with exit code `3`.
+- **Fixes:** `fix = safe` is refused: **JCCS** cannot check that a fix leaves a Makefile working.
+- **File kinds:** `applies_to` names `make`, `other` or `any`; `c` or `h` is refused.
+
+`--language` only works with `--create`, and takes `c` or `make`. Anything else stops the command with exit code
+`2`, as with a typo:
+
+```bash
+jccs rule --create build no_todo --language mak
+```
+
+The output looks like this:
+
+```text
+jccs: error: Unknown language 'mak'. Did you mean 'make'?
+hint: Languages: c, make.
+```
+
+Without `language`, the language of a custom rule comes from its `applies_to`: a rule written for **JCCS** 2.x with
+`applies_to = make` is a Make rule. `jccs rule --reset` keeps the language of the rule.
 
 ## Start from a built-in rule
 
-Copy a rule under a new name in the same category:
+Copy a rule of any ruleset into the project, by code or qualified ID:
 
 ```bash
-jccs rule --duplicate functions number_of_lines short_functions
+jccs rule --duplicate C-F4
 ```
 
-The copy is a custom rule in `.JCCS/rules/functions/short_functions.ini`, with the arguments, checks and examples of
-the original. Its code, aliases and **Epitech** reference are cleared, so findings show its ID
-(`functions/short_functions`).
+The command prints the path of the copy, `.JCCS/rules/functions/number_of_lines.ini`. The copy is the custom rule
+`project:functions/number_of_lines`, with the arguments, checks and examples of the original. Its code is the
+original code with the custom prefix, `PRJ-C-F4`, and the original code `C-F4` becomes one of its aliases.
 
 The copy keeps the status of the original: a copy of a stable rule runs right away, next to the original. Change its
 `title` and turn off the original if the copy replaces it:
 
 ```bash
-jccs rule --disable functions number_of_lines
+jccs rule --disable C-F4
 ```
+
+A code names the rule that owns it before an alias: `C-F4` still names the built-in rule, and `PRJ-C-F4` the copy.
 
 ## Share rules between projects
 
 Write a rule to a file, with the argument values set in the project configuration as its new defaults:
 
 ```bash
-jccs rule --export team no_todo ../shared/no_todo.ini
+jccs rule --export project:team/no_todo ../shared/no_todo.ini
 ```
 
 The exported file starts with a comment naming its source. Examples that no longer match the exported values are
@@ -230,10 +328,10 @@ preview.
 
 ## Reset or delete a rule
 
-| Command                                 | Effect                                                                   |
-|-----------------------------------------|--------------------------------------------------------------------------|
-| `jccs rule --reset <category> <rule>`   | Rewrites a custom rule file as `--create` made it; removes its settings  |
-| `jccs rule --delete <category> <rule>`  | Deletes a custom rule file and its `[rule:<id>]` section                 |
+| Command                     | Effect                                                                                   |
+|-----------------------------|------------------------------------------------------------------------------------------|
+| `jccs rule --reset <rule>`  | Rewrites a custom rule file as `--create` made it, in its language; removes its settings |
+| `jccs rule --delete <rule>` | Deletes a custom rule file and its `[rule:<id>]` section                                 |
 
 On a built-in rule, `--reset` removes its settings from `.JCCS/.jccs.ini` and leaves the rule file alone. Built-in
 rules cannot be deleted: turn them off with `jccs rule --disable`.

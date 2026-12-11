@@ -2,7 +2,7 @@
 
 Code:    -
 Plans:   -
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  -
 Version: -
 Prefix:  -
@@ -40,13 +40,17 @@ and this table is a bug.
 | `16-project-setup.md`                 | `SETUP-` | partial     | 2.2.0   | `init`, presets `epitech` (default), `strict`, `relaxed`; `doctor`              |
 | `17-terminal-ui.md`                   | `UI-`    | accepted    | 2.2.0   | `jccs ui` (Textual, mouse, live mode)                                           |
 | `ui/` (folder, `ui/README.md`)        | `UI?-`   | accepted    | 2.2.0   | Every command in `jccs ui`: shell, jobs, design, screens, common cases, tests   |
-| `18-addon-system.md`                  | `ADD-`   | accepted    | 2.3.0   | Addons `jccs-<name>`: packaging, activation, `jccs addons`, errors, tests       |
-| `19-public-api.md`                    | `API-`   | accepted    | 2.3.0   | `jccs_api`, the only package addons import: surface, stability, test kit        |
-| `20-language-frontends.md`            | `LANG-`  | accepted    | 2.3.0   | Language frontends, file kinds, generic analysis model, C and Make frontends    |
-| `21-extension-registries.md`          | `REG-`   | accepted    | 2.3.0   | Qualified registries of primitives, fixers, rules, presets; rule schema 4       |
+| `18-addon-system.md`                  | `ADD-`   | accepted    | 3.0.0   | Addons `jccs-<name>`: packaging, activation, `jccs addons`, errors, tests       |
+| `19-public-api.md`                    | `API-`   | accepted    | 3.0.0   | `jccs_api`, the only package addons import: surface, stability, test kit        |
+| `20-language-frontends.md`            | `LANG-`  | accepted    | 3.0.0   | Language frontends, file kinds, generic analysis model, C and Make frontends    |
+| `21-extension-registries.md`          | `REG-`   | accepted    | 3.0.0   | Qualified registries of primitives, fixers, rules, presets; rule schema 4       |
+| `22-rulesets.md`                      | `SET-`   | accepted    | 3.0.0   | Rulesets per language (`epitech`, `linux`, `gnu`), qualified rule IDs, migration |
+| `23-python-addon.md`                  | `PY-`    | accepted    | -       | Addon `jccs-python`: rulesets `pep8`, `google`, `pep257` on `tokenize` and `ast`  |
+| `24-cpp-addon.md`                     | `CPP-`   | accepted    | -       | Addon `jccs-cpp`: rulesets `core` (C++ Core Guidelines) and `google`              |
+| `25-inline-suppression.md`            | `SUP-`   | accepted    | 3.1.0   | `jccs: ignore[...]` directives for every language, tool forms, policy, hygiene    |
 | `flags.md`                            | -        | partial     | 2.0.0   | Inventory of every command and flag, one table per command                      |
 | `flags-status.xit`                    | -        | -           | -       | Implementation checklist of every flag (xit format, owned by the user)          |
-| `tree.md`                             | -        | partial     | 2.2.0   | Target source tree, the 2.2.0 and 2.3.0 packages included                       |
+| `tree.md`                             | -        | partial     | 2.2.0   | Target source tree, the 2.2.0 and 3.0.0 packages included                       |
 
 `04-c-source-analysis.md` keeps its existing prefix `SRC-`. `flags-status.xit` keeps its own format and is edited
 only on request of its owner.
@@ -61,13 +65,15 @@ only on request of its owner.
    `12-distribution-and-maintenance.md`: how it runs, connects, is tested and shipped.
 6. 2.2.0: `13-insights.md`, then `14-watch-and-shell.md`, `15-explanations.md`, `16-project-setup.md`,
    `17-terminal-ui.md`, then the folder `ui/` in the order of `ui/README.md`.
-7. 2.3.0: `18-addon-system.md` first (the model and every command), then `19-public-api.md`,
-   `20-language-frontends.md`, `21-extension-registries.md`.
-8. `tree.md` last, to map the decisions onto packages.
+7. 3.0.0: `18-addon-system.md` first (the model and every command), then `19-public-api.md`,
+   `20-language-frontends.md`, `21-extension-registries.md`, `22-rulesets.md` (a breaking change: rule IDs).
+8. `25-inline-suppression.md` (core, every language), then the official language addons, released apart from JCCS:
+   `23-python-addon.md`, `24-cpp-addon.md`.
+9. `tree.md` last, to map the decisions onto packages.
 
 ## 4. Adding a plan
 
-1. Take the next free number (`22-<name>.md`); numbers are never reused, even for a rejected plan.
+1. Take the next free number (`23-<name>.md`); numbers are never reused, even for a rejected plan.
 2. Start from the template of `devs/docs/STYLE.md` section 10.4, with every header key.
 3. Choose a decision prefix not used by any plan in section 2; decision IDs are never reused, even when a decision is
    superseded or rejected.

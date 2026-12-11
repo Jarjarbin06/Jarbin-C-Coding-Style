@@ -307,7 +307,7 @@ def JT_fixes_argv() -> None:
 
 def JT_fixes_controls_and_keys() -> None:
     """
-        The tab covers `--fix`, `--diff`, `--no-backup`, `-i` and `--rollback`; its keys never reuse a global key
+        The tab covers `--fix`, '--unsafe_fixes', `--diff`, `--no-backup`, `-i` and `--rollback`; its keys never reuse a global key
         (UIN-02).
 
         Returns
@@ -317,7 +317,7 @@ def JT_fixes_controls_and_keys() -> None:
     """
     names: set[str] = {flag.name for flag in CHECK_FLAGS}
     covered: set[str] = {control.flag or "" for control in CONTROLS if control.command == "check"}
-    Assertion.eq(covered, {"fix", "diff", "no_backup", "interactive", "rollback"}, "rows")
+    Assertion.eq(covered, {"fix", "diff", "no_backup", "interactive", "rollback", "unsafe_fixes"}, "rows")
     Assertion(covered <= names, "flags exist")
     Assertion(not conflicts(all_keys()), f"conflicts: {conflicts(all_keys())}")
     actions_of: dict[str, set[str]] = {}

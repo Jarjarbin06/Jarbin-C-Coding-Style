@@ -12,6 +12,7 @@ configuration from a preset (the built-in `epitech` one by default), a git hook,
 - [Set up a project](#set-up-a-project)
 - [Answer the questions](#answer-the-questions)
 - [Use a preset](#use-a-preset)
+- [Use a preset of an addon](#use-a-preset-of-an-addon)
 - [Write your own preset](#write-your-own-preset)
 - [What each step writes](#what-each-step-writes)
 - [Preview with a dry run](#preview-with-a-dry-run)
@@ -39,7 +40,7 @@ Run it at the root of the project. `jccs init` does not search upward: it sets u
 named with `-r <dir>`.
 
 ```bash
-jccs init --hooks git --completion
+jccs init --hooks git --install-completion
 ```
 
 In a new git repository, with `SHELL=/bin/zsh`, the output looks like this:
@@ -86,26 +87,32 @@ In a terminal, without `-y`, `jccs init` asks for what the flags did not give, o
 ```text
 jccs init: set up /home/user/project
 Presets:
+c=epitech: Epitech C Coding Style
   epitech: The Epitech C coding style, strict, with the rejection limits of the Epitech automated tests (TA).
-  relaxed: For a project that adopts the style step by step: only major and fatal findings fail, 10 tolerated.
-  strict: Stricter than epitech: every rule, preview ones included, and every finding fails the run.
+c=gnu: GNU Coding Standards
+  gnu: The C style of the GNU Coding Standards as published: any minor, major or fatal finding fails.
+c=linux: Linux kernel coding style
+  linux: The Linux kernel coding style as published: any minor, major or fatal finding fails the run.
+Default rulesets
   school: Settings shared by every project of the school.
   team: Rules of the team: school settings, shorter functions, no rule on the tests.
-Preset (none, epitech, relaxed, strict, school, team) [epitech]: t
+Preset (none, epitech, gnu, linux, school, team) [epitech]: t
 Git hook (none, git, pre-commit) [none]: git
 Install the zsh completion in ~/.zfunc/_jccs? [y/N]: y
 Show how to add JCCS to the zsh prompt? [y/N]:
 ```
 
-| Question   | Answers                     | Default   | Asked when                                                          |
-|------------|-----------------------------|-----------|---------------------------------------------------------------------|
-| Preset     | `none` and each preset name | `epitech` | The configuration is written and `--preset` is absent               |
-| Git hook   | `none`, `git`, `pre-commit` | `none`    | `--hooks` is absent; `git` is offered inside a git work tree only   |
-| Completion | `y`, `n`                    | `n`       | `--completion` is absent, `$SHELL` is supported, not loaded already |
-| Prompt     | `y`, `n`                    | `n`       | `--prompt` is absent, `$SHELL` is supported, not loaded already     |
+| Question   | Answers                     | Default   | Asked when                                                                  |
+|------------|-----------------------------|-----------|-----------------------------------------------------------------------------|
+| Preset     | `none` and each preset name | `epitech` | The configuration is written and `--preset` is absent                       |
+| Git hook   | `none`, `git`, `pre-commit` | `none`    | `--hooks` is absent; `git` is offered inside a git work tree only           |
+| Completion | `y`, `n`                    | `n`       | `--install-completion` is absent, `$SHELL` is supported, not loaded already |
+| Prompt     | `y`, `n`                    | `n`       | `--install-prompt` is absent, `$SHELL` is supported, not loaded already     |
 
-- **Answers:** an empty answer takes the default, and a unique prefix is enough (`t` for `team`, `st` for `strict`;
-  `s` matches both `school` and `strict` and is asked again).
+- **Answers:** an empty answer takes the default, and a unique prefix is enough (`t` for `team`, `g` for `gnu`). A
+  prefix that matches several answers is asked again.
+- **Groups:** presets are grouped by the ruleset they select (`c=linux`); a preset without `[rulesets]` is listed
+  under **Default rulesets**.
 - **Mistakes:** an invalid answer is asked again. After three, the command stops with exit code `2`.
 - **Stop:** <kbd>Ctrl</kbd>+<kbd>C</kbd> or the end of input stops with exit code `130`. Nothing is written: every
   write happens after the last answer.
@@ -126,10 +133,13 @@ The output looks like this:
 
 ```text
 Presets (jccs init --preset <name>):
+c=epitech: Epitech C Coding Style
   epitech  built-in  The Epitech C coding style, strict, with the rejection limits of the Epitech automated tests (TA).
-  relaxed  built-in  For a project that adopts the style step by step: only major and fatal findings fail, 10 tolerated.
-  strict   built-in  Stricter than epitech: every rule, preview ones included, and every finding fails the run.
-                     built on: epitech
+c=gnu: GNU Coding Standards
+  gnu      built-in  The C style of the GNU Coding Standards as published: any minor, major or fatal finding fails.
+c=linux: Linux kernel coding style
+  linux    built-in  The Linux kernel coding style as published: any minor, major or fatal finding fails the run.
+Default rulesets
   school   global    Settings shared by every project of the school.
   team     global    Rules of the team: school settings, shorter functions, no rule on the tests.
                      built on: school
@@ -137,8 +147,9 @@ none: the built-in defaults.
 Write your own presets in /home/user/.JCCS-global/presets/<name>.ini.
 ```
 
-Each line gives the name, where the preset comes from (`built-in` or `global`) and the first line of its
-description, or `invalid:` and the reason. Then set up the project with one of them:
+The presets are grouped by the ruleset they select. Each line gives the name, where the preset comes from
+(`built-in` or `global`) and the first line of its description, or `invalid:` and the reason. Invalid presets are
+listed last, under **Invalid**. Then set up the project with one of them:
 
 ```bash
 jccs init --preset team
@@ -147,22 +158,24 @@ jccs init --preset team
 `--preset` also takes the path of a preset file (any value with a `/` or ending in `.ini`, relative to the current
 directory), or `none` for the built-in defaults. Without `--preset`, the default is `epitech`.
 
-**JCCS** ships three built-in presets. Choose the one that matches how strict the project must be:
+**JCCS** ships one built-in preset per ruleset. Choose the one of the convention the project follows:
 
-| Preset    | Choose it when                                       | Sets                                                                        |
-|-----------|------------------------------------------------------|-----------------------------------------------------------------------------|
-| `epitech` | The project is graded by the **Epitech** TA          | `fail_on = minor`, `max_errors = 0`, `strict_heuristics = true`, TA limits  |
-| `strict`  | You want every rule and every finding to count       | `epitech`, plus `fail_on = info` and `enable = *` (preview rules included)  |
-| `relaxed` | An existing project adopts the style step by step    | `fail_on = major`, `max_errors = 10`, `strict_heuristics = false`, no limit |
+| Preset    | Choose it when                                    | Sets                                                                       |
+|-----------|---------------------------------------------------|----------------------------------------------------------------------------|
+| `epitech` | The project is graded by the **Epitech** TA       | `c = epitech`, `fail_on = minor`, `strict_heuristics = true`, TA limits    |
+| `linux`   | The project follows the **Linux** kernel style    | `c = linux`, `fail_on = minor`, `max_errors = 0`, no limit                 |
+| `gnu`     | The project follows the **GNU Coding Standards**  | `c = gnu`, `fail_on = minor`, `max_errors = 0`, no limit                   |
 
-- **`epitech`:** fails the run on any `minor`, `major` or `fatal` finding, counts the heuristic checks, and adds a
-  `[limits]` section that says when the **Epitech** automated tests would reject the project: one `fatal`, one
-  `major` or four `minor` findings. See [Compare with grader limits](limits.md#use-the-epitech-ta-limits).
-- **`strict`:** built on `epitech`, so it keeps the TA limits and `# Built on: epitech.` heads the file. It also fails
-  on `info` findings and turns on every rule, preview rules included.
-- **`relaxed`:** fails on `major` and `fatal` findings only, tolerates 10 of them, never counts the heuristic checks,
-  and disables the rules of severity `info`. It sets no limit, so the TA thresholds never fail the run. Lower
-  `max_errors` as the project improves, then move to `epitech`.
+- **`epitech`:** selects the `epitech` ruleset, fails the run on any `minor`, `major` or `fatal` finding, counts the
+  heuristic checks, and adds a `[limits]` section that says when the **Epitech** automated tests would reject the
+  project: one `fatal`, one `major` or four `minor` findings. See
+  [Compare with grader limits](limits.md#use-the-epitech-ta-limits).
+- **`linux`** and **`gnu`:** select their ruleset and fail the run on any `minor`, `major` or `fatal` finding. Their
+  guides publish no rejection threshold, so they set no limit. Their `info` review items, the questions a checker
+  cannot answer, never fail the run; `jccs check --min-severity info` shows them.
+
+Since 3.0.0, the `strict` and `relaxed` presets of 2.x are gone. To keep their settings, write them as your own
+preset (see [Write your own preset](#write-your-own-preset)): `relaxed` was `fail_on = major` and `max_errors = 10`.
 
 Every value is in the [built-in presets](../reference/preset-format.md#built-in-presets) reference.
 
@@ -190,6 +203,44 @@ fail_on = major
 
 The file is then yours: edit it like any configuration. It does not follow later changes of the preset.
 
+## Use a preset of an addon
+
+Since 3.0.0, an installed [addon](addons.md) can ship presets. Their names start with the addon name,
+`<addon>:<preset>`, and they are listed after the presets of **JCCS**, with the source `addon:<name>`:
+
+```text
+Addon demo
+  demo:relaxed  addon:demo  The demo rules with the default settings.
+                            built on: epitech
+  demo:strict   addon:demo  Every demo rule, no tolerance.
+none: the built-in defaults.
+```
+
+The wizard offers them after the others, for example `Preset (none, epitech, gnu, linux, demo:relaxed, demo:strict)
+[epitech]`. Writing one enables its addon, and the addons it requires, in `[addons] enable`, and adds one
+`[addon:<name>]` block per enabled addon at the end of the file: the values of the preset, or the keys of the addon
+with their default values, commented:
+
+```bash
+jccs init --preset demo:strict
+```
+
+```ini
+[addons]
+# Addons this project needs, as name or name with PEP 440 constraints (python>=1.0). A missing addon stops the run.
+enable = demo
+...
+# Settings of an enabled addon: [addon:<name>] with the keys its manifest declares (jccs addons --show <name>).
+
+[addon:demo]
+# Short lines.
+width = 60
+```
+
+With `--no-addons` or `JCCS_DISABLE_ADDONS=1`, the presets of the addons are not listed and `--preset demo:strict`
+stops with `Unknown preset 'demo:strict'.`. The vanilla presets also answer to `jccs:<name>`, for example
+`jccs init --preset jccs:epitech`.
+
 ## Write your own preset
 
 Your presets live in `~/.JCCS-global/presets/<name>.ini`, or in the `presets/` folder of `JCCS_GLOBAL_DIR` when it is
@@ -208,6 +259,7 @@ set. A preset is a `[preset]` section followed by any section and key of `.JCCS/
    name = school
    description = Settings shared by every project of the school.
        Fails on major and fatal findings only.
+   schema = 2
 
    [jccs]
    # Only major and fatal findings fail the run.
@@ -220,6 +272,7 @@ set. A preset is a `[preset]` section followed by any section and key of `.JCCS/
    [preset]
    name = team
    description = Rules of the team: school settings, shorter functions, no rule on the tests.
+   schema = 2
    extends = school
 
    [jccs]
@@ -238,13 +291,16 @@ set. A preset is a `[preset]` section followed by any section and key of `.JCCS/
 
    [override:tests/**]
    # No function rules in the tests.
-   disable = functions
+   disable = C-F*
    ```
 
 4. Check that both load: `jccs init --list-presets` shows them without `invalid:`.
 
 - **`name`:** equals the file name without `.ini`; lower-case letters, digits, `-` and `_`. `none` is reserved.
 - **`description`:** required; it may continue on indented lines. The first line is the one listed.
+- **`schema`:** `2` since 3.0.0. A 2.x preset (schema 1) is refused with exit code `3`: see
+  [Migrate to JCCS 3](migrating-to-3.md#update-custom-rules-and-presets).
+- **`[rulesets]`:** the ruleset of each language, such as `c = linux`; it decides the group the preset is listed in.
 - **`extends`:** the base preset, applied first; the keys of this preset win. Chains hold up to 8 presets.
 - **Comments:** the comment lines written right above a section or a key are copied into `.JCCS/.jccs.ini`.
 
@@ -269,8 +325,8 @@ The steps always run in this order. `--dry-run` lists them without writing.
 | Root ignore        | `.gitignore`                         | Lines missing, inside a git work tree or file present |
 | Git hook           | `pre-commit` of the git hooks folder | `--hooks git`                                         |
 | pre-commit entry   | `.pre-commit-config.yaml`            | `--hooks pre-commit`                                  |
-| Completion script  | Path of your shell, in your home     | `--completion`                                        |
-| Prompt             | Nothing: steps are printed           | `--prompt`                                            |
+| Completion script  | Path of your shell, in your home     | `--install-completion`                                |
+| Prompt             | Nothing: steps are printed           | `--install-prompt`                                    |
 
 The root `.gitignore` gets these lines under the comment `# JCCS local state (jccs init)`:
 
@@ -295,7 +351,7 @@ Add `--dry-run` to print the steps with their planned action (`create`, `backup`
 `keep`, `print`) and write nothing:
 
 ```bash
-jccs init --hooks git --completion --dry-run
+jccs init --hooks git --install-completion --dry-run
 ```
 
 The output looks like this:
@@ -372,7 +428,7 @@ same rule applies to a hook or a completion file replaced with `--force`.
 
 ```bash
 #!/bin/sh
-# jccs-hook: 1 (installed by jccs init 2.2.0; checked by jccs doctor)
+# jccs-hook: 1 (installed by jccs init 3.0.0; checked by jccs doctor)
 # Checks the staged C files with JCCS. Skip it once with: git commit --no-verify
 if ! command -v jccs >/dev/null 2>&1; then
     echo "jccs pre-commit hook: jccs is not on PATH; install it or commit with --no-verify" >&2
@@ -396,7 +452,7 @@ exec jccs check --changed-only :staged --ci --cache .JCCS/cache
 # pre-commit configuration (created by jccs init).
 repos:
   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-    rev: v2.2.0
+    rev: v3.0.0
     hooks:
       - id: jccs-check
         args: [--cache, .JCCS/cache]
@@ -412,7 +468,7 @@ repos:
 
 ## Shell completion
 
-`jccs init --completion` saves the script of `jccs --completion <shell>` for the shell named by `$SHELL`:
+`jccs init --install-completion` saves the script of `jccs --completion <shell>` for the shell named by `$SHELL`:
 
 | Shell    | File                                                                | Next step printed                              |
 |----------|---------------------------------------------------------------------|------------------------------------------------|
@@ -431,7 +487,7 @@ See [Shell completion](shell-completion.md) for the manual methods.
 
 ## Shell prompt
 
-`jccs init --prompt` writes nothing. It prints the steps of [Shell prompt](../integrations/shell-prompt.md) for your
+`jccs init --install-prompt` writes nothing. It prints the steps of [Shell prompt](../integrations/shell-prompt.md) for your
 shell:
 
 ```text
@@ -467,6 +523,7 @@ others are not.
 | `Unknown preset 'tem'.`                                         | Use a name of `jccs init --list-presets`                       |
 | `No preset file at './nope.ini'.`                               | A value with `/` or `.ini` is a path: check it                 |
 | `<file>:<line>: ...` with exit code `3`                         | Correct the preset at that line: see the preset format         |
+| `... preset schema 1 is from JCCS 2.x; ...`                     | Set `schema = 2` and update its rule IDs                       |
 | `--hooks git needs a git work tree, ...`                        | Run `git init` first, or use `--hooks pre-commit`              |
 | `... is a pre-commit hook that jccs did not write.`             | Use `--hooks pre-commit`, or `--force` to replace it           |
 | `Cannot edit .pre-commit-config.yaml: ...`                      | Paste the entry of the hint under `repos:` yourself            |

@@ -26,6 +26,7 @@ from sources.integrations.update.installers import (
     InstallTarget,
     _install_pypi,
     _sync_dependencies,
+    reinject_command,
     asset_name,
     detect_install,
     manual_command,
@@ -33,6 +34,7 @@ from sources.integrations.update.installers import (
     ui_extra_installed,
 )
 from sources.integrations.update.releases import Release, changelog_section, parse_release_version, select_latest
+from sources.integrations.update.addons import AddonDistribution, incompatible, installed_addons, jccs_constraint
 from sources.integrations.update.state import load_state
 from sources.services import Services
 from sources.subcommands.update.handler import run_update
@@ -66,7 +68,7 @@ def _build(source: str, version: str = "2.0.0") -> BuildInfo:
 
 def _fetcher(extra: dict[str, bytes] | None = None) -> Callable[[str], bytes]:
     """
-        Fake network: PyPI has 2.0.0, 2.1.0, 2.2.0b1 and a yanked 2.3.0; the changelog is published at v2.1.0.
+        Fake network: PyPI has 2.0.0, 2.1.0, 2.2.0b1 and a yanked 3.0.0; the changelog is published at v2.1.0.
 
         Parameters
         ----------
@@ -81,7 +83,7 @@ def _fetcher(extra: dict[str, bytes] | None = None) -> Callable[[str], bytes]:
     files: dict[str, bytes] = {
         f"{DEFAULT_PYPI_URL}/{DISTRIBUTION_NAME}/json": json.dumps({"releases": {
             "2.0.0": [{"yanked": False}], "2.1.0": [{"yanked": False}], "2.2.0b1": [{"yanked": False}],
-            "2.3.0": [{"yanked": True}], "not-a-version": [{"yanked": False}],
+            "3.0.0": [{"yanked": True}], "not-a-version": [{"yanked": False}],
         }}).encode(),
         f"{DEFAULT_GITHUB_RAW_URL}/{GITHUB_REPOSITORY}/v2.1.0/CHANGELOG.md": CHANGELOG.encode(),
         **(extra or {}),
@@ -393,6 +395,325 @@ def JT_update_usage() -> None:
     """
     for argv in (["update", "--rollback", "--pin", "2.0.0"], ["update", "--check", "--notes"], ["update", "--rollback", "--channel", "beta"]):
         Assertion.eq(run_main(argv)[0], 2, f"{argv} accepted")
+
+
+# Addons installed next to the fake installation: alpha accepts 2.1.0, beta does not.
+ADDONS: tuple[AddonDistribution, ...] = (
+    AddonDistribution("alpha", "jccs-alpha", "1.0.0", ">=2.0,<3"),
+    AddonDistribution("beta", "jccs-beta", "0.5.0", "<2.1"),
+)
+
+# Addons installed next to a fake JCCS 3.0.0 (API 1): alpha accepts every 3.x, beta refuses 3.1.0, free sets no
+# constraint on JCCS.
+ADDONS_3: tuple[AddonDistribution, ...] = (
+    AddonDistribution("alpha", "jccs-alpha", "1.0.0", ">=3.0,<4"),
+    AddonDistribution("beta", "jccs-beta", "0.5.0", "<3.1"),
+    AddonDistribution("free", "jccs-free", "2.0.0", ""),
+)
+
+# CHANGELOG.md published at v3.1.0: its section states the addon API of the release (plan 18, section 8).
+CHANGELOG_3: str = "# Changelog\n\n## [3.1.0] - 2027-01-10\n\n- Addon API: 1.0\n- New rules.\n\n## [3.0.0] - 2026-12-20\n\n- Addons.\n"
+
+
+def _fetcher_3(changelog: str = CHANGELOG_3) -> Callable[[str], bytes]:
+    """
+        Fake network of the 3.x releases: PyPI has 3.0.0, 3.1.0 and 4.0.0b1; the changelog is published at v3.1.0
+        only (the notes of 4.0.0b1 cannot be read, as offline).
+
+        Parameters
+        ----------
+        changelog : str
+            CHANGELOG.md published at v3.1.0.
+
+        Returns
+        ----------
+        Callable[[str], bytes]
+            The fetcher.
+    """
+    return _fetcher({
+        f"{DEFAULT_PYPI_URL}/{DISTRIBUTION_NAME}/json": json.dumps({"releases": {
+            "3.0.0": [{"yanked": False}], "3.1.0": [{"yanked": False}], "4.0.0b1": [{"yanked": False}],
+        }}).encode(),
+        f"{DEFAULT_GITHUB_RAW_URL}/{GITHUB_REPOSITORY}/v3.1.0/CHANGELOG.md": changelog.encode(),
+    })
+
+
+class _Point:
+    """
+        Fake entry point of a distribution.
+
+        Attributes
+        ----------
+        name : str
+            Entry point name.
+        group : str
+            Entry point group.
+    """
+
+    def __init__(self, name: str, group: str) -> None:
+        """
+            Create the entry point.
+
+            Parameters
+            ----------
+            name : str
+                Entry point name.
+            group : str
+                Entry point group.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.name: str = name
+        self.group: str = group
+
+
+class _Distribution:
+    """
+        Fake installed distribution: metadata only.
+
+        Attributes
+        ----------
+        metadata : dict[str, str]
+            `Name` field.
+        version : str
+            Version.
+        requires : list[str] | None
+            `Requires-Dist` values.
+        entry_points : list[_Point]
+            Entry points.
+    """
+
+    def __init__(self, name: str, version: str, requires: list[str] | None, points: list[_Point]) -> None:
+        """
+            Create the distribution.
+
+            Parameters
+            ----------
+            name : str
+                Distribution name.
+            version : str
+                Version.
+            requires : list[str] | None
+                `Requires-Dist` values.
+            points : list[_Point]
+                Entry points.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.metadata: dict[str, str] = {"Name": name}
+        self.version: str = version
+        self.requires: list[str] | None = requires
+        self.entry_points: list[_Point] = points
+
+
+class _FailingInject(_Runner):
+    """
+        Fake runner whose `pipx inject` of jccs-alpha fails.
+    """
+
+    def __call__(self, arguments: list[str], directory: Path | None) -> tuple[int, str]:
+        """
+            Record a command; fail the injection of jccs-alpha.
+
+            Parameters
+            ----------
+            arguments : list[str]
+                Command.
+            directory : Path | None
+                Working directory.
+
+            Returns
+            ----------
+            tuple[int, str]
+                Exit code and output.
+        """
+        self.commands.append(arguments)
+        return (1, "no matching distribution") if arguments[:2] == ["pipx", "inject"] and "jccs-alpha" in arguments[-1] else (0, "")
+
+
+def JT_update_addon_metadata() -> None:
+    """
+        Addons are read from distribution metadata only (a `jccs.addons` entry point), with their `Requires-Dist`
+        constraint on JCCS (plan 18, section 8); a JCCS version outside it is a conflict, an unreadable constraint
+        never is.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    distributions = [
+        _Distribution("jccs_alpha", "1.0.0", ["jarbin-c-coding-style>=2.0,<3", "pyyaml"], [_Point("alpha", "jccs.addons")]),
+        _Distribution("jccs-beta", "0.5.0", ["Jarbin_C_Coding_Style (<2.1)", "jarbin-c-coding-style[ui]>=9; extra == \"ui\""], [_Point("beta", "jccs.addons")]),
+        _Distribution("jccs-tool", "1.0.0", None, [_Point("tool", "console_scripts")]),
+        _Distribution("jccs-free", "2.0.0", None, [_Point("free", "jccs.addons")]),
+    ]
+    found = installed_addons(distributions)
+    Assertion.eq([(item.name, item.distribution, item.version, item.constraint) for item in found],
+                 [("alpha", "jccs-alpha", "1.0.0", ">=2.0,<3"), ("beta", "jccs-beta", "0.5.0", "<2.1"), ("free", "jccs-free", "2.0.0", "")], "addons")
+    Assertion.eq([item.name for item in incompatible(found, "2.1.0")], ["beta"], "conflicts")
+    Assertion.eq(incompatible(found, "2.0.5"), (), "no conflict")
+    Assertion.eq(jccs_constraint(["jarbin-c-coding-style"]), "", "no constraint")
+    Assertion(AddonDistribution("odd", "jccs-odd", "1", "<<2").accepts("2.1.0"), "unreadable constraint refused")
+    Assertion.eq(reinject_command(ADDONS[0], "2.1.0"), ["pipx", "inject", DISTRIBUTION_NAME, "jccs-alpha==1.0.0"], "same version")
+    Assertion.eq(reinject_command(ADDONS[1], "2.1.0"), ["pipx", "inject", DISTRIBUTION_NAME, "jccs-beta"], "newest compatible")
+
+
+def _update_with_addons(argv: list[str], state_home: str, target: InstallTarget, runner: _Runner, addons: tuple[AddonDistribution, ...],
+                        fetch: Callable[[str], bytes] | None = None) -> tuple[ExitCode, str, str]:
+    """
+        Run `jccs update` with fakes and installed addons, from a fake JCCS 3.0.0 (API 1).
+
+        Parameters
+        ----------
+        argv : list[str]
+            Arguments after `update`.
+        state_home : str
+            XDG_STATE_HOME.
+        target : InstallTarget
+            Install method.
+        runner : _Runner
+            Fake runner.
+        addons : tuple[AddonDistribution, ...]
+            Installed addons.
+        fetch : Callable[[str], bytes] | None
+            Fake network (default: the 3.x releases).
+
+        Returns
+        ----------
+        tuple[ExitCode, str, str]
+            Exit code, stdout and stderr.
+    """
+    stdout: io.StringIO = io.StringIO()
+    stderr: io.StringIO = io.StringIO()
+    environment: dict[str, str] = {"XDG_STATE_HOME": state_home, "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": state_home}
+    services: Services = Services(io.StringIO(), stdout, stderr, environment, Path(state_home))
+    parsed = ArgumentParser(ROOT_COMMAND).parse(["update", *argv])
+    code: ExitCode = run_update(parsed, services, fetch=fetch or _fetcher_3(), runner=runner, build=_build("pypi", "3.0.0"), target=target, addons=addons)
+    return code, stdout.getvalue(), stderr.getvalue()
+
+
+def JT_update_keeps_addons() -> None:
+    """
+        Addons survive an update (plan 18, section 11.8): a conflict with the target is warned before installing;
+        pip keeps them in the environment; uv reinstalls with one `--with` each; pipx injects each again, at the
+        same version when it accepts the new JCCS; a failed injection is reported with its exact command and does
+        not undo the update (ADD-22); a git checkout syncs with `--inexact`. Without addon the output is unchanged.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as state_home:
+        venv: InstallTarget = InstallTarget("pypi", "pip", Path(state_home) / "venv")
+        code, out, err = _update_with_addons(["--yes"], state_home, venv, _Runner(), ADDONS_3[:2])
+        Assertion.eq(code, ExitCode.OK, "exit code")
+        Assertion.eq(err, "jccs: warning: the addon jccs-beta 0.5.0 requires jarbin-c-coding-style<3.1; JCCS 3.1.0 does not satisfy it, the addon "
+                          "will be invalid until a compatible version is installed\n", "conflict")
+        Assertion.eq(out.splitlines()[-1], "Addons kept in the environment: jccs-alpha 1.0.0, jccs-beta 0.5.0.", "pip")
+        payload = json.loads(_update_with_addons(["--rollback", "--yes", "--json"], state_home, venv, _Runner(), ADDONS_3[:2])[1])
+        Assertion.eq([(entry["name"], entry["result"], entry["compatible"]) for entry in payload["addons"]], [("alpha", "kept", True), ("beta", "kept", True)], "rollback json")
+        Assertion("addons" not in json.loads(_update_with_addons(["--yes", "--json"], state_home, venv, _Runner(), ())[1]), "vanilla json gained addons")
+        if shutil.which("uv") is not None:
+            runner: _Runner = _Runner()
+            Assertion.eq(_install_pypi(InstallTarget("pypi", "uv", Path(state_home)), "2.1.0", runner, False, ADDONS), (), "uv failures")
+            Assertion.eq(runner.commands[-1], ["uv", "tool", "install", "--force", "--with", "jccs-alpha==1.0.0", "--with", "jccs-beta", f"{DISTRIBUTION_NAME}==2.1.0"], "uv --with")
+            _sync_dependencies(Path(state_home), runner, False, keep_extra=True)
+            Assertion.eq(runner.commands[-1], ["uv", "sync", "--inexact"], "checkout keeps addons")
+        if shutil.which("pipx") is not None:
+            runner = _FailingInject()
+            pipx: InstallTarget = InstallTarget("pypi", "pipx", Path(state_home) / "pipx")
+            other: str = tempfile.mkdtemp(dir=state_home)
+            code, out, err = _update_with_addons(["--yes", "--json"], other, pipx, runner, ADDONS_3[:2])
+            Assertion.eq([command[:2] for command in runner.commands], [["pipx", "install"], ["pipx", "inject"], ["pipx", "inject"]], "pipx commands")
+            Assertion.eq(code, ExitCode.OK, "failed inject undid the update")
+            Assertion(f"was not injected again; run: pipx inject {DISTRIBUTION_NAME} jccs-alpha==1.0.0" in err, f"failed inject: {err!r}")
+            entries = json.loads(out)["addons"]
+            Assertion.eq([(entry["result"], entry["command"]) for entry in entries],
+                         [("failed", f"pipx inject {DISTRIBUTION_NAME} jccs-alpha==1.0.0"), ("reinjected", None)], "pipx json")
+            Assertion(load_state(Path(other) / "jccs").previous is not None, "update not recorded")
+
+
+def JT_update_target_api() -> None:
+    """
+        `target_api` reads the addon API of a release from the `Addon API:` line of its notes, else from its major
+        version (ADD-08: API 1 for JCCS 3.x, API 2 for 4.x, none for 2.x); `api_problem` and `revision_warning` say
+        when installed addons would become invalid (plan 18, section 8).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.integrations.update.addons import api_problem, notes_api, revision_warning, target_api
+
+    Assertion.eq(notes_api("## [3.1.0]\n\n- Addon API: 1.3\n- New rules.\n"), (1, 3), "notes with a revision")
+    Assertion.eq(notes_api("jccs_api 2\n"), (2, 0), "notes with a major only")
+    Assertion.eq(notes_api("- The addon API is stable.\n"), None, "prose is not an API line")
+    Assertion.eq(notes_api(None), None, "no notes")
+    Assertion.eq(target_api("3.1.0", "- Addon API: 1.3\n"), target_api("3.1.0", "- Addon API: 1.3\n"), "stable value")
+    Assertion.eq((target_api("3.1.0", "- Addon API: 1.3\n").text, target_api("3.1.0", "- Addon API: 1.3\n").source), ("1.3", "release notes"), "from notes")
+    Assertion.eq([(item.major, item.revision, item.source) for item in (target_api("3.2.0"), target_api("v4.0.0b1"), target_api("2.1.0"))],
+                 [(1, None, "version"), (2, None, "version"), (None, None, "version")], "from the version")
+    Assertion.eq(api_problem(target_api("3.9.0"), (1, 0)), None, "same major")
+    Assertion.eq(api_problem(target_api("4.0.0"), (1, 2)), "JCCS 4.0.0 provides jccs_api 2 and this JCCS jccs_api 1.2", "other major")
+    Assertion.eq(api_problem(target_api("2.2.0"), (1, 0)), "JCCS 2.2.0 has no addon support (addons need JCCS 3.0.0 or newer)", "JCCS 2.x")
+    Assertion.eq(revision_warning(target_api("3.0.0", "Addon API: 1.0"), (1, 2)),
+                 "JCCS 3.0.0 provides jccs_api 1.0 (this JCCS: 1.2): an installed addon that needs a newer revision will be invalid; "
+                 "run jccs addons --check after the update", "older revision")
+    Assertion.eq([revision_warning(target_api("3.0.0"), (1, 2)), revision_warning(target_api("3.3.0", "Addon API: 1.3"), (1, 2))], [None, None],
+                 "unknown or newer revision")
+
+
+def JT_update_warns_api_change() -> None:
+    """
+        Before updating, `jccs update` warns about every installed addon the target would make invalid: a
+        `Requires-Dist` that refuses the target, or another API major read from the notes of the target (`Addon
+        API:`) or, when they cannot be read (offline), from its version (`<4` accepts 4.0.0b1, the API does not);
+        one warning per addon; the update goes on and `--json` marks those addons not compatible. Without addon no
+        notes are read.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as state_home:
+        venv: InstallTarget = InstallTarget("pypi", "pip", Path(state_home) / "venv")
+        code, out, err = _update_with_addons(["--channel", "beta", "--yes", "--json"], state_home, venv, _Runner(), ADDONS_3)
+        Assertion.eq(code, ExitCode.OK, "exit code")
+        Assertion.eq(err.splitlines(), [
+            "jccs: warning: the addon jccs-alpha 1.0.0 will be invalid: JCCS 4.0.0b1 provides jccs_api 2 and this JCCS jccs_api 1.0; it stays "
+            "unused until a version for that API is installed",
+            "jccs: warning: the addon jccs-beta 0.5.0 requires jarbin-c-coding-style<3.1; JCCS 4.0.0b1 does not satisfy it, the addon will be "
+            "invalid until a compatible version is installed",
+            "jccs: warning: the addon jccs-free 2.0.0 will be invalid: JCCS 4.0.0b1 provides jccs_api 2 and this JCCS jccs_api 1.0; it stays "
+            "unused until a version for that API is installed",
+        ], "API 2 from the version (notes unreadable)")
+        Assertion.eq([(entry["name"], entry["compatible"]) for entry in json.loads(out)["addons"]], [("alpha", False), ("beta", False), ("free", False)], "json")
+        other: str = tempfile.mkdtemp(dir=state_home)
+        stated: Callable[[str], bytes] = _fetcher_3(CHANGELOG_3.replace("Addon API: 1.0", "Addon API: 2.0"))
+        code, out, err = _update_with_addons(["--yes", "--json"], other, venv, _Runner(), ADDONS_3[2:], stated)
+        Assertion.eq(err, "jccs: warning: the addon jccs-free 2.0.0 will be invalid: JCCS 3.1.0 provides jccs_api 2.0 and this JCCS jccs_api 1.0; "
+                          "it stays unused until a version for that API is installed\n", "API read from the notes")
+        third: str = tempfile.mkdtemp(dir=state_home)
+        Assertion.eq(_update_with_addons(["--yes"], third, venv, _Runner(), ADDONS_3[2:])[2], "", "same API: no warning")
+        urls: list[str] = []
+        fetch: Callable[[str], bytes] = _fetcher_3()
+
+        def recording(url: str) -> bytes:
+            urls.append(url)
+            return fetch(url)
+        fourth: str = tempfile.mkdtemp(dir=state_home)
+        _update_with_addons(["--yes"], fourth, venv, _Runner(), (), recording)
+        Assertion(not any(url.endswith("CHANGELOG.md") for url in urls), f"notes read without addon: {urls}")
 
 
 # ---------------------------------------------------------------------------

@@ -2,8 +2,8 @@
 
 Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
-         devs/plans/ui/06-rules-and-explain.md
-Checked: 2026-12-10
+         devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
+Checked: 2026-12-11
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -40,6 +40,7 @@ list. It also holds the documentation links shared with `scripts/generate_docs.p
 | `build.py`    | `explain_rule`, `explain_internal`, `build_explanations`                                                 |
 | `build.py`    | `short_explanations`, `one_line`, `lead_sentence`, `TROUBLESHOOTING_PAGE`                                |
 | `internal.py` | `INTERNAL_CODES`: title, rationale and advice of each `jccs/` code                                       |
+| `addon_errors.py` | `explain_addon_error`: error codes of addons (`sample:E0001`), used when no rule matches         |
 | `links.py`    | `heading_anchor`, `category_page`, `rule_heading`, `rule_order`, `repository_link`, `reference_link`     |
 | `render.py`   | `render_text`, `render_json`, `explanation_payload`, `list_entries`, `render_list`, `truncate`           |
 
@@ -69,19 +70,23 @@ subcommands.check.handler.check_report_view -> explain.build.short_explanations 
 
 ### 3.1 Resolution
 
-`resolve_identifier(catalog, raw)` strips the identifier (empty: `UsageError`, exit `2`), then stops at the first
-step that matches (plan 15 §3.2, `MatchKind`):
+`resolve_identifier(catalog, raw, selection)` strips the identifier (empty: `UsageError`, exit `2`), refuses a 2.x
+rule ID (`_refuse_bare`: a `/` without a package before it, `BareRuleIdError` turned into `UsageError`, exit `2`,
+with the qualified suggestion ranked by `selection`), then stops at the first step that matches (plan 15 §3.2,
+plan 22 §4, `MatchKind`):
 
-| Step | `MatchKind`      | Matches                                                                        |
-|------|------------------|--------------------------------------------------------------------------------|
-| 1    | `INTERNAL`       | Starts with `INTERNAL_CODE_PREFIX` (`jccs/`), lowered, key of `INTERNAL_CODES` |
-| 2    | `CHECK_SELECTOR` | One `:`: left part by steps 3 to 6, check ID lowered; rules without it dropped |
-| 3    | `EPITECH_CODE`   | `EPITECH_CODE_PATTERN`, upper-cased, equal to `epitech.ref` or `code`          |
-| 4    | `RULE_ID`        | One `/`, lowered, key of `RuleCatalog.rules`                                   |
-| 5    | `ALIAS`          | An alias, exact first, then case-insensitive when only one matches             |
-| 6    | `CUSTOM_CODE`    | A rule `code`, same case handling as aliases                                   |
+| Step | `MatchKind`                   | Matches                                                                                |
+|------|-------------------------------|----------------------------------------------------------------------------------------|
+| 1    | `INTERNAL`                    | Starts with `INTERNAL_CODE_PREFIX` (`jccs/`), lowered, key of `INTERNAL_CODES`         |
+| 2    | `EPITECH_CODE`, `RULE_CODE`   | `EPITECH_CODE_PATTERN` (any set prefix), upper-cased, `epitech.ref` or a set rule code |
+| 3    | `RULE_ID`                     | Holds `:` (`PACKAGE_SEPARATOR`), lowered, key of `RuleCatalog.rules`                   |
+| 4    | `ALIAS`                       | An alias, exact first, then case-insensitive when only one matches                     |
+| 5    | `CUSTOM_CODE`                 | A custom rule `code`, same case handling as aliases                                    |
+| 6    | `CHECK_SELECTOR`              | Last `:`: left part by steps 2 to 5, check ID lowered; rules without it dropped        |
 
-- Several rules (steps 2, 3, 5, 6) come back in `ordered` order: built-in first, then custom, each by rule ID.
+- `EPITECH_CODE` is returned when a matched rule has the code as `epitech.ref`, else `RULE_CODE` (`CLINUX-G1`).
+
+- Several rules (steps 2, 4, 5, 6) come back in `ordered` order: built-in first, then custom, each by rule ID.
 - No match: `_unknown` raises `UsageError` with up to `EXPLAIN_SUGGESTION_COUNT` (3) close identifiers from
   `explain_candidates` (`difflib`, cutoff `EXPLAIN_SUGGESTION_CUTOFF`, 0.6), compared upper-case for code-like input
   and lower-case otherwise; without a close one, the hint is `LIST_HINT`.
@@ -92,11 +97,15 @@ step that matches (plan 15 §3.2, `MatchKind`):
 
 ### 3.2 Building
 
-`explain_context(root, config_file, warn)` returns an `ExplainContext` (`catalog`, `view`, `project`):
+`explain_context(root, config_file, warn, rulesets)` returns an `ExplainContext` (`catalog`, `view`, `project`,
+`selection`, `chosen`). `rulesets` are the `--ruleset` values, merged with `sources/engine/plan.py:with_ruleset_flags`
+over `[rulesets]` (an unknown set raises `UsageError`, exit `2`); `selection` is the set of each language and
+`chosen` tells that `--ruleset` chose it:
 
 - no `config_file` and no `.JCCS/` under `root`: the built-in catalog, no view, `project` None;
 - otherwise `project` holds `root`, `config` and `valid`; the config is loaded with `load_project_config_file` (the
-  `-c` file) or `load_project_config`, the custom rules directory with `RuleCatalog.load`, then `project_view`;
+  `-c` file) or `load_project_config`, the custom rules directory with `RuleCatalog.load` (every built-in set and the
+  `[rules] custom_prefix` of the project), then `project_view`;
 - a `JccsError` while loading the config, or a `ConfigError` from the custom rules or `project_view`, calls `warn`
   with the error and returns the built-in catalog, no view and `valid` false (plan 15, E9). It never raises.
 
@@ -113,7 +122,7 @@ warning.
 | `enabled`   | Whether the rule is in `view.plan.rules`; `None` without a view                                  |
 | `rationale` | `one_line(rule.rationale)`, else the summary, else `NO_RATIONALE`; `rationale_origin` says which |
 | `advice`    | `one_line(rule.advice)` (rule schema 3, `devs/docs/sources/rules.md` §4.1)                       |
-| `doc`       | `links.py:reference_link`                                                                        |
+| `doc`       | `links.py:reference_link` (rule `docs_url`, else the `docs_url` template of its addon manifest)  |
 | `arguments` | One `ArgumentValue` per `[argument:<name>]` (below)                                              |
 | `checks`    | One `CheckExplanation` per check (below)                                                         |
 | `examples`  | `_examples`: `ExampleMode.FIRST` = first bad then first good, `ALL`, or `NONE`; never truncated  |
@@ -131,6 +140,10 @@ check), resolved with `RuleCatalog.resolve`, plus `[rule:<id>] enabled = false` 
 
 `explain_internal(code)` takes the title, rationale and advice of `INTERNAL_CODES`; severity, detection, status and
 `turn_off` are `None`, and `doc` is `repository_link(TROUBLESHOOTING_PAGE)`.
+
+`INTERNAL_CODES` has one entry per `jccs/` code: `jccs/syntax-error`, `jccs/encoding`, `jccs/file-skipped`,
+`jccs/fix-rejected`, `jccs/internal-error` (a check crashed) and `jccs/analysis-error` (a frontend raised on a file,
+plan 20 §6.3); the last two name the addon to report to.
 
 `short_explanations(catalog, rule_ids)` returns, for each distinct rule ID,
 `ShortExplanation(lead, rationale, advice, doc)`: the rationale (else the summary) on one line, its lead
@@ -172,21 +185,26 @@ cut ranges in the header. The section is titled `Examples` with `--examples`.
 
 ### 3.4 JSON and list
 
-- `render_json(query, matched_by, project, explanations)`: `schema_version` (`EXPLAIN_SCHEMA_VERSION`, 1),
+- `render_json(query, matched_by, project, explanations)`: `schema_version` (`EXPLAIN_SCHEMA_VERSION`, 2),
   `jccs_version`, `query`, `matched_by`, `project` (`root`, `config`, `valid`, or `null`) and `explanations`, each
   from `explanation_payload` (every `Explanation` field, `advice` included; `detection` is `"internal"` for an
   internal code; examples untruncated with `elided` always `false`).
-- `list_entries(catalog, internal)`: built-in rules with an Epitech code (natural order, `links.py:rule_order`), then
-  built-in rules without one, then custom rules, then internal codes; each entry has `code`, `title`, `rule_id`,
-  `kind`, `builtin`.
-- `render_list(entries, as_json)`: `<code><TAB><title>`, with `<TAB><rule id>` when several entries share a code; or
-  `{"schema_version": 1, "codes": [...]}`.
+- `list_entries(catalog, internal, selection, selected_only)`: per language, the selected set first, then the other
+  sets by qualified name; in each set the rules with a code (natural order, `links.py:rule_order`), then the rules
+  without one by ID; then the custom rules, then the internal codes. Each entry has `code`, `title`, `rule_id`,
+  `kind`, `builtin`, `language`, `ruleset` (qualified set, `project` for a custom rule, `None` for an internal code),
+  `ruleset_title` and `selected`. With `selected_only` (`--ruleset` given), the sets that are not selected are left
+  out.
+- `render_list(entries, as_json)`: one group per language and set, under a `_group_header` line
+  (`c: jccs:epitech, Epitech C Coding Style (selected)`, `Internal codes`) and separated by a blank line;
+  `<code><TAB><title>` per entry, with `<TAB><rule id>` when several entries share a code; or
+  `{"schema_version": 2, "codes": [...]}`.
 
 ### 3.5 Links
 
 `links.py` is the only place that computes reference page names and anchors. `scripts/generate_docs.py` imports
-`category_page`, `heading_anchor`, `rule_heading` and `rule_order` to write `docs/reference/rules/`, so the links of
-`explain` always point to a heading that exists.
+`category_page`, `heading_anchor`, `rule_heading` and `rule_order` to write `docs/reference/rules/<set>/`, so the
+links of `explain` always point to a heading that exists.
 
 | Function          | Gives                                                                                 |
 |-------------------|---------------------------------------------------------------------------------------|
@@ -195,7 +213,7 @@ cut ranges in the header. The section is titled `Examples` with `--examples`.
 | `heading_anchor`  | GitHub anchor of a heading                                                            |
 | `rule_order`      | Natural sort key: code letters, code number, rule ID                                  |
 | `repository_link` | `REPOSITORY_FILE_URL` at `v<PROGRAM_VERSION>`                                         |
-| `reference_link`  | `docs_url`, else the reference page of a built-in rule, else `None`                   |
+| `reference_link`  | `docs_url`, else `docs/reference/rules/<set>/<page>.md#<anchor>`, else `None`         |
 
 ## 4. Extension points
 

@@ -12,6 +12,7 @@ decides whether the run fails. Read it to understand why a file is or is not che
 - [File discovery](#file-discovery)
 - [The whole project in memory](#the-whole-project-in-memory)
 - [The result cache](#the-result-cache)
+- [Languages and file kinds](#languages-and-file-kinds)
 - [Analysis without a compiler](#analysis-without-a-compiler)
 - [Rules and checks](#rules-and-checks)
 - [Findings and the exit code](#findings-and-the-exit-code)
@@ -102,6 +103,33 @@ A result from the cache is the same as a fresh one, so the cache changes the tim
 exit code. Under `--ci` it is off unless `--cache` names a directory, so a pipeline does not depend on what an earlier
 job left behind. [Speed up checks with the cache](../guides/caching.md) covers the settings.
 
+## Languages and file kinds
+
+Since 3.0.0, **JCCS** checks languages. Each language has a **frontend**, the part that turns its files into what the
+rules read, and one or more [rulesets](#rules-and-checks). Every file gets one language and one **file kind** from its
+name, when it is read:
+
+| Language | File kind                | Files                                         | Read as                      |
+|----------|--------------------------|-----------------------------------------------|------------------------------|
+| `c`      | `c` (`c:source`)         | `*.c`                                         | Text, tokens, tree, facts    |
+| `c`      | `h` (`c:header`)         | `*.h`                                         | Text, tokens, tree, facts    |
+| `make`   | `make` (`make:makefile`) | `Makefile`, `makefile`, `GNUmakefile`, `*.mk` | Text only                    |
+| -        | `other`                  | Every other file                              | Text only, for project rules |
+
+A rule checks the files of its own language: the Makefile rules are in the `make` ruleset, apart from the C rules,
+even when they share a code such as `C-G1`. A file of a language whose ruleset is not selected gets no rule of that
+language; [Select rules](../guides/selecting-rules.md#makefiles) shows it for Makefiles.
+
+The frontend also decides whether `--fix` may apply a safe fix to a file: it checks that the fixed file means the same
+thing. Make has no such check, so `--fix` never changes a Makefile.
+
+Other languages come from **addons**: installed packages that bring frontends, rulesets, rules and fixers. An addon
+runs only in the projects that enable it in `[addons] enable`, so installing one never changes the result of another
+project. **JCCS** reads the configuration in two steps: first `[jccs]` and `[addons]`, to load the enabled addons,
+then the whole file, now that it knows their languages, rulesets and `[addon:<name>]` settings. `[jccs] languages`
+keeps only some languages, and `[files]` gives a language to files whose name does not tell it. See
+[Use addons](../guides/addons.md).
+
 ## Analysis without a compiler
 
 **JCCS** reads C as written: it does not run the preprocessor, does not expand macros, does not read included system
@@ -121,17 +149,21 @@ name. Makefiles and other files are read as text only.
 
 ## Rules and checks
 
-A **rule** matches one item of the **Epitech C Coding Style**, such as rule `C-L3`, or an extension. Each rule is an
-`.ini` file made of one or more **checks**; a check names a built-in detection routine and its parameters, so
+A **rule** matches one item of a published guide, such as rule `C-L3` of the **Epitech C Coding Style**, or an
+extension. Rules are grouped in **rulesets**, one per guide: `epitech` (the default), `linux` and `gnu` for C. Each
+run uses one ruleset per language, chosen by `[rulesets]` or `--ruleset`. Each rule is an `.ini` file made of one or
+more **checks**; a check names a built-in detection routine and its parameters, so
 `C-L3:binary_operator` is one check of rule `C-L3`.
 
-The active rules are the stable rules, plus what `[rules] enable` adds, minus what `[rules] disable` removes. `--only`
+The active rules are the stable rules of the selected rulesets, plus what `[rules] enable` adds, minus what
+`[rules] disable` removes. `--only`
 replaces this selection for one run. Custom rules from `.JCCS/rules/` are loaded with the built-in ones and follow the
 same format. `jccs rule --list` prints the rules of your version and whether each is active.
 
 Each check runs on the analysed files of the kinds it targets. A check that crashes produces one `jccs/internal-error`
-item; the other checks still run. Results are sorted by path, line, column and rule, and duplicates are removed, so two
-runs on the same input give the same report.
+item; the other checks still run. A file whose language frontend crashes gets one `jccs/analysis-error` item and no
+check; the other files are still checked. Results are sorted by path, line, column and rule, and duplicates are
+removed, so two runs on the same input give the same report.
 
 ## Findings and the exit code
 
@@ -158,4 +190,5 @@ hiding never changes the exit code.
 - [Safe fixes](safe-fixes.md): what `--fix` changes and how it checks its own work
 - [Selecting rules](../guides/selecting-rules.md): enable, disable and restrict rules
 - [Caching](../guides/caching.md): when results are reused and how to turn the cache off
+- [Use addons](../guides/addons.md): check other languages with addons
 - [`jccs check`](../reference/cli/check.md): every flag of the command

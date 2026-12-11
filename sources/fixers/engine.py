@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Any
 
 from sources.analysis.project import ProjectContext, build_project_context
-from sources.analysis.unit import CUnit
+from sources.analysis.source import SourceFile
 from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import ActivePlan, BoundCheck
 from sources.engine.runner import RunResult, run_plan
@@ -15,7 +15,8 @@ from sources.fixers.base import Fixer
 from sources.fixers.conflicts import Resolution, apply_edits, resolve_conflicts
 from sources.fixers.model import Edit, Fix, FixContext
 from sources.fixers.registry import get_fixer
-from sources.fixers.verify import encode_text, fixable_file, syntax_health, whitespace_only
+from sources.fixers.verify import encode_text, fixable_file
+from sources.languages.frontend import Health, Verifier
 
 
 # Largest number of analyse-and-fix passes (plan 07, FIX-03).
@@ -190,7 +191,7 @@ def collect_fixes(plan: ActivePlan, project: ProjectContext, diagnostics: Iterab
     for diagnostic in diagnostics:
         if diagnostic.review or diagnostic.fix not in options.applicability:
             continue
-        fixer: Fixer | None = get_fixer(diagnostic.fix_kind)
+        fixer: Fixer | None = get_fixer(diagnostic.fix_kind, plan.fixers)
         source = project.files.get(diagnostic.location.path)
         if fixer is None or source is None or not fixable_file(source):
             continue
@@ -221,12 +222,15 @@ def _single_file(project: ProjectContext, path: str, content: bytes) -> ProjectC
         ProjectContext
             The one-file project.
     """
-    return build_project_context({path: content}, extra_type_names=project.type_names)
+    return build_project_context({path: content}, extra_type_names=project.type_names, languages=project.languages, addon_settings=project.addon_settings,
+                                 project_files=project.project_files)
 
 
 def _health(before: ProjectContext, after: ProjectContext, path: str, safe: bool) -> str | None:
     """
-        Structural verification of a fixed file (plan 07, FIX-02).
+        Structural verification of a fixed file (plan 07, FIX-02): only safe fixes, the same program
+        (`Verifier.same_program`); with an unsafe fix (`--unsafe-fixes`, FIX-08), no new parse error
+        (`Verifier.health`), since an unsafe fix may change tokens and split or add items.
 
         Parameters
         ----------
@@ -244,13 +248,24 @@ def _health(before: ProjectContext, after: ProjectContext, path: str, safe: bool
         str | None
             Why the result is rejected, or None.
     """
-    old: CUnit | None = before.unit(path)
-    new: CUnit | None = after.unit(path)
+    source: SourceFile = after.file(path)
+    frontend: Any = after.frontend(source.language)
+    verifier: Verifier | None = frontend.verifier() if frontend is not None else None
+    if verifier is None:
+        return f"the {source.language or 'other'} language has no fix verifier" if source.language else None
+    old: Any = before.language_unit(path)
+    new: Any = after.language_unit(path)
+    if new is None and after.analysis_failure(path) is not None:
+        return f"the {source.language} frontend raised on the fixed file"
     if old is None or new is None:
         return None
-    if safe and not whitespace_only(old, new):
-        return "the fix would change more than whitespace"
-    return syntax_health(old, new)
+    if safe:
+        return verifier.same_program(old, new)
+    old_health: Health = verifier.health(old)
+    new_health: Health = verifier.health(new)
+    if new_health.errors > old_health.errors:
+        return f"parse errors went from {old_health.errors} to {new_health.errors}"
+    return None
 
 
 def _rule_counts(plan: ActivePlan, project: ProjectContext, path: str) -> Counter[str]:
@@ -371,6 +386,7 @@ def fix_project(
         skipped: Mapping[str, str] | None = None,
         root: str = ".",
         options: FixOptions = FixOptions(),
+        analysis: Mapping[str, Any] | None = None,
 ) -> FixOutcome:
     """
         Fix a project in memory (plan 07, section 4): analyse, collect, resolve conflicts, apply with
@@ -391,6 +407,9 @@ def fix_project(
             Display name of the project root.
         options : FixOptions
             What to apply.
+        analysis : Mapping[str, Any] | None
+            Keyword arguments of `build_project_context` that reproduce the analysis of the check run (languages of
+            the addons, checked languages, `[files]`, `[addon:*]` values; `analysis_of(report)`); None: vanilla.
 
         Returns
         ----------
@@ -402,7 +421,8 @@ def fix_project(
     states: dict[str, _FileState] = {}
     passes: int = 0
     converged: bool = False
-    project: ProjectContext = build_project_context(current, root=root, skipped=skipped)
+    context: Mapping[str, Any] = analysis or {}
+    project: ProjectContext = build_project_context(current, root=root, skipped=skipped, **context)
     result: RunResult = run_plan(plan, project, paths)
     while passes < options.max_passes:
         fixes: list[Fix] = collect_fixes(plan, project, result.diagnostics, options)
@@ -422,7 +442,7 @@ def fix_project(
             if content != current[path]:
                 current[path] = content
                 changed = True
-        project = build_project_context(current, root=root, skipped=skipped)
+        project = build_project_context(current, root=root, skipped=skipped, **context)
         result = run_plan(plan, project, paths)
         if not changed:
             converged = True
@@ -432,3 +452,28 @@ def fix_project(
         for path, state in sorted(states.items())
     )
     return FixOutcome(MappingProxyType(current), files, passes, converged, project, result)
+
+
+def analysis_of(report: Any) -> dict[str, Any]:
+    """
+        How the files of a check run were analysed, as keyword arguments of `build_project_context` (`fix_project`
+        `analysis`): the languages of its addons, the checked languages, `[files]`, the `[addon:*]` values and the
+        declared project files.
+
+        Parameters
+        ----------
+        report : CheckReport
+            The check run.
+
+        Returns
+        ----------
+        dict[str, Any]
+            The keyword arguments.
+    """
+    return {
+        "languages": report.addons.languages if len(report.addons) else None,
+        "checked": report.languages.checked,
+        "file_kinds": report.config.files,
+        "addon_settings": report.config.addon_settings,
+        "project_files": report.project.project_files,
+    }

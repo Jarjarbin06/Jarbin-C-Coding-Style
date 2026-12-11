@@ -227,12 +227,12 @@ class DetailView(Horizontal):
         text.append(f"{view.code}  {view.title}\n", style="bold")
         text.append(f"{view.rule_id}\n\n")
         source: str = view.source
-        marker: str = "/sources/rules/categories/"
+        marker: str = "/sources/rules/sets/"
         if view.builtin and marker in source:
-            source = "sources/rules/categories/" + source.split(marker, 1)[1]
+            source = "sources/rules/sets/" + source.split(marker, 1)[1]
         elif source.startswith(str(model.root) + "/"):
             source = source[len(str(model.root)) + 1:]
-        text.append(f"Origin       {view.origin}\n")
+        text.append(f"Origin       {view.origin}" + (f"      Ruleset  {view.ruleset}" if view.ruleset else "") + "\n")
         text.append(f"File         {source}" + (" (read-only)" if view.builtin else "") + "\n")
         text.append(f"Status       {view.status}      Detection  {view.detection}\n")
         severity: str = pane.current_value(view.rule_id, "severity") or view.file_severity

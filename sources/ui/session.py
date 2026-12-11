@@ -56,6 +56,8 @@ class ProjectSession:
             Whether live mode is on.
         extra : dict[str, Any]
             State tabs share with each other (filters asked from another tab...).
+        rulesets : tuple[str, ...]
+            `jccs ui --ruleset` values: every check of the session runs with them, whatever project is open.
     """
 
     root: Path | None = None
@@ -73,6 +75,7 @@ class ProjectSession:
     run_settings: dict[str, Any] = field(default_factory=dict)
     live: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+    rulesets: tuple[str, ...] = ()
 
     @property
     def has_project(self) -> bool:

@@ -4,7 +4,7 @@ Code:    sources/ui/, sources/ui/texts.py, sources/subcommands/ui/handler.py
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 11-testing.md,
          07-automatic-fixing.md, 12-distribution-and-maintenance.md, 13-insights.md, 14-watch-and-shell.md,
          16-project-setup.md, 18-addon-system.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  accepted
 Version: 2.2.0
 Prefix:  UIE-
@@ -260,9 +260,9 @@ UIE-05 (terminal capability) and changed by UIE-04 (configuration).
 | E133 | Crash without a global directory                              | No `<global>/logs/`                                                | The log goes to `<tempfile.gettempdir()>/jccs-ui-<UTC timestamp>.log` (UIE-09)                                                                                                                                                             | -         |
 | E134 | Process killed (`SIGKILL`, power loss)                        | -                                                                  | Nothing runs. Files are whole (atomic replace); a journal may list a file that was not rewritten, and its rollback skips it by hash; the advisory lock is released by the kernel; doctor `project.journal` reports an unreadable manifest | -         |
 
-## 13. Addons (2.3.0)
+## 13. Addons (3.0.0)
 
-Forward notes: these rows are decided with plan 18 and become accepted when 2.3.0 is planned in this folder.
+Accepted with plans 18 and 22 (2026-12-10).
 
 | ID   | Situation                                                    | Detection                                                         | Behaviour                                                                                                                                                                                                                                  | Job, lock |
 |------|--------------------------------------------------------------|-------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------|
@@ -270,6 +270,8 @@ Forward notes: these rows are decided with plan 18 and become accepted when 2.3.
 | E136 | An installed addon is invalid (manifest, API version)        | Manifest validation (plan 18)                                     | Project > Addons row `invalid: <reason>`; the rest follows what `check` decides for the same case, shown as E19 when the check refuses to run                                                                                                | -         |
 | E137 | An addon check crashes                                       | `jccs/internal-error` with the `[<addon>]` prefix                 | As E42, the banner names the addon: `<n> internal errors in addon <name>: report them to the addon author.`                                                                                                                                  | `check`/`analysis` |
 | E138 | `--no-addons` or `JCCS_DISABLE_ADDONS`                       | Flag or environment                                               | Header tag `addons off`; Project > Addons states why; addon rules absent from Rules                                                                                                                                                        | -         |
+| E139 | The project configuration is from JCCS 2.x (schema 1 or 2) or names a bare 2.x rule ID | Loader refusal, exit 3 (plan 22, SET-11) | As E19: banner `Configuration from JCCS 2.x: rule IDs changed in 3.0.0. See the migration guide.` with `Open the migration guide` (`docs/guides/migrating-to-3.md`); the raw editor shows the file; no automatic rewrite | - |
+| E140 | No language left to check (addons disabled, only addon languages selected) | Check refusal, exit 4 (plan 18, ADD-23) | Banner on Overview and Findings with the check message; Project > Addons shows why (`disabled`) | - |
 
 ## 14. Decisions
 
@@ -308,7 +310,7 @@ LIMIT:     E117 and E119 are not detected; the user reads them in the help and t
 LIMIT:     E40 detects git operations by marker files only; a fast checkout between two polls goes unnoticed.
 LIMIT:     OSC 52 copy cannot be confirmed (E114); `Show text` is the fallback.
 TODO:      the symbol set and banner widget of plan `03-visual-design.md` (E116, section 2.1).
-TODO:      accept section 13 with the 2.3.0 plans of this folder (plan 18).
+TODO:      accept section 13 with the 3.0.0 plans of this folder (plan 18).
 
 ## 16. Open questions
 

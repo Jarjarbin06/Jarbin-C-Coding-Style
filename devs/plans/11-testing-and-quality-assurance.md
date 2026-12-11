@@ -5,7 +5,7 @@ Plans:   01-core-architecture.md, 02-cli-specification.md, 03-rule-system.md, 07
          08-output-and-reporting.md, 09-performance.md, 12-distribution-and-maintenance.md, 13-insights.md,
          14-watch-and-shell.md, 15-explanations.md, 16-project-setup.md, 17-terminal-ui.md, 18-addon-system.md,
          19-public-api.md, 20-language-frontends.md, 21-extension-registries.md
-Checked: 2026-12-08
+Checked: 2026-12-10
 Status:  partial
 Version: 2.2.0
 Prefix:  QA-
@@ -175,7 +175,7 @@ built on the JarTest objects (no output parsing):
 2.2.0 adds shipped cases: every preset of `sources/configs/presets/` loads and validates, `explain` renders every
 built-in code, and the score formula table of section 10.9 holds.
 
-2.3.0 adds a third family of ids, `addons/<name>/...`, for every installed addon unless `--no-addons` (plan 18
+3.0.0 adds a third family of ids, `addons/<name>/...`, for every installed addon unless `--no-addons` (plan 18
 §12.3): `addons/<name>/manifest`, `addons/<name>/rules/<category>/<rule>/<example>` and
 `addons/<name>/selftest/<case>` (the `SelfTestCase` objects of the manifest `selftest` function). `--filter
 addons/python/*` selects one addon; a failing addon case exits 84 and never stops the other cases (section 10.11).
@@ -186,7 +186,7 @@ Owned by plan 09; run as CI jobs when CI exists: benchmark harness on fixed corp
 import-time budget, peak-memory check. Warn-only at plus or minus 15 percent first, gating after the baselines are
 stable. The cache correctness tests (`ENGINE/Incremental`) are functional, not performance, tests.
 
-## 10. Testing the 2.2.0 and 2.3.0 features
+## 10. Testing the 2.2.0 and 3.0.0 features
 
 Every 2.2.0 feature MUST land with its JarTest groups in the same change (project rule, `.claude/CLAUDE.md`). Common
 rules for this section:
@@ -363,9 +363,10 @@ in `selftest/` as well. Badges: the SVG is parsed with `xml.etree` and its texts
   never edits a file outside the project, the global directory and the existing completion path.
 - New JSON outputs carry `schema_version` and validate against their schema file (plan 08).
 
-### 10.11 Addon system (2.3.0)
+### 10.11 Addon system (3.0.0)
 
-Plans 18 to 21. Every vanilla test keeps passing without any addon, with unchanged expectations (ADD-13, LANG-10).
+Plans 18 to 22. Every vanilla test keeps passing without any addon, with unchanged expectations except qualified
+rule IDs (ADD-13, LANG-10, SET-04).
 
 | Group (to add)                                             | Covers                                                                                              |
 |------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
@@ -383,20 +384,25 @@ Plans 18 to 21. Every vanilla test keeps passing without any addon, with unchang
 | `LANG/JT_LANG_JCCS_Mixed.py`                               | C plus the sample addon: one report, per-language layers and cache                                  |
 | `LANG/JT_LANG_JCCS_Verifier.py`                            | C verifier unchanged, generic verifier, no safe fix without a verifier                              |
 | `RULES/JT_RULES_JCCS_Registry.py` and others of plan 21 §9 | Registries, schema 4, selectors, primitive languages                                                |
-| `APPLICATION/JT_APPLICATION_JCCS_Addons.py`                | `jccs addons`, `check` with the sample addon, `init` with addon presets, `doctor` and `info` output |
+| `APPLICATION/JT_APPLICATION_JCCS_Addons.py`                | `jccs addons` (`--test` included), `check` with the sample addon, `init` with addon presets, `doctor` and `info` output |
+| `RULES/JT_RULES_JCCS_Rulesets.py`, `_Selection.py`, `_Linux.py`, `_Gnu.py` | Rulesets of plan 22 §11                                                         |
+| `APPLICATION/JT_APPLICATION_JCCS_Migration.py`             | 2.x configurations and bare IDs refused with the migration message (SET-11)                         |
 
 - Isolation (QA-19, ADD-15): JCCS tests never read the real entry points. They build an `AddonSet` with
   `sources/addons/testing.py:fixture_addons(*names)` and pass it through `Services`, or point `JCCS_ADDON_PATH` to
-  `tests/fixtures/addons/`. A test that runs a subprocess sets `JCCS_ADDON_PATH` and `JCCS_GLOBAL_DIR` to temporary
+  `addons/`. A test that runs a subprocess sets `JCCS_ADDON_PATH` and `JCCS_GLOBAL_DIR` to temporary
   or fixture directories.
-- Sample addon (QA-20, ADD-12): `tests/fixtures/addons/jccs-sample/` is a complete addon (language `sample`, files
+- Sample addon (QA-20, ADD-12): `addons/jccs-sample/` is a complete addon (language `sample`, files
   `*.smp`, a tiny frontend, two primitives, one fixer, three rules with examples, two presets, one config key, one
   error, two self-test cases) with its own JarTest suite built on `addon_contract_suite`. It is both the fixture of
   the groups above and the template of real addons.
 - Test kit (QA-21, API-09): `jccs_api.testing` uses JarTest only, never pytest; it is shipped and installed with the
   extra `[addon-dev]`. Addons run their own suites in their repositories with the layout of JCCS.
-- Self-test (QA-22): `jccs test` runs the `addons/<name>/...` cases of section 8; the `APPLICATION/Test` group covers
-  `--filter addons/*`, `--list` and `--no-addons` with the sample addon on `JCCS_ADDON_PATH`.
+- Self-test (QA-22): `jccs test` stays vanilla; `jccs addons --test` runs the `addons/<name>/...` cases (plan 18
+  §12.3); the `APPLICATION/Addons` group covers `--test`, `--filter`, `--list` and `--no-addons` with the sample
+  addon on `JCCS_ADDON_PATH`.
+- Official addon suites (ADD-21): `make tests` runs `addons/<name>/tests` of every official addon in its own process
+  after the JCCS suite; `make tests-addons` runs them alone.
 - New areas `API`, `ADDONS`, `LANG` get their aggregators `tests/JT/JT_<AREA>.py`, their imports in
   `tests/__main__.py` and their rows in `devs/docs/tests.md`.
 
@@ -486,7 +492,7 @@ No CI pipeline runs the suite yet (`.github/workflows/` holds CodeQL only); main
 | `QA-17` | Read-only commands      | Tree snapshot before and after                                                                            | accepted              |
 | `QA-18` | Score                   | Formula table with grade boundaries, in `INSIGHTS/Score` and `selftest/`                                  | accepted              |
 | `QA-19` | Addon isolation         | `AddonSet` injected through `Services` or `JCCS_ADDON_PATH` on fixtures; never the real entry points (ADD-15) | accepted          |
-| `QA-20` | Sample addon            | `tests/fixtures/addons/jccs-sample/`: fixture of the `API`, `ADDONS`, `LANG` groups and addon template (ADD-12) | accepted        |
+| `QA-20` | Sample addon            | `addons/jccs-sample/`: fixture of the `API`, `ADDONS`, `LANG` groups and addon template (ADD-12) | accepted        |
 | `QA-21` | Addon test kit          | `jccs_api.testing` on JarTest only, extra `[addon-dev]` (API-09)                                          | accepted              |
 | `QA-22` | Addon self-test         | `jccs test` ids `addons/<name>/manifest`, `.../rules/...`, `.../selftest/<case>`                          | accepted              |
 
@@ -506,7 +512,7 @@ TODO:      CI workflow running `make tests` and `bin/jccs test` on pull requests
 TODO:      ruff, mypy, coverage and import contracts as gates (`QA-04`).
 TODO:      corpus snapshots and fetch scripts (section 6).
 TODO:      `tests/JT/helpers.py:global_dir` and the 2.2.0 groups of section 10.1.
-TODO:      the `API`, `ADDONS`, `LANG` groups and the sample addon of section 10.11 (2.3.0).
+TODO:      the `API`, `ADDONS`, `LANG` groups and the sample addon of section 10.11 (3.0.0).
 
 ## 18. Open questions
 

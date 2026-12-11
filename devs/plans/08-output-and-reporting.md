@@ -4,7 +4,7 @@ Code:    sources/outputs/, sources/subcommands/check/handler.py, sources/engine/
          sources/integrations/ci/github.py
 Plans:   02-cli-specification.md, 05-configuration-system.md, 06-diagnostic-system.md, 09-performance.md,
          10-integrations.md, 13-insights.md, 15-explanations.md, 16-project-setup.md, 18-addon-system.md,
-         20-language-frontends.md
+         20-language-frontends.md, 25-inline-suppression.md
 Checked: 2026-12-09
 Status:  partial
 Version: 2.2.0
@@ -307,7 +307,8 @@ the rule rationale, or the rule summary when the rationale is empty; internal `j
 - `summary.diagnostics` and `by_rule` count shown findings; `summary.counted` is the outcome count of every
   diagnostic.
 - `fixes` lists the fixes of a `--fix` run; `errors` is reserved and always empty; `diagnostics[].suppressed` is
-  reserved and always `null` until inline suppressions and baselines exist (plan 06).
+  reserved and always `null` until inline suppressions (plan 25, 3.1.0: `--show-suppressed`, `summary.suppressed`,
+  `run.suppressions`, report schema 3) and baselines (plan 06) exist.
 
 ### 5.2 Versioning (OUT-08)
 
@@ -317,7 +318,7 @@ the rule rationale, or the rule summary when the rationale is empty; internal `j
   `diagnostics[].explanation` (with `--explain`). Contract stays `schema_version` 1; the schema file declares both
   keys as optional properties.
 
-### 5.3 Addons and languages (2.3.0)
+### 5.3 Addons and languages (3.0.0)
 
 18-addon-system.md §10.6 lists the additions; in every format they appear only when at least one addon is enabled
 for the run, or when `--no-addons` skipped languages, so that a vanilla report stays byte-identical (ADD-13, OUT-18):
@@ -352,7 +353,7 @@ output has no timestamp.
 | `invocations[0]`                | `executionSuccessful`, `exitCode`, `exitCodeDescription`                                                                                             |
 | `originalUriBaseIds`            | `%SRCROOT%`: URI of the project root                                                                                                                 |
 | `runs[0].properties`            | `findings`, `review`, `counted`, `fixed`, `severities`                                                                                               |
-| `results[].suppressions[]`      | `inSource` (inline) or `external` (baseline), once plan 06 suppressions exist                                                                        |
+| `results[].suppressions[]`      | `inSource` (inline, plan 25: on every result, `accepted`, reason as `justification`) or `external` (baseline, plan 06)                               |
 
 `tool.driver.rules` lists the active rules and every rule with a result; internal `jccs/*` codes get a descriptor
 from `sarif/renderer.py:_internal_descriptor`.
@@ -400,7 +401,7 @@ Every JSON output MUST carry `schema_version` and `tool` (`{name, version}`) and
 | `check --format json` | `report.schema.json`       | 1                                   | `run`, `summary`, `diagnostics`, `fixes`, `errors`                                                              | this plan     |
 | `watch -f json`       | `report.schema.json`       | 1                                   | One compact report per line (NDJSON), one line per run                                                          | plan 14       |
 | `info --json`         | none yet                   | 1                                   | Version, build, rule counts, `report_schema_versions`                                                           | plan 02       |
-| `addons --json`       | `addons.schema.json`       | 1 (`ADDONS_SCHEMA_VERSION`, 2.3.0)  | `addons[]` (`name`, `version`, `source`, `api`, `state`, `languages`); `--show`: `addon`; `--check`: `checks[]` | plan 18       |
+| `addons --json`       | `addons.schema.json`       | 1 (`ADDONS_SCHEMA_VERSION`, 3.0.0)  | `addons[]` (`name`, `version`, `source`, `api`, `state`, `languages`); `--show`: `addon`; `--check`: `checks[]` | plan 18       |
 | `stats --json`        | `stats.schema.json`        | 1                                   | `project`, `source`, `run`, `fail_on`, `totals`, `density`, `fixable`, `sections`, `truncated`                  | plan 13       |
 | `score --json`        | `score.schema.json`        | 1                                   | `project`, `score`, `grade`, `density`, `weights`, `trend`                                                      | plan 13       |
 | `history --json`      | `history.schema.json`      | 1                                   | `project`, `runs[]`; with `--projects`: `projects[]`                                                            | plan 13       |
@@ -546,7 +547,8 @@ LIMIT:     `errors` and `diagnostics[].suppressed` are reserved and always empty
 LIMIT:     `--super-verbose` shows per-phase time and per-rule counts, not per-rule time.
 TODO:      ASCII glyph fallback and a `--color auto|always|never` flag (OUT-04, plan 02 gap list).
 TODO:      progress counter on stderr for terminals.
-TODO:      SARIF `suppressions[]` and `fixes[]` once suppressions, baselines and fix edit ranges exist (plans 06, 07).
+TODO:      SARIF `suppressions[]` (plan 25, 3.1.0, SUP-15; baselines: plan 06) and `fixes[]` once fix edit ranges exist
+           (plan 07).
 TODO:      the five new schema files of the other commands (OUT-16, 2.2.0).
 TODO:      decide which deferred formats (OUT-06) earn a slot, after a concrete CI request.
 

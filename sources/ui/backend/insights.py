@@ -9,7 +9,7 @@ from typing import Any
 
 from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
-from sources.constants import ANY_RULE, BADGE_LABEL, CONFIG_FILE_NAME, GLOBAL_CONFIG_FILE_NAME, HISTORY_FILE_NAME, PROJECT_DIRECTORY_NAME, ROOT_COMMAND
+from sources.constants import BADGE_LABEL, CONFIG_FILE_NAME, GLOBAL_CONFIG_FILE_NAME, HISTORY_FILE_NAME, PROJECT_DIRECTORY_NAME, ROOT_COMMAND
 from sources.engine.api import CheckReport
 from sources.enums import ExitCode, SeverityLevel, StatsSection
 from sources.errors.base import JccsError, error_message
@@ -155,7 +155,7 @@ class SnapshotLoad:
         missing_reason : str
             Why there is none (`no run recorded`, `only partial runs are recorded...`).
         described : str
-            `describe_run` of its run (`last check 2026-12-04 14:02, jccs 2.2.0`), "" without snapshot.
+            `describe_run` of its run (`last check 2026-12-04 14:02, jccs 3.0.0`), "" without snapshot.
         started_at : str
             UTC start of its run, "" without snapshot.
     """
@@ -707,9 +707,11 @@ class InsightsBackend:
                 The statistics.
         """
         from sources.engine.api import effective_min_severity
-        from sources.insights.stats import build_stats, stats_payload
+        from sources.insights.stats import build_stats, default_sections, stats_payload
 
-        chosen: tuple[StatsSection, ...] = tuple(StatsSection(value) for value in sections) or tuple(StatsSection)
+        chosen: tuple[StatsSection, ...] = tuple(StatsSection(value) for value in sections)
+        if not chosen or set(chosen) == set(StatsSection):
+            chosen = default_sections(snapshot)
         level: SeverityLevel | None = SeverityLevel(fail_on) if fail_on else None
         lowest: SeverityLevel = SeverityLevel(min_severity)
         shown: Any = build_stats(snapshot, sections=chosen, top=top, min_severity=lowest, fail_on=level, failing_only=not all_rows)
@@ -828,7 +830,7 @@ class InsightsBackend:
         try:
             arguments: ParsedArguments = ArgumentParser(ROOT_COMMAND).parse(list(argv))
             flags: Any = arguments.command
-            only = tuple(category if rule == ANY_RULE else f"{category}/{rule}" for category, rule in flags["only"].value)
+            only = tuple(str(selector) for selector in flags["only"].value)
             include = tuple(str(pattern) for pattern in flags["include"].value)
             exclude = tuple(Path(pattern).as_posix() for pattern in flags["exclude"].value)
             partial = bool(arguments.operands) or bool(only) or bool(include) or flags["changed_only"].is_called

@@ -13,6 +13,15 @@ CLEAN_CASE: str = "clean"
 # Name of the single test case of a file in a summary-only report.
 SUMMARY_CASE: str = "summary"
 
+# Prefix of the property naming the set of a language (`ruleset.c`, plan 22, section 7.1).
+RULESET_PROPERTY_PREFIX: str = "ruleset."
+
+# Prefix of the property naming the version of an enabled addon (`addon.python`, plan 18, section 10.6).
+ADDON_PROPERTY_PREFIX: str = "addon."
+
+# Property of a run whose project enables addons that are disabled (`addons` = `disabled`, plan 18, section 6.1).
+ADDONS_PROPERTY: str = "addons"
+
 
 def _text(value: str) -> str:
     """
@@ -88,7 +97,10 @@ def _case(view: ReportView, suite: ElementTree.Element, item: Diagnostic) -> tup
 def render_junit(view: ReportView, *, summary_only: bool) -> str:
     """
         Render the JUnit XML report (plan 08, OUT-07): one test suite per analysed file, one test case per
-        diagnostic, and a passing "clean" case for files without any diagnostic.
+        diagnostic, and a passing "clean" case for files without any diagnostic. Each suite starts with the
+        `ruleset.<language>` properties of the run (plan 22, section 7.1), then one `addon.<name>` property per
+        enabled addon, valued with its version, or `addons` = `disabled` when the addons of the project are disabled
+        (plan 18, sections 6.1 and 10.6).
 
         Parameters
         ----------
@@ -107,11 +119,22 @@ def render_junit(view: ReportView, *, summary_only: bool) -> str:
         path: list(items) for path, items in groupby(report.result.diagnostics, key=lambda item: item.location.path)
     }
     paths: list[str] = sorted(set(report.result.files_analyzed) | set(by_path))
+    rulesets: dict[str, str] = view.rulesets()
+    addons: dict[str, str] = {entry.name: entry.version for entry in view.addon_entries()}
+    disabled: bool = view.addons_disabled
     root: ElementTree.Element = ElementTree.Element("testsuites", {"name": PROGRAM_NAME})
     totals: list[int] = [0, 0, 0]
     for path in paths:
         items: list[Diagnostic] = by_path.get(path, [])
         suite: ElementTree.Element = ElementTree.SubElement(root, "testsuite", {"name": _text(path)})
+        if rulesets or addons or disabled:
+            properties: ElementTree.Element = ElementTree.SubElement(suite, "properties")
+            for language, qualified in rulesets.items():
+                ElementTree.SubElement(properties, "property", {"name": f"{RULESET_PROPERTY_PREFIX}{language}", "value": _text(qualified)})
+            for name, version in addons.items():
+                ElementTree.SubElement(properties, "property", {"name": f"{ADDON_PROPERTY_PREFIX}{name}", "value": _text(version)})
+            if disabled:
+                ElementTree.SubElement(properties, "property", {"name": ADDONS_PROPERTY, "value": "disabled"})
         tests: int
         failures: int = 0
         errors: int = 0

@@ -4,16 +4,16 @@
  writes .JCCS/.jccs.ini
   Search code, title, id, alia  group: category
  Code                Title
- advanced  C-A
+ epitech/advanced                              ▃▃
    C-A1              Constant pointers
    C-A2              Typing
-   C-A3              Line break at the end of f▄▄
+   C-A3              Line break at the end of f
    C-A4              static
- control_structures
+ epitech/control_st
    C-C1              Conditional branching
    C-C2              Ternary operators
    C-C3              goto
- functions  C-F
+ epitech/functions
    C-F1              Coherence of functions
    C-F2              Naming functions
    C-F3              Number of columns

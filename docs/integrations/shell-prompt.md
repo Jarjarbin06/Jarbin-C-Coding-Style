@@ -55,11 +55,11 @@ through `.JCCS/.gitignore`.
 
 ## Get the steps from jccs init
 
-Since 2.2.0, `jccs init --prompt` prints the steps of the sections below for the shell named by `$SHELL`. It writes
-nothing:
+Since 2.2.0, `jccs init --install-prompt` (`--prompt` before 3.0.0) prints the steps of the sections below for the
+shell named by `$SHELL`. It writes nothing:
 
 ```bash
-jccs init --prompt
+jccs init --install-prompt
 ```
 
 With **Zsh**, the next steps read:

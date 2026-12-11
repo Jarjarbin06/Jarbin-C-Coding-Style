@@ -15,8 +15,8 @@ order of `jccs init --help`.
 - [`--list-presets`](#--list-presets)
 - [`--force`](#--force)
 - [`--hooks`](#--hooks)
-- [`--completion`](#--completion)
-- [`--prompt`](#--prompt)
+- [`--install-completion`](#--install-completion)
+- [`--install-prompt`](#--install-prompt)
 - [`--gitignore`](#--gitignore)
 - [`--no-gitignore`](#--no-gitignore)
 - [`--yes`](#--yes)
@@ -67,8 +67,9 @@ jccs init --preset team
 | `--list-presets` | off     | 2.2.0 |
 
 List the available presets and where they come from, then exit. Cannot be combined with [`--preset`](#--preset),
-[`--force`](#--force), [`--hooks`](#--hooks), [`--completion`](#--completion), [`--prompt`](#--prompt),
-[`--gitignore`](#--gitignore), [`--no-gitignore`](#--no-gitignore), [`--yes`](#--yes), [`--dry-run`](#--dry-run).
+[`--force`](#--force), [`--hooks`](#--hooks), [`--install-completion`](#--install-completion),
+[`--install-prompt`](#--install-prompt), [`--gitignore`](#--gitignore), [`--no-gitignore`](#--no-gitignore),
+[`--yes`](#--yes), [`--dry-run`](#--dry-run).
 
 Example:
 
@@ -106,33 +107,34 @@ Example:
 jccs init --hooks git
 ```
 
-## `--completion`
+## `--install-completion`
 
-| Syntax         | Default | Since |
-|----------------|---------|-------|
-| `--completion` | off     | 2.2.0 |
+| Syntax                 | Default | Since |
+|------------------------|---------|-------|
+| `--install-completion` | off     | 3.0.0 |
 
-Install the completion script of the shell of $SHELL. Cannot be combined with [`--list-presets`](#--list-presets).
-
-Example:
-
-```bash
-jccs init --completion
-```
-
-## `--prompt`
-
-| Syntax     | Default | Since |
-|------------|---------|-------|
-| `--prompt` | off     | 2.2.0 |
-
-Print how to add the **JCCS** segment to the prompt of the shell of $SHELL. Cannot be combined with
+Install the completion script of the shell of $SHELL (jccs --completion <shell> prints it). Cannot be combined with
 [`--list-presets`](#--list-presets).
 
 Example:
 
 ```bash
-jccs init --prompt
+jccs init --install-completion
+```
+
+## `--install-prompt`
+
+| Syntax             | Default | Since |
+|--------------------|---------|-------|
+| `--install-prompt` | off     | 3.0.0 |
+
+Print how to add the **JCCS** segment to the prompt of the shell of $SHELL (jccs prompt prints the segment). Cannot be
+combined with [`--list-presets`](#--list-presets).
+
+Example:
+
+```bash
+jccs init --install-prompt
 ```
 
 ## `--gitignore`
@@ -190,13 +192,13 @@ Print what would be done, write nothing. Cannot be combined with [`--list-preset
 Example:
 
 ```bash
-jccs init --hooks git --completion --dry-run
+jccs init --hooks git --install-completion --dry-run
 ```
 
 ## Global flags
 
 These flags of `jccs` are also accepted after `init`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
+[`--no-color`](global.md#--no-color), [`--no-addons`](global.md#--no-addons), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

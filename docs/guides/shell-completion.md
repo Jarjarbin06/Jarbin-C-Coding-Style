@@ -13,6 +13,7 @@ Complete `jccs` commands, flags and values with <kbd>Tab</kbd> in **Bash**, **Zs
 - [fish](#fish)
 - [Check the result](#check-the-result)
 - [What each shell shows](#what-each-shell-shows)
+- [Addons](#addons)
 - [Change the Zsh colors](#change-the-zsh-colors)
 - [After an update](#after-an-update)
 - [See also](#see-also)
@@ -26,11 +27,11 @@ Complete `jccs` commands, flags and values with <kbd>Tab</kbd> in **Bash**, **Zs
 
 ## Install with jccs init
 
-Since 2.2.0, `jccs init --completion` saves the script of the shell named by `$SHELL` at the load-on-demand path of
-the sections below, and prints what is left for you to do:
+Since 2.2.0, `jccs init --install-completion` (`--completion` before 3.0.0) saves the script of the shell named by
+`$SHELL` at the load-on-demand path of the sections below, and prints what is left for you to do:
 
 ```bash
-jccs init --completion
+jccs init --install-completion
 ```
 
 With **Zsh**, the output ends like this:
@@ -116,14 +117,15 @@ Type `jccs check --fail-on ` and press <kbd>Tab</kbd> twice. The shell offers th
 `major` and `fatal`.
 
 Completion offers commands, flags, fixed values (formats, severities, shells, channels), file paths, rule
-categories, built-in rule names, the codes of `jccs explain` (since 2.2.0: every built-in code with its title, then
-the internal `jccs/*` codes), the projects saved by `--clean-all` after `--restore` and `--clean-backups` (plus
+categories, and since 3.0.0 the ruleset names after `--ruleset` and the codes and qualified IDs of the rules of every
+ruleset after the rule flags, `--only`, `--override` and `jccs explain` (then the internal `jccs/*` codes). It also
+offers the projects saved by `--clean-all` after `--restore` and `--clean-backups` (plus
 `all`), each with its root and its number of backups, and, since 2.2.0, the command names of your shell after
 `jccs watch --on-change` and the theme names after `jccs ui --theme`.
 
 > [!NOTE]
-> Completion offers built-in rule names and codes only: custom rules of a project, fix journal IDs and release
-> versions are not completed.
+> Completion offers built-in rules only: custom rules of a project, fix journal IDs and release versions are not
+> completed.
 
 If nothing happens, check that the script loads without a syntax error:
 
@@ -141,16 +143,16 @@ Each candidate comes with its description. A flag also shows its aliases and the
 |----------|-------------------------------------------------------------------------------------------------------------|
 | **Zsh**  | One line per flag, aliases together, values and description aligned; groups with a header; default colors  |
 | **Bash** | One line per candidate with its description when several match; the word alone when only one matches       |
-| **fish** | The native pager: description of each flag, command, rule (Epitech code and title) and category            |
+| **fish** | The native pager: description of each flag, command, rule (code and title), ruleset and category           |
 
 `jccs init --preset ` then <kbd>Tab</kbd> offers the presets of `jccs init --list-presets` (the built-in `epitech`,
-`relaxed` and `strict`, and your global presets) and `none`. The presets of your global folder are read when you
+`gnu` and `linux`, and your global presets) and `none`. The presets of your global folder are read when you
 press <kbd>Tab</kbd>, so a new preset is offered without a new script.
 
 `jccs -` then <kbd>Tab</kbd> in **Zsh**:
 
 ```text
--- option --
+-- options --
 -h                            Print short usage line and exit
 --help                        Print full help documentation and exit
 -v, --version                 Print program name, version, author and exit
@@ -159,23 +161,99 @@ press <kbd>Tab</kbd>, so a new preset is offered without a new script.
 --paths                       Print the resolved config, rule and log directories in use
 ```
 
-`jccs watch -` then <kbd>Tab</kbd> in **Zsh** lists two groups: `-- option --` holds the flags of `jccs watch`
-itself (`--interval`, `--debounce`, `--notify`...), and `-- check option --` holds the flags it shares with
-`jccs check` (`--root`, `--fail-on`, `--group-by`...). **Bash** and **fish** list both kinds together.
+After a subcommand, **Zsh** lists the flags of the subcommand under `-- options --`, then the global flags it
+inherits (`--help`, `--no-color`, `--clean`...) under `-- global options --`. `jccs explain --` then <kbd>Tab</kbd>:
 
-`jccs rule --show functions ` then <kbd>Tab</kbd> in **Zsh**:
+```text
+-- options --
+--list                      Print every code with its title, one per line
+--json                      Print the explanation (or the list) as JSON
+--examples                  Show every example of the rule, untruncated, instead of the first bad and good ones
+--no-examples               Show no example
+-c, --config <path>         Configuration file (or directory) whose values are shown as the effective ones
+-r, --root <path>           Directory where the project discovery starts (default: the current directory)
+--ruleset <[language=]set>  Ruleset of a language for the effective values shown and for --list (repeatable): linu
+-- global options --
+--help       Print full help documentation and exit
+--no-color   Disable ANSI colors globally, inherited by every subcommand
+--clean      Remove the cache, logs, fix journals and status of the project's .JCCS, alone or before a subcommand
+--clean-all  Back up the project's .JCCS (config, custom rules) to ~/.JCCS-global, then remove it, after a confirm
+```
+
+`jccs watch -` then <kbd>Tab</kbd> in **Zsh** lists three groups: `-- options --` holds the flags of `jccs watch`
+itself (`--interval`, `--debounce`, `--notify`...), `-- check options --` the flags it shares with `jccs check`
+(`--root`, `--fail-on`, `--group-by`...), and `-- global options --` the global flags. **Bash** and **fish** list
+every flag together.
+
+`jccs rule --show C-F` then <kbd>Tab</kbd> in **Zsh** lists each rule by its code and its qualified ID:
 
 ```text
 -- rule --
-coherence_of_functions        C-F1 Coherence of functions
-comments_inside_a_function    C-F8 Comments inside a function
-functions_without_parameters  C-F6 Functions without parameters
-naming_functions              C-F2 Naming functions
-number_of_columns             C-F3 Number of columns
-number_of_lines               C-F4 Number of lines
-number_of_parameters          C-F5 Number of parameters
-structures_as_parameters      C-F7 Structures as parameters
+C-F1, jccs:epitech/functions/coherence_of_functions        Coherence of functions
+C-F2, jccs:epitech/functions/naming_functions              Naming functions
+C-F3, jccs:epitech/functions/number_of_columns             Number of columns
+C-F4, jccs:epitech/functions/number_of_lines               Number of lines
+C-F5, jccs:epitech/functions/number_of_parameters          Number of parameters
+C-F6, jccs:epitech/functions/functions_without_parameters  Functions without parameters
+C-F7, jccs:epitech/functions/structures_as_parameters      Structures as parameters
+C-F8, jccs:epitech/functions/comments_inside_a_function    Comments inside a function
 ```
+
+`jccs check --ruleset ` then <kbd>Tab</kbd> in **Zsh** offers each ruleset, alone or with its language:
+
+```text
+-- ruleset --
+epitech, c=epitech  c: Epitech C Coding Style
+gnu, c=gnu          c: GNU Coding Standards
+linux, c=linux      c: Linux kernel coding style
+```
+
+After `--only`, completion also offers the groups of rules, such as `jccs:epitech/functions`, with their number of
+rules.
+
+The rules of the rulesets are written into the script when `jccs --completion <shell>` generates it, so <kbd>Tab</kbd>
+never starts **JCCS**. The custom rules of the project are read at the moment you press <kbd>Tab</kbd>, and only when
+the word names one:
+
+| Typed word                            | Offered                                           | Example                                   |
+|---------------------------------------|---------------------------------------------------|-------------------------------------------|
+| `project:...`                         | The qualified IDs of the custom rules             | `project:team/no_todo`                    |
+| Upper-case, not a built-in prefix     | The codes of the custom rules (`PRJ-` by default) | `PRJ-1`, or `TEAM-1` with `custom_prefix` |
+| Empty, or `C-`, `CLINUX-`, `CGNU-`... | The rules of the rulesets only                    | -                                         |
+
+The project is the nearest folder above the current one that holds `.JCCS/`; its rules folder follows
+`[paths] rules_dir`. A rule file whose `id` does not match its place is not offered. After a JCCS update, generate the
+script again (`jccs init --install-completion`) to get the new rules of the rulesets.
+
+## Addons
+
+Since 3.0.0, the script also completes the installed [addons](addons.md). `jccs --completion <shell>` reads them when
+it generates the script: their names, languages and presets, their rulesets, and the codes, qualified IDs and
+categories of their rules. It reads the manifest and the rule and preset files of each addon; no check code of the
+addon runs. A script made with addons names them in its header:
+
+```text
+#compdef jccs
+# zsh completion for jccs (generated by `jccs --completion zsh`; do not edit).
+# Install: save as _jccs in a directory of $fpath, or add `source <(jccs --completion zsh)` to ~/.zshrc after
+# `compinit`.
+# Addons: sample 0.1.0
+```
+
+With the sample addon installed, <kbd>Tab</kbd> offers its rules and sets next to the built-in ones:
+
+| Typed                          | Offered (sample addon)                                                                  |
+|--------------------------------|-----------------------------------------------------------------------------------------|
+| `jccs explain SM`              | `SMP-L1`, `SMP-N1`, `SMP-S1`, `SMP-S2`, `SMS-L1`                                        |
+| `jccs check --only sample:`    | Groups (`sample:sample/layout`...) and rule IDs (`sample:sample/layout/line_length`...) |
+| `jccs check --ruleset sample=` | `sample=sample`, `sample=strict`                                                        |
+| `jccs rule --create st`        | `style`                                                                                 |
+| `jccs addons --show `          | `sample`                                                                                |
+
+An addon code that a built-in rule already uses is offered as the qualified ID of the addon rule. Without addons, or
+with `jccs --no-addons --completion <shell>`, the script holds no addon data and no `# Addons:` line. After you
+install, update or remove an addon, generate the script again; `jccs doctor` reports a saved script whose addons
+differ.
 
 ## Change the Zsh colors
 
@@ -183,14 +261,16 @@ The **Zsh** script sets default styles for `jccs` only, and only those you have 
 
 | Style                                          | Default                                       |
 |------------------------------------------------|-----------------------------------------------|
-| `:completion:*:*:jccs:*:descriptions` `format` | Bold yellow header `-- option --`             |
+| `:completion:*:*:jccs:*:descriptions` `format` | Bold yellow header `-- options --`            |
 | `:completion:*:*:jccs:*` `group-name`          | Empty: each kind of candidate in its own group |
 | `:completion:*:*:jccs:*:options` `list-colors` | Flags in bold cyan, values in yellow          |
 | `:completion:*:*:jccs:*:check-options`         | Same as `options`, for the `check` flags of `jccs watch` |
+| `:completion:*:*:jccs:*:global-options`        | Same as `options`, for the global flags of a subcommand |
 | `:completion:*:*:jccs:*:commands`              | Commands in bold green                        |
 | `:completion:*:*:jccs:*:categories`            | Categories in bold blue                       |
 | `:completion:*:*:jccs:*:backups`               | Saved projects in bold blue                   |
-| `:completion:*:*:jccs:*:rules`                 | Rules in bold green, Epitech codes in magenta |
+| `:completion:*:*:jccs:*:rules`                 | Codes in bold magenta, rule IDs in bold green |
+| `:completion:*:*:jccs:*:rulesets`              | Rulesets in bold blue                         |
 | `:completion:*:*:jccs:*:codes`                 | Codes of `jccs explain` in bold magenta       |
 | `:completion:*:*:jccs:*:values`                | Fixed values in bold yellow                   |
 
@@ -228,4 +308,5 @@ file that **JCCS** did not generate. See [Doctor](doctor.md#shell-checks).
 - [Global flags](../reference/cli/global.md#--completion): exact syntax of `--completion`
 - [Flags](../reference/flags.md): every flag that completion offers
 - [Doctor](doctor.md): find and regenerate stale completion scripts
+- [Use addons](addons.md): install and enable the addons that completion offers
 - [Set up a project](init.md): install the completion with the rest of the project setup

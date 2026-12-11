@@ -18,6 +18,10 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 - [`[ui]`](#ui)
 - [`[paths]`](#paths)
 - [`[rules]`](#rules)
+- [`[rulesets]`](#rulesets)
+- [`[addons]`](#addons)
+- [`[addon:<name>]`](#addonname)
+- [`[files]`](#files)
 - [`[rule:<id>]`](#ruleid)
 - [`[override:<glob>]`](#overrideglob)
 - [Selectors and globs](#selectors-and-globs)
@@ -90,7 +94,7 @@ Run settings.
 
 | Key                 | Type                              | Default       | Effect                                                                    |
 |---------------------|-----------------------------------|---------------|---------------------------------------------------------------------------|
-| `version`           | integer, `1` to `2`               | `2`           | Schema version of the file; a higher value is refused                     |
+| `version`           | integer, `3`                      | `3`           | Schema version of the file; `1` and `2` are from **JCCS** 2.x and refused |
 | `min_jccs_version`  | version, e.g. `2.0.0`             | not set       | An older **JCCS** refuses to check the project                            |
 | `include`           | list of globs                     | empty         | Only matching files are analysed; every file stays in the project context |
 | `exclude`           | list of globs                     | empty         | Matching files are removed from the project entirely                      |
@@ -104,9 +108,10 @@ Run settings.
 | `history`           | boolean                           | `true`        | Record each `jccs check` run in the history; since 2.2.0                  |
 | `explain`           | boolean                           | `false`       | Explain each shown diagnostic, as `jccs check --explain`; since 2.2.0     |
 | `group_by`          | `file`, `rule`, `severity`        | `file`        | Blocks of the text report, as `jccs check --group-by`; since 2.2.0        |
+| `languages`         | list of languages                 | empty         | Only the files of these languages are checked; since 3.0.0                |
 
-- **`version`:** the sections that need a later schema are refused in an older one. See
-  [Schema versions](#schema-versions).
+- **`version`:** **JCCS** 3.0.0 reads schema 3 only: rule IDs changed, so a 2.x file is never read with a guessed
+  meaning. See [Schema versions](#schema-versions).
 - **`include`:** files outside the globs are still read, so project-wide rules see them, but they get no
   diagnostic.
 - **`exclude`:** excluded files are neither analysed nor read. The `.git` and `.JCCS` directories are always
@@ -131,6 +136,10 @@ Run settings.
   `jccs watch`, by file, rule or severity. [`--group-by`](cli/check.md#--group-by) wins over it. Other formats ignore
   it, and it is never refused. It is a project key only: in the global configuration file it is an unknown key. See
   [Group the text report](../guides/reports.md#group-the-text-report).
+- **`languages`:** empty means `c`, `make` and every language of the [enabled addons](#addons). A language that no
+  loaded package provides stops the command with exit code `3`, unless addons are turned off for the run: then it is
+  kept, and `jccs check` warns that its files are not checked. When no listed language can be checked, the run stops
+  with exit code `4`. See [Use addons](../guides/addons.md#choose-the-checked-languages).
 
 ## `[history]`
 
@@ -144,8 +153,7 @@ The history of `jccs check` runs, stored in `~/.JCCS-global/history.sqlite`. Sin
 
 ## `[limits]`
 
-Findings tolerated per severity by an external grader, such as the **Epitech** automated tests. Since 2.2.0; it needs
-`version = 2`.
+Findings tolerated per severity by an external grader, such as the **Epitech** automated tests. Since 2.2.0.
 
 | Key     | Type                  | Default | Effect                                                     |
 |---------|-----------------------|---------|------------------------------------------------------------|
@@ -162,7 +170,7 @@ Findings tolerated per severity by an external grader, such as the **Epitech** a
 - **Output:** a `Limits` line after the result, a line on standard error under `--ci`, and a `limits` object in the
   JSON and SARIF reports. See [Compare with grader limits](../guides/limits.md).
 - **Generated file:** `jccs check` writes the section with every key empty, so no limit applies. The built-in
-  `epitech` and `strict` presets of `jccs init` fill it; `relaxed` leaves it empty. See
+  `epitech` preset of `jccs init` fills it; `linux` and `gnu` leave it empty. See
   [Preset format](preset-format.md#built-in-presets).
 - It is a project section only: the global configuration file refuses it.
 
@@ -177,8 +185,8 @@ info =
 
 ## `[watch]`
 
-Your defaults for [`jccs watch`](../guides/watch.md). Since 2.2.0; it needs `version = 2`. The section is accepted in
-the project file and in the [global configuration file](#global-configuration-file).
+Your defaults for [`jccs watch`](../guides/watch.md). Since 2.2.0. The section is accepted in the project file and in
+the [global configuration file](#global-configuration-file).
 
 | Key         | Type                           | Default | Effect                                                     |
 |-------------|--------------------------------|---------|------------------------------------------------------------|
@@ -206,28 +214,28 @@ notify_on = new
 
 ## Schema versions
 
-`version` in `[jccs]` names the schema of the file. **JCCS** reads every schema up to its own and refuses a newer one.
+`version` in `[jccs]` names the schema of the file. **JCCS** 3.0.0 reads schema 3 only.
 
-| `version` | Since | Adds                    |
-|----------:|-------|-------------------------|
-| `1`       | 2.0.0 | Every other section     |
-| `2`       | 2.2.0 | [`[limits]`](#limits), [`[watch]`](#watch) |
+| `version` | Since | Adds                                                                                        |
+|----------:|-------|---------------------------------------------------------------------------------------------|
+| `1`       | 2.0.0 | Every other section                                                                         |
+| `2`       | 2.2.0 | [`[limits]`](#limits), [`[watch]`](#watch)                                                  |
+| `3`       | 3.0.0 | Qualified rule IDs, [`[rulesets]`](#rulesets), `custom_prefix` in [`[rules]`](#rules), `languages`, [`[addons]`](#addons), [`[addon:<name>]`](#addonname), [`[files]`](#files) |
 
-- Files written by `jccs check` and `jccs init` since 2.2.0 say `version = 2`.
-- A `version = 1` file without `[limits]` and `[watch]` keeps working unchanged.
-- A `version = 1` file with a `[limits]` or `[watch]` section stops the command with exit code `3`.
+- Files written by `jccs check` and `jccs init` since 3.0.0 say `version = 3`. A file without `version` is read as
+  schema 3.
+- A `version = 1` or `version = 2` file stops every command with exit code `3`: its rule IDs are the 2.x ones.
+- A newer schema than 3 is refused.
 
-To upgrade a version 1 file, change one line of `[jccs]`, then add `[limits]` or `[watch]` if you want them:
+To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
+[Migrate to JCCS 3](../guides/migrating-to-3.md) explains:
 
 ```diff
  [jccs]
  # Schema version of this file.
--version = 1
-+version = 2
+-version = 2
++version = 3
 ```
-
-An older **JCCS** that reads schema 1 only refuses a `version = 2` file. Set `min_jccs_version = 2.2.0` to give its
-users a clearer message.
 
 ## Global configuration file
 
@@ -240,6 +248,7 @@ users a clearer message.
 | `[history]` | `limit`   | Runs kept per project when the project file does not set `limit`           |
 | `[watch]`   | every key | Defaults of `jccs watch` for the keys the project file does not set        |
 | `[ui]`      | every key | Settings of `jccs ui`; global file only                                    |
+| `[addons]`  | `disable` | Addons never loaded on this machine, whatever the projects enable; 3.0.0   |
 
 - The folder is `~/.JCCS-global/`, or the absolute path in the environment variable `JCCS_GLOBAL_DIR`. **JCCS**
   creates it with the first recorded run; create `config.ini` yourself.
@@ -247,6 +256,8 @@ users a clearer message.
   project gives the same result on every machine.
 - An invalid global file never stops a check: `jccs check` prints `jccs: warning: global config ignored: <reason>`
   and uses the defaults for that run.
+- `[addons]` takes `disable` only: `enable` is refused, because enabling an addon is a decision of the project. A
+  disabled addon is listed as `disabled` by `jccs addons`, and the languages it provides are not checked.
 
 ```ini
 [jccs]
@@ -303,17 +314,119 @@ Custom rule files are stored as `<rules_dir>/<category>/<name>.ini`. Their forma
 
 Rule selection for the whole project.
 
-| Key       | Type              | Default | Effect                                                              |
-|-----------|-------------------|---------|---------------------------------------------------------------------|
-| `enable`  | list of selectors | empty   | Rules turned on in addition to the stable rules (preview rules too) |
-| `disable` | list of selectors | empty   | Rules, or single checks, turned off                                 |
+| Key             | Type              | Default | Effect                                                                            |
+|-----------------|-------------------|---------|-----------------------------------------------------------------------------------|
+| `enable`        | list of selectors | empty   | Rules turned on in addition to the stable rules (preview rules too)               |
+| `disable`       | list of selectors | empty   | Rules, or single checks, turned off                                               |
+| `custom_prefix` | text              | `PRJ-`  | Prefix every `code` of a custom rule starts with; since 3.0.0                     |
 
-Without these keys, every rule whose status is not `preview` runs. A selector that matches nothing is refused.
+- Without these keys, every rule of the [selected rulesets](#rulesets) whose status is not `preview` runs, with the
+  custom rules. A selector that matches nothing is refused.
+- **`enable`:** may name single rules of a ruleset that is not selected, by code or qualified ID
+  (`enable = CLINUX-G1`): only those rules join the run. **JCCS** does not detect two rules that contradict each other.
+- **`custom_prefix`:** a custom rule whose `code` starts with another prefix is refused with exit code `3`. A custom
+  rule without `code` is named by its ID.
+
+## `[rulesets]`
+
+The ruleset of each language: the convention its files are checked against. Since 3.0.0.
+
+| Key          | Type         | Default                         | Effect                                              |
+|--------------|--------------|---------------------------------|-----------------------------------------------------|
+| `c`          | ruleset name | `epitech`                       | Ruleset of the C files: `epitech`, `linux` or `gnu` |
+| `make`       | ruleset name | `make` while `c` is `epitech`   | Ruleset of the Makefiles: `make`                    |
+| `<language>` | ruleset name | default ruleset of the language | Ruleset of a language of an enabled addon           |
+
+- **One ruleset per language:** the rules of the other rulesets stay off, unless `[rules] enable` or `--only` names
+  them.
+- **Names:** bare (`linux`) or qualified (`jccs:linux`). An unknown name stops the command with exit code `3` and
+  lists the rulesets of the language. A ruleset of an addon is named `<addon>:<set>`, such as `fake:fakeset`, and
+  needs the addon enabled.
+- **Addon languages:** a key may name a language of an enabled addon. A key naming no language of the run stops the
+  command with exit code `3`, unless addons are turned off for the run.
+- **Precedence:** [`--ruleset`](cli/check.md#--ruleset) wins for one run; not set, the language uses its default
+  ruleset. `jccs rule --list-rulesets` lists the rulesets and the one each language uses.
+- **Makefiles:** not set, `make` follows `c`: the Makefiles are checked by `jccs:make` while C uses `epitech`, and
+  get no rule with `linux` or `gnu`. Set `make = make` to check them whatever the ruleset of C.
+- **Custom rules** run whatever the ruleset, unless their file restricts them with `rulesets =` (see
+  [Rule file format](rule-file-format.md)).
+- **Generated file:** `jccs check` writes the section with every key empty; the presets of `jccs init` set it.
+
+```ini
+[rulesets]
+c = linux
+```
+
+The rules of each ruleset are listed in [Rules](rules/README.md).
+
+## `[addons]`
+
+The addons the project needs. Since 3.0.0. See [Use addons](../guides/addons.md).
+
+| Key      | Type                 | Default | Effect                                                  |
+|----------|----------------------|---------|---------------------------------------------------------|
+| `enable` | list of requirements | empty   | Addons loaded for this project, with their dependencies |
+
+- **Requirement:** an addon name, optionally followed by one [PEP 440](https://peps.python.org/pep-0440/) constraint
+  with `==`, `!=`, `<=`, `>=`, `<`, `>` or `~=`: `fake`, `fake>=1.0`, `fake==1.*`. Spaces are removed: `fake >= 1.0`
+  is stored as `fake>=1.0`.
+- **Commas:** like every list, a comma separates two entries, so a constraint with a comma (`fake>=1.0,<2`) is refused.
+- **Refused:** a malformed entry, an addon listed twice, or a built-in name such as `make` (exit code `3`).
+- **Not installed:** an enabled addon that is not installed, or installed outside its constraint, stops `jccs check`,
+  `jccs watch`, `jccs rule` and `jccs explain` with exit code `4` and the install command.
+- **Turned off:** with [`--no-addons`](cli/global.md#--no-addons), `JCCS_DISABLE_ADDONS` or `[addons] disable` in the
+  [global configuration file](#global-configuration-file), the listed addons are not loaded.
+
+```ini
+[addons]
+enable = fake>=1.0
+```
+
+## `[addon:<name>]`
+
+Settings of one enabled addon. Since 3.0.0. The keys, their types and defaults are declared by the addon: print them
+with `jccs addons --show <name>`.
+
+```ini
+[addon:fake]
+width = 120
+```
+
+- The section of an addon that is not in `[addons] enable` is refused: `Unknown section [addon:<name>]: the addon
+  '<name>' is not enabled.`
+- Once the addon is loaded, an unknown key or a value of the wrong type or range is refused with exit code `3`.
+- An addon may refuse other values too, with its own error and code, at the line of the key: the run stops with exit
+  code `3` before any file is analysed.
+- With addons turned off for the run, the section is read without a check.
+
+## `[files]`
+
+The language of the files whose name says nothing, or says the wrong thing. Since 3.0.0. Each line is
+`<glob> = <value>`:
+
+| Value               | The matching files                                                     |
+|---------------------|------------------------------------------------------------------------|
+| `<language>`        | Belong to this language, with its default file kind                    |
+| `<language>:<kind>` | Belong to this file kind, such as `c:header`                           |
+| `none`              | Belong to no language: kept for project rules, checked by no language  |
+
+```ini
+[files]
+*.inl = c:header
+build/generated/*.c = none
+```
+
+- The glob keeps its case, unlike the other keys of the file, which are read in lowercase. The first entry whose glob
+  matches a file decides; without a match, the name of the file decides.
+- The languages and kinds are those of the run: `c` (`c:source`, `c:header`), `make` (`make:makefile`) and the
+  languages of the enabled addons, listed by `jccs addons --show <name>`. An unknown one is refused with exit code
+  `3`, unless addons are turned off for the run.
 
 ## `[rule:<id>]`
 
-Settings of one rule. `<id>` is any rule selector that names one rule: `layout_inside_a_function_scope/spaces`,
-`C-L3`, or an alias. Two sections that name the same rule are refused.
+Settings of one rule. `<id>` is any rule selector that names one rule: its code (`C-L3`), its qualified ID
+(`jccs:epitech/layout_inside_a_function_scope/spaces`) or an alias. Two sections that name the same rule are refused,
+and so is a 2.x ID such as `layout_inside_a_function_scope/spaces`.
 
 | Key                         | Type                              | Default   | Effect                                         |
 |-----------------------------|-----------------------------------|-----------|------------------------------------------------|
@@ -325,8 +438,10 @@ Settings of one rule. `<id>` is any rule selector that names one rule: `layout_i
 | `check.<check_id>.severity` | `info`, `minor`, `major`, `fatal` | not set   | Severity of one check; wins over `severity`    |
 | `<argument>`                | type of the argument              | rule file | Value of one rule argument                     |
 
-- The arguments of a rule, their types and defaults are printed by `jccs rule --show <category> <rule>`, and listed
-  as commented blocks in the generated `.jccs.ini`.
+- The arguments of a rule, their types and defaults are printed by `jccs rule --show <rule>`, and listed as
+  commented blocks in the generated `.jccs.ini`.
+- A section may name a rule of a ruleset that is not selected: its settings apply when the rule runs, and
+  `enabled = true` makes it run alone.
 - An unknown argument, an unknown check ID or a value of the wrong type is refused.
 - A relative `path` argument starts from the directory of the configuration file.
 
@@ -346,16 +461,23 @@ some paths, a rule that is off for the rest of the project.
 
 ## Selectors and globs
 
-| Selector            | Selects                                               |
-|---------------------|-------------------------------------------------------|
-| `*`                 | Every rule                                            |
-| `<category>`        | Every rule of a category, e.g. `functions`            |
-| `<category>/*`      | Same as `<category>`                                  |
-| `<category>/<name>` | One rule, e.g. `functions/number_of_lines`            |
-| `<ref>`, `<alias>`  | One rule by its Epitech code or an alias, e.g. `C-F4` |
-| `<rule>:<check_id>` | One check of one rule, e.g. `C-L3:binary_operator`    |
+| Selector                            | Selects                                                                |
+|-------------------------------------|------------------------------------------------------------------------|
+| `*`                                 | Every rule of the selected rulesets, and the custom rules              |
+| `<package>:<set>/<category>/<name>` | One rule, e.g. `jccs:epitech/functions/number_of_lines`                |
+| `<package>:<set>/<category>/*`      | Every rule of a category of a ruleset, e.g. `jccs:epitech/functions/*` |
+| `<package>:<set>/<category>`        | Same as `<package>:<set>/<category>/*`                                 |
+| `<package>:<set>/*`                 | Every rule of a ruleset, e.g. `jccs:linux/*`                           |
+| `project:<category>/<name>`         | One custom rule, e.g. `project:team/no_todo`                           |
+| `project:<category>/*`, `project:*` | Custom rules of a category, or every custom rule                       |
+| `<code>`, `<alias>`                 | One rule by its code or an alias, e.g. `C-F4`                          |
+| `<code pattern>`                    | Every rule whose code or alias matches, e.g. `C-F*`                    |
+| `<rule>:<check_id>`                 | One check of one rule, e.g. `C-L3:binary_operator`                     |
 
-Category names, rule names and check IDs are printed by `jccs rule --list` and `jccs rule --show`.
+- `jccs` is the package of the rulesets shipped with **JCCS**; custom rules belong to `project`.
+- A 2.x selector (`functions`, `functions/*`, `functions/number_of_lines`) is refused with the qualified form to use.
+
+Codes, IDs and check IDs are printed by `jccs rule --list` and `jccs rule --show`.
 
 Globs match paths relative to the project root, with `/` separators:
 
@@ -382,6 +504,7 @@ A flag given on the command line wins over the configuration file for that run. 
 | Shown severities   | -                                | [`--min-severity`](cli/check.md#--min-severity) | Lowest severity shown       |
 | Analysed files     | `include`                        | [`--include`](cli/check.md#--include)           | Globs are added             |
 | Project files      | `exclude`                        | [`--exclude`](cli/check.md#--exclude)           | Globs are added             |
+| Ruleset            | `[rulesets]`                     | [`--ruleset`](cli/check.md#--ruleset)           | Flag replaces, per language |
 | Active rules       | `[rules]`, `[rule:<id>] enabled` | [`--only`](cli/check.md#--only)                 | Flag replaces the selection |
 | Rule arguments     | `[rule:<id>] <argument>`         | [`--override`](cli/check.md#--override)         | Flag wins for that argument |
 | Result cache       | `cache`, `cache_dir`             | [`--cache`](cli/check.md#--cache)               | Cache on, in that directory |
@@ -416,41 +539,46 @@ With `fail_on = huge`, the output looks like this:
 jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
 ```
 
-Other problems name the file only, such as an unknown key or a section that needs a later schema:
+Since 3.0.0, an unknown key gives its line too:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini: Unknown key 'max_error' in [jccs].
+jccs: error: /home/user/project/.JCCS/.jccs.ini:30: Unknown key 'max_error' in [jccs].
 hint: Did you mean 'max_errors'?
 ```
 
+Other problems name the file only, such as a 2.x file:
+
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini: [limits] needs the configuration schema 2 (this file declares version = 1).
-hint: Set version = 2 in [jccs].
+jccs: error: /home/user/project/.JCCS/.jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
+hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
 ```
 
-| Problem                                                   | Exit code |
-|-----------------------------------------------------------|----------:|
-| Unknown section or key, value of the wrong type or range  | `3`       |
-| `version` above `2`, `[limits]` or `[watch]` in version 1 | `3`       |
-| Malformed INI (line outside a section, duplicate key)     | `3`       |
-| Unknown selector, rule configured twice, unknown check    | `3`       |
-| `min_jccs_version` newer than the running **JCCS**        | `3`       |
-| No active rule left                                       | `3`       |
-| File that cannot be read, `--config` path without a file  | `4`       |
+| Problem                                                     | Exit code |
+|-------------------------------------------------------------|----------:|
+| Unknown section or key, value of the wrong type or range    | `3`       |
+| `version` other than `3`, 2.x rule ID                       | `3`       |
+| Unknown ruleset in `[rulesets]`, code with a wrong prefix   | `3`       |
+| Invalid `[addons]`, `[addon:<name>]`, language or `[files]` | `3`       |
+| Enabled addon not installed or out of range, no language    | `4`       |
+| Malformed INI (line outside a section, duplicate key)       | `3`       |
+| Unknown selector, rule configured twice, unknown check      | `3`       |
+| `min_jccs_version` newer than the running **JCCS**          | `3`       |
+| No active rule left                                         | `3`       |
+| File that cannot be read, `--config` path without a file    | `4`       |
 
 `jccs --paths`, `jccs info --config-path` and `jccs rule` read the file too and stop the same way.
 
 ## Full example
 
 Every key, with a comment on what it changes. It was checked with `jccs check` on a project holding the custom rule
-`my_rules/no_todo`.
+`project:my_rules/no_todo`.
 
 ```ini
 # Project configuration of JCCS.
 
 [jccs]
 # Schema version of this file.
-version = 2
+version = 3
 # Refuse to run with an older JCCS.
 min_jccs_version = 2.0.0
 # Analyse only the sources; other files stay in the project context.
@@ -485,23 +613,29 @@ rules_dir = rules
 
 [rules]
 # Turn on a preview rule.
-enable = my_rules/no_todo
+enable = project:my_rules/no_todo
 # Turn off a whole rule and one check of another rule.
 disable = C-G9, C-L3:unary_operator
+# Codes of the custom rules start with TEAM-.
+custom_prefix = TEAM-
+
+[rulesets]
+# Check the C files against the Epitech C Coding Style (the default).
+c = epitech
 
 [rule:C-F4]
 # Allow longer function bodies, and ignore the tests.
 max_lines = 25
 exclude = tests/**
 
-[rule:layout_inside_a_function_scope/spaces]
+[rule:jccs:epitech/layout_inside_a_function_scope/spaces]
 # Raise the rule to major, but keep one check at minor.
 severity = major
 check.binary_operator.severity = minor
 
 [override:tests/**]
 # No function rules in the tests.
-disable = functions
+disable = C-F*
 
 [limits]
 # Warn when the automated tests would reject the project: 1 fatal, 1 major or more than 3 minor findings.

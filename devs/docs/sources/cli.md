@@ -2,8 +2,9 @@
 
 Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
-         devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md
-Checked: 2026-12-10
+         devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md,
+         devs/plans/18-addon-system.md
+Checked: 2026-12-11
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -16,7 +17,7 @@ nothing about what a command does.
 - The command tree itself (every command and flag of JCCS) is data in `sources/constants.py:ROOT_COMMAND`, not in
   this package.
 - `sources/cli/` MUST NOT import `engine`, `rules`, `analysis` or any subcommand (plan 01 module table). Today it
-  imports only `sources/constants.py` (`BUILTIN_RULES_DIRECTORY` for completion), `sources/enums.py`,
+  imports only `sources/constants.py` (`BUILTIN_RULESETS_DIRECTORY` for completion), `sources/enums.py`,
   `sources/errors/internal.py`, `sources/errors/usage.py` and `jarbin_toolkit_error`, plus
   `sources/explain/internal.py:INTERNAL_CODES`, imported inside `completion.py:builtin_explain_codes` (section 8).
 - `sources/constants.py` imports `arguments.py` and `converters.py` to build the command tree: those two modules
@@ -91,7 +92,10 @@ parser turns that into `InvalidFlagValueError` (flags) or `InvalidOperandError` 
 | other                 | `_handle_positional`: operand of the current command, else a subcommand name       |
 
 - Flag lookup (`_ParseSession._resolve_token`) searches the deepest selected command first, then flags marked
-  `inherited` of the parents (how `--no-color` works after a subcommand).
+  `inherited` of the parents (how `--no-color` works after a subcommand). The global flags marked `inherited` are
+  `--no-color` and `--no-addons` (`no_addons`, plan 18 §6.1); handlers read the latter with
+  `arguments.value("no_addons")` and pass it to `sources/addons/project.py:load_project` (`check`, `watch`, `rule`,
+  `explain`) or to `sources/addons/loader.py:run_disabled` (`addons`).
 - A token that looks like a negative number (`-1`) is a value, not a flag (`is_flag_token`).
 - Variadic flags read values until the next flag, `--`, or a subcommand name.
 - Unknown flags and commands raise errors with up to 2 suggestions (`difflib.get_close_matches`, cutoff 0.6), plus
@@ -117,11 +121,12 @@ back to specs. Both are called by `sources/subcommands/runner.py:dispatch`.
 
 ## 8. Completion
 
-`generate_completion(root, shell)` builds scripts from the same specs:
+`generate_completion(root, shell, addons=NO_ADDONS)` builds scripts from the same specs:
 
-1. `collect_commands` flattens the tree into `CommandCompletion` records (flags, inherited flags, value kinds).
-2. `builtin_rule_names` reads rule names from the file names of `sources/constants.py:BUILTIN_RULES_DIRECTORY`,
-   so the rule system is not loaded.
+1. `collect_commands(root, addons)` flattens the tree into `CommandCompletion` records (flags, inherited flags, value kinds).
+2. `builtin_rule_details` reads the rules of every built-in ruleset from the files of
+   `sources/constants.py:BUILTIN_RULESETS_DIRECTORY` (`_set_folders`: each `sources/rules/sets/<set>/` holding a
+   `ruleset.ini`), so the rule system is not loaded.
 3. `generate_bash` and `generate_zsh` embed `SHARED_PARSER`, a POSIX-ish shell function that replays the command
    line to find the current command and the kind of value expected; `generate_fish` uses fish conditions.
 
@@ -129,25 +134,35 @@ Descriptions:
 
 - `FlagCompletion.hint` holds the values shown next to a flag (`_value_hint`: `<a|b|c>` for choices, else
   `<metavar>`, `...` when variadic). `CommandCompletion.subcommand_descriptions` holds the subcommand descriptions.
-- `builtin_rule_details` reads `[epitech] ref` and `[rule] title` of each rule file with `configparser` (no rule
-  system load); a file that cannot be read gets an empty description.
-- `builtin_explain_codes` gives the codes of the `jccs explain` operand (metavar `code`, `KIND_CODE`): the
-  `[rule] code`, else `[epitech] ref`, else `<category>/<name>` of each built-in rule file with its title (read with
-  `configparser`), in natural order (`C-G9` before `C-G10`), then the internal codes of `INTERNAL_CODES`.
-- `_row_functions` writes `_jccs_flag_rows`, `_jccs_subcommand_rows`, `_jccs_category_rows` and `_jccs_rule_rows`
-  for bash and zsh; `_jccs_code_rows` holds the rows of `builtin_explain_codes`. Each prints rows
+- `builtin_rule_details` (`set_rules(BUILTIN_PACKAGE, _set_folders())`) gives one `RuleCompletion` per rule of every
+  set: the qualified ID `jccs:<set>/<category>/<name>`, the code (`[rule] code`, else `[epitech] ref`, else the
+  qualified ID) and the title, read with `configparser` (no rule system load); a file that cannot be read is
+  skipped. Rules are sorted by set, then by code in natural order (`C-G9` before `C-G10`), rules without a code
+  last. `RuleCompletion.words` is the code and the qualified ID.
+- `builtin_rule_groups` gives the group selectors `<package>:<set>/<category>` with their number of rules;
+  `builtin_categories` the bare category names of every set, for `rule --create` (`KIND_CATEGORY`). Both are
+  `rule_groups` / `rule_categories` of the built-in rules; the generators call these on `completion_rules(addons)`.
+- `builtin_explain_codes` gives the codes of the `jccs explain` operand (metavar `code`, `KIND_CODE`): the code of
+  every rule of `builtin_rule_details` with its title, then the internal codes of `INTERNAL_CODES`.
+- `builtin_ruleset_rows` reads `[ruleset] language` and `title` of each `ruleset.ini`; `RULESET_FLAG_KINDS` gives
+  `--ruleset` the kind `ruleset` (`KIND_RULESET`), completed with `<set>` and `<language>=<set>`.
+- Value kinds of rules come from the metavar (`_value_kind`): `rule` for the flags that take one rule (`rule --show`,
+  `--set`... and `check -S`; `KIND_RULE`, the code and the qualified ID of every rule of every set), `selector` for
+  `check -R` (`KIND_SELECTOR`, the rules plus the groups), `code` for `explain`.
+- `_row_functions` writes `_jccs_flag_rows`, `_jccs_subcommand_rows`, `_jccs_category_rows`, `_jccs_rule_rows`,
+  `_jccs_selector_rows`, `_jccs_code_rows` and `_jccs_ruleset_rows` for bash and zsh. Each prints rows
   `words<TAB>hint<TAB>description` (`ROW_SEPARATOR`), quoted by `_sh_quote`.
 - `BASH_FRONTEND:_jccs_offer` returns the bare word when one row matches, else one line per row padded to
   `$COLUMNS - 1`, so readline lists one per line; the line starts with the matching token, so the common prefix
   never shortens the typed word.
 - `ZSH_FRONTEND:_jccs_offer` adds only the first matching token, with `compadd -l -d` (one display line per flag);
   `compadd -O` applies the user's matchers. The other aliases are not added: menu selection would list hidden
-  (`-n`) matches on an extra uncoloured line. Tags: `options`, `check-options`, `commands`, `categories`, `rules`,
-  `codes`, `backups`, `values`. `_jccs_default_styles` sets `format`, `group-name` (empty) and `list-colors` for the
-  `:completion:*:*:jccs:*` context only when the user has none (`zstyle -s` for `format`, `zstyle -L` on the exact
-  pattern for `list-colors`).
-- fish uses `__jccs_rules`, `__jccs_categories` and `__jccs_codes`, which print `name<TAB>description`; the operand
-  of a command whose metavar is `code` completes with `__jccs_codes`.
+  (`-n`) matches on an extra uncoloured line. Tags: `options`, `check-options`, `global-options`, `commands`, `categories`, `rules`
+  (rules and selectors), `codes`, `rulesets`, `backups`, `presets`, `values`. `_jccs_default_styles` sets `format`,
+  `group-name` (empty) and `list-colors` for the `:completion:*:*:jccs:*` context only when the user has none
+  (`zstyle -s` for `format`, `zstyle -L` on the exact pattern for `list-colors`).
+- fish uses `__jccs_rules`, `__jccs_selectors`, `__jccs_categories`, `__jccs_codes` and `__jccs_rulesets`, which
+  print `name<TAB>description`; the operand of a command whose metavar is `code` completes with `__jccs_codes`.
 - Backup names: `BACKUP_FLAG_KINDS` gives `--restore` the kind `backup` and `--clean-backups` the kind
   `backup-or-all` (their metavar, `<project>`, is generic). `BACKUP_ROWS_FUNCTION` (`_jccs_backup_rows`, bash and
   zsh) and fish `__jccs_backups` read `${JCCS_GLOBAL_DIR:-$HOME/.JCCS-global}/backups/` at completion time: one row per
@@ -157,6 +172,13 @@ Descriptions:
   JCCS themes and the built-in themes of the pinned Textual, written into the script at generation time; the list is a
   constant so that `--completion` never imports Textual (`JT_ui_theme_names_constant` keeps it equal to
   `sources/ui/themes.py:theme_names`). `--theme` itself stays free text: the handler validates it.
+- Custom rules: `_jccs_rule_rows` (and through it the selector and code rows) prints the built-in rules written at
+  generation time, then calls `_jccs_custom_rule_rows` (`CUSTOM_RULE_ROWS_FUNCTION`, bash and zsh; fish
+  `__jccs_custom_rules`, `FISH_CUSTOM_RULES_FUNCTION`). It reads the project only when the word being completed
+  (`$current` of the front-end, `commandline -ct` in fish) starts with `project:` or with an upper-case letter that
+  starts no built-in code prefix (`builtin_code_prefixes`): it finds the nearest `.JCCS/` upwards, reads
+  `[paths] rules_dir` of its `.jccs.ini` with a line reader, then the `[rule]` `id`, `code` and `title` of each
+  `<category>/<name>.ini` whose `id` matches its place. Nothing else is read and Python never runs at `Tab` time.
 - Preset names: `PRESET_FLAG_KINDS` gives `init --preset` the kind `preset` (`KIND_PRESET`). `PRESET_ROWS_FUNCTION`
   (`_jccs_preset_rows`, bash and zsh) and fish `__jccs_presets` print the built-in presets, written into the script
   at generation time by `builtin_preset_rows` (name and first description line, read with `configparser` so that
@@ -164,18 +186,37 @@ Descriptions:
   `${JCCS_GLOBAL_DIR:-$HOME/.JCCS-global}/presets/` read at completion time (names outside `[a-z0-9_-]` and names
   of built-in presets skipped), then `none`. Zsh tag: `presets`.
 - Flag groups: `SHARED_FLAG_GROUPS` maps a command to the flags it reuses from another one (`watch` ->
-  `("check", WATCH_SHARED_FLAGS)`); `collect_commands` sets `FlagCompletion.group` for them. The scripts get
+  `("check", WATCH_SHARED_FLAGS)`), and the flags a subcommand inherits from the program get the group
+  `GLOBAL_FLAG_GROUP` (`global`); `collect_commands` sets `FlagCompletion.group` for them, and `_ordered_groups` puts
+  `global` last. The program's own flags have no group. The scripts get
   `_jccs_flag_groups <command>` (the groups of a command) and `_jccs_flag_rows <command> [<group>]` (`<command>:` for the
   ungrouped flags, `<command>:<group>` for a group, every flag without a second argument). The zsh front-end offers the
-  ungrouped flags under the tag `options`, then each group under `<group>-options` (`-- check option --`); bash and
-  fish keep one list.
+  ungrouped flags under the tag `options` (`-- options --`), then each group under `<group>-options`
+  (`-- check options --`, then `-- global options --`); bash and fish keep one list.
+- Addons (plan 18 §11.9): `CompletionAddons` (`addons`: name, version, summary; `languages`; `presets`: qualified
+  name and summary) is built by `sources/setup/addons.py:completion_addons(services)` from the manifests and the
+  preset files only, and passed by `--completion` (`sources/subcommands/runner.py`), `doctor` (`shell.completion.*`
+  and its repair `sources/setup/repairs.py:regenerate_completion`) and `init --install-completion`. With addons,
+  `_addon_kinds` gives `addons --show` (`ADDON_NAME_FLAGS`) and the `addons` operand the enumerated kind of the addon
+  names, and `--language` the vanilla then the addon languages; the addon presets follow the built-in ones in
+  `_jccs_preset_rows` and `__jccs_presets`; the fish script completes an enumerated operand; every script gets the
+  line `# Addons: <name> <version>, ...` (`ADDONS_HEADER`, `CompletionAddons.header`) after its header comments.
+  `CompletionAddons.rules` (`set_rules(<addon>, ruleset_folders(manifest))`), `rulesets` (`ruleset_rows`) and
+  `code_prefixes` (`code_prefixes`) come from the `rulesets` data directory of each manifest
+  (`sources/setup/addons.py:ruleset_folders`), read with `configparser`: no frontend, primitive or fixer is
+  imported. `completion_rules(addons)` appends the addon rules after the built-in ones; an addon code already
+  offered becomes its qualified ID. The rule, selector and code rows, the categories, the groups and the rulesets of
+  the three scripts use these lists; the addon code prefixes join `__BUILTIN_PREFIXES__` of the custom-rule
+  function. `NO_ADDONS` writes none of this, so a vanilla script is byte-identical to the script before the addon
+  system (`JT_completion_addon_rules`).
 - Shell commands: a `ValueSpec` whose metavar is `command` (`watch --on-change`) gets the kind `command`
   (`KIND_COMMAND`, `_value_kind`). The shell completes its own command names: bash `compgen -c` (sorted, unique),
   zsh `_cmdstring`, fish `__fish_complete_command`. Nothing is written into the script at generation time.
 
-Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+/-]+`, `/` for the rule IDs
-and `jccs/` codes) or a shell quoting function; anything else is dropped. Value kinds: path, dir (`ValueSpec` metavar
-`dir`, directories only), category, rule, code, command, backup, preset, enum choices, free text.
+Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+/:=-]+`: `/` and `:` for the
+qualified rule IDs and `jccs/` codes, `=` for `<language>=<set>`) or a shell quoting function; anything else is
+dropped. Value kinds: path, dir (`ValueSpec` metavar `dir`, directories only), category, rule, selector, code,
+ruleset, command, backup, preset, enum choices, free text.
 
 The zsh script never calls `emulate`: compsys runs `_jccs` with its own options (`_comp_options`, `nullglob`
 among them), and `_files` breaks without them (`no matches found: *:globbed-files`). When the script is autoloaded
@@ -203,9 +244,12 @@ operands before it or use `--`.
 INVARIANT: the zsh front-end never declares a local named `words`, `PREFIX` or another compsys special parameter.
 INVARIANT: the zsh script keeps the caller's options: no `emulate`, only `setopt localoptions` inside functions
 (`JT_completion_zsh_compsys` runs it in a real compsys through `zsh/zpty`).
-LIMIT:     completion offers built-in rule names and codes only, not the custom rules of a project.
+LIMIT:     the codes and qualified IDs embedded are those of the built-in rulesets and of the installed addons; the
+           custom rules of a project are read when Tab is pressed (`CUSTOM_RULE_ROWS_FUNCTION`).
 LIMIT:     `builtin_explain_codes` imports `sources/explain/internal.py`, which loads `sources/rules/definition.py`
 through `sources/explain/model.py`, when a completion script is generated (plan 01 forbids `cli` -> `rules`).
 LIMIT:     backup folder names with blanks are not offered (rows are split on blanks); `--restore` still accepts
            them typed in quotes.
 LIMIT:     completion has no dynamic values (journal IDs, release versions).
+INVARIANT: a script generated without addon is byte-identical to the vanilla script, and completion data of an addon
+           is read without importing its frontend, primitives or fixers (`JT_completion_addon_rules`).

@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/report.schema.json",
   "title": "jccs check --format json report",
-  "description": "Report contract v1 (plan 08, section 4). Additive changes keep schema_version; consumers ignore unknown keys.",
+  "description": "Report contract v2 (plan 08, section 4; plan 22, section 7.1: qualified rule IDs, run.rulesets). Additive changes keep schema_version; consumers ignore unknown keys.",
   "type": "object",
   "required": ["schema_version", "tool", "run", "summary", "diagnostics", "fixes", "errors"],
   "properties": {
-    "schema_version": {"const": 1},
+    "schema_version": {"const": 2},
     "tool": {
       "type": "object",
       "required": ["name", "version"],
@@ -17,7 +17,7 @@
     },
     "run": {
       "type": "object",
-      "required": ["root", "config", "status", "exit_code", "exit_reason", "fail_on", "max_errors", "min_severity", "cache"],
+      "required": ["root", "config", "status", "exit_code", "exit_reason", "fail_on", "max_errors", "min_severity", "rulesets", "cache"],
       "properties": {
         "root": {"type": "string"},
         "config": {"type": ["string", "null"]},
@@ -45,6 +45,11 @@
         "fail_on": {"enum": ["info", "minor", "major", "fatal"]},
         "max_errors": {"type": "integer", "minimum": 0},
         "min_severity": {"enum": ["info", "minor", "major", "fatal"]},
+        "rulesets": {
+          "description": "Qualified set of each language of the run (jccs:epitech, jccs:linux).",
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
         "cache": {
           "type": "object",
           "required": ["enabled", "directory"],
@@ -92,6 +97,7 @@
         "hidden": {"type": "integer", "minimum": 0},
         "counted": {"type": "integer", "minimum": 0},
         "fixed": {"type": "integer", "minimum": 0},
+        "fixed_unsafe": {"type": "integer", "minimum": 0, "description": "Fixes of fixed applied by --unsafe-fixes."},
         "by_rule": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
         "since_last": {
           "description": "With check --since-last: the reference run and the new and fixed counts.",
@@ -122,7 +128,7 @@
           "end_line", "end_column", "fingerprint", "data", "suppressed", "fix"
         ],
         "properties": {
-          "rule": {"type": "string"},
+          "rule": {"description": "Qualified rule ID (jccs:epitech/functions/number_of_lines, project:<category>/<name>), or an internal jccs/* code.", "type": "string"},
           "check": {"type": ["string", "null"]},
           "code": {"type": "string"},
           "severity": {"enum": ["info", "minor", "major", "fatal"]},
@@ -161,14 +167,15 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["path", "rule", "check", "code", "kind", "line"],
+        "required": ["path", "rule", "check", "code", "kind", "line", "applicability"],
         "properties": {
           "path": {"type": "string"},
           "rule": {"type": "string"},
           "check": {"type": ["string", "null"]},
           "code": {"type": "string"},
           "kind": {"type": "string"},
-          "line": {"type": "integer", "minimum": 1}
+          "line": {"type": "integer", "minimum": 1},
+          "applicability": {"enum": ["safe", "unsafe"]}
         }
       }
     },

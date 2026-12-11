@@ -12,6 +12,8 @@ every team member uses the same settings.
 - [Choose the files to check](#choose-the-files-to-check)
 - [Set the failure threshold](#set-the-failure-threshold)
 - [Set grader limits](#set-grader-limits)
+- [Choose the ruleset](#choose-the-ruleset)
+- [Enable addons and languages](#enable-addons-and-languages)
 - [Change rule arguments](#change-rule-arguments)
 - [Turn rules on and off](#turn-rules-on-and-off)
 - [Set up the result cache](#set-up-the-result-cache)
@@ -45,18 +47,18 @@ The directory then holds:
 └── rules/          Custom rules, <category>/<name>.ini
 ```
 
-The generated `.jccs.ini` lists every key of `[jccs]`, `[paths]`, `[rules]`, `[history]` and `[limits]` with its
-default value, then one
-commented `[rule:<id>]` block per built-in rule with its arguments and defaults. Uncomment and edit what you need.
+The generated `.jccs.ini` lists every key of `[jccs]`, `[paths]`, `[rules]`, `[rulesets]`, `[history]` and
+`[limits]` with its default value, then one commented `[rule:<id>]` block per built-in rule of every ruleset with its
+arguments and defaults. Uncomment and edit what you need.
 Commit `.JCCS/.jccs.ini` and `.JCCS/rules/` with your code.
 
 Since 2.2.0, `jccs init` creates the same directory on purpose, from the built-in `epitech` preset unless you name
-another one with `--preset <name>`: the built-in `strict` (every rule, every severity fails) or `relaxed` (only
-`major` and `fatal` fail, no limit), or one of your own. A preset is a set of values and comments, built-in or
-written by your team, for any key of the file. The file is then edited like any other. See [Set up a project](init.md#use-a-preset).
+another one with `--preset <name>`: the built-in `linux` or `gnu` (each selects its ruleset), or one of your own. A
+preset is a set of values and comments, built-in or written by your team, for any key of the file. The file is then
+edited like any other. See [Set up a project](init.md#use-a-preset).
 
-Files written since 2.2.0 say `version = 2` in `[jccs]`. An older file that says `version = 1` keeps working; raise it
-to `2` before you add a `[limits]` section.
+Files written since 3.0.0 say `version = 3` in `[jccs]`. A file of **JCCS** 2.x (`version = 1` or `2`) stops every
+command with exit code `3`: update it as [Migrate to JCCS 3](migrating-to-3.md) shows.
 
 **JCCS** looks for the project root from the working directory upwards: the first directory that holds `.JCCS/` or
 `.git` is the root. The search stops at the root of the git repository, so a `.JCCS/` above it is never used.
@@ -106,7 +108,7 @@ max_errors = 10
 ## Set grader limits
 
 Since 2.2.0, the `[limits]` section tells whether a grader that tolerates some findings per severity would accept the
-project. The built-in `epitech` and `strict` presets set the limits of the **Epitech** automated tests:
+project. The built-in `epitech` preset sets the limits of the **Epitech** automated tests:
 
 ```ini
 [limits]
@@ -122,10 +124,52 @@ limit makes `jccs check` exit with `84`, whatever `fail_on` and `max_errors`, an
 `Limits (Epitech TA): ACCEPTED` or `REJECTED` line. [Compare with grader limits](limits.md) covers the verdict, the
 reports and CI.
 
+## Choose the ruleset
+
+Since 3.0.0, the `[rulesets]` section names the ruleset each language is checked against. C uses `epitech` by
+default; `linux` and `gnu` are the other choices:
+
+```ini
+[rulesets]
+c = linux
+```
+
+Only the rules of the selected ruleset run, with your custom rules. The `linux` and `gnu` rulesets cover their whole
+guide; what a checker cannot decide becomes an `info` review item, shown with `--min-severity info` and not counted
+by default. `jccs rule --list-rulesets` lists the rulesets and the one in use, and `--ruleset` chooses another one
+for a single run. See [Select rules](selecting-rules.md#choose-a-ruleset).
+
+## Enable addons and languages
+
+Since 3.0.0, addons bring other languages. A project enables the addons it needs in `[addons]`, sets their options in
+`[addon:<name>]`, and can restrict the checked languages in `[jccs] languages`:
+
+```ini
+[jccs]
+languages = c, make, fake
+
+[addons]
+enable = fake>=1.0
+
+[addon:fake]
+width = 120
+```
+
+`[files]` gives a language to files whose name does not tell it, or `none` to keep them out of every language:
+
+```ini
+[files]
+*.inl = c:header
+build/generated/*.c = none
+```
+
+An addon is enabled by the project only. To keep one off on your machine, list it in `[addons] disable` of
+`~/.JCCS-global/config.ini`. [Use addons](addons.md) covers installing, versions and turning addons off.
+
 ## Change rule arguments
 
 Rules with arguments (a line limit, a nesting depth) read them from a `[rule:<id>]` section. The section name is the
-rule ID (`control_structures/conditional_branching`) or one of its aliases (`C-C1`):
+rule code (`C-C1`), its qualified ID (`jccs:epitech/control_structures/conditional_branching`) or an alias:
 
 ```ini
 [rule:C-C1]
@@ -136,7 +180,7 @@ You can also write the value from the command line. `jccs rule --set` validates 
 and keeps the rest of the file as it is:
 
 ```bash
-jccs rule --set control_structures conditional_branching max_depth 4
+jccs rule --set C-C1 max_depth 4
 ```
 
 A `[rule:<id>]` section also accepts universal keys:
@@ -150,7 +194,7 @@ A `[rule:<id>]` section also accepts universal keys:
 | `check.<check_id>.enabled`   | Turn one check of the rule on or off                    |
 | `check.<check_id>.severity`  | Severity of one check                                   |
 
-`jccs rule --show <category> <rule>` prints the arguments of a rule, their types, defaults and check IDs.
+`jccs rule --show <rule>` prints the arguments of a rule, their types, defaults and check IDs.
 
 ## Turn rules on and off
 
@@ -170,7 +214,8 @@ disable = C-L6
 - **`[rules] disable`:** removes rules, or one check with `<rule>:<check_id>`.
 - **`[override:<glob>]`:** `enable` and `disable` for the matching files only. Later sections win.
 
-A selector is an alias (`C-F1`), a rule ID (`functions/coherence_of_functions`), a category (`functions`) or `*`.
+A selector is a code (`C-F1`), a qualified rule ID (`jccs:epitech/functions/coherence_of_functions`), a group
+(`jccs:epitech/functions/*`), a code pattern (`C-F*`) or `*`.
 [Select rules](selecting-rules.md) covers selectors and the matching command-line flags.
 
 ## Set up the result cache
@@ -204,8 +249,7 @@ group_by = rule
 
 ## Set watch defaults
 
-Since 2.2.0, the `[watch]` section sets the defaults of [`jccs watch`](watch.md) for the project. It needs
-`version = 2` in `[jccs]`:
+Since 2.2.0, the `[watch]` section sets the defaults of [`jccs watch`](watch.md) for the project:
 
 ```ini
 [watch]
@@ -248,7 +292,7 @@ scripts.
 | `jccs_directory` | The `.JCCS/` directory                    |
 | `config`         | The `.jccs.ini` file                      |
 | `custom_rules`   | Directory of custom rules (`rules_dir`)   |
-| `builtin_rules`  | Built-in rule files of the installation   |
+| `builtin_rules`  | Built-in rulesets, `sources/rules/sets`   |
 | `logs`           | Run logs                                  |
 | `fix_journal`    | Backups written by `jccs check --fix`     |
 | `cache`          | Result cache, or `disabled`               |
@@ -263,13 +307,18 @@ jccs rule --list --category control_structures
 The output looks like this:
 
 ```text
-control_structures
-  C-C1  conditional_branching  major  stable     on   Conditional branching
-          - max_depth = 4 [int] (configured)
-  C-C3  goto                   major  stable     on   goto
-  C-C2  ternary_operators      major  stable     on   Ternary operators
+jccs:epitech / control_structures (c)
+  C-C1    conditional_branching    major  stable     on   Conditional branching
+            - max_depth = 4 [int] (configured)
+  C-C3    goto                     major  stable     on   goto
+  C-C2    ternary_operators        major  stable     on   Ternary operators
 
-3 rule(s), 3 active.
+jccs:gnu / control_structures (c)
+  CGNU-C2  assignment_in_condition  minor  stable     not selected  No assignment in an if condition
+  CGNU-C1  nested_if_statements     major  stable     not selected  Nested if statements
+...
+
+8 rule(s), 3 active, 5 not selected.
 ```
 
 `jccs check --verbose` prints on stderr the configuration file a run reads (`config:` line), the number of active
@@ -277,7 +326,7 @@ rules and the reason for the result.
 
 An invalid file stops every command that reads it, with exit code `3`. The message names the file, the section and
 the key, with a suggestion for a typo: `Unknown key 'max_error' in [jccs].` comes with `Did you mean 'max_errors'?`.
-Since 2.1.0, an invalid value also gives its line number after the path:
+Since 2.1.0, an invalid value also gives its line number after the path, and since 3.0.0 an unknown key does too:
 
 ```text
 jccs: error: /home/user/project/.JCCS/.jccs.ini:28: Invalid value 'maybe' for 'cache' in [jccs]: must be 'true' or 'false'.
@@ -287,18 +336,20 @@ jccs: error: /home/user/project/.JCCS/.jccs.ini:28: Invalid value 'maybe' for 'c
 
 Command-line flags apply to one run and never change the file. The configuration stays the base:
 
-| Flag                                         | Effect on the configuration                                    |
-|----------------------------------------------|----------------------------------------------------------------|
-| `--config <path>`                            | Reads this file instead of `.JCCS/.jccs.ini` (no merge)        |
-| `--exclude <path> ...`                       | Added to `exclude`                                             |
-| `--include <glob> ...`                       | Added to `include`                                             |
-| `--fail-on <level>`                          | Replaces `fail_on`                                             |
-| `--max-errors <n>`                           | Replaces `max_errors`                                          |
-| `--override <category> <rule> <arg> <value>` | Replaces one rule argument, after `[rule:<id>]`                |
-| `--only <category> <rule> ...`               | Replaces the rule set of `[rules]` and `enabled`               |
-| `--cache <dir>`                              | Turns the cache on in `<dir>`, even under `--ci`               |
-| `--no-cache`                                 | Turns the cache off: no read, no write                         |
-| `--group-by <key>`                           | Replaces `group_by`                                            |
+| Flag                                | Effect on the configuration                                    |
+|-------------------------------------|----------------------------------------------------------------|
+| `--config <path>`                   | Reads this file instead of `.JCCS/.jccs.ini` (no merge)        |
+| `--exclude <path> ...`              | Added to `exclude`                                             |
+| `--include <glob> ...`              | Added to `include`                                             |
+| `--fail-on <level>`                 | Replaces `fail_on`                                             |
+| `--max-errors <n>`                  | Replaces `max_errors`                                          |
+| `--ruleset <[language=]set>`        | Replaces the ruleset of a language in `[rulesets]`             |
+| `--override <rule> <arg> <value>`   | Replaces one rule argument, after `[rule:<id>]`                |
+| `--only <selector> ...`             | Replaces the rule selection of `[rules]` and `enabled`         |
+| `--cache <dir>`                     | Turns the cache on in `<dir>`, even under `--ci`               |
+| `--no-cache`                        | Turns the cache off: no read, no write                         |
+| `--group-by <key>`                  | Replaces `group_by`                                            |
+| `--no-addons`                       | Loads none of the addons of `[addons] enable`                  |
 
 For example, this run keeps the project settings but ignores the `tests` directory and fails only on `major`
 findings:
@@ -317,4 +368,5 @@ file is resolved from the directory of the file. See [`--config`](../reference/c
 - [Custom rules](custom-rules.md): add your own rules in `.JCCS/rules/`
 - [Caching](caching.md): what the result cache keeps and when it is used
 - [Set up a project](init.md): create the file from a preset with `jccs init`
+- [Use addons](addons.md): check other languages than C and Makefiles
 - [`jccs check`](../reference/cli/check.md): every flag that overrides a key for one run

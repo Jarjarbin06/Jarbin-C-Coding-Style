@@ -2,7 +2,7 @@
 
 Code:    sources/fixers/, sources/subcommands/check/fixing.py, sources/subcommands/check/interactive.py
 Plans:   03-rule-system.md, 04-c-source-analysis.md, 06-diagnostic-system.md, 13-insights.md, 17-terminal-ui.md,
-         18-addon-system.md, 20-language-frontends.md, 21-extension-registries.md
+         18-addon-system.md, 20-language-frontends.md, 21-extension-registries.md, 25-inline-suppression.md
 Checked: 2026-12-09
 Status:  partial
 Version: 2.0.0 (interactive fixing: 2.2.0)
@@ -49,7 +49,7 @@ class Fix:
   keeping the BOM. The draft `Edit.path` moved to `Fix.path`.
 - A check names its fix primitive in its rule file (`fix.kind`, plan 03); `sources/constants.py:FIX_KINDS` lists
   the valid names and `sources/fixers/registry.py:FIXERS` maps each to a `Fixer`. A check without a fix costs nothing.
-  2.3.0: the fixer registry of plan 21 replaces `FIX_KINDS` (REG-05); fixers of addons register under qualified
+  3.0.0: the fixer registry of plan 21 replaces `FIX_KINDS` (REG-05); fixers of addons register under qualified
   names (`python:sort_imports`), and each fixer declares the languages it supports (REG-11, section 6.1).
 - Diagnostics carry only the applicability and the kind (plan 06, DIAG-01); `sources/fixers/engine.py:collect_fixes`
   builds the edits on demand.
@@ -59,7 +59,7 @@ class Fix:
 | Level        | Applied by                              | Meaning                                                                  | Examples                                            |
 |--------------|-----------------------------------------|--------------------------------------------------------------------------|-----------------------------------------------------|
 | `safe`       | `--fix`                                 | Whitespace and layout only; the non-whitespace token stream is unchanged | trailing spaces, final newline, CRLF to LF, spacing |
-| `unsafe`     | `--fix --unsafe-fixes` (candidate flag) | Token stream changes but semantics are very likely kept                  | braces around one-statement bodies, include guards  |
+| `unsafe`     | `--fix --unsafe-fixes` (3.0.0)          | Token stream changes but semantics are very likely kept                  | braces around one-statement bodies, include guards  |
 | `suggestion` | never; shown in reports only            | Human judgement needed                                                   | rename a variable, shorten a function               |
 
 `sources/enums.py:FixApplicability` holds `none`, `safe` and `unsafe`; `suggestion` is not in the enum.
@@ -71,8 +71,8 @@ fixed.
 `sources/fixers/engine.py:fix_project`, called by `sources/subcommands/check/fixing.py:run_fixes`:
 
 1. Analyse files as in a normal `check` run.
-2. Collect fixes from the diagnostics (`collect_fixes`); suppressed and baselined diagnostics are excluded once
-   plan 06 builds them.
+2. Collect fixes from the diagnostics (`collect_fixes`); suppressed (plan 25, 3.1.0) and baselined (plan 06)
+   diagnostics are excluded once built.
 3. Select by applicability (`safe`) and by the active rules (`--only`).
 4. Resolve conflicts per file (section 5).
 5. Apply the edits to an in-memory copy (`sources/fixers/conflicts.py:apply_edits`).
@@ -120,7 +120,7 @@ After applying the edits in memory and before writing (`sources/fixers/engine.py
   it retries fix by fix and keeps each fix that passes alone and with the ones already kept.
 - A fix that cannot be verified MUST be rejected, never applied anyway.
 
-### 6.1 Verification per language (2.3.0)
+### 6.1 Verification per language (3.0.0)
 
 The checks above become per language (LANG-09, FIX-13):
 
@@ -214,7 +214,7 @@ guards (`unsafe`). Everything else is not fixable.
 | `--diff`                           | The exit code and `--report` artifacts reflect the findings before fixing; `--diff` needs a text `--format`   |
 | `--exit-zero`                      | Same rules as `check`                                                                                         |
 | Reports after `--fix`              | Describe the state after fixing: `Fixed: N fix(es) in M file(s)` in text, `summary.fixed` and `fixes` in JSON |
-| Inline suppression                 | Suppressed findings are never fixed (plan 06, not built)                                                      |
+| Inline suppression                 | Suppressed findings are never fixed; a safe fix that changes a directive is rejected (plan 25, SUP-17, 3.1.0) |
 | `--since-last` (K26)               | Compares the diagnostics left after the fixes with the last full run                                          |
 | History (plan 13)                  | A `--fix` run records the state after fixing; `--diff` and `--rollback` runs are not recorded                 |
 | Editors (plan 10)                  | `--stdin` with `--diff` gives code-action material; an editor never applies a fix without a user action       |
@@ -329,7 +329,7 @@ without a user action.
 | `FIX-05` | Safety net                | Journal in `.JCCS/fix-journal/`, retention 5, `--no-backup`, `--rollback <ID\|latest>`     | implemented |
 | `FIX-06` | Writing                   | Atomic replace, keep mode, BOM and end of line; hash guard                                 | implemented |
 | `FIX-07` | Fix scope                 | Whitespace, layout and end-of-line class only (plan 03, section 4.1)                       | implemented |
-| `FIX-08` | `--unsafe-fixes`          | Flag to apply `unsafe` fixes once a rule emits one                                         | proposed    |
+| `FIX-08` | `--unsafe-fixes`          | With `--fix`, also apply `unsafe` fixes (no new parse error, effect check; counted apart)  | implemented |
 | `FIX-09` | Interactive fixing        | `check --fix -i`: one question per fix, answers `y n a A q ?`, TTY required                | implemented |
 | `FIX-10` | Interactive journal       | Journal holds the accepted edits only; files written per file; Ctrl-C exits 130            | partial     |
 | `FIX-11` | Fix session API           | One API in `sources/fixers/` for `check -i` and `ui`                                       | accepted    |
@@ -343,7 +343,7 @@ without a user action.
 ## 15. Invariants and limits
 
 INVARIANT: `safe` fixes never change the non-whitespace token stream (`sources/fixers/verify.py:whitespace_only`);
-           2.3.0: the verifier of the file's language decides (FIX-13).
+           3.0.0: the verifier of the file's language decides (FIX-13).
 INVARIANT: a language without a verifier never gets a safe fix (FIX-15, `JT_LANG_JCCS_Verifier`).
 INVARIANT: a fix group is applied whole or not at all (`sources/fixers/conflicts.py:resolve_conflicts`).
 INVARIANT: no file is rewritten when its journal cannot be written (`sources/subcommands/check/fixing.py:run_fixes`).

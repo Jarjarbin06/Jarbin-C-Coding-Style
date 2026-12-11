@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from sources.constants import PROGRAM_VERSION, STATUS_FILE_NAME, STORE_TIME_FORMAT
-from sources.engine.api import CheckReport, analysis_settings
+from sources.engine.api import CheckReport, analysis_settings, checked_of
 from sources.engine.incremental import PlanSigner
 from sources.enums import ExitCode, RunScope, RunState, SeverityLevel
 from sources.insights.score import Score
@@ -229,10 +229,49 @@ def selection_signature(report: CheckReport, only: Iterable[str], include: Itera
         "include": sorted(include),
         "exclude": sorted(exclude),
         "overrides": [[item.glob, list(item.enable), list(item.disable)] for item in report.config.overrides],
-        "plan": PlanSigner(report.plan, analysis_settings(report.config)).plan_digest(),
+        "plan": PlanSigner(report.plan, analysis_settings(report.config, checked_of(report))).plan_digest(),
     }
     text: str = json.dumps(content, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:SELECTION_SIGNATURE_LENGTH]
+
+
+def run_rulesets(report: CheckReport) -> dict[str, str]:
+    """
+        Qualified set of each checked language of a run, as the history and the snapshot record it (plan 22,
+        section 9).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+
+        Returns
+        ----------
+        dict[str, str]
+            `{language: qualified set}`, sorted by language (empty for a plan built by hand).
+    """
+    selection = report.plan.rulesets
+    if selection is None:
+        return {}
+    checked: tuple[str, ...] | None = checked_of(report)
+    return {language: qualified for language, qualified in sorted(selection.sets.items()) if checked is None or language in checked}
+
+
+def run_addons(report: CheckReport) -> dict[str, str]:
+    """
+        Version of each enabled addon of a run, as the history and the snapshot record it (plan 18, section 10.5).
+
+        Parameters
+        ----------
+        report : CheckReport
+            The report.
+
+        Returns
+        ----------
+        dict[str, str]
+            `{name: version}` in load order (empty for a vanilla run).
+    """
+    return dict(report.addons.versions)
 
 
 def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int, started: float, duration_ms: int, selection: str) -> RunRecord:
@@ -288,4 +327,6 @@ def build_run(report: CheckReport, score: Score, *, scope: RunScope, hidden: int
         git_branch=branch,
         git_commit=commit,
         selection=selection,
+        rulesets=json.dumps(run_rulesets(report), sort_keys=True, separators=(",", ":")),
+        addons=json.dumps(run_addons(report), sort_keys=True, separators=(",", ":")),
     )

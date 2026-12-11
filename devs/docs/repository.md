@@ -1,9 +1,10 @@
 # Repository root files
 
 Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGELOG.md, Makefile, pyproject.toml,
-         VERSION
-Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md
-Checked: 2026-12-10
+         VERSION, addons/
+Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
+         devs/plans/19-public-api.md, devs/plans/18-addon-system.md
+Checked: 2026-12-11
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -20,25 +21,26 @@ integration definitions and version records.
 | `.gitignore`             | Files git never tracks                                | git, `sources/engine/scanner.py` (through git) |
 | `.pre-commit-hooks.yaml` | Hooks offered to projects using pre-commit            | pre-commit, in other repositories              |
 | `action.yml`             | Composite GitHub Action offered to other repositories | GitHub Actions, in other repositories          |
+| `addons/`                | Official addons, each its own distribution (§10)      | `make tests-addons`, JCCS tests (fixtures)     |
 
 `.github/workflows/codeql.yml` (CodeQL analysis of this repository) is not part of JCCS and is not documented here.
 
 ## 2. pyproject.toml
 
-| Key                                | Value                                            | Kept in sync with                                        |
-|------------------------------------|--------------------------------------------------|----------------------------------------------------------|
-| `project.name`                     | `jarbin-c-coding-style`                          | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `2.2.0`                                          | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
-| `project.authors`                  | name and email                                   | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
-| `project.requires-python`          | `>=3.12`                                         | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
-| `project.license`                  | `GPL-3.0-or-later`                               | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
-| `project.dependencies`             | jarbin toolkit packages, exact pins              | `sources/constants.py:RUNTIME_DEPENDENCIES`              |
-| `project.optional-dependencies.ui` | `textual==8.2.8` (the `[ui]` extra of `jccs ui`) | `sources/constants.py:UI_DEPENDENCIES`                   |
-| `dependency-groups.dev`            | `jarbin-toolkit-jartest`, `textual`, exact pins  | -                                                        |
-| `project.scripts`                  | `jccs = "sources.application:run"`               | `bin/jccs` (checkout launcher)                           |
-| `build-system`                     | `hatchling`                                      | -                                                        |
-| `tool.hatch.build`                 | `sources/` (plus root files in the sdist)        | -                                                        |
-| `tool.uv.package`                  | `false`                                          | -                                                        |
+| Key                                | Value                                                     | Kept in sync with                                        |
+|------------------------------------|-----------------------------------------------------------|----------------------------------------------------------|
+| `project.name`                     | `jarbin-c-coding-style`                                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
+| `project.version`                  | `3.0.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.authors`                  | name and email                                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
+| `project.requires-python`          | `>=3.12`                                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
+| `project.license`                  | `GPL-3.0-or-later`                                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
+| `project.dependencies`             | jarbin toolkit packages, exact pins                       | `sources/constants.py:RUNTIME_DEPENDENCIES`              |
+| `project.optional-dependencies.ui` | `textual==8.2.8` (the `[ui]` extra of `jccs ui`)          | `sources/constants.py:UI_DEPENDENCIES`                   |
+| `dependency-groups.dev`            | `jarbin-toolkit-jartest`, `textual`, exact pins           | -                                                        |
+| `project.scripts`                  | `jccs = "sources.application:run"`                        | `bin/jccs` (checkout launcher)                           |
+| `build-system`                     | `hatchling`                                               | -                                                        |
+| `tool.hatch.build`                 | `sources/` and `jccs_api/` (plus root files in the sdist) | -                                                        |
+| `tool.uv.package`                  | `true`                                                    | -                                                        |
 
 - Dependencies are pinned exactly (`==`). `jccs info --check-env` fails (exit `4`) when an installed version differs
   (`sources/setup/info.py:environment_checks`); it checks `RUNTIME_DEPENDENCIES` only, not the `[ui]` extra.
@@ -48,12 +50,13 @@ integration definitions and version records.
   (`UiUnavailableError`, hint: the install command).
 - `textual` is also in `dependency-groups.dev`, so `uv sync` of a checkout (`make install`, `make update`) installs
   it and the `UI` JarTest group runs.
-- `tool.uv.package = false`: `uv sync` installs the dependencies into `.venv/` but not JCCS itself. A checkout runs
-  through `bin/jccs` (`devs/docs/bin.md`), never through an installed package.
+- `tool.uv.package = true` (plan 19, API-08): `uv sync` installs the dependencies and JCCS itself, editable, into
+  `.venv/`, so that `import jccs_api` works from the checkout and an addon checkout can depend on a JCCS checkout.
+  `bin/jccs` still runs the checkout (`devs/docs/bin.md`).
 - `uv build` builds the wheel and sdist published on PyPI as `jarbin-c-coding-style` (installed with
-  `pipx install jarbin-c-coding-style`). The wheel holds the `sources` package with its data files (rule `.ini`
-  files, `report.schema.json`, `verbs.txt`) and `sources/build_info.json` when `scripts/write_build_info.py` wrote it
-  before the build (`devs/docs/scripts.md`).
+  `pipx install jarbin-c-coding-style`). The wheel holds the `sources` and `jccs_api` packages (API-02,
+  `devs/docs/jccs_api.md` §5), `sources` with its data files (rule `.ini` files, `report.schema.json`, `verbs.txt`)
+  and `sources/build_info.json` when `scripts/write_build_info.py` wrote it before the build (`devs/docs/scripts.md`).
 - JarTest is a development dependency only: `jccs test` treats its absence as "JarTest suite unavailable"
   (`sources/subcommands/test/runner.py:jartest_cases`).
 
@@ -74,7 +77,8 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `reinstall`     | `uninstall`, then `install`                                                                     |
 | `install-bin`   | Installs the `jccs` launcher in `PREFIX` (`devs/docs/bin.md` §3)                                |
 | `uninstall-bin` | Removes the launcher from `PREFIX`                                                              |
-| `tests`         | `uv run python -m tests` (`devs/docs/tests.md`)                                                 |
+| `tests`         | `uv run python -m tests` (`devs/docs/tests.md`), then `tests-addons`                            |
+| `tests-addons`  | The suite of each `ADDON_DIRS` folder in its own process; fails when one suite fails (§10)      |
 | `docs`          | `uv run python scripts/generate_docs.py` (`devs/docs/scripts.md` §4)                            |
 | `clean`         | Removes `__pycache__/`, `*.egg-info`, `*.xml`, `trace`, `htmlcov`, `.pytest_cache`, `.coverage` |
 
@@ -85,6 +89,7 @@ One line, `3.12`. `uv venv` and `uv sync` create `.venv/` with this interpreter.
 | `PYTHON`      | `python3.12`                                         | Only to install `uv` with `pip`   |
 | `PREFIX`      | `~/.local/bin`, or `/usr/local/bin` when run as root | Launcher directory                |
 | `SCRIPT_NAME` | `Jarbin-C-Coding-Style`                              | Name shown in the target messages |
+| `ADDON_DIRS`  | `addons/jccs-*/` folders with a `pyproject.toml`     | Suites run by `tests-addons`      |
 
 Every target prints a coloured start and end line (`YELLOW`, `GREEN`). All targets are `.PHONY`.
 
@@ -107,9 +112,15 @@ heading naming the version and ends at the next level-2 heading:
 Accepted headings: `## 2.1.0`, `## v2.1.0`, `## [2.1.0]`, each optionally followed by text (a date). The file MUST
 contain the section of a version before that version is tagged.
 
+Since 3.0.0, the section of a release MAY state the addon API it provides on its own line,
+`Addon API: <major>.<revision>` (a list item is accepted, `- Addon API: 1.2`). `jccs update` reads it before
+installing that release when addons are installed (`sources/integrations/update/addons.py:target_api`, plan 18 §8);
+without it, the API major follows the JCCS major and the revision is unknown. Write it in every release that changes
+`jccs_api.API_REVISION`.
+
 ## 6. VERSION
 
-One line, the version as a tag name (`v2.2.0`). No code, script or test reads it; it records the current version for
+One line, the version as a tag name (`v3.0.0`). No code, script or test reads it; it records the current version for
 people and future release tooling.
 
 ## 7. .gitignore
@@ -165,7 +176,31 @@ User guide: `docs/integrations/ci-github.md`.
   (`sources/integrations/ci/github.py:write_github_files`).
 - The exit code is kept until the last step, so the reports are uploaded even when the check fails.
 
-## 10. Invariants and limits
+## 10. addons/
+
+The official addons maintained with JCCS (plan 18 §3.4, ADD-20). Each `addons/jccs-<name>/` folder is a separate
+distribution with its own version and `CHANGELOG.md`; it imports `jccs_api` only, and is not part of the JCCS wheel
+(`tool.hatch.build.targets.wheel.packages` lists `sources` and `jccs_api`).
+
+```text
+addons/
+  jccs-sample/                 sample addon, template of every addon, never published (ADD-12)
+    pyproject.toml             distribution jccs-sample 0.1.0, entry point sample = "jccs_sample.addon:ADDON"
+    CHANGELOG.md, README.md
+    jccs_sample/               manifest, frontend, primitives, fixers, errors, selftest
+      rulesets/<set>/...       sets sample (default) and strict, package data
+      presets/<name>.ini       presets relaxed and strict (sample:relaxed, sample:strict)
+    tests/                     its own JarTest suite (devs/docs/tests.md §11)
+```
+
+- JCCS tests read these folders through `sources/addons/testing.py:fixture_addons` (`devs/docs/sources/addons.md`
+  §3.8); a developer uses one with `JCCS_ADDON_PATH=addons/jccs-sample`.
+- `jccs-sample` depends on `jarbin-c-coding-style>=3.0,<4`, which the checkout (3.0.0) satisfies. The opt-in
+  install test installs it offline with `--no-deps --target` (`devs/docs/tests.md` §5.11). `JCCS_ADDON_PATH` and the
+  fixtures never check the dependency.
+- `uv build` of an addon folder writes `dist/` there unless `--out-dir` is given.
+
+## 11. Invariants and limits
 
 LIMIT:     the `textual` pin is written three times (`project.optional-dependencies.ui`, `dependency-groups.dev`,
 `sources/constants.py:UI_DEPENDENCIES`) and no test compares them.
@@ -179,6 +214,6 @@ in a shared environment (none with pipx, which isolates each application).
 LIMIT:     `!sources/build_info.json` makes the generated build record trackable, while plan 12 §5.5 describes it as
 git-ignored.
 LIMIT:     `make clean` removes every `*.xml` at the repository root, including JUnit reports written there.
-LIMIT:     `SCRIPT_DIR` and `RED` are defined in the Makefile but not used.
+LIMIT:     `SCRIPT_DIR` is defined in the Makefile but not used.
 TODO:      a release target (version bump, changelog check, `scripts/write_build_info.py`, tag) once the release
 pipeline exists (plan 12).

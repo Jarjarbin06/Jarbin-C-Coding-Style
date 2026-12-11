@@ -8,7 +8,14 @@ from pathlib import Path
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.application import main
-from sources.constants import HISTORY_FILE_NAME
+from sources.constants import (
+    HISTORY_FILE_NAME,
+    HISTORY_RESTART_NOTE,
+    LEGACY_HISTORY_FILE_NAME,
+    LEGACY_SNAPSHOT_DIRECTORY_NAME,
+    SCHEMA_VERSION,
+    SNAPSHOT_DIRECTORY_NAME,
+)
 from sources.insights.store import HistoryStore, project_id
 from sources.services import Services
 from tests.JT.helpers import suite_exit_code
@@ -143,7 +150,7 @@ def JT_history_recording() -> None:
         Assertion.eq(err, "", "warning on a normal record")
         Assertion.eq(_run(["check", "--exit-zero"], root, env)[0], 0, "exit-zero")
         _run(["check", "src/main.c"], root, env)
-        _run(["check", "--only", "control_structures", "goto"], root, env)
+        _run(["check", "--only", "jccs:epitech/control_structures/goto"], root, env)
         Assertion.eq(_runs(store, root), ["partial", "partial", "full", "full"], "recorded scopes")
         Assertion.eq((os.stat(store).st_mode & 0o777, os.stat(store / HISTORY_FILE_NAME).st_mode & 0o777), (0o700, 0o600), "modes")
         reader = HistoryStore.open_reader(store)
@@ -232,7 +239,7 @@ def JT_history_listing() -> None:
         Assertion.eq(len(_run(["history", "--since", "1h"], root, env)[1].splitlines()), 5, "since duration")
         Assertion.eq(_run(["history", "--since", "2999-01-01"], root, env)[1], "no history yet\n", "since a future date")
         payload = json.loads(_run(["history", "--json", "--all-scopes"], root, env)[1])
-        Assertion.eq((payload["schema_version"], payload["project"]["root"], payload["scopes"]), (1, str(root), ["full", "partial"]), "JSON header")
+        Assertion.eq((payload["schema_version"], payload["project"]["root"], payload["scopes"]), (2, str(root), ["full", "partial"]), "JSON header")
         Assertion.eq([run["scope"] for run in payload["runs"]], ["partial", "full", "full"], "JSON runs")
         Assertion.eq((payload["runs"][1]["counted"], payload["runs"][1]["delta"], payload["runs"][2]["delta"]), (0, -2, None), "JSON deltas")
         Assertion("message" not in json.dumps(payload), "message stored")
@@ -279,6 +286,53 @@ def JT_history_graph_and_projects() -> None:
         Assertion(f"{other} (missing)" in _run(["history", "--projects"], root, env)[1], "missing project")
         projects = json.loads(_run(["history", "--projects", "--json"], root, env)[1])["projects"]
         Assertion.eq(sorted((item["missing"], item["result"]) for item in projects), [(False, "passed"), (True, "passed")], "JSON projects")
+
+
+def JT_history_restart_and_rulesets() -> None:
+    """
+        3.0.0 starts a new history (plan 22, section 9): it writes `history-3.sqlite` (schema 3) and `projects-3/`,
+        never opens nor changes the 2.x files, and `history` says once, while the project has no new run, where the
+        2.x runs are kept. Runs record their sets; runs with other sets are not compared (no delta, a note under the
+        table, left out of the chart with a note).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as temporary:
+        base: Path = Path(temporary)
+        root: Path = _project(base / "project")
+        store: Path = base / "global"
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(store), "COLUMNS": "40"}
+        Assertion.eq((HISTORY_FILE_NAME, SNAPSHOT_DIRECTORY_NAME, SCHEMA_VERSION), ("history-3.sqlite", "projects-3", 3), "3.0.0 store names")
+        store.mkdir()
+        legacy: Path = store / LEGACY_HISTORY_FILE_NAME
+        legacy.write_bytes(b"2.x history kept as is" * 50)
+        (store / LEGACY_SNAPSHOT_DIRECTORY_NAME).mkdir()
+        (store / LEGACY_SNAPSHOT_DIRECTORY_NAME / "0123456789abcdef.json").write_text("{not read}", encoding="utf-8")
+        note: str = HISTORY_RESTART_NOTE.format(path=legacy) + "\n"
+        Assertion.eq(note, f"History starts again with JCCS 3.0.0 (rule IDs changed); 2.x runs are kept in {legacy}.\n", "note text")
+        Assertion.eq(_run(["history"], root, env)[:2], (0, note + "no history yet\n"), "note without a new run")
+        Assertion.eq(_run(["history", "--projects"], root, env)[1], note + "no history yet\n", "note of --projects")
+        Assertion(note not in _run(["history", "--json"], root, env)[1], "note in JSON")
+        code, _, err = _run(["check"], root, env)
+        Assertion(code == 84 and err == "", f"check next to a 2.x store: {err!r}")
+        Assertion((store / HISTORY_FILE_NAME).is_file() and any((store / SNAPSHOT_DIRECTORY_NAME).glob("*.json")), "3.0.0 files not written")
+        Assertion.eq(legacy.read_bytes(), b"2.x history kept as is" * 50, "2.x store changed")
+        out: str = _run(["history"], root, env)[1]
+        Assertion("History starts again" not in out and out.startswith("jccs history"), f"note after the first run: {out}")
+        _run(["check", "--ruleset", "linux"], root, env)
+        _run(["check", "--ruleset", "linux"], root, env)
+        payload = json.loads(_run(["history", "--json"], root, env)[1])
+        Assertion.eq([run["rulesets"] for run in payload["runs"]], [{"c": "jccs:linux"}, {"c": "jccs:linux"}, {"c": "jccs:epitech", "make": "jccs:make"}], "recorded sets (jccs:make follows epitech)")
+        Assertion.eq([run["delta"] for run in payload["runs"]], [0, None, None], "delta across sets")
+        lines: list[str] = _run(["history"], root, env)[1].splitlines()
+        Assertion.eq(lines[-1], "Runs are compared only with the same rulesets (Delta -): c=linux; c=epitech, make=make.", "table note")
+        lines = _run(["history", "--graph"], root, env)[1].splitlines()
+        Assertion(lines[0].startswith("counted  2 full runs"), f"chart mixes sets: {lines[0]}")
+        Assertion.eq(lines[-1], "1 run(s) with other rulesets left out; the chart shows the runs with c=linux.", "chart note")
+        Assertion("Runs are compared" not in _run(["history", "--limit", "2"], root, env)[1], "note with one set listed")
 
 
 def JT_history_forget() -> None:

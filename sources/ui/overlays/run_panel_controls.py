@@ -6,6 +6,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("check", "root", "run_panel.scope", "Scope: whole project, paths, changed files, a list; the root is the open project"),
     Control("check", "exclude", "run_panel.files", "Files: exclude globs of the run"),
     Control("check", "include", "run_panel.files", "Files: include globs of the run"),
+    Control("check", "ruleset", "run_panel.rules", "Rules: Ruleset of each language"),
     Control("check", "only", "run_panel.rules", "Rules: Only these rules"),
     Control("check", "override", "run_panel.overrides", "Overrides: argument overrides of the run"),
     Control("check", "verbose", "run_panel.advanced.trace", "Advanced: Trace Verbose (job log)"),

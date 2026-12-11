@@ -1,16 +1,21 @@
 import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 from sources.analysis.project import ProjectContext
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import C_LANGUAGE
 from sources.enums import ArgumentType, Layer, NodeKind
+from sources.languages.frontend import Vocabulary
 from sources.rules.arguments import ArgumentSpec
-from sources.rules.definition import CheckDefinition
-from sources.rules.primitives.base import CheckRun, Finding, Primitive, node_finding
+from sources.rules.definition import CheckDefinition, ParameterValue
+from sources.rules.primitives import generic
+from sources.rules.primitives.base import CheckRun, Finding, Primitive, node_finding, unknown_vocabulary
+from sources.rules.primitives import node_fields
 
 
 # One `pattern.fields` condition: `<field><operator><value>`.
@@ -221,6 +226,15 @@ VIRTUAL_FIELDS: dict[str, Callable[[Node, ProjectContext], Any]] = {
     "misplaced_declaration": lambda node, project: _misplaced_declaration(node),
     "record_by_copy": lambda node, project: _record_by_copy(node, project),
     "in_function": lambda node, project: node.nearest(NodeKind.FUNCTION_DEFINITION) is not None,
+    "has_else": lambda node, project: node.fields.get("alternative") is not None,
+    "if_branch": lambda node, project: node_fields.if_branch(node),
+    "split_else_if": lambda node, project: node_fields.split_else_if(node),
+    "condition_of": lambda node, project: node_fields.condition_of(node),
+    "line_count": lambda node, project: node_fields.line_count(node),
+    "defines_struct_tag": lambda node, project: node_fields.defines_struct_tag(node),
+    "declares_function": lambda node, project: node_fields.declares_function(node),
+    "after_function_definition": lambda node, project: node_fields.after_function_definition(node),
+    "has_type": lambda node, project: node_fields.has_type(node),
 }
 
 
@@ -292,6 +306,9 @@ class NodeForbid(Primitive):
         Forbid syntax nodes that match a structural pattern: node kind, parent / ancestor constraints, and
         conditions on node fields (real ones such as `operator` or `empty`, or virtual ones such as
         `value_used`, `declarator_count`, `body_on_header_line`, `misplaced_declaration`, `record_by_copy`).
+        It accepts every language whose frontend gives a syntax tree: on a language other than C, the kinds are node
+        kinds of its vocabulary (or common kinds aliased to them), the fields are the `fields` of its nodes, the
+        virtual fields (C only) are refused, and the check needs SYNTAX instead of PROJECT.
         (ABC -> Primitive)
 
         Attributes
@@ -313,6 +330,67 @@ class NodeForbid(Primitive):
     )
     where_keys = frozenset({"name", "storage", "context", "not_context"})
     default_message = "{code}: forbidden construct"
+    languages = ("*",)
+    vocabulary_parameters = MappingProxyType({key: "node" for key in ("node", "pattern.parent", "pattern.not_parent", "pattern.ancestor", "pattern.not_ancestor")})
+
+    def required_layer(self, check: CheckDefinition) -> Layer:
+        """
+            PROJECT when a field condition may use a virtual field (they read the project indexes), else SYNTAX.
+
+            Parameters
+            ----------
+            check : CheckDefinition
+                The check.
+
+            Returns
+            ----------
+            Layer
+                The layer.
+        """
+        written: ParameterValue | None = check.parameters.get("pattern.fields")
+        if written is None:
+            return Layer.SYNTAX
+        if written.reference is not None:
+            return self.layer
+        try:
+            conditions: tuple[FieldCondition, ...] = parse_field_conditions(written.value or ())
+        except ValueError:
+            return self.layer
+        return self.layer if any(condition.field in VIRTUAL_FIELDS for condition in conditions) else Layer.SYNTAX
+
+    def check_vocabulary(self, check: CheckDefinition, parameters: Mapping[str, Any], language: str, vocabulary: Vocabulary) -> None:
+        """
+            Also require the node kinds of the parameters to be node names of the language, and refuse the virtual
+            fields (C analyses) on another language.
+
+            Parameters
+            ----------
+            check : CheckDefinition
+                The check.
+            parameters : Mapping[str, Any]
+                Bound parameter values.
+            language : str
+                Language of the rule.
+            vocabulary : Vocabulary
+                Vocabulary of its frontend.
+
+            Returns
+            ----------
+            None
+                Nothing.
+
+            Raises
+            ----------
+            ValueError
+                A kind is unknown to the language, or a virtual field is used on a language other than C.
+        """
+        super().check_vocabulary(check, parameters, language, vocabulary)
+        for key in self.vocabulary_parameters:
+            unknown_vocabulary("node kind", parameters[key], vocabulary.node_names, language)
+        if language != C_LANGUAGE:
+            virtual: list[str] = sorted({condition.field for condition in parse_field_conditions(parameters["pattern.fields"]) if condition.field in VIRTUAL_FIELDS})
+            if virtual:
+                raise ValueError(f"the virtual field '{virtual[0]}' exists for C only (language {language} has the fields of its nodes)")
 
     def validate(self, parameters: Mapping[str, Any], check: CheckDefinition) -> None:
         """
@@ -388,10 +466,14 @@ class NodeForbid(Primitive):
             Iterator[Finding]
                 The problems found.
         """
-        kinds: list[NodeKind] = [NodeKind(kind) for kind in run.parameters["node"]]
         conditions: tuple[FieldCondition, ...] = parse_field_conditions(run.parameters["pattern.fields"])
         location: str = run.parameters["location"]
-        for unit in run.units():
+        yield from self._generic(run, conditions, location)
+        units: list[CUnit] = list(run.units())
+        if not units:
+            return
+        kinds: list[NodeKind] = [NodeKind(kind) for kind in run.parameters["node"]]
+        for unit in units:
             for node in unit.nodes(*kinds):
                 if not self._matches(node, run.parameters, conditions, run.project) or not run.node_selected(unit, node):
                     continue
@@ -400,6 +482,53 @@ class NodeForbid(Primitive):
                     yield Finding(unit.path, token.line, token.column, token.end_line, token.end_column, name=node.name or token.text, value=node.fields.get("operator"), node_key=id(node))
                 else:
                     yield node_finding(unit.path, node, value=node.fields.get("operator"))
+
+    def _generic(self, run: CheckRun, conditions: tuple[FieldCondition, ...], location: str) -> Iterator[Finding]:
+        """
+            The check on the files of a language other than C, through the generic `Node` protocol.
+
+            Parameters
+            ----------
+            run : CheckRun
+                Project context, files and parameters.
+            conditions : tuple[FieldCondition, ...]
+                Field conditions (real fields only).
+            location : str
+                Where the finding is reported (`node`, `operator`, `name`).
+
+            Returns
+            ----------
+            Iterator[Finding]
+                The problems found.
+        """
+        parameters: Mapping[str, Any] = run.parameters
+        for unit, vocabulary in run.language_units():
+            if unit.tree is None:
+                continue
+            kinds: frozenset[str] = generic.expand_nodes(vocabulary, parameters["node"])
+            parent: frozenset[str] = generic.expand_nodes(vocabulary, parameters["pattern.parent"])
+            not_parent: frozenset[str] = generic.expand_nodes(vocabulary, parameters["pattern.not_parent"])
+            ancestor: frozenset[str] = generic.expand_nodes(vocabulary, parameters["pattern.ancestor"])
+            not_ancestor: frozenset[str] = generic.expand_nodes(vocabulary, parameters["pattern.not_ancestor"])
+            for node, ancestors in generic.walk_nodes(unit.tree):
+                if node.kind not in kinds:
+                    continue
+                parent_kind: str | None = str(ancestors[-1].kind) if ancestors else None
+                above: set[str] = {str(item.kind) for item in ancestors}
+                if (parameters["pattern.parent"] and parent_kind not in parent) or (parameters["pattern.not_parent"] and parent_kind in not_parent):
+                    continue
+                if (parameters["pattern.ancestor"] and not above & ancestor) or above & not_ancestor:
+                    continue
+                if not all(_compare(node.fields.get(condition.field), condition.operator, condition.value) for condition in conditions):
+                    continue
+                if not generic.node_selected(run, vocabulary, node, ancestors):
+                    continue
+                token: Any = node.fields.get("operator_token") if location == "operator" else generic.name_token(node) if location == "name" else None
+                if token is not None:
+                    yield Finding(unit.source.path, token.line, token.column, token.end_line, token.end_column, name=generic.node_name(node) or token.text,
+                                  value=node.fields.get("operator"), node_key=id(node))
+                else:
+                    yield generic.node_finding(unit.source.path, node, value=node.fields.get("operator"))
 
 
 class NestingDepth(Primitive):

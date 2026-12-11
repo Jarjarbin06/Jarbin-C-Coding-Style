@@ -1,8 +1,8 @@
 # Add a primitive
 
 Code:    sources/rules/primitives/, sources/rules/primitives/registry.py, sources/rules/primitives/base.py
-Plans:   devs/plans/03-rule-system.md, devs/plans/09-performance.md
-Checked: 2026-12-07
+Plans:   devs/plans/03-rule-system.md, devs/plans/09-performance.md, devs/plans/21-extension-registries.md
+Checked: 2026-12-11
 
 Recipe for a new check primitive: Python code that rules configure by data (`kind = <name>` in a `[check:*]`).
 Add one only when no existing primitive can express the check with parameters.
@@ -19,11 +19,23 @@ Add one only when no existing primitive can express the check with parameters.
    |-------------------|-----------------------------------------------------------------------------|
    | `kind`            | Name used in `.ini` files (`snake_case`, unique)                            |
    | `layer`           | Deepest analysis needed (`sources/enums.py:Layer`)                          |
+   | `languages`       | Languages of the rules that may use it (`*`: all); empty: layer default     |
    | `parameters`      | `ArgumentSpec` tuple: name, type, default, `required`, choices, description |
    | `targets`         | Accepted `target` values (empty: none)                                      |
    | `where_keys`      | Accepted `where.*` selection keys                                           |
    | `data_keys`       | Keys the primitive puts in `Finding.data` (message placeholders)            |
    | `default_message` | Message template when the check has none                                    |
+
+   Leave `languages` empty unless the default of the layer is wrong: up to `Layer.TEXT` the primitive accepts every
+   language, above it only `c` (`Primitive.supported_languages`). A primitive that reads tokens or the tree of
+   another language names that language, and its layer MUST be one the frontend of the language provides; the
+   loader refuses a rule that breaks either (`devs/docs/sources/rules.md` §5).
+
+   A generic primitive (every language with the layer it needs, `languages = ("*",)`) reads the other languages
+   through `run.language_units()` and `sources/rules/primitives/generic.py`, names kinds through the vocabulary
+   (`Vocabulary.node_kinds_of`, `token_kinds_of`), lists its kind parameters in `vocabulary_parameters`, and
+   overrides `required_layer` (a target that needs less), `accepted_targets` (targets on another language) and
+   `check_vocabulary` (kinds given in parameters) when needed (`devs/docs/sources/rules.md` §5.4).
 
 3. Implement `run(self, run: CheckRun) -> Iterator[Finding]`. Read files through `run.files`, parsed units through
    `run.units()`, parameters through `run.parameters`, selection through `run.selection` and `run.node_selected`.
@@ -40,6 +52,8 @@ Add one only when no existing primitive can express the check with parameters.
 6. When some parameter combinations are invalid, override `validate(self, parameters, check)` and raise
    `ValueError` with a message for the rule author; the loader turns it into a `RuleDefinitionError` with the line.
 7. Register an instance in `sources/rules/primitives/registry.py:PRIMITIVES` (import it at the top of the module).
+   `vanilla_primitive_registry` adds it to `PRIMITIVE_REGISTRY` under `jccs`, so rules name it `<kind>` or
+   `jccs:<kind>`.
 8. Write or update the rule that uses it (`add-rule.md`), and add the primitive to the catalogue of
    `devs/plans/03-rule-system.md` (section 6.3).
 
@@ -52,8 +66,8 @@ one file stays in that file.
 | File                                                       | Change                                                                |
 |------------------------------------------------------------|-----------------------------------------------------------------------|
 | `sources/rules/primitives/<module>.py`                     | The `Primitive` subclass                                              |
-| `sources/rules/primitives/registry.py`                     | Import and entry in `PRIMITIVES`                                      |
-| `sources/rules/categories/<category>/<name>.ini`           | A rule using it, with examples                                        |
+| `sources/rules/primitives/registry.py`                     | Import and entry in `PRIMITIVES` (feeds `PRIMITIVE_REGISTRY`)         |
+| `sources/rules/sets/<set>/<category>/<name>.ini`           | A rule using it, with examples                                        |
 | `devs/plans/03-rule-system.md`                             | Catalogue row                                                         |
 | `sources/analysis/facts.py`, `sources/analysis/project.py` | New fact and digest entry, only for a cross-file read not covered yet |
 | `sources/engine/incremental.py`                            | `FILE_SET_CHECKS` entry, only for a check that spans files            |
@@ -64,6 +78,8 @@ one file stays in that file.
   `tests/JT/RULES/JT_RULES_JCCS_Primitives_Extended.py` (structural ones): positive and negative cases, parameter
   validation.
 - The examples of the rules using it run in `tests/JT/ENGINE/JT_ENGINE_JCCS_Examples.py`.
+- `tests/JT/RULES/JT_RULES_JCCS_Registry.py:JT_registry_vanilla_primitives` checks the registry against `PRIMITIVES`;
+  a primitive with its own `languages` gets a case in `tests/JT/RULES/JT_RULES_JCCS_PrimitiveLanguages.py`.
 - A cross-file primitive: a case in `tests/JT/ENGINE/JT_ENGINE_JCCS_Incremental.py` where another file changes the
   finding (as `JT_incremental_new_caller`), so that a cached run and an uncached run are compared.
 

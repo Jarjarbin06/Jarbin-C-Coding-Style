@@ -1,6 +1,6 @@
  jccs 0.0.0 │ ~/demo │ not checked │ 2 unread                               [?]
  0 Prjs  1 Over•  2 Find  3 Rule  4 Insg  5 Fixs  6 Live  7 Proj  8 Syst•
- Configuration  Init  Presets  Maintenance  Paths
+ Configuration  Init  Presets  Maintenance  Paths  Addons
  project ~/demo   config .JCCS/.jccs.ini (invalid: line 2)   Go to the problem
  Configuration invalid:
  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx

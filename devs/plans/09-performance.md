@@ -72,7 +72,7 @@ both phases for unchanged files. This finding is the reason parallelism is defer
 |--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Discovery                            | Inside a git work tree with `use_gitignore = true`: `git ls-files -z --cached --others --exclude-standard` (`engine/scanner.py:_git_files`); else a sorted directory walk that prunes ignored directories (`scanner.py:_walk_files`) |
 | Include and exclude                  | Globs from config and flags, compiled once                                                                                                                                                                                           |
-| Languages                            | `.c`, `.h` and the other kinds of `sources/analysis/source.py:detect_file_kind`; 2.3.0: the languages of `[jccs] languages`, assigned by `sources/languages/assign.py:assign_language` (plan 20 §3.3)                                |
+| Languages                            | `.c`, `.h` and the other kinds of `sources/analysis/source.py:detect_file_kind`; 3.0.0: the languages of `[jccs] languages`, assigned by `sources/languages/assign.py:assign_language` (plan 20 §3.3)                                |
 | Size                                 | Files over `max_file_size` are listed without content (`scanner.py:load_files`)                                                                                                                                                      |
 | `--changed-only`                     | File list from git (plan 10); the whole project stays loaded, findings are reported for changed files                                                                                                                                |
 | `--stdin-filelist`, positional paths | Used verbatim, then filtered by include and exclude                                                                                                                                                                                  |
@@ -150,11 +150,11 @@ A cache restored from an untrusted source could hide violations (poisoned entrie
 restore caches only from the protected base branch, never from fork pull requests. An HMAC key in the key material
 MAY be added for stricter setups.
 
-### 6.6 Keys in 2.3.0 (PERF-12)
+### 6.6 Keys in 3.0.0 (PERF-12)
 
 Plan 20 §7 and plan 18 §10.4 change the keys (ADD-11, LANG-08):
 
-| Component          | 2.2.0                                                  | 2.3.0                                                                                                         |
+| Component          | 2.2.0                                                  | 3.0.0                                                                                                         |
 |--------------------|--------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|
 | Engine fingerprint | hash of `sources/`                                     | `sha256(vanilla fingerprint, jccs_api fingerprint, for each enabled addon: name, version, hash of its files)` |
 | Lexical pre-pass   | `lex:<content>`                                        | `lex:<language>:<frontend version>:<content>`                                                                 |
@@ -162,7 +162,7 @@ Plan 20 §7 and plan 18 §10.4 change the keys (ADD-11, LANG-08):
 | File results       | path, content, type hash, plan, dependency digest      | + language, frontend version; the hints hash replaces the type hash                                           |
 | Plan signature     | checks, arguments, severities, overrides, custom rules | + `[addon:<name>]` values, `[files]`, checked languages (CFG-24)                                              |
 
-- `FILE_KEY_VERSION` and `CACHE_SCHEMA_VERSION` become `2`: the first 2.3.0 run rebuilds the cache once.
+- `FILE_KEY_VERSION` and `CACHE_SCHEMA_VERSION` become `2`: the first 3.0.0 run rebuilds the cache once.
 - Enabling, disabling or updating an addon changes the fingerprint and wipes the cache; with only C and Make, keys
   differ from 2.2.0 by their version only and the diagnostics are identical (ADD-13).
 - `FILE_SET_CHECKS` is replaced by `Primitive.spans_files` (plan 21 §4.1); the C-O4 check keeps its behaviour.
@@ -243,7 +243,7 @@ only.
 | `PERF-09` | Run timeout           | `check --timeout` deadline with partial report and exit 5; not built now                                                | deferred    |
 | `PERF-10` | Cache under `--ci`    | Off unless `--cache` is given                                                                                           | implemented |
 | `PERF-11` | Cache for `watch`     | Every `watch` iteration uses the project cache; no separate in-memory cache                                             | accepted    |
-| `PERF-12` | Cache keys in 2.3.0   | Fingerprint with `jccs_api` and enabled addons; language and frontend version in keys; cache schema 2 (ADD-11, LANG-08) | accepted    |
+| `PERF-12` | Cache keys in 3.0.0   | Fingerprint with `jccs_api` and enabled addons; language and frontend version in keys; cache schema 2 (ADD-11, LANG-08) | accepted    |
 
 ## 12. Risks
 
@@ -260,7 +260,7 @@ only.
 
 INVARIANT: a run with the cache gives the same diagnostics as a run without it (differential tests, group `ENGINE`).
 INVARIANT: any change of the installed `sources/` files wipes the cache (`cache/fingerprint.py:engine_fingerprint`);
-           in 2.3.0 so does any change of `jccs_api/` or of the set, versions or files of the enabled addons (PERF-12).
+           in 3.0.0 so does any change of `jccs_api/` or of the set, versions or files of the enabled addons (PERF-12).
 INVARIANT: an unusable cache never fails a run; it is rebuilt or bypassed (`cache/store.py:CacheStore`).
 INVARIANT: only the main process writes the cache, once per run, in one transaction (`cache/store.py:CacheStore.close`).
 INVARIANT: discovery output is sorted, whatever the enumeration order (`engine/scanner.py:discover_files`).
@@ -273,7 +273,7 @@ TODO:      benchmark harness, corpora and CI trend job (PERF-01, plan 11).
 TODO:      single-pass dispatch and prefilters (PERF-04).
 TODO:      import-time budget test (PERF-07).
 TODO:      per-rule time under `--super-verbose`.
-TODO:      cache schema 2 and the 2.3.0 keys (PERF-12, 20-language-frontends.md §7).
+TODO:      cache schema 2 and the 3.0.0 keys (PERF-12, 20-language-frontends.md §7).
 
 ## 14. Open questions
 

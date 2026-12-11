@@ -37,7 +37,7 @@ from tests.JT.helpers import suite_exit_code
 
 
 # An edited project configuration (state `edited` of plan 16).
-EDITED_CONFIG: str = "[jccs]\n# Kept comment.\nversion = 2\nfail_on = major\n"
+EDITED_CONFIG: str = "[jccs]\n# Kept comment.\nversion = 3\nfail_on = major\n"
 
 # A global preset of the tests.
 TEAM_PRESET: str = "[preset]\nname = team\ndescription = Team rules.\nextends = epitech\n\n[jccs]\nfail_on = major\n"
@@ -144,7 +144,7 @@ def JT_project_init_ui_writes_same_files_as_cli() -> None:
         ui_root: Path = make_project(Path(directory) / "ui" / "demo", {"src/main.c": CLEAN_SOURCE}, jccs=False)
         cli_root: Path = make_project(Path(directory) / "cli" / "demo", {"src/main.c": CLEAN_SOURCE}, jccs=False)
         backend: ProjectBackend = _backend(env, ui_root)
-        answers: InitAnswers = InitAnswers(ui_root, "strict", False, HookKind.PRE_COMMIT, False, False, True)
+        answers: InitAnswers = InitAnswers(ui_root, "linux", False, HookKind.PRE_COMMIT, False, False, True)
         plan = backend.plan_init(answers)
         result = backend.apply_init(answers, plan.signature)
         Assertion(not result.changed and not result.error, f"apply: {result}")
@@ -278,7 +278,7 @@ def JT_project_draft_edits() -> None:
         None
             Nothing.
     """
-    text: str = "# Head comment.\n[jccs]\n# Keep me.\nfail_on = minor\nversion = 2\n\n[override:a/**]\ndisable = functions\n"
+    text: str = "# Head comment.\n[jccs]\n# Keep me.\nfail_on = minor\nversion = 3\n\n[override:a/**]\ndisable = functions\n"
     draft: ConfigDraft = ConfigDraft(Path("/x/.jccs.ini"), SCOPE_PROJECT, text)
     draft.set_value("jccs", "fail_on", "major")
     Assertion("# Head comment.\n[jccs]\n# Keep me.\nfail_on = major\n" in draft.text, f"comments lost: {draft.text!r}")
@@ -310,7 +310,7 @@ def JT_project_draft_edits() -> None:
 def JT_project_draft_validation() -> None:
     """
         File and binding validation through the loader (UIP-06): invalid value with its line, unknown rule, a
-        verdict key in the global file (CFG-14), a valid file.
+        verdict key in the global file (CFG-14), a valid file, a JCCS 2.x file and a bare 2.x rule ID.
 
         Returns
         ----------
@@ -321,15 +321,19 @@ def JT_project_draft_validation() -> None:
         root: Path = make_project(Path(directory) / "demo")
         backend: ProjectBackend = _backend(env, root)
         path: Path = root / ".JCCS" / ".jccs.ini"
-        bad = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 2\nfail_on = bogus\n", root, 4)
+        bad = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 3\nfail_on = bogus\n", root, 4)
         Assertion(len(bad.problems) == 1 and bad.problems[0].line == 3 and str(path) in bad.problems[0].message, f"{bad.problems}")
         Assertion.eq(bad.generation, 4, "generation")
-        unknown = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 2\n\n[rule:Z-Z9]\nenabled = false\n", root, 1)
+        unknown = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 3\n\n[rule:Z-Z9]\nenabled = false\n", root, 1)
         Assertion(len(unknown.problems) == 1, f"binding: {unknown.problems}")
         verdict = backend.validate(Path(env["JCCS_GLOBAL_DIR"]) / "config.ini", SCOPE_GLOBAL, "[jccs]\nfail_on = major\n", None, 1)
         Assertion("Project-only key: fail_on" in verdict.problems[0].message, f"{verdict.problems}")
-        good = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 2\n", root, 1)
+        good = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 3\n", root, 1)
         Assertion.eq(good.problems, (), "valid file refused")
+        old = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 2\n", root, 1)
+        Assertion(len(old.problems) == 1 and "is from JCCS 2.x" in old.problems[0].message, f"2.x file (E139): {old.problems}")
+        bare = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 3\n\n[rules]\ndisable = functions/number_of_lines\n", root, 1)
+        Assertion(len(bare.problems) == 1 and "jccs:epitech/functions/number_of_lines" in bare.problems[0].message, f"bare 2.x ID (E139): {bare.problems}")
         Assertion(backend.syntax_error("[jccs\nx") is not None and backend.syntax_error("[jccs]\n") is None, "syntax check")
 
 
@@ -354,7 +358,7 @@ def JT_project_save_conflict_restore_and_global() -> None:
         Assertion(result.conflict and path.read_text(encoding="utf-8").endswith("# outside\n"), "conflict not detected")
         draft.restart(path.read_text(encoding="utf-8"))
         try:
-            backend.save_config(path, SCOPE_PROJECT, "[jccs]\nversion = 2\nfail_on = bogus\n", draft.base_hash, root)
+            backend.save_config(path, SCOPE_PROJECT, "[jccs]\nversion = 3\nfail_on = bogus\n", draft.base_hash, root)
             Assertion(False, "invalid text saved")
         except JccsError:
             pass
@@ -701,6 +705,38 @@ def JT_project_configuration_edit_and_save() -> None:
         Assertion(after > before, "no check after the save")
 
 
+def JT_project_configuration_upgrade_hint() -> None:
+    """
+        The `[jccs]` title of Project > Configuration offers `U upgrade to schema 3` only when the draft is below
+        schema 3: a schema 3 file shows no hint, a draft without `version` shows it (ui/08 section 4.7).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> tuple[str, str, str]:
+            view: Any = await _configuration(app, pilot)
+            view.section = "jccs"
+            view.render_all()
+            current: str = str(view.query_one("#config-section-title").render())
+            view.draft.unset("jccs", "version")
+            view.render_all()
+            missing: str = str(view.query_one("#config-section-title").render())
+            view.section = "limits"
+            view.render_all()
+            return current, missing, str(view.query_one("#config-section-title").render())
+        current, missing, limits = run_pilot(app, scenario)
+        Assertion("version = 3" in (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), "project at schema 3")
+        Assertion(current.startswith("[jccs]") and "upgrade" not in current, f"schema 3 title: {current}")
+        Assertion("U upgrade to schema 3" in missing, f"title without version: {missing}")
+        Assertion("upgrade" not in limits, f"other section: {limits}")
+
+
 def JT_project_configuration_external_change() -> None:
     """
         External changes (UIP-09): a clean draft reloads silently; a draft with changes gets the banner and its save
@@ -747,7 +783,7 @@ def JT_project_invalid_configuration_start() -> None:
             Nothing.
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": "[jccs]\nversion = 2\nfail_on = bogus\n"})
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": "[jccs]\nversion = 3\nfail_on = bogus\n"})
         app: Any = make_app(env, root)
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str | None, bool, str, Any]:
@@ -755,7 +791,7 @@ def JT_project_invalid_configuration_start() -> None:
             start: tuple[str, str | None] = (app.active_tab, app.pane("project").sub_tab)
             raw: bool = view.draft.raw_mode
             banner: str = str(view.query_one("#config-banner").render())
-            view.query_one("#config-raw").text = "[jccs]\nversion = 2\nfail_on = major\n"
+            view.query_one("#config-raw").text = "[jccs]\nversion = 3\nfail_on = major\n"
             await pilot.pause()
             await wait_for(pilot, lambda: view._validated == view.draft.generation)
             view.action_save()
@@ -772,7 +808,8 @@ def JT_project_invalid_configuration_start() -> None:
 
 def JT_project_configuration_global_file() -> None:
     """
-        `f` switches to the global `config.ini` (UIP-11): only GLOBAL_SECTIONS, saved 0600 on an explicit save.
+        `f` switches to the global `config.ini` (UIP-11): only GLOBAL_SECTIONS (with `[addons] disable`, machine-wide),
+        saved 0600 on an explicit save.
 
         Returns
         ----------
@@ -784,12 +821,13 @@ def JT_project_configuration_global_file() -> None:
         app: Any = make_app(env, root)
         global_path: Path = Path(env["JCCS_GLOBAL_DIR"]) / "config.ini"
 
-        async def scenario(app: Any, pilot: Any) -> tuple[list[str], bool]:
+        async def scenario(app: Any, pilot: Any) -> tuple[list[str], bool, list[tuple[str, str]]]:
             view: Any = await _configuration(app, pilot)
             view.query_one("#config-sections").focus()
             await pilot.press("f")
             await wait_for(pilot, lambda: view.draft is not None and view.draft.scope == SCOPE_GLOBAL)
             sections: list[str] = list(view._sections)
+            addons: list[tuple[str, str]] = [(field.key, field.note) for field in app.backend.project.fields(view.draft, "addons")]
             existed: bool = global_path.exists()
             view.draft.set_value("ui", "bell", "true")
             view.changed()
@@ -798,9 +836,10 @@ def JT_project_configuration_global_file() -> None:
             await wait_for(pilot, lambda: isinstance(app.screen, DiffPreviewModal))
             await pilot.click("#confirm")
             await wait_idle(app, pilot)
-            return sections, existed
-        sections, existed = run_pilot(app, scenario)
-        Assertion.eq(sorted(sections), sorted(["jccs", "history", "watch", "ui"]), "global sections")
+            return sections, existed, addons
+        sections, existed, addons = run_pilot(app, scenario)
+        Assertion.eq(sorted(sections), sorted(["jccs", "history", "watch", "ui", "addons"]), "global sections")
+        Assertion.eq(addons, [("disable", "applies to every project on this machine")], "global [addons] fields")
         Assertion(not existed, "config.ini written before the save")
         Assertion.eq(global_path.read_text(encoding="utf-8"), "[ui]\nbell = true\n", "global save")
 
@@ -900,13 +939,13 @@ def JT_project_presets_apply_opens_review() -> None:
             view: Any = app.pane("project").presets_view
             await wait_for(pilot, lambda: bool(view.rows))
             view.query_one("#presets-table").focus()
-            view.query_one("#presets-table").move_cursor(row=[row.name for row in view.rows].index("strict"))
+            view.query_one("#presets-table").move_cursor(row=[row.name for row in view.rows].index("gnu"))
             await pilot.press("A")
             await wait_idle(app, pilot)
             init: Any = app.pane("project").init_view
             return init.command_line(), init.state.step, app.pane("project").sub_tab
         command, step, sub_tab = run_pilot(app, scenario)
-        Assertion(" --preset strict --hooks none --no-gitignore --force -y" in command, command)
+        Assertion(" --preset gnu --hooks none --no-gitignore --force -y" in command, command)
         Assertion.eq((step, sub_tab), (6, "init"), "review step")
 
 

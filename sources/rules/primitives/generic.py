@@ -1,0 +1,220 @@
+from collections.abc import Iterable, Iterator
+from typing import Any
+
+from sources.languages.frontend import Vocabulary
+from sources.rules.primitives.base import CheckRun, Finding
+
+
+# Code contexts a generic token gets from its kind: the common token kind that gives it (plan 20, section 5.3).
+TOKEN_KIND_CONTEXTS: tuple[str, ...] = ("comment", "string")
+
+
+def expand_nodes(vocabulary: Vocabulary, names: Iterable[str]) -> frozenset[str]:
+    """
+        Node kinds of a language that some names stand for (kinds or common kinds, `Vocabulary.node_kinds_of`).
+
+        Parameters
+        ----------
+        vocabulary : Vocabulary
+            Vocabulary of the language.
+        names : Iterable[str]
+            Node kinds or common kinds.
+
+        Returns
+        ----------
+        frozenset[str]
+            The node kinds.
+    """
+    return frozenset().union(*(vocabulary.node_kinds_of(str(name)) for name in names))
+
+
+def expand_tokens(vocabulary: Vocabulary, names: Iterable[str]) -> frozenset[str]:
+    """
+        Token kinds of a language that some names stand for (kinds or common kinds, `Vocabulary.token_kinds_of`).
+
+        Parameters
+        ----------
+        vocabulary : Vocabulary
+            Vocabulary of the language.
+        names : Iterable[str]
+            Token kinds or common kinds.
+
+        Returns
+        ----------
+        frozenset[str]
+            The token kinds.
+    """
+    return frozenset().union(*(vocabulary.token_kinds_of(str(name)) for name in names))
+
+
+def walk_nodes(root: Any) -> Iterator[tuple[Any, tuple[Any, ...]]]:
+    """
+        Every node of a tree in source order (depth first), with its ancestors, through the generic `Node` protocol
+        (`children`) only.
+
+        Parameters
+        ----------
+        root : Any
+            Root node.
+
+        Returns
+        ----------
+        Iterator[tuple[Any, tuple[Any, ...]]]
+            (node, ancestors from the root to the parent) pairs.
+    """
+    stack: list[tuple[Any, tuple[Any, ...]]] = [(root, ())]
+    while stack:
+        node, ancestors = stack.pop()
+        yield node, ancestors
+        inner: tuple[Any, ...] = (*ancestors, node)
+        stack.extend((child, inner) for child in reversed(tuple(node.children)))
+
+
+def node_name(node: Any) -> str | None:
+    """
+        Name of a generic node: its `name` attribute, else its `name` field (a string, or a token whose text is the
+        name), else its `name_token` field.
+
+        Parameters
+        ----------
+        node : Any
+            The node.
+
+        Returns
+        ----------
+        str | None
+            The name, or None for an unnamed node.
+    """
+    name: Any = getattr(node, "name", None)
+    if isinstance(name, str):
+        return name
+    for key in ("name", "name_token"):
+        value: Any = node.fields.get(key)
+        if isinstance(value, str):
+            return value
+        if isinstance(getattr(value, "text", None), str):
+            return value.text
+    return None
+
+
+def name_token(node: Any) -> Any:
+    """
+        Token holding the name of a generic node (`name_token` field, or a `name` field that is a token).
+
+        Parameters
+        ----------
+        node : Any
+            The node.
+
+        Returns
+        ----------
+        Any
+            The token, or None.
+    """
+    for key in ("name_token", "name"):
+        value: Any = node.fields.get(key)
+        if isinstance(getattr(value, "text", None), str) and isinstance(getattr(value, "line", None), int):
+            return value
+    return None
+
+
+def token_contexts(token: Any, vocabulary: Vocabulary) -> frozenset[str]:
+    """
+        Code contexts of a generic token: `comment` and `string` from its kind (through the common token kinds), plus
+        the contexts the token declares itself in a `contexts` attribute.
+
+        Parameters
+        ----------
+        token : Any
+            The token.
+        vocabulary : Vocabulary
+            Vocabulary of its language.
+
+        Returns
+        ----------
+        frozenset[str]
+            The contexts.
+    """
+    contexts: set[str] = {context for context in TOKEN_KIND_CONTEXTS if token.kind in vocabulary.token_kinds_of(context)}
+    declared: Any = getattr(token, "contexts", None)
+    if isinstance(declared, Iterable) and not isinstance(declared, str):
+        contexts.update(str(item) for item in declared)
+    return frozenset(contexts)
+
+
+def node_contexts(ancestors: tuple[Any, ...], vocabulary: Vocabulary) -> frozenset[str]:
+    """
+        Code contexts of a generic node: the kinds of its ancestors (and the common kinds aliased to them) that the
+        vocabulary lists as contexts.
+
+        Parameters
+        ----------
+        ancestors : tuple[Any, ...]
+            Ancestors of the node.
+        vocabulary : Vocabulary
+            Vocabulary of its language.
+
+        Returns
+        ----------
+        frozenset[str]
+            The contexts.
+    """
+    contexts: set[str] = set()
+    for ancestor in ancestors:
+        kind: str = str(ancestor.kind)
+        if kind in vocabulary.contexts:
+            contexts.add(kind)
+        contexts.update(name for name, kinds in vocabulary.aliases.items() if kind in kinds and name in vocabulary.contexts)
+    return frozenset(contexts)
+
+
+def node_selected(run: CheckRun, vocabulary: Vocabulary, node: Any, ancestors: tuple[Any, ...]) -> bool:
+    """
+        Whether a generic node passes the `where.*` filters of a check (node kind, name, storage, context).
+
+        Parameters
+        ----------
+        run : CheckRun
+            The check run.
+        vocabulary : Vocabulary
+            Vocabulary of the node's language.
+        node : Any
+            The node.
+        ancestors : tuple[Any, ...]
+            Its ancestors.
+
+        Returns
+        ----------
+        bool
+            True when the node is selected.
+    """
+    selection = run.selection
+    if selection.nodes and node.kind not in expand_nodes(vocabulary, selection.nodes):
+        return False
+    if not selection.name_matches(node_name(node)):
+        return False
+    if not selection.storage_matches(frozenset(node.fields.get("storage", frozenset()))):
+        return False
+    return selection.contexts_match(node_contexts(ancestors, vocabulary), frozenset())  # type: ignore[arg-type]
+
+
+def node_finding(path: str, node: Any, **values: Any) -> Finding:
+    """
+        Finding located on a whole generic node.
+
+        Parameters
+        ----------
+        path : str
+            File of the node.
+        node : Any
+            The node.
+        **values : Any
+            Other Finding fields.
+
+        Returns
+        ----------
+        Finding
+            The finding (`node_key` is the node).
+    """
+    values.setdefault("name", node_name(node))
+    return Finding(path, node.line, node.column, node.end_line, node.end_column, node_key=id(node), **values)

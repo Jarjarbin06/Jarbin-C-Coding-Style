@@ -12,28 +12,25 @@ from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile, build_source_file, detect_file_kind
 from sources.analysis.unit import CUnit
 from sources.cache.codec import decode_diagnostic, encode_diagnostic
-from sources.cache.fingerprint import engine_fingerprint
+from sources.cache.fingerprint import run_fingerprint
 from sources.cache.store import CacheStore
-from sources.constants import INTERNAL_ERROR_CODE
+from sources.constants import C_LANGUAGE, CRASH_CODES
 from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule
 from sources.engine.runner import RunResult, execute_plan, finish_diagnostics
-from sources.enums import FileKind
+from sources.languages.c.frontend import CFrontend
+from sources.languages.frontend import LanguageFrontend
+from sources.languages.kinds import VANILLA_KIND_REGISTRY
 from sources.errors.control import UnstableValueError
 from sources.errors.internal import CacheCodecError
 
 
 # Version of the recipe of the per-file cache keys; changing it makes every stored file entry a miss.
-FILE_KEY_VERSION: int = 1
+FILE_KEY_VERSION: int = 2
 
-# Prefix of the cache keys of the lexical typedef names of a content ("lex:<content hash>").
-LEXICAL_KEY_PREFIX: str = "lex:"
-
-# Prefix of the cache keys of the facts of a content parsed with some typedef names ("facts:<content>:<types>").
-FACTS_KEY_PREFIX: str = "facts:"
-
-# File kinds analysed by the C lexer and parser (the only ones with lexical names and facts).
-C_LIKE_KINDS: frozenset[FileKind] = frozenset({FileKind.C, FileKind.H})
+# Prefix of the cache keys of the lexical typedef names of a C content ("lex:<language>:<frontend version>:<content>",
+# plan 20 section 7).
+LEXICAL_KEY_PREFIX: str = f"lex:c:{CFrontend.version}:"
 
 # Checks whose findings for one file depend on the other files analysed in the same run, as (primitive kind,
 # target): `naming` on `path_component` reports each directory once, on the first analysed file inside it. They are
@@ -223,7 +220,8 @@ class PlanSigner:
 
     def _source_hash(self, rule: BoundRule) -> str:
         """
-            Hash of the file a custom rule comes from ("" for built-in rules, covered by the engine fingerprint).
+            Hash of the file a custom rule comes from ("" for built-in and addon rules, covered by the engine
+            fingerprint, ADD-11).
 
             Parameters
             ----------
@@ -240,7 +238,7 @@ class PlanSigner:
             UnstableValueError
                 The rule file cannot be read.
         """
-        if rule.rule.builtin:
+        if not rule.rule.custom:
             return ""
         source: str = rule.rule.source
         digest: str | None = self._sources.get(source)
@@ -372,9 +370,10 @@ class PlanSigner:
         return signature
 
 
-def open_cache(directory: Path | None, *, writable: bool) -> tuple[CacheStore | None, str | None]:
+def open_cache(directory: Path | None, *, writable: bool, addons: Any = None) -> tuple[CacheStore | None, str | None]:
     """
-        Open the result cache of a run.
+        Open the result cache of a run. Its engine fingerprint includes the enabled addons (`run_fingerprint`,
+        ADD-11): enabling or updating an addon drops the whole cache once.
 
         Parameters
         ----------
@@ -382,6 +381,8 @@ def open_cache(directory: Path | None, *, writable: bool) -> tuple[CacheStore | 
             Cache directory, or None when the cache is off.
         writable : bool
             Whether the run may store results (False under `--stdin`: the buffer is not the file on disk).
+        addons : AddonSet | None
+            Addons of the run (None: vanilla).
 
         Returns
         ----------
@@ -390,7 +391,7 @@ def open_cache(directory: Path | None, *, writable: bool) -> tuple[CacheStore | 
     """
     if directory is None:
         return None, None
-    store, reason = CacheStore.open_with_reason(directory, engine_fingerprint())
+    store, reason = CacheStore.open_with_reason(directory, run_fingerprint(addons))
     if store is not None and not writable:
         store.read_only = True
     return store, reason
@@ -457,11 +458,13 @@ def remember_project(project: ProjectContext, store: CacheStore) -> CachedProjec
         if path in built:
             unit: CUnit = project.units[path]
             store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(lexical_typedef_names(unit.source, unit.tokens))})
-        store.put_facts(f"{FACTS_KEY_PREFIX}{hashes[path]}:{type_hash}", facts.to_dict())
+        store.put_facts(facts_key(C_LANGUAGE, CFrontend.version, hashes[path], type_hash), facts.to_dict())
     return CachedProject(project, hashes, type_hash)
 
 
-def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[str, str], store: CacheStore) -> CachedProject:
+def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[str, str], store: CacheStore, languages: Any = None,
+                 checked: Iterable[str] | None = None, file_kinds: Iterable[tuple[str, str]] = (),
+                 addon_settings: Mapping[str, Mapping[str, Any]] | None = None, project_files: Mapping[str, str] | None = None) -> CachedProject:
     """
         Build the project context with the cached lexical typedef names (key `lex:<content>`) and facts (key
         `facts:<content>:<types>`): files with cached facts are not parsed now (only if a check needs their unit).
@@ -478,14 +481,26 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
             Files listed without content, with the reason.
         store : CacheStore
             The cache.
+        languages : Any
+            LanguageRegistry of the run (None: the vanilla languages).
+        checked : Iterable[str] | None
+            Checked languages (None: every language).
+        file_kinds : Iterable[tuple[str, str]]
+            `[files]` entries of the project.
+        addon_settings : Mapping[str, Mapping[str, Any]] | None
+            Typed `[addon:<name>]` values of the project.
+        project_files : Mapping[str, str] | None
+            Text of the declared project files, by relative path.
 
         Returns
         ----------
         CachedProject
             The context and the hashes of the keys.
     """
+    context: dict[str, Any] = {"languages": languages, "checked": checked, "file_kinds": tuple(file_kinds), "addon_settings": addon_settings,
+                               "project_files": project_files}
     hashes: dict[str, str] = {path: hashlib.sha256(content).hexdigest() for path, content in contents.items() if path not in skipped}
-    c_like: list[str] = [path for path in sorted(hashes) if detect_file_kind(path) in C_LIKE_KINDS and b"\0" not in contents[path]]
+    c_like: list[str] = [path for path in sorted(hashes) if VANILLA_KIND_REGISTRY.language_of(detect_file_kind(path)) == "c" and b"\0" not in contents[path]]
     names: dict[str, frozenset[str]] = {}
     missing: list[str] = []
     for path in c_like:
@@ -495,24 +510,24 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
         else:
             names[path] = found
     if missing and not names:
-        return remember_project(build_project_context(contents, root=root, skipped=skipped), store)
+        return remember_project(build_project_context(contents, root=root, skipped=skipped, **context), store)
     for path in missing:
         names[path] = lexical_typedef_names(build_source_file(path, contents[path]))
         store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(names[path])})
     type_hash: str = _type_hash(set().union(*names.values()))
     known: dict[str, FileFacts] = {}
     for path in c_like:
-        data: dict[str, Any] | None = store.get_facts(f"{FACTS_KEY_PREFIX}{hashes[path]}:{type_hash}")
+        data: dict[str, Any] | None = store.get_facts(facts_key(C_LANGUAGE, CFrontend.version, hashes[path], type_hash))
         if data is None:
             continue
         try:
             known[path] = FileFacts.from_dict(data)
         except ValueError:
             continue
-    project: ProjectContext = build_project_context(contents, root=root, skipped=skipped, facts=known, lexical_names=names)
+    project: ProjectContext = build_project_context(contents, root=root, skipped=skipped, facts=known, lexical_names=names, **context)
     for path, facts in project.facts.items():
         if path not in known:
-            store.put_facts(f"{FACTS_KEY_PREFIX}{hashes[path]}:{type_hash}", facts.to_dict())
+            store.put_facts(facts_key(C_LANGUAGE, CFrontend.version, hashes[path], type_hash), facts.to_dict())
     return CachedProject(project, hashes, type_hash)
 
 
@@ -538,7 +553,7 @@ def _decode(path: str, items: list[dict[str, Any]] | None) -> list[Diagnostic] |
         decoded: list[Diagnostic] = [decode_diagnostic(item) for item in items]
     except CacheCodecError:
         return None
-    if any(item.location.path != path or item.rule_id == INTERNAL_ERROR_CODE for item in decoded):
+    if any(item.location.path != path or item.rule_id in CRASH_CODES for item in decoded):
         return None
     return decoded
 
@@ -576,10 +591,70 @@ def _store_files(store: CacheStore, keys: Mapping[str, str], diagnostics: Iterab
         store.put_file(path, keys[path], encoded)
 
 
+def facts_key(language: str, version: str, content: str, hints: str) -> str:
+    """
+        Cache key of the facts of a content analysed with some hints (plan 20, section 7):
+        `facts:<language>:<frontend version>:<content>:<hints hash>`.
+
+        Parameters
+        ----------
+        language : str
+            The language.
+        version : str
+            Analysis version of its frontend.
+        content : str
+            SHA-256 of the content.
+        hints : str
+            Hints hash of the language (`hints_hash`).
+
+        Returns
+        ----------
+        str
+            The key.
+    """
+    return f"facts:{language}:{version}:{content}:{hints}"
+
+
+def hints_hash(loaded: CachedProject, language: str) -> str | None:
+    """
+        Hints hash of a language (plan 20, section 7): what the analysis of one of its files depends on besides the
+        file itself. For C, the hash of the typedef names of the project (`CachedProject.type_hash`); for another
+        language, the hash of its frontend version, its `[addon:<name>]` values, the text of the project files it
+        declares and the result of its `hints` pre-pass (run only when the frontend overrides `hints`); "" for `other`
+        files.
+
+        Parameters
+        ----------
+        loaded : CachedProject
+            The project and its hashes.
+        language : str
+            The language ("" for `other` files).
+
+        Returns
+        ----------
+        str | None
+            The hash, or None when the hints or the settings have no stable text or the pre-pass raised (the files
+            of the language are then never cached).
+    """
+    if language == C_LANGUAGE:
+        return loaded.type_hash
+    project: ProjectContext = loaded.project
+    frontend: Any = project.frontend(language)
+    if frontend is None:
+        return ""
+    hints: Any = project.language_hints(language) if type(frontend).hints is not LanguageFrontend.hints else {}
+    if project.hints_failure(language) is not None:
+        return None
+    try:
+        return _sha256("jccs-hints", language, str(frontend.version), _stable(frontend.settings), _stable(frontend.project_files), _stable(hints))
+    except UnstableValueError:
+        return None
+
+
 def _file_keys(signer: PlanSigner, loaded: CachedProject, paths: Iterable[str]) -> tuple[dict[str, str], set[int]]:
     """
-        Cache key of every analysed file (path, content, project typedef names, plan signature, dependency digest)
-        and the checks that run on at least one of them.
+        Cache key of every analysed file (path, language, frontend version, content, hints hash of its language, plan
+        signature, dependency digest) and the checks that run on at least one of them.
 
         Parameters
         ----------
@@ -593,10 +668,12 @@ def _file_keys(signer: PlanSigner, loaded: CachedProject, paths: Iterable[str]) 
         Returns
         ----------
         tuple[dict[str, str], set[int]]
-            Keys by path (skipped files have none: they are always analysed), and the indexes of the checks used.
+            Keys by path (skipped files and files of a language without a stable hints hash have none: they are
+            always analysed), and the indexes of the checks used.
     """
     keys: dict[str, str] = {}
     used: set[int] = set()
+    languages: dict[str, str | None] = {}
     for path in paths:
         source: SourceFile = loaded.project.files[path]
         applicable: tuple[int, ...] = signer.applicable(source)
@@ -604,11 +681,37 @@ def _file_keys(signer: PlanSigner, loaded: CachedProject, paths: Iterable[str]) 
         content: str | None = loaded.hashes.get(path)
         if source.skipped is not None or content is None:
             continue
+        if source.language not in languages:
+            languages[source.language] = hints_hash(loaded, source.language)
+        hints: str | None = languages[source.language]
+        if hints is None:
+            continue
         keys[path] = _sha256(
-            "jccs-file", str(FILE_KEY_VERSION), path, content, loaded.type_hash, signer.signature(applicable),
+            "jccs-file", str(FILE_KEY_VERSION), path, source.language, _frontend_version(loaded.project, source.language), content, hints,
+            signer.signature(applicable),
             loaded.project.dependency_digest(path),
         )
     return keys, used
+
+
+def _frontend_version(project: ProjectContext, language: str) -> str:
+    """
+        Analysis version of the frontend of a language, part of the cache key of its files (plan 20, section 7).
+
+        Parameters
+        ----------
+        project : ProjectContext
+            The project.
+        language : str
+            The language ("" for `other` files).
+
+        Returns
+        ----------
+        str
+            The version, or "" without frontend.
+    """
+    frontend: Any = project.languages.frontend(language) if project.languages is not None and language else None
+    return str(frontend.version) if frontend is not None else ""
 
 
 def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[str], store: CacheStore, settings: str) -> tuple[RunResult, int]:
@@ -687,7 +790,7 @@ def store_results(plan: ActivePlan, loaded: CachedProject, result: RunResult, st
         None
             Nothing.
     """
-    if result.internal_errors or any(item.rule_id == INTERNAL_ERROR_CODE for item in result.diagnostics):
+    if result.internal_errors or any(item.rule_id in CRASH_CODES for item in result.diagnostics):
         return
     signer: PlanSigner = PlanSigner(plan, settings)
     keys, _ = _file_keys(signer, loaded, [path for path in result.files_analyzed if path in loaded.project.files])

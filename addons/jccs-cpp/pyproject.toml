@@ -1,0 +1,38 @@
+[project]
+name = "jccs-cpp"
+version = "1.0.0"
+description = "Official C++ addon of JCCS: C++ Core Guidelines and Google C++ Style Guide checks, with a pure-Python C++ frontend."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: C++",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "jarbin-c-coding-style>=3.0,<4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "jarbin-toolkit-jartest==0.3.0.3",
+]
+
+[project.urls]
+Homepage = "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/tree/main/addons/jccs-cpp"
+Issues = "https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/issues"
+
+[project.entry-points."jccs.addons"]
+cpp = "jccs_cpp.addon:ADDON"
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["jccs_cpp"]
+
+[tool.hatch.build.targets.sdist]
+include = ["jccs_cpp", "tests", "README.md", "CHANGELOG.md"]

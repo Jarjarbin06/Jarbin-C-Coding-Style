@@ -395,6 +395,9 @@ def render_text(view: ReportView, options: TextOptions) -> str:
     style: Style = options.style
     report = view.report
     lines: list[str] = []
+    headers: list[str] = [header for header in (view.addons_header(), view.skipped_header(), view.rulesets_header()) if header is not None]
+    if headers and options.level <= LEVEL_SILENT:
+        lines.extend([*headers, ""])
     if options.level == LEVEL_NORMAL and not options.summary_only:
         lines.extend(_findings_part(view, options))
     if options.level <= LEVEL_SILENT:
@@ -414,7 +417,10 @@ def render_text(view: ReportView, options: TextOptions) -> str:
             lines.append(fixed)
         since = report.since_last
         if since is not None:
-            lines.append(f"New: {since.new}  Fixed: {since.fixed}" + ("  (no previous run)" if since.reference is None else ""))
+            note: str = "  (no previous run)" if since.reference is None else ""
+            if since.reference is not None and since.reference.get("addons_changed"):
+                note = "  (the previous run had other addons)"
+            lines.append(f"New: {since.new}  Fixed: {since.fixed}{note}")
     exit_code: ExitCode = report.exit_code
     if exit_code is ExitCode.OK:
         verdict: str = style.success("PASSED")

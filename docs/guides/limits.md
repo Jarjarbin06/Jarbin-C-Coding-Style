@@ -19,8 +19,8 @@ CI to flag a rejected project.
 
 ## Before you start
 
-- The project has a `.JCCS/.jccs.ini` with `version = 2` in `[jccs]`. `jccs init` and `jccs check` write that version
-  in every new file; a file that says `version = 1` must be raised first (see [Set your own limits](#set-your-own-limits)).
+- The project has a `.JCCS/.jccs.ini` with `version = 3` in `[jccs]`. `jccs init` and `jccs check` write that version
+  in every new file; a file of **JCCS** 2.x must be updated first (see [Migrate to JCCS 3](migrating-to-3.md)).
 - You know the difference between a finding and a review item: see
   [Findings and review items](../concepts/findings-and-review-items.md).
 
@@ -79,20 +79,16 @@ On a project created by `jccs check`, which uses the built-in defaults, run `jcc
 replaced by the preset. An edited file is kept; use `jccs init --preset epitech --force` to replace it after a backup,
 or add the section by hand as below.
 
-The other built-in presets differ:
-
-- **`strict`:** built on `epitech`, it keeps the same `[limits]` and also fails on every finding, `info` included,
-  with every rule on, preview rules included.
-- **`relaxed`:** it sets no limit. With `fail_on = major` and `max_errors = 10`, the TA thresholds would otherwise
-  fail the run on the first `major` finding. The output then has no `Limits` line.
+The other built-in presets, `linux` and `gnu`, set no limit: their guides publish no rejection threshold. The output
+then has no `Limits` line.
 
 ## Set your own limits
 
-1. Open `.JCCS/.jccs.ini` and check the `version` key of `[jccs]`. Set it to `2` if it says `1`:
+1. Open `.JCCS/.jccs.ini` and check that the `version` key of `[jccs]` says `3`:
 
    ```ini
    [jccs]
-   version = 2
+   version = 3
    ```
 
 2. Fill the `[limits]` section, or add it at the end of the file:
@@ -114,9 +110,9 @@ The other built-in presets differ:
 | `minor` | Integer, at least `0` | No limit for `minor`                 |
 | `info`  | Integer, at least `0` | No limit for `info`                  |
 
-A limit is the number of findings tolerated: `minor = 3` accepts 3 `minor` findings and rejects 4. A `[limits]` section
-in a file that says `version = 1` stops the command with exit code `3`: see
-[Troubleshooting](../troubleshooting.md#limits-need-schema-2).
+A limit is the number of findings tolerated: `minor = 3` accepts 3 `minor` findings and rejects 4. A file of **JCCS**
+2.x (`version = 1` or `2`) stops the command with exit code `3`: see
+[Troubleshooting](../troubleshooting.md#configuration-from-jccs-2x).
 
 ## Read the verdict
 

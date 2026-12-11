@@ -1,3 +1,4 @@
+import dataclasses
 import difflib
 import re
 import string
@@ -9,11 +10,15 @@ from typing import Any
 from sources.configs.ini import IniDocument, IniEntry, IniSection, parse_ini
 from sources.constants import (
     ARGUMENT_NAME_PATTERN,
-    FIX_KINDS,
+    BUILTIN_PACKAGE,
+    C_LANGUAGE,
     IDENTIFIER_PATTERN,
+    PROGRAM_VERSION,
+    PROJECT_PACKAGE,
     RESERVED_KINDS,
     RULE_KEY_SCHEMAS,
     RULE_SCHEMA_VERSION,
+    RULE_SECTION_SCHEMAS,
     STANDARD_PLACEHOLDERS,
     SUPPORTED_RULE_SCHEMAS,
 )
@@ -23,8 +28,8 @@ from sources.enums import (
     CodeContext,
     Detection,
     ExampleKind,
-    FileKind,
     FixApplicability,
+    Layer,
     NodeKind,
     ReportMode,
     RuleStatus,
@@ -45,7 +50,12 @@ from sources.rules.definition import (
     Selection,
 )
 from sources.rules.primitives.base import Primitive
-from sources.rules.primitives.registry import PRIMITIVES
+from sources.fixers.names import FIXER_NAME_REGISTRY, VANILLA_FIXER_LANGUAGES
+from sources.registries.registry import VANILLA_PACKAGE, Registry, RegistryError
+from sources.rules.primitives.registry import PRIMITIVE_REGISTRY
+from sources.languages.kinds import OTHER_KIND, VANILLA_KIND_REGISTRY, KindRegistry
+from sources.rules.rulesets import PACKAGE_SEPARATOR, StandardInfo, read_standard
+from sources.utils.versions import check_constraint
 
 
 # Value meaning "every file kind" in `applies_to`.
@@ -55,7 +65,7 @@ ANY_FILE_KIND: str = "any"
 RULE_KEYS: frozenset[str] = frozenset({
     "schema", "id", "code", "title", "summary", "rationale", "advice", "applies_to", "severity", "detection", "status",
     "since", "deprecated_by", "aliases", "tags", "docs_url", "suppressible", "requires_jccs", "supersedes",
-    "conflicts_with",
+    "conflicts_with", "rulesets", "language", "requires",
 })
 
 # Keys of the `[epitech]` section.
@@ -83,6 +93,9 @@ EXAMPLE_FILE_KEYS: frozenset[str] = frozenset({"code", "fixture", "final_newline
 
 # Argument types that may have an empty default (empty collection or empty text).
 EMPTY_DEFAULT_TYPES: frozenset[ArgumentType] = frozenset({ArgumentType.LIST, ArgumentType.WORD_SET, ArgumentType.STR})
+
+# One entry of `[rule] requires`: a package name, then an optional version constraint (`python>=1.2`).
+REQUIREMENT_PATTERN: re.Pattern[str] = re.compile(r"([a-z][a-z0-9_-]*)\s*((?:[<>=!~]=?|==)\s*[0-9][0-9A-Za-z.]*(?:\s*,\s*(?:[<>=!~]=?|==)\s*[0-9][0-9A-Za-z.]*)*)?")
 
 # Prefix of a parameter value that references an argument.
 REFERENCE_PREFIX: str = "@"
@@ -145,6 +158,30 @@ def bind_parameters(primitive: Primitive, check: CheckDefinition, argument_value
     return values
 
 
+
+def _join_specifiers(items: tuple[str, ...]) -> tuple[str, ...]:
+    """
+        Join the list items of `requires` that a comma split inside one requirement (`jccs>=1.0,<4` gives `jccs>=1.0`
+        and `<4`): an item that starts with an operator continues the previous one.
+
+        Parameters
+        ----------
+        items : tuple[str, ...]
+            Items as split by the list reader.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            One item per requirement.
+    """
+    joined: list[str] = []
+    for item in items:
+        if joined and item.strip()[:1] in ("<", ">", "=", "!", "~"):
+            joined[-1] = f"{joined[-1]},{item.strip()}"
+        else:
+            joined.append(item.strip())
+    return tuple(joined)
+
 class RuleFileReader:
     """
         Read and validate one rule file (schema 2 or 3) into a RuleDefinition.
@@ -157,9 +194,27 @@ class RuleFileReader:
             Path shown in error messages.
         document : IniDocument
             The parsed file.
+        kinds : KindRegistry
+            File kinds of the loaded languages (`applies_to`, `where.file_kind`).
+        language : str
+            Language of the rule being read (set by `read`).
+        package : str
+            Package of the rule being read (set by `read`).
+        primitives : Registry[Primitive]
+            Primitives of the run.
+        fixers : Registry[str]
+            Fixer names of the run.
+        languages : Any
+            LanguageRegistry of the run.
+        packages : Mapping[str, str]
+            Loaded packages and their versions.
+        fixer_languages : Mapping[str, tuple[str, ...]]
+            Languages of each fixer, by `fix.kind` name (REG-11).
     """
 
-    def __init__(self, path: Path, text: str, display: str) -> None:
+    def __init__(self, path: Path, text: str, display: str, kinds: KindRegistry = VANILLA_KIND_REGISTRY, *, primitives: Registry[Primitive] = PRIMITIVE_REGISTRY,
+                 fixers: Registry[str] = FIXER_NAME_REGISTRY, languages: Any = None, packages: Mapping[str, str] | None = None,
+                 fixer_languages: Mapping[str, tuple[str, ...]] | None = None) -> None:
         """
             Parse the file.
 
@@ -171,6 +226,19 @@ class RuleFileReader:
                 Its content.
             display : str
                 Path shown in error messages.
+            kinds : KindRegistry
+                File kinds of the loaded languages.
+            primitives : Registry[Primitive]
+                Primitives of the run (vanilla, then the enabled addons).
+            fixers : Registry[str]
+                Fixer names of the run.
+            languages : Any
+                LanguageRegistry of the run (None: the vanilla languages), for layers and verifiers.
+            packages : Mapping[str, str] | None
+                Loaded packages and their versions, for `requires` (None: only `jccs`).
+            fixer_languages : Mapping[str, tuple[str, ...]] | None
+                Languages of each fixer by `fix.kind` name (None: the vanilla fixers); a fixer missing from it is
+                accepted for every language.
 
             Returns
             ----------
@@ -185,6 +253,18 @@ class RuleFileReader:
         self.path: Path = path
         self.display: str = display
         self.document: IniDocument = parse_ini(text, display)
+        self.kinds: KindRegistry = kinds
+        self.language: str = "c"
+        self.package: str = PROJECT_PACKAGE
+        self.primitives: Registry[Primitive] = primitives
+        self.fixers: Registry[str] = fixers
+        if languages is None:
+            from sources.languages.registry import VANILLA_LANGUAGES
+
+            languages = VANILLA_LANGUAGES
+        self.languages: Any = languages
+        self.packages: Mapping[str, str] = packages if packages is not None else MappingProxyType({VANILLA_PACKAGE: PROGRAM_VERSION})
+        self.fixer_languages: Mapping[str, tuple[str, ...]] = fixer_languages if fixer_languages is not None else VANILLA_FIXER_LANGUAGES
 
     def _error(self, message: str, line: int | None, hint: str | None = None) -> RuleDefinitionError:
         """
@@ -318,9 +398,97 @@ class RuleFileReader:
         separator: str = "\n" if "\n" in text else ","
         return tuple(item.strip() for item in text.split(separator) if item.strip())
 
-    def _file_kinds(self, section: IniSection, key: str) -> frozenset[FileKind] | None:
+    def _search_packages(self) -> tuple[str, ...]:
         """
-            Read an `applies_to` / `where.file_kind` value.
+            Packages a bare `kind` or `fix.kind` resolves in: the rule's addon then vanilla, or vanilla only for a
+            vanilla or custom rule (plan 21, REG-03).
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The packages, in order.
+        """
+        if self.package in (VANILLA_PACKAGE, PROJECT_PACKAGE):
+            return (VANILLA_PACKAGE,)
+        return (self.package, VANILLA_PACKAGE)
+
+    def _requires(self, rule: IniSection) -> tuple[str, ...]:
+        """
+            Read `[rule] requires` (schema 4): packages and version constraints the rule needs, each present among the
+            loaded packages (plan 21, section 5.2).
+
+            Parameters
+            ----------
+            rule : IniSection
+                The `[rule]` section.
+
+            Returns
+            ----------
+            tuple[str, ...]
+                The requirements as written.
+
+            Raises
+            ----------
+            RuleDefinitionError
+                A requirement is malformed, names a package that is not loaded, or a version it does not match.
+        """
+        items: tuple[str, ...] = _join_specifiers(self._list(rule, "requires"))
+        for item in items:
+            match: re.Match[str] | None = REQUIREMENT_PATTERN.fullmatch(item.strip())
+            if match is None:
+                raise self._error(f"Invalid requirement '{item}' in requires.", rule.entries["requires"].line, "Write <package> or <package><op><version>, e.g. python>=1.2.")
+            name, constraint = match.group(1), match.group(2) or ""
+            version: str | None = self.packages.get(name)
+            if version is None:
+                raise self._error(f"The rule requires the package '{name}', which is not loaded.", rule.entries["requires"].line,
+                                  f"Install and enable the addon {name}, or remove it from requires.")
+            if constraint:
+                try:
+                    compatible: bool = check_constraint(constraint, version)
+                except ValueError as error:
+                    raise self._error(f"Invalid requirement '{item}': {error}.", rule.entries["requires"].line) from None
+                if not compatible:
+                    raise self._error(f"The rule requires {item}, but {name} {version} is loaded.", rule.entries["requires"].line)
+        return items
+
+    def _custom_language(self, rule: IniSection, default: str) -> str:
+        """
+            Language of a custom rule: the one language its `applies_to` names (a 2.x custom rule written for
+            Makefiles with `applies_to = make` is a Make rule), else the default.
+
+            Parameters
+            ----------
+            rule : IniSection
+                The `[rule]` section.
+            default : str
+                Language used when `applies_to` names none (C).
+
+            Returns
+            ----------
+            str
+                The language.
+
+            Raises
+            ----------
+            RuleDefinitionError
+                `applies_to` names kinds of several languages.
+        """
+        languages: set[str] = set()
+        for item in self._list(rule, "applies_to"):
+            if item.strip() == ANY_FILE_KIND:
+                continue
+            resolved: frozenset[str] | None = self.kinds.resolve(item)
+            languages.update(self.kinds.language_of(kind) for kind in resolved or () if kind != OTHER_KIND)
+        if len(languages) > 1:
+            raise self._error(f"applies_to names files of several languages ({', '.join(sorted(languages))}).", rule.entries["applies_to"].line,
+                              "A rule checks one language: split it into one rule per language.")
+        return next(iter(languages)) if languages else default
+
+    def _file_kinds(self, section: IniSection, key: str) -> frozenset[str] | None:
+        """
+            Read an `applies_to` / `where.file_kind` value: kinds (`c`, `h`, `make`, `other`, `c:source`), a language
+            (`c`, `c:*`) or `any` (plan 20, section 3.1). Every kind must belong to the language of the rule, or be
+            `other`; `any` keeps meaning every kind.
 
             Parameters
             ----------
@@ -331,25 +499,29 @@ class RuleFileReader:
 
             Returns
             ----------
-            frozenset[FileKind] | None
+            frozenset[str] | None
                 The kinds, or None when absent.
 
             Raises
             ----------
             RuleDefinitionError
-                A kind is unknown.
+                A kind is unknown, or belongs to another language.
         """
         items: tuple[str, ...] = self._list(section, key)
         if not items:
             return None
-        if ANY_FILE_KIND in items:
-            return frozenset(FileKind)
-        kinds: set[FileKind] = set()
+        kinds: set[str] = set()
         for item in items:
-            try:
-                kinds.add(FileKind(item))
-            except ValueError:
-                raise self._error(f"Unknown file kind '{item}' in {key}.", section.entries[key].line, "Expected c, h, make, other or any.") from None
+            resolved: frozenset[str] | None = self.kinds.resolve(item)
+            if resolved is None:
+                expected: str = ", ".join(sorted(self.kinds.of_language(self.language))) + ", other or any"
+                raise self._error(f"Unknown file kind '{item}' in {key}.", section.entries[key].line, f"Expected {expected}.")
+            if item.strip() != ANY_FILE_KIND:
+                foreign: list[str] = sorted(kind for kind in resolved if kind != OTHER_KIND and self.kinds.language_of(kind) != self.language)
+                if foreign:
+                    raise self._error(f"File kind '{item}' in {key} belongs to language {self.kinds.language_of(foreign[0])}, not {self.language}.", section.entries[key].line,
+                                      "A rule checks the files of its own language: put it in a ruleset of that language.")
+            kinds.update(resolved)
         return frozenset(kinds)
 
     # ------------------------------------------------------------------
@@ -416,9 +588,58 @@ class RuleFileReader:
             )
         return arguments
 
+    def _vocabulary(self) -> Any:
+        """
+            Vocabulary the kinds of a rule are read with: None for C (its rules name the C enums), else the vocabulary
+            of the frontend of the rule's language (plan 21, section 4.3).
+
+            Returns
+            ----------
+            Vocabulary | None
+                The vocabulary, or None for C and for a language without frontend.
+        """
+        if self.language == C_LANGUAGE:
+            return None
+        frontend: Any = self.languages.frontend(self.language)
+        return frontend.vocabulary if frontend is not None else None
+
+    def _vocabulary_items(self, section: IniSection, key: str, known: frozenset[str], label: str) -> frozenset[str]:
+        """
+            Read a list of kinds or contexts named with the vocabulary of the rule's language.
+
+            Parameters
+            ----------
+            section : IniSection
+                The `[check:*]` section.
+            key : str
+                The key (`where.node`, `where.context`, `where.not_context`).
+            known : frozenset[str]
+                Names of the vocabulary.
+            label : str
+                What the names are (`node kind`, `context`).
+
+            Returns
+            ----------
+            frozenset[str]
+                The names.
+
+            Raises
+            ----------
+            RuleDefinitionError
+                A name is unknown to the language.
+        """
+        items: tuple[str, ...] = self._list(section, key)
+        for item in items:
+            if item not in known:
+                close: list[str] = difflib.get_close_matches(item, sorted(known), n=1)
+                hint: str = f"Did you mean '{close[0]}'?" if close else ("Known: " + ", ".join(sorted(known)) + "." if known else f"Language {self.language} has none.")
+                raise self._error(f"Invalid value for '{key}': '{item}' is not a {label} of language {self.language}.", section.entries[key].line, hint)
+        return frozenset(items)
+
     def _read_selection(self, section: IniSection, primitive: Primitive, check_id: str) -> Selection:
         """
-            Read the `target` and `where.*` keys of a check.
+            Read the `target` and `where.*` keys of a check. On a language other than C, targets, node kinds and
+            contexts are names of the vocabulary of its frontend (plan 21, section 4.3).
 
             Parameters
             ----------
@@ -439,9 +660,11 @@ class RuleFileReader:
             RuleDefinitionError
                 A key is not supported by the primitive or has an invalid value.
         """
+        vocabulary: Any = self._vocabulary()
+        targets: tuple[str, ...] = primitive.accepted_targets(vocabulary)
         target: str | None = section.text("target")
-        if target is not None and target not in primitive.targets:
-            hint: str = f"Expected one of: {', '.join(primitive.targets)}." if primitive.targets else f"{primitive.kind} takes no target."
+        if target is not None and target not in targets:
+            hint: str = f"Expected one of: {', '.join(targets)}." if targets else f"{primitive.kind} takes no target."
             raise self._error(f"Invalid target '{target}' for check '{check_id}'.", section.entries["target"].line, hint)
         values: dict[str, Any] = {}
         for key, entry in section.entries.items():
@@ -456,6 +679,10 @@ class RuleFileReader:
                 match where:
                     case "file_kind":
                         values["file_kinds"] = self._file_kinds(section, key)
+                    case "context" | "not_context" if vocabulary is not None:
+                        values["contexts" if where == "context" else "not_contexts"] = self._vocabulary_items(section, key, vocabulary.contexts, "context")
+                    case "node" if vocabulary is not None:
+                        values["nodes"] = self._vocabulary_items(section, key, vocabulary.node_names, "node kind")
                     case "context" | "not_context":
                         values["contexts" if where == "context" else "not_contexts"] = frozenset(CodeContext(item) for item in self._list(section, key))
                     case "node":
@@ -467,6 +694,29 @@ class RuleFileReader:
             except (ValueError, re.error) as error:
                 raise self._error(f"Invalid value for '{key}': {error}.", entry.line) from None
         return Selection(target=target, **values)
+
+    def _language_spec(self, primitive: Primitive, spec: ArgumentSpec | None) -> ArgumentSpec | None:
+        """
+            Specification of a parameter for the rule's language: on a language other than C, a parameter of
+            `Primitive.vocabulary_parameters` takes the token or node names of the frontend vocabulary as choices.
+
+            Parameters
+            ----------
+            primitive : Primitive
+                The primitive of the check.
+            spec : ArgumentSpec | None
+                The specification the primitive declares.
+
+            Returns
+            ----------
+            ArgumentSpec | None
+                The specification to coerce with (None when the key is unknown).
+        """
+        vocabulary: Any = self._vocabulary()
+        if spec is None or vocabulary is None or spec.name not in primitive.vocabulary_parameters:
+            return spec
+        names: frozenset[str] = vocabulary.token_names if primitive.vocabulary_parameters[spec.name] == "token" else vocabulary.node_names
+        return dataclasses.replace(spec, choices=tuple(sorted(names)))
 
     def _read_parameters(self, section: IniSection, primitive: Primitive, arguments: Mapping[str, ArgumentSpec]) -> dict[str, ParameterValue]:
         """
@@ -497,7 +747,7 @@ class RuleFileReader:
         for key, entry in section.entries.items():
             if key in CHECK_GENERIC_KEYS or key.startswith(WHERE_PREFIX):
                 continue
-            spec: ArgumentSpec | None = primitive.parameter(key)
+            spec: ArgumentSpec | None = self._language_spec(primitive, primitive.parameter(key))
             if spec is None:
                 raise self._error(f"Unknown key '{key}' for {primitive.kind} in [{section.name}].", entry.line, _suggest(key, known | CHECK_GENERIC_KEYS))
             if entry.is_empty:
@@ -591,12 +841,22 @@ class RuleFileReader:
             if kind is None:
                 raise self._error(f"Check '{check_id}' has no kind.", section.line)
             if kind in RESERVED_KINDS:
-                raise self._error(f"kind = {kind} is not supported yet.", section.entries["kind"].line, "Use a primitive of the catalogue.")
-            if kind not in PRIMITIVES:
-                raise self._error(f"Unknown primitive '{kind}'.", section.entries["kind"].line, f"Available: {', '.join(sorted(PRIMITIVES))}.")
+                raise self._error(f"kind = {kind} is not supported: checks are primitives of the catalogue or of an addon.", section.entries["kind"].line,
+                                  "Use a primitive of the catalogue, or one of an enabled addon (kind = <addon>:<name>).")
+            try:
+                entry = self.primitives.resolve(kind, packages=self._search_packages())
+            except RegistryError as error:
+                hint: str = ("Did you mean " + " or ".join(f"'{item}'" for item in error.suggestions) + "?") if error.suggestions else \
+                    f"Available: {', '.join(sorted(item.name for item in self.primitives.items(VANILLA_PACKAGE)))}."
+                raise self._error(f"Unknown primitive '{kind}'.", section.entries["kind"].line, hint) from None
+            kind = entry.name if entry.package == VANILLA_PACKAGE else entry.qualified
             if section.text("entry") is not None:
                 raise self._error("'entry' is only used by kind = python or plugin.", section.entries["entry"].line)
-            primitive: Primitive = PRIMITIVES[kind]
+            primitive: Primitive = entry.item
+            if not primitive.accepts_language(self.language):
+                raise self._error(f"Primitive {entry.qualified} does not support language {self.language}.", section.entries["kind"].line,
+                                  "Languages it supports: " + ", ".join(primitive.supported_languages()) + ".")
+            frontend: Any = self.languages.frontend(self.language)
             detection: Detection | None = self._enum(section, "detection", Detection, None)
             if (detection or rule_detection) is Detection.MANUAL and kind != "manual_review":
                 raise self._error(f"Check '{check_id}' is manual but its kind is '{kind}'.", section.line, "Manual checks use kind = manual_review.")
@@ -607,10 +867,22 @@ class RuleFileReader:
             fix_kind: str | None = section.text("fix.kind")
             if fix is not FixApplicability.NONE and fix_kind is None:
                 raise self._error(f"Check '{check_id}' has fix = {fix} but no fix.kind.", section.line)
-            if fix_kind is not None and fix_kind not in FIX_KINDS:
-                close: list[str] = difflib.get_close_matches(fix_kind, sorted(FIX_KINDS), n=1)
-                hint: str = f"Did you mean '{close[0]}'?" if close else "Known fix kinds: " + ", ".join(sorted(FIX_KINDS)) + "."
-                raise self._error(f"Check '{check_id}' has an unknown fix.kind '{fix_kind}'.", section.entries["fix.kind"].line, hint)
+            if fix_kind is not None:
+                try:
+                    fixer_entry = self.fixers.resolve(fix_kind, packages=self._search_packages())
+                except RegistryError as error:
+                    names: list[str] = sorted(item.name for item in self.fixers.items(VANILLA_PACKAGE))
+                    close: list[str] = difflib.get_close_matches(fix_kind, names, n=1)
+                    hint = f"Did you mean '{close[0]}'?" if close else "Known fix kinds: " + ", ".join(names) + "."
+                    raise self._error(f"Check '{check_id}' has an unknown fix.kind '{fix_kind}'.", section.entries["fix.kind"].line, hint) from None
+                fix_kind = fixer_entry.name if fixer_entry.package == VANILLA_PACKAGE else fixer_entry.qualified
+                fixer_languages: tuple[str, ...] = self.fixer_languages.get(fix_kind, ("*",))
+                if "*" not in fixer_languages and self.language not in fixer_languages:
+                    raise self._error(f"Fixer {fixer_entry.qualified} does not support language {self.language}.", section.entries["fix.kind"].line,
+                                      "Languages it supports: " + ", ".join(fixer_languages) + ".")
+            if fix is FixApplicability.SAFE and frontend is not None and frontend.verifier() is None:
+                raise self._error(f"Check '{check_id}' has fix = safe, but language {self.language} has no fix verifier.", section.entries["fix"].line,
+                                  "Use fix = unsafe: safe fixes need a verifier of the language.")
             check: CheckDefinition = CheckDefinition(
                 id=check_id,
                 kind=kind,
@@ -626,8 +898,14 @@ class RuleFileReader:
                 fix_kind=fix_kind,
                 line=section.line,
             )
+            needed: Layer = primitive.required_layer(check)
+            if frontend is not None and needed not in frontend.layers:
+                provided: str = max(frontend.layers).name if frontend.layers else "nothing"
+                raise self._error(f"Language {self.language} provides {provided} only; {entry.qualified} needs {needed.name}.", section.entries["kind"].line)
             try:
-                bind_parameters(primitive, check, {name: spec.default for name, spec in arguments.items()})
+                bound: dict[str, Any] = bind_parameters(primitive, check, {name: spec.default for name, spec in arguments.items()})
+                if frontend is not None and Layer.TOKENS in frontend.layers:
+                    primitive.check_vocabulary(check, bound, self.language, frontend.vocabulary)
             except ValueError as error:
                 raise self._error(f"Invalid check '{check_id}': {error}.", section.line) from None
             checks.append(check)
@@ -767,9 +1045,11 @@ class RuleFileReader:
             examples.append(ExampleDefinition(example_id, kind, section.text("description") or "", expect, tuple(example_files)))
         return examples
 
-    def read(self, category: str, name: str, builtin: bool) -> RuleDefinition:
+    def read(self, category: str, name: str, builtin: bool, package: str = PROJECT_PACKAGE, ruleset: str | None = None, language: str = "c") -> RuleDefinition:
         """
-            Validate the whole file and build the rule.
+            Validate the whole file and build the rule. Its qualified ID comes from where it is loaded from:
+            `<package>:<set>/<category>/<name>` for a rule of a set, `project:<category>/<name>` for a custom rule
+            (plan 22, section 4.1).
 
             Parameters
             ----------
@@ -779,6 +1059,12 @@ class RuleFileReader:
                 Rule name expected from the file location.
             builtin : bool
                 Whether the rule ships with JCCS.
+            package : str
+                Package of the rule (`jccs`, `project`).
+            ruleset : str | None
+                Set of the rule (None for a custom rule).
+            language : str
+                Language of the set (custom rules: `c`).
 
             Returns
             ----------
@@ -790,8 +1076,10 @@ class RuleFileReader:
             RuleDefinitionError
                 The content is not a valid rule.
         """
+        self.language = language
+        self.package = package
         for section_name, section in self.document.sections.items():
-            if section_name not in ("rule", "epitech") and not section_name.startswith(("argument:", "check:", "example:")):
+            if section_name not in ("rule", "epitech", "standard") and not section_name.startswith(("argument:", "check:", "example:")):
                 raise self._error(f"Unknown section [{section_name}].", section.line)
         rule: IniSection | None = self.document.sections.get("rule")
         if rule is None:
@@ -807,9 +1095,30 @@ class RuleFileReader:
         for key, since in RULE_KEY_SCHEMAS.items():
             if key in rule.entries and int(schema) < since:
                 raise self._error(f"The key '{key}' needs schema {since}.", rule.entries[key].line, f"Set 'schema = {RULE_SCHEMA_VERSION}'.")
-        rule_id: str | None = rule.text("id")
-        if rule_id != f"{category}/{name}":
-            raise self._error(f"Rule id '{rule_id}' does not match its location '{category}/{name}'.", rule.entries["id"].line if "id" in rule.entries else rule.line)
+        for section_name, since in RULE_SECTION_SCHEMAS.items():
+            if section_name in self.document.sections and int(schema) < since:
+                raise self._error(f"The section [{section_name}] needs schema {since}.", self.document.sections[section_name].line, f"Set 'schema = {RULE_SCHEMA_VERSION}'.")
+        written_language: str | None = rule.text("language")
+        if written_language is not None:
+            if written_language not in self.languages.languages:
+                raise self._error(f"Unknown language '{written_language}'.", rule.entries["language"].line, "Languages: " + ", ".join(self.languages.languages) + ".")
+            if package != PROJECT_PACKAGE and written_language != language:
+                raise self._error(f"The rule says language {written_language}, but its ruleset checks {language}.", rule.entries["language"].line)
+            self.language = language = written_language
+        elif package == PROJECT_PACKAGE:
+            self.language = language = self._custom_language(rule, language)
+        requires: tuple[str, ...] = self._requires(rule)
+        local_id: str | None = rule.text("id")
+        if local_id != f"{category}/{name}":
+            raise self._error(f"Rule id '{local_id}' does not match its location '{category}/{name}'.", rule.entries["id"].line if "id" in rule.entries else rule.line)
+        restriction: tuple[str, ...] = self._list(rule, "rulesets")
+        if restriction and package != PROJECT_PACKAGE:
+            raise self._error("Only custom rules may restrict themselves with 'rulesets'.", rule.entries["rulesets"].line)
+        for item in restriction:
+            if not IDENTIFIER_PATTERN.fullmatch(item.partition(PACKAGE_SEPARATOR)[2] or item):
+                raise self._error(f"Invalid ruleset name '{item}' in 'rulesets'.", rule.entries["rulesets"].line, "Write set names such as 'linux, gnu'.")
+        rule_id: str = f"{package}{PACKAGE_SEPARATOR}{ruleset}/{local_id}" if ruleset is not None else f"{package}{PACKAGE_SEPARATOR}{local_id}"
+        standard: StandardInfo = read_standard(self.document.sections.get("standard"), self.display)
         severity: SeverityLevel | None = self._enum(rule, "severity", SeverityLevel, None)
         if severity is None:
             raise self._error("The rule has no severity.", rule.line, "Expected one of: info, minor, major, fatal.")
@@ -840,13 +1149,13 @@ class RuleFileReader:
             category=category,
             name=name,
             source=self.display,
-            builtin=builtin,
+            origin="builtin" if package == VANILLA_PACKAGE else "custom" if package == PROJECT_PACKAGE else f"addon:{package}",
             code=rule.text("code") or epitech.ref or rule_id,
             title=rule.text("title") or name.replace("_", " ").capitalize(),
             summary=rule.text("summary") or "",
             rationale=rule.text("rationale") or "",
             advice=rule.text("advice") or "",
-            applies_to=self._file_kinds(rule, "applies_to") or frozenset({FileKind.C, FileKind.H}),
+            applies_to=self._file_kinds(rule, "applies_to") or self.kinds.of_language(language),
             severity=severity,
             detection=detection,
             status=status,
@@ -863,10 +1172,44 @@ class RuleFileReader:
             arguments=MappingProxyType(arguments),
             checks=tuple(checks),
             examples=tuple(examples),
+            requires=requires,
+            package=package,
+            ruleset=ruleset,
+            language=language,
+            rulesets=restriction,
+            standard=standard,
         )
 
 
-def load_rule_file(path: Path, categories_root: Path, *, builtin: bool) -> RuleDefinition:
+
+def reader_registries(addons: Any) -> dict[str, Any]:
+    """
+        Registries a `RuleFileReader` uses for a run with addons (plan 21): file kinds, primitives, fixer names,
+        languages and package versions.
+
+        Parameters
+        ----------
+        addons : Any
+            `AddonSet`, or None for vanilla.
+
+        Returns
+        ----------
+        dict[str, Any]
+            Keyword arguments of `RuleFileReader` (empty for vanilla).
+    """
+    if addons is None or not len(addons):
+        return {}
+    return {
+        "kinds": addons.kinds,
+        "primitives": addons.primitives,
+        "fixers": addons.fixer_names,
+        "languages": addons.languages,
+        "packages": MappingProxyType({VANILLA_PACKAGE: PROGRAM_VERSION, **addons.versions}),
+        "fixer_languages": addons.fixer_languages,
+    }
+
+def load_rule_file(path: Path, categories_root: Path, *, builtin: bool, package: str | None = None, ruleset: str | None = None, language: str = "c",
+                   addons: Any = None) -> RuleDefinition:
     """
         Load one rule file located at `<categories_root>/<category>/<name>.ini`.
 
@@ -875,9 +1218,17 @@ def load_rule_file(path: Path, categories_root: Path, *, builtin: bool) -> RuleD
         path : Path
             The rule file.
         categories_root : Path
-            Directory holding the category directories.
+            Directory holding the category directories (a ruleset folder, or a custom rules directory).
         builtin : bool
             Whether the rule ships with JCCS.
+        package : str | None
+            Package of the rule (None: `jccs` for a built-in rule, `project` for a custom one).
+        ruleset : str | None
+            Set of the rule (None for a custom rule).
+        language : str
+            Language of the set.
+        addons : Any
+            `AddonSet` of the run, whose primitives, fixers, file kinds and languages the rule may use (None: vanilla).
 
         Returns
         ----------
@@ -903,12 +1254,15 @@ def load_rule_file(path: Path, categories_root: Path, *, builtin: bool) -> RuleD
         text: str = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise RuleDefinitionError(f"Cannot read the rule file: {error}.", path=display) from None
-    return RuleFileReader(path, text, display).read(category, name, builtin)
+    owner: str = package or (BUILTIN_PACKAGE if builtin else PROJECT_PACKAGE)
+    return RuleFileReader(path, text, display, **reader_registries(addons)).read(category, name, builtin, owner, ruleset, language)
 
 
-def load_rule_text(text: str, category: str, name: str, *, base_directory: Path | None = None) -> RuleDefinition:
+def load_rule_text(text: str, category: str, name: str, *, base_directory: Path | None = None, package: str = PROJECT_PACKAGE, ruleset: str | None = None, language: str = "c",
+                   addons: Any = None) -> RuleDefinition:
     """
-        Load a rule from text (used by tests and by `rule --validate` on unsaved content).
+        Load a rule from text, as a custom rule `project:<category>/<name>` (used by tests and by `rule --validate`
+        on unsaved content).
 
         Parameters
         ----------
@@ -920,6 +1274,14 @@ def load_rule_text(text: str, category: str, name: str, *, base_directory: Path 
             Name of the rule.
         base_directory : Path | None
             Directory used to resolve fixtures and word files.
+        package : str
+            Package of the rule (`project` by default; `jccs` for a rule of a built-in set).
+        ruleset : str | None
+            Set of the rule (None for a custom rule).
+        language : str
+            Language of the set.
+        addons : Any
+            `AddonSet` of the run, whose primitives, fixers, file kinds and languages the rule may use (None: vanilla).
 
         Returns
         ----------
@@ -934,4 +1296,4 @@ def load_rule_text(text: str, category: str, name: str, *, base_directory: Path 
             The text breaks the INI dialect.
     """
     path: Path = (base_directory or Path(".")) / category / f"{name}.ini"
-    return RuleFileReader(path, text, f"{category}/{name}.ini").read(category, name, builtin=False)
+    return RuleFileReader(path, text, f"{category}/{name}.ini", **reader_registries(addons)).read(category, name, ruleset is not None, package, ruleset, language)

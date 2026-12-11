@@ -5,6 +5,8 @@
 #   make install                         (venv + jccs launcher in ~/.local/bin)
 #   make install PREFIX=/usr/local/bin   (launcher elsewhere; may need sudo)
 #   make install-bin / uninstall-bin     (launcher only)
+#   make tests                           (JCCS suite, then every official addon suite)
+#   make tests-addons                    (official addon suites only)
 # ============================================================
 
 # ------------------------------------------------------------
@@ -78,10 +80,30 @@ uninstall-bin:
 # TESTS
 # ------------------------------------------------------------
 
+# Official addons of the repository (plan 18, section 3.4): every addons/jccs-<name>/ folder with a pyproject.toml.
+ADDON_DIRS		:= $(patsubst %/pyproject.toml,%,$(wildcard addons/jccs-*/pyproject.toml))
+
 tests:
 	@echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Running unit tests (JarTest)$(NC)"
 	@$(UV) run python -m tests
 	@echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Unit tests passed$(NC)"
+	@make --no-print-directory tests-addons
+
+# Suite of each official addon, in its own process, from its folder, with the addon on the module path (ADD-21).
+tests-addons:
+	@status=0; \
+	for dir in $(ADDON_DIRS); do \
+		echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Running the suite of $$dir$(NC)"; \
+		if [ ! -f "$$dir/tests/__main__.py" ]; then \
+			echo -e "$(RED) [TESTS] ($(SCRIPT_NAME)) $$dir has no tests/__main__.py$(NC)"; status=1; continue; \
+		fi; \
+		if (cd "$$dir" && PYTHONPATH="$(CURDIR)/$$dir" JCCS_ADDON_PATH="$(CURDIR)/$$dir" $(UV) run --project "$(CURDIR)" python -m tests); then \
+			echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Suite of $$dir passed$(NC)"; \
+		else \
+			echo -e "$(RED) [TESTS] ($(SCRIPT_NAME)) Suite of $$dir failed$(NC)"; status=1; \
+		fi; \
+	done; \
+	exit $$status
 
 # ------------------------------------------------------------
 # DOCUMENTATION
@@ -90,6 +112,12 @@ tests:
 docs:
 	@echo -e "$(YELLOW) [DOCS] ($(SCRIPT_NAME)) Generating the reference pages of docs/$(NC)"
 	@$(UV) run python scripts/generate_docs.py
+	@for dir in $(ADDON_DIRS); do \
+		if [ -f "$$dir/scripts/generate_docs.py" ]; then \
+			echo -e "$(YELLOW) [DOCS] ($(SCRIPT_NAME)) Generating the rule pages of $$dir$(NC)"; \
+			PYTHONPATH="$(CURDIR)/$$dir" $(UV) run python "$$dir/scripts/generate_docs.py" || exit 1; \
+		fi; \
+	done
 	@echo -e "$(GREEN) [DOCS] ($(SCRIPT_NAME)) Reference pages up to date$(NC)"
 
 # ------------------------------------------------------------
@@ -108,5 +136,5 @@ clean:
 
 .PHONY: \
 	install update uninstall reinstall install-bin uninstall-bin \
-	tests docs \
+	tests tests-addons docs \
 	clean

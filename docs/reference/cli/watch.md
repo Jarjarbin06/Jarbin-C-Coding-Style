@@ -14,6 +14,7 @@ in the order of `jccs watch --help`.
 - [`--root`](#--root)
 - [`--exclude`](#--exclude)
 - [`--only`](#--only)
+- [`--ruleset`](#--ruleset)
 - [`--silent`](#--silent)
 - [`--config`](#--config)
 - [`--format`](#--format)
@@ -86,17 +87,32 @@ jccs watch --exclude src
 
 ## `--only`
 
-| Syntax                             | Default | Since |
-|------------------------------------|---------|-------|
-| `-R, --only <category> <rule> ...` | none    | 2.2.0 |
+| Syntax                      | Default | Since |
+|-----------------------------|---------|-------|
+| `-R, --only <selector> ...` | none    | 2.2.0 |
 
-Restrict this run to specific rule(s). Takes one or more `<category>` `<rule>` groups after the flag. Can be given
-several times; the values add up.
+Restrict this run to specific rule(s): qualified IDs, groups such as jccs:epitech/functions/*, codes or code patterns
+such as C-F*. Takes one or more `<selector>` values after the flag. Can be given several times; the values add up.
 
 Example:
 
 ```bash
-jccs watch -R functions function_length
+jccs watch -R C-F4 C-F5
+```
+
+## `--ruleset`
+
+| Syntax                       | Default | Since |
+|------------------------------|---------|-------|
+| `--ruleset <[language=]set>` | none    | 3.0.0 |
+
+Ruleset of a language for this run (repeatable): linux, or c=linux; wins over [rulesets]. Can be given several times;
+the values add up.
+
+Example:
+
+```bash
+jccs watch --ruleset linux
 ```
 
 ## `--silent`
@@ -129,11 +145,12 @@ jccs watch --config src
 
 ## `--format`
 
-| Syntax                  | Default | Since |
-|-------------------------|---------|-------|
-| `-f, --format <format>` | `text`  | 2.2.0 |
+| Syntax                      | Default | Since |
+|-----------------------------|---------|-------|
+| `-f, --format <text\|json>` | `text`  | 2.2.0 |
 
-Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH.
+Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH. `<format>` is one of `text`,
+`json`.
 
 Example:
 
@@ -419,7 +436,7 @@ jccs watch --on-change 'make -s'
 ## Global flags
 
 These flags of `jccs` are also accepted after `watch`: [`-h`](global.md#-h), [`--help`](global.md#--help),
-[`--no-color`](global.md#--no-color), [`--clean`](global.md#--clean), [`--clean-all`](global.md#--clean-all).
+[`--no-color`](global.md#--no-color), [`--no-addons`](global.md#--no-addons), [`--clean`](global.md#--clean).
 
 ## Exit codes
 

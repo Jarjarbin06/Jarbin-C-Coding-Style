@@ -1,8 +1,9 @@
 # analysis
 
 Code:    sources/analysis/
-Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md
-Checked: 2026-12-07
+Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
+         devs/plans/20-language-frontends.md
+Checked: 2026-12-11
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
@@ -13,8 +14,9 @@ preprocessor directives, an error-tolerant syntax tree per C/H file, per-file fa
 a `ProjectContext` whose cross-file indexes are built from those facts only.
 
 - It MUST depend only on `sources/enums.py`, `sources/constants.py` (shared constants such as `EOL_PATTERN`,
-  `KEYWORDS`, `UTF8_BOM`), `sources/errors/control.py:ParseError` and the standard library. It imports no other JCCS
-  package.
+  `KEYWORDS`, `UTF8_BOM`), `sources/errors/control.py:ParseError`, `sources/languages/kinds.py` (file kinds) and the
+  standard library. `project.py:build_project_context` also imports `sources/languages/registry.py` inside the
+  function, because the frontends of `sources/languages/` import this package (`languages.md` §1).
 - It MUST NOT read the disk: callers pass bytes (`sources/engine/scanner.py:load_files` reads them).
 - It MUST NOT raise on bad input: invalid UTF-8, unterminated literals and unparsable regions become flags, tokens or
   `ERROR` nodes.
@@ -43,7 +45,8 @@ keys files with `dependency_digest`), `sources/rules/primitives/` (reads it), `s
 ```text
 {path: bytes}, optional facts and lexical_names by path
   -> project.py:build_project_context
-       -> source.py:build_source_file          SourceFile (decoded text, lines, kind)
+       -> languages/kinds.py:assign_kind       kind of each file ([files] entries, claims of the checked languages)
+       -> source.py:build_source_file          SourceFile (decoded text, lines, kind, language)
        -> facts.py:lexical_typedef_names       per C/H file without given names:
             unit.py:lex_unit -> lexer.py:tokenize, parser.py:collect_typedef_names
        union of the names                      ProjectContext.type_names
@@ -73,8 +76,11 @@ uses it to re-analyse one file of a larger project (`sources/fixers/engine.py:_s
 | NUL byte               | `binary` set, `text` empty                             |
 | `skipped` reason given | Content not decoded (oversize files from the scanner)  |
 
-- File kind (`source.py:detect_file_kind`): `.c`, `.h`, `.mk` by extension, `Makefile`/`makefile`/`GNUmakefile` by
-  name, `other` for the rest. Only `c` and `h` files are lexed and parsed (`SourceFile.is_c_like`).
+- File kind and language: `build_project_context` passes the kind from `sources/languages/kinds.py:assign_kind` and
+  its language (`KindRegistry.language_of`) to `build_source_file`. Called without them, `build_source_file` uses
+  `source.py:detect_file_kind`, which is `assign_kind` over the vanilla kinds: `c`, `h`, `make` or `other`
+  (`languages.md` §3). `SourceFile.kind` is a `str`; `SourceFile.language` is `c`, `make` or `""` for `other`.
+- Only files of language `c` are lexed and parsed (`SourceFile.is_c_like`, which tests `language == "c"`).
 - Lines (`source.py:split_lines`): one `Line` per physical line with its start offset, its text without end of line,
   and the end of line itself (`\n`, `\r\n`, `\r`, or `""` for a last line without one). A file ending with a line
   break has no extra empty line.
@@ -141,7 +147,8 @@ nodes and the derived data rules need (storage, parameters, variadic, empty para
 ## 9. Project context
 
 `project.py:ProjectContext` is the whole project: `files` by relative POSIX path, `units` (`LazyUnits`),
-`type_names`, `facts` (`FileFacts` of every C/H file) and indexes by name built from the facts only.
+`type_names`, `facts` (`FileFacts` of every C/H file), indexes by name built from the facts only, and `languages`
+(the `sources/languages/registry.py:LanguageRegistry` of the run).
 
 | Index                  | Value by name                                                     |
 |------------------------|-------------------------------------------------------------------|
@@ -157,11 +164,17 @@ nodes and the derived data rules need (storage, parameters, variadic, empty para
 `project.py:Located` pairs a fact with the path of its file (`path`, `item`). Facts carry no path and no line, so a
 primitive that needs a node or a position reads the unit of its own file.
 
-Queries for cross-file rules: `file`, `unit`, `files_of_kind`, `function_exists`, `is_called`, `callers`,
-`is_used_outside`, `resolve_include` (accepts `Include` and `IncludeFact`), `included_files` (project files included
-directly or through other included files, sorted, the file itself excluded), `dependency_digest`. The context is
-immutable (mapping proxies); a fixed project is a new context. `_memo` keeps derived indexes (files by name, resolved
-includes, name digests) built on first use.
+Queries for cross-file rules: `file`, `unit`, `language_unit`, `files_of_kind`, `files_of_language`, `function_exists`,
+`is_called`, `callers`, `is_used_outside`, `resolve_include` (accepts `Include` and `IncludeFact`), `included_files`
+(project files included directly or through other included files, sorted, the file itself excluded),
+`dependency_digest`. The context is immutable (mapping proxies); a fixed project is a new context. `_memo` keeps derived
+indexes (files by name, resolved includes, name digests) built on first use. `language_unit(path)` returns the unit of
+any file from the frontend of its language: the `CUnit` of a C file, otherwise `LanguageFrontend.analyse` with the hints
+of that language (`language_hints`), kept in `_memo`; None for `other`, binary and skipped files, and for a file whose
+frontend raised (`analysis_failure`, `hints_failure`); a `ConfigError` of `hints` propagates. `frontend(language)` is
+the frontend configured with the `[addon:<name>]` values of its addon (`addon_settings`) and the texts of the project
+files its language declares (`project_files`, given by `build_project_context(project_files=)`); `languages.md` §4.6
+and §4.7.
 
 ### 9.1 Facts
 
@@ -195,6 +208,9 @@ they are never parsed twice. `LazyUnits.built` lists the paths whose unit exists
 | `facts`            | Known `FileFacts` by path; MUST come from the same content and the same project type names |
 | `lexical_names`    | Known `lexical_typedef_names` by path (same content); other files are lexed                |
 | `extra_type_names` | Typedef names declared outside `contents` (re-analysis of one file by the fix engine)      |
+| `languages`        | `LanguageRegistry` of the run; None: `sources/languages/registry.py:VANILLA_LANGUAGES`     |
+| `checked`          | Languages checked; files of the others are `other` (None: every language of the registry)  |
+| `file_kinds`       | `[files]` entries as (glob, value), applied before the claims of the languages             |
 
 ### 9.3 Dependency digest
 
@@ -240,7 +256,9 @@ LIMIT:     no preprocessing: macros are not expanded, conditionals are not evalu
 LIMIT:     a typedef from an unseen header is unknown unless it ends in `_t` or is in `STANDARD_TYPE_NAMES`;
 declarations using it may parse as expressions.
 LIMIT:     `CUnit.offset_contexts` scans span lists linearly; cost grows with the number of functions per file.
-LIMIT:     only `.c` and `.h` files get a `CUnit`; Makefiles and other files are text only.
+LIMIT:     only files of language `c` get a `CUnit`; `unit(path)` returns None for the others, and
+`language_unit(path)` gives a Makefile its `TextUnit` (`languages.md` §4).
+LIMIT:     the C indexes (`function_definitions` and the others) stay fields of `ProjectContext`; `project.index("c")`
+of plan 20 (LANG-06) does not exist.
 LIMIT:     the dependency digest is conservative: any change of a declaration of a name the file writes changes it,
 even when no check reads that declaration (`project.py:dependency_digest`).
-TODO:      plan 04 still names tree-sitter (SRC-01) while the code is the hand-written parser; update the plan.

@@ -2,7 +2,7 @@
 
 Code:    sources/ui/
 Plans:   17-terminal-ui.md, 02-cli-specification.md, flags.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  accepted
 Version: 2.2.0
 Prefix:  UIC-
@@ -47,7 +47,7 @@ Fix journal), the writes, packaging, budgets and tests. Measured against the com
 | `prompt`                  | Status file written after runs                                     | Snippet per shell (`--shell`), `--symbols`, `--status` preview, install instructions          |
 | Global flags              | `--no-color` (monochrome)                                          | `--completion` install, `--paths`, `--clean`, `--clean-all`, `--restore`, `--clean-backups`, `--version`, `--help` |
 | Configuration             | Rule settings written to `.jccs.ini`                               | `[jccs]`, `[paths]`, `[rules]`, `[history]`, `[limits]`, `[watch]`, `[override:*]` editing; global `config.ini`; presets |
-| 2.3.0 addons              | UI-17 (package level, language filter)                             | `jccs addons` screen, `--no-addons`, addon presets, addon errors (plan 18)                     |
+| 3.0.0 addons              | UI-17 (package level, language filter)                             | `jccs addons` screen, `--no-addons`, addon presets, addon errors (plan 18)                     |
 | Shell                     | Tabs 1 to 5, palette, help, footer                                 | A home for the new areas, a command console, a jobs panel, notifications of background jobs, context menus, copy/export dialogs, unsaved-changes guard on quit, session restore |
 | Common cases              | Small terminal, no TTY, Textual missing, invalid config, tmux mouse | Read-only files, no global directory, store locked, network down, concurrent CLI run, huge projects, binary files, crash during a write, update while running, interrupted jobs |
 
@@ -67,7 +67,7 @@ Conclusion: plan 17 covers about a third of the command surface (UIC-03). The pl
      |              |                      Rule        Score       (fix)       |   Presets        Self-test
      |              |                      editor                              |   Maintenance    Info
      |              |                      Explain                             |   Paths          Shell (prompt,
-     |              |                      browser                             |   Addons (2.3.0)  completion)
+     |              |                      browser                             |   Addons (3.0.0)  completion)
      |              |                                                          |                  Logs
  Overlays, from anywhere:  Run panel (R)  Jobs panel (J)  Command console (:)  Palette (Ctrl+P)  Help (?)
                            Explain viewer (E)  Notifications drawer (N)  modals (confirm, diff, error, input, file)
@@ -108,7 +108,7 @@ when a flag has no row here (UIC-05).
 | `--clean-all`     | Project > Maintenance: Back up and remove `.JCCS`                                       | 08   |
 | `--restore`       | Project > Maintenance: backup list, Restore                                             | 08   |
 | `--clean-backups` | Project > Maintenance: delete the backups of one or every project                       | 08   |
-| `--no-addons` (2.3.0) | `jccs ui --no-addons`; Project > Addons shows the state                             | 08   |
+| `--no-addons` (3.0.0) | `jccs ui --no-addons`; Project > Addons shows the state                             | 08   |
 
 ### 4.2 `check`
 
@@ -141,6 +141,7 @@ when a flag has no row here (UIC-05).
 | `--exit-zero`                          | Console only (exit codes do not exist in the UI)                                | Console |
 | `--fix`, `--diff`, `--no-backup`       | Fixes > Session: Apply all, Preview diff, Keep a journal checkbox               | 04   |
 | `--rollback`                           | Fixes > Journals: Roll back                                                     | 04   |
+| `--unsafe-fixes`                       | Console only (the UI applies safe fixes only)                                   | Console |
 
 ### 4.3 `watch`
 
@@ -206,7 +207,11 @@ when a flag has no row here (UIC-05).
 | `test` and every flag                    | System > Self-test                                                 | 09   |
 | `info` and every flag                    | System > Info                                                      | 09   |
 | `prompt`, `--shell`, `--symbols`, `--status` | System > Shell                                                 | 09   |
-| `addons` (2.3.0)                         | Project > Addons                                                   | 08   |
+| `addons` (3.0.0), `--list`, `--show`, `--check`, `--test`, `--json` | Project > Addons (table, detail, Check, Test, Copy JSON) | 08   |
+| `--ruleset` (3.0.0, every command that has it) | Run panel > Rules: Ruleset per language; Rules tab ruleset action | 04, 06 |
+| `rule --list-rulesets` (3.0.0)           | Rules tab package and ruleset levels                               | 06   |
+| `stats --by language`, `--by ruleset` (3.0.0) | Insights > Stats sections                                     | 07   |
+| `info --addons` (3.0.0)                  | System > Info `addons` row                                         | 09   |
 
 ## 5. Parity rule
 
@@ -228,7 +233,7 @@ when a flag has no row here (UIC-05).
 | `UIC-05` | Coverage gate     | A JarTest walks `ROOT_COMMAND` and fails on a flag missing from the matrix                                 | accepted |
 | `UIC-06` | Same code paths   | A UI action calls the backend function of its command; `test` and `update` run the same entry point in a child interpreter (UIJ-02); never a shell | accepted |
 | `UIC-08` | Recording           | UI runs are not recorded in the history unless the Run panel `Record in history` is checked or the Insights action `Record a full check` runs (plans 04, 07); refines plan 17 UI-06 | accepted |
-| `UIC-07` | Console-only flags | Output-level flags (`-s`, `--super-silent`, `--extreme-silent`), `--ci`, `--exit-zero`, `--stdin`, `--no-clear` are console only | accepted |
+| `UIC-07` | Console-only flags | Output-level flags (`-s`, `--super-silent`, `--extreme-silent`), `--ci`, `--exit-zero`, `--stdin`, `--no-clear`, `--unsafe-fixes` are console only | accepted |
 
 ## 7. Invariants and limits
 

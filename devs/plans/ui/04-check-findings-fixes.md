@@ -6,7 +6,7 @@ Code:    sources/ui/run_settings.py, sources/ui/screens/run_panel.py, sources/ui
 Plans:   17-terminal-ui.md, 00-coverage.md, 01-shell-and-navigation.md, 02-jobs-and-backend.md, 03-visual-design.md,
          05-live-mode.md, 02-cli-specification.md, 05-configuration-system.md, 07-automatic-fixing.md,
          08-output-and-reporting.md
-Checked: 2026-12-09
+Checked: 2026-12-10
 Status:  accepted
 Version: 2.2.0
 Prefix:  UIK-
@@ -34,7 +34,7 @@ editor and the `-c` switch (plan 08), the shell, keymap rules and modals (plan 0
 symbols and widgets (plan 03, named here generically: badge, tile, gauge, toggle, select, list editor, banner).
 
 Console-only flags (UIC-07) are not covered: `-s`, `--super-silent`, `--extreme-silent`, `--ci`, `--exit-zero`,
-`--stdin`, `--stdin-filename`.
+`--stdin`, `--stdin-filename`, `--unsafe-fixes`.
 
 ## 2. Run settings
 
@@ -334,11 +334,15 @@ At 80x24, full width:
 
 ### 3.3 Rules
 
+- Ruleset (3.0.0, plan 22): one field per checked language, a choice among the rulesets of that language
+  (`epitech`, `linux`, `gnu` for C), default the configuration value; a change gives `--ruleset <language>=<set>`
+  and is an analysis setting (the report becomes stale). The rule tree below follows the chosen set.
 - Toggle `Only these rules`. Off: the configuration decides the active rules. On: a tree of categories and rules (code,
-  title, tags `off` for a rule disabled in the configuration, `preview`, `custom`, `addon:<name>` in 2.3.0) with
+  title, tags `off` for a rule disabled in the configuration, `preview`, `custom`, `addon:<name>` in 3.0.0) with
   tri-state check boxes.
 - `Space` toggles, `/` searches (code, id, title), `+` selects all, `-` selects none. A whole category becomes
-  `-R <category> '*'`; other selections become `-R <category> <rule>` pairs.
+  `-R <category> '*'`; other selections become `-R <category> <rule>` pairs (3.0.0: qualified selectors
+  `jccs:epitech/<category>/*` and rule codes, SET-04).
 - The count line says `12 of 87 rules`. Selecting a rule the configuration disables runs it: `-R` replaces the
   enabled set (plan 02 section 4.2); the row says `disabled in the config, runs with --only`.
 - Shortcuts that fill it: `Check only this rule` (finding and rule context menus) sets `Only these rules` to that rule
@@ -600,7 +604,7 @@ At 80x24, grouped by rule with `top 2` and `new` on:
 | `Cnt`      | `yes` when the diagnostic counts toward failure                | shown            | 6                      |
 | `Rule`     | Rule id (`functions/number_of_lines`)                          | hidden           | 1                      |
 | `Category` | Category                                                       | hidden           | 2                      |
-| `Language` | Language (2.3.0, only with addons, UI-17)                      | hidden           | 1                      |
+| `Language` | Language (3.0.0, only with addons, UI-17)                      | hidden           | 1                      |
 
 - Right-click or `.` on the header row opens the column menu (show, hide, reset widths). Shown columns and widths are
   kept per project (UIN-08).
@@ -618,7 +622,7 @@ At 80x24, grouped by rule with `top 2` and `new` on:
 | Rule         | Field, completion from the catalog, comma-separated codes | -         | view          |
 | Category     | Field, completion                                         | -         | view          |
 | Path         | Field, prefix or glob                                     | -         | view          |
-| Language     | Select (2.3.0, only with addons, UI-17)                   | -         | view          |
+| Language     | Select (3.0.0, only with addons, UI-17)                   | -         | view          |
 | Fix          | Select `any`, `safe`, `none`                              | -         | view          |
 | Search       | Field: message, code, path; substring, case-insensitive   | `/`       | view          |
 | New          | Toggle `new since last`                                   | `n`       | display       |
@@ -628,7 +632,7 @@ At 80x24, grouped by rule with `top 2` and `new` on:
 - `x` clears the view filters and `new`; it keeps `min_severity` (a run-wide display setting).
 - The count line: `14 of 17 shown  0 hidden below info  3 filtered`. `hidden` counts `min_severity`, `filtered` the
   view filters.
-- Language filter, 2.3.0: present only when the project enables addons; its values are the languages of the report
+- Language filter, 3.0.0: present only when the project enables addons; its values are the languages of the report
   (plan 18). Without addons the bar is unchanged (ADD-13).
 
 ### 5.3 Minimum severity

@@ -11,7 +11,7 @@
   Go to: Overview
   key 1
   Go to: Findings
-  key 2                                                                                                                                                       ▆▆
+  key 2
   Go to: Rules
   key 3
   Go to: Rules > Catalogue
@@ -37,8 +37,8 @@
   Go to: Project > Presets
   Go to: Project > Maintenance
   Go to: Project > Paths
+  Go to: Project > Addons
   Go to: System
-  key 8
 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
 

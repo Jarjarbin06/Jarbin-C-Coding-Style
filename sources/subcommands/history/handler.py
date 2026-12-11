@@ -7,11 +7,32 @@ from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
-from sources.constants import CONFIRMATIONS, LOCAL_TIME_FORMAT
+from sources.constants import CONFIRMATIONS, HISTORY_RESTART_NOTE, LOCAL_TIME_FORMAT
 from sources.enums import ExitCode, HistoryMetric
 from sources.errors.usage import UsageError
-from sources.insights.history_view import HISTORY_SCHEMA_VERSION, deltas, forget_result, history_payload, load_runs, local_time, parse_since
-from sources.insights.store import ForgottenProject, HistoryStore, ProjectEntry, RunRecord, StoredRun, forget_projects, global_directory, project_id
+from sources.insights.history_view import (
+    addons_text,
+    HISTORY_SCHEMA_VERSION,
+    comparable,
+    deltas,
+    forget_result,
+    history_payload,
+    load_runs,
+    local_time,
+    parse_since,
+    rulesets_text,
+)
+from sources.insights.store import (
+    ForgottenProject,
+    HistoryStore,
+    ProjectEntry,
+    RunRecord,
+    StoredRun,
+    forget_projects,
+    global_directory,
+    legacy_history_file,
+    project_id,
+)
 from sources.outputs.terminal.layout import ascii_only, terminal_width, text_table
 from sources.services import Services
 
@@ -34,6 +55,15 @@ NO_HISTORY: str = "no history yet"
 
 # Characters of a commit shown in the table.
 SHORT_COMMIT_LENGTH: int = 7
+
+# Note under the table when the listed runs used several rulesets (plan 22, section 9), newest first.
+RULESETS_NOTE: str = "Runs are compared only with the same rulesets (Delta -): {sets}."
+
+# Note under the table when the listed runs used other addons or addon versions (plan 18, section 10.5), newest first.
+ADDONS_NOTE: str = "Runs used other addons: {sets}."
+
+# Note under the chart when runs with other rulesets than the newest one are left out (plan 22, section 9).
+GRAPH_RULESETS_NOTE: str = "{count} run(s) with other rulesets left out; the chart shows the runs with {sets}."
 
 
 def _signed(value: int) -> str:
@@ -84,6 +114,12 @@ def render_runs(root: Path, runs: Sequence[StoredRun], all_scopes: bool) -> str:
     kind: str = "all runs" if all_scopes else "full runs"
     lines: list[str] = [f"jccs history  {root}  ({kind}, newest first)", ""]
     lines.extend(text_table(headers, rows, frozenset({3, 4, 5, 6, 7, 8, 10})))
+    sets: list[str] = list(dict.fromkeys(rulesets_text(run) for run in runs))
+    if len(sets) > 1:
+        lines.extend(["", RULESETS_NOTE.format(sets="; ".join(sets))])
+    addons: list[str] = list(dict.fromkeys(addons_text(run) for run in runs))
+    if len(addons) > 1:
+        lines.extend(["", ADDONS_NOTE.format(sets="; ".join(addons))])
     return "\n".join(lines) + "\n"
 
 
@@ -341,6 +377,9 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
         entries: list[ProjectEntry] = store.projects(limit) if store is not None else []
         if store is not None:
             store.close()
+        legacy_store: Path | None = legacy_history_file(directory)
+        if legacy_store is not None and not entries and not as_json:
+            services.stdout.write(HISTORY_RESTART_NOTE.format(path=legacy_store) + "\n")
         if as_json:
             services.stdout.write(json.dumps({"schema_version": HISTORY_SCHEMA_VERSION, "projects": _projects_payload(entries)}, indent=2) + "\n")
         else:
@@ -348,6 +387,7 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
         return ExitCode.OK
     graph: bool = flags["graph"].is_called
     width: int = terminal_width(services)
+    legacy: Path | None = legacy_history_file(directory)
     default_limit: int = width if graph else DEFAULT_LIMIT
     limit = int(flags["limit"].value) if flags["limit"].is_called else default_limit
     all_scopes: bool = flags["all_scopes"].is_called
@@ -356,12 +396,17 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
     if as_json:
         services.stdout.write(json.dumps(history_payload(identifier, root, runs, all_scopes), indent=2) + "\n")
         return ExitCode.OK
+    if legacy is not None and not load_runs(directory, identifier, all_scopes=True, since=None, limit=1):
+        services.stdout.write(HISTORY_RESTART_NOTE.format(path=legacy) + "\n")
     if not runs:
         services.stdout.write(NO_HISTORY + "\n")
         return ExitCode.OK
     if graph:
         metric: HistoryMetric = HistoryMetric(flags["metric"].value)
-        services.stdout.write(render_graph(runs, metric, width, ascii_only=ascii_only(services.stdout), all_scopes=all_scopes))
+        same: list[StoredRun] = [run for run in runs if comparable(run, runs[0])]
+        services.stdout.write(render_graph(same, metric, width, ascii_only=ascii_only(services.stdout), all_scopes=all_scopes))
+        if len(same) < len(runs):
+            services.stdout.write(GRAPH_RULESETS_NOTE.format(count=len(runs) - len(same), sets=rulesets_text(runs[0])) + "\n")
     else:
         services.stdout.write(render_runs(root, runs, all_scopes))
     return ExitCode.OK
