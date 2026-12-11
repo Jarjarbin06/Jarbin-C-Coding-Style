@@ -1,14 +1,8 @@
 from dataclasses import dataclass
 
 from sources.analysis.tokens import Token
+from sources.constants import CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS
 from sources.enums import TokenKind
-
-
-# Directives that open a conditional block.
-CONDITIONAL_OPENERS: frozenset[str] = frozenset({"if", "ifdef", "ifndef"})
-
-# Directives that continue a conditional block at the level of its opener.
-CONDITIONAL_BRANCHES: frozenset[str] = frozenset({"else", "elif", "elifdef", "elifndef"})
 
 
 @dataclass(frozen=True, slots=True)

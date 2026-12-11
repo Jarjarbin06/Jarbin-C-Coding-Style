@@ -9,10 +9,10 @@ from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.addons.discovery import DISABLE_ADDONS_VARIABLE, AddonCandidate
+from sources.addons.discovery import AddonCandidate
 from sources.addons.install import install_command
 from sources.application import main
-from sources.constants import ADDONS_SCHEMA_VERSION, CONFIG_FILE_NAME, GLOBAL_CONFIG_FILE_NAME
+from sources.constants import ADDONS_SCHEMA_VERSION, CONFIG_FILE_NAME, DISABLE_ADDONS_VARIABLE, GLOBAL_CONFIG_FILE_NAME
 from sources.enums import ExitCode
 from sources.services import Services
 from tests.JT.ADDONS.sandbox import AddonSandbox, addon_sandbox
@@ -432,7 +432,7 @@ def JT_addons_help() -> None:
         code, out, _ = _run(["addons", "--help"], root, ())
         Assertion(code == 0 and all(token in out for token in ("--list", "--show <name>", "--check", "--json", "<name>", "--no-addons")), f"help: {out}")
         code, out, _ = _run(["--help"], root, ())
-        Assertion(code == 0 and "addons" in out, "addons missing from jccs --help")
+        Assertion(code == 0 and "\n  addons    " in out, "addons missing from jccs --help")
 
 
 # ---------------------------------------------------------------------------

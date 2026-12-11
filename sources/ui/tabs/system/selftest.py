@@ -12,6 +12,7 @@ from textual.widget import Widget
 from textual.widgets import Button, DataTable, Input, Label, ProgressBar, Static, Tree
 from textual.widgets.tree import TreeNode
 
+from sources.constants import SELFTEST_EXPORT_FORMATS, SELFTEST_PROBLEMS, SELFTEST_RERUN_LIMIT, STATUS_LABELS
 from sources.enums import ExitCode
 from sources.ui.backend.system import TestProgress, child_error
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState, LockGroup
@@ -21,23 +22,11 @@ from sources.ui.tabs.system.viewers import ask_path
 from sources.ui.text import plural, running_clock
 
 
-# Failed tests rerun one by one at most; more asks to rerun their groups (ui/09 UIS-08).
-RERUN_LIMIT: int = 20
-
 # Seconds without a progress line before the watchdog warns (ui/10 E97, UIE-15).
 WATCHDOG_SECONDS: float = 120.0
 
 # Tests finished before the ETA is shown (ui/09 section 5.3).
 ETA_AFTER: int = 10
-
-# Export formats and their file extension (ui/09 section 5.5).
-EXPORT_FORMATS: dict[str, str] = {"text": "txt", "json": "json", "junit": "xml"}
-
-# Label of each status in the results table.
-STATUS_LABELS: dict[str, str] = {"passed": "PASS", "failed": "FAIL", "error": "ERROR"}
-
-# Statuses that need attention.
-PROBLEMS: frozenset[str] = frozenset({"failed", "error"})
 
 
 @dataclass(slots=True)
@@ -557,10 +546,11 @@ class SelfTestView(SystemView):
         passed: int = sum(1 for row in done if row.status == "passed")
         failed: int = sum(1 for row in done if row.status == "failed")
         errors: int = sum(1 for row in done if row.status == "error")
+        skipped: int = sum(1 for row in done if row.status == "skipped")
         bar: ProgressBar = self.query_one("#selftest-progress", ProgressBar)
         total: int = self.total or len(done)
         bar.update(total=total or None, progress=len(done))
-        text: str = f"[{len(done)}/{total}]  {passed} passed  {failed} failed  {plural(errors, 'error')}"
+        text: str = f"[{len(done)}/{total}]  {passed} passed  {failed} failed  {plural(errors, 'error')}" + (f"  {skipped} skipped" if skipped else "")
         remaining: int = max(0, total - len(done))
         running: bool = self.run_job is not None and self._job_running(self.run_job)
         if running and len(done) >= ETA_AFTER and remaining:
@@ -608,7 +598,7 @@ class SelfTestView(SystemView):
                 self.report = self._merged_report()
             self._banner(None if not self.unavailable else self._banner_text())
             self._render_rows()
-            problems: int = sum(1 for row in self.rows.values() if row.status in PROBLEMS)
+            problems: int = sum(1 for row in self.rows.values() if row.status in SELFTEST_PROBLEMS)
             self.set_mark(problems > 0)
             if self.jccs.active_tab != "system" or self.pane.sub_tab != "selftest":
                 passed: int = sum(1 for row in self.rows.values() if row.status == "passed")
@@ -696,7 +686,7 @@ class SelfTestView(SystemView):
             None
                 Nothing.
         """
-        failed: bool = any(row.status in PROBLEMS for row in self.rows.values())
+        failed: bool = any(row.status in SELFTEST_PROBLEMS for row in self.rows.values())
         self.query_one("#selftest-rerun", Button).disabled = not failed
         export: Button = self.query_one("#selftest-export", Button)
         export.disabled = self.report is None
@@ -721,7 +711,7 @@ class SelfTestView(SystemView):
             except Exception:
                 selected = None
         table.clear()
-        rows: list[TestRow] = [row for row in self.rows.values() if not self.failures_only or row.status in PROBLEMS]
+        rows: list[TestRow] = [row for row in self.rows.values() if not self.failures_only or row.status in SELFTEST_PROBLEMS]
         column, reverse = self._sort
         if column == "status":
             rows.sort(key=lambda row: (row.status == "passed", row.status), reverse=reverse)
@@ -781,7 +771,7 @@ class SelfTestView(SystemView):
             lines += [f"    {line}" for line in row.message.splitlines()]
         if row.output.strip():
             lines += ["    output:"] + [f"      {line}" for line in row.output.strip().splitlines()]
-        if not row.message and not row.output and row.status in PROBLEMS and self.report is None:
+        if not row.message and not row.output and row.status in SELFTEST_PROBLEMS and self.report is None:
             lines.append("    (message and output come with the report at the end of the run)")
         self.query_one("#selftest-detail", Static).update("\n".join(lines))
 
@@ -814,7 +804,7 @@ class SelfTestView(SystemView):
         if self.run_job is not None and self._job_running(self.run_job):
             self.jccs.toast("A self-test is already running", "warning")
             return
-        failed: list[str] = [row.id for row in self.rows.values() if row.status in PROBLEMS]
+        failed: list[str] = [row.id for row in self.rows.values() if row.status in SELFTEST_PROBLEMS]
         if not failed:
             self.jccs.toast("No failed test to rerun", "information")
             return
@@ -822,7 +812,7 @@ class SelfTestView(SystemView):
         if options is None:
             return
         _, seed, timeout = options
-        if len(failed) > RERUN_LIMIT:
+        if len(failed) > SELFTEST_RERUN_LIMIT:
             groups: list[str] = sorted({test_id.rpartition("/")[0] or test_id for test_id in failed})
 
             def by_groups() -> None:
@@ -881,8 +871,8 @@ class SelfTestView(SystemView):
                 path = path if path.is_absolute() else self.export_directory() / path
                 argv: tuple[str, ...] = (*[part for part in self.run_argv if part not in ("-f", "json")], "-f", report_format, "-o", str(path))
                 self.pane.export(path, text, argv, f"self-test {report_format}")
-            ask_path(self, f"Export the self-test as {report_format}", str(self.export_directory() / f"jccs-test.{EXPORT_FORMATS[report_format]}"), write)
-        self.jccs.push_screen(ChoiceModal("Export format", [(name, name) for name in EXPORT_FORMATS], "json"), chosen)
+            ask_path(self, f"Export the self-test as {report_format}", str(self.export_directory() / f"jccs-test.{SELFTEST_EXPORT_FORMATS[report_format]}"), write)
+        self.jccs.push_screen(ChoiceModal("Export format", [(name, name) for name in SELFTEST_EXPORT_FORMATS], "json"), chosen)
 
     @on(Button.Pressed)
     def _pressed(self, event: Button.Pressed) -> None:

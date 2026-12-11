@@ -8,24 +8,28 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-from sources.constants import BUILTIN_RULES_DIRECTORY, DEFAULT_CUSTOM_PREFIX, IDENTIFIER_PATTERN, MIGRATION_GUIDE, PROJECT_PACKAGE, RULESET_FILE_NAME
+from sources.constants import (
+    ANY_RULE,
+    BUILTIN_RULES_DIRECTORY,
+    DEFAULT_CUSTOM_PREFIX,
+    GLOB_CHARACTERS,
+    IDENTIFIER_PATTERN,
+    MIGRATION_GUIDE,
+    PACKAGE_SEPARATOR,
+    PROJECT_PACKAGE,
+    RULESET_FILE_NAME,
+)
 from sources.errors.base import error_message
 from sources.errors.config import BareRuleIdError, RuleDefinitionError, UnknownSelectorError
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file
-from sources.rules.rulesets import PACKAGE_SEPARATOR, Ruleset, RulesetRegistry, RulesetSelection, builtin_rulesets, load_ruleset
+from sources.rules.rulesets import Ruleset, RulesetRegistry, RulesetSelection, builtin_rulesets, load_ruleset
 
-
-# Selector matching every rule of the selected sets, and the custom rules (plan 22, section 4.3).
-ALL_RULES_SELECTOR: str = "*"
 
 # Prefix of the selector of every selected rule of one language (`language:make`, plan 21 REG-10).
 LANGUAGE_SELECTOR: str = "language"
 
-# Characters that make a code selector a pattern (`C-F*`).
-CODE_PATTERN_CHARACTERS: frozenset[str] = frozenset("*?[")
-
-__all__ = ["ALL_RULES_SELECTOR", "BUILTIN_RULES_DIRECTORY", "RuleCatalog", "SelectedRule", "matches_keyword", "rule_in_scope"]
+__all__ = ["BUILTIN_RULES_DIRECTORY", "RuleCatalog", "SelectedRule", "matches_keyword", "rule_in_scope"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -515,11 +519,11 @@ class RuleCatalog:
                 The rules, or None when the text is not a group selector.
         """
         rules: list[RuleDefinition] = [rule for rule in self.rules.values() if rule.package == package]
-        if rest == ALL_RULES_SELECTOR:
+        if rest == ANY_RULE:
             chosen: RulesetSelection = selection or self.selection()
             return [rule for rule in rules if rule_in_scope(rule, chosen)]
         parts: list[str] = rest.split("/")
-        wildcard: bool = parts[-1] == ALL_RULES_SELECTOR
+        wildcard: bool = parts[-1] == ANY_RULE
         if wildcard:
             parts = parts[:-1]
         if package == PROJECT_PACKAGE:
@@ -561,7 +565,7 @@ class RuleCatalog:
                 The selector matches nothing.
         """
         text: str = selector.strip()
-        if text == ALL_RULES_SELECTOR:
+        if text == ANY_RULE:
             return tuple(SelectedRule(rule.id) for rule in self.in_scope(selection))
         head, separator, rest = text.partition(PACKAGE_SEPARATOR)
         if separator and head == LANGUAGE_SELECTOR:
@@ -579,7 +583,7 @@ class RuleCatalog:
                 return tuple(SelectedRule(rule.id) for rule in group)
             name, _, check = rest.rpartition(":") if rest.count(":") else (rest, "", "")
             return self._one(f"{head}{PACKAGE_SEPARATOR}{name}", check, selector, source)
-        if CODE_PATTERN_CHARACTERS & set(text) and ":" not in text:
+        if GLOB_CHARACTERS & set(text) and ":" not in text:
             matched: list[str] = sorted({rule_id for code, ids in self._selectors.items() if fnmatch.fnmatchcase(code, text) for rule_id in ids})
             if matched:
                 return tuple(SelectedRule(rule_id) for rule_id in matched)

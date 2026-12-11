@@ -11,6 +11,7 @@ from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
 from jccs_api.primitives import ArgumentSpec
+from jccs_python.constants import LANGUAGE, STRING_PREFIX_PATTERN
 from jccs_python.frontend import PythonFrontend
 from jccs_python.primitives.layout import (BlankLines, Comments, Continuation, FileLayout, Indentation, Issue, Spacing, TrailingCommas,
                                            blank_lines_issues, comments_issues, continuation_issues, reindent_edits, spacing_issues,
@@ -31,12 +32,6 @@ __all__ = [
     "file_layout",
 ]
 
-
-# Language of every fixer of this module.
-LANGUAGE: str = "python"
-
-# Prefix and delimiter of a string literal.
-STRING_PATTERN: re.Pattern[str] = re.compile(r"(?i)([a-z]*)('''|\"\"\"|'|\")")
 
 # Triple double quotes.
 TRIPLE_DOUBLE: str = '"""'
@@ -328,7 +323,7 @@ class TripleDoubleQuotes(Fixer):
         token: PythonToken | None = _string_at(layout, location.line, location.column)
         if token is None:
             return ()
-        match: re.Match[str] | None = STRING_PATTERN.match(token.text)
+        match: re.Match[str] | None = STRING_PREFIX_PATTERN.match(token.text)
         if match is None:
             return ()
         prefix, quote = match.group(1), match.group(2)

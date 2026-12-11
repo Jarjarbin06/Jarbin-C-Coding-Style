@@ -8,16 +8,14 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 from jccs_api.analysis import SourceFile
+from jccs_cpp.constants import EXPRESSION_KINDS, INCLUDE_DIRECTIVES
 from jccs_cpp.lexer import CppToken, tokenize
-from jccs_cpp.nodes import CppNode, EXPRESSION_KINDS
+from jccs_cpp.nodes import CppNode
 from jccs_cpp.parser import parse
 
 
 __all__ = ["CppUnit", "analyse_source", "directive_nodes"]
 
-
-# Directive names that include a file.
-INCLUDE_NAMES: frozenset[str] = frozenset({"include", "include_next", "import"})
 
 # Contexts that mean "inside something": a token outside all of them is at file scope.
 SCOPED_CONTEXTS: frozenset[str] = frozenset({"namespace_scope", "class_body", "function_body", "lambda_body"})
@@ -351,7 +349,7 @@ def directive_nodes(tokens: Sequence[CppToken]) -> list[CppNode]:
         last: CppToken = meaningful[-1] if meaningful else token
         name: str = token.text.lstrip("#%:").strip()
         operands: list[CppToken] = [item for item in meaningful[1:] if item.kind != "comment"]
-        if name in INCLUDE_NAMES:
+        if name in INCLUDE_DIRECTIVES:
             target_token: CppToken | None = operands[0] if operands else None
             text: str = target_token.text if target_token is not None else ""
             angled: bool = target_token is not None and target_token.kind == "header_name"

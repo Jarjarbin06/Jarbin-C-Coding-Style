@@ -7,19 +7,21 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from sources.constants import JOURNAL_DIRECTORY, JOURNAL_RETENTION, LATEST_JOURNAL, PROGRAM_NAME, PROGRAM_VERSION
+from sources.constants import (
+    JOURNAL_DIRECTORY,
+    JOURNAL_MANIFEST_NAME,
+    JOURNAL_ORIGINALS_DIRECTORY,
+    JOURNAL_RETENTION,
+    LATEST_JOURNAL,
+    PROGRAM_NAME,
+    PROGRAM_VERSION,
+)
 from sources.errors.environment import ProjectEnvironmentError
 from sources.fixers.writer import inside, replace_file, sha256_hex
 
 
 # Name of a journal directory: UTC timestamp and a short random suffix.
 JOURNAL_ID_PATTERN: re.Pattern[str] = re.compile(r"^\d{8}T\d{6}Z-[0-9a-f]{6}$")
-
-# Manifest file of a journal.
-MANIFEST_NAME: str = "manifest.json"
-
-# Directory holding the original files inside a journal.
-ORIGINALS_DIRECTORY: str = "originals"
 
 # Version of the manifest format.
 MANIFEST_VERSION: int = 1
@@ -171,7 +173,7 @@ def create_journal(project_directory: Path, files: list[JournalFile], *, now: da
     }
     try:
         for item in sorted(files, key=lambda entry: entry.path):
-            copy: Path = directory / ORIGINALS_DIRECTORY / item.path
+            copy: Path = directory / JOURNAL_ORIGINALS_DIRECTORY / item.path
             copy.parent.mkdir(parents=True, exist_ok=True)
             copy.write_bytes(item.original)
             manifest["files"].append({
@@ -180,9 +182,9 @@ def create_journal(project_directory: Path, files: list[JournalFile], *, now: da
                 "sha256_after": sha256_hex(item.fixed),
                 "rules": sorted(set(item.rules)),
             })
-        temporary: Path = directory / f".{MANIFEST_NAME}.tmp"
+        temporary: Path = directory / f".{JOURNAL_MANIFEST_NAME}.tmp"
         temporary.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        temporary.replace(directory / MANIFEST_NAME)
+        temporary.replace(directory / JOURNAL_MANIFEST_NAME)
     except OSError as error:
         shutil.rmtree(directory, ignore_errors=True)
         raise ProjectEnvironmentError(f"Cannot write the fix journal '{directory}': {error.strerror}.", "Nothing was fixed. Use --no-backup to fix without a journal.") from None
@@ -247,7 +249,7 @@ def rollback(project_root: Path, project_directory: Path, journal_id: str) -> Ro
     resolved: str = _resolve(project_directory, journal_id)
     directory: Path = journals_directory(project_directory) / resolved
     try:
-        manifest: Any = json.loads((directory / MANIFEST_NAME).read_text(encoding="utf-8"))
+        manifest: Any = json.loads((directory / JOURNAL_MANIFEST_NAME).read_text(encoding="utf-8"))
         entries: list[dict[str, Any]] = list(manifest["files"])
     except (OSError, ValueError, KeyError, TypeError):
         raise ProjectEnvironmentError(f"The manifest of fix journal '{resolved}' is missing or damaged.") from None
@@ -262,7 +264,7 @@ def rollback(project_root: Path, project_directory: Path, journal_id: str) -> Ro
             skipped.append((path, "path outside the project"))
             continue
         try:
-            original: bytes = (directory / ORIGINALS_DIRECTORY / path).read_bytes()
+            original: bytes = (directory / JOURNAL_ORIGINALS_DIRECTORY / path).read_bytes()
             current: bytes = target.read_bytes()
         except OSError as error:
             skipped.append((path, error.strerror or "unreadable"))

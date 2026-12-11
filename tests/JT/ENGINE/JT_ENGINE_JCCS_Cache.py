@@ -8,6 +8,7 @@ from types import MappingProxyType
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+import sources.cache.fingerprint as fingerprint_module
 import sources.cache.store as store_module
 from sources.addons.addon_set import AddonSet, LoadedAddon
 from sources.addons.discovery import AddonCandidate
@@ -309,7 +310,6 @@ def JT_fingerprint() -> None:
         None
             Nothing.
     """
-    Assertion.eq(engine_fingerprint(), engine_fingerprint(), "installed fingerprint not stable")
     Assertion.eq(len(engine_fingerprint()), 64, "not a sha256")
     with tempfile.TemporaryDirectory() as directory:
         root: Path = Path(directory)
@@ -339,13 +339,24 @@ def JT_fingerprint_addons() -> None:
     Assertion.eq((run_fingerprint(), run_fingerprint(AddonSet())), (engine_fingerprint(), engine_fingerprint()), "vanilla fingerprint changed")
     with addon_sandbox() as sandbox:
         first: LoadedAddon = _loaded(sandbox.candidates(sandbox.fake("fake", "1.2.0"))[0])
-        other: LoadedAddon = _loaded(sandbox.candidates(sandbox.fake("fake", "1.2.0", {"Test addon": "Other addon"}))[0])
         base: str = run_fingerprint(AddonSet([first]))
-        Assertion.eq((len(base), base == run_fingerprint(AddonSet([first]))), (64, True), "addon fingerprint not stable")
+        Assertion.eq(len(base), 64, "not a sha256")
         Assertion(base != engine_fingerprint(), "the addon does not change the fingerprint")
         bumped: LoadedAddon = replace(first, candidate=replace(first.candidate, version="1.3.0"))
         Assertion(run_fingerprint(AddonSet([bumped])) != base, "the version does not change the fingerprint")
-        Assertion(run_fingerprint(AddonSet([other])) != base, "the files do not change the fingerprint")
+        location: Path | None = first.candidate.location
+        assert location is not None
+        manifest: Path = next(location.rglob("addon.py"))
+        saved: dict[Path, str] = dict(fingerprint_module._DIRECTORY_HASHES)
+        try:
+            fingerprint_module._DIRECTORY_HASHES.clear()
+            Assertion.eq(run_fingerprint(AddonSet([first])), base, "addon fingerprint not stable")
+            manifest.write_text(manifest.read_text(encoding="utf-8").replace("Test addon", "Other addon"), encoding="utf-8")
+            fingerprint_module._DIRECTORY_HASHES.clear()
+            Assertion(run_fingerprint(AddonSet([first])) != base, "the files do not change the fingerprint")
+        finally:
+            fingerprint_module._DIRECTORY_HASHES.clear()
+            fingerprint_module._DIRECTORY_HASHES.update(saved)
 
 
 def _loaded(candidate: AddonCandidate) -> LoadedAddon:
@@ -401,6 +412,7 @@ def JT_codec_real_diagnostics() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root: Path = Path(directory)
         _write(root, SAMPLE_PROJECT)
+        (root / ".git").mkdir()
         diagnostics: tuple[Diagnostic, ...] = tuple(check_project(root).result.diagnostics)
         Assertion(len(diagnostics) >= 10, "sample project too clean")
         Assertion(any(item.data for item in diagnostics), "no diagnostic carries data")

@@ -3,7 +3,8 @@ from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from jccs_python.tokens import FLAG_DOCSTRING, FLAG_ERROR, FLAG_SOFT_KEYWORD, TOKEN_KINDS, TRIVIA_KINDS, line_starts, tokenize_text
+from jccs_python.constants import FLAG_DOCSTRING, TOKEN_KINDS, TRIVIA_KINDS
+from jccs_python.tokens import FLAG_ERROR, FLAG_SOFT_KEYWORD, line_starts, tokenize_text
 
 from ..helpers import analyse, corpus, source, suite_exit_code
 

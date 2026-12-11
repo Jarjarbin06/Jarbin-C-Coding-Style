@@ -31,7 +31,7 @@ def run_main(argv: list[str], cwd: Path | None = None) -> tuple[int, str, str]:
     """
     stdout: io.StringIO = io.StringIO()
     stderr: io.StringIO = io.StringIO()
-    services: Services = Services(io.StringIO(), stdout, stderr, {}, cwd or Path.cwd())
+    services: Services = Services(io.StringIO(), stdout, stderr, {}, cwd or Path.cwd(), addon_candidates=())
     code: int = main(argv, services)
     return code, stdout.getvalue(), stderr.getvalue()
 

@@ -24,6 +24,7 @@ def JT_exit_code_values() -> None:
     Assertion.eq(int(ExitCode.CONFIG), 3, "invalid CONFIG")
     Assertion.eq(int(ExitCode.ENVIRONMENT), 4, "invalid ENVIRONMENT")
     Assertion.eq(int(ExitCode.TIMEOUT), 5, "invalid TIMEOUT")
+    Assertion.eq(int(ExitCode.UPDATE_AVAILABLE), 10, "invalid UPDATE_AVAILABLE")
     Assertion.eq(int(ExitCode.FINDINGS), 84, "invalid FINDINGS")
     Assertion.eq(int(ExitCode.INTERRUPTED), 130, "invalid INTERRUPTED")
 
@@ -37,9 +38,8 @@ def JT_exit_code_unique() -> None:
         None
             Nothing.
     """
-    values: list[int] = [int(code) for code in ExitCode]
-    Assertion.eq(len(values), len(set(values)), "duplicate exit code value")
-    Assertion.eq(len(values), len(ExitCode.__members__), "exit code alias found")
+    # Iterating an Enum skips aliases, so a duplicate value only shows as a member missing from the iteration.
+    Assertion.eq(len(list(ExitCode)), len(ExitCode.__members__), "exit code alias found")
 
 
 # ---------------------------------------------------------------------------

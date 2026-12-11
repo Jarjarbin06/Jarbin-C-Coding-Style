@@ -9,11 +9,12 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_cpp.fixers.common import LANGUAGES, analysed, diagnostic_position, innermost, line_tokens
+from jccs_cpp.constants import INCLUDE_GROUPS, LANGUAGES, LOOP_AND_IF_KINDS, NON_IDENTIFIER
+from jccs_cpp.fixers.common import analysed, diagnostic_position, innermost, line_tokens
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.primitives.layout import (
-    LOOP_AND_IF_KINDS, NamespaceComment, control_bodies, eol_of, issues_at, leading, merged, namespace_comment_issues, syntax_after,
+    NamespaceComment, control_bodies, eol_of, issues_at, leading, merged, namespace_comment_issues, syntax_after,
     syntax_before,
 )
 from jccs_cpp.unit import CppUnit
@@ -42,12 +43,6 @@ PROJECT_DATA_KEY: str = "project"
 
 # A C++ identifier (the expected guard name must be one).
 IDENTIFIER: re.Pattern[str] = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-
-# Runs of characters that cannot be part of a guard name.
-NON_IDENTIFIER: re.Pattern[str] = re.compile(r"[^A-Za-z0-9_]+")
-
-# Default include groups of `cpp:include_order` (plan 24, section 7.5).
-DEFAULT_GROUPS: tuple[str, ...] = ("related", "c_system", "cpp_std", "other", "project")
 
 # Directories of C and POSIX system headers (`<sys/types.h>` is a C system header).
 SYSTEM_DIRECTORIES: frozenset[str] = frozenset({"sys", "arpa", "net", "netinet", "linux", "asm", "bits"})
@@ -605,7 +600,7 @@ class SortIncludes(Fixer):
             first += 1
         while not lines[last - 1].text.strip():
             last -= 1
-        groups: Any = context.parameters.get("groups") or DEFAULT_GROUPS
+        groups: Any = context.parameters.get("groups") or INCLUDE_GROUPS
         order: list[str] = [str(item).strip() for item in (groups if isinstance(groups, (list, tuple)) else str(groups).split(","))]
         stem: str = PurePosixPath(context.source.path).stem
         buckets: dict[str, list[str]] = {}

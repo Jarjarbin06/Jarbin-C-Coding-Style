@@ -7,7 +7,8 @@ from textual.binding import Binding, BindingType
 from textual.message import Message
 from textual.widget import Widget
 
-from sources.ui.tabs.insights.model import ChartData, SEVERITY_SERIES, bar_cells, bar_layout, column_units, visible_runs
+from sources.constants import SEVERITY_NAMES
+from sources.ui.tabs.insights.model import ChartData, bar_cells, bar_layout, column_units, visible_runs
 
 
 # Lines of the chart at 40 lines of terminal and more, and at 24 (ui/07 section 4.2).
@@ -244,7 +245,7 @@ class RunChart(Widget, can_focus=True):
         names: list[str] = list(data.series)
         every: list[int] = [value for name in names for value in data.series[name]]
         low, high = min(every), max(every)
-        severity: bool = names == list(SEVERITY_SERIES)
+        severity: bool = names == list(SEVERITY_NAMES)
         label_width: int = max(len(str(low)), len(str(high)), 5 if severity else 0) + 1
         plot_width: int = max(1, self.size.width - label_width - 1)
         count: int = len(data.run_ids)

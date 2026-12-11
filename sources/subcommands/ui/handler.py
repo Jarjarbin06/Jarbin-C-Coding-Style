@@ -6,17 +6,18 @@ from pathlib import Path
 
 from sources.cli.context import ParsedArguments
 from sources.configs.project import (
-    GIT_MARKER,
     find_project_root,
     load_project_config,
     load_project_config_file,
     resolve_config_argument,
 )
 from sources.constants import (
+    GIT_MARKER,
     INSTALL_ROOT,
     PROGRAM_NAME,
     PROJECT_DIRECTORY_NAME,
     UI_DEPENDENCIES,
+    UI_EXTRA_MODULE,
 )
 from sources.enums import ExitCode, UiScreen
 from sources.errors.base import JccsError, error_message
@@ -27,9 +28,6 @@ from sources.services import Services
 
 # Terminal types that cannot draw a full-screen application (ui/10 E2, UIE-05).
 DUMB_TERMINALS: frozenset[str] = frozenset({"", "dumb"})
-
-# Name of the optional package `jccs ui` needs.
-UI_PACKAGE: str = "textual"
 
 
 
@@ -43,20 +41,18 @@ def install_command() -> str:
         str
             The command.
     """
+    from sources.constants import INSTALLER_PIP, INSTALLER_PIPX, INSTALLER_UV
     from sources.integrations.update.installers import (
-        INSTALLER_PIP,
-        INSTALLER_PIPX,
-        INSTALLER_UV,
         METHOD_GIT,
         detect_install,
     )
     from sources.utils.build_info import collect_build_info
 
-    pin: str = UI_DEPENDENCIES[UI_PACKAGE]
+    pin: str = UI_DEPENDENCIES[UI_EXTRA_MODULE]
     try:
         target = detect_install(collect_build_info().source, INSTALL_ROOT)
     except (OSError, ValueError):
-        return f"pipx inject jarbin-c-coding-style {UI_PACKAGE}=={pin}"
+        return f"pipx inject jarbin-c-coding-style {UI_EXTRA_MODULE}=={pin}"
     if target.method == METHOD_GIT:
         return f"uv sync --extra ui (in {target.location})"
     if target.installer == INSTALLER_UV:
@@ -64,8 +60,8 @@ def install_command() -> str:
     if target.installer == INSTALLER_PIP:
         return "python -m pip install \"jarbin-c-coding-style[ui]\""
     if target.installer == INSTALLER_PIPX:
-        return f"pipx inject jarbin-c-coding-style {UI_PACKAGE}=={pin}"
-    return f"pipx inject jarbin-c-coding-style {UI_PACKAGE}=={pin}"
+        return f"pipx inject jarbin-c-coding-style {UI_EXTRA_MODULE}=={pin}"
+    return f"pipx inject jarbin-c-coding-style {UI_EXTRA_MODULE}=={pin}"
 
 
 def _check_terminal(services: Services) -> None:
@@ -115,11 +111,11 @@ def _check_textual(services: Services) -> str | None:
         UiUnavailableError
             Textual is not installed.
     """
-    if importlib.util.find_spec(UI_PACKAGE) is None:
+    if importlib.util.find_spec(UI_EXTRA_MODULE) is None:
         raise UiUnavailableError("jccs ui needs the optional package textual.", install_command())
-    pin: str = UI_DEPENDENCIES[UI_PACKAGE]
+    pin: str = UI_DEPENDENCIES[UI_EXTRA_MODULE]
     try:
-        installed: str = metadata.version(UI_PACKAGE)
+        installed: str = metadata.version(UI_EXTRA_MODULE)
     except metadata.PackageNotFoundError:
         return None
     if installed == pin:
@@ -320,7 +316,7 @@ def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
         from dataclasses import replace
         from types import MappingProxyType
 
-        from sources.addons.discovery import DISABLE_ADDONS_VARIABLE
+        from sources.constants import DISABLE_ADDONS_VARIABLE
 
         services = replace(services, env=MappingProxyType({**services.env, DISABLE_ADDONS_VARIABLE: "1"}))
     try:

@@ -4,6 +4,7 @@ import tempfile
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from jarbin_toolkit_jartest import Assertion, JarTest
@@ -33,7 +34,9 @@ from tests.JT.UI.helpers import (
     make_project,
     make_services,
     run_pilot,
+    show_tab,
     temporary_global,
+    tree_snapshot,
     wait_for,
     wait_idle,
 )
@@ -231,6 +234,10 @@ def JT_addons_backend_disabled_and_languages() -> None:
     Assertion.eq(no_language_banner("jccs: \x1b[31merror\x1b[39m: " + error.removeprefix("jccs: error: ")), no_language_banner(error), "coloured stderr")
     Assertion(no_language_banner("jccs: error: something else\n") is None and no_language_banner(None) is None, "other failures unchanged")
     Assertion.eq(languages_line(None), "", "no report")
+    plain: SimpleNamespace = SimpleNamespace(languages=SimpleNamespace(checked=("c",), skipped=(), skipped_addons=(), reason=None), addons=())
+    Assertion.eq(languages_line(plain), "", "run without addons")
+    with_addon: SimpleNamespace = SimpleNamespace(languages=plain.languages, addons=("fake",))
+    Assertion.eq(languages_line(with_addon), "Languages: c", "run with an addon")
 
 
 def JT_addons_rules_model_packages() -> None:
@@ -368,10 +375,12 @@ def JT_addons_subtab_screen() -> None:
     with addon_project(ADDON_CONFIG.replace("enable = fake\n", "enable = fake, ghost\n"), broken=True) as (root, env, candidates):
         app: Any = make_app(env, root, addon_candidates=candidates)
         before: str = (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+        global_dir: Path = Path(env["JCCS_GLOBAL_DIR"])
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             await wait_idle(app, pilot)
-            app.show_tab("project", "addons")
+            snapshot: dict[str, str] = tree_snapshot(root, global_dir)
+            await show_tab(app, pilot, "project", "addons")
             view: Any = app.pane("project").addons_view
             await wait_for(pilot, lambda: len(view.rows) == 3)
             table: Any = view.query_one("#addons-table")
@@ -390,6 +399,8 @@ def JT_addons_subtab_screen() -> None:
             facts["toasts"] = [notice.text for notice in app.notifications.notices]
             view.action_copy_json()
             facts["clipboard"] = app.clipboard
+            await wait_idle(app, pilot)
+            facts["written"] = sorted(set(snapshot.items()) ^ set(tree_snapshot(root, global_dir).items()))
             return facts
         facts: dict[str, Any] = run_pilot(app, scenario)
         Assertion.eq(facts["rows"], [("broken", "invalid"), ("fake", "enabled"), ("ghost", "missing")], "rows")
@@ -399,6 +410,7 @@ def JT_addons_subtab_screen() -> None:
         Assertion(any("addons --check exits 3" in text for text in facts["toasts"]), f"toasts: {facts['toasts']}")
         Assertion.eq([item["name"] for item in json.loads(facts["clipboard"])["addons"]], ["broken", "fake", "ghost"], "JSON copy")
         Assertion.eq((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), before, "configuration written")
+        Assertion.eq(facts["written"], [], "the Addons sub-tab wrote files")
 
 
 def JT_addons_enable_settings_disable() -> None:
@@ -431,7 +443,7 @@ def JT_addons_enable_settings_disable() -> None:
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             await wait_idle(app, pilot)
-            app.show_tab("project", "addons")
+            await show_tab(app, pilot, "project", "addons")
             view: Any = app.pane("project").addons_view
             await wait_for(pilot, lambda: len(view.rows) == 2)
             table: Any = view.query_one("#addons-table")
@@ -512,7 +524,7 @@ def JT_addons_test_run_and_export() -> None:
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             await wait_idle(app, pilot)
-            app.show_tab("project", "addons")
+            await show_tab(app, pilot, "project", "addons")
             view: Any = app.pane("project").addons_view
             await wait_for(pilot, lambda: len(view.rows) == 2)
             view.query_one("#addons-table").focus()
@@ -538,8 +550,10 @@ def JT_addons_test_run_and_export() -> None:
             job = [job for job in app.jobs.jobs if job.title == "Addons test"][-1]
             facts["one"] = (job.argv, int(job.exit_code), sorted({entry["status"] for entry in view.test_report["tests"]}))
             facts["child"] = launcher.launched[-1][0][4:]
-            view.action_export_tests()
-            await pilot.pause()
+            base: Any = app.screen
+            view.query_one("#addons-table").focus()
+            await pilot.press("X")
+            facts["export modal"] = await wait_for(pilot, lambda: app.screen is not base, 10)
             app.screen.dismiss("json")
             await pilot.pause()
             app.screen.query_one("Input").value = str(export)
@@ -558,6 +572,7 @@ def JT_addons_test_run_and_export() -> None:
         argv, code, kinds = facts["one"]
         Assertion.eq((argv, code, kinds), (("addons", "--test", "fake", "--filter", "addons/fake/*", "--seed", "7", "-f", "json"), 0, ["passed"]), "Test of one addon")
         Assertion("-o" in facts["child"], f"child argv: {facts['child']}")
+        Assertion(facts["export modal"], "X did not open the export dialog")
         Assertion.eq(json.loads(export.read_text(encoding="utf-8"))["summary"]["failed"], 0, "exported report")
 
 
@@ -578,7 +593,7 @@ def JT_addons_test_tree_progress_rerun() -> None:
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             await wait_idle(app, pilot)
-            app.show_tab("project", "addons")
+            await show_tab(app, pilot, "project", "addons")
             view: Any = app.pane("project").addons_view
             await wait_for(pilot, lambda: bool(view.test_ids), 10)
             await wait_idle(app, pilot)
@@ -654,7 +669,7 @@ def JT_addons_off_session() -> None:
                 "banner": _render(view.query_one("#addons-banner")),
                 "check": view.query_one("#addons-check").disabled and view.query_one("#addons-test").disabled,
             }
-            app.show_tab("rules")
+            await show_tab(app, pilot, "rules")
             pane: Any = app.pane("rules")
             await wait_for(pilot, lambda: pane.model is not None and not pane._loading)
             facts["rules"] = [rule_id for rule_id in pane.model.rules if rule_id.startswith("fake:")]
@@ -687,7 +702,7 @@ def JT_addons_no_language_left() -> None:
             await wait_for(pilot, lambda: app.session.check_error is not None)
             await wait_idle(app, pilot)
             overview: str = _render(app.pane("overview").query_one("#overview-error"))
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await wait_idle(app, pilot)
             return overview, _render(app.pane("findings").query_one("#findings-stale")), app.session.last_exit_code
         overview, findings, code = run_pilot(app, scenario)
@@ -718,7 +733,7 @@ def JT_addons_run_with_addons_languages_and_filter() -> None:
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             await wait_idle(app, pilot)
             await wait_for(pilot, lambda: app.session.analysed is not None)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await wait_idle(app, pilot)
             pane: Any = app.pane("findings")
             select: Any = pane.query_one("#filter-language")
@@ -749,7 +764,7 @@ def JT_addons_run_with_addons_languages_and_filter() -> None:
         async def vanilla(app: Any, pilot: Any) -> tuple[str, bool]:
             await wait_idle(app, pilot)
             await wait_for(pilot, lambda: app.session.analysed is not None)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await wait_idle(app, pilot)
             return languages_line(app.session.analysed), app.pane("findings").query_one("#filter-language").display
         line, shown = run_pilot(plain_app, vanilla)

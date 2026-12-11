@@ -1,7 +1,9 @@
+import shlex
+import sys
 from collections.abc import Callable
 from typing import Any
 
-from jarbin_toolkit_jartest import Assertion, Benchmark, JarTest
+from jarbin_toolkit_jartest import Assertion, Benchmark, Context, JarTest
 
 
 # Exit code when every test passed (same value as JarTest.run).
@@ -12,6 +14,63 @@ EXIT_FAILURE: int = 1
 
 # Exit code when at least one test raised an unexpected error (same value as JarTest.run).
 EXIT_CRITICAL: int = 84
+
+
+def program_command(name: str) -> str:
+    """
+        Setup command that succeeds when a program is on the PATH (`sh -c 'command -v <name>'`: a JarTest setup
+        command must exist itself, and `sh` always does).
+
+        Parameters
+        ----------
+        name : str
+            Program name (`git`, `zsh`).
+
+        Returns
+        ----------
+        str
+            The command line.
+    """
+    return f"sh -c {shlex.quote(f'command -v {shlex.quote(name)}')}"
+
+
+def module_command(name: str) -> str:
+    """
+        Setup command that succeeds when a Python module can be imported by this interpreter.
+
+        Parameters
+        ----------
+        name : str
+            Module name (`textual`).
+
+        Returns
+        ----------
+        str
+            The command line.
+    """
+    return f"{shlex.quote(sys.executable)} -c {shlex.quote(f'import {name}')}"
+
+
+def require(jartest: JarTest, test: str, *commands: str) -> None:
+    """
+        Skip a test when one of some setup commands fails, through its JarTest context: a missing tool shows SKIP
+        (in `python -m tests` and in `jccs test`) instead of a pass that checked nothing.
+
+        Parameters
+        ----------
+        jartest : JarTest
+            Test group, already fetched.
+        test : str
+            Test function name (`JT_...`).
+        *commands : str
+            Setup commands (`program_command`, `module_command`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    jartest.get_tests()[test].context = Context(command=[(command, None) for command in commands])
 
 
 def suite_exit_code(jartest: JarTest) -> int:

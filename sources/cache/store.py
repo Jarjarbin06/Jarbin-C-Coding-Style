@@ -452,6 +452,24 @@ class CacheStore:
             return
         self._facts[key] = (text, time.time_ns())
 
+    def known_paths(self) -> set[str]:
+        """
+            Files with stored diagnostics (whatever their key): those of a run that are likely reused (run forecast).
+
+            Returns
+            ----------
+            set[str]
+                Relative POSIX paths; empty when the database cannot be read.
+        """
+        known: set[str] = set(self._files)
+        if self._connection is None:
+            return known
+        try:
+            known.update(row[0] for row in self._connection.execute("SELECT path FROM files"))
+        except sqlite3.Error:
+            return known
+        return known
+
     def get_file(self, path: str, key: str) -> list[dict[str, Any]] | None:
         """
             Encoded diagnostics of a file, when they were stored under the same key.

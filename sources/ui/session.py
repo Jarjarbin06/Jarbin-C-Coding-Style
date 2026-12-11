@@ -5,18 +5,6 @@ from typing import Any
 from sources.engine.api import CheckReport
 
 
-# Events the app broadcasts to every tab when the session changes (ui/02 section 7).
-EVENT_PROJECT: str = "project"
-EVENT_REPORT: str = "report"
-EVENT_CONFIG: str = "config"
-EVENT_HISTORY: str = "history"
-EVENT_INSTALL: str = "install"
-EVENT_LIVE: str = "live"
-EVENT_RUN_SETTINGS: str = "run-settings"
-EVENT_CHECK_STARTED: str = "check-started"
-EVENT_CHECK_FAILED: str = "check-failed"
-
-
 @dataclass
 class ProjectSession:
     """

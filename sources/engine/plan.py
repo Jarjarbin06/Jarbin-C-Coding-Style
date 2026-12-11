@@ -321,9 +321,9 @@ def skipped_packages(catalog: RuleCatalog, config: ProjectConfig) -> frozenset[s
         frozenset[str]
             Addon names.
     """
-    from sources.addons.versions import REQUIREMENT_PATTERN
+    from sources.constants import ADDON_REQUIREMENT_PATTERN
 
-    enabled: set[str] = {match.group("name") for item in config.addons if (match := REQUIREMENT_PATTERN.fullmatch(item))}
+    enabled: set[str] = {match.group("name") for item in config.addons if (match := ADDON_REQUIREMENT_PATTERN.fullmatch(item))}
     loaded: set[str] = set(catalog.addons.names) if catalog.addons is not None else set()
     return frozenset(enabled - loaded)
 

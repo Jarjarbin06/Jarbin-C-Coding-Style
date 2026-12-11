@@ -12,6 +12,8 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
+from jccs_cpp.constants import (ASSIGNMENT_OPERATORS, CV_QUALIFIERS, INCLUDE_DIRECTIVES, LANGUAGE, LAYOUT_KINDS, LOOP_AND_IF_KINDS,
+                                NOT_SYNTAX_KINDS)
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.settings import standard_of
@@ -49,20 +51,8 @@ __all__ = [
 ]
 
 
-# Name of the language every primitive of this module accepts.
-LANGUAGE: str = "cpp"
-
-# Token kinds a whitespace-only edit may replace.
-LAYOUT_KINDS: frozenset[str] = frozenset({"whitespace", "newline"})
-
-# Token kinds skipped when looking for the previous or next token of the C++ syntax.
-NOT_SYNTAX_KINDS: frozenset[str] = frozenset({"whitespace", "newline", "comment", "line_splice"})
-
 # Control statements whose body (`body`, or `then` for `if`) is checked by the brace and indentation primitives.
 CONTROL_KINDS: frozenset[str] = frozenset({"if", "for_statement", "range_for_statement", "while_statement", "do_statement", "switch"})
-
-# Statements that may be the body of a control statement without braces (brace usage, add_braces).
-LOOP_AND_IF_KINDS: frozenset[str] = frozenset({"if", "for_statement", "range_for_statement", "while_statement", "do_statement"})
 
 # Node kinds of directive lines (never indented by the indentation primitive: `cpp:directive_layout` checks them).
 DIRECTIVE_NODE_KINDS: frozenset[str] = frozenset({"directive", "include", "macro_definition"})
@@ -76,14 +66,8 @@ PAREN_KEYWORDS: frozenset[str] = frozenset({"if", "for", "while", "switch", "cat
 # Binary operators the spacing primitive leaves alone (member access, subscripts, scope, comma).
 UNSPACED_OPERATORS: frozenset[str] = frozenset({".", "->", ".*", "->*", "[]", ",", "::"})
 
-# Assignment operators (always spaced, even with `binary_operators = assignment`).
-ASSIGNMENT_OPERATORS: frozenset[str] = frozenset({"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="})
-
 # Pointer and reference operators of a declarator.
 POINTER_OPERATORS: frozenset[str] = frozenset({"*", "&", "&&"})
-
-# cv-qualifiers that may follow a pointer operator in a declarator (`int* const p`).
-CV_QUALIFIERS: frozenset[str] = frozenset({"const", "volatile"})
 
 # Choices of the brace placement of one construct.
 PLACEMENTS: tuple[str, ...] = ("same_line", "next_line", "any")
@@ -105,9 +89,6 @@ TAB_WIDTH: int = 8
 
 # Exemptions of `cpp:line_length` (the cases the Google guide lists).
 LINE_EXEMPTIONS: tuple[str, ...] = ("include", "guard", "url_comment", "string", "using")
-
-# Directive names that include a file.
-INCLUDE_DIRECTIVES: frozenset[str] = frozenset({"include", "include_next", "import"})
 
 # A URL in a comment (`url_comment` exemption).
 URL_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://\S")

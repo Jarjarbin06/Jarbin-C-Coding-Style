@@ -1,8 +1,6 @@
-import time
-
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from ..helpers import analyse, corpus, suite_exit_code
+from ..helpers import TIMED_RUNS, analyse, best_time, corpus, suite_exit_code
 
 
 # Lines the frontend analyses per second at least: a tenth of the 50 000 lines/s target of plan 23 section 10.4, so
@@ -15,7 +13,8 @@ CORPUS_COPIES: int = 40
 
 def JT_performance_frontend_bound() -> None:
     """
-        The frontend (tokens, tree, mapping) analyses the corpus, repeated into one large file, faster than the bound.
+        The frontend (tokens, tree, mapping) analyses the corpus, repeated into one large file, faster than the bound
+        (best of TIMED_RUNS runs: a loaded machine retries, a real slowdown fails every run).
 
         Returns
         ----------
@@ -24,10 +23,9 @@ def JT_performance_frontend_bound() -> None:
     """
     text: str = "\n".join(content.decode("utf-8") for name, content in corpus().items() if name.endswith(".py") and b"\t" not in content) * CORPUS_COPIES
     lines: int = text.count("\n") + 1
-    start: float = time.perf_counter()
-    analyse(text)
-    elapsed: float = max(time.perf_counter() - start, 1e-9)
-    Assertion(lines / elapsed >= MIN_LINES_PER_SECOND, f"{lines} lines in {elapsed:.3f} s")
+    budget: float = lines / MIN_LINES_PER_SECOND
+    elapsed, _ = best_time(lambda: analyse(text), budget)
+    Assertion(elapsed < budget, f"{lines} lines in {elapsed:.3f} s, best of {TIMED_RUNS} runs (budget {budget:.3f} s)")
 
 
 # ---------------------------------------------------------------------------

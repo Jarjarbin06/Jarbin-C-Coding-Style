@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from jccs_python.addon import DEFAULT_TARGET_VERSION, DEFAULT_TEST_FILES
+from jccs_python.constants import DEFAULT_TARGET_VERSION, DEFAULT_TEST_FILES, FIRST_PARTY_KEY, TARGET_VERSION_KEY, TEST_FILES_KEY, THIRD_PARTY_KEY
 from jccs_python.errors import ModuleNameError, TargetVersionError
 
 
@@ -27,18 +27,6 @@ __all__ = [
 
 # Oldest version `ast.parse(feature_version=)` is asked for (plan 23, section 8.3).
 MINIMUM_TARGET: tuple[int, int] = (3, 7)
-
-# Key of `[addon:python]` holding the target version.
-TARGET_VERSION_KEY: str = "target_version"
-
-# Key of `[addon:python]` holding the first-party top-level modules.
-FIRST_PARTY_KEY: str = "known_first_party"
-
-# Key of `[addon:python]` holding the third-party top-level modules.
-THIRD_PARTY_KEY: str = "known_third_party"
-
-# Key of `[addon:python]` holding the test file globs.
-TEST_FILES_KEY: str = "test_files"
 
 # A `target_version` value: `3.N`.
 VERSION_PATTERN: re.Pattern[str] = re.compile(r"(\d+)\.(\d+)")

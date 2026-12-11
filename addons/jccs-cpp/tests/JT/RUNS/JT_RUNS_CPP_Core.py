@@ -1,5 +1,3 @@
-import time
-
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from jccs_api import ExitCode
@@ -7,8 +5,8 @@ from jccs_api.testing import CheckResult, run_check
 from jccs_cpp.addon import ADDON
 from jccs_cpp.unit import CppUnit
 
-from ..helpers import (TYPICAL_RUN_BUDGET, assert_safe_fix_run, corpus, findings, internal_errors, preset_config,
-                       suite_exit_code, typical_project)
+from ..helpers import (TIMED_RUNS, TYPICAL_RUN_BUDGET, assert_safe_fix_run, best_time, corpus, findings, internal_errors,
+                       preset_config, suite_exit_code, typical_project)
 
 
 # A small C++ project written without the Core Guidelines: raw memory, naked new, C-style casts, magic numbers.
@@ -68,7 +66,7 @@ def JT_core_project_findings() -> None:
                  sorted((path, 1, code) for path in PROJECT for code in REVIEW_PER_FILE), "review items, once per file")
     Assertion.eq(result.outcome.exit_code, ExitCode.FINDINGS, "exit code")
     Assertion.eq(result.outcome.counted, 4, "counted: the major findings only (SF8, R10 twice, C21)")
-    Assertion.eq(internal_errors(result), [], "no analysis or syntax error")
+    Assertion.eq(internal_errors(result), [], "no analysis, syntax or internal error")
 
 
 def JT_core_aliases_and_codes() -> None:
@@ -101,7 +99,7 @@ def JT_core_fix_run() -> None:
 
 def JT_core_corpus_robustness() -> None:
     """
-        The whole valid corpus checked with the `cpp:core` preset: every file is C++, no analysis or syntax error.
+        The whole valid corpus checked with the `cpp:core` preset: every file is C++, no analysis, syntax or internal error (a check that crashed).
 
         Returns
         ----------
@@ -110,13 +108,14 @@ def JT_core_corpus_robustness() -> None:
     """
     files: dict[str, bytes] = {f"src/{name}": content for name, content in corpus().items()}
     result: CheckResult = run_check(files, preset_config("core"), addons=(ADDON,))
-    Assertion.eq(internal_errors(result), [], "no analysis or syntax error")
+    Assertion.eq(internal_errors(result), [], "no analysis, syntax or internal error")
     Assertion(all(isinstance(result.report.project.language_unit(path), CppUnit) for path in files), "every file is C++")
 
 
 def JT_core_performance() -> None:
     """
-        A whole cold run of the `cpp:core` preset on the typical project (about 10k LOC) stays under its budget.
+        A whole cold run of the `cpp:core` preset on the typical project (about 10k LOC) stays under its budget (best of
+        TIMED_RUNS runs: a loaded machine retries, a real slowdown fails every run).
 
         Returns
         ----------
@@ -124,11 +123,9 @@ def JT_core_performance() -> None:
             Nothing.
     """
     files: dict[str, bytes] = typical_project()
-    start: float = time.perf_counter()
-    result: CheckResult = run_check(files, preset_config("core"), addons=(ADDON,))
-    elapsed: float = time.perf_counter() - start
-    Assertion.eq(internal_errors(result), [], "no analysis or syntax error")
-    Assertion(elapsed < TYPICAL_RUN_BUDGET, f"core run of {len(files)} files in {elapsed:.2f} s (budget {TYPICAL_RUN_BUDGET} s)")
+    elapsed, result = best_time(lambda: run_check(files, preset_config("core"), addons=(ADDON,)), TYPICAL_RUN_BUDGET)
+    Assertion.eq(internal_errors(result), [], "no analysis, syntax or internal error")
+    Assertion(elapsed < TYPICAL_RUN_BUDGET, f"core run of {len(files)} files in {elapsed:.2f} s, best of {TIMED_RUNS} runs (budget {TYPICAL_RUN_BUDGET} s)")
 
 
 # ---------------------------------------------------------------------------

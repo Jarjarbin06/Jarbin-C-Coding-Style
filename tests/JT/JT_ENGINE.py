@@ -10,6 +10,7 @@ from .ENGINE.JT_ENGINE_JCCS_Cache import JTT_JCCS_ENGINE_Cache
 from .ENGINE.JT_ENGINE_JCCS_Incremental import JTT_JCCS_ENGINE_Incremental
 from .ENGINE.JT_ENGINE_JCCS_Insights import JTT_JCCS_ENGINE_Insights
 from .ENGINE.JT_ENGINE_JCCS_AddonPlan import JTT_JCCS_ENGINE_AddonPlan
+from .ENGINE.JT_ENGINE_JCCS_Forecast import JTT_JCCS_ENGINE_Forecast
 
 
 # ---------------------------------------------------------------------------

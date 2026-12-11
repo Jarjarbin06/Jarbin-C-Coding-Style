@@ -11,6 +11,8 @@ from pathlib import Path
 from types import MappingProxyType
 
 from sources.enums import ExitCode
+from sources.errors.control import JobCancelled
+from sources.errors.ui import JobRefused
 from sources.services import Services
 
 
@@ -167,19 +169,6 @@ KIND_GROUPS: MappingProxyType[JobKind, LockGroup] = MappingProxyType({
 # States of a finished job.
 FINISHED_STATES: frozenset[JobState] = frozenset({JobState.DONE, JobState.FAILED, JobState.CANCELLED})
 
-
-class JobRefused(Exception):
-    """
-        A job cannot be submitted now (an update runs, ui/02 section 4).
-        (Exception)
-    """
-
-
-class JobCancelled(Exception):
-    """
-        Raised by `JobContext.check_cancelled` inside a job body to stop at a safe point.
-        (Exception)
-    """
 
 
 @dataclass(slots=True)
@@ -660,6 +649,8 @@ class Job:
             End time.
         cancel_event : threading.Event
             Set when a cancel is asked.
+        notice : str | None
+            Warning the job gave while running (`JobContext.notice`), shown once as a toast.
     """
 
     id: int
@@ -676,6 +667,7 @@ class Job:
     ended: float | None = None
     cancel_event: threading.Event = field(default_factory=threading.Event)
     superseded: bool = False
+    notice: str | None = None
 
     @property
     def kind(self) -> JobKind:
@@ -819,6 +811,23 @@ class JobContext:
                 Nothing.
         """
         self.job.progress = JobProgress(phase, done, total)
+        self._changed(self.job)
+
+    def notice(self, text: str) -> None:
+        """
+            Give a warning while running: the app shows it once as a toast (a long check, for example).
+
+            Parameters
+            ----------
+            text : str
+                The warning.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.job.notice = text
         self._changed(self.job)
 
 

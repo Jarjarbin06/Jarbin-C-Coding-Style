@@ -7,9 +7,10 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widget import Widget
 from textual.widgets import DataTable, Input, Select, Static
 
-from sources.ui.backend.rules import CUSTOM_GROUP, INTERNAL_GROUP, SEVERITIES, ExplainEntry, RulesModel, RuleView
+from sources.constants import CUSTOM_GROUP, INTERNAL_GROUP, RULES_LOADING, SEVERITY_NAMES
+from sources.ui.backend.rules import ExplainEntry, RulesModel, RuleView
 from sources.ui.shell.tab import textual_bindings
-from sources.ui.tabs.rules.common import LOADING, rules_pane, severity_style, theme_style
+from sources.ui.tabs.rules.common import rules_pane, severity_style, theme_style
 from sources.ui.tabs.rules.keys import KEYS
 
 
@@ -182,7 +183,7 @@ class ExplainBrowser(Horizontal):
         self._rows = {}
         empty: Static = self.query_one("#rules-explain-empty", Static)
         if model is None:
-            self.query_one("#rules-explain-count", Static).update(LOADING)
+            self.query_one("#rules-explain-count", Static).update(RULES_LOADING)
             empty.display = False
             return
         entries: list[ExplainEntry] = self._visible(model)
@@ -193,7 +194,7 @@ class ExplainBrowser(Horizontal):
         if self.grouping == "category":
             order = [name for name in groups if name not in (CUSTOM_GROUP, INTERNAL_GROUP)] + [name for name in (CUSTOM_GROUP, INTERNAL_GROUP) if name in groups]
         elif self.grouping == "severity":
-            order = [name for name in SEVERITIES if name in groups] + [name for name in groups if name not in SEVERITIES]
+            order = [name for name in SEVERITY_NAMES if name in groups] + [name for name in groups if name not in SEVERITY_NAMES]
         target_row: int | None = None
         for name in order:
             if name:

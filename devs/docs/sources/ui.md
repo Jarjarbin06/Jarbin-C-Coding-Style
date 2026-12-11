@@ -5,7 +5,7 @@ Plans:   devs/plans/17-terminal-ui.md, devs/plans/ui/README.md, devs/plans/ui/00
          devs/plans/ui/01-shell-and-navigation.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/ui/10-common-cases.md, devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The Textual application of `jccs ui`: shell, tabs, overlays, jobs, the command console, and the backend seams through
 which the UI calls JCCS code.
@@ -46,7 +46,7 @@ The start-up checks and the crash log are in `sources/subcommands/ui/handler.py`
 | `symbols.py`        | `UNICODE`, `ASCII`, `choose_symbols` (`[ui] symbols`)                                                                          |
 | `text.py`           | Formatting helpers: plurals, sizes, times, relative paths, truncation                                                          |
 | `backend/`          | `Backend` and one backend per area (section 6)                                                                                 |
-| `shell/bars.py`     | `HeaderBar`, `TabBar`, `SubTabBar`, `NotificationLine`                                                                         |
+| `shell/bars.py`     | `HeaderBar`, `TabBar`, `SubTabBar`, `NotificationLine`, `JccsFooter`                                                           |
 | `shell/tab.py`      | `TabPane` contract, `PlaceholderPane`, `PaletteEntry`, `MenuEntry`, `textual_bindings`                                         |
 | `shell/controls.py` | `CONTROLS` of the shell (global flags, console-only rows)                                                                      |
 | `tabs/<tab>/`       | `pane.py:Pane`, `keys.py:KEYS`, `controls.py:CONTROLS`, and the views of the tab                                               |
@@ -96,6 +96,24 @@ when its generation is the newest, then broadcasts `EVENT_REPORT`.
   `history` is an alias of `insights` with the sub-tab `history`.
 - `_pane_class` imports `sources/ui/tabs/<id>/pane.py:Pane` and sets the `TAB_INFO` attributes; a missing module
   gives a `PlaceholderPane`.
+- Lazy tabs: `compose` creates every pane but mounts only Projects and the panes without `TabPane.LAZY` (Overview,
+  Live). Findings, Rules, Insights, Fixes, Project and System are mounted by `mount_pane` the first time they are
+  needed, which starts the UI with about 150 widgets instead of 800. `show_tab(tab, sub_tab, then)` mounts the pane
+  first and shows it once mounted, unless another tab was asked for meanwhile; `then` runs after it.
+  `when_pane_ready(tab, callback)` runs a callback that touches the widgets of a pane now, or after its mount.
+  `mounts_pending` tells whether a mount runs. With `UiOptions.prefetch_tabs` (True from `run_ui`), `_prefetch_next`
+  mounts the remaining lazy panes one by one, `PREFETCH_DELAY` (1 s) after start, only after `PREFETCH_QUIET` (1 s)
+  without key or mouse input (`on_event`), so that first shows are instant.
+- `JccsFooter` replaces Textual's `Footer`: Textual rebuilds every key widget on each focus change; `JccsFooter`
+  compares the shown bindings (`bindings_signature`), groups the changes of one refresh, and updates the key widgets
+  in place (`_update_keys`), mounting or removing only the difference in count. Bindings with a group fall back to a
+  rebuild. `SubTabBar.mark_active` marks the visible sub-tab without a worker when the buttons are already the right
+  ones (`refresh_shell` runs each second); `Banner.show_text` changes styles and text only when they differ.
+- A job body gives a warning with `JobContext.notice(text)` (`Job.notice`); `_job_changed` shows it once as a
+  warning toast (`_notices_shown`). `CheckBackend.check_body` passes it as `run_check(notice=...)`: the long-run
+  warning of `jccs check` shows as a toast while the check runs.
+- A pane not mounted has no parent: `TabPane.app` falls back to the app given by `bind_app` (called by `compose`),
+  for session events posted from job threads.
 - `open_project` resets the session, validates the configuration (`CoreBackend.validate_config`), saves
   `last_project`, broadcasts `EVENT_PROJECT`, then shows the last tab of the project and runs a check. An invalid
   configuration shows Project > Configuration and runs nothing (UIE-04). `CoreBackend.validate_config` loads the file,
@@ -203,8 +221,12 @@ A tab is a package `sources/ui/tabs/<id>/` with:
 | `keys.py`     | `KEYS`: bindings of the tab scope and of its `<id>.<sub-tab>` scopes |
 | `controls.py` | `CONTROLS`: the commands and flags the tab offers                    |
 
-`TabPane` hooks (`shell/tab.py`): `on_session_event(event)` for every `EVENT_*` broadcast, `on_tab_shown`,
-`select_sub_tab`, `unsaved_changes` (quit guard), `palette_entries`, `default_focus`. Optional methods the app
+`TabPane` hooks (`shell/tab.py`): `on_app_start` once at start (mounted or not), `on_session_event(event)` for every
+`EVENT_*` broadcast, `on_tab_shown`, `select_sub_tab`, `unsaved_changes` (quit guard), `palette_entries`,
+`default_focus`. A `LAZY` pane receives `on_app_start`, `on_session_event`, `unsaved_changes` and `palette_entries`
+before it is mounted: session-wide work (System start-up doctor timer and crash log, Project `restore_config_file`,
+Fixes `AFTER_CHECK`) runs before the `is_mounted` test, widget work after it, and palette actions go through
+`show_tab(..., then=...)` or `when_pane_ready`. Optional methods the app
 looks up by name: `go_back` (`q` and `Escape`), `selected_code` (`E`), and on the Live pane `toggle_live` and
 `run_now`. The app writes `TAB_ID`, `TITLE`, `SHORT`, `REQUIRES_PROJECT` and `NEEDS_VALID_CONFIG` from `TAB_INFO`.
 
@@ -217,6 +239,9 @@ looks up by name: `go_back` (`q` and `Escape`), `selected_code` (`E`), and on th
   `on_mount` passes `state.get("theme")` before `[ui] theme`.
 - Monochrome (`UiOptions.monochrome`) adds the `-mono` class, sets `NO_COLOR` for the process and turns animations
   off; `[ui] animations = false` turns them off too. `[ui] mouse = false` or `--no-mouse` runs Textual without mouse.
+- `UiOptions.startup_doctor` (True from `run_ui`) lets `SystemPane.start_startup_doctor` run the start-up
+  `doctor --offline` (UIS-02), mounting the System pane; `tests/JT/UI/helpers.py:make_app` turns it off unless the
+  test asks for it, and turns `prefetch_tabs` off.
 - `--no-addons` is handled before the app starts: `sources/subcommands/ui/handler.py:run_ui` adds
   `JCCS_DISABLE_ADDONS=1` to `Services.env`, so every job of the session runs without addons. `shell/controls.py`
   declares it (`shell.no_addons`) next to `no_color`, for `JT_UI_JCCS_Coverage`.
@@ -249,7 +274,9 @@ The rulesets of plan 22 reach the UI at five points:
 - Catalogue tree (`tabs/rules/catalogue.py`): package > ruleset > category (`RuleView.group_keys`); `project` has no
   set level. Packages are ordered by `package_key`, sets with the selected ones first; a set that is not selected is
   closed. A rule outside the selected sets has `RuleView.selected` false and the state `NOT_SELECTED`; Space on it
-  records `enabled = true` for that rule (`rule --enable <id>`).
+  records `enabled = true` for that rule (`rule --enable <id>`). `refresh_view` builds the tree once (labels
+  included) and redraws the pending line; `on_resize` redraws only when the size differs from the one drawn
+  (`_drawn_size`), so showing the tab again does not rebuild the tree twice.
 - `PendingChange.command` and the rule actions (`tabs/rules/actions.py`) give `rule --enable|--disable|--set|--reset|
   --delete|--export|--duplicate|--show <qualified id>`.
 - New custom rule (`tabs/rules/modals.py:NewRuleModal`, `n`): category, name and a Language select of `Not set (C)`
@@ -267,7 +294,7 @@ The rulesets of plan 22 reach the UI at five points:
   code `<custom_prefix><code>`, the old code as alias; a custom rule or an existing file is refused with a toast.
 - Rule details show `Ruleset <qualified set>` and the source path under `sources/rules/sets/`. The Explain sub-tab
   groups built-in codes by `<set>/<category>`.
-- Insights > Stats adds the `ruleset` section (`tabs/insights/model.py:STATS_SECTIONS`); with every section asked,
+- Insights > Stats adds the `ruleset` section (`sources/constants.py:STATS_SECTIONS`); with every section asked,
   `InsightsBackend` uses `sources/insights/stats.py:default_sections`, which keeps it only for several sets.
 - E139 (`backend/core.py:from_jccs_2`, `MIGRATION_MARKERS`): a loader message of a schema 1 or 2 file or a bare 2.x
   ID gives the toast `MIGRATION_BANNER`, and `ConfigurationView` shows the raw editor with the banner, the loader
@@ -277,23 +304,23 @@ The rulesets of plan 22 reach the UI at five points:
 
 The addons of plan 18 reach the UI at these points (ui/08 section 9, ui/10 section 13, plan 18 section 6.3):
 
-| Point                  | Code                                                                     | Behaviour                                                                                      |
-|------------------------|--------------------------------------------------------------------------|------------------------------------------------------------------------------------------------|
-| Job services           | `jobs.py:JobManager._services_for`                                       | Copies `Services.addon_candidates` (tests inject candidates; production discovers them)        |
-| Header tag             | `shell/bars.py:HeaderBar.parts`, `ADDONS_OFF_TAG`                        | `addons off` while `addons_disabled(env)`; a click opens Project > Addons (E138)               |
-| Project > Addons       | `tabs/project/addons.py:AddonsView`, `backend/addons.py`                 | Read jobs running `addons --list --json`, `--show <name>`, `--check [<name>]`                  |
-| Addons configuration   | `AddonsView.action_enable`, `action_disable`, `action_settings`, `action_machine_disable`, `AddonSettingsModal`; `backend/addons.py:enable_addon`, `disable_addon`, `set_addon_settings`, `toggle_machine_disable` | Pending change of the session draft through `ConfigurationView.propose_change` (validation, diff, `config-write`); keys `e`, `d`, `o`, `D` |
-| Internal errors E42, E137 | `backend/addons.py:crash_lines`, `tabs/overview/pane.py:Pane._notes` | One line for the JCCS checks, one per addon (`data.addon`, issues URL from the message) |
-| Project > Addons Test  | `AddonsView.list_tests`, `run_tests`, `start_tests`, `action_rerun_failed`, `backend/addons.py:addons_test_argv`, `SystemBackend.update_child_body`, `test_run_body`; `tabs/system/selftest.py:fill_test_tree`, `merged_report`, `TestRow` | `selftest` jobs: child `addons --test --list -f json` after each addon list (tree), child `addons --test [<name>] [--filter] [--seed] [--timeout] -f json -o <report>` with its progress lines (bar, counters), rerun `--filter <id>` (key `F`), as System > Self-test; Export through `test_export` |
-| Update confirmation    | `tabs/system/update.py:UpdateView._confirm_install`, `SystemBackend.update_addon_warnings`, `integrations/update/addons.py:invalid_addons` | Lines `Addons that would become invalid with <version>:` for update, pin and rollback; seam `SystemBackend.addons` (None: `installed_addons()`) |
-| Rules model            | `backend/rules.py:RulesBackend.build_model`                              | `project_addons` then the bound configuration and `RuleCatalog.load(addons=...)`, as `rule --list` |
-| Run panel              | `overlays/run_panel.py`, `backend/addons.py:languages_line`              | `Languages: <checked>` and the skipped ones, from `CheckReport.languages`; hidden without addons |
-| Findings               | `backend/check.py:FindingRow.language`, `ReportModel.languages`, `tabs/findings/model.py:ViewFilters.language`, `tabs/findings/pane.py:Pane._language_changed` | `#filter-language` Select of the filter bar (`lang: all` then `ReportModel.languages`) and `Language` column, only when the run loaded addons (UI-17, ADD-13) |
-| Check refusal E140     | `backend/addons.py:no_language_banner`                                   | Overview and Findings banner with the check message and hint, then `Project > Addons (7) shows why` |
-| Init and Presets       | `ProjectBackend.addon_presets`, `inspect`, `presets`                     | `available_presets(..., addon_presets)`; a `# Preset: <addon>:<preset>` file reads untouched   |
-| Completion             | `SystemBackend.completion_script(shell, services)`                       | `generate_completion` with `completion_addons`, as `jccs --completion`                         |
-| Insights > Stats       | `tabs/insights/model.py:STATS_SECTIONS`, `SECTION_TITLES`                | The `language` section; with every section asked, `default_sections` decides                   |
-| Configuration          | `GLOBAL_SECTIONS["addons"]`, `ProjectBackend.fields`, `addon_config_specs`, `_bind_addons` | Global `[addons] disable` with the note `applies to every project on this machine`; `[addon:<name>]` fields from the manifest specs; validation with the enabled addons bound |
+| Point                     | Code                                                                                                                                                                                                                                       | Behaviour                                                                                                                                                                                                                                                                                            |
+|---------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Job services              | `jobs.py:JobManager._services_for`                                                                                                                                                                                                         | Copies `Services.addon_candidates` (tests inject candidates; production discovers them)                                                                                                                                                                                                              |
+| Header tag                | `shell/bars.py:HeaderBar.parts`, `ADDONS_OFF_TAG`                                                                                                                                                                                          | `addons off` while `addons_disabled(env)`; a click opens Project > Addons (E138)                                                                                                                                                                                                                     |
+| Project > Addons          | `tabs/project/addons.py:AddonsView`, `backend/addons.py`                                                                                                                                                                                   | Read jobs running `addons --list --json`, `--show <name>`, `--check [<name>]`                                                                                                                                                                                                                        |
+| Addons configuration      | `AddonsView.action_enable`, `action_disable`, `action_settings`, `action_machine_disable`, `AddonSettingsModal`; `backend/addons.py:enable_addon`, `disable_addon`, `set_addon_settings`, `toggle_machine_disable`                         | Pending change of the session draft through `ConfigurationView.propose_change` (validation, diff, `config-write`); keys `e`, `d`, `o`, `D`                                                                                                                                                           |
+| Internal errors E42, E137 | `backend/addons.py:crash_lines`, `tabs/overview/pane.py:Pane._notes`                                                                                                                                                                       | One line for the JCCS checks, one per addon (`data.addon`, issues URL from the message)                                                                                                                                                                                                              |
+| Project > Addons Test     | `AddonsView.list_tests`, `run_tests`, `start_tests`, `action_rerun_failed`, `backend/addons.py:addons_test_argv`, `SystemBackend.update_child_body`, `test_run_body`; `tabs/system/selftest.py:fill_test_tree`, `merged_report`, `TestRow` | `selftest` jobs: child `addons --test --list -f json` after each addon list (tree), child `addons --test [<name>] [--filter] [--seed] [--timeout] -f json -o <report>` with its progress lines (bar, counters), rerun `--filter <id>` (key `F`), as System > Self-test; Export through `test_export` |
+| Update confirmation       | `tabs/system/update.py:UpdateView._confirm_install`, `SystemBackend.update_addon_warnings`, `integrations/update/addons.py:invalid_addons`                                                                                                 | Lines `Addons that would become invalid with <version>:` for update, pin and rollback; seam `SystemBackend.addons` (None: `installed_addons()`)                                                                                                                                                      |
+| Rules model               | `backend/rules.py:RulesBackend.build_model`                                                                                                                                                                                                | `project_addons` then the bound configuration and `RuleCatalog.load(addons=...)`, as `rule --list`                                                                                                                                                                                                   |
+| Run panel                 | `overlays/run_panel.py`, `backend/addons.py:languages_line`                                                                                                                                                                                | `Languages: <checked>` and the skipped ones, from `CheckReport.languages`; hidden without addons                                                                                                                                                                                                     |
+| Findings                  | `backend/check.py:FindingRow.language`, `ReportModel.languages`, `tabs/findings/model.py:ViewFilters.language`, `tabs/findings/pane.py:Pane._language_changed`                                                                             | `#filter-language` Select of the filter bar (`lang: all` then `ReportModel.languages`) and `Language` column, only when the run loaded addons (UI-17, ADD-13)                                                                                                                                        |
+| Check refusal E140        | `backend/addons.py:no_language_banner`                                                                                                                                                                                                     | Overview and Findings banner with the check message and hint, then `Project > Addons (7) shows why`                                                                                                                                                                                                  |
+| Init and Presets          | `ProjectBackend.addon_presets`, `inspect`, `presets`                                                                                                                                                                                       | `available_presets(..., addon_presets)`; a `# Preset: <addon>:<preset>` file reads untouched                                                                                                                                                                                                         |
+| Completion                | `SystemBackend.completion_script(shell, services)`                                                                                                                                                                                         | `generate_completion` with `completion_addons`, as `jccs --completion`                                                                                                                                                                                                                               |
+| Insights > Stats          | `sources/constants.py:STATS_SECTIONS`, `STATS_SECTION_TITLES`                                                                                                                                                                              | The `language` section; with every section asked, `default_sections` decides                                                                                                                                                                                                                         |
+| Configuration             | `GLOBAL_SECTIONS["addons"]`, `ProjectBackend.fields`, `addon_config_specs`, `_bind_addons`                                                                                                                                                 | Global `[addons] disable` with the note `applies to every project on this machine`; `[addon:<name>]` fields from the manifest specs; validation with the enabled addons bound                                                                                                                        |
 
 - `run_addons_command` parses `--no-color addons ...` with `ROOT_COMMAND` and calls
   `sources/subcommands/addons/handler.py:run_addons` with captured streams, `cwd` the project root and `FORCE_COLOR`
@@ -301,11 +328,11 @@ The addons of plan 18 reach the UI at these points (ui/08 section 9, ui/10 secti
 - `AddonsView` reads `--show` once per addon (cache `details`), never for a `missing` or `disabled` row nor while the
   session runs without addons: `--show` and `--check` import addon code and the command refuses them (exit 2).
 - Test reuses the self-test child body (`test_run_body`, `-o` file under `<tmp>/jccs-ui-<pid>/addons-test-<n>.json`),
-  its tree (`fill_test_tree`), rows (`TestRow`, `STATUS_LABELS`), rerun limit (`RERUN_LIMIT`, groups past it) and
-  export (`test_export`, `EXPORT_FORMATS`, `ask_path`); the job argv shown is without `-o`. One Test run at a time; the
-  progress lines fill provisional rows every 0.2 s (`_test_tick`), the report replaces them; a rerun merges its rows
-  into the report of the full run (`merged_report`). The tree and the progress row stay hidden until tests are listed
-  or a run starts, so a machine without addons shows the same screen as before.
+  its tree (`fill_test_tree`), rows (`TestRow`, `STATUS_LABELS`), rerun limit (`SELFTEST_RERUN_LIMIT`, groups past it)
+  and export (`test_export`, `SELFTEST_EXPORT_FORMATS`, `ask_path`); the job argv shown is without `-o`. One Test run at
+  a time; the progress lines fill provisional rows every 0.2 s (`_test_tick`), the report replaces them; a rerun merges
+  its rows into the report of the full run (`merged_report`). The tree and the progress row stay hidden until tests are
+  listed or a run starts, so a machine without addons shows the same screen as before.
 - Banner order of `AddonsView.banner_text`: the command error, then the session without addons, then one E135 line
   per `missing` row (`missing_message`).
 - `ConfigurationView.propose_change(path, scope, description, change, title=, after=)` is the write path of the
@@ -365,7 +392,12 @@ LIMIT:     screens import some JCCS modules directly besides the backend: `sourc
 `sources.application.main` (console), `sources.cli`, `sources.outputs.terminal.layout.ascii_only`,
 `sources.setup.info.flatten`, `sources.addons.discovery.addons_disabled`, `sources.addons.install.install_command`;
 the backend imports the `check`, `doctor`, `watch`, `test`, `update` and `addons` handlers.
-LIMIT:     clipboard copies use OSC 52 (`App.copy_to_clipboard`); the UI cannot know whether the terminal accepted it.
+INVARIANT: every copy goes through `JccsApp.copy_to_clipboard`: the native tool of `sources/ui/clipboard.py`
+           (`native_copy`, injected as `clipboard=` in tests, which record texts in `helpers.COPIED`), then OSC 52.
+LIMIT:     without a native tool, the UI cannot know whether the terminal accepted OSC 52.
+INVARIANT: code outside a lazy pane touches its widgets only through `show_tab(..., then=...)` or
+           `when_pane_ready`; state attributes and methods that test `is_mounted` stay callable before the mount.
+LIMIT:     the first show of a lazy tab not yet prefetched waits for its mount (up to 0.3 s for System or Project).
 LIMIT:     the mouse inside tmux needs `set -g mouse on`; the UI does not detect tmux.
 LIMIT:     a theme chosen in the palette is kept as the `theme` override of the state file (`JccsApp.choose_theme`); it
 wins over `[ui] theme` until the file is deleted.

@@ -1,5 +1,7 @@
+import dataclasses
 import json
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -7,7 +9,7 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.ui.jobs import JobKind
 from sources.ui.options import UiOptions
-from tests.JT.UI.helpers import CLEAN_SOURCE, make_app, make_project, run_pilot, screen_text, temporary_global, wait_for, wait_idle
+from tests.JT.UI.helpers import CLEAN_SOURCE, make_app, make_project, run_pilot, screen_text, show_tab, temporary_global, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
 
@@ -98,18 +100,25 @@ def JT_shell_overlays_open_and_close() -> None:
     with temporary_global() as env:
         app: Any = make_app(env, None)
 
-        async def scenario(app: Any, pilot: Any) -> list[tuple[str, str]]:
+        async def scenario(app: Any, pilot: Any) -> tuple[list[tuple[str, str]], list[str]]:
+            await wait_idle(app, pilot)
             seen: list[tuple[str, str]] = []
+            lost: list[str] = []
             for key in ("J", "colon", "N", "question_mark"):
+                focused: Any = app.focused
                 await pilot.press(key)
                 await pilot.pause()
                 opened: str = type(app.screen).__name__
                 await pilot.press("escape")
                 await pilot.pause()
                 seen.append((opened, type(app.screen).__name__))
-            return seen
-        Assertion.eq(run_pilot(app, scenario), [("JobsPanel", "Screen"), ("ConsoleDrawer", "Screen"),
-                                                 ("NotificationsDrawer", "Screen"), ("HelpScreen", "Screen")], "overlays")
+                if focused is None or app.focused is not focused:
+                    lost.append(f"{key}: {focused!r} -> {app.focused!r}")
+            return seen, lost
+        seen, lost = run_pilot(app, scenario)
+        Assertion.eq(seen, [("JobsPanel", "Screen"), ("ConsoleDrawer", "Screen"),
+                            ("NotificationsDrawer", "Screen"), ("HelpScreen", "Screen")], "overlays")
+        Assertion(not lost, "focus not restored: " + "; ".join(lost))
 
 
 def JT_shell_console_runs_command() -> None:
@@ -221,6 +230,188 @@ def JT_shell_header_drops_parts() -> None:
         header: str = run_pilot(app, scenario, size=(80, 24))
         Assertion("run #" not in header, f"run number kept: {header}")
         Assertion("PASSED" in header, f"verdict dropped: {header}")
+
+
+
+# ---------------------------------------------------------------------------
+# Lazy tabs, footer, modals
+# ---------------------------------------------------------------------------
+
+LAZY_TABS: tuple[str, ...] = ("findings", "rules", "insights", "fixes", "project", "system")
+
+
+def JT_shell_lazy_tabs_mount_on_show() -> None:
+    """
+        Only the eager tabs are mounted at start; `show_tab` mounts a lazy tab, shows it, then runs `then`; a lazy tab
+        asked for and superseded by another tab before its mount is mounted but not shown.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> Any:
+            await wait_idle(app, pilot)
+            at_start: dict[str, bool] = {tab: app.pane(tab).is_mounted for tab in ("projects", "overview", "live", *LAZY_TABS)}
+            order: list[str] = []
+            shown: bool = app.show_tab("rules", "custom", then=lambda: order.append(f"{app.active_tab}/{app.pane('rules').sub_tab}"))
+            pending: bool = app.mounts_pending()
+            await wait_idle(app, pilot)
+            app.show_tab("system")
+            app.show_tab("overview")
+            await wait_idle(app, pilot)
+            return at_start, shown, pending, order, app.active_tab, app.pane("system").is_mounted, app.mounts_pending()
+        at_start, shown, pending, order, active, system_mounted, still = run_pilot(app, scenario)
+        Assertion.eq(at_start, {"projects": True, "overview": True, "live": True, **{tab: False for tab in LAZY_TABS}}, "mounted at start")
+        Assertion(shown and pending, "show_tab of a lazy tab returns True and mounts it")
+        Assertion.eq(order, ["rules/custom"], "then runs once the tab is shown")
+        Assertion.eq((active, system_mounted, still), ("overview", True, False), "superseded show")
+
+
+def JT_shell_lazy_tabs_before_mount() -> None:
+    """
+        Before their mount, lazy panes take every session event, count no unsaved change, give palette entries,
+        keep the System install mark, and find the app outside the app context (a job thread).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import threading
+
+    from sources.constants import EVENT_CHECK_FAILED, EVENT_CONFIG, EVENT_HISTORY, EVENT_INSTALL, EVENT_PROJECT, EVENT_REPORT
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> Any:
+            await wait_idle(app, pilot)
+            for event in (EVENT_PROJECT, EVENT_CONFIG, EVENT_REPORT, EVENT_HISTORY, EVENT_CHECK_FAILED, EVENT_INSTALL):
+                app.broadcast(event)
+            await wait_idle(app, pilot)
+            unsaved: dict[str, int] = {tab: app.pane(tab).unsaved_changes() for tab in LAZY_TABS}
+            entries: int = len(app.palette_entries())
+            found: list[Any] = []
+            thread: threading.Thread = threading.Thread(target=lambda: found.append(app.pane("rules").app))
+            thread.start()
+            thread.join()
+            mounted: list[str] = [tab for tab in LAZY_TABS if app.pane(tab).is_mounted]
+            return unsaved, entries, app.pane("system").badge, found, mounted
+        unsaved, entries, badge, found, mounted = run_pilot(app, scenario)
+        Assertion.eq(unsaved, {tab: 0 for tab in LAZY_TABS}, "unsaved changes of unmounted panes")
+        Assertion(entries > 20, f"palette entries: {entries}")
+        Assertion(badge, "System install mark lost before the mount")
+        Assertion(found and found[0] is app, "pane app outside the app context")
+        Assertion.eq(mounted, [], "an event mounted a lazy tab")
+
+
+def JT_shell_prefetch_tabs() -> None:
+    """
+        With `prefetch_tabs`, the lazy tabs are mounted in the background once no input came for a while: a recent
+        input delays the mounts, which never change the shown tab.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.ui.app as ui_app
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
+        app: Any = make_app(env, root)
+        app.options = dataclasses.replace(app.options, prefetch_tabs=True)
+        saved: tuple[float, float, float] = (ui_app.PREFETCH_DELAY, ui_app.PREFETCH_STEP, ui_app.PREFETCH_QUIET)
+        ui_app.PREFETCH_DELAY, ui_app.PREFETCH_STEP, ui_app.PREFETCH_QUIET = 0.05, 0.01, 0.3
+
+        def mounted() -> int:
+            return len([tab for tab in LAZY_TABS if app.pane(tab).is_mounted])
+
+        async def scenario(app: Any, pilot: Any) -> Any:
+            await wait_idle(app, pilot)
+            # Several quiet periods pass while the input is still recent: nothing is mounted.
+            await pilot.pause(4 * ui_app.PREFETCH_QUIET)
+            quiet: int = mounted()
+            # The input is now old: the background mounts go on.
+            app._last_input = 0.0
+            done: bool = await wait_for(pilot, lambda: mounted() == len(LAZY_TABS), 15)
+            return quiet, done, app.active_tab
+        # An input that stays recent until the scenario moves it back, whatever the time the start takes.
+        app._last_input = time.monotonic() + 3600.0
+        try:
+            quiet, done, active = run_pilot(app, scenario)
+        finally:
+            ui_app.PREFETCH_DELAY, ui_app.PREFETCH_STEP, ui_app.PREFETCH_QUIET = saved
+        Assertion.eq(quiet, 0, "mounted right after an input")
+        Assertion(done, "lazy tabs not prefetched")
+        Assertion.eq(active, "overview", "a prefetch changed the shown tab")
+
+
+def JT_shell_footer_updates_in_place() -> None:
+    """
+        Switching tabs keeps the key widgets of the footer and changes their text: the footer shows the bindings of
+        the focused tab, like Textual's footer.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from textual.widgets._footer import FooterKey
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> Any:
+            await wait_idle(app, pilot)
+            before: list[int] = [id(key) for key in app.query(FooterKey)]
+            await show_tab(app, pilot, "findings")
+            await wait_idle(app, pilot)
+            footer: Any = app.query_one("JccsFooter")
+            keys: list[Any] = [key for key in footer.query_children(FooterKey) if not key.has_class("-command-palette")]
+            shown: list[str] = [key.description for key in keys]
+            expected: list[str] = [entry[2] for entry in footer.key_entries()]
+            return before, [id(key) for key in app.query(FooterKey)], shown, expected
+        before, after, shown, expected = run_pilot(app, scenario)
+        kept: int = len(set(before) & set(after))
+        Assertion(kept >= min(len(before), len(after)) - 1, f"footer rebuilt: {kept} of {len(before)} keys kept")
+        Assertion.eq(shown, expected, "footer keys")
+        Assertion("Explain the selected code" in shown, f"Findings keys: {shown}")
+
+
+def JT_shell_modal_closed_twice() -> None:
+    """
+        A popup closed twice in a row (a fast double click outside it) closes once and does not crash.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.modals.dialogs import ConfirmModal
+
+    with temporary_global() as env:
+        app: Any = make_app(env, None)
+        answers: list[Any] = []
+
+        async def scenario(app: Any, pilot: Any) -> Any:
+            depth: int = len(app.screen_stack)
+            modal: Any = ConfirmModal("Delete?", "", "Delete")
+            app.push_screen(modal, answers.append)
+            await pilot.pause()
+            modal.dismiss(False)
+            modal.dismiss(True)
+            await pilot.pause()
+            return len(app.screen_stack) - depth
+        extra: int = run_pilot(app, scenario)
+        Assertion.eq((extra, answers), (0, [False]), "second close")
 
 
 # ---------------------------------------------------------------------------

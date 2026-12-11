@@ -5,7 +5,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
 
@@ -34,6 +34,7 @@ Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, 
 | `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`: running checks, building diagnostics                                                              |
 | `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence` |
 | `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                               |
+| `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                             |
 
 ## 3. Data flow
 
@@ -103,7 +104,9 @@ catalog is loaded),
 `create_project_directory`, `restrict_to` (files from `--changed-only`), `buffer` (`--stdin` path and bytes),
 `use_cache` (None: the config decides; False: `--no-cache` or `--ci` without `--cache`; True: `--cache`) and
 `cache_directory` (the `--cache` directory, replacing `[jccs] cache_dir`), `no_addons` (`--no-addons`) and `services`
-(the `Services` whose `env` and `candidates` find the addons; None: the process).
+(the `Services` whose `env` and `candidates` find the addons; None: the process), and `on_forecast` (called once
+with a `RunForecast` after the files are loaded and the cache is opened, before the project context is built; never
+with a `buffer`).
 
 `CheckReport` bundles the root, config, catalog, plan, project context, result, outcome, thresholds, timing,
 `cache` (`sources/engine/incremental.py:CacheStatistics`, section 3.8), `addons` (the `AddonSet`, `EMPTY_ADDONS`
@@ -114,6 +117,20 @@ files of each skipped language, for the warning of `check`).
 `since_last` (default None) is a `SinceLast` (`reference`, `new`, `fixed`) set only by
 `sources/insights/since_last.py:compare_since_last` for `check --since-last`, after `hide_below`; the renderers read it
 (`devs/docs/sources/insights.md` §6.6, `outputs.md` §6.1).
+
+### 3.1.1 Run forecast
+
+`check_project` builds the `RunForecast` with `_forecast`: the analysed files (`_analysed_files` on the loaded paths,
+so targets, `include` and `restrict_to` apply) that a checked language analyses (`_language_files`: `assign_kind` is
+not `other`, as in the project context; Markdown, scripts and files of unchecked languages only get the cheap
+repository checks), how many have a row in the result cache
+(`sources/cache/store.py:CacheStore.known_paths`, whatever its key) and the size of the others. `estimate_run` adds
+`SECONDS_PER_CACHED_FILE` per cached file to the larger of the size model (`SECONDS_PER_BYTE`, measured on a
+benchmark of 400 files of 1.6 kB: about 5.5 s per MB) and the seconds per file of the last recorded full run times
+the uncached files. `long_run_warning` returns the text from `LONG_RUN_SECONDS` (10 s):
+`<n> files to analyse: this check may take about <d> (estimated from the last run|the file sizes)`.
+`sources/subcommands/check/handler.py:_warn_long_run` reads the last run (`_last_run`: `HistoryStore.open_reader`,
+`runs(limit=1)`), prints the warning on stderr below `--silent`, logs it and passes it to `run_check(notice=...)`.
 
 ### 3.2 Context versus analysed files
 
@@ -265,7 +282,7 @@ Helpers shared by the outputs (outputs.md §6) and `check` (subcommands.md §4.1
 1. `effective_min_severity(requested, fail_on)` returns the lower of the two levels, so the minimum never rises above
    the failure threshold.
 2. A diagnostic is kept when its severity is at or above that minimum, when its `rule_id` starts with
-   `INTERNAL_PREFIX` (`jccs/`), or when `counts_toward_failure` holds for it.
+   `INTERNAL_CODE_PREFIX` (`jccs/`), or when `counts_toward_failure` holds for it.
 3. The report is copied (`dataclasses.replace`) with the kept diagnostics in `result`, `min_severity` set to the
    effective minimum and `hidden` increased by the number removed.
 
@@ -436,6 +453,10 @@ LIMIT:     the limits are compared with the analysed files only: positional path
 on part of the project (`outcome.py:judge_limits` receives the diagnostics of the run).
 LIMIT:     `check_project` always loads every project file, also for `--changed-only` and positional paths; the cache
 saves parsing and checking, not reading.
+LIMIT:     the run forecast counts a file with any cache row as reused: a file changed since the last run is
+           estimated as cached; the last recorded run includes rendering, `--fix` and interactive time.
+INVARIANT: the long-run warning goes to stderr only, never to the report or its exit code
+           (`JT_APPLICATION_JCCS_Check:JT_check_long_run_warning`).
 LIMIT:     a typedef name added or removed anywhere changes the type hash, so it invalidates every file of the project
 (`incremental.py:_type_hash`).
 LIMIT:     the hints and facts of a language other than C are not stored: `load_project` reads and stores lexical names

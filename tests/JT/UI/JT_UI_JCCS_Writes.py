@@ -16,8 +16,8 @@ from sources.ui.jobs import JobState, LockGroup
 from sources.ui.tabs.fixes import actions
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.UI.fakes_fixes import FAKE_REASON, FIX_SOURCE, FIXED_SOURCE, OTHER_SOURCE, notice_texts, refusing, report_of
-from tests.JT.UI.helpers import make_app, make_project, make_services, run_pilot, temporary_global, tree_snapshot, wait_for, wait_idle
-from tests.JT.helpers import suite_exit_code
+from tests.JT.UI.helpers import make_app, make_project, make_services, run_pilot, show_tab, temporary_global, tree_snapshot, wait_for, wait_idle
+from tests.JT.helpers import program_command, require, suite_exit_code
 
 
 # ---------------------------------------------------------------------------
@@ -169,30 +169,44 @@ def JT_writes_no_write_without_confirmation() -> None:
         before: dict[str, str] = tree_snapshot(root / "src")
         app: Any = make_app(env, root)
 
-        async def scenario(app: Any, pilot: Any) -> list[str]:
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            seen: dict[str, Any] = {}
             await wait_for(pilot, lambda: app.session.report is not None)
-            await pilot.press("5")
+            await wait_idle(app, pilot)
+            await show_tab(app, pilot, "fixes", "session")
             view: Any = app.pane("fixes").session_view
-            await wait_for(pilot, lambda: view.session is not None and view.building is None)
+            seen["session"] = await wait_for(pilot, lambda: view.session is not None and view.building is None)
             await pilot.press("A")
             await wait_idle(app, pilot)
+            seen["accepted"] = [item.state.value for item in view.session.items()]
+            base: Any = app.screen
             await pilot.press("ctrl+s")
-            await pilot.pause()
+            seen["save question"] = await wait_for(pilot, lambda: app.screen is not base)
             await pilot.press("escape")
             await pilot.pause()
             actions.fix_all(app)
-            await wait_for(pilot, lambda: type(app.screen).__name__ == "FixAllModal")
+            seen["fix all"] = await wait_for(pilot, lambda: type(app.screen).__name__ == "FixAllModal")
             await pilot.press("escape")
             await pilot.pause()
             actions.preview_file(app, "src/main.c")
-            await wait_for(pilot, lambda: type(app.screen).__name__ == "DiffPreviewModal")
+            seen["preview"] = await wait_for(pilot, lambda: type(app.screen).__name__ == "DiffPreviewModal")
+            preview: Any = app.screen
             await pilot.click("#confirm")
-            await pilot.pause()
+            seen["preview question"] = await wait_for(pilot, lambda: app.screen is not preview and app.screen is not base)
             await pilot.click("#cancel")
             await wait_idle(app, pilot)
-            return [job.title for job in app.jobs.jobs if job.group is LockGroup.WRITE]
-        writes: list[str] = run_pilot(app, scenario)
-        Assertion.eq(writes, [], "no write job")
+            seen["back"] = app.screen is base
+            seen["writes"] = [job.title for job in app.jobs.jobs if job.group is LockGroup.WRITE]
+            return seen
+        seen: dict[str, Any] = run_pilot(app, scenario)
+        Assertion(seen["session"], "the fix session was not built")
+        Assertion(seen["accepted"] and all(state == "accepted" for state in seen["accepted"]), f"A did not accept every fix: {seen['accepted']}")
+        Assertion(seen["save question"], "Ctrl+S did not ask before writing")
+        Assertion(seen["fix all"], "Fix all did not open its confirmation")
+        Assertion(seen["preview"], "the File preview did not open")
+        Assertion(seen["preview question"], "Write in the File preview did not ask before writing")
+        Assertion(seen["back"], "a dialog is still open after cancelling")
+        Assertion.eq(seen["writes"], [], "no write job")
         Assertion.eq(tree_snapshot(root / "src"), before, "no file changed")
         Assertion.eq(list_journals(root / ".JCCS"), [], "no journal")
 
@@ -302,15 +316,13 @@ def JT_writes_results_told() -> None:
 def JT_writes_confirmation_names_dirty_files() -> None:
     """
         Files with uncommitted git changes are named in the confirmation and in the session (ui/10 E64); the write
-        is not refused.
+        is not refused. Needs git: skipped where it is missing (`require`).
 
         Returns
         ----------
         None
             Nothing.
     """
-    if shutil.which("git") is None:
-        return
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root: Path = make_project(Path(directory) / "demo", {"src/main.c": FIX_SOURCE, "src/other.c": OTHER_SOURCE})
         git(root, "init", "-q")
@@ -326,7 +338,8 @@ def JT_writes_confirmation_names_dirty_files() -> None:
             await wait_for(pilot, lambda: type(app.screen).__name__ == "FixAllModal")
             body: str = app.screen._body
             await pilot.press("escape")
-            await pilot.press("5")
+            await pilot.pause()
+            await show_tab(app, pilot, "fixes", "session")
             view: Any = app.pane("fixes").session_view
             await wait_for(pilot, lambda: view.session is not None and view.building is None)
             await pilot.pause()
@@ -351,7 +364,7 @@ def JT_writes_fix_jobs_lock_groups() -> None:
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             await wait_for(pilot, lambda: app.session.report is not None)
-            await pilot.press("5")
+            await show_tab(app, pilot, "fixes", "session")
             view: Any = app.pane("fixes").session_view
             await wait_for(pilot, lambda: view.session is not None and view.building is None)
             await pilot.press("y")
@@ -377,6 +390,8 @@ def JT_writes_fix_jobs_lock_groups() -> None:
 # Test group of the write invariants of plan 17 section 9 (ui/11 section 5).
 JTT_JCCS_UI_Writes: JarTest = JarTest()
 JTT_JCCS_UI_Writes.fetch()
+require(JTT_JCCS_UI_Writes, "JT_writes_confirmation_names_dirty_files", program_command("git"))
+
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_UI_Writes.run()

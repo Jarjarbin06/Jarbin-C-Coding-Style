@@ -7,6 +7,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Label, OptionList, Static
 from textual.widgets.option_list import Option
 
+from sources.constants import EXAMPLE_MODES, EXAMPLE_MODE_TITLES
 from sources.ui.backend.rules import ExplainResult
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.modals.dialogs import InputModal, JccsModal
@@ -17,12 +18,6 @@ from sources.ui.shell.tab import textual_bindings
 if TYPE_CHECKING:
     from sources.ui.app import JccsApp
 
-
-# Example modes cycled by `v` (ui/06 section 10.3).
-MODES: tuple[str, ...] = ("first", "all", "none")
-
-# Title of each mode in the section title.
-MODE_TITLES: dict[str, str] = {"first": "first pair", "all": "all", "none": "hidden"}
 
 # Section titles of `explain` drawn bold.
 SECTIONS: frozenset[str] = frozenset({"Why", "Rule", "Arguments", "Checks", "Fix", "Example", "Examples", "Turn off"})
@@ -381,7 +376,7 @@ class ExplainViewer(JccsModal):
                 self._starts.append(number + 1)
                 text.append(line + "\n", style="dim")
             elif line in SECTIONS:
-                title: str = line + (f"  ({MODE_TITLES[mode]})   v: all / hidden" if line in ("Example", "Examples") else "")
+                title: str = line + (f"  ({EXAMPLE_MODE_TITLES[mode]})   v: all / hidden" if line in ("Example", "Examples") else "")
                 text.append(title + "\n", style="bold")
             elif number in self._starts:
                 text.append(line + "\n", style="bold")
@@ -519,15 +514,16 @@ class ExplainViewer(JccsModal):
             self.action_open_editor()
         elif identifier == "explain-disable-project" and pane is not None:
             self.dismiss(None)
-            pane.disable_from_viewer(rule_id, check, None)
+            self.jccs.when_pane_ready("rules", lambda: pane.disable_from_viewer(rule_id, check, None))
         elif identifier == "explain-disable-file" and pane is not None and self.path:
             self.dismiss(None)
-            pane.disable_from_viewer(rule_id, check, self.path)
+            path: str = self.path
+            self.jccs.when_pane_ready("rules", lambda: pane.disable_from_viewer(rule_id, check, path))
         elif identifier == "explain-disable-glob" and pane is not None:
             def with_glob(glob: Any) -> None:
                 if glob:
                     self.dismiss(None)
-                    pane.disable_from_viewer(rule_id, check, str(glob).strip())
+                    self.jccs.when_pane_ready("rules", lambda: pane.disable_from_viewer(rule_id, check, str(glob).strip()))
             suggestions: list[str] = [item for item in (self.path, "tests/**") if item]
             self.jccs.push_screen(InputModal(f"Disable {entry['code']} for a glob", "Glob (suggestions: " + ", ".join(suggestions) + ")",
                                              suggestions[0], validate=self.jccs.backend.rules.validate_glob, confirm="Disable"), with_glob)
@@ -573,7 +569,7 @@ class ExplainViewer(JccsModal):
         pane: Any = self._rules_pane()
         if pane is None or self.code is None:
             return
-        pane.example_mode = MODES[(MODES.index(pane.example_mode) + 1) % len(MODES)]
+        pane.example_mode = EXAMPLE_MODES[(EXAMPLE_MODES.index(pane.example_mode) + 1) % len(EXAMPLE_MODES)]
         self._run(self.code)
 
     def action_copy_json(self) -> None:
@@ -641,7 +637,8 @@ class ExplainViewer(JccsModal):
         if entry is None or not entry["rule_id"] or pane is None or self.jccs.session.root is None:
             return
         self.dismiss(None)
-        pane.duplicate_flow(str(entry["rule_id"]))
+        rule_id: str = str(entry["rule_id"])
+        self.jccs.when_pane_ready("rules", lambda: pane.duplicate_flow(rule_id))
 
     def _jump(self, step: int) -> None:
         """

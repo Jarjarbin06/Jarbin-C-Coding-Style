@@ -11,7 +11,7 @@ from textual.widget import Widget
 from textual.widgets import Button, Checkbox, ContentSwitcher, Input, OptionList, RadioButton, RadioSet, Static
 from textual.widgets.option_list import Option
 
-from sources.constants import DEFAULT_PRESET, NO_PRESET, PROGRAM_NAME
+from sources.constants import DEFAULT_PRESET, NO_PRESET, NOT_SET_UP_KEY, PROGRAM_NAME, RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.backend.project import (
     CONFIG_ABSENT,
     CONFIG_EDITED,
@@ -26,12 +26,11 @@ from sources.ui.backend.project import (
     StepPreview,
     target_width,
 )
-from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.modals.tools import FilePickerModal
 from sources.ui.shell.tab import textual_bindings
 from sources.ui.tabs.project.keys import INIT_KEYS
-from sources.ui.tabs.projects.opening import NOT_SET_UP_KEY, open_directory
+from sources.ui.tabs.projects.opening import open_directory
 from sources.ui.text import home_relative, plural
 
 if TYPE_CHECKING:

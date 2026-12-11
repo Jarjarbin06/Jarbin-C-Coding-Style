@@ -2,13 +2,10 @@ import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 
-from sources.constants import GIT_TIMEOUT
+from sources.constants import GIT_TIMEOUT, STAGED_REF
 from sources.errors.environment import ProjectEnvironmentError
 from sources.utils.git import git_run
 
-
-# `--changed-only` value selecting the files staged in the index (git hooks).
-STAGED_REF: str = ":staged"
 
 # Changes kept: added, copied, modified, renamed (reported under the new path); deletions are not files to check.
 DIFF_FILTER: str = "--diff-filter=ACMR"

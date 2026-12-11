@@ -10,12 +10,21 @@ from typing import TYPE_CHECKING, Any
 
 from textual.css.query import NoMatches
 
-from sources.ui.backend.live import (
+from sources.constants import (
     DEBOUNCE_RANGE,
     DEFAULT_JSON_PATH,
+    EVENT_CHECK_FAILED,
+    EVENT_CHECK_STARTED,
+    EVENT_CONFIG,
+    EVENT_LIVE,
+    EVENT_PROJECT,
+    EVENT_REPORT,
+    EVENT_RUN_SETTINGS,
     INTERVAL_RANGE,
     LARGE_TREE,
     NEVER_IN_LIVE,
+)
+from sources.ui.backend.live import (
     EffectsResult,
     EngineStatus,
     HookResult,
@@ -28,15 +37,6 @@ from sources.ui.backend.live import (
     Trigger,
 )
 from sources.ui.jobs import Job, JobKind, JobResult, JobSpec, JobState
-from sources.ui.session import (
-    EVENT_CHECK_FAILED,
-    EVENT_CHECK_STARTED,
-    EVENT_CONFIG,
-    EVENT_LIVE,
-    EVENT_PROJECT,
-    EVENT_REPORT,
-    EVENT_RUN_SETTINGS,
-)
 from sources.ui.text import clock_time, plural, seconds
 
 if TYPE_CHECKING:
@@ -60,13 +60,6 @@ CONTINUOUS_RUNS: int = 5
 
 # Paths changed at once under one directory for the build-output banner (ui/10 E69).
 BURST_PATHS: int = 20
-
-# Values of the When select of the notifications (plan 14 section 3.3), with their one-line help.
-NOTIFY_CHOICES: tuple[tuple[str, str], ...] = (
-    ("change", "counted findings changed, or an error appeared or went away"),
-    ("new", "new counted findings only"),
-    ("always", "after every run"),
-)
 
 # Run settings that change what a run analyses (ui/04 section 2.1, analysis group).
 ANALYSIS_FIELDS: tuple[str, ...] = (
@@ -1894,7 +1887,7 @@ class LiveController:
             None
                 Nothing.
         """
-        from sources.ui.console.runner import RELOAD_PROJECT
+        from sources.constants import RELOAD_PROJECT
         from sources.ui.modals.tools import DiffPreviewModal, Hunk
 
         backend: Any = self.app.backend.live

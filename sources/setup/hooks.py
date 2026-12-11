@@ -2,7 +2,7 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-from sources.constants import HOOK_MARKER, PROGRAM_VERSION
+from sources.constants import HOOK_FOREIGN, HOOK_MARKER, HOOK_OWNED, HOOK_SAME, PROGRAM_VERSION
 from sources.errors.environment import ProjectEnvironmentError
 
 
@@ -17,9 +17,6 @@ PLAIN_WORD: re.Pattern[str] = re.compile(r"[A-Za-z0-9_./-]+")
 
 # State of an existing hook file, compared with the script `init` would write (plan 16, section 3.5).
 HOOK_ABSENT: str = "absent"
-HOOK_SAME: str = "same"
-HOOK_OWNED: str = "owned"
-HOOK_FOREIGN: str = "foreign"
 
 
 def shell_quote(text: str) -> str:

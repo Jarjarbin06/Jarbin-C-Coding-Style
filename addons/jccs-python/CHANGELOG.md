@@ -4,6 +4,15 @@ All notable changes to `jccs-python` are documented in this file. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
+## [1.0.1] - 2026-12-12
+
+### Changed
+
+- Internal: the constants shared by several modules moved to the new module `jccs_python.constants`.
+  `DEFAULT_TARGET_VERSION`, `DEFAULT_TEST_FILES` and `PYPROJECT_FILE` are no longer defined in `jccs_python.addon`,
+  and `FLAG_DOCSTRING`, `TOKEN_KINDS` and `TRIVIA_KINDS` are no longer exported by `jccs_python.tokens`: import them
+  from `jccs_python.constants`.
+
 ## [1.0.0] - 2026-12-11
 
 ### Added

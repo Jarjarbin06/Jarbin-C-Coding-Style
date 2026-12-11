@@ -1,5 +1,3 @@
-import time
-
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from jccs_api import ExitCode
@@ -7,8 +5,8 @@ from jccs_api.testing import CheckResult, run_check
 from jccs_cpp.addon import ADDON
 from jccs_cpp.unit import CppUnit
 
-from ..helpers import (TYPICAL_RUN_BUDGET, assert_safe_fix_run, corpus, findings, internal_errors, preset_config,
-                       suite_exit_code, typical_project)
+from ..helpers import (TIMED_RUNS, TYPICAL_RUN_BUDGET, assert_safe_fix_run, best_time, corpus, findings, internal_errors,
+                       preset_config, suite_exit_code, typical_project)
 
 
 # A small C++ project close to the Google style, with the usual slips: `#pragma once`, `using namespace std`, an
@@ -56,7 +54,7 @@ def JT_google_project_findings() -> None:
     Assertion.eq(sorted({item for item in found if item[2] in REVIEW_PER_FILE}),
                  sorted((path, 1, code) for path in PROJECT for code in REVIEW_PER_FILE), "review items, once per file")
     Assertion.eq(result.outcome.exit_code, ExitCode.FINDINGS, "exit code")
-    Assertion.eq(internal_errors(result), [], "no analysis or syntax error")
+    Assertion.eq(internal_errors(result), [], "no analysis, syntax or internal error")
 
 
 def JT_google_fix_run() -> None:
@@ -79,7 +77,7 @@ def JT_google_fix_run() -> None:
 
 def JT_google_corpus_robustness() -> None:
     """
-        The whole valid corpus checked with the `cpp:google` preset: every file is C++, no analysis or syntax error.
+        The whole valid corpus checked with the `cpp:google` preset: every file is C++, no analysis, syntax or internal error (a check that crashed).
 
         Returns
         ----------
@@ -88,13 +86,14 @@ def JT_google_corpus_robustness() -> None:
     """
     files: dict[str, bytes] = {f"src/{name}": content for name, content in corpus().items()}
     result: CheckResult = run_check(files, preset_config("google"), addons=(ADDON,))
-    Assertion.eq(internal_errors(result), [], "no analysis or syntax error")
+    Assertion.eq(internal_errors(result), [], "no analysis, syntax or internal error")
     Assertion(all(isinstance(result.report.project.language_unit(path), CppUnit) for path in files), "every file is C++")
 
 
 def JT_google_performance() -> None:
     """
-        A whole cold run of the `cpp:google` preset on the typical project (about 10k LOC) stays under its budget.
+        A whole cold run of the `cpp:google` preset on the typical project (about 10k LOC) stays under its budget (best of
+        TIMED_RUNS runs: a loaded machine retries, a real slowdown fails every run).
 
         Returns
         ----------
@@ -102,11 +101,9 @@ def JT_google_performance() -> None:
             Nothing.
     """
     files: dict[str, bytes] = typical_project()
-    start: float = time.perf_counter()
-    result: CheckResult = run_check(files, preset_config("google"), addons=(ADDON,))
-    elapsed: float = time.perf_counter() - start
-    Assertion.eq(internal_errors(result), [], "no analysis or syntax error")
-    Assertion(elapsed < TYPICAL_RUN_BUDGET, f"google run of {len(files)} files in {elapsed:.2f} s (budget {TYPICAL_RUN_BUDGET} s)")
+    elapsed, result = best_time(lambda: run_check(files, preset_config("google"), addons=(ADDON,)), TYPICAL_RUN_BUDGET)
+    Assertion.eq(internal_errors(result), [], "no analysis, syntax or internal error")
+    Assertion(elapsed < TYPICAL_RUN_BUDGET, f"google run of {len(files)} files in {elapsed:.2f} s, best of {TIMED_RUNS} runs (budget {TYPICAL_RUN_BUDGET} s)")
 
 
 # ---------------------------------------------------------------------------

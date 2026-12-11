@@ -88,10 +88,11 @@ def _anchors(text: str) -> set[str]:
             The anchors.
     """
     anchors: set[str] = set()
-    fenced: bool = False
+    fenced: str = ""
     for line in text.splitlines():
-        if line.startswith("```"):
-            fenced = not fenced
+        fence: re.Match[str] | None = OPEN_FENCE_PATTERN.match(line.strip())
+        if fence and (not fenced or (fence.group(1) == fenced and not fence.group(2))):
+            fenced = "" if fenced else fence.group(1)
         elif not fenced and line.startswith("#"):
             anchors.add(_anchor(line.lstrip("#").strip()))
     return anchors

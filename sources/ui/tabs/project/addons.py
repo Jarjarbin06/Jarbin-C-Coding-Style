@@ -15,12 +15,19 @@ from sources.addons.install import install_command
 from sources.enums import AddonState, ExitCode
 from sources.configs.editor import IniEditor
 from sources.configs.project import default_text
-from sources.constants import ADDON_SECTION_PREFIX
-from sources.ui.backend.addons import (
+from sources.constants import (
     ADDON_COLUMNS,
+    ADDON_SECTION_PREFIX,
     ADDONS_SECTION,
+    CONFIG_SCOPE_GLOBAL,
     DISABLE_KEY,
+    SELFTEST_EXPORT_FORMATS,
+    SELFTEST_PROBLEMS,
+    SELFTEST_RERUN_LIMIT,
     SESSION_DISABLED_REASON,
+    STATUS_LABELS,
+)
+from sources.ui.backend.addons import (
     AddonRow,
     AddonsOutput,
     addon_rows,
@@ -34,7 +41,7 @@ from sources.ui.backend.addons import (
     spec_type,
     toggle_machine_disable,
 )
-from sources.ui.backend.project import SCOPE_GLOBAL, check_value, read_disk
+from sources.ui.backend.project import check_value, read_disk
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState, LockGroup
 from sources.ui.modals.dialogs import ChoiceModal, JccsModal
 from sources.ui.shell.bars import Banner
@@ -42,7 +49,7 @@ from sources.ui.shell.tab import textual_bindings
 from sources.ui.tabs.project.common import plain
 from sources.ui.tabs.project.keys import ADDONS_KEYS
 from sources.ui.backend.system import TestProgress
-from sources.ui.tabs.system.selftest import EXPORT_FORMATS, PROBLEMS, RERUN_LIMIT, STATUS_LABELS, TestRow, fill_test_tree, merged_report
+from sources.ui.tabs.system.selftest import TestRow, fill_test_tree, merged_report
 from sources.ui.tabs.system.viewers import ask_path
 from sources.ui.text import home_relative, plural
 
@@ -774,7 +781,7 @@ class AddonsView(Vertical):
         self.query_one("#addons-test-counters", Static).update(f"[{len(rows)}/{total}]  {counts['passed']} passed  {counts['failed']} failed  "
                                                                f"{plural(counts['error'], 'error')}")
         self.query_one("#addons-test-export", Button).disabled = self.test_report is None
-        self.query_one("#addons-test-rerun", Button).disabled = running or not any(row.status in PROBLEMS for row in rows)
+        self.query_one("#addons-test-rerun", Button).disabled = running or not any(row.status in SELFTEST_PROBLEMS for row in rows)
 
     def action_rerun_failed(self) -> None:
         """
@@ -789,7 +796,7 @@ class AddonsView(Vertical):
         if self.test_job is not None and (running := self.jccs.jobs.get(self.test_job)) is not None and not running.finished:
             self.jccs.toast("An addon test run is already running", "warning")
             return
-        failed: list[str] = [row.id for row in self.test_rows.values() if row.status in PROBLEMS]
+        failed: list[str] = [row.id for row in self.test_rows.values() if row.status in SELFTEST_PROBLEMS]
         if not failed:
             self.jccs.toast("No failed addon test to rerun", "information")
             return
@@ -797,7 +804,7 @@ class AddonsView(Vertical):
         if options is None:
             return
         _, seed, timeout = options
-        if len(failed) > RERUN_LIMIT:
+        if len(failed) > SELFTEST_RERUN_LIMIT:
             groups: list[str] = sorted({test_id.rpartition("/")[0] or test_id for test_id in failed})
 
             def by_groups() -> None:
@@ -870,8 +877,8 @@ class AddonsView(Vertical):
                         self.jccs.show_error("Cannot save the addon tests", str(job.result or job.error), "Choose another path.")
                 self.jccs.submit(JobSpec(JobKind.EXPORT, f"Export addon tests {report_format}", argv, self.jccs.backend.system.write_body(path, text),
                                          cwd=self.jccs.session.root, on_done=done))
-            ask_path(self, f"Export the addon tests as {report_format}", str(root / f"jccs-addons-test.{EXPORT_FORMATS[report_format]}"), write)
-        self.jccs.push_screen(ChoiceModal("Export format", [(name, name) for name in EXPORT_FORMATS], "json"), chosen)
+            ask_path(self, f"Export the addon tests as {report_format}", str(root / f"jccs-addons-test.{SELFTEST_EXPORT_FORMATS[report_format]}"), write)
+        self.jccs.push_screen(ChoiceModal("Export format", [(name, name) for name in SELFTEST_EXPORT_FORMATS], "json"), chosen)
 
     @on(Button.Pressed, "#addons-test")
     def _test(self, event: Button.Pressed) -> None:
@@ -1118,7 +1125,7 @@ class AddonsView(Vertical):
         name: str = row.name
         enabling: bool = name in self.machine_disabled()
         verb: str = "Enable" if enabling else "Disable"
-        self.configuration().propose_change(path, SCOPE_GLOBAL, f"{verb} {name} on this machine",
+        self.configuration().propose_change(path, CONFIG_SCOPE_GLOBAL, f"{verb} {name} on this machine",
                                             lambda draft: draft.edit(f"[addons] disable {'-=' if enabling else '+='} {name}", lambda editor: toggle_machine_disable(editor, name)),
                                             title=f"{verb} the addon {name} on this machine (applies to every project on this machine)", after=self.saved)
 

@@ -9,18 +9,21 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.application import main
 from sources.configs.cleanup import clean_generated, generated_entries
-from sources.constants import ROOT_COMMAND
+from sources.constants import (
+    CONFIG_SCOPE_GLOBAL,
+    NOT_SET_UP_KEY,
+    OPEN_ERROR,
+    OPEN_NESTED,
+    OPEN_NOT_SET_UP,
+    ROOT_COMMAND,
+)
 from sources.enums import HookKind
 from sources.errors.base import JccsError
 from sources.services import Services
 from sources.setup.project_init import InitAnswers, plan_answers
 from sources.ui.backend.core import CoreBackend
 from sources.ui.backend.project import (
-    OPEN_ERROR,
-    OPEN_NESTED,
-    OPEN_NOT_SET_UP,
     OPEN_PROJECT,
-    SCOPE_GLOBAL,
     SCOPE_PROJECT,
     ConfigDraft,
     ProjectBackend,
@@ -31,8 +34,8 @@ from sources.ui.modals.dialogs import ChoiceModal, ConfirmModal, TypedConfirmMod
 from sources.ui.modals.tools import DiffPreviewModal
 from sources.ui.tabs.project.controls import CONTROLS as PROJECT_CONTROLS
 from sources.ui.tabs.projects.controls import CONTROLS as PROJECTS_CONTROLS
-from sources.ui.tabs.projects.opening import NOT_SET_UP_KEY, open_directory
-from tests.JT.UI.helpers import CLEAN_SOURCE, make_app, make_project, make_services, run_pilot, screen_text, temporary_global, tree_snapshot, wait_for, wait_idle
+from sources.ui.tabs.projects.opening import open_directory
+from tests.JT.UI.helpers import CLEAN_SOURCE, make_app, make_project, make_services, run_pilot, screen_text, show_tab, temporary_global, tree_snapshot, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
 
@@ -200,7 +203,7 @@ def JT_project_init_refusals() -> None:
         Assertion("backup" in kinds and "replace" in kinds, f"--force plan: {kinds}")
         inspection = backend.inspect(root)
         Assertion.eq(inspection.state, "edited", "state")
-        Assertion(inspection.git_hook.error != "" or inspection.top is not None, "git hook outside a work tree not refused")
+        Assertion(inspection.git_hook.error != "", f"git hook outside a work tree not refused: {inspection.git_hook}")
         Assertion(backend.inspect(root / "missing").error != "", "missing directory accepted")
 
 
@@ -326,7 +329,7 @@ def JT_project_draft_validation() -> None:
         Assertion.eq(bad.generation, 4, "generation")
         unknown = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 3\n\n[rule:Z-Z9]\nenabled = false\n", root, 1)
         Assertion(len(unknown.problems) == 1, f"binding: {unknown.problems}")
-        verdict = backend.validate(Path(env["JCCS_GLOBAL_DIR"]) / "config.ini", SCOPE_GLOBAL, "[jccs]\nfail_on = major\n", None, 1)
+        verdict = backend.validate(Path(env["JCCS_GLOBAL_DIR"]) / "config.ini", CONFIG_SCOPE_GLOBAL, "[jccs]\nfail_on = major\n", None, 1)
         Assertion("Project-only key: fail_on" in verdict.problems[0].message, f"{verdict.problems}")
         good = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 3\n", root, 1)
         Assertion.eq(good.problems, (), "valid file refused")
@@ -367,9 +370,9 @@ def JT_project_save_conflict_restore_and_global() -> None:
         saved = backend.save_config(path, SCOPE_PROJECT, draft.text, draft.base_hash, root)
         Assertion(not saved.conflict and "max_errors = 3" in path.read_text(encoding="utf-8") and "# Kept comment." in saved.text, "save")
         global_path: Path = Path(env["JCCS_GLOBAL_DIR"]) / "config.ini"
-        global_draft: ConfigDraft = backend.open_draft(global_path, SCOPE_GLOBAL)
+        global_draft: ConfigDraft = backend.open_draft(global_path, CONFIG_SCOPE_GLOBAL)
         global_draft.set_value("ui", "theme", "jccs-light")
-        backend.save_config(global_path, SCOPE_GLOBAL, global_draft.text, global_draft.base_hash, None)
+        backend.save_config(global_path, CONFIG_SCOPE_GLOBAL, global_draft.text, global_draft.base_hash, None)
         Assertion.eq((stat.S_IMODE(global_path.stat().st_mode), global_path.read_text(encoding="utf-8")), (0o600, "[ui]\ntheme = jccs-light\n"), "global file")
         bare: Path = make_project(Path(directory) / "bare", jccs=False)
         bare_path: Path = bare / ".JCCS" / ".jccs.ini"
@@ -545,7 +548,7 @@ def JT_project_open_not_set_up_writes_nothing() -> None:
             await wait_idle(app, pilot)
             flag: bool = bool(app.session.extra.get(NOT_SET_UP_KEY))
             for sub_tab in ("configuration", "presets", "maintenance", "paths", "init"):
-                app.show_tab("project", sub_tab)
+                await show_tab(app, pilot, "project", sub_tab)
                 await wait_idle(app, pilot)
                 await pilot.pause(0.4)
                 await wait_idle(app, pilot)
@@ -655,7 +658,7 @@ async def _configuration(app: Any, pilot: Any) -> Any:
             The view.
     """
     await wait_idle(app, pilot)
-    app.show_tab("project", "configuration")
+    await show_tab(app, pilot, "project", "configuration")
     view: Any = app.pane("project").configuration
     await wait_for(pilot, lambda: view.draft is not None and view.draft.validated is not None)
     await wait_idle(app, pilot)
@@ -765,11 +768,14 @@ def JT_project_configuration_external_change() -> None:
             await wait_idle(app, pilot)
             view.action_save()
             await wait_idle(app, pilot)
-            return reloaded, banner, path.read_text(encoding="utf-8")
-        reloaded, banner, disk = run_pilot(app, scenario)
+            notices: list[str] = [notice.text for notice in app.notifications.notices]
+            return reloaded, banner, path.read_text(encoding="utf-8"), type(app.screen).__name__, notices
+        reloaded, banner, disk, screen, notices = run_pilot(app, scenario)
         Assertion("max_errors = 1" in reloaded, "clean draft not reloaded")
         Assertion("Changed on disk" in banner, f"banner: {banner}")
-        Assertion(disk.endswith("max_errors = 5\n"), "save not refused")
+        Assertion(disk.endswith("max_errors = 5\n"), "file written")
+        Assertion(screen != "DiffPreviewModal", "save not refused: the diff preview opened")
+        Assertion(any("The file changed on disk: reload it first" in text for text in notices), f"refusal toast: {notices}")
 
 
 def JT_project_invalid_configuration_start() -> None:
@@ -825,7 +831,7 @@ def JT_project_configuration_global_file() -> None:
             view: Any = await _configuration(app, pilot)
             view.query_one("#config-sections").focus()
             await pilot.press("f")
-            await wait_for(pilot, lambda: view.draft is not None and view.draft.scope == SCOPE_GLOBAL)
+            await wait_for(pilot, lambda: view.draft is not None and view.draft.scope == CONFIG_SCOPE_GLOBAL)
             sections: list[str] = list(view._sections)
             addons: list[tuple[str, str]] = [(field.key, field.note) for field in app.backend.project.fields(view.draft, "addons")]
             existed: bool = global_path.exists()
@@ -866,8 +872,8 @@ def JT_project_init_wizard_applies() -> None:
         async def scenario(app: Any, pilot: Any) -> tuple[str, tuple[str, ...], int, str]:
             await wait_idle(app, pilot)
             pane: Any = app.pane("project")
-            pane.start_init(root)
-            app.show_tab("project", "init")
+            app.when_pane_ready("project", lambda: pane.start_init(root))
+            await show_tab(app, pilot, "project", "init")
             view: Any = pane.init_view
             await wait_for(pilot, lambda: view.state.inspection is not None and bool(view.presets))
             for _ in range(5):
@@ -905,7 +911,7 @@ def JT_project_init_wizard_force_gate() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str | None, str | None, str]:
             await wait_idle(app, pilot)
-            app.show_tab("project", "init")
+            await show_tab(app, pilot, "project", "init")
             view: Any = app.pane("project").init_view
             await wait_for(pilot, lambda: view.state.inspection is not None)
             default: str = view.state.preset
@@ -935,7 +941,7 @@ def JT_project_presets_apply_opens_review() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, int, str | None]:
             await wait_idle(app, pilot)
-            app.show_tab("project", "presets")
+            await show_tab(app, pilot, "project", "presets")
             view: Any = app.pane("project").presets_view
             await wait_for(pilot, lambda: bool(view.rows))
             view.query_one("#presets-table").focus()
@@ -965,7 +971,7 @@ def JT_project_maintenance_clean_all_and_restore() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, list[tuple[str, ...]], bool, bool, bool]:
             await wait_idle(app, pilot)
-            app.show_tab("project", "maintenance")
+            await show_tab(app, pilot, "project", "maintenance")
             view: Any = app.pane("project").maintenance_view
             await wait_for(pilot, lambda: view.state is not None)
             view.query_one("#maintenance-backups").focus()
@@ -1014,7 +1020,7 @@ def JT_project_paths_tab() -> None:
 
         async def scenario(app: Any, pilot: Any) -> str:
             await wait_idle(app, pilot)
-            app.show_tab("project", "paths")
+            await show_tab(app, pilot, "project", "paths")
             view: Any = app.pane("project").paths_view
             await wait_for(pilot, lambda: view.result is not None)
             view.query_one("#paths-table").focus()
@@ -1043,7 +1049,7 @@ def JT_project_degraded_no_global_directory() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str]:
             await wait_idle(app, pilot)
-            app.show_tab("projects")
+            await show_tab(app, pilot, "projects")
             await wait_idle(app, pilot)
             banner: str = str(app.pane("projects").query_one("#projects-banner").render())
             view: Any = await _configuration(app, pilot)

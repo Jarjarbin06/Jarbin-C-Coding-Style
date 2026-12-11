@@ -1,11 +1,11 @@
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from sources.constants import AFTER_CHECK, ANSWER_REVIEW, ANSWER_WRITE, FIXES_WRITE_RELOADS, FIX_REJECTED_CODE
 from sources.enums import FixItemState
-from sources.ui.console.runner import RELOAD_REPORT
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState, LockGroup
 from sources.ui.modals.tools import DiffPreviewModal, Hunk
-from sources.ui.tabs.fixes.modals import ANSWER_REVIEW, ANSWER_WRITE, FixAllModal
+from sources.ui.tabs.fixes.modals import FixAllModal
 from sources.ui.text import list_names, plural
 
 if TYPE_CHECKING:
@@ -13,17 +13,8 @@ if TYPE_CHECKING:
     from sources.ui.app import JccsApp
 
 
-# Key of `ProjectSession.extra` holding the action to run after the next report (ui/10 E58: check again first).
-AFTER_CHECK: str = "fixes.after_check"
-
-# Code of the diagnostics of fixes the verification refused (plan 07 section 6).
-REJECTED_CODE: str = "jccs/fix-rejected"
-
 # Journals kept by `create_journal` (plan 07 section 9, `JOURNAL_RETENTION`).
 JOURNALS_KEPT: int = 5
-
-# Reload tags of a fix write and of a rollback (ui/04 section 9: a check follows).
-WRITE_RELOADS: frozenset[str] = frozenset({RELOAD_REPORT})
 
 
 def in_app(app: "JccsApp", callback: Callable[[Job], None]) -> Callable[[Job], None]:
@@ -258,7 +249,7 @@ def submit_apply(app: "JccsApp", report: "CheckReport", decisions: Any, *, backu
         if on_done is not None:
             on_done(job)
     job: Job | None = app.submit(JobSpec(JobKind.FIX, title, argv, app.backend.fixes.apply_body(report, decisions, backup=backup),
-                                         group=LockGroup.WRITE, cwd=app.session.root, on_done=in_app(app, done), reloads=WRITE_RELOADS))
+                                         group=LockGroup.WRITE, cwd=app.session.root, on_done=in_app(app, done), reloads=FIXES_WRITE_RELOADS))
     pane = fixes_pane(app)
     if job is not None and pane is not None:
         pane.write_started(job)
@@ -301,7 +292,7 @@ def report_apply(app: "JccsApp", job: Job) -> None:
         app.toast("No file changed: the verification refused the accepted fixes.", "warning")
     if result.rejected:
         count: int = len(result.rejected)
-        app.toast(f"{plural(count, 'fix', 'fixes')} rejected by verification and not applied: see Fixes > Session ({REJECTED_CODE}).",
+        app.toast(f"{plural(count, 'fix', 'fixes')} rejected by verification and not applied: see Fixes > Session ({FIX_REJECTED_CODE}).",
                   "warning", lambda: app.show_tab("fixes", "session"))
     if result.modified:
         verb: str = "was" if len(result.modified) == 1 else "were"
@@ -331,10 +322,8 @@ def show_journal(app: "JccsApp", journal_id: str | None) -> None:
         None
             Nothing.
     """
-    app.show_tab("fixes", "journals")
     pane: Any = fixes_pane(app)
-    if pane is not None and journal_id:
-        pane.journals.select_journal(journal_id)
+    app.show_tab("fixes", "journals", then=lambda: pane.journals.select_journal(journal_id) if pane is not None and journal_id else None)
 
 
 def _check_again(app: "JccsApp", changed: tuple[str, ...], then: Callable[[], None]) -> None:

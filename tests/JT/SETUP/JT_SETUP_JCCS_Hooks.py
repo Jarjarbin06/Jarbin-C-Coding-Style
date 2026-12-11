@@ -5,11 +5,11 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.constants import HOOK_MARKER
+from sources.constants import HOOK_FOREIGN, HOOK_MARKER, HOOK_OWNED, HOOK_SAME
 from sources.enums import InitAction
 from sources.setup.actions import Action, next_backup, target_width, write_atomic
 from sources.setup.gitignore import ROOT_GITIGNORE_COMMENT, appended_text, missing_lines, root_gitignore_lines
-from sources.setup.hooks import HOOK_ABSENT, HOOK_FOREIGN, HOOK_OWNED, HOOK_SAME, hook_state, render_git_hook, shell_word
+from sources.setup.hooks import HOOK_ABSENT, hook_state, render_git_hook, shell_word
 from sources.setup.wizard import match_answer
 from tests.JT.helpers import suite_exit_code
 

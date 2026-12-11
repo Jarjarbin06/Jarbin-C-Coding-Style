@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from textual.binding import Binding, BindingType
 from textual.containers import Vertical
+from textual.dom import NoActiveAppError
 from textual.widget import Widget
 from textual.widgets import Static
 
@@ -104,6 +105,10 @@ class TabPane(Vertical):
             Disabled while the configuration is invalid (ui/10 E19).
         SUB_TABS : tuple[tuple[str, str], ...]
             (id, title) of each sub-tab, empty without sub-tabs.
+        LAZY : bool
+            Mounted the first time it is needed, not at start (`JccsApp.mount_pane`): its `on_session_event` and
+            the methods other tabs call run before it is mounted too, so they touch widgets only when
+            `is_mounted`, and its `on_mount` draws the current session.
     """
 
     TAB_ID: ClassVar[str] = ""
@@ -112,6 +117,7 @@ class TabPane(Vertical):
     REQUIRES_PROJECT: ClassVar[bool] = True
     NEEDS_VALID_CONFIG: ClassVar[bool] = False
     SUB_TABS: ClassVar[tuple[tuple[str, str], ...]] = ()
+    LAZY: ClassVar[bool] = False
 
     def __init__(self, **kwargs: Any) -> None:
         """
@@ -131,6 +137,41 @@ class TabPane(Vertical):
         self.sub_tab: str | None = self.SUB_TABS[0][0] if self.SUB_TABS else None
         self.badge: bool = False
         self.last_focus: Widget | None = None
+        self._bound_app: Any = None
+
+    def bind_app(self, app: Any) -> None:
+        """
+            Remember the app, for a lazy pane that is called before it is mounted (outside the app context, such as
+            from a job thread callback).
+
+            Parameters
+            ----------
+            app : Any
+                The JccsApp.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self._bound_app = app
+
+    @property
+    def app(self) -> Any:
+        """
+            The app: Textual's lookup, else the app given to `bind_app` (a pane not mounted has no parent).
+
+            Returns
+            ----------
+            Any
+                The app.
+        """
+        try:
+            return super().app
+        except NoActiveAppError:
+            if self._bound_app is None:
+                raise
+            return self._bound_app
 
     @property
     def jccs(self) -> "JccsApp":
@@ -153,6 +194,17 @@ class TabPane(Vertical):
             ----------
             event : str
                 What changed.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+
+    def on_app_start(self) -> None:
+        """
+            Called once when the app starts, before the project opens, mounted or not (`LAZY`): session-wide
+            set-up that must not wait for the first show.
 
             Returns
             ----------

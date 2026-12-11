@@ -54,17 +54,24 @@ def JT_rule_pages_up_to_date() -> None:
 
 def JT_rule_pages_cover_both_sets() -> None:
     """
-        Both rulesets have their index page, and every rule code appears in the index of its set.
+        Both rulesets have their index page; every rule code of the rule files of a set appears in its index, and the
+        index lists no other code.
 
         Returns
         ----------
         None
             Nothing.
     """
-    for name, prefix, count in (("core", "CPPCORE-", 74), ("google", "CPPGOOGLE-", 70)):
+    for name, prefix in (("core", "CPPCORE-"), ("google", "CPPGOOGLE-")):
         index: str = (ADDON_DIRECTORY / "docs" / "rules" / name / "README.md").read_text(encoding="utf-8")
-        codes: set[str] = set(re.findall(rf"`({re.escape(prefix)}[A-Z0-9]+)`", index))
-        Assertion.eq(len(codes), count, f"{name} rules")
+        listed: set[str] = set(re.findall(rf"`({re.escape(prefix)}[A-Z0-9]+)`", index))
+        codes: set[str] = set()
+        for path in sorted((ADDON_DIRECTORY / "jccs_cpp" / "rulesets" / name).glob("*/*.ini")):
+            match: re.Match[str] | None = RULE_CODE.search(path.read_text(encoding="utf-8"))
+            codes.add(match.group(1) if match else f"{path.name}: no code")
+        Assertion(bool(codes) and all(code.startswith(prefix) for code in codes), f"{name}: rule codes")
+        Assertion.eq(sorted(codes - listed), [], f"{name}: rule codes missing from the index")
+        Assertion.eq(sorted(listed - codes), [], f"{name}: index codes without a rule")
 
 
 def JT_readme_links() -> None:

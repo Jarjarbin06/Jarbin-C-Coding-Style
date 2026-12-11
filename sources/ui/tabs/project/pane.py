@@ -1,4 +1,5 @@
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -7,17 +8,24 @@ from textual.containers import Horizontal
 from textual.widget import Widget
 from textual.widgets import Button, ContentSwitcher, Static
 
-from sources.ui.backend.project import SCOPE_GLOBAL, ConfigDraft, InitAnswers, PresetRow, key_values, read_disk, text_hash
-from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
-from sources.ui.session import EVENT_CONFIG, EVENT_PROJECT, EVENT_REPORT
+from sources.constants import (
+    CONFIG_SCOPE_GLOBAL,
+    EVENT_CONFIG,
+    EVENT_PROJECT,
+    EVENT_REPORT,
+    FILE_PROJECT,
+    NOT_SET_UP_KEY,
+    RELOAD_PROJECT,
+    RELOAD_REPORT,
+)
+from sources.ui.backend.project import ConfigDraft, InitAnswers, PresetRow, key_values, read_disk, text_hash
 from sources.ui.shell.tab import PaletteEntry, TabPane
 from sources.ui.tabs.project.addons import AddonsView
-from sources.ui.tabs.project.configuration import FILE_PROJECT, ConfigurationView
+from sources.ui.tabs.project.configuration import ConfigurationView
 from sources.ui.tabs.project.init_wizard import InitView
 from sources.ui.tabs.project.maintenance import MaintenanceView
 from sources.ui.tabs.project.paths import PathsView
 from sources.ui.tabs.project.presets import PresetsView
-from sources.ui.tabs.projects.opening import NOT_SET_UP_KEY
 from sources.ui.text import home_relative
 
 
@@ -47,6 +55,8 @@ class Pane(TabPane):
         return_tab : str | None
             Tab to show when the Init wizard is left with Escape.
     """
+
+    LAZY: ClassVar[bool] = True
 
     SUB_TABS: ClassVar[tuple[tuple[str, str], ...]] = PROJECT_SUB_TABS
 
@@ -279,17 +289,21 @@ class Pane(TabPane):
             None
                 Nothing.
         """
+        app: Any = self.jccs
+        set_up: bool = event == EVENT_REPORT and bool(app.session.extra.get(NOT_SET_UP_KEY)) and app.session.root is not None \
+            and (app.session.root / ".JCCS").is_dir()
+        if set_up:
+            app.session.extra.pop(NOT_SET_UP_KEY, None)
+        if event == EVENT_PROJECT:
+            self._invalid_hash = None
+            self.restore_config_file()
         if not self.is_mounted:
             return
-        app: Any = self.jccs
         if event == EVENT_PROJECT:
             self.configuration.file_kind = FILE_PROJECT
             self.configuration.section = None
             self.configuration.draft = None
-            self._invalid_hash = None
-            self.restore_config_file()
-        if event == EVENT_REPORT and app.session.extra.get(NOT_SET_UP_KEY) and app.session.root is not None and (app.session.root / ".JCCS").is_dir():
-            app.session.extra.pop(NOT_SET_UP_KEY, None)
+        if set_up:
             self.refresh_context()
         if event in (EVENT_PROJECT, EVENT_CONFIG):
             self.refresh_context()
@@ -313,7 +327,7 @@ class Pane(TabPane):
         if isinstance(saved, str) and Path(saved).is_file():
             app.session.config_file = Path(saved)
             app.toast(f"Configuration: {home_relative(Path(saved), app.services.env)} (-c, chosen in an earlier session)")
-            self.call_later(lambda: app.reload({RELOAD_PROJECT, RELOAD_REPORT}))
+            app.call_later(lambda: app.reload({RELOAD_PROJECT, RELOAD_REPORT}))
 
     # ------------------------------------------------------------------ context line and marks
 
@@ -598,23 +612,21 @@ class Pane(TabPane):
         """
         app: Any = self.jccs
 
-        def show(sub_tab: str, then: Any = None) -> None:
-            app.show_tab("project", sub_tab)
-            if then is not None:
-                then()
+        def show(sub_tab: str, then: Callable[[], Any] | None = None) -> None:
+            app.show_tab("project", sub_tab, then=then)
         entries: list[PaletteEntry] = [
-            PaletteEntry("Project: save the configuration", lambda: show("configuration", self.configuration.action_save), "key ctrl+s"),
-            PaletteEntry("Project: edit the global config.ini", lambda: show("configuration", self.edit_global), "key f"),
+            PaletteEntry("Project: save the configuration", lambda: show("configuration", lambda: self.configuration.action_save()), "key ctrl+s"),
+            PaletteEntry("Project: edit the global config.ini", lambda: show("configuration", lambda: self.edit_global()), "key f"),
             PaletteEntry("Project: set up with jccs init", lambda: show("init"), "Init wizard"),
-            PaletteEntry("Project: new global preset", lambda: show("presets", self.presets_view.action_new_preset), "key n"),
-            PaletteEntry("Project: save configuration as preset", lambda: show("presets", self.save_as_preset), "Presets editor"),
-            PaletteEntry("Project: clean the generated state (--clean)", lambda: show("maintenance", self.maintenance_view.action_clean), "key c"),
+            PaletteEntry("Project: new global preset", lambda: show("presets", lambda: self.presets_view.action_new_preset()), "key n"),
+            PaletteEntry("Project: save configuration as preset", lambda: show("presets", lambda: self.save_as_preset()), "Presets editor"),
+            PaletteEntry("Project: clean the generated state (--clean)", lambda: show("maintenance", lambda: self.maintenance_view.action_clean()), "key c"),
             PaletteEntry("Project: paths (--paths)", lambda: show("paths"), ""),
             PaletteEntry("Project: addons (jccs addons)", lambda: show("addons"), ""),
-            PaletteEntry("Project: check the addons (addons --check)", lambda: show("addons", self.addons_view.action_check_all), "key C"),
-            PaletteEntry("Project: enable the selected addon ([addons] enable)", lambda: show("addons", self.addons_view.action_enable), "key e"),
-            PaletteEntry("Project: disable the selected addon", lambda: show("addons", self.addons_view.action_disable), "key d"),
-            PaletteEntry("Project: settings of the selected addon ([addon:<name>])", lambda: show("addons", self.addons_view.action_settings), "key o"),
+            PaletteEntry("Project: check the addons (addons --check)", lambda: show("addons", lambda: self.addons_view.action_check_all()), "key C"),
+            PaletteEntry("Project: enable the selected addon ([addons] enable)", lambda: show("addons", lambda: self.addons_view.action_enable()), "key e"),
+            PaletteEntry("Project: disable the selected addon", lambda: show("addons", lambda: self.addons_view.action_disable()), "key d"),
+            PaletteEntry("Project: settings of the selected addon ([addon:<name>])", lambda: show("addons", lambda: self.addons_view.action_settings()), "key o"),
         ]
         return entries
 
@@ -640,7 +652,7 @@ class Pane(TabPane):
                 Nothing.
         """
         draft: ConfigDraft | None = self.configuration.draft
-        if draft is None or draft.scope == SCOPE_GLOBAL:
+        if draft is None or draft.scope == CONFIG_SCOPE_GLOBAL:
             self.jccs.toast("Open the project configuration first.", "warning")
             return
         self.presets_view.save_configuration_as_preset(draft.text)

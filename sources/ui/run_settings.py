@@ -4,19 +4,21 @@ from dataclasses import asdict, dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
+from sources.constants import (
+    BUILTIN_PRESETS,
+    GROUP_MODES,
+    RUN_ANALYSIS_FIELDS,
+    RUN_SECTION_FIELDS,
+    SCOPE_CHANGED,
+    SEVERITY_NAMES_ASCENDING,
+)
+
 
 # Scopes of a run (ui/04 section 3.1).
 SCOPE_WHOLE: str = "whole"
 SCOPE_PATHS: str = "paths"
-SCOPE_CHANGED: str = "changed"
 SCOPE_LIST: str = "list"
 SCOPES: tuple[str, ...] = (SCOPE_WHOLE, SCOPE_PATHS, SCOPE_CHANGED, SCOPE_LIST)
-
-# Severities, least severe first (values of `--fail-on` and `--min-severity`).
-SEVERITIES: tuple[str, ...] = ("info", "minor", "major", "fatal")
-
-# Group modes of the Findings table (`flat` is the UI-only sortable table, ui/04 UIK-14).
-GROUP_MODES: tuple[str, ...] = ("flat", "file", "rule", "severity")
 
 # Cache modes of the Advanced section (ui/04 section 3.7).
 CACHE_MODES: tuple[str, ...] = ("config", "directory", "off")
@@ -30,35 +32,14 @@ LOG_FORMATS: tuple[str, ...] = ("jar", "json")
 # Default of `--min-severity` on the command line (the UI default is `info`, ui/04 UIK-11).
 CLI_MIN_SEVERITY: str = "minor"
 
-# Git ref of the index (`--changed-only :staged`).
-STAGED_REF: str = ":staged"
-
-# Suffix of the selector of every rule of a group (`-R jccs:epitech/functions/*`, plan 22 section 4.3).
-ANY_RULE: str = "*"
-
 # Separator of a `--ruleset <language>=<set>` value.
 RULESET_SEPARATOR: str = "="
-
-# Fields whose change marks the report stale (ui/04 UIK-01).
-ANALYSIS_FIELDS: tuple[str, ...] = (
-    "scope", "paths", "changed_ref", "list_paths", "list_nul", "include", "exclude", "rulesets", "only", "overrides",
-    "fail_on", "strict", "max_errors", "cache", "cache_dir", "record_history", "run_log", "log_format", "show_log", "trace",
-)
-
-# Fields applied to the shown report at once, without a run (ui/04 UIK-01).
-DISPLAY_FIELDS: tuple[str, ...] = ("min_severity", "since_last", "group_by", "top", "explain", "summary_only")
 
 # Fields that are never restored from the state file (ui/04 UIK-03).
 NOT_RESTORED: tuple[str, ...] = ("record_history",)
 
 # Length limits of a run preset name (ui/04 section 2.5).
 PRESET_NAME_LIMITS: tuple[int, int] = (1, 40)
-
-# Name of the preset of the configuration (every field follows the configuration).
-PRESET_CONFIGURATION: str = "Configuration"
-
-# Name of the built-in staged-files preset (disabled outside git).
-PRESET_STAGED: str = "Staged files"
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,7 +369,7 @@ class RunSettings:
                 The severity.
         """
         fail_on: str = self.effective_fail_on(config)
-        return self.min_severity if SEVERITIES.index(self.min_severity) <= SEVERITIES.index(fail_on) else fail_on
+        return self.min_severity if SEVERITY_NAMES_ASCENDING.index(self.min_severity) <= SEVERITY_NAMES_ASCENDING.index(fail_on) else fail_on
 
     @property
     def partial(self) -> bool:
@@ -412,7 +393,7 @@ class RunSettings:
             tuple[Any, ...]
                 The values.
         """
-        return tuple(getattr(self, name) for name in ANALYSIS_FIELDS)
+        return tuple(getattr(self, name) for name in RUN_ANALYSIS_FIELDS)
 
     # ------------------------------------------------------------------ differences
 
@@ -683,7 +664,7 @@ class RunSettings:
             if not rule_id.strip() or not argument or value == "":
                 problems["overrides"] = f"Incomplete override: {rule_id} {argument}".strip() + "."
                 break
-        if self.fail_on is not None and self.fail_on not in SEVERITIES:
+        if self.fail_on is not None and self.fail_on not in SEVERITY_NAMES_ASCENDING:
             problems["fail_on"] = f"Unknown severity {self.fail_on}."
         if self.max_errors is not None and self.max_errors < 0:
             problems["max_errors"] = "Enter an integer >= 0."
@@ -691,7 +672,7 @@ class RunSettings:
             problems["cache_dir"] = "Choose a cache directory."
         if self.top is not None and self.top < 1:
             problems["top"] = "Enter an integer >= 1, or nothing for all."
-        if self.min_severity not in SEVERITIES:
+        if self.min_severity not in SEVERITY_NAMES_ASCENDING:
             problems["min_severity"] = f"Unknown severity {self.min_severity}."
         if self.group_by not in GROUP_MODES:
             problems["group_by"] = f"Unknown group mode {self.group_by}."
@@ -742,7 +723,7 @@ def _coerce(name: str, raw: Any, current: Any) -> Any:
             return None
         if not isinstance(raw, str):
             raise TypeError(name)
-        if name == "fail_on" and raw not in SEVERITIES:
+        if name == "fail_on" and raw not in SEVERITY_NAMES_ASCENDING:
             raise ValueError(raw)
         return raw
     if name in ("strict", "explain"):
@@ -764,7 +745,7 @@ def _coerce(name: str, raw: Any, current: Any) -> Any:
     if isinstance(current, str):
         allowed: dict[str, tuple[str, ...]] = {
             "scope": SCOPES, "cache": CACHE_MODES, "log_format": LOG_FORMATS, "trace": TRACE_LEVELS,
-            "min_severity": SEVERITIES, "group_by": GROUP_MODES,
+            "min_severity": SEVERITY_NAMES_ASCENDING, "group_by": GROUP_MODES,
         }
         if not isinstance(raw, str) or (name in allowed and raw not in allowed[name]):
             raise ValueError(name)
@@ -799,15 +780,6 @@ def path_problem(root: Path, entry: str) -> str | None:
     if not path.exists():
         return "does not exist"
     return None
-
-
-# Built-in run presets (ui/04 section 2.5): name and the fields they set.
-BUILTIN_PRESETS: tuple[tuple[str, dict[str, Any]], ...] = (
-    (PRESET_CONFIGURATION, {}),
-    (PRESET_STAGED, {"scope": SCOPE_CHANGED, "changed_ref": STAGED_REF}),
-    ("Strict", {"strict": True}),
-    ("Major and fatal", {"fail_on": "major", "min_severity": "major"}),
-)
 
 
 def builtin_preset(name: str) -> RunSettings | None:
@@ -1120,18 +1092,6 @@ def summary(settings: RunSettings, section: str, config: ConfigValues | None = N
     return f"{cache}, {history}, {log}{trace}"
 
 
-# Run panel sections and their fields (a section is marked `*` when one of its fields differs).
-SECTION_FIELDS: dict[str, tuple[str, ...]] = {
-    "scope": ("scope", "paths"),
-    "files": ("include", "exclude"),
-    "rules": ("rulesets", "only"),
-    "overrides": ("overrides",),
-    "outcome": ("fail_on", "strict", "max_errors"),
-    "display": DISPLAY_FIELDS,
-    "advanced": ("cache", "record_history", "run_log", "log_format", "show_log", "trace"),
-}
-
-
 def section_of(name: str) -> str:
     """
         Section of a field.
@@ -1150,7 +1110,7 @@ def section_of(name: str) -> str:
         return "scope"
     if name == "cache_dir":
         return "advanced"
-    for section, names in SECTION_FIELDS.items():
+    for section, names in RUN_SECTION_FIELDS.items():
         if name in names:
             return section
     return "advanced"

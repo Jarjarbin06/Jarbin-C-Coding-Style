@@ -1,11 +1,7 @@
 import difflib
 from collections.abc import Iterable
 
-from sources.constants import NO_NEWLINE_MARKER
-
-
-# Context lines around each change (plan 07, section 4).
-CONTEXT_LINES: int = 3
+from sources.constants import FIX_CONTEXT_LINES, NO_NEWLINE_MARKER
 
 
 def _lines(content: bytes) -> list[str]:
@@ -45,7 +41,7 @@ def unified_diff(path: str, before: bytes, after: bytes) -> str:
             The diff ("" when the contents are equal).
     """
     parts: list[str] = []
-    for line in difflib.unified_diff(_lines(before), _lines(after), f"a/{path}", f"b/{path}", n=CONTEXT_LINES):
+    for line in difflib.unified_diff(_lines(before), _lines(after), f"a/{path}", f"b/{path}", n=FIX_CONTEXT_LINES):
         if line.startswith(("---", "+++")):
             parts.append(line.rstrip("\r\n") + "\n")
         elif line.endswith(("\n", "\r")):

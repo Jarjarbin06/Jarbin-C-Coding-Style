@@ -8,13 +8,11 @@
 from typing import Any
 
 from jccs_api.frontend import Health, Verifier
+from jccs_cpp.constants import LAYOUT_KINDS
 
 
 __all__ = ["CppVerifier", "layout_tokens"]
 
-
-# Token kinds a safe fix may change.
-LAYOUT_KINDS: frozenset[str] = frozenset({"whitespace", "newline"})
 
 # Node kinds that are not top-level items (they come and go with layout-free edits of comments and directives).
 NOT_ITEMS: frozenset[str] = frozenset({"comment", "directive", "include", "macro_definition"})

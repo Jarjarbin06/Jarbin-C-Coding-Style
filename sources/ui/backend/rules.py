@@ -6,6 +6,18 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from sources.constants import (
+    ARGUMENT_KEYS,
+    CHECK_GENERIC_KEYS,
+    CUSTOM_GROUP,
+    EPITECH_KEYS,
+    EXAMPLE_FILE_KEYS,
+    EXAMPLE_KEYS,
+    INTERNAL_GROUP,
+    RULE_KEYS,
+    WHERE_KEYS,
+    WHERE_PREFIX,
+)
 from sources.services import Services
 from sources.ui.backend.core import CoreBackend
 from sources.ui.jobs import JobContext, JobResult
@@ -19,24 +31,6 @@ CATEGORY_ORDER: tuple[str, ...] = (
 
 # Category listed last (rules outside the Epitech document).
 LAST_CATEGORY: str = "extensions"
-
-# Severities from the highest to the lowest (sorting, `<` and `>`).
-SEVERITIES: tuple[str, ...] = ("fatal", "major", "minor", "info")
-
-# Short names of the detection levels (Det column).
-DETECTION_SHORT: dict[str, str] = {"automatic": "auto", "heuristic": "heu", "manual": "man"}
-
-# Largest JSON payload copied with OSC 52; a larger one is saved to a file (ui/06 section 8.9).
-COPY_LIMIT: int = 64 * 1024
-
-# Group of the internal codes in the Explain browser.
-INTERNAL_GROUP: str = "Internal codes"
-
-# Group of the custom rules in the Explain browser.
-CUSTOM_GROUP: str = "Custom rules of this project"
-
-# State of an off rule of a set the run does not use (ui/06 section 2, plan 22 SET-09).
-NOT_SELECTED: str = "not selected"
 
 
 class ChangeKind(StrEnum):
@@ -2091,7 +2085,7 @@ class RulesBackend:
         """
         import json
 
-        from sources.rules.payload import RULE_JSON_SCHEMA_VERSION
+        from sources.constants import RULE_JSON_SCHEMA_VERSION
 
         full: dict[str, Any] = json.loads(model.list_json)
         wanted: list[str] = list(rule_ids)
@@ -2700,17 +2694,16 @@ class RulesBackend:
                 `detection`, `status`, `kind`, `fix`, `type`.
         """
         from sources.enums import ArgumentType, Detection, FixApplicability, RuleStatus, SeverityLevel
-        from sources.rules import loader
         from sources.rules.primitives.registry import PRIMITIVES
 
         return {
             "sections": ("rule", "epitech", "argument:", "check:", "example:"),
-            "rule": tuple(sorted(loader.RULE_KEYS)),
-            "epitech": tuple(sorted(loader.EPITECH_KEYS)),
-            "argument": tuple(sorted(loader.ARGUMENT_KEYS)),
-            "check": tuple(sorted(loader.CHECK_GENERIC_KEYS | {loader.WHERE_PREFIX + key for key in loader.WHERE_KEYS})),
-            "example": tuple(sorted(loader.EXAMPLE_KEYS)),
-            "example_file": tuple(sorted(loader.EXAMPLE_FILE_KEYS)),
+            "rule": tuple(sorted(RULE_KEYS)),
+            "epitech": tuple(sorted(EPITECH_KEYS)),
+            "argument": tuple(sorted(ARGUMENT_KEYS)),
+            "check": tuple(sorted(CHECK_GENERIC_KEYS | {WHERE_PREFIX + key for key in WHERE_KEYS})),
+            "example": tuple(sorted(EXAMPLE_KEYS)),
+            "example_file": tuple(sorted(EXAMPLE_FILE_KEYS)),
             "severity": tuple(level.value for level in SeverityLevel),
             "detection": tuple(item.value for item in Detection),
             "status": tuple(item.value for item in RuleStatus),
@@ -2721,14 +2714,14 @@ class RulesBackend:
 
     def key_help(self) -> dict[str, str]:
         """
-            Comment of each key of the rule template (`sources/rules/template.py:RULE_SKELETON`), for the hover help.
+            Comment of each key of the rule template (`sources/constants.py:RULE_SKELETON`), for the hover help.
 
             Returns
             ----------
             dict[str, str]
                 Comment by key.
         """
-        from sources.rules.template import RULE_SKELETON
+        from sources.constants import RULE_SKELETON
 
         help_text: dict[str, str] = {}
         comments: list[str] = []

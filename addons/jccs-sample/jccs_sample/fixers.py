@@ -3,7 +3,8 @@
     returns edits and never writes; the frontend verifier accepts the result (only keyword case changed).
 """
 from jccs_api.fixers import Edit, FixContext, Fixer
-from jccs_sample.frontend import KEYWORD_KIND, tokenize
+from jccs_sample.constants import KEYWORD_KIND
+from jccs_sample.frontend import tokenize
 
 
 __all__ = ["FIXERS", "LowercaseKeyword"]

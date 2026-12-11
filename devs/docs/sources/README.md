@@ -5,7 +5,7 @@ Code:    sources/__init__.py, sources/__main__.py, sources/application.py, sourc
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md, devs/plans/16-project-setup.md,
          devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-12
 
 The top-level modules of `sources/` (the process entry, the seams, the CLI tree, the enums) and the map of its
 packages.
@@ -149,6 +149,18 @@ Constants of `jccs watch`, in its CLI block: `WATCH_SHARED_FLAGS` (check flags c
 `WATCH_DEFAULT_DEBOUNCE` (0.2 s), `WATCH_DEBOUNCE_CAP` (2 s), `WATCH_QUIT_WORDS`, `WATCH_JSON_SCHEMA_VERSION` (`2`),
 and the notification constants `NOTIFY_MIN_GAP` (2 s), `NOTIFY_TIMEOUT` (2 s), `NOTIFY_EXPIRE_MS` (5000) and
 `NOTIFY_MAX_FAILURES` (3). See `devs/docs/sources/watch.md` and `devs/docs/sources/integrations.md`.
+
+Every constant used by two modules or more lives in `constants.py`, under the section banner of its package
+(`ANALYSIS`, `RULES AND PRIMITIVES`, `PROJECT AND GLOBAL CONFIGURATION`, `FIXERS`, `INSIGHTS`, `INTEGRATIONS`,
+`SUBCOMMANDS`, `ADDONS`, `SETUP`, `DOCUMENTATION PAGES`, `UI`); a constant used by one module stays in that module.
+The UI tab contracts stay with their tabs: `KEYS`, `*_KEYS` and `SCOPE_*` of `sources/ui/tabs/<tab>/keys.py`, the
+key tables of `sources/ui/keymap.py`, `CONTROLS` of each `controls.py`.
+
+LIMIT:     a shared value built from a class of another package stays in that package, because `constants.py` would
+import it in a cycle: `EMPTY_ADDONS` (`addons/addon_set.py`), `NO_ADDONS` (`cli/completion.py`), `INTERNAL_CODES`
+(`explain/internal.py`), `FIXER_NAME_REGISTRY` (`fixers/names.py`), `VANILLA_KINDS` and `VANILLA_KIND_REGISTRY`
+(`languages/kinds.py`), `VANILLA_LANGUAGES` (`languages/registry.py`), `PRIMITIVES` and `PRIMITIVE_REGISTRY`
+(`rules/primitives/registry.py`), `RUN_COLUMNS` (`ui/tabs/insights/model.py`).
 
 `RUNTIME_DEPENDENCIES` and `MINIMUM_PYTHON` mirror `pyproject.toml`; `jccs info --check-env` checks the installed
 versions against them, and `tests/JT/APPLICATION/JT_APPLICATION_JCCS_Info.py` checks the mirror.

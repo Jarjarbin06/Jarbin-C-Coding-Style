@@ -1,12 +1,13 @@
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from textual.widget import Widget
 from textual.widgets import ContentSwitcher
 
-from sources.ui.backend.system import DoctorRun
-from sources.ui.jobs import Job, JobKind, JobSpec, JobState
-from sources.ui.session import EVENT_CHECK_FAILED, EVENT_INSTALL, EVENT_REPORT
+from sources.constants import EVENT_CHECK_FAILED, EVENT_INSTALL, EVENT_REPORT
+from sources.enums import ExitCode
+from sources.ui.backend.system import DoctorRun, LogEntry
+from sources.ui.jobs import Job, JobKind, JobResult, JobSpec, JobState
 from sources.ui.shell.tab import PaletteEntry, TabPane
 from sources.ui.tabs.system.common import SystemView
 from sources.ui.tabs.system.doctor import DoctorView
@@ -48,6 +49,8 @@ class Pane(TabPane):
             Start of the previous session (from the UI state).
     """
 
+    LAZY: ClassVar[bool] = True
+
     SUB_TABS = SYSTEM_SUB_TABS
 
     def __init__(self, **kwargs: Any) -> None:
@@ -86,20 +89,51 @@ class Pane(TabPane):
             yield ShellView()
             yield LogsView()
 
-    def on_mount(self) -> None:
+    def on_app_start(self) -> None:
         """
-            Record the session start, look for a crash log, plan the start-up doctor.
+            Record the session start, look for a crash log, plan the start-up doctor (the pane may not be mounted).
 
             Returns
             ----------
             None
                 Nothing.
         """
-        previous: Any = self.jccs.state.get(SESSION_START_KEY)
+        app: Any = self.jccs
+        previous: Any = app.state.get(SESSION_START_KEY)
         self.previous_session_start = float(previous) if isinstance(previous, (int, float)) else None
-        self.jccs.state.data[SESSION_START_KEY] = self.jccs.wall_clock()
-        self.view("logs").look_for_crash(self.previous_session_start)
-        self.set_timer(STARTUP_DOCTOR_DELAY, self._startup_timer)
+        app.state.data[SESSION_START_KEY] = app.wall_clock()
+        self.look_for_crash(self.previous_session_start)
+        app.set_timer(STARTUP_DOCTOR_DELAY, self._startup_timer)
+
+    def look_for_crash(self, previous_start: float | None) -> None:
+        """
+            Compare the newest crash log with the start of the previous session (ui/09 section 8.5); a newer one
+            mounts the pane and marks Logs.
+
+            Parameters
+            ----------
+            previous_start : float | None
+                Start of the previous session, None when unknown.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        app: Any = self.jccs
+        directory: Path | None = app.global_info.directory
+        if directory is None or previous_start is None:
+            return
+        backend: Any = app.backend.system
+
+        def body(context: Any) -> JobResult:
+            return JobResult(ExitCode.OK, backend.newest_crash_log(directory))
+
+        def done(job: Job) -> None:
+            crash: Any = job.result
+            if isinstance(crash, LogEntry) and crash.modified > previous_start:
+                app.when_pane_ready("system", lambda: self.view("logs").crash_found(crash))
+        app.submit(JobSpec(JobKind.READ, "Crash logs", (), body, on_done=done))
 
     # ------------------------------------------------------------------ sub-tabs
 
@@ -217,12 +251,12 @@ class Pane(TabPane):
         """
         if event in (EVENT_REPORT, EVENT_CHECK_FAILED):
             self.start_startup_doctor()
+        if event == EVENT_INSTALL:
+            self.set_mark("update", True)
         if not self.is_mounted:
             return
         for sub, _ in SYSTEM_SUB_TABS:
             self.view(sub).on_session_event(event)
-        if event == EVENT_INSTALL:
-            self.set_mark("update", True)
 
     def _startup_timer(self) -> None:
         """
@@ -239,19 +273,23 @@ class Pane(TabPane):
 
     def start_startup_doctor(self) -> None:
         """
-            Once per session: `doctor --offline` in the `free` group (UIS-02); no toast unless an error.
+            Once per session: `doctor --offline` in the `free` group (UIS-02); no toast unless an error. Mounts the
+            pane when it is not yet.
 
             Returns
             ----------
             None
                 Nothing.
         """
-        if self.startup_started or not self.is_mounted:
+        if self.startup_started or not self.jccs.options.startup_doctor:
             return
         self.startup_started = True
-        view: DoctorView = self.view("doctor")
-        if not view.doctor_running():
-            view.start(fix=False, startup=True)
+
+        def start() -> None:
+            view: DoctorView = self.view("doctor")
+            if not view.doctor_running():
+                view.start(fix=False, startup=True)
+        self.jccs.when_pane_ready("system", start)
 
     # ------------------------------------------------------------------ shared actions
 
@@ -298,9 +336,7 @@ class Pane(TabPane):
             None
                 Nothing.
         """
-        self.jccs.show_tab("system", "logs")
-        logs: LogsView = self.view("logs")
-        logs.open_path(path)
+        self.jccs.show_tab("system", "logs", then=lambda: self.view("logs").open_path(path))
 
     def after_repair(self, run: DoctorRun) -> None:
         """
@@ -331,9 +367,7 @@ class Pane(TabPane):
         """
         def go(sub: str, action: str | None = None) -> Any:
             def run() -> None:
-                self.jccs.show_tab("system", sub)
-                if action is not None:
-                    getattr(self.view(sub), f"action_{action}")()
+                self.jccs.show_tab("system", sub, then=None if action is None else lambda: getattr(self.view(sub), f"action_{action}")())
             return run
         return [
             PaletteEntry("System: run doctor", go("doctor", "run_doctor"), "jccs doctor"),

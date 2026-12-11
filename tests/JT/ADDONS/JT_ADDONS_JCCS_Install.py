@@ -23,7 +23,7 @@ COMMAND_TIMEOUT: float = 120.0
 
 def _command(argv: list[str], *, env: dict[str, str] | None = None, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     """
-        Run a command, offline, and fail the test with its output when it fails.
+        Run a command with a timeout and capture its output (the caller asserts its exit code).
 
         Parameters
         ----------
@@ -74,11 +74,12 @@ def JT_install_sample_wheel() -> None:
         env.update({"PYTHONPATH": f"{root / 'site'}{os.pathsep}{INSTALL_ROOT}", "JCCS_GLOBAL_DIR": str(root / "global"), "JARBIN_CONSOLE_NO_BANNER": "1"})
         jccs: list[str] = [sys.executable, "-c", "from sources.application import run; run()"]
         listing: subprocess.CompletedProcess[str] = _command([*jccs, "addons", "--json"], env=env, cwd=project)
-        entry: Any = json.loads(listing.stdout)["addons"][0]
-        Assertion.eq((entry["name"], entry["version"], entry["source"], entry["state"]), ("sample", "0.1.0", "installed", "enabled"), "listing")
+        Assertion.eq(listing.returncode, 0, f"addons --json: {listing.stderr}")
+        entries: list[Any] = [item for item in json.loads(listing.stdout)["addons"] if item["name"] == "sample"]
+        Assertion.eq([(entry["version"], entry["source"], entry["state"]) for entry in entries], [("0.1.0", "installed", "enabled")], "listing")
         tested: subprocess.CompletedProcess[str] = _command([*jccs, "addons", "--test", "sample", "--json"], env=env, cwd=project)
         report: Any = json.loads(tested.stdout)
-        Assertion.eq((tested.returncode, report["summary"]["total"], report["summary"]["passed"]), (0, 9, 9), "addons --test")
+        Assertion.eq((tested.returncode, report["summary"]["total"], report["summary"]["passed"]), (0, 13, 13), "addons --test")
         checked: subprocess.CompletedProcess[str] = _command([*jccs, "check", "--no-cache", "--no-color"], env=env, cwd=project)
         Assertion(checked.returncode == 84 and "hello.smp:1:1: minor [SMP-S1] keyword 'LET' must be written 'let'" in checked.stdout, f"check: {checked.stdout}")
 

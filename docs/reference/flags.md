@@ -197,7 +197,7 @@ Run **JCCS**'s own internal test suite. Details: [`jccs test`](cli/test.md).
 | Flag | Value | Default | Effect |
 |---|---|---|---|
 | [`--filter`](cli/test.md#--filter) | `<pattern>` | - | Run only tests matching a name pattern |
-| [`-f`, `--format`](cli/test.md#--format) | `<text\|json\|junit>` | `text` | Report format: text (each test printed as soon as it has run, as [i/N], then a summary), json or junit for CI dashboards |
+| [`-f`, `--format`](cli/test.md#--format) | `<text\|json\|junit>` | `text` | Report format: text (each test printed as soon as it has run, as [i/N], then a summary), json or junit for CI dashboards. A test that cannot run on this machine is SKIP and does not fail the run |
 | [`-o`, `--output`](cli/test.md#--output) | `<path>` | stdout | Write the test report to a file |
 | [`--list`](cli/test.md#--list) | - | off | List available internal test suites without running them |
 | [`--seed`](cli/test.md#--seed) | `<n>` | - | Seed for reproducible randomized test ordering |

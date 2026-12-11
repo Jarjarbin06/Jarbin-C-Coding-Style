@@ -31,7 +31,7 @@ jccs addons --check cpp
 
 ```text
 Checking addons (jccs.addons entry points):
-  cpp  1.0.0  ok
+  cpp  1.0.1  ok
 1 addon checked: 1 ok, 0 broken.
 ```
 
@@ -79,7 +79,7 @@ argument: the conventions of a guide, such as the 80 columns of the Google guide
 A first check with `cpp:core`, on a header with `#pragma once` and a source with a `malloc` and a C-style cast:
 
 ```text
-Addons: cpp 1.0.0
+Addons: cpp 1.0.1
 
 include/shapes.h:1:1: major [CPPCORE-SF8] #pragma once is not standard: use a #define guard
 include/shapes.h:8:10: minor [CPPCORE-NL10:methods] method name 'Area' is not snake_case
@@ -101,7 +101,7 @@ Result: FAILED (2 finding(s) >= major exceeded max_errors 0)
 The same files with `cpp:google`:
 
 ```text
-Addons: cpp 1.0.0
+Addons: cpp 1.0.1
 Rulesets: cpp=google
 
 include/shapes.h:1:1: major [CPPGOOGLE-H1] #pragma once is not standard: use a #define guard
@@ -178,9 +178,10 @@ never applies them: `use_nullptr`, `remove_void_parameter`, `move_const`, `add_i
 |--------------------------|--------------------------------------------------------------------------------|
 | `pyproject.toml`         | Distribution `jccs-cpp`, entry point `cpp = "jccs_cpp.addon:ADDON"`            |
 | `jccs_cpp/addon.py`      | The manifest: language, file kinds, rulesets, `[addon:cpp]` keys               |
-| `jccs_cpp/lexer.py`      | Lossless tokenizer, token kinds, keyword tables per standard                   |
+| `jccs_cpp/constants.py`  | Shared constants: standards, token and node kinds, contexts, setting keys      |
+| `jccs_cpp/lexer.py`      | Lossless tokenizer, keyword tables per standard                                |
 | `jccs_cpp/parser.py`     | Error-tolerant recursive-descent parser                                        |
-| `jccs_cpp/nodes.py`      | Node class, node kinds, contexts, aliases of the common kinds                  |
+| `jccs_cpp/nodes.py`      | Node class and its container kinds                                             |
 | `jccs_cpp/unit.py`       | Analysis of one file: comment and directive nodes, code contexts               |
 | `jccs_cpp/hints.py`      | Lexical pre-pass: type and template names of the project                       |
 | `jccs_cpp/facts.py`      | Per-file facts and the cross-file index                                        |
@@ -188,7 +189,7 @@ never applies them: `use_nullptr`, `remove_void_parameter`, `move_const`, `add_i
 | `jccs_cpp/frontend.py`   | `CppFrontend`: the hooks JCCS calls                                            |
 | `jccs_cpp/std_names.py`  | Standard library names treated as types or templates                           |
 | `jccs_cpp/settings.py`   | Readers of the `[addon:cpp]` keys                                              |
-| `jccs_cpp/errors.py`     | `CppSettingsError` (`cpp:E0001`), `CppArgumentError` (`cpp:E0002`)             |
+| `jccs_cpp/errors.py`     | `CppSettingsError`, `CppArgumentError` (`cpp:E0001`, `E0002`), `ParseFailure`  |
 | `jccs_cpp/selftest.py`   | Self-test cases run by `jccs addons --test cpp`                                |
 | `jccs_cpp/primitives/`   | The `cpp:` primitives, shared by both rulesets                                 |
 | `jccs_cpp/fixers/`       | The fixers (whitespace fixers are safe, token fixers unsafe)                   |
@@ -266,7 +267,7 @@ PYTHONPATH=. uv run --project ../.. python -m tests
 
 The groups are `CONTRACT`, `UNITS` (frontend, primitives, fixers, robustness, performance), `RUNS` (one realistic
 project per set with its expected findings, presets, safe fixes with verifier and idempotence, corpus, a cold run of
-about 10k lines under 3 s) and `DOCS`. The real-world corpus test (CPP-23) is skipped: it needs the network.
+about 10k lines under 3 s, the best of 3 cold runs) and `DOCS`. The real-world corpus test (CPP-23) is skipped: it needs the network.
 
 In the JCCS repository, `make tests-addons` runs this suite. Its `DOCS` group fails when the rule pages are out of
 date: after a change of a rule file, write them again.

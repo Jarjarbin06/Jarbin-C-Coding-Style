@@ -1,5 +1,5 @@
 from dataclasses import replace
-from typing import Any
+from typing import Any, ClassVar
 
 from rich.text import Text
 from textual import events, on
@@ -10,20 +10,25 @@ from textual.timer import Timer
 from textual.widget import Widget
 from textual.widgets import ContentSwitcher, DataTable, Input, Select, Static
 
+from sources.constants import (
+    EXTRA_PENDING_EXPORT,
+    FINDINGS_COLUMNS,
+    FINDINGS_SORT_COLUMNS,
+    FIX_FILTERS,
+    GROUP_MODES,
+    SEVERITY_NAMES_ASCENDING,
+)
 from sources.ui.widgets.check_tile import PlainText
 from sources.ui.backend.addons import no_language_banner
 from sources.ui.backend.check import FindingRow, ReportModel, group_rows, natural_key, rank_groups
 from sources.ui.keymap import keys_of
-from sources.ui.run_settings import GROUP_MODES, SEVERITIES, RunSettings, current
+from sources.ui.run_settings import RunSettings, current
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import MenuEntry, PaletteEntry, TabPane, textual_bindings
 from sources.ui.tabs.findings import actions
 from sources.ui.tabs.findings.file_view import FileView
 from sources.ui.tabs.findings.keys import KEYS
 from sources.ui.tabs.findings.model import (
-    COLUMNS,
-    FIX_FILTERS,
-    SORT_COLUMNS,
     ViewFilters,
     current_model,
     filter_rows,
@@ -49,9 +54,6 @@ LANGUAGE_ALL_LABEL: str = "lang: all"
 
 # Fixed widths of the table columns (the message takes the rest).
 COLUMN_WIDTHS: dict[str, int] = {"mark": 2, "live": 4, "sev": 6, "code": 14, "location": 24, "fix": 4, "new": 3, "cnt": 3, "rule": 28, "category": 14, "language": 8}
-
-# Key of the export waiting for the next report (`Run and export`).
-EXTRA_PENDING_EXPORT: str = "export.pending"
 
 # Key of the fingerprints new in the latest live run (Live column, ui/05).
 EXTRA_LIVE_NEW: str = "live.new"
@@ -243,6 +245,8 @@ class Pane(TabPane):
         (section 6) and export dialog (section 5.10).
         (TabPane -> Pane)
     """
+
+    LAZY: ClassVar[bool] = True
 
     BINDINGS = textual_bindings(keys_of("findings", KEYS))
 
@@ -795,7 +799,7 @@ class Pane(TabPane):
             list[str]
                 Column ids.
         """
-        shown: list[str] = [name for name, _, _, _ in COLUMNS if name not in self.hidden_columns]
+        shown: list[str] = [name for name, _, _, _ in FINDINGS_COLUMNS if name not in self.hidden_columns]
         if not self.jccs.session.live and "live" in shown:
             shown.remove("live")
         model: ReportModel | None = current_model(self.jccs)
@@ -803,7 +807,7 @@ class Pane(TabPane):
             shown.remove("language")
         width: int = self.jccs.size.width
         if width < NARROW_WIDTH:
-            for name, _, _, order in sorted(COLUMNS, key=lambda column: -column[3]):
+            for name, _, _, order in sorted(FINDINGS_COLUMNS, key=lambda column: -column[3]):
                 if order and name in shown and width < NARROW_WIDTH:
                     shown.remove(name)
                     width += COLUMN_WIDTHS.get(name, 4) + 2
@@ -844,7 +848,7 @@ class Pane(TabPane):
             return
         symbols: Any = self.jccs.symbols
         columns: list[str] = self._columns()
-        titles: dict[str, str] = {name: title for name, title, _, _ in COLUMNS}
+        titles: dict[str, str] = {name: title for name, title, _, _ in FINDINGS_COLUMNS}
         fixed: int = sum(COLUMN_WIDTHS.get(name, 4) + 2 for name in columns if name != "message")
         message_width: int = max(20, self.jccs.size.width - fixed - 6)
         for name in columns:
@@ -979,7 +983,7 @@ class Pane(TabPane):
         findings: list[FindingRow] = [row for row in model.shown if not row.review]
         review: list[FindingRow] = [row for row in model.shown if row.review]
         lines: list[str] = ["Severity   shown  counted  hidden"]
-        for level in reversed(SEVERITIES):
+        for level in reversed(SEVERITY_NAMES_ASCENDING):
             shown: int = sum(1 for row in findings if row.severity == level)
             counted: int = sum(1 for row in findings if row.severity == level and row.counted)
             hidden: int = sum(1 for row in model.rows if row.severity == level and not row.review) - shown
@@ -990,7 +994,7 @@ class Pane(TabPane):
         lines.append(f"{'PASSED' if model.passed else 'FAILED'}: {model.reason}")
         lines.append("= or Esc returns to the table; Enter on a row filters the table on it.")
         self.query_one("#summary-totals", Static).update("\n".join(lines))
-        rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITIES)}
+        rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITY_NAMES_ASCENDING)}
         per_rule: dict[str, list[FindingRow]] = {}
         per_file: dict[str, list[FindingRow]] = {}
         for row in findings:
@@ -1186,7 +1190,7 @@ class Pane(TabPane):
         """
         event.stop()
         column: str = str(event.column_key.value)
-        if column not in SORT_COLUMNS:
+        if column not in FINDINGS_SORT_COLUMNS:
             return
         if column == self.sort_column:
             self.sort_reverse = not self.sort_reverse
@@ -1418,9 +1422,9 @@ class Pane(TabPane):
                 Nothing.
         """
         settings: RunSettings = current(self.jccs.session)
-        index: int = SEVERITIES.index(settings.min_severity) + step
-        if 0 <= index < len(SEVERITIES):
-            update_settings(self.jccs, min_severity=SEVERITIES[index])
+        index: int = SEVERITY_NAMES_ASCENDING.index(settings.min_severity) + step
+        if 0 <= index < len(SEVERITY_NAMES_ASCENDING):
+            update_settings(self.jccs, min_severity=SEVERITY_NAMES_ASCENDING[index])
 
     def action_lower_min(self) -> None:
         """
@@ -1458,7 +1462,7 @@ class Pane(TabPane):
         def chosen(value: str | None) -> None:
             if value:
                 update_settings(self.jccs, min_severity=value)
-        self.jccs.push_screen(ChoiceModal("Minimum severity", [(level, level) for level in SEVERITIES], current(self.jccs.session).min_severity), chosen)
+        self.jccs.push_screen(ChoiceModal("Minimum severity", [(level, level) for level in SEVERITY_NAMES_ASCENDING], current(self.jccs.session).min_severity), chosen)
 
     def _cycle_fix(self) -> None:
         """
@@ -1705,8 +1709,8 @@ class Pane(TabPane):
             None
                 Nothing.
         """
-        index: int = SORT_COLUMNS.index(self.sort_column) if self.sort_column in SORT_COLUMNS else -1
-        self.sort_column, self.sort_reverse = SORT_COLUMNS[(index + 1) % len(SORT_COLUMNS)], False
+        index: int = FINDINGS_SORT_COLUMNS.index(self.sort_column) if self.sort_column in FINDINGS_SORT_COLUMNS else -1
+        self.sort_column, self.sort_reverse = FINDINGS_SORT_COLUMNS[(index + 1) % len(FINDINGS_SORT_COLUMNS)], False
         self.reload_view()
 
     def action_reverse_sort(self) -> None:
@@ -1929,7 +1933,7 @@ class Pane(TabPane):
         """
         entries: list[MenuEntry] = []
         model: ReportModel | None = current_model(self.jccs)
-        for name, title, _, order in COLUMNS:
+        for name, title, _, order in FINDINGS_COLUMNS:
             if not order or name == "language" and not (model is not None and model.languages):
                 continue
             shown: bool = name not in self.hidden_columns
@@ -1993,7 +1997,7 @@ class Pane(TabPane):
         if self.jccs.session.root is None:
             return
         stored: Any = self.jccs.state.project(self.jccs.session.root).get("findings_hidden_columns")
-        known: set[str] = {name for name, _, _, order in COLUMNS if order}
+        known: set[str] = {name for name, _, _, order in FINDINGS_COLUMNS if order}
         if isinstance(stored, list):
             self.hidden_columns = {str(name) for name in stored if str(name) in known}
 
@@ -2053,4 +2057,4 @@ def default_hidden() -> set[str]:
         set[str]
             Column ids.
     """
-    return {name for name, _, shown, _ in COLUMNS if not shown and name != "live"}
+    return {name for name, _, shown, _ in FINDINGS_COLUMNS if not shown and name != "live"}

@@ -11,6 +11,13 @@ independently of JCCS.
 - The `max_statements` check of `[addon:sample]` moved from the primitive to `validate_settings` (manifest reference
   `jccs_sample.settings:validate_settings`): a bad value is refused when the configuration loads, still with
   `sample:E0001`.
+- Internal: the constants shared by several modules (`DEFAULT_MAX_STATEMENTS`, `MAX_STATEMENTS_KEY`, `KEYWORD_KIND`)
+  moved to the new module `jccs_sample.constants`; import them from there.
+
+### Fixed
+
+- The self-test cases (`jccs addons --test sample`) no longer pass without checking anything under `python -O`: they
+  raise `AssertionError` instead of using `assert`.
 
 ## [0.1.0] - 2026-12-10
 

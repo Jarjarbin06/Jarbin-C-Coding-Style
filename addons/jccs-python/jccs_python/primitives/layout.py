@@ -15,6 +15,8 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, NamedTuple
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
+from jccs_python.constants import (CLOSING_BRACKETS, COMPOUND_KEYWORDS, FSTRING_MIDDLE_KINDS, LANGUAGE, LINE_BREAK_KINDS, OPENING_BRACKETS,
+                                   STRING_PREFIX_PATTERN)
 from jccs_python.tokens import PythonToken, line_starts
 
 
@@ -49,9 +51,6 @@ __all__ = [
 # Constants
 # ---------------------------------------------------------------------------
 
-# Language of every primitive of this module.
-LANGUAGE: str = "python"
-
 # Token kinds that are gaps between two tokens (never part of a pycodestyle token stream).
 GAP_KINDS: frozenset[str] = frozenset({"whitespace", "continuation"})
 
@@ -60,9 +59,6 @@ SKIP_KINDS: frozenset[str] = frozenset({"newline", "nl", "indent", "dedent"})
 
 # Token kinds that carry no code (pycodestyle SKIP_COMMENTS, the fallback `unknown` standing for ERRORTOKEN).
 NOT_CODE_KINDS: frozenset[str] = SKIP_KINDS | {"comment", "unknown"}
-
-# Token kinds of a line break (pycodestyle NEWLINE).
-LINE_BREAK_KINDS: frozenset[str] = frozenset({"newline", "nl"})
 
 # Token kinds of an operator or a punctuator (tokenize OP).
 OP_KINDS: frozenset[str] = frozenset({"operator", "punctuator"})
@@ -76,17 +72,8 @@ FSTRING_START_KINDS: frozenset[str] = frozenset({"fstring_start", "tstring_start
 # Token kinds that end an f-string or a t-string.
 FSTRING_END_KINDS: frozenset[str] = frozenset({"fstring_end", "tstring_end"})
 
-# Token kinds of the literal parts of an f-string or a t-string.
-FSTRING_MIDDLE_KINDS: frozenset[str] = frozenset({"fstring_middle", "tstring_middle"})
-
 # Token kinds of a string literal or of a part of one.
 STRING_KINDS: frozenset[str] = frozenset({"string"}) | FSTRING_START_KINDS | FSTRING_END_KINDS | FSTRING_MIDDLE_KINDS
-
-# Opening brackets.
-OPENING: frozenset[str] = frozenset({"(", "[", "{"})
-
-# Closing brackets.
-CLOSING: frozenset[str] = frozenset({")", "]", "}"})
 
 # Whitespace characters of pycodestyle (WHITESPACE).
 WHITESPACE_CHARS: frozenset[str] = frozenset(" \t\xa0")
@@ -121,9 +108,6 @@ OPERATOR_KEYWORDS: frozenset[str] = frozenset({"and", "or", "not", "in", "is"})
 # Symbolic operators that are not binary operators for the line break checks (pycodestyle _SYMBOLIC_OPS).
 SYMBOLIC_OPERATORS: frozenset[str] = frozenset("()[]{},:.;@=%~") | frozenset({"..."})
 
-# Keywords that start a compound statement (its block colon is not an annotation).
-COMPOUND_KEYWORDS: frozenset[str] = frozenset({"if", "elif", "else", "while", "for", "try", "except", "finally", "with", "def", "class", "async"})
-
 # Soft keywords that start a compound statement when the line ends with a colon.
 COMPOUND_SOFT_KEYWORDS: frozenset[str] = frozenset({"match", "case"})
 
@@ -141,9 +125,6 @@ DEF_PATTERN: re.Pattern[str] = re.compile(r"^(async\s+def|def)\b")
 
 # Logical lines that are a string, as a docstring (pycodestyle DOCSTRING_REGEX).
 DOCSTRING_PATTERN: re.Pattern[str] = re.compile(r"u?r?[\"']")
-
-# Prefix and quote of a string literal.
-STRING_PREFIX_PATTERN: re.Pattern[str] = re.compile(r"(?i)([a-z]*)('''|\"\"\"|'|\")")
 
 # A comment that is a pylint directive (Google 3.2 exempts such lines from the length limit).
 PYLINT_PATTERN: re.Pattern[str] = re.compile(r"#\s*pylint\s*:")
@@ -697,9 +678,9 @@ class FileLayout:
             current.append(token)
             kind: str = token.kind
             if kind in OP_KINDS:
-                if token.text in OPENING:
+                if token.text in OPENING_BRACKETS:
                     parens += 1
-                elif token.text in CLOSING:
+                elif token.text in CLOSING_BRACKETS:
                     parens -= 1
             elif not parens and kind in LINE_BREAK_KINDS:
                 if kind == "newline":
@@ -1013,7 +994,7 @@ def bracket_info(layout: FileLayout) -> BracketInfo:
     fields: set[int] = set()
     stack: list[tuple[str, int]] = []
     for token in layout.stream:
-        depth: int = sum(1 for kind, _ in stack if kind in OPENING or kind == "f{")
+        depth: int = sum(1 for kind, _ in stack if kind in OPENING_BRACKETS or kind == "f{")
         depths[token.index] = depth
         kind: str = token.kind
         top: str = stack[-1][0] if stack else ""
@@ -1030,14 +1011,14 @@ def bracket_info(layout: FileLayout) -> BracketInfo:
             stack.clear()
         elif kind in OP_KINDS:
             text: str = token.text
-            if text in OPENING:
+            if text in OPENING_BRACKETS:
                 if text == "{" and top == "f":
                     stack.append(("f{", token.index))
                     fields.add(token.index)
                 else:
                     stack.append((text, token.index))
-            elif text in CLOSING:
-                while stack and stack[-1][0] not in OPENING and stack[-1][0] != "f{" and stack[-1][0] != "f":
+            elif text in CLOSING_BRACKETS:
+                while stack and stack[-1][0] not in OPENING_BRACKETS and stack[-1][0] != "f{" and stack[-1][0] != "f":
                     stack.pop()
                 if stack and stack[-1][0] != "f":
                     opener: tuple[str, int] = stack.pop()
@@ -1382,7 +1363,7 @@ def continued_indentation(layout: FileLayout, line: LogicalLine, indent_char: st
         elif text == ":" and token.kind in OP_KINDS and physical[end[1]:].isspace():
             open_rows[depth].append(row)
         if token.kind in OP_KINDS:
-            if text in OPENING:
+            if text in OPENING_BRACKETS:
                 depth += 1
                 indent.append(0)
                 hangs.append(None)
@@ -1390,7 +1371,7 @@ def continued_indentation(layout: FileLayout, line: LogicalLine, indent_char: st
                     open_rows.append([])
                 open_rows[depth].append(row)
                 parens[row] += 1
-            elif text in CLOSING and depth > 0:
+            elif text in CLOSING_BRACKETS and depth > 0:
                 previous_indent: int = indent.pop() or last_indent[1]
                 hangs.pop()
                 for level in range(depth):
@@ -1434,9 +1415,9 @@ def _redundant_backslashes(layout: FileLayout) -> Iterator[PythonToken]:
     """
     depth: int = 0
     for token in layout.tokens:
-        if token.kind in OP_KINDS and token.text in OPENING:
+        if token.kind in OP_KINDS and token.text in OPENING_BRACKETS:
             depth += 1
-        elif token.kind in OP_KINDS and token.text in CLOSING:
+        elif token.kind in OP_KINDS and token.text in CLOSING_BRACKETS:
             depth = max(depth - 1, 0)
         elif token.kind == "newline":
             depth = 0
@@ -1517,9 +1498,9 @@ def _with_managers(line: LogicalLine) -> int:
     depth: int = 0
     count: int = 1
     for token in code:
-        if token.kind in OP_KINDS and token.text in OPENING:
+        if token.kind in OP_KINDS and token.text in OPENING_BRACKETS:
             depth += 1
-        elif token.kind in OP_KINDS and token.text in CLOSING:
+        elif token.kind in OP_KINDS and token.text in CLOSING_BRACKETS:
             depth -= 1
         elif token.kind in OP_KINDS and token.text == "," and depth == 0:
             count += 1
@@ -1928,14 +1909,14 @@ def _missing_around_operator(layout: FileLayout, operators: frozenset[str]) -> l
             text: str = token.text
             start: tuple[int, int] = _start(token)
             end: tuple[int, int] = _end(token)
-            if kind in OP_KINDS and text in OPENING:
+            if kind in OP_KINDS and text in OPENING_BRACKETS:
                 braces.append(text)
             elif kind in FSTRING_START_KINDS:
                 braces.append("f")
             elif kind == "keyword" and text == "lambda":
                 braces.append("l")
             elif braces:
-                if kind in OP_KINDS and text in CLOSING:
+                if kind in OP_KINDS and text in CLOSING_BRACKETS:
                     braces.pop()
                 elif kind in FSTRING_END_KINDS:
                     braces.pop()
@@ -2106,7 +2087,7 @@ def _after_punctuation(layout: FileLayout, info: BracketInfo) -> list[Issue]:
         following: PythonToken | None = _neighbour(layout, token, 1)
         if following is None or following.offset != token.end_offset or following.kind in NOT_CODE_KINDS:
             continue
-        if token.text == "," and _is_op(following) and following.text in CLOSING:
+        if token.text == "," and _is_op(following) and following.text in CLOSING_BRACKETS:
             continue
         if token.text == ":" and _is_op(following, "="):
             continue
@@ -2173,10 +2154,10 @@ def _operator_keywords(layout: FileLayout) -> list[Issue]:
         pending_for: list[int] = []
         depth: int = 0
         for token in line.code:
-            if _is_op(token) and token.text in OPENING:
+            if _is_op(token) and token.text in OPENING_BRACKETS:
                 depth += 1
                 continue
-            if _is_op(token) and token.text in CLOSING:
+            if _is_op(token) and token.text in CLOSING_BRACKETS:
                 depth -= 1
                 continue
             if token.kind != "keyword" or token.text not in OPERATOR_KEYWORDS | {"for"}:
@@ -2188,7 +2169,7 @@ def _operator_keywords(layout: FileLayout) -> list[Issue]:
                 pending_for.pop()
                 continue
             previous: PythonToken | None = _neighbour(layout, token, -1)
-            check_before: bool = not (token.text == "not" and (previous is None or (_is_op(previous) and previous.text in OPENING)))
+            check_before: bool = not (token.text == "not" and (previous is None or (_is_op(previous) and previous.text in OPENING_BRACKETS)))
             issues.extend(_single_space(layout, token, check_before, True, f"around '{token.text}'"))
     return issues
 
@@ -2217,11 +2198,11 @@ def _annotation_colons(layout: FileLayout, info: BracketInfo) -> Iterator[Python
             depth: int = 0
             inside: bool = False
             for token in code:
-                if _is_op(token) and token.text in OPENING:
+                if _is_op(token) and token.text in OPENING_BRACKETS:
                     depth += 1
                     if depth == 1 and token.text == "(":
                         inside = True
-                elif _is_op(token) and token.text in CLOSING:
+                elif _is_op(token) and token.text in CLOSING_BRACKETS:
                     depth -= 1
                     if depth == 0 and inside:
                         break
@@ -2305,7 +2286,7 @@ def _is_unary(previous: PythonToken | None) -> bool:
     if previous is None or previous.kind in NOT_CODE_KINDS:
         return True
     if previous.kind in OP_KINDS:
-        return previous.text not in CLOSING
+        return previous.text not in CLOSING_BRACKETS
     if previous.kind == "keyword":
         return previous.text not in SINGLETONS
     return False
@@ -3069,7 +3050,7 @@ def _bracket_role(layout: FileLayout, opener: PythonToken) -> str:
     previous: PythonToken | None = _neighbour(layout, opener, -1)
     after_value: bool = previous is not None and (
         (previous.kind == "identifier") or (previous.kind == "keyword" and previous.text in SINGLETONS)
-        or previous.kind == "string" or previous.kind in FSTRING_END_KINDS or (_is_op(previous) and previous.text in CLOSING))
+        or previous.kind == "string" or previous.kind in FSTRING_END_KINDS or (_is_op(previous) and previous.text in CLOSING_BRACKETS))
     if opener.text == "(":
         return "call" if after_value else "paren"
     if opener.text == "[":

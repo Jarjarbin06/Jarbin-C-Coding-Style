@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from sources.analysis.directives import Directive, MacroDefinition
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import CONDITIONAL_OPENERS
 from sources.enums import ArgumentType, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.primitives.base import CheckRun, Finding, Primitive
@@ -29,9 +30,6 @@ SAFE_AFTER_PARAMETER: frozenset[str] = frozenset({")", ",", "]", "}", ";", "##"}
 
 # Tokens after which a parameter name is a member name, not a parameter use.
 MEMBER_OPERATORS: frozenset[str] = frozenset({".", "->"})
-
-# Directives that open a conditional block.
-CONDITIONAL_OPENERS: frozenset[str] = frozenset({"if", "ifdef", "ifndef"})
 
 # Every conditional directive.
 CONDITIONAL_DIRECTIVES: frozenset[str] = frozenset({"if", "ifdef", "ifndef", "elif", "elifdef", "elifndef", "else", "endif"})

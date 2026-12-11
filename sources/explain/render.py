@@ -12,6 +12,7 @@ from sources.constants import (
     EXPLAIN_WRAP_WIDTH,
     PROGRAM_VERSION,
     PROJECT_PACKAGE,
+    TEXT_INDENT,
 )
 from sources.enums import Detection, ExampleMode, ExplanationKind, MatchKind
 from sources.explain.links import rule_order
@@ -21,9 +22,6 @@ from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import RuleDefinition
 from sources.rules.rulesets import Ruleset, RulesetSelection
 
-
-# Indent of the content of a section.
-INDENT: str = "  "
 
 # Extra line of a rule whose findings are not plain findings, by detection.
 DETECTION_NOTES: dict[Detection, str] = {
@@ -48,7 +46,7 @@ def _wrap(text: str, width: int) -> list[str]:
         list[str]
             The indented lines.
     """
-    return textwrap.wrap(text, width=width, initial_indent=INDENT, subsequent_indent=INDENT, break_on_hyphens=False) or [INDENT]
+    return textwrap.wrap(text, width=width, initial_indent=TEXT_INDENT, subsequent_indent=TEXT_INDENT, break_on_hyphens=False) or [TEXT_INDENT]
 
 
 def truncate(file: ExampleFileExcerpt) -> ExampleFileExcerpt:
@@ -139,7 +137,7 @@ def _example_lines(explanation: Explanation, mode: ExampleMode, style: Style) ->
             if cut:
                 notes.append(cut)
             label: str = style.failure(str(example.kind)) if example.kind == "bad" else style.success(str(example.kind))
-            lines.append(f"{INDENT}{label}{' ' * (6 - len(example.kind))}{file.path}" + (f"  ({', '.join(notes)})" if notes else ""))
+            lines.append(f"{TEXT_INDENT}{label}{' ' * (6 - len(example.kind))}{file.path}" + (f"  ({', '.join(notes)})" if notes else ""))
             marks: dict[int, list[Any]] = {}
             for mark in file.marks:
                 marks.setdefault(mark.line, []).append(mark)
@@ -188,8 +186,8 @@ def _check_line(check: CheckExplanation, explanation: Explanation, style: Style,
     if check.enabled is False:
         text += "  [disabled]"
     if explanation.selected_check is None:
-        return INDENT + text
-    return f"> {text}" if check.id == explanation.selected_check else INDENT + style.dim(text)
+        return TEXT_INDENT + text
+    return f"> {text}" if check.id == explanation.selected_check else TEXT_INDENT + style.dim(text)
 
 
 def _status_line(explanation: Explanation, style: Style) -> str:
@@ -274,11 +272,11 @@ def _turn_off_lines(explanation: Explanation) -> list[str]:
     """
     turn_off = explanation.turn_off
     assert turn_off is not None
-    lines: list[str] = [f"{INDENT}For the whole project, in .JCCS/.jccs.ini:"]
-    lines.extend(f"{INDENT * 2}{line}" for line in turn_off.project.splitlines())
-    lines.append(f"{INDENT}For some files only:")
-    lines.extend(f"{INDENT * 2}{line}" for line in turn_off.per_file.splitlines())
-    lines.extend(f"{INDENT}Already disabled by: {entry}" for entry in turn_off.disabled_by)
+    lines: list[str] = [f"{TEXT_INDENT}For the whole project, in .JCCS/.jccs.ini:"]
+    lines.extend(f"{TEXT_INDENT * 2}{line}" for line in turn_off.project.splitlines())
+    lines.append(f"{TEXT_INDENT}For some files only:")
+    lines.extend(f"{TEXT_INDENT * 2}{line}" for line in turn_off.per_file.splitlines())
+    lines.extend(f"{TEXT_INDENT}Already disabled by: {entry}" for entry in turn_off.disabled_by)
     return lines
 
 
@@ -317,7 +315,7 @@ def _one(explanation: Explanation, mode: ExampleMode, style: Style, width: int) 
         lines.extend(["", style.bold("Arguments")])
         for argument in loose:
             origin: str = f"project; default {argument.default}" if argument.origin == "project" else "default"
-            lines.append(f"{INDENT}{argument.name} = {argument.value or '(empty)'} ({origin})")
+            lines.append(f"{TEXT_INDENT}{argument.name} = {argument.value or '(empty)'} ({origin})")
     if explanation.checks:
         widths: tuple[int, int] = (max(len(check.id) for check in explanation.checks), max(len(check.severity) for check in explanation.checks))
         lines.extend(["", style.bold("Checks"), *(_check_line(check, explanation, style, widths) for check in explanation.checks)])

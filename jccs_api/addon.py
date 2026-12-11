@@ -445,7 +445,8 @@ class Language:
             tuple[Any, ...]
                 The KindSpec objects.
         """
-        from sources.languages.kinds import GLOB_STRENGTH, NAME_STRENGTH, SHEBANG_STRENGTH, Claim, KindSpec
+        from sources.constants import GLOB_STRENGTH, NAME_STRENGTH, SHEBANG_STRENGTH
+        from sources.languages.kinds import Claim, KindSpec
 
         specs: list[Any] = []
         for position, (kind, patterns) in enumerate(self.kinds.items()):

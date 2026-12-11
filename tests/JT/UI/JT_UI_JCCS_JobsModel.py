@@ -1,5 +1,6 @@
 import io
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from types import MappingProxyType
@@ -7,6 +8,7 @@ from types import MappingProxyType
 from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.enums import ExitCode
+from sources.errors.ui import JobRefused
 from sources.services import Services
 from sources.ui.jobs import (
     FREE_PARALLEL,
@@ -16,7 +18,6 @@ from sources.ui.jobs import (
     JobInput,
     JobKind,
     JobManager,
-    JobRefused,
     JobResult,
     JobSpec,
     JobState,
@@ -146,7 +147,9 @@ def JT_jobs_states_of_exit_codes() -> None:
     """
     manager, executor, posted = _manager()
     expected: dict[ExitCode, JobState] = {ExitCode.OK: JobState.DONE, ExitCode.UPDATE_AVAILABLE: JobState.DONE,
-                                          ExitCode.FINDINGS: JobState.DONE, ExitCode.CONFIG: JobState.FAILED}
+                                          ExitCode.FINDINGS: JobState.DONE, ExitCode.INTERNAL: JobState.FAILED,
+                                          ExitCode.USAGE: JobState.FAILED, ExitCode.CONFIG: JobState.FAILED,
+                                          ExitCode.ENVIRONMENT: JobState.FAILED, ExitCode.TIMEOUT: JobState.FAILED}
     for code, state in expected.items():
         job: Job = manager.submit(_spec(JobKind.READ, code))
         executor.release(job.id)
@@ -285,7 +288,13 @@ def JT_jobs_check_waits_for_write() -> None:
     write_thread: threading.Thread = threading.Thread(target=executor.held.pop(writer.id))
     check_thread: threading.Thread = threading.Thread(target=executor.held.pop(checker.id))
     write_thread.start()
+    deadline: float = time.monotonic() + 5
+    while not manager._file_lock._writer and time.monotonic() < deadline:
+        time.sleep(0.001)
+    Assertion(manager._file_lock._writer, "the write did not take the file lock")
     check_thread.start()
+    check_thread.join(0.2)
+    Assertion.eq(order, [], "check ran while the write held the files")
     gate.set()
     write_thread.join(5)
     check_thread.join(5)

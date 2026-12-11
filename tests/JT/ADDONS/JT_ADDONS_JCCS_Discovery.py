@@ -5,15 +5,13 @@ from typing import Any
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.addons.discovery import (
-    ADDON_PATH_VARIABLE,
-    DISABLE_ADDONS_VARIABLE,
-    ENTRY_POINT_GROUP,
     AddonCandidate,
     addons_disabled,
     find_candidates,
     installed_candidates,
     path_candidates,
 )
+from sources.constants import ADDON_ENTRY_POINT_GROUP, ADDON_PATH_VARIABLE, DISABLE_ADDONS_VARIABLE
 from sources.enums import AddonSource
 from tests.JT.ADDONS.sandbox import addon_sandbox
 from tests.JT.helpers import suite_exit_code
@@ -52,7 +50,7 @@ def JT_discovery_constants() -> None:
         None
             Nothing.
     """
-    Assertion.eq((ENTRY_POINT_GROUP, ADDON_PATH_VARIABLE, DISABLE_ADDONS_VARIABLE), ("jccs.addons", "JCCS_ADDON_PATH", "JCCS_DISABLE_ADDONS"), "names")
+    Assertion.eq((ADDON_ENTRY_POINT_GROUP, ADDON_PATH_VARIABLE, DISABLE_ADDONS_VARIABLE), ("jccs.addons", "JCCS_ADDON_PATH", "JCCS_DISABLE_ADDONS"), "names")
 
 
 def JT_discovery_entry_points() -> None:
@@ -160,7 +158,7 @@ def JT_discovery_path_refusals() -> None:
         (plain / "pyproject.toml").write_text("[project]\nname = \"jccs-plain\"\nversion = \"3.0\"\n", encoding="utf-8")
         candidate = path_candidates(str(plain), sandbox.root)[0]
         Assertion.eq((candidate.distribution, candidate.version), ("jccs-plain", "3.0"), "metadata of a directory without entry point")
-        Assertion(candidate.problem is not None and ENTRY_POINT_GROUP in candidate.problem, f"no entry point: {candidate.problem}")
+        Assertion(candidate.problem is not None and ADDON_ENTRY_POINT_GROUP in candidate.problem, f"no entry point: {candidate.problem}")
 
 
 def JT_discovery_path_shadows_installed() -> None:

@@ -9,16 +9,14 @@ from collections.abc import Iterator
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
+from jccs_python.constants import COMPOUND_KEYWORDS, LANGUAGE
 from jccs_python.fixers.layout import file_layout
-from jccs_python.primitives.layout import COMPOUND_KEYWORDS, FileLayout, LogicalLine, bracket_info
+from jccs_python.primitives.layout import FileLayout, LogicalLine, bracket_info
 from jccs_python.tokens import PythonToken
 
 
 __all__ = ["CODE_FIXERS", "CompareSingleton", "RemoveSemicolon", "SplitImports", "char_offset", "parse"]
 
-
-# Language of every fixer of this module.
-LANGUAGE: str = "python"
 
 # Constants compared by identity (PEP 8: comparisons to singletons like None).
 NONE_NAME: str = "None"

@@ -297,8 +297,14 @@ def JT_store_unusable() -> None:
         connection.execute("UPDATE meta SET value = ? WHERE name = 'schema_version'", (str(SCHEMA_VERSION + 1),))
         connection.commit()
         connection.close()
-        expect_error(HistoryStoreError, HistoryStore.open_reader, directory)
-        expect_error(HistoryStoreError, HistoryStore.open_writer, directory)
+        expect_error(HistoryStoreError, HistoryStore.open_reader, directory, message="newer store opened for reading")
+        expect_error(HistoryStoreError, HistoryStore.open_writer, directory, message="newer store opened for writing")
+        connection = sqlite3.connect(directory / HISTORY_FILE_NAME)
+        connection.execute("DELETE FROM meta WHERE name = 'schema_version'")
+        connection.commit()
+        connection.close()
+        expect_error(HistoryStoreError, HistoryStore.open_reader, directory, message="store without schema version opened for reading")
+        expect_error(HistoryStoreError, HistoryStore.open_writer, directory, message="store without schema version opened for writing")
         for name in os.listdir(directory):
             os.unlink(directory / name)
         (directory / HISTORY_FILE_NAME).write_bytes(b"not a database" * 100)
@@ -316,13 +322,22 @@ def JT_git_metadata() -> None:
             Nothing.
     """
     with tempfile.TemporaryDirectory() as temporary:
-        root: Path = Path(temporary)
-        Assertion.eq(git_metadata(root), ("-", "-"), "outside git")
-        environment: dict[str, str] = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
-        for command in (["init", "-q", "-b", "trunk"], ["-c", "user.email=a@b", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"]):
-            subprocess.run(["git", "-C", str(root), *command], check=True, capture_output=True, env=environment)
-        branch, commit = git_metadata(root)
-        Assertion.eq((branch, len(commit)), ("trunk", 40), "work tree")
+        root: Path = Path(temporary).resolve()
+        isolation: dict[str, str] = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CEILING_DIRECTORIES": str(root.parent)}
+        saved: dict[str, str | None] = {name: os.environ.get(name) for name in isolation}
+        try:
+            os.environ.update(isolation)
+            Assertion.eq(git_metadata(root), ("-", "-"), "outside git")
+            for command in (["init", "-q", "-b", "trunk"], ["-c", "user.email=a@b", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x"]):
+                subprocess.run(["git", "-C", str(root), *command], check=True, capture_output=True)
+            branch, commit = git_metadata(root)
+            Assertion.eq((branch, len(commit)), ("trunk", 40), "work tree")
+        finally:
+            for name, value in saved.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
 
 
 # ---------------------------------------------------------------------------

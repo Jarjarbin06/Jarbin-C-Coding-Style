@@ -1,7 +1,7 @@
 from jarbin_toolkit_jartest import Assertion, JarTest
 
-from sources.constants import ROOT_COMMAND
-from sources.ui.controls import CONSOLE_ONLY, Control, all_controls, missing_controls
+from sources.constants import CONSOLE_ONLY, ROOT_COMMAND
+from sources.ui.controls import Control, all_controls, missing_controls
 from tests.JT.helpers import suite_exit_code
 
 

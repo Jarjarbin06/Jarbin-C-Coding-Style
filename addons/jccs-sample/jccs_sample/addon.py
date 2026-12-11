@@ -4,10 +4,8 @@
     when a command needs them.
 """
 from jccs_api import Addon, ConfigKey, Language, ref
+from jccs_sample.constants import DEFAULT_MAX_STATEMENTS, MAX_STATEMENTS_KEY
 
-
-# Default of the `max_statements` key of `[addon:sample]` (also read by the primitive when the key is absent).
-DEFAULT_MAX_STATEMENTS: int = 20
 
 # The manifest.
 ADDON: Addon = Addon(
@@ -31,7 +29,7 @@ ADDON: Addon = Addon(
     rulesets="rulesets",
     presets="presets",
     config=(
-        ConfigKey("max_statements", "int", default=DEFAULT_MAX_STATEMENTS, minimum=1, description="Most statements in one sample file."),
+        ConfigKey(MAX_STATEMENTS_KEY, "int", default=DEFAULT_MAX_STATEMENTS, minimum=1, description="Most statements in one sample file."),
     ),
     validate_settings=ref("jccs_sample.settings:validate_settings"),
     errors=ref("jccs_sample.errors"),

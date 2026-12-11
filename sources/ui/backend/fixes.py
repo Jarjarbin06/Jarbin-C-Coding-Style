@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from sources.constants import JOURNAL_STATE_RESTORABLE
 from sources.engine.api import CheckReport
 from sources.enums import ExitCode
 from sources.services import Services
@@ -15,7 +16,6 @@ from sources.ui.jobs import JobContext, JobResult
 PHASE_COLLECT: str = "Collecting safe fixes"
 
 # States of a file of a journal (ui/04 section 7.7).
-STATE_RESTORABLE: str = "restorable"
 STATE_ORIGINAL: str = "original"
 STATE_EDITED: str = "edited since"
 STATE_MISSING: str = "missing"
@@ -160,7 +160,7 @@ class JournalFileState:
         rules : tuple[str, ...]
             Rules whose fixes changed it.
         state : str
-            STATE_RESTORABLE, STATE_ORIGINAL, STATE_EDITED or STATE_MISSING.
+            JOURNAL_STATE_RESTORABLE, STATE_ORIGINAL, STATE_EDITED or STATE_MISSING.
     """
 
     path: str
@@ -631,11 +631,11 @@ class FixesBackend:
             tuple[dict[str, Any] | None, str | None]
                 The manifest, or None and why it cannot be read.
         """
-        from sources.constants import PROJECT_DIRECTORY_NAME
-        from sources.fixers.journal import MANIFEST_NAME, journals_directory
+        from sources.constants import JOURNAL_MANIFEST_NAME, PROJECT_DIRECTORY_NAME
+        from sources.fixers.journal import journals_directory
 
         try:
-            manifest: Any = json.loads((journals_directory(root / PROJECT_DIRECTORY_NAME) / journal_id / MANIFEST_NAME).read_text(encoding="utf-8"))
+            manifest: Any = json.loads((journals_directory(root / PROJECT_DIRECTORY_NAME) / journal_id / JOURNAL_MANIFEST_NAME).read_text(encoding="utf-8"))
             if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
                 raise ValueError("no file list")
         except OSError as error:
@@ -707,7 +707,7 @@ class FixesBackend:
                 files.append(JournalFileState(path, rules, STATE_MISSING))
                 continue
             if digest == entry.get("sha256_after"):
-                state: str = STATE_RESTORABLE
+                state: str = JOURNAL_STATE_RESTORABLE
             elif digest == entry.get("sha256_before"):
                 state = STATE_ORIGINAL
             else:
@@ -734,11 +734,11 @@ class FixesBackend:
                 The body; its result is the diff text.
         """
         def body(context: JobContext) -> JobResult:
-            from sources.constants import PROJECT_DIRECTORY_NAME
+            from sources.constants import JOURNAL_ORIGINALS_DIRECTORY, PROJECT_DIRECTORY_NAME
             from sources.fixers.diff import unified_diff
-            from sources.fixers.journal import ORIGINALS_DIRECTORY, journals_directory
+            from sources.fixers.journal import journals_directory
 
-            original: bytes = (journals_directory(root / PROJECT_DIRECTORY_NAME) / journal_id / ORIGINALS_DIRECTORY / path).read_bytes()
+            original: bytes = (journals_directory(root / PROJECT_DIRECTORY_NAME) / journal_id / JOURNAL_ORIGINALS_DIRECTORY / path).read_bytes()
             try:
                 current: bytes = (root / path).read_bytes()
             except OSError:

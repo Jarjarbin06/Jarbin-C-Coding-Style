@@ -4,7 +4,7 @@ Code:    sources/fixers/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/04-check-findings-fixes.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Automatic fixes: fix primitives, conflict resolution, verification, passes, interactive sessions, the fix session of
 `jccs ui`, diff, atomic writes, journal and rollback.
@@ -22,7 +22,7 @@ Dependency rules (plan 01): fixers MAY import `analysis`, `diagnostics`, `utils`
 
 | File             | Holds                                                                                                  |
 |------------------|--------------------------------------------------------------------------------------------------------|
-| `names.py`       | `VANILLA_FIXER_NAMES`, `VANILLA_FIXER_LANGUAGES`, `vanilla_fixer_names`, `FIXER_NAME_REGISTRY`         |
+| `names.py`       | `VANILLA_FIXER_NAMES`, `vanilla_fixer_names`, `FIXER_NAME_REGISTRY`                                    |
 | `model.py`       | `Edit`, `Fix`, `FixContext`                                                                            |
 | `base.py`        | `Fixer` (abstract), `INDENT_WIDTH`, gap and line helpers (`set_gap_before`, `delete_line`)             |
 | `text.py`        | Line and file fixers (`StripTrailingWhitespace` ... `RemoveBlankLine`), `expand_tabs`                  |
@@ -46,7 +46,7 @@ longer exists.
 
 Every fixer declares the languages it can fix (`Fixer.languages`, REG-11; `*` for every language). The text fixers
 work on the lines of any file (`("*",)`); `indent_directive` and the layout fixers read the C tree (`("c",)`).
-`names.py:VANILLA_FIXER_LANGUAGES` repeats them without importing a fixer, and
+`sources/constants.py:VANILLA_FIXER_LANGUAGES` repeats them without importing a fixer, and
 `sources/addons/addon_set.py:AddonSet.fixer_languages` adds the addon fixers by qualified name (an addon fixer that
 declares none fixes the languages of its addon, or every language for an addon without one). The rule loader refuses a
 `fix.kind` whose fixer does not accept the rule's language (`rules.md` §4.3).
@@ -199,7 +199,7 @@ are refused.
 ### 6.7 Diff
 
 `sources/fixers/diff.py:project_diff` concatenates `unified_diff` per file in path order: `a/<path>`, `b/<path>`,
-`CONTEXT_LINES` (3) lines of context, git's `\ No newline at end of file` marker.
+`FIX_CONTEXT_LINES` (3) lines of context, git's `\ No newline at end of file` marker.
 
 ### 6.8 Interactive session
 

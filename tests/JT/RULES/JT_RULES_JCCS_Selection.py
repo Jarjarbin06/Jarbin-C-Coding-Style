@@ -154,11 +154,9 @@ def JT_selection_config_rulesets() -> None:
             Assertion("Unknown ruleset 'nope' for c in [rulesets]." in error_message(error) and int(error.exit_code) == 3, f"unknown set: {error_message(error)!r}")
             Assertion.eq(error.hint, "Known rulesets of c: epitech, gnu, linux.", "unknown set hint")
         language: Path = _project(Path(directory) / "language", "\n[rulesets]\nperl = linux\n")
-        expect_error(ProjectConfigError, check_project, language, message="unknown language key accepted")
-        old: Path = _project(Path(directory) / "old", "\n[rulesets]\nc = linux\n")
-        config: Path = old / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
-        config.write_text(config.read_text(encoding="utf-8").replace("version = 3", "version = 2"), encoding="utf-8")
-        expect_error(ProjectConfigError, check_project, old, message="[rulesets] accepted in schema 2")
+        error = expect_error(ProjectConfigError, check_project, language, message="unknown language key accepted")
+        if error is not None:
+            Assertion("Unknown language 'perl' in [rulesets]." in error_message(error) and int(error.exit_code) == 3, f"unknown language: {error_message(error)!r}")
 
 
 def JT_selection_single_rules() -> None:

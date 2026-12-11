@@ -2,7 +2,7 @@
 
 Code:    sources/registries/, sources/rules/primitives/registry.py, sources/fixers/names.py
 Plans:   devs/plans/21-extension-registries.md, devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The generic registry of named items (primitives, fixer names) keyed by qualified names `<package>:<name>`.
 
@@ -12,7 +12,7 @@ The generic registry of named items (primitives, fixer names) keyed by qualified
 looked up by qualified name or resolved from a name as a rule file writes it (plan 21 §2, §3). A registry is filled
 once, vanilla first, then frozen.
 
-- It imports only the standard library (`difflib`, `dataclasses`). Any package MAY import it.
+- It imports only the standard library (`difflib`, `dataclasses`) and `sources/constants.py`. Any package MAY import it.
 - It knows nothing about what it holds: the primitive registry and the fixer-name registry are built by their own
   packages (section 4).
 - `sources/registries/__init__.py` is empty.
@@ -21,17 +21,17 @@ once, vanilla first, then frozen.
 
 | File          | Holds                                                                                   |
 |---------------|-----------------------------------------------------------------------------------------|
-| `registry.py` | `Registry`, `Entry`, `RegistryError`, `split_qualified`, `VANILLA_PACKAGE`, `QUALIFIER` |
+| `registry.py` | `Registry`, `Entry`, `split_qualified`                                                  |
 
 ## 3. Names and resolution
 
 | Symbol                  | Value or role                                                                  |
 |-------------------------|--------------------------------------------------------------------------------|
-| `VANILLA_PACKAGE`       | `jccs`: the package of everything shipped with JCCS (REG-02)                   |
-| `QUALIFIER`             | `:`, the separator of `<package>:<name>`                                       |
+| `BUILTIN_PACKAGE`       | `jccs` (`sources/constants.py`): the package of everything shipped with JCCS   |
+| `PACKAGE_SEPARATOR`     | `:` (`sources/constants.py`), the separator of `<package>:<name>`              |
 | `split_qualified(name)` | `(package, bare)` for `jccs:text_regex`, `(None, bare)` for `text_regex`       |
 | `Entry`                 | Frozen: `package`, `name`, `item`, `origin`; `qualified` is `<package>:<name>` |
-| `RegistryError`         | `ValueError` with `suggestions`, close qualified names for an unknown name     |
+| `RegistryError`         | `sources/errors/internal.py`: `ValueError` with `suggestions` (close names)    |
 
 `Registry` members:
 
@@ -62,7 +62,7 @@ The rule loader resolves bare names in `RuleFileReader._search_packages`: `(jccs
 Both are frozen at import. `vanilla_primitive_registry` and `vanilla_fixer_names` return a new, open registry with the
 vanilla entries, for a run that adds addon entries before freezing it. `RuleFileReader` takes the registries of the
 run as `primitives=` and `fixers=` (default: the frozen vanilla ones), and the languages of each fixer as
-`fixer_languages=` (default `sources/fixers/names.py:VANILLA_FIXER_LANGUAGES`; `AddonSet.fixer_languages` with addons).
+`fixer_languages=` (default `sources/constants.py:VANILLA_FIXER_LANGUAGES`; `AddonSet.fixer_languages` with addons).
 
 ## 5. Data flow
 
@@ -87,5 +87,4 @@ INVARIANT: the vanilla primitive registry holds every key of `PRIMITIVES` under 
 (`JT_RULES_JCCS_Registry:JT_registry_vanilla_primitives`).
 LIMIT:     a run without addons uses the frozen vanilla registries; a run with addons uses the copies built by
 `sources/addons/addon_set.py:AddonSet.primitives` and `fixer_names` (`devs/docs/sources/addons.md` §3.3).
-LIMIT:     `VANILLA_PACKAGE` and `sources/constants.py:BUILTIN_PACKAGE` are two constants with the value `jccs`.
 TODO:      registries of rules, presets and error codes (REG-01).

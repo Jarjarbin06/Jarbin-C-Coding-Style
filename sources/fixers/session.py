@@ -6,21 +6,16 @@ from types import MappingProxyType
 from typing import Any
 
 from sources.analysis.source import SourceFile
+from sources.constants import ANSWER_NO, ANSWER_YES, FIX_CONTEXT_LINES, TAB_MARK
 from sources.engine.api import CheckReport
 from sources.engine.plan import ActivePlan
 from sources.enums import FixDecision, FixItemState
 from sources.fixers.conflicts import apply_edits
 from sources.fixers.diff import project_diff
 from sources.fixers.engine import FileFixResult, analysis_of
-from sources.fixers.interactive import ANSWER_NO, ANSWER_YES, FixKey, InteractiveOutcome, fix_key, fix_project_interactive
+from sources.fixers.interactive import FixKey, InteractiveOutcome, fix_key, fix_project_interactive
 from sources.fixers.model import Fix
 
-
-# Lines of context around the change of one fix (plan 07 section 12.2).
-CONTEXT_LINES: int = 3
-
-# How a tab is shown in a hunk, so that a fix changing tabs into spaces is visible (same mark as `check -i`).
-TAB_MARK: str = "→   "
 
 # Reason given to an accepted fix that a fix of higher priority overlaps (plan 07 section 5, ui/10 E59).
 LEFT_OUT_REASON: str = "left out: it overlaps a fix of higher priority; fix again after this run to apply it"
@@ -227,7 +222,7 @@ def fix_lines(fix: Fix, source: SourceFile) -> tuple[str, ...]:
     """
     fixed: str = apply_edits(source.text, fix.edits)
     lines: list[str] = []
-    for line in difflib.unified_diff(source.text.splitlines(keepends=True), fixed.splitlines(keepends=True), n=CONTEXT_LINES):
+    for line in difflib.unified_diff(source.text.splitlines(keepends=True), fixed.splitlines(keepends=True), n=FIX_CONTEXT_LINES):
         if line.startswith(("---", "+++")):
             continue
         lines.append(line.rstrip("\r\n").replace("\t", TAB_MARK))

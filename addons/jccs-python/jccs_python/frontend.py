@@ -15,10 +15,10 @@ from typing import Any
 from jccs_api.analysis import SourceFile
 from jccs_api.frontend import LanguageFrontend, Verifier, Vocabulary
 from jccs_api.primitives import Layer
-from jccs_python.addon import PYPROJECT_FILE
+from jccs_python.constants import ERROR_KIND, FLAG_DOCSTRING, PACKAGE_STEM, PYPROJECT_FILE, TOKEN_KINDS, TRIVIA_KINDS
 from jccs_python.settings import read_settings, resolve_target_version, running_version
-from jccs_python.tokens import FLAG_DOCSTRING, TOKEN_KINDS, TRIVIA_KINDS, PythonToken, build_tokens, fallback_lex, lex, line_starts, row_starts
-from jccs_python.tree import ERROR_KIND, NODE_KINDS, ParseIssue, PythonNode, build_tree, resolve_tokens
+from jccs_python.tokens import PythonToken, build_tokens, fallback_lex, lex, line_starts, row_starts
+from jccs_python.tree import NODE_KINDS, ParseIssue, PythonNode, build_tree, resolve_tokens
 from jccs_python.verifier import PythonVerifier
 
 
@@ -64,9 +64,6 @@ MODULE_SUFFIXES: frozenset[str] = frozenset({".py", ".pyw", ".pyi"})
 
 # Folder of the `src` layout, stripped to get the import names.
 SOURCE_FOLDER: str = "src"
-
-# Module file of a package.
-PACKAGE_FILE: str = "__init__"
 
 # A Python identifier.
 IDENTIFIER_PATTERN: re.Pattern[str] = re.compile(r"[^\W\d]\w*")
@@ -139,7 +136,7 @@ def module_index(paths: Iterable[str]) -> tuple[tuple[str, ...], tuple[str, ...]
         if item.suffix not in MODULE_SUFFIXES:
             continue
         parts: list[str] = [*item.parent.parts, item.stem]
-        if parts and parts[-1] == PACKAGE_FILE:
+        if parts and parts[-1] == PACKAGE_STEM:
             parts.pop()
         if not parts or not all(IDENTIFIER_PATTERN.fullmatch(part) for part in parts):
             continue

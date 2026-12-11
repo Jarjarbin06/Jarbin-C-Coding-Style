@@ -1,3 +1,5 @@
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -104,3 +106,37 @@ def analyse(text: str | bytes, path: str = "a.py", hints: Any = None) -> Any:
     from jccs_python.frontend import PythonFrontend
 
     return PythonFrontend().analyse(source(text, path), hints or {})
+
+
+# Runs of a timed test at most: a run over its budget is measured again, so that one slow run of a loaded machine
+# does not fail it while a real slowdown, slow on every run, still does.
+TIMED_RUNS: int = 3
+
+
+def best_time(call: Callable[[], Any], budget: float, runs: int = TIMED_RUNS) -> tuple[float, Any]:
+    """
+        Shortest wall time of a call over up to `runs` runs, stopping at the first run under the budget.
+
+        Parameters
+        ----------
+        call : Callable[[], Any]
+            The work to time (each run must start cold: build every object inside the call).
+        budget : float
+            Budget in seconds.
+        runs : int
+            Runs at most.
+
+        Returns
+        ----------
+        tuple[float, Any]
+            The shortest time, in seconds, and the result of the last run.
+    """
+    best: float = float("inf")
+    result: Any = None
+    for _ in range(runs):
+        start: float = time.perf_counter()
+        result = call()
+        best = min(best, time.perf_counter() - start)
+        if best < budget:
+            break
+    return best, result

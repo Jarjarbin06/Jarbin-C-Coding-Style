@@ -1,6 +1,6 @@
 [project]
 name = "jccs-python"
-version = "1.0.0"
+version = "1.0.1"
 description = "Official JCCS addon: PEP 8, Google and PEP 257 style checks for Python sources."
 readme = "README.md"
 requires-python = ">=3.12"

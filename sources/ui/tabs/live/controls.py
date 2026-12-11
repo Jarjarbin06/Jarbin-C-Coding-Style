@@ -1,5 +1,5 @@
-from sources.constants import WATCH_FLAGS, WATCH_SHARED_FLAGS
-from sources.ui.controls import CONSOLE_ONLY, Control
+from sources.constants import CONSOLE_ONLY, WATCH_FLAGS, WATCH_SHARED_FLAGS
+from sources.ui.controls import Control
 
 
 # Control of each `watch` flag of its own (ui/00 section 4.3, ui/05 section 15).

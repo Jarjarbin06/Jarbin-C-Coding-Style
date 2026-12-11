@@ -11,6 +11,7 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, ProjectView, project_view
+from jccs_cpp.constants import DETAIL, DETAIL_MESSAGE, FUNCTION_DECLARATION_KINDS, LANGUAGES
 from jccs_cpp.facts import CppFacts
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
@@ -39,15 +40,6 @@ __all__ = [
 ]
 
 
-# Languages of every primitive of the family.
-LANGUAGES: tuple[str, ...] = ("cpp",)
-
-# Data key holding the rendered detail of a finding (message `{code}: {detail}`).
-DETAIL: str = "detail"
-
-# Function node kinds.
-FUNCTION_KINDS: tuple[str, ...] = ("function_definition", "function_declaration")
-
 # Member node kinds that declare a type (first group of every member order).
 TYPE_MEMBER_KINDS: frozenset[str] = frozenset({
     "alias_declaration", "typedef", "enum_definition", "class_definition", "class_declaration",
@@ -72,9 +64,6 @@ SPECIAL_LABELS: Mapping[str, str] = MappingProxyType({
     "copy_constructor": "copy constructor", "copy_assignment": "copy assignment operator",
     "move_constructor": "move constructor", "move_assignment": "move assignment operator", "destructor": "destructor",
 })
-
-# Access levels of class members, from the most to the least exposed.
-ACCESS_LEVELS: tuple[str, ...] = ("public", "protected", "private")
 
 # Member groups of NL.16 (core) in their order.
 CORE_GROUPS: tuple[str, ...] = ("type", "constructor, assignment or destructor", "function", "data member")
@@ -500,7 +489,7 @@ def _core_group(member: CppNode) -> int | None:
     """
     if member.kind in TYPE_MEMBER_KINDS:
         return 0
-    if member.kind in FUNCTION_KINDS:
+    if member.kind in FUNCTION_DECLARATION_KINDS:
         role: str = str(member.fields.get("role", ""))
         if role in ("constructor", "destructor") or member.fields.get("name") == "operator=":
             return 1
@@ -530,7 +519,7 @@ def _google_group(member: CppNode, class_name: str) -> int | None:
         return 0
     if member.kind == "field_declaration":
         return 1 if is_static(member) and is_constant(member) else 6
-    if member.kind in FUNCTION_KINDS:
+    if member.kind in FUNCTION_DECLARATION_KINDS:
         role: str = str(member.fields.get("role", ""))
         if role == "constructor" or member.fields.get("name") == "operator=":
             return 3
@@ -571,7 +560,7 @@ class ClassLayout(Primitive):
         ArgumentSpec("allow_const_data", ArgumentType.BOOL, default=True, description="With data_private: constant data members may be non-private."),
     )
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -820,7 +809,7 @@ def _special_members(class_node: CppNode) -> dict[str, CppNode]:
     name: str = str(class_node.fields.get("name", ""))
     found: dict[str, CppNode] = {}
     for member in member_nodes(class_node):
-        if member.kind in FUNCTION_KINDS:
+        if member.kind in FUNCTION_DECLARATION_KINDS:
             special: str | None = special_kind(member, name)
             if special is not None and special not in found:
                 found[special] = member
@@ -851,7 +840,7 @@ class ClassMembers(Primitive):
                      description="`forbid`: report a data member with both a trivial getter and a trivial setter."),
     )
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -949,7 +938,7 @@ class SpecialMembers(Primitive):
                      description="Special members counted by `all_or_none`."),
     )
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -1070,7 +1059,7 @@ class BaseDestructor(Primitive):
     layer = Layer.PROJECT
     languages = LANGUAGES
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -1094,7 +1083,7 @@ class BaseDestructor(Primitive):
                 name: str = str(node.fields.get("name", ""))
                 if not name or node.fields.get("final"):
                     continue
-                members: list[CppNode] = [member for member in member_nodes(node) if member.kind in FUNCTION_KINDS]
+                members: list[CppNode] = [member for member in member_nodes(node) if member.kind in FUNCTION_DECLARATION_KINDS]
                 polymorphic: bool = any(member.fields.get(item) for member in members for item in ("virtual", "override", "final", "pure"))
                 if not polymorphic and name not in bases:
                     continue
@@ -1143,7 +1132,7 @@ class ExplicitConstructor(Primitive):
                      choices=("copy", "move", "initializer_list"), description="Constructors never reported."),
     )
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -1163,7 +1152,7 @@ class ExplicitConstructor(Primitive):
         conversions: bool = bool(run.parameters.get("conversion_operators"))
         for source, unit in cpp_units(run):
             for node in unit.tree.walk():
-                if node.kind not in FUNCTION_KINDS or node.fields.get("explicit") or node.fields.get("delete") or node.fields.get("friend"):
+                if node.kind not in FUNCTION_DECLARATION_KINDS or node.fields.get("explicit") or node.fields.get("delete") or node.fields.get("friend"):
                     continue
                 owner: CppNode | None = class_of(node)
                 if owner is None:
@@ -1265,7 +1254,7 @@ class MemberInit(Primitive):
                      description="What is checked."),
     )
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -1285,7 +1274,7 @@ class MemberInit(Primitive):
         check: str = str(run.parameters.get("check", "order"))
         for source, unit in cpp_units(run):
             for node in unit.tree.walk():
-                if node.kind not in FUNCTION_KINDS or node.fields.get("role") != "constructor" or node.fields.get("delete"):
+                if node.kind not in FUNCTION_DECLARATION_KINDS or node.fields.get("role") != "constructor" or node.fields.get("delete"):
                     continue
                 owner: CppNode | None = class_of(node)
                 if owner is None:
@@ -1437,7 +1426,7 @@ class VirtualSpecifiers(Primitive):
         ArgumentSpec("forbid_default_arguments", ArgumentType.BOOL, default=False, description="Report default arguments of virtual functions."),
     )
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -1456,7 +1445,7 @@ class VirtualSpecifiers(Primitive):
         parameters: Mapping[str, Any] = run.parameters
         for source, unit in cpp_units(run):
             for node in unit.tree.walk():
-                if node.kind not in FUNCTION_KINDS or class_of(node) is None:
+                if node.kind not in FUNCTION_DECLARATION_KINDS or class_of(node) is None:
                     continue
                 present: list[str] = [item for item in VIRTUAL_SPECIFIERS if node.fields.get(item)]
                 if parameters.get("exactly_one", True) and len(present) > 1:
@@ -1520,7 +1509,7 @@ class MissingOverride(Primitive):
     layer = Layer.PROJECT
     languages = LANGUAGES
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -1546,7 +1535,7 @@ class MissingOverride(Primitive):
                 if not inherited:
                     continue
                 for member in member_nodes(node):
-                    if member.kind not in FUNCTION_KINDS or member.fields.get("override") or member.fields.get("final"):
+                    if member.kind not in FUNCTION_DECLARATION_KINDS or member.fields.get("override") or member.fields.get("final"):
                         continue
                     role: str = str(member.fields.get("role", ""))
                     key: tuple[str, int] = ("~", 0) if role == "destructor" else (str(member.name or ""), len(parameters_of(member)))
@@ -1580,7 +1569,7 @@ class VirtualCall(Primitive):
                      description="Functions whose bodies are checked."),
     )
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """
@@ -1609,7 +1598,7 @@ class VirtualCall(Primitive):
                     owner = local[0] if len(local) == 1 else None
                 if owner is None:
                     continue
-                virtuals: frozenset[str] = frozenset(str(member.name) for member in member_nodes(owner) if member.kind in FUNCTION_KINDS
+                virtuals: frozenset[str] = frozenset(str(member.name) for member in member_nodes(owner) if member.kind in FUNCTION_DECLARATION_KINDS
                                                      and member.fields.get("role") != "destructor"
                                                      and any(member.fields.get(item) for item in ("virtual", "override", "final", "pure")))
                 for call in body.descendants("call"):
@@ -1649,7 +1638,7 @@ class EnumValues(Primitive):
         ArgumentSpec("forbid_all_consecutive", ArgumentType.BOOL, default=True, description="Report an enumeration whose explicit values are all consecutive."),
     )
     data_keys = frozenset({DETAIL})
-    default_message = "{code}: {detail}"
+    default_message = DETAIL_MESSAGE
 
     def run(self, run: CheckRun) -> Iterator[Finding]:
         """

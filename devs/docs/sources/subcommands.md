@@ -7,7 +7,7 @@ Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md,
          devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/02-jobs-and-backend.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The commands of JCCS: the dispatcher, the global actions, and one handler per subcommand (`check`, `watch`, `rule`,
 `info`, `test`, `update`, `explain`, `stats`, `score`, `history`, `doctor`, `init`, `prompt`, `ui`, `addons`).
@@ -60,7 +60,7 @@ streams and returns an `ExitCode`.
 | `explain/handler.py`   | `run_explain`, `_context` (project discovery, warnings), `_columns`                                          |
 | `stats/command.py`     | `StatsCommand`                                                                                               |
 | `stats/handler.py`     | `run_stats`                                                                                                  |
-| `stats/render.py`      | `render_stats` (text and `--graph`), `render_stats_json`, `SECTION_TITLES`                                   |
+| `stats/render.py`      | `render_stats` (text and `--graph`), `render_stats_json`                                                     |
 | `score/command.py`     | `ScoreCommand`                                                                                               |
 | `score/handler.py`     | `run_score`, `render_score`                                                                                  |
 | `history/command.py`   | `HistoryCommand`                                                                                             |
@@ -274,7 +274,7 @@ conflicts with `--stdin`, `--diff` and `--rollback` in its `FlagSpec`.
 
 ```text
 <path>:<line>:<col> [<code>] <message>
-<fix_hunk: unified diff of this fix alone, a/<path> b/<path>, CONTEXT_LINES (3), tabs shown as `→` and 3 spaces (TAB_MARK)>
+<fix_hunk: unified diff of this fix alone, a/<path> b/<path>, FIX_CONTEXT_LINES (3), tabs as `→` + 3 spaces (TAB_MARK)>
 Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help
 ```
 
@@ -461,19 +461,19 @@ It never analyses, never reads the global config, and never creates `.JCCS/`, th
 
 Spec: `sources/constants.py:HISTORY_FLAGS`, `HISTORY_COMMAND`; registry entry `"history"` in `registry.py:COMMANDS`.
 
-| Flag             | Effect                                                                                           |
-|------------------|--------------------------------------------------------------------------------------------------|
-| `-r`, `--root`   | Project whose history is shown (default `.`)                                                     |
-| `--limit <n>`    | Rows or projects, `0` for all; default `20` (`DEFAULT_LIMIT`), the terminal width with `--graph` |
-| `--since <when>` | Runs started at or after a date or a duration (`parse_since`)                                    |
-| `--all-scopes`   | Partial runs too                                                                                 |
-| `--graph`        | Chart instead of the table; takes no value                                                       |
-| `--metric <m>`   | `HistoryMetric`: `counted` (default), `score` or `severity`; series drawn by `--graph`           |
-| `--projects`     | Registry of every recorded project                                                               |
-| `--forget`       | Removes the runs of the project                                                                  |
-| `--all`          | With `--forget`: every project                                                                   |
-| `-y`, `--yes`    | With `--forget`: no confirmation                                                                 |
-| `--json`         | JSON output of the runs, the projects or the forgotten projects                                  |
+| Flag             | Effect                                                                                                  |
+|------------------|---------------------------------------------------------------------------------------------------------|
+| `-r`, `--root`   | Project whose history is shown (default `.`)                                                            |
+| `--limit <n>`    | Rows or projects, `0` for all; default `20` (`DEFAULT_HISTORY_ROWS`), the terminal width with `--graph` |
+| `--since <when>` | Runs started at or after a date or a duration (`parse_since`)                                           |
+| `--all-scopes`   | Partial runs too                                                                                        |
+| `--graph`        | Chart instead of the table; takes no value                                                              |
+| `--metric <m>`   | `HistoryMetric`: `counted` (default), `score` or `severity`; series drawn by `--graph`                  |
+| `--projects`     | Registry of every recorded project                                                                      |
+| `--forget`       | Removes the runs of the project                                                                         |
+| `--all`          | With `--forget`: every project                                                                          |
+| `-y`, `--yes`    | With `--forget`: no confirmation                                                                        |
+| `--json`         | JSON output of the runs, the projects or the forgotten projects                                         |
 
 Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `--projects` with `--graph`,
 `--since` and `--all-scopes`; `--forget` with `--graph`, `--projects`, `--limit`, `--since` and `--all-scopes`;
@@ -616,16 +616,16 @@ Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `
   (`<score>/100 (<grade>)` from `ProjectStats.run`, only when the run holds both). Then the `Density` line
   (`failing findings per 1000 lines of code (lower is better)`) and the `Fixable` line
   (`<n> of <diagnostics> diagnostics have a safe fix`, with `; jccs check --fix applies them` when `n > 0`).
-- Then one block per section titled by `SECTION_TITLES` (`Rulesets` for `RULESET`, between `Categories` and
+- Then one block per section titled by `STATS_SECTION_TITLES` (`Rulesets` for `RULESET`, between `Categories` and
   `Directories`). A section without rows prints `none`. `_left_out` ends a
   section with `... <n> more (--top)` (`SectionStats.dropped`) and
   `... <n> <noun> without failing findings (--all-rows)` (`SectionStats.clean`, singular or plural noun from
-  `SECTION_NOUNS`).
-- Tables (`_table`) use `layout.py:text_table` with the columns `failing` and `all`. `_row_name` gives the rule code
-  and `StatsRow.title` for rules (the rule ID when the title is empty), `(root)` (`ROOT_LABEL`) for the
-  `ROOT_DIRECTORY` row of the directories section, the name elsewhere. The files and directories sections
-  (`DENSITY_SECTIONS`) add a `per kLOC` column (`_density_text`: two decimals, `n/a` without lines). A Severities row
-  below the threshold ends with `below <fail_on>: never fails` (`_severity_note`).
+  `STATS_SECTION_NOUNS`).
+- Tables (`_table`) use `layout.py:text_table` with the columns `failing` and `all`. `_row_name` gives the rule code and
+  `StatsRow.title` for rules (the rule ID when the title is empty), `(root)` (`STATS_ROOT_LABEL`) for the
+  `STATS_ROOT_DIRECTORY` row of the directories section, the name elsewhere. The files and directories sections
+  (`STATS_DENSITY_SECTIONS`) add a `per kLOC` column (`_density_text`: two decimals, `n/a` without lines). A Severities
+  row below the threshold ends with `below <fail_on>: never fails` (`_severity_note`).
 - `--graph` (`_bars`): one dim legend line before the sections,
   `Bars: █ failing  ░ not failing, scaled on the largest row of each section`. One bar per row, the counted part in
   `STATS_BAR_CHARS[0]` (`█`) then the rest of the total in `STATS_BAR_CHARS[1]` (`░`), scaled on the largest total
@@ -706,7 +706,7 @@ selection flags of `check` (`-c`, `-e`, `--include`, `-R`, `--cache`, `--no-cach
   decimals), `strict`, `counts` (`fatal`, `major`, `minor`, `review`), `trend` (`delta`, `reference_run`, `since`)
   or `null` (also when the earlier runs used other rulesets), `fail_under`, `passed`.
 - `shields_payload` (`--shields`): `schemaVersion` `1`, `label` `BADGE_LABEL`, `message` `<score> <grade>`, `color`
-  the shields name of the grade (`badge.py:GRADE_COLOURS`).
+  the shields name of the grade (`sources/constants.py:GRADE_COLOURS`).
 
 Exit codes: `0`, `84` when `--fail-under` is not met, `2` for usage errors, `4` without a global directory, without a
 recorded full check of the project, for an unreadable snapshot or an unwritable badge, `1` for an internal error,
@@ -760,10 +760,10 @@ Relations checked by the parser (exit `2`): `-y` requires `--fix`; an unknown `-
 ### 14.2 Outputs
 
 - `render_text`: the title `jccs doctor  JCCS <version>  <root or (not inside a project)>`, a blank line, then a
-  bold group name before the first result of each group, and one row per result: `INDENT`, the status word padded to
-  `STATUS_WIDTH` and styled by `STATUS_STYLES`, the check name without its group padded to `NAME_WIDTH`, the message.
-  A `warning` or `error` with a hint adds a dim `fix: <hint>` row at `HINT_INDENT`, ending with
-  `   (jccs doctor --fix)` when the result is fixable. Last, a blank line and
+  bold group name before the first result of each group, and one row per result: `TEXT_INDENT`, the status word
+  padded to `DOCTOR_STATUS_WIDTH` and styled by `STATUS_STYLES`, the check name without its group padded to
+  `NAME_WIDTH`, the message. A `warning` or `error` with a hint adds a dim `fix: <hint>` row at `HINT_INDENT`, ending
+  with `   (jccs doctor --fix)` when the result is fixable. Last, a blank line and
   `Summary: N ok, N warning, N error, N skipped.`, followed by `N problem(s) can be repaired with jccs doctor --fix.`
   when some are.
 - `render_json`: `schema_version` (`DOCTOR_SCHEMA_VERSION`, `2`), `jccs_version`, `root` (or `null`), `offline`,

@@ -11,10 +11,11 @@ from typing import Any
 
 from jccs_api.analysis import SourceFile
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, ProjectView, project_view, token_finding
+from jccs_cpp.constants import ADDON_NAME, DETAIL, DETAIL_MESSAGE, INCLUDE_GROUPS, LANGUAGES, NON_IDENTIFIER
 from jccs_cpp.facts import guard_of, paths_by_name, resolve_include, transitive_includes
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
-from jccs_cpp.primitives.classes import DETAIL, base_name, cpp_units, finding_at, integer_value, is_header
+from jccs_cpp.primitives.classes import base_name, cpp_units, finding_at, integer_value, is_header
 from jccs_cpp.settings import project_identifier, standard_of
 from jccs_cpp.unit import CppUnit
 
@@ -40,15 +41,6 @@ __all__ = [
 ]
 
 
-# Languages of every primitive of the family.
-LANGUAGES: tuple[str, ...] = ("cpp",)
-
-# Name of the addon (`project_view(run).settings`).
-ADDON_NAME: str = "cpp"
-
-# Message of the primitives that render their own detail.
-DETAIL_MESSAGE: str = "{code}: {detail}"
-
 # Kinds of casts `cpp:cast_style` can forbid.
 CAST_KINDS: tuple[str, ...] = ("c_style", "functional_builtin", "static_cast", "const_cast", "reinterpret_cast", "dynamic_cast")
 
@@ -73,9 +65,6 @@ NO_RETURN_FUNCTIONS: frozenset[str] = frozenset({"exit", "abort", "terminate", "
 # Control statements whose `condition` field holds a condition.
 CONDITION_HOLDERS: frozenset[str] = frozenset({"if", "while_statement", "do_statement", "for_statement", "conditional"})
 
-# Kinds of include groups of the Google order, in their order.
-INCLUDE_GROUPS: tuple[str, ...] = ("related", "c_system", "cpp_std", "other", "project")
-
 # Readable name of each include group.
 GROUP_LABELS: Mapping[str, str] = MappingProxyType({
     "related": "related header", "c_system": "C system header", "cpp_std": "C++ standard library header",
@@ -96,9 +85,6 @@ PLACEHOLDER: re.Pattern[str] = re.compile(r"\{([A-Z]+)\}")
 
 # Placeholders `cpp:include_guard` and `cpp:macro_usage` know.
 PLACEHOLDERS: frozenset[str] = frozenset({"PROJECT", "PATH", "FILE"})
-
-# Runs of characters that cannot be part of an identifier.
-NON_IDENTIFIER: re.Pattern[str] = re.compile(r"[^A-Za-z0-9_]+")
 
 
 # ---------------------------------------------------------------------------

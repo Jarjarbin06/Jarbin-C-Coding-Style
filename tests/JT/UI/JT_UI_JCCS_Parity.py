@@ -12,7 +12,7 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 from sources.ui.jobs import Job, JobKind, JobState
 from tests.JT.UI.fakes_check import run_cli, set_settings, without_time
 from tests.JT.UI.fakes_fixes import FIX_SOURCE, OTHER_SOURCE
-from tests.JT.UI.helpers import CLEAN_SOURCE, DIRTY_SOURCE, make_app, make_project, run_pilot, temporary_global, wait_for, wait_idle
+from tests.JT.UI.helpers import CLEAN_SOURCE, DIRTY_SOURCE, make_app, make_project, run_pilot, show_tab, temporary_global, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
 
@@ -281,7 +281,9 @@ def history_projects(side: Side) -> str:
         str
             The document.
     """
-    _, out, _ = run_cli(["history", "--projects", "--json"], side.env, side.root)
+    code, out, err = run_cli(["history", "--projects", "--json"], side.env, side.root)
+    Assertion.eq(code, 0, f"history --projects --json failed: {err.strip()[:300]}")
+    Assertion(bool(out.strip()), "history --projects --json printed nothing")
     document: Any = without_time(json.loads(out or "null"))
     for project in (document or {}).get("projects", []):
         for key in PATH_DERIVED_KEYS:
@@ -393,13 +395,15 @@ def JT_parity_check_with_run_settings() -> None:
     async def scenario(app: Any, pilot: Any, ui: Side) -> tuple[str, ...]:
         await wait_for(pilot, lambda: app.session.report is not None)
         await wait_idle(app, pilot)
-        set_settings(app, RunSettings(fail_on="major", max_errors=1, include=("src/**",), record_history=True))
+        set_settings(app, RunSettings(fail_on="major", max_errors=1, include=("src/**",), only=("jccs:epitech/control_structures/*",),
+                                      record_history=True))
         job: Any = app.run_check()
         await wait_for(pilot, lambda: job is not None and job.finished)
         return job.argv
     ran, _, _, argv, _ = run_parity({"src/main.c": DIRTY_SOURCE, "lib/other.c": DIRTY_SOURCE}, scenario)
-    for flag in ("--fail-on", "--max-errors", "--include"):
+    for flag in ("--fail-on", "--max-errors", "--include", "-R"):
         Assertion(flag in argv, f"{flag} missing from {argv}")
+    Assertion("jccs:epitech/control_structures/*" in argv, f"-R selector missing from {argv}")
     Assertion("--no-history" not in argv, f"Record in history kept --no-history: {argv}")
 
 
@@ -470,8 +474,8 @@ def JT_parity_init_wizard() -> None:
     """
     async def scenario(app: Any, pilot: Any, ui: Side) -> None:
         pane: Any = app.pane("project")
-        pane.start_init(ui.root)
-        app.show_tab("project", "init")
+        app.when_pane_ready("project", lambda: pane.start_init(ui.root))
+        await show_tab(app, pilot, "project", "init")
         view: Any = pane.init_view
         await wait_for(pilot, lambda: view.state.inspection is not None and bool(view.presets))
         for _ in range(5):
@@ -562,7 +566,9 @@ def JT_parity_console_commands() -> None:
     ran, _, _, _, _ = run_parity({"src/main.c": FIX_SOURCE}, scenario)
     console: list[Ran] = [job for job in ran if " ".join(job.argv) in lines]
     Assertion.eq(len(console), len(lines), f"console jobs: {[job.argv for job in ran]}")
-    Assertion(any(job.code != 0 for job in console), "the failing command did not fail")
+    failing: list[Ran] = [job for job in console if job.argv == tuple(lines[-1].split())]
+    Assertion.eq([job.code for job in failing], [2], "the failing command did not fail with a usage error")
+    Assertion(all(job.code == 0 for job in console if job not in failing), f"console codes: {[(job.argv, job.code) for job in console]}")
 
 
 # ---------------------------------------------------------------------------

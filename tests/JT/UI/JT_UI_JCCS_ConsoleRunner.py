@@ -5,11 +5,11 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.cli.completion import collect_commands
 from sources.constants import ROOT_COMMAND
+from sources.errors.ui import ConsoleRefused
 from sources.ui.console.runner import (
     CONSOLE_HISTORY_KEPT,
     ConsoleCompleter,
     ConsoleHistory,
-    ConsoleRefused,
     classify,
     parse_console_line,
 )
@@ -131,6 +131,7 @@ def JT_console_history() -> None:
         reloaded: ConsoleHistory = ConsoleHistory(path)
         Assertion.eq(len(reloaded.lines), CONSOLE_HISTORY_KEPT, "kept lines")
         Assertion.eq(reloaded.lines[-1], f"info --version {CONSOLE_HISTORY_KEPT + 4}", "last line")
+        Assertion.eq(reloaded.lines[-2], f"info --version {CONSOLE_HISTORY_KEPT + 3}", "repeat of the last line added")
         Assertion.eq(ConsoleHistory(None).lines, [], "session-only history")
 
 

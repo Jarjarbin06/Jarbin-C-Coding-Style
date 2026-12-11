@@ -3,7 +3,7 @@
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py,
          sources/docs/
 Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Maintenance scripts run by maintainers or by the release pipeline, never by `jccs` itself.
 
@@ -115,7 +115,7 @@ message on stderr).
 ### 4.3 Pages and sources
 
 The script holds the command and flag pages. The Markdown helpers (`page`, `table`, `wrap`, `code`, `fenced`,
-`GENERATED_MARKER`, `GenerationError`, `Page`) and the rule pages (`rules_index`, `ruleset_index`,
+`Page`) and the rule pages (`rules_index`, `ruleset_index`,
 `category_page_content`, `set_categories`, `FIRST_VERSION`) live in `sources/docs/` and are imported from there
 (`devs/docs/sources/docs.md`), so that `jccs_api.docs.generate_rule_pages` builds the rule pages of an addon with the
 same code.
@@ -133,7 +133,7 @@ same code.
 - Rule pages are written per set (`set_categories`, `rules_in`); a category the set has no rule in gets no page.
   Each rule section shows its properties, checks, arguments and first good and bad example.
 - The breadcrumb of a category page is `Documentation › Reference › Rules › <set> › <category>`; the `Reference`
-  crumb is dropped when the line would pass `LINE_WIDTH` (120), so that the page keeps the width of
+  crumb is dropped when the line would pass `DOCS_LINE_WIDTH` (120), so that the page keeps the width of
   `docs/STYLE.md`.
 
 - Flag tables: syntax, default, and "Since" from `FlagSpec.since`, or `FIRST_VERSION` (`2.0.0`) when it is empty.

@@ -4,12 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-
-# Section header line: `[name]` at the start of a line.
-HEADER_PATTERN: re.Pattern[str] = re.compile(r"\[([^\[\]]+)\]\s*")
-
-# Indentation of the items of a multi-line value.
-LIST_INDENT: str = "    "
+from sources.constants import LIST_VALUE_INDENT, SECTION_HEADER_PATTERN
 
 
 class IniEditor:
@@ -68,7 +63,7 @@ class IniEditor:
         """
         start: int | None = None
         for index, line in enumerate(self.lines):
-            match: re.Match[str] | None = HEADER_PATTERN.fullmatch(line)
+            match: re.Match[str] | None = SECTION_HEADER_PATTERN.fullmatch(line)
             if match is None:
                 continue
             if start is not None:
@@ -155,7 +150,7 @@ class IniEditor:
         """
         names: list[str] = []
         for line in self.lines:
-            match: re.Match[str] | None = HEADER_PATTERN.fullmatch(line)
+            match: re.Match[str] | None = SECTION_HEADER_PATTERN.fullmatch(line)
             if match is not None:
                 names.append(match.group(1).strip())
         return names
@@ -180,7 +175,7 @@ class IniEditor:
                 Nothing.
         """
         if isinstance(value, list):
-            entry: list[str] = [f"{key} ="] + [f"{LIST_INDENT}{item}" for item in value]
+            entry: list[str] = [f"{key} ="] + [f"{LIST_VALUE_INDENT}{item}" for item in value]
         else:
             entry = [f"{key} = {value}".rstrip()]
         existing: tuple[int, int] | None = self._key_span(section, key)

@@ -7,12 +7,11 @@ from textual import events
 from textual.widgets import TextArea
 from textual.widgets.text_area import TextAreaTheme
 
+from sources.constants import RULE_FILE_KEY_LINE
+
 
 # Section header line of the rule file dialect.
 SECTION_LINE: re.Pattern[str] = re.compile(r"^\s*\[([^\[\]]+)\]\s*$")
-
-# Key line of the dialect (`key = value`).
-KEY_LINE: re.Pattern[str] = re.compile(r"^(\s*)([a-z][a-z0-9_.]*\+?)(\s*=\s*)(.*)$")
 
 # Code line (`|` after the indentation).
 CODE_LINE: re.Pattern[str] = re.compile(r"^(\s*)\|(.*)$")
@@ -102,7 +101,7 @@ def tokenize_rule_text(text: str, vocabulary: Mapping[str, tuple[str, ...]]) -> 
             spans.extend(_c_spans(line, start, code.group(2)))
             for escape in ESCAPE.finditer(line, start):
                 spans.append((byte(line, escape.start()), byte(line, escape.end()), "escape"))
-        elif (entry := KEY_LINE.match(line)) is not None:
+        elif (entry := RULE_FILE_KEY_LINE.match(line)) is not None:
             key: str = entry.group(2)
             key_start: int = len(entry.group(1))
             spans.append((byte(line, key_start), byte(line, key_start + len(key)), "keyword"))
@@ -318,7 +317,7 @@ class RuleFileArea(TextArea):
         if self.current_word().startswith("@"):
             return sorted({match.group(1).split(":", 1)[1].strip() for text_line in self.text.splitlines()
                            for match in [SECTION_LINE.match(text_line)] if match is not None and match.group(1).startswith("argument:")})
-        entry: re.Match[str] | None = KEY_LINE.match(line)
+        entry: re.Match[str] | None = RULE_FILE_KEY_LINE.match(line)
         if entry is not None and "=" in line:
             key: str = entry.group(2)
             enum: str | None = ENUM_KEYS.get((kind, key)) or ENUM_KEYS.get(("*", key))

@@ -14,6 +14,7 @@ from sources.constants import (
     PROJECT_BACKUP_RETENTION,
     PROJECT_BACKUPS_DIRECTORY_NAME,
     PROJECT_DIRECTORY_NAME,
+    UTC_STAMP_FORMAT,
 )
 from sources.errors.base import suggestion_hint
 from sources.errors.config import ConfigError
@@ -27,9 +28,6 @@ CACHE_SIDE_SUFFIXES: tuple[str, ...] = ("", "-wal", "-shm", "-journal")
 
 # Characters of the project id kept in a backup key (`<folder name>-<id>`).
 BACKUP_KEY_ID_LENGTH: int = 8
-
-# Format of the name of one backup folder: UTC date and time.
-BACKUP_STAMP_FORMAT: str = "%Y%m%dT%H%M%SZ"
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,7 +217,7 @@ def backup_project(root: Path, global_directory: Path, now: datetime | None = No
         return None
     key: str = backup_key(root)
     project_folder: Path = global_directory / PROJECT_BACKUPS_DIRECTORY_NAME / key
-    stamp: str = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime(BACKUP_STAMP_FORMAT)
+    stamp: str = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime(UTC_STAMP_FORMAT)
     try:
         with private_creation():
             project_folder.mkdir(parents=True, exist_ok=True)

@@ -8,8 +8,8 @@ from pathlib import Path
 
 from jccs_api._rulesets import package_catalog
 from jccs_api.addon import Addon
-from sources.constants import PROGRAM_URL
-from sources.docs.markdown import GENERATED_MARKER, Page
+from sources.constants import GENERATED_MARKER, PROGRAM_URL
+from sources.docs.markdown import Page
 from sources.docs.rules import category_page_content, ruleset_index, set_categories
 from sources.rules.catalog import RuleCatalog
 

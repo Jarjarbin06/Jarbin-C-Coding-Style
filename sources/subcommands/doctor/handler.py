@@ -5,7 +5,15 @@ from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
-from sources.constants import CONFIRMATIONS, DOCTOR_SCHEMA_VERSION, PROGRAM_VERSION, PROJECT_DIRECTORY_NAME, UTC_STAMP_FORMAT
+from sources.constants import (
+    CONFIRMATIONS,
+    DOCTOR_SCHEMA_VERSION,
+    DOCTOR_STATUS_WIDTH,
+    PROGRAM_VERSION,
+    PROJECT_DIRECTORY_NAME,
+    TEXT_INDENT,
+    UTC_STAMP_FORMAT,
+)
 from sources.enums import DoctorGroup, DoctorStatus, ExitCode
 from sources.errors.base import JccsError
 from sources.errors.usage import UsageError
@@ -24,12 +32,10 @@ STATUS_STYLES: dict[DoctorStatus, str] = {
 }
 
 # Width of the status and name columns of the text output.
-STATUS_WIDTH: int = 9
 NAME_WIDTH: int = 22
 
 # Indent of the rows of a group, and of a fix hint under its row.
-INDENT: str = "  "
-HINT_INDENT: str = " " * (len(INDENT) + STATUS_WIDTH)
+HINT_INDENT: str = " " * (len(TEXT_INDENT) + DOCTOR_STATUS_WIDTH)
 
 # Folder of the global directory holding the `doctor --fix` logs.
 LOG_DIRECTORY: str = "logs"
@@ -140,9 +146,9 @@ def render_text(results: list[CheckResult], root: Path | None, style: Style) -> 
         if result.group is not group:
             group = result.group
             lines.append(style.bold(group.value))
-        word: str = getattr(style, STATUS_STYLES[result.status])(f"{result.status.value:<{STATUS_WIDTH}}")
+        word: str = getattr(style, STATUS_STYLES[result.status])(f"{result.status.value:<{DOCTOR_STATUS_WIDTH}}")
         name: str = result.id.split(".", 1)[1]
-        lines.append(f"{INDENT}{word}{name:<{NAME_WIDTH}}{result.message}".rstrip())
+        lines.append(f"{TEXT_INDENT}{word}{name:<{NAME_WIDTH}}{result.message}".rstrip())
         if result.hint and result.status in (DoctorStatus.WARNING, DoctorStatus.ERROR):
             suffix: str = "   (jccs doctor --fix)" if result.fixable and "jccs doctor --fix" not in result.hint else ""
             lines.append(f"{HINT_INDENT}{style.dim('fix: ' + result.hint + suffix)}")

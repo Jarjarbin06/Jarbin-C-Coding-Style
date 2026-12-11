@@ -5,7 +5,7 @@ from typing import Any
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, FunctionInfo
-from sources.constants import BEFORE_COMMENT, LINE_END, LINE_START
+from sources.constants import ASM_KEYWORDS, BEFORE_COMMENT, LINE_END, LINE_START
 from sources.enums import ArgumentType, Layer, NodeKind, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
@@ -48,9 +48,6 @@ BOOLEAN_NUMBERS: frozenset[str] = frozenset({"0", "1"})
 
 # Aspects of `bool_value`.
 BOOL_ASPECTS: tuple[str, ...] = ("integer_value", "double_negation", "field")
-
-# Names of the inline assembly keyword.
-ASM_KEYWORDS: frozenset[str] = frozenset({"asm", "__asm__", "__asm"})
 
 # Qualifiers that may follow the inline assembly keyword.
 ASM_QUALIFIERS: frozenset[str] = frozenset({"volatile", "__volatile__", "__volatile", "inline", "__inline__", "goto"})

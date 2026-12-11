@@ -1,4 +1,5 @@
-from sources.ui.controls import CONSOLE_ONLY, Control
+from sources.constants import CONSOLE_ONLY
+from sources.ui.controls import Control
 
 
 # `check` flags of the run panel (ui/00 section 4.2, ui/04 section 11) and the console-only ones (UIC-07).

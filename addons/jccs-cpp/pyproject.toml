@@ -1,6 +1,6 @@
 [project]
 name = "jccs-cpp"
-version = "1.0.0"
+version = "1.0.1"
 description = "Official C++ addon of JCCS: C++ Core Guidelines and Google C++ Style Guide checks, with a pure-Python C++ frontend."
 readme = "README.md"
 requires-python = ">=3.12"

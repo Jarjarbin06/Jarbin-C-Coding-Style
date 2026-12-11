@@ -1,3 +1,5 @@
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -178,9 +180,14 @@ def findings(result: Any) -> list[tuple[str, int, str]]:
                   if diagnostic.code and not diagnostic.rule_id.startswith("jccs/"))
 
 
+# Rule ids of the error diagnostics of JCCS itself: a frontend that raised, an unparsed region, a check that crashed.
+INTERNAL_ERROR_RULES: frozenset[str] = frozenset({"jccs/analysis-error", "jccs/syntax-error", "jccs/internal-error"})
+
+
 def internal_errors(result: Any) -> list[str]:
     """
-        Analysis and syntax diagnostics of JCCS itself in a run (a frontend that raised, unparsed regions).
+        Error diagnostics of JCCS itself in a run: a frontend that raised (`jccs/analysis-error`), unparsed regions
+        (`jccs/syntax-error`) and checks that crashed (`jccs/internal-error`).
 
         Parameters
         ----------
@@ -192,8 +199,7 @@ def internal_errors(result: Any) -> list[str]:
         list[str]
             Rule id and path of each one.
     """
-    return [f"{diagnostic.rule_id} {diagnostic.location.path}" for diagnostic in result.diagnostics
-            if diagnostic.rule_id.startswith("jccs/") and ("analysis" in diagnostic.rule_id or "syntax" in diagnostic.rule_id)]
+    return [f"{diagnostic.rule_id} {diagnostic.location.path}" for diagnostic in result.diagnostics if diagnostic.rule_id in INTERNAL_ERROR_RULES]
 
 
 def typical_project(lines: int = TYPICAL_LINES) -> dict[str, bytes]:
@@ -253,3 +259,37 @@ def assert_safe_fix_run(files: dict[str, str], config: str, label: str) -> dict[
     second = run_fix(fixed, config, addons=(ADDON,))
     Assertion.eq((len(second.applied), dict(second.files)), (0, fixed), f"{label}: a second run changes nothing")
     return fixed
+
+
+# Runs of a timed test at most: a run over its budget is measured again, so that one slow run of a loaded machine
+# does not fail it while a real slowdown, slow on every run, still does.
+TIMED_RUNS: int = 3
+
+
+def best_time(call: Callable[[], Any], budget: float, runs: int = TIMED_RUNS) -> tuple[float, Any]:
+    """
+        Shortest wall time of a call over up to `runs` runs, stopping at the first run under the budget.
+
+        Parameters
+        ----------
+        call : Callable[[], Any]
+            The work to time (each run must start cold: build every object inside the call).
+        budget : float
+            Budget in seconds.
+        runs : int
+            Runs at most.
+
+        Returns
+        ----------
+        tuple[float, Any]
+            The shortest time, in seconds, and the result of the last run.
+    """
+    best: float = float("inf")
+    result: Any = None
+    for _ in range(runs):
+        start: float = time.perf_counter()
+        result = call()
+        best = min(best, time.perf_counter() - start)
+        if best < budget:
+            break
+    return best, result

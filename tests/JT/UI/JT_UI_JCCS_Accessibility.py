@@ -6,12 +6,13 @@ from typing import Any
 
 from jarbin_toolkit_jartest import Assertion, JarTest
 
+from sources.constants import DISABLE_ADDONS_VARIABLE
 from sources.services import Services
 from sources.ui.backend import Backend
 from sources.ui.options import UiOptions
 from tests.JT.UI.fakes_check import run_cli
 from tests.JT.UI.fakes_fixes import FIX_SOURCE
-from tests.JT.UI.helpers import CLEAN_SOURCE, DIRTY_SOURCE, FakeChildLauncher, make_project, make_services, run_pilot, screen_text, temporary_global, wait_for, wait_idle
+from tests.JT.UI.helpers import CLEAN_SOURCE, DIRTY_SOURCE, FakeChildLauncher, make_project, make_services, run_pilot, screen_text, show_tab, temporary_global, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
 
@@ -26,7 +27,7 @@ TEXT_FIELDS: tuple[str, ...] = ("Input", "TextArea")
 # a key). Header parts: `sources/ui/app.py:header_clicked`.
 SHELL_CLICKS: dict[str, str] = {
     "verdict": "tab_1", "limits": "tab_1", "run": "tab_1", "live": "toggle_live", "jobs": "jobs",
-    "notifications": "notifications", "help": "help", "project": "tab_0", "restart": "tab_8",
+    "notifications": "notifications", "help": "help", "project": "tab_0", "restart": "tab_8", "addons": "tab_7",
     "tab button": "tab_<n>", "sub-tab button": "next_subtab", "notification line": "notifications",
 }
 
@@ -63,7 +64,8 @@ class _AsciiStream(io.StringIO):
 
 def mono_app(env: dict[str, str], root: Path | None, *, mouse: bool = True, stdout: io.StringIO | None = None) -> Any:
     """
-        A monochrome JccsApp (`NO_COLOR`, ui/10 E115) with the real engine and a fake child launcher.
+        A monochrome JccsApp (`NO_COLOR`, ui/10 E115) with the real engine and a fake child launcher; the start-up
+        doctor is off (it reads the machine and costs seconds).
 
         Parameters
         ----------
@@ -85,7 +87,7 @@ def mono_app(env: dict[str, str], root: Path | None, *, mouse: bool = True, stdo
 
     cwd: Path = root or Path(env["HOME"])
     services: Services = make_services(env, cwd) if stdout is None else Services(io.StringIO(), stdout, io.StringIO(), MappingProxyType(dict(env)), cwd)
-    return JccsApp(UiOptions(root=root, monochrome=True, mouse=mouse), services, backend=Backend.engine(services, FakeChildLauncher()))
+    return JccsApp(UiOptions(root=root, monochrome=True, mouse=mouse, prefetch_tabs=False, startup_doctor=False), services, backend=Backend.engine(services, FakeChildLauncher()))
 
 
 def mono_cells(app: Any, region: Any) -> list[tuple[str, str]]:
@@ -215,11 +217,11 @@ def JT_access_no_colour_only_signal() -> None:
             await wait_idle(app, pilot)
             screens: dict[str, str] = {"header": app.query_one("#header").render().plain}
             for tab in ("overview", "findings", "fixes"):
-                app.show_tab(tab)
+                await show_tab(app, pilot, tab)
                 await wait_idle(app, pilot)
                 await pilot.pause()
                 screens[tab] = "\n".join(screen_text(app))
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             table: Any = app.query_one("#findings-table")
             table.focus()
@@ -272,7 +274,7 @@ def JT_access_focus_is_visible() -> None:
             checked: int = 0
             for tab_id, *_ in TAB_INFO:
                 for sub_tab, _ in app.pane(tab_id).SUB_TABS or (("", ""),):
-                    app.show_tab(tab_id, sub_tab or None)
+                    await show_tab(app, pilot, tab_id, sub_tab or None)
                     await wait_idle(app, pilot)
                     await pilot.pause()
                     seen: set[int] = set()
@@ -319,21 +321,34 @@ def JT_access_shell_clicks_have_keys() -> None:
             await wait_for(pilot, lambda: app.session.report is not None)
             await wait_idle(app, pilot)
             parts: set[str] = {name for name, _, _ in app.query_one("#header").parts()}
+            # Parts shown only in some states: live mode, a pending restart, unread notifications.
             app.session.live = True
+            app.restart_pending = True
+            app.toast("A notification.", "information")
             parts |= {name for name, _, _ in app.query_one("#header").parts()}
             app.session.live = False
+            app.restart_pending = False
             results: list[tuple[str, str, str]] = []
             for index, (tab_id, *_) in enumerate(TAB_INFO):
                 await pilot.click(f"#tabbtn-{tab_id}")
                 await pilot.pause()
                 clicked: str = app.active_tab
-                app.show_tab("overview")
+                await show_tab(app, pilot, "overview")
                 await pilot.pause()
                 await pilot.press(str(index))
                 await pilot.pause()
                 results.append((tab_id, clicked, app.active_tab))
             return parts, results
         parts, results = run_pilot(app, scenario)
+        # The `addons` part is shown only when the addons are disabled (`JCCS_DISABLE_ADDONS`).
+        disabled: Any = mono_app({**env, DISABLE_ADDONS_VARIABLE: "1"}, root)
+
+        async def addons_off(app: Any, pilot: Any) -> set[str]:
+            await wait_for(pilot, lambda: app.session.report is not None)
+            await wait_idle(app, pilot)
+            return {name for name, _, _ in app.query_one("#header").parts()}
+        parts |= run_pilot(disabled, addons_off)
+        Assertion(parts >= {"verdict", "run", "live", "restart", "notifications", "addons", "project"}, f"state parts not collected: {parts}")
         Assertion(not (parts - PASSIVE_PARTS - set(SHELL_CLICKS)), f"header parts without a key: {parts - PASSIVE_PARTS - set(SHELL_CLICKS)}")
         for tab_id, clicked, pressed in results:
             Assertion.eq((clicked, pressed), (tab_id, tab_id), f"click and digit of {tab_id}")
@@ -383,9 +398,6 @@ def JT_access_keyboard_only_tour() -> None:
                 opened: str = type(app.screen).__name__
                 await pilot.press("escape")
                 await pilot.pause()
-                if type(app.screen).__name__ != "Screen":
-                    await pilot.press("escape")
-                    await pilot.pause()
                 facts["overlays"].append((key, opened, type(app.screen).__name__))
             checks: int = sum(1 for job in app.jobs.jobs if job.kind is JobKind.CHECK)
             await pilot.press("r")
@@ -440,7 +452,7 @@ def JT_access_ascii_symbols() -> None:
             await wait_idle(app, pilot)
             texts: list[str] = []
             for tab in ("overview", "findings", "rules", "fixes"):
-                app.show_tab(tab)
+                await show_tab(app, pilot, tab)
                 await wait_idle(app, pilot)
                 await pilot.pause()
                 texts.append("\n".join(screen_text(app)))

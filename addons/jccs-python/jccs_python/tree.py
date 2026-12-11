@@ -13,7 +13,8 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
-from jccs_python.tokens import TRIVIA_KINDS, RawToken
+from jccs_python.constants import CLOSING_BRACKETS, ERROR_KIND, FUNCTION_CLASSES, LAYOUT_KINDS, OPENING_BRACKETS
+from jccs_python.tokens import RawToken
 
 
 __all__ = [
@@ -53,27 +54,12 @@ FIELD_CLASSES: tuple[type, ...] = (ast.expr_context, ast.boolop, ast.operator, a
 # `ast` classes that are asynchronous variants (field `async = True`).
 ASYNC_CLASSES: tuple[type, ...] = (ast.AsyncFunctionDef, ast.AsyncFor, ast.AsyncWith)
 
-# `ast` classes of function definitions.
-FUNCTION_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef)
-
-# Kinds of the tokens a node never starts or ends on (layout and markers).
-LAYOUT_KINDS: frozenset[str] = TRIVIA_KINDS | {"newline", "indent", "dedent"}
-
 # Words that continue the statement above them at column 0: no chunk starts on them.
 CONTINUATION_WORDS: frozenset[str] = frozenset({"else", "elif", "except", "finally", "case"})
-
-# Closing brackets: a line starting with one continues the statement above it.
-CLOSING_BRACKETS: frozenset[str] = frozenset({")", "]", "}"})
-
-# Opening brackets, for the bracket depth of the chunk cutter.
-OPENING_BRACKETS: frozenset[str] = frozenset({"(", "[", "{"})
 
 # Keywords that start a statement at column 0 even inside an unclosed bracket (the bracket is then broken).
 STATEMENT_KEYWORDS: frozenset[str] = frozenset({"def", "class", "import", "from", "if", "for", "while", "with", "try", "async", "return",
                                                "global", "nonlocal", "del", "pass", "raise", "assert", "@"})
-
-# Kind of the node of a chunk that does not parse.
-ERROR_KIND: str = "error"
 
 # Kind of the expression statement holding a docstring.
 DOCSTRING_KIND: str = "docstring"

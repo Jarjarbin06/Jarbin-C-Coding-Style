@@ -8,6 +8,7 @@ from sources.constants import (
     BUILTIN_PACKAGE,
     BUILTIN_RULESETS_DIRECTORY,
     IDENTIFIER_PATTERN,
+    PACKAGE_SEPARATOR,
     VANILLA_LANGUAGES,
     RULESET_FILE_NAME,
 )
@@ -19,9 +20,6 @@ RULESET_KEYS: frozenset[str] = frozenset({"name", "language", "title", "summary"
 
 # Keys of the `[standard]` section of a `ruleset.ini` and of a rule file (schema 4).
 STANDARD_KEYS: frozenset[str] = frozenset({"name", "version", "url", "ref"})
-
-# Separator between the package and the set of a qualified ruleset name (`jccs:linux`).
-PACKAGE_SEPARATOR: str = ":"
 
 # Separator between a language and a set in a `--ruleset` value (`c=linux`).
 LANGUAGE_SEPARATOR: str = "="

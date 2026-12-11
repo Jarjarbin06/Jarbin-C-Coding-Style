@@ -5,7 +5,7 @@ Plans:   devs/plans/16-project-setup.md, devs/plans/02-cli-specification.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/ui/08-project-and-setup.md, devs/plans/ui/09-system.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-12
 
 Health checks of the installation, the shell files, the project and the global directory, and their safe repairs:
 the domain side of `jccs doctor`; the planning and file operations of `jccs init`: steps, backups, atomic writes,
@@ -60,8 +60,8 @@ results, asks for the confirmation and applies the repairs (`devs/docs/sources/s
 | `project_init.py` | `render_presets`, `group_presets`, `parent_project`, `global_dir`, `shown`, `prompt_loaded`, `next_step`, `load_rules`                          |
 | `project_init.py` | UI side: `InitAnswers`, `InitPlan`, `plan_answers`, `StepPreview`, `InitInspection`, `inspect_init`                                             |
 | `info.py`         | `EnvironmentCheck`, `environment_checks`, `info_summary`, `info_value`, `rules_count`, `config_path`, `license_info`                            |
-| `info.py`         | `flatten`, `render_plain`, `INFO_SCHEMA_VERSION`, `REPORT_SCHEMA_VERSIONS`, `QUERY_FLAGS`, `SUMMARY_KEYS`                                       |
-| `info.py`         | `addon_rows`, `addon_checks`, `STATUS_INVALID`, `STATUS_MISSING`, `STATUS_DISABLED`, `FAILING_STATUSES`                                         |
+| `info.py`         | `flatten`, `render_plain`, `REPORT_SCHEMA_VERSIONS`, `SUMMARY_KEYS`                                                                             |
+| `info.py`         | `addon_rows`, `addon_checks`                                                                                                                    |
 | `addons.py`       | `project_requirements`, `installed_statuses`, `usable_manifests`, `required_chain`, `addon_presets`, `completion_addons`                        |
 
 Model (`doctor.py`, frozen slotted dataclasses):

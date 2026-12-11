@@ -45,7 +45,7 @@ jccs score
 The output of `jccs score` looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.0.0)
+jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.1.0)
 
 Score    56/100 (E)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
 Density  8.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
@@ -126,7 +126,7 @@ jccs score --strict
 The output looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.0.0)
+jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.1.0)
 
 Score    42/100 (F)                            100 is best; A from 90, B 80, C 70, D 60, E 50, F below
 Density  14.0 per kLOC                         weighted failing findings: fatal 10, major 3, minor 1, review 0.5
@@ -268,7 +268,7 @@ jccs score --json
   "run": {
     "id": 3,
     "started_at": "2026-12-10T13:13:00Z",
-    "version": "3.0.0",
+    "version": "3.1.0",
     "scope": "full",
     "selection": "dfc1a58ed05082d7",
     "fail_on": "minor",

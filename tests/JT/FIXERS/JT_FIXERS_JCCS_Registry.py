@@ -6,11 +6,12 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from jccs_api._rulesets import addon_set
 
 import sources.constants
+from sources.constants import BUILTIN_PACKAGE, VANILLA_FIXER_LANGUAGES
 from sources.errors.config import RuleDefinitionError
 from sources.fixers.base import Fixer
-from sources.fixers.names import FIXER_NAME_REGISTRY, VANILLA_FIXER_LANGUAGES, VANILLA_FIXER_NAMES, vanilla_fixer_names
+from sources.fixers.names import FIXER_NAME_REGISTRY, VANILLA_FIXER_NAMES, vanilla_fixer_names
 from sources.fixers.registry import FIXERS
-from sources.registries.registry import VANILLA_PACKAGE, Entry, Registry
+from sources.registries.registry import Entry, Registry
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import RuleFileReader, load_rule_text
 from tests.JT.helpers import expect_error, suite_exit_code
@@ -58,7 +59,7 @@ def JT_fixer_names_registry() -> None:
     Assertion.eq(len(VANILLA_FIXER_NAMES), len(set(VANILLA_FIXER_NAMES)), "a fixer name is listed twice")
     entries: list[Entry[str]] = list(FIXER_NAME_REGISTRY.items())
     Assertion.eq([entry.name for entry in entries], list(VANILLA_FIXER_NAMES), "registry and names differ")
-    Assertion(all(entry.package == VANILLA_PACKAGE and entry.origin == "builtin" for entry in entries), "invalid package or origin")
+    Assertion(all(entry.package == BUILTIN_PACKAGE and entry.origin == "builtin" for entry in entries), "invalid package or origin")
     Assertion(FIXER_NAME_REGISTRY.frozen and not vanilla_fixer_names().frozen, "invalid freeze state")
 
 

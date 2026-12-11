@@ -12,20 +12,17 @@ from typing import Any
 from jccs_api.analysis import SourceFile
 from jccs_api.frontend import LanguageFrontend, LanguageIndex, Verifier, Vocabulary
 from jccs_api.primitives import Layer, project_view
+from jccs_cpp.constants import ALIASES, CONTEXTS, LANGUAGE, NODE_KINDS, TOKEN_KINDS, TRIVIA_KINDS
 from jccs_cpp.facts import CppFacts, build_facts, build_index, transitive_includes
 from jccs_cpp.hints import FileNames, collect_names
-from jccs_cpp.lexer import TOKEN_KINDS, TRIVIA_KINDS, CppToken, tokenize
-from jccs_cpp.nodes import ALIASES, CONTEXTS, NODE_KINDS
+from jccs_cpp.lexer import CppToken, tokenize
 from jccs_cpp.settings import standard_of
 from jccs_cpp.unit import CppUnit, analyse_source
 from jccs_cpp.verifier import CppVerifier
 
 
-__all__ = ["CppFrontend", "LANGUAGE", "VOCABULARY"]
+__all__ = ["CppFrontend", "VOCABULARY"]
 
-
-# Name of the language.
-LANGUAGE: str = "cpp"
 
 # What the frontend produces (plan 24, section 5.5).
 VOCABULARY: Vocabulary = Vocabulary(token_kinds=TOKEN_KINDS, trivia_kinds=TRIVIA_KINDS, node_kinds=NODE_KINDS, contexts=CONTEXTS,

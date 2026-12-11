@@ -104,7 +104,7 @@ jccs check
 ```
 
 ```text
-Addons: python 1.0.0
+Addons: python 1.0.1
 
 app.py:1:1: minor [PYPEP8-P801] missing docstring in public module 'app.py'
 app.py:2:1: minor [PYPEP8-E302] expected 2 blank lines, found 0
@@ -207,7 +207,8 @@ PYTHONPATH=. uv run --project ../.. python scripts/generate_docs.py
 The first command runs the suite of the addon, the second regenerates `docs/rules/` (the suite fails when the pages
 are out of date). The suite runs each ruleset, the presets and `--fix` end to end on small projects, and compares the
 aliased rules with **pycodestyle**, **pep8-naming** and **pydocstyle** when they are installed
-(`pip install 'jccs-python[dev]'`); otherwise that group is skipped. `scripts/bench.py` measures the frontend speed and the manifest import time. In the **JCCS**
+(`pip install 'jccs-python[dev]'`); the comparison with a tool that is not installed is skipped and names it, the
+others still run. `scripts/bench.py` measures the frontend speed and the manifest import time. In the **JCCS**
 repository, `make tests-addons` runs this suite.
 
 ## See also

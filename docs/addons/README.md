@@ -49,6 +49,7 @@ addons/jccs-sample/
 ├── CHANGELOG.md
 ├── jccs_sample/
 │   ├── addon.py              The manifest
+│   ├── constants.py          Constants shared by several modules
 │   ├── frontend.py           Tokenizer, frontend and fix verifier
 │   ├── primitives.py         keyword_case and statement_count
 │   ├── fixers.py             lowercase_keyword

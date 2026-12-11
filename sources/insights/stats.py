@@ -3,29 +3,26 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from typing import Any
 
-from sources.constants import LINES_PER_KLOC, PROJECT_PACKAGE, SEVERITY_RANK, STATS_SCHEMA_VERSION
+from sources.constants import (
+    LINES_PER_KLOC,
+    PACKAGE_SEPARATOR,
+    PROJECT_PACKAGE,
+    SEVERITY_ORDER,
+    SEVERITY_RANK,
+    STATS_DENSITY_SECTIONS,
+    STATS_ROOT_DIRECTORY,
+    STATS_SCHEMA_VERSION,
+)
 from sources.engine.api import effective_min_severity
 from sources.enums import Detection, SeverityLevel, StatsSection
 from sources.insights.snapshot import Snapshot, SnapshotDiagnostic
 
 
-# Severities from the most to the least severe: the fixed row order of the Severities section.
-SEVERITIES_DESCENDING: tuple[SeverityLevel, ...] = (SeverityLevel.FATAL, SeverityLevel.MAJOR, SeverityLevel.MINOR, SeverityLevel.INFO)
-
-# Name of the Directories row of the files at the project root.
-ROOT_DIRECTORY: str = "."
-
 # Name of the Rulesets row of the internal `jccs/*` codes, which belong to no set.
 INTERNAL_RULESET: str = "internal"
 
-# Separator between the package and the rest of a qualified rule ID (`jccs:epitech/functions/number_of_lines`).
-PACKAGE_SEPARATOR: str = ":"
-
 # Name of the Languages row of a diagnostic recorded without its language (snapshot of an earlier build).
 UNKNOWN_LANGUAGE: str = "unknown"
-
-# Sections whose rows have a density column.
-DENSITY_SECTIONS: frozenset[StatsSection] = frozenset({StatsSection.FILE, StatsSection.DIRECTORY})
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,7 +166,7 @@ def density(counted: int, lines: int) -> float | None:
 
 def directory_of(path: str) -> str:
     """
-        First component of a project-relative path, ROOT_DIRECTORY for a file at the root.
+        First component of a project-relative path, STATS_ROOT_DIRECTORY for a file at the root.
 
         Parameters
         ----------
@@ -182,7 +179,7 @@ def directory_of(path: str) -> str:
             The directory.
     """
     parts: tuple[str, ...] = PurePosixPath(path).parts
-    return parts[0] if len(parts) > 1 else ROOT_DIRECTORY
+    return parts[0] if len(parts) > 1 else STATS_ROOT_DIRECTORY
 
 
 def rule_ruleset(rule_id: str) -> str:
@@ -374,7 +371,7 @@ def build_stats(
             continue
         if section is StatsSection.SEVERITY:
             by_severity: dict[str, StatsRow] = {row.name: row for row in _rows(shown, lambda item: item.severity.value)}
-            rows: list[StatsRow] = [by_severity.get(level.value, StatsRow(level.value, 0, 0)) for level in SEVERITIES_DESCENDING]
+            rows: list[StatsRow] = [by_severity.get(level.value, StatsRow(level.value, 0, 0)) for level in SEVERITY_ORDER]
             built.append(SectionStats(section, tuple(rows), 0))
             continue
         if section is StatsSection.RULE:
@@ -404,7 +401,7 @@ def build_stats(
         diagnostics=len(diagnostics),
         counted=counted,
         review=sum(1 for item, counts in marked if (item.review and not counts) or item.detection is Detection.MANUAL),
-        severities={level: sum(1 for item in diagnostics if item.severity is level) for level in SEVERITIES_DESCENDING},
+        severities={level: sum(1 for item in diagnostics if item.severity is level) for level in SEVERITY_ORDER},
         fail_on=threshold,
         density=density(counted, lines),
         fixable=sum(1 for item in diagnostics if item.fixable),
@@ -437,7 +434,7 @@ def stats_payload(stats: ProjectStats, project_id: str) -> dict[str, Any]:
             payload["rule_id"] = item.rule_id
             payload["title"] = item.title
         payload.update({"counted": item.counted, "total": item.total})
-        if section in DENSITY_SECTIONS:
+        if section in STATS_DENSITY_SECTIONS:
             payload["density"] = item.density
         return payload
 

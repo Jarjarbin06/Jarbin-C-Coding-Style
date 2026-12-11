@@ -1,6 +1,7 @@
 from types import MappingProxyType
 
-from sources.registries.registry import VANILLA_PACKAGE, Registry
+from sources.constants import BUILTIN_PACKAGE
+from sources.registries.registry import Registry
 
 from sources.rules.primitives.base import Primitive
 from sources.rules.primitives.braces import BracePlacement
@@ -94,7 +95,7 @@ def vanilla_primitive_registry() -> Registry[Primitive]:
     """
     registry: Registry[Primitive] = Registry("primitive")
     for kind, primitive in PRIMITIVES.items():
-        registry.register(VANILLA_PACKAGE, kind, primitive, origin="builtin")
+        registry.register(BUILTIN_PACKAGE, kind, primitive, origin="builtin")
     return registry
 
 

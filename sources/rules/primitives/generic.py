@@ -1,12 +1,9 @@
 from collections.abc import Iterable, Iterator
 from typing import Any
 
+from sources.constants import TOKEN_KIND_CONTEXTS
 from sources.languages.frontend import Vocabulary
 from sources.rules.primitives.base import CheckRun, Finding
-
-
-# Code contexts a generic token gets from its kind: the common token kind that gives it (plan 20, section 5.3).
-TOKEN_KIND_CONTEXTS: tuple[str, ...] = ("comment", "string")
 
 
 def expand_nodes(vocabulary: Vocabulary, names: Iterable[str]) -> frozenset[str]:

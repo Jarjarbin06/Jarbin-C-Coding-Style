@@ -276,11 +276,18 @@ class HoldingExecutor(Executor):
             ----------
             None
                 Nothing.
+
+            Raises
+            ----------
+            TimeoutError
+                The body still runs after 30 s.
         """
         _, run = self.held.pop(job_id)
         thread: threading.Thread = threading.Thread(target=run, daemon=True)
         thread.start()
         thread.join(30)
+        if thread.is_alive():
+            raise TimeoutError(f"job {job_id} still runs after 30 s")
 
     def release_kind(self, kind: JobKind) -> int:
         """

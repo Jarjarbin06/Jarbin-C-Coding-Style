@@ -198,6 +198,8 @@ With the mouse, click a tab, a button, a row or a header part. Drag over text to
 
 <kbd>r</kbd> runs `jccs check` on the project with the current run settings. A new check replaces the result of the
 previous one, and every tab follows the new result.
+A check estimated to last 10 seconds or more shows a warning notification with the estimate when it starts, the one
+`jccs check` prints ([Check may take a while](../troubleshooting.md#check-may-take-a-while)).
 
 <kbd>R</kbd> opens the Run panel, a drawer with the options of `jccs check` in sections: Scope, Files, Rules,
 Overrides, Outcome, Display and Advanced. It shows the equivalent command line, and its keys are:
@@ -538,8 +540,11 @@ Every key is in [Configuration file](../reference/configuration-file.md#ui). The
 
 ## Limits
 
-- **Clipboard:** copies use the OSC 52 escape sequence. Some terminals disable it: the UI cannot tell, and the
-  notice says `Copied` anyway. Large rule payloads (over 64 KiB) are saved to a file instead.
+- **Clipboard:** copies use the clipboard tool of your session (`wl-copy`, `xclip`, `xsel`, `clip.exe` under WSL,
+  `termux-clipboard-set`, or the tmux buffer), then the OSC 52 escape sequence. Without any of them the UI cannot
+  tell, and the notice says `Copied` anyway (see
+  [Copy does not reach the clipboard](../troubleshooting.md#copy-does-not-reach-the-clipboard)). Large rule payloads
+  (over 64 KiB) are saved to a file instead.
 - **tmux:** inside **tmux**, the mouse needs `set -g mouse on` in your `~/.tmux.conf`. The keys work without it.
 - **Run panel:** the Baseline, Parallel workers and Timeout fields are shown but disabled, as the flags are not
   available yet.

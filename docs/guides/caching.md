@@ -195,6 +195,9 @@ A cold run costs a little more than `--no-cache`, because it writes the cache. A
 makes every file analysed again. To measure your own project, compare `jccs check --super-verbose` with and without
 `--no-cache`: the trace adds the time of each phase (`jccs: debug: phase analyze: 71.4 ms`).
 
+Before a check that may last 10 seconds or more, `jccs check` prints an estimate on stderr; files in the cache count as
+fast in it. See [Check may take a while](../troubleshooting.md#check-may-take-a-while).
+
 ## See also
 
 - [Configuration file](../reference/configuration-file.md#jccs): the `cache` and `cache_dir` keys

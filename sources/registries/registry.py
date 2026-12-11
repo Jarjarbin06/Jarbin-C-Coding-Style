@@ -2,43 +2,9 @@ import difflib
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
+from sources.constants import BUILTIN_PACKAGE, PACKAGE_SEPARATOR
+from sources.errors.internal import RegistryError
 
-# Package of everything shipped with JCCS (plan 21, REG-02).
-VANILLA_PACKAGE: str = "jccs"
-
-# Separator of a qualified name (`<package>:<name>`).
-QUALIFIER: str = ":"
-
-
-class RegistryError(ValueError):
-    """
-        A name registered twice, registered after the freeze, or looked up but unknown.
-        (ValueError)
-
-        Attributes
-        ----------
-        suggestions : tuple[str, ...]
-            Close qualified names, for an unknown name.
-    """
-
-    def __init__(self, message: str, suggestions: Sequence[str] = ()) -> None:
-        """
-            Create the error.
-
-            Parameters
-            ----------
-            message : str
-                What went wrong.
-            suggestions : Sequence[str]
-                Close qualified names.
-
-            Returns
-            ----------
-            None
-                Nothing.
-        """
-        super().__init__(message)
-        self.suggestions: tuple[str, ...] = tuple(suggestions)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +40,7 @@ class Entry[T]:
             str
                 `<package>:<name>`.
         """
-        return f"{self.package}{QUALIFIER}{self.name}"
+        return f"{self.package}{PACKAGE_SEPARATOR}{self.name}"
 
 
 def split_qualified(name: str) -> tuple[str | None, str]:
@@ -91,7 +57,7 @@ def split_qualified(name: str) -> tuple[str | None, str]:
         tuple[str | None, str]
             (package or None, bare name).
     """
-    package, separator, bare = name.strip().partition(QUALIFIER)
+    package, separator, bare = name.strip().partition(PACKAGE_SEPARATOR)
     return (package, bare) if separator else (None, package)
 
 
@@ -152,7 +118,7 @@ class Registry[T]:
                 The registry is frozen, or the qualified name exists already.
         """
         if self.frozen:
-            raise RegistryError(f"The {self.label} registry is frozen: '{package}{QUALIFIER}{name}' cannot be registered.")
+            raise RegistryError(f"The {self.label} registry is frozen: '{package}{PACKAGE_SEPARATOR}{name}' cannot be registered.")
         entry: Entry[T] = Entry(package, name, item, origin)
         existing: Entry[T] | None = self._entries.get(entry.qualified)
         if existing is not None:
@@ -232,7 +198,7 @@ class Registry[T]:
         """
         return self.entry(qualified).item
 
-    def resolve(self, name: str, *, packages: Sequence[str] = (VANILLA_PACKAGE,)) -> Entry[T]:
+    def resolve(self, name: str, *, packages: Sequence[str] = (BUILTIN_PACKAGE,)) -> Entry[T]:
         """
             Entry of a name as written: a qualified name is looked up as is; a bare name in each package of
             `packages`, in order (plan 21, section 2.2, REG-03).
@@ -256,9 +222,9 @@ class Registry[T]:
         """
         package, bare = split_qualified(name)
         if package is not None:
-            return self.entry(f"{package}{QUALIFIER}{bare}")
+            return self.entry(f"{package}{PACKAGE_SEPARATOR}{bare}")
         for candidate in packages:
-            found: Entry[T] | None = self._entries.get(f"{candidate}{QUALIFIER}{bare}")
+            found: Entry[T] | None = self._entries.get(f"{candidate}{PACKAGE_SEPARATOR}{bare}")
             if found is not None:
                 return found
         raise RegistryError(f"Unknown {self.label} '{name}'.", self.suggestions(name))

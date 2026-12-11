@@ -6,9 +6,8 @@ from sources.addons.discovery import AddonCandidate
 from sources.addons.inspection import check_candidate
 from sources.addons.loader import import_candidate, load_addons
 from sources.addons.versions import parse_requirement
-from sources.constants import STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
+from sources.constants import PACKAGE_SEPARATOR, STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
 from sources.errors.base import JccsError, error_message
-from sources.registries.registry import QUALIFIER
 from sources.subcommands.test.runner import TestCase, plain_call
 
 
@@ -125,7 +124,7 @@ def _rule_cases(prefix: str, manifest: Any, candidate: AddonCandidate, candidate
         return [TestCase(f"{prefix}/rules", ADDONS_SUITE, _failing(f"the rules cannot be loaded: {type(error).__name__}: {error}", STATUS_ERROR))]
     cases: list[TestCase] = []
     for rule in sorted(catalog.rules.values(), key=lambda item: item.id):
-        bare: str = rule.id.partition(QUALIFIER)[2] or rule.id
+        bare: str = rule.id.partition(PACKAGE_SEPARATOR)[2] or rule.id
         cases.extend(TestCase(f"{prefix}/rules/{bare}/{example.id}", ADDONS_SUITE, _example_test(rule, example, addons, catalog.rulesets))
                      for example in rule.examples)
     return cases

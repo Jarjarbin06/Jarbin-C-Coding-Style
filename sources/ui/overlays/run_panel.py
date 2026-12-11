@@ -25,19 +25,22 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
+from sources.constants import (
+    ANY_RULE,
+    BUILTIN_PRESETS,
+    EXTRA_GIT,
+    PRESET_STAGED,
+    RUN_ANALYSIS_FIELDS,
+    RUN_SECTION_FIELDS,
+    SEVERITY_NAMES_ASCENDING,
+    STAGED_REF,
+)
 from sources.ui.backend.addons import languages_line
 from sources.ui.widgets.check_tile import PlainText
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.modals.dialogs import ChoiceModal, InputModal, JccsModal
 from sources.ui.overlays.run_panel_keys import KEYS
 from sources.ui.run_settings import (
-    ANALYSIS_FIELDS,
-    ANY_RULE,
-    BUILTIN_PRESETS,
-    PRESET_STAGED,
-    SECTION_FIELDS,
-    SEVERITIES,
-    STAGED_REF,
     ConfigValues,
     RunSettings,
     builtin_preset,
@@ -48,7 +51,7 @@ from sources.ui.run_settings import (
     summary,
 )
 from sources.ui.shell.tab import MenuEntry, textual_bindings
-from sources.ui.tabs.findings.model import EXTRA_GIT, applied_preset, current_model, save_settings
+from sources.ui.tabs.findings.model import applied_preset, current_model, save_settings
 from sources.ui.text import plural
 
 
@@ -512,7 +515,7 @@ class RunPanel(JccsModal):
                 with Collapsible(title="Outcome", collapsed="outcome" not in open_sections, id="section-outcome"):
                     with Horizontal(classes="run-line"):
                         yield Label("Fail on      ")
-                        yield Select([(level, level) for level in SEVERITIES], value=self.draft.effective_fail_on(config), allow_blank=False, id="fail-on")
+                        yield Select([(level, level) for level in SEVERITY_NAMES_ASCENDING], value=self.draft.effective_fail_on(config), allow_blank=False, id="fail-on")
                         yield PlainText("", id="source-fail_on", classes="run-source")
                         yield Button("reset", id="reset-fail_on", classes="run-reset")
                     with Horizontal(classes="run-line"):
@@ -529,7 +532,7 @@ class RunPanel(JccsModal):
                 with Collapsible(title="Display", collapsed="display" not in open_sections, id="section-display"):
                     with Horizontal(classes="run-line"):
                         yield Label("Min severity ")
-                        yield Select([(level, level) for level in SEVERITIES], value=self.draft.min_severity, allow_blank=False, id="min-severity")
+                        yield Select([(level, level) for level in SEVERITY_NAMES_ASCENDING], value=self.draft.min_severity, allow_blank=False, id="min-severity")
                     yield Checkbox("Since last", self.draft.since_last, id="since-last")
                     with Horizontal(classes="run-line"):
                         yield Label("Group by     ")
@@ -732,7 +735,7 @@ class RunPanel(JccsModal):
         name, modified = applied_preset(self.jccs.session)
         self.query_one("#run-preset", Static).update(f"Preset [ {name or 'none'}{' (modified)' if modified else ''} ]   F2 presets")
         for section, title in SECTIONS:
-            fields: tuple[str, ...] = SECTION_FIELDS[section]
+            fields: tuple[str, ...] = RUN_SECTION_FIELDS[section]
             star: str = " *" if any(field in differing for field in fields) else ""
             error: str = " !" if any(section_of(field) == section for field in self.errors) else ""
             self.query_one(f"#section-{section}", Collapsible).title = f"{title}  {summary(self.draft, section, config)}{star}{error}"
@@ -809,7 +812,7 @@ class RunPanel(JccsModal):
         ran: Any = self.jccs.session.extra.get("check.ran")
         outcome_fields: set[str] = {"fail_on", "strict", "max_errors", "record_history", "run_log", "log_format", "show_log", "trace", "cache", "cache_dir"}
         if ran is not None:
-            other: list[bool] = [ran[index] != getattr(self.draft, name) for index, name in enumerate(ANALYSIS_FIELDS) if name not in outcome_fields]
+            other: list[bool] = [ran[index] != getattr(self.draft, name) for index, name in enumerate(RUN_ANALYSIS_FIELDS) if name not in outcome_fields]
             if any(other):
                 preview.update("")
                 return
@@ -2141,7 +2144,7 @@ class RunPanel(JccsModal):
             None
                 Nothing.
         """
-        from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
+        from sources.constants import RELOAD_PROJECT, RELOAD_REPORT
         from sources.ui.modals.tools import DiffPreviewModal, Hunk
 
         if not fields:

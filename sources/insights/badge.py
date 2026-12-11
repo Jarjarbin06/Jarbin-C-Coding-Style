@@ -1,17 +1,7 @@
 from xml.sax.saxutils import escape
 
-from sources.constants import BADGE_LABEL
+from sources.constants import BADGE_LABEL, GRADE_COLOURS
 
-
-# Colour of the value part of the badge and its shields.io name, by grade (plan 13, section 7.5).
-GRADE_COLOURS: dict[str, tuple[str, str]] = {
-    "A": ("#4c1", "brightgreen"),
-    "B": ("#97ca00", "green"),
-    "C": ("#a4a61d", "yellowgreen"),
-    "D": ("#dfb317", "yellow"),
-    "E": ("#fe7d37", "orange"),
-    "F": ("#e05d44", "red"),
-}
 
 # Advance width in pixels of printable ASCII characters in Verdana 11 px (static table: the badge is byte-identical
 # for the same score). Characters not listed use DEFAULT_ADVANCE.

@@ -1,90 +1,19 @@
 """
-    Syntax tree of C++ files (plan 24, section 5.5): the node class, the node kinds, the code contexts and the aliases
-    of the common kinds of plan 20. A node has the generic shape of `jccs_api.analysis.Node`: `kind`, `first` and `last`
+    Syntax tree of C++ files (plan 24, section 5.5): the node class (the node kinds, the code contexts and the aliases
+    of the common kinds of plan 20 live in `jccs_cpp.constants`). A node has the generic shape of `jccs_api.analysis.Node`: `kind`, `first` and `last`
     tokens, ordered `children`, named `fields`, and positions derived from its tokens.
 """
-from collections.abc import Iterable, Iterator, Mapping
-from types import MappingProxyType
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 from jccs_cpp.lexer import CppToken
 
 
 __all__ = [
-    "ALIASES",
     "CONTAINER_KINDS",
-    "CONTEXTS",
     "CppNode",
-    "NODE_KINDS",
 ]
 
-
-# Node kinds of files, scopes and top-level declarations.
-SCOPE_KINDS: frozenset[str] = frozenset({
-    "file", "namespace_definition", "linkage_specification", "using_directive", "using_declaration",
-    "alias_declaration", "typedef", "static_assert", "module_declaration", "import_declaration",
-})
-
-# Node kinds of templates.
-TEMPLATE_KINDS: frozenset[str] = frozenset({
-    "template_declaration", "template_parameter", "requires_clause", "concept_definition", "explicit_instantiation",
-})
-
-# Node kinds of classes and enumerations.
-CLASS_KINDS: frozenset[str] = frozenset({
-    "class_definition", "class_declaration", "base_specifier", "access_specifier", "field_declaration",
-    "friend_declaration", "enum_definition", "enumerator",
-})
-
-# Node kinds of functions.
-FUNCTION_KINDS: frozenset[str] = frozenset({
-    "function_definition", "function_declaration", "parameter", "member_initializer", "lambda",
-})
-
-# Node kinds of declarations.
-DECLARATION_KINDS: frozenset[str] = frozenset({
-    "variable_declaration", "declarator", "initializer", "attribute", "macro_invocation", "macro_specifier",
-})
-
-# Node kinds of statements.
-STATEMENT_KINDS: frozenset[str] = frozenset({
-    "block", "if", "else", "for_statement", "range_for_statement", "while_statement", "do_statement", "switch", "case",
-    "default", "break", "continue", "return", "goto", "label", "try", "catch", "throw", "co_return",
-    "expression_statement",
-})
-
-# Node kinds of expressions.
-EXPRESSION_KINDS: frozenset[str] = frozenset({
-    "call", "new_expression", "delete_expression", "cast", "identifier", "qualified_name", "template_id", "number",
-    "string", "char", "binary", "unary", "conditional", "braced_init",
-})
-
-# Other node kinds: comments, directives and unparseable regions.
-OTHER_KINDS: frozenset[str] = frozenset({"comment", "directive", "include", "macro_definition", "error"})
-
-# Every node kind of the C++ frontend (plan 24, section 5.5).
-NODE_KINDS: frozenset[str] = (SCOPE_KINDS | TEMPLATE_KINDS | CLASS_KINDS | FUNCTION_KINDS | DECLARATION_KINDS
-                              | STATEMENT_KINDS | EXPRESSION_KINDS | OTHER_KINDS)
-
-# Code contexts a token or a node can be in (plan 24, section 5.5).
-CONTEXTS: frozenset[str] = frozenset({
-    "file_scope", "namespace_scope", "class_body", "template_header", "function_header", "function_body",
-    "lambda_body", "control_header", "for_header", "condition", "initializer", "attribute", "preprocessor",
-    "macro_body", "comment", "string",
-})
-
-# Common kinds of plan 20 that stand for several C++ kinds (the others are used as they are), and the structural
-# contexts that the generic primitives of JCCS derive from the kinds of the ancestors of a node.
-ALIASES: Mapping[str, frozenset[str]] = MappingProxyType({
-    "loop": frozenset({"for_statement", "range_for_statement", "while_statement", "do_statement"}),
-    "import": frozenset({"include", "import_declaration"}),
-    "string": frozenset({"char", "header_name"}),
-    "operator": frozenset({"punctuator"}),
-    "function_body": frozenset({"function_definition"}),
-    "lambda_body": frozenset({"lambda"}),
-    "class_body": frozenset({"class_definition"}),
-    "namespace_scope": frozenset({"namespace_definition"}),
-})
 
 # Node kinds whose children are a sequence of items: comments and directives are placed into the deepest of them.
 CONTAINER_KINDS: frozenset[str] = frozenset({

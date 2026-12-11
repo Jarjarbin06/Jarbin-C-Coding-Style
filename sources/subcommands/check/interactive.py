@@ -2,8 +2,8 @@ import difflib
 from collections.abc import Callable
 
 from sources.analysis.source import SourceFile
+from sources.constants import ANSWER_ALL, ANSWER_FILE, ANSWER_NO, ANSWER_QUIT, ANSWER_YES, FIX_CONTEXT_LINES, TAB_MARK
 from sources.fixers.conflicts import apply_edits
-from sources.fixers.interactive import ANSWER_ALL, ANSWER_FILE, ANSWER_NO, ANSWER_QUIT, ANSWER_YES
 from sources.fixers.model import Fix
 from sources.outputs.report import ReportView
 from sources.outputs.terminal.style import Style
@@ -25,12 +25,6 @@ HELP: str = (
 
 # Answers accepted, as typed (`a` and `A` differ).
 ANSWERS: frozenset[str] = frozenset({ANSWER_YES, ANSWER_NO, ANSWER_FILE, ANSWER_ALL, ANSWER_QUIT})
-
-# How a tab is shown in a hunk, so that a fix changing tabs into spaces is visible.
-TAB_MARK: str = "→   "
-
-# Lines of context around the change of a fix.
-CONTEXT_LINES: int = 3
 
 
 def fix_hunk(fix: Fix, source: SourceFile, style: Style) -> str:
@@ -54,7 +48,7 @@ def fix_hunk(fix: Fix, source: SourceFile, style: Style) -> str:
     fixed: str = apply_edits(source.text, fix.edits)
     lines: list[str] = []
     for line in difflib.unified_diff(source.text.splitlines(keepends=True), fixed.splitlines(keepends=True),
-                                     f"a/{fix.path}", f"b/{fix.path}", n=CONTEXT_LINES):
+                                     f"a/{fix.path}", f"b/{fix.path}", n=FIX_CONTEXT_LINES):
         text: str = line.rstrip("\n").replace("\t", TAB_MARK)
         if text.startswith("+") and not text.startswith("+++"):
             text = style.success(text)

@@ -11,7 +11,8 @@ from textual.message import Message
 from textual.widget import Widget
 from textual.widgets import Button, Static
 
-from sources.ui.backend.insights import STORE_NO_DIRECTORY, CurrentNumbers, RunRow, ScoreLoad, SnapshotLoad, grade_range
+from sources.constants import STORE_NO_DIRECTORY
+from sources.ui.backend.insights import CurrentNumbers, RunRow, ScoreLoad, SnapshotLoad, grade_range
 from sources.ui.modals.dialogs import InputModal
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import textual_bindings

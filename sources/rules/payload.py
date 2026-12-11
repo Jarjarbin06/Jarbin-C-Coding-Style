@@ -3,13 +3,10 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from sources.constants import RULE_JSON_SCHEMA_VERSION
 from sources.enums import ArgumentType
 from sources.rules.arguments import ArgumentSpec, TemplateValue
 from sources.rules.definition import RuleDefinition
-
-
-# Version of the JSON documents printed by `rule --json`.
-RULE_JSON_SCHEMA_VERSION: int = 2
 
 
 @dataclass(frozen=True, slots=True)

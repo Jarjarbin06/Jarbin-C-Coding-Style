@@ -1,6 +1,8 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.registries.registry import VANILLA_PACKAGE, Entry, Registry, RegistryError, split_qualified
+from sources.constants import BUILTIN_PACKAGE
+from sources.errors.internal import RegistryError
+from sources.registries.registry import Entry, Registry, split_qualified
 from sources.rules.primitives.registry import PRIMITIVE_REGISTRY, PRIMITIVES, vanilla_primitive_registry
 from tests.JT.helpers import expect_error, suite_exit_code
 
@@ -15,8 +17,8 @@ def _registry() -> Registry[int]:
             The open registry: `jccs:alpha` (1), `jccs:beta` (2), `demo:alpha` (3), `demo:gamma` (4).
     """
     registry: Registry[int] = Registry("widget")
-    registry.register(VANILLA_PACKAGE, "alpha", 1, origin="builtin")
-    registry.register(VANILLA_PACKAGE, "beta", 2, origin="builtin")
+    registry.register(BUILTIN_PACKAGE, "alpha", 1, origin="builtin")
+    registry.register(BUILTIN_PACKAGE, "beta", 2, origin="builtin")
     registry.register("demo", "alpha", 3, origin="addon:demo")
     registry.register("demo", "gamma", 4, origin="addon:demo")
     return registry
@@ -69,7 +71,7 @@ def JT_registry_duplicate() -> None:
             Nothing.
     """
     registry: Registry[int] = _registry()
-    error: RegistryError | None = expect_error(RegistryError, registry.register, VANILLA_PACKAGE, "alpha", 9, origin="addon:other", message="duplicate accepted")
+    error: RegistryError | None = expect_error(RegistryError, registry.register, BUILTIN_PACKAGE, "alpha", 9, origin="addon:other", message="duplicate accepted")
     Assertion(error is not None and "registered twice" in str(error) and "builtin" in str(error) and "addon:other" in str(error), "invalid duplicate message")
     Assertion.eq(registry.get("jccs:alpha"), 1, "duplicate replaced the first item")
 
@@ -86,12 +88,12 @@ def JT_registry_resolution_order() -> None:
     """
     registry: Registry[int] = _registry()
     Assertion.eq(registry.resolve("alpha").qualified, "jccs:alpha", "bare name not resolved in jccs")
-    Assertion.eq(registry.resolve("alpha", packages=("demo", VANILLA_PACKAGE)).qualified, "demo:alpha", "addon not searched first")
-    Assertion.eq(registry.resolve("beta", packages=("demo", VANILLA_PACKAGE)).qualified, "jccs:beta", "vanilla not searched after the addon")
+    Assertion.eq(registry.resolve("alpha", packages=("demo", BUILTIN_PACKAGE)).qualified, "demo:alpha", "addon not searched first")
+    Assertion.eq(registry.resolve("beta", packages=("demo", BUILTIN_PACKAGE)).qualified, "jccs:beta", "vanilla not searched after the addon")
     Assertion.eq(registry.resolve("demo:alpha").item, 3, "qualified name not resolved as is")
     Assertion.eq(registry.resolve(" jccs:beta ").item, 2, "qualified name with spaces")
     expect_error(RegistryError, registry.resolve, "gamma", message="bare addon name resolved from a vanilla rule")
-    expect_error(RegistryError, registry.resolve, "jccs:gamma", packages=("demo", VANILLA_PACKAGE), message="qualified name resolved in another package")
+    expect_error(RegistryError, registry.resolve, "jccs:gamma", packages=("demo", BUILTIN_PACKAGE), message="qualified name resolved in another package")
     Assertion.eq((split_qualified("demo:alpha"), split_qualified("alpha")), (("demo", "alpha"), (None, "alpha")), "invalid split")
 
 
@@ -124,7 +126,7 @@ def JT_registry_vanilla_primitives() -> None:
     """
     entries: list[Entry] = list(PRIMITIVE_REGISTRY.items())
     Assertion.eq({entry.name: entry.item for entry in entries}, dict(PRIMITIVES), "registry and PRIMITIVES differ")
-    Assertion(all(entry.package == VANILLA_PACKAGE and entry.origin == "builtin" for entry in entries), "invalid package or origin")
+    Assertion(all(entry.package == BUILTIN_PACKAGE and entry.origin == "builtin" for entry in entries), "invalid package or origin")
     Assertion.eq(len({entry.qualified for entry in entries}), len(entries), "a primitive has two qualified names")
     Assertion(PRIMITIVE_REGISTRY.frozen, "PRIMITIVE_REGISTRY is open")
     copy: Registry = vanilla_primitive_registry()

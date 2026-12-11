@@ -67,7 +67,7 @@ def JT_migration_config_schemas() -> None:
             code, out, _ = run_main(["doctor", "--json"], root)
             Assertion(f"configuration schema {version} is from JCCS 2.x" in out, f"doctor with schema {version}: {out[:300]!r}")
         current: Path = _project(Path(directory) / "v3", "[jccs]\nversion = 3\n")
-        Assertion(run_main(["check", "--no-log", "-s"], current)[0] in (int(ExitCode.OK), int(ExitCode.FINDINGS)), "schema 3 refused")
+        Assertion.eq(run_main(["check", "--no-log", "-s"], current)[0], int(ExitCode.FINDINGS), "schema 3 refused")
 
 
 def JT_migration_bare_ids_in_config() -> None:
@@ -99,7 +99,7 @@ def JT_migration_bare_ids_in_config() -> None:
         code, out, _ = run_main(["doctor"], Path(directory) / "disable")
         Assertion(re.search(r"error +config +.*" + re.escape(BARE_C_F4), out) is not None, f"doctor project.config: {out!r}")
         fixed: Path = _project(Path(directory) / "fixed", "[jccs]\nversion = 3\n\n[rules]\ndisable = jccs:epitech/functions/number_of_lines\n    C-C3\n\n[rule:C-F5]\nmax_parameters = 5\n")
-        Assertion(run_main(["check", "--no-log", "-s"], fixed)[0] in (int(ExitCode.OK), int(ExitCode.FINDINGS)), "qualified IDs and codes refused")
+        Assertion.eq(run_main(["check", "--no-log", "-s"], fixed)[0], int(ExitCode.FINDINGS), "qualified IDs and codes refused")
 
 
 def JT_migration_bare_ids_in_flags() -> None:
@@ -122,7 +122,7 @@ def JT_migration_bare_ids_in_flags() -> None:
             (["rule", "--set", "functions/number_of_lines", "max_lines", "30"], BARE_C_F4),
             (["explain", "functions/number_of_lines"], BARE_C_F4),
             (["rule", "--show", "functions", "number_of_lines"], "number_of_lines"),
-            (["check", "--no-log", "-R", "functions", "number_of_lines"], ""),
+            (["check", "--no-log", "-R", "functions", "number_of_lines"], "--only: 'functions' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/functions/*?"),
         ]
         before: str = (root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME).read_text(encoding="utf-8")
         for argv, expected in cases:

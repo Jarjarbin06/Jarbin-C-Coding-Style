@@ -182,6 +182,24 @@ async def _cursor_on(app: Any, pilot: Any, rule_id: str, check_id: str = "") -> 
     await pilot.pause()
 
 
+def _validated(custom: Any) -> bool:
+    """
+        Whether the validation of the current buffer of the custom rule editor is the one of its current text.
+
+        Parameters
+        ----------
+        custom : Any
+            The CustomView.
+
+        Returns
+        ----------
+        bool
+            True once the last change of the buffer is validated.
+    """
+    buffer: Any = custom.current_buffer()
+    return buffer is not None and buffer.validation is not None and buffer.validated_generation == buffer.generation
+
+
 # ---------------------------------------------------------------------------
 # Code moves (plan 17 UI-08, ui/06 section 15)
 # ---------------------------------------------------------------------------
@@ -593,7 +611,7 @@ def JT_rules_category_toggle_scope() -> None:
             pane: Any = await _open_rules(app, pilot)
             view: Any = pane.query_one(CatalogueView)
             view.query_one("#rules-search").value = "lines"
-            await pilot.pause(0.4)
+            await wait_for(pilot, lambda: view.filters.get("search") == "lines")
             tree: RuleTree = view.query_one(RuleTree)
             tree.select_ref(NodeRef("category", "jccs:epitech/functions"))
             await pilot.pause()
@@ -629,8 +647,8 @@ def JT_rules_editor_validation_blocks_save() -> None:
             pane: Any = await _open_rules(app, pilot)
             pane.show_rule(NUMBER_OF_LINES, "editor")
             await wait_idle(app, pilot)
-            await pilot.pause(0.3)
             editor: Any = pane.query_one(EditorView)
+            await wait_for(pilot, lambda: "max_lines" in editor._fields.values())
             field_id: str = next(identifier for identifier, key in editor._fields.items() if key == "max_lines" and not identifier.endswith("-default"))
             field: Any = editor.query_one(f"#{field_id}")
             facts: dict[str, Any] = {}
@@ -1021,8 +1039,9 @@ def JT_rules_custom_create_duplicate_delete_reset() -> None:
             await pilot.pause()
             facts["delete_modal"] = isinstance(app.screen, ConfirmModal)
             await pilot.press("enter")
-            await pilot.pause()
-            facts["enter_cancels"] = (rules / "team" / "no_todo.ini").is_file()
+            await wait_idle(app, pilot)
+            facts["enter_cancels"] = ((rules / "team" / "no_todo.ini").is_file() and not isinstance(app.screen, ConfirmModal)
+                                      and not any(job.argv[:2] == ("rule", "--delete") for job in app.jobs.jobs))
             await pilot.press("delete")
             await pilot.pause()
             await pilot.click("#confirm")
@@ -1077,12 +1096,11 @@ def JT_rules_custom_editor_validation_and_save() -> None:
             custom: Any = pane.query_one(CustomView)
             custom.open_path(path)
             await wait_idle(app, pilot)
-            await pilot.pause(0.3)
+            await wait_for(pilot, lambda: _validated(custom))
             facts: dict[str, Any] = {"valid": custom.current_buffer().validation is not None and custom.current_buffer().validation.loads}
             custom.area.load_text(original.replace("[rule]", "[rul"))
-            await pilot.pause(0.5)
+            await wait_for(pilot, lambda: custom.current_buffer().modified and _validated(custom))
             await wait_idle(app, pilot)
-            await pilot.pause(0.2)
             facts["problems"] = custom.current_buffer().validation.lines() if custom.current_buffer().validation else []
             facts["unsaved"] = pane.unsaved_changes()
             await pilot.press("ctrl+s")
@@ -1091,7 +1109,7 @@ def JT_rules_custom_editor_validation_and_save() -> None:
             facts["refused_screen"] = type(app.screen).__name__
             facts["file_after_refusal"] = path.read_text(encoding="utf-8")
             custom.area.load_text(original.replace("title =", "title = No TODO left"))
-            await pilot.pause(0.5)
+            await wait_for(pilot, lambda: "No TODO left" in custom.current_buffer().text and _validated(custom))
             await wait_idle(app, pilot)
             await pilot.press("ctrl+s")
             await wait_idle(app, pilot)
@@ -1199,7 +1217,7 @@ def JT_rules_json_copies_equal_cli() -> None:
             await pilot.press("c")
             view: Any = pane.query_one(CatalogueView)
             view.query_one("#rules-search").value = "lines"
-            await pilot.pause(0.4)
+            await wait_for(pilot, lambda: view.filters.get("search") == "lines")
             tree: RuleTree = view.query_one(RuleTree)
             tree.select_ref(NodeRef("category", "jccs:epitech/functions"))
             await pilot.pause()
@@ -1228,7 +1246,7 @@ def JT_rules_selected_code_and_explain_key() -> None:
         root: Path = _project(directory, "[rule:C-F4]\ncheck.body_lines.severity = minor\n")
         app: Any = make_app(env, root)
 
-        async def scenario(app: Any, pilot: Any) -> tuple[str | None, str | None, str, str | None]:
+        async def scenario(app: Any, pilot: Any) -> tuple[str | None, str | None, str, str | None, str, str | None]:
             pane: Any = await _open_rules(app, pilot)
             await _cursor_on(app, pilot, NUMBER_OF_LINES, "body_lines")
             with_check: str | None = pane.selected_code()
@@ -1236,12 +1254,20 @@ def JT_rules_selected_code_and_explain_key() -> None:
             code: str | None = pane.selected_code()
             await pilot.press("e")
             await wait_idle(app, pilot)
-            return with_check, code, type(app.screen).__name__, getattr(app.screen, "code", None)
-        with_check, code, screen, viewer_code = run_pilot(app, scenario)
+            viewer: tuple[str, str | None] = (type(app.screen).__name__, getattr(app.screen, "code", None))
+            await pilot.press("escape")
+            await wait_for(pilot, lambda: type(app.screen).__name__ != "ExplainViewer")
+            await _cursor_on(app, pilot, NUMBER_OF_LINES)
+            await pilot.press("E")
+            await wait_idle(app, pilot)
+            return with_check, code, *viewer, type(app.screen).__name__, getattr(app.screen, "code", None)
+        with_check, code, screen, viewer_code, global_screen, global_code = run_pilot(app, scenario)
         Assertion.eq(with_check, "C-F4:body_lines", "check selector")
         Assertion.eq(code, "C-F4", "rule code")
         Assertion.eq(screen, "ExplainViewer", "e did not open the viewer")
         Assertion.eq(viewer_code, "C-F4", "viewer code")
+        Assertion.eq(global_screen, "ExplainViewer", "E did not open the viewer")
+        Assertion.eq(global_code, "C-F4", "viewer code of E")
 
 
 def JT_rules_context_menu_and_narrow_layout() -> None:
@@ -1274,8 +1300,10 @@ def JT_rules_context_menu_and_narrow_layout() -> None:
             facts["filters"] = type(app.screen).__name__
             await pilot.press("escape")
             pane.select_sub_tab("editor")
-            await pilot.pause(0.3)
+            await wait_idle(app, pilot)
+            await pilot.pause()
             facts["pending_hidden"] = not pane.query_one("#rules-editor-pending").display
+            facts["main_width"] = str(pane.query_one("#rules-editor-main").styles.width)
             return facts
         facts: dict[str, Any] = run_pilot(app, scenario, size=(80, 24))
         Assertion(facts["menu"], "no context menu")
@@ -1284,6 +1312,7 @@ def JT_rules_context_menu_and_narrow_layout() -> None:
         Assertion("filters: 0 active (f)" in facts["narrow_text"], "narrow filter line")
         Assertion.eq(facts["filters"], "ChoiceModal", "f did not open the filters")
         Assertion(facts["pending_hidden"], "pending pane shown at 80 columns")
+        Assertion.eq(facts["main_width"], "1fr", "the editor does not take the whole pane at 80 columns")
 
 
 def JT_rules_ruleset_action() -> None:
@@ -1356,6 +1385,42 @@ def JT_rules_ruleset_action() -> None:
         Assertion("c =\n" in facts["default"] or facts["default"].rstrip().endswith("c ="), f"default set: {facts['default']}")
         Assertion(any("package or a ruleset" in text for text in facts["toasts"]), f"toasts: {facts['toasts']}")
         Assertion("pending rule changes" in (facts["refusal"] or ""), f"refusal: {facts['refusal']}")
+
+
+
+def JT_rules_catalogue_drawn_once_when_shown_again() -> None:
+    """
+        Showing Rules again at the same size builds the Catalogue tree once (no second build from the resize of a
+        tab shown again); a new terminal size still redraws it.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.tabs.rules.catalogue import CatalogueView
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory)
+        app: Any = make_app(env, root)
+        builds: list[int] = []
+
+        async def scenario(app: Any, pilot: Any) -> tuple[int, int]:
+            await _open_rules(app, pilot)
+            view: Any = app.pane("rules").query_one(CatalogueView)
+            original: Any = view._rebuild_tree
+            view._rebuild_tree = lambda: (builds.append(1), original())[1]
+            await pilot.press("1")
+            await wait_idle(app, pilot)
+            await pilot.press("3")
+            await wait_idle(app, pilot)
+            shown_again: int = len(builds)
+            await pilot.resize_terminal(140, 45)
+            await wait_idle(app, pilot)
+            return shown_again, len(builds) - shown_again
+        shown_again, resized = run_pilot(app, scenario)
+        Assertion.eq(shown_again, 1, "builds when the tab is shown again")
+        Assertion(resized >= 1, "a new size did not redraw the tree")
 
 
 # ---------------------------------------------------------------------------

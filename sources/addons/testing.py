@@ -1,10 +1,10 @@
 from pathlib import Path
 
 from sources.addons.addon_set import AddonSet
-from sources.addons.discovery import DISTRIBUTION_PREFIX, AddonCandidate, path_candidates
+from sources.addons.discovery import AddonCandidate, path_candidates
 from sources.addons.loader import load_addons
 from sources.addons.versions import parse_requirement
-from sources.constants import INSTALL_ROOT
+from sources.constants import DISTRIBUTION_PREFIX, INSTALL_ROOT
 
 
 # Directory of the official addons maintained with JCCS (plan 18, section 3.4; ADD-20), in a development checkout.

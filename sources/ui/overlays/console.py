@@ -9,14 +9,14 @@ from textual.containers import Vertical
 from textual.widgets import Input, Label, Static
 
 from sources.constants import PROGRAM_NAME
+from sources.errors.ui import ConsoleRefused, JobRefused
 from sources.ui.console.runner import (
     ConsoleCommand,
     ConsoleCompleter,
-    ConsoleRefused,
     console_spec,
     parse_console_line,
 )
-from sources.ui.jobs import Job, JobRefused
+from sources.ui.jobs import Job
 from sources.ui.modals.dialogs import InputModal, JccsModal
 from sources.ui.modals.tools import FilePickerModal
 from sources.ui.overlays.console_keys import KEYS

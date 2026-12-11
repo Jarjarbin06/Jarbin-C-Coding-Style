@@ -5,7 +5,9 @@ from typing import TYPE_CHECKING, Any
 from rich.text import Text
 from textual import events
 from textual.containers import Horizontal
-from textual.widgets import Static
+from textual.screen import Screen
+from textual.widgets import Footer, Static
+from textual.widgets._footer import FooterKey
 
 from sources.addons.discovery import addons_disabled
 from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
@@ -337,6 +339,29 @@ class SubTabBar(Horizontal):
         self._on_press: Callable[[str], Any] = on_press
         self._shown: tuple[tuple[str, str], ...] = ()
 
+    def mark_active(self, sub_tabs: tuple[tuple[str, str], ...], active: str | None) -> bool:
+        """
+            Mark the visible sub-tab without a worker, when the bar already shows these sub-tabs (each second).
+
+            Parameters
+            ----------
+            sub_tabs : tuple[tuple[str, str], ...]
+                (id, title) pairs.
+            active : str | None
+                Visible sub-tab.
+
+            Returns
+            ----------
+            bool
+                False when the buttons must be rebuilt (`show_sub_tabs`).
+        """
+        if sub_tabs != self._shown:
+            return False
+        self.display = bool(sub_tabs)
+        for button in self.query(SubTabButton):
+            button.set_class(button.sub_tab == active, "-active")
+        return True
+
     async def show_sub_tabs(self, sub_tabs: tuple[tuple[str, str], ...], active: str | None) -> None:
         """
             Show the sub-tabs of a tab.
@@ -424,10 +449,11 @@ class Banner(Static):
         """
         super().__init__(text, classes=f"banner -{severity}", **kwargs)
         self.display = bool(text)
+        self._shown_text: str = text
 
     def show_text(self, text: str | None, severity: str = "warning") -> None:
         """
-            Show or hide the banner.
+            Show or hide the banner (styles and text change only when they differ).
 
             Parameters
             ----------
@@ -442,7 +468,140 @@ class Banner(Static):
                 Nothing.
         """
         self.display = bool(text)
-        for name in ("-information", "-warning", "-error"):
-            self.remove_class(name)
-        self.add_class(f"-{severity}")
-        self.update(text or "")
+        self.update_classes({f"-{name}": name == severity for name in ("information", "warning", "error")})
+        if (text or "") != self._shown_text:
+            self._shown_text = text or ""
+            self.update(self._shown_text)
+
+
+class JccsFooter(Footer):
+    """
+        Key footer that changes its keys only when the shown bindings change, and then in place: Textual's footer
+        rebuilds every key widget on each focus change, about 30 ms per tab switch (textual is pinned: this follows
+        `Footer.compose` of that version).
+        (Footer -> JccsFooter)
+    """
+
+    def __init__(self) -> None:
+        """
+            Create the footer.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__()
+        self._shown_bindings: tuple[Any, ...] | None = None
+        self._rebuild_pending: bool = False
+
+    def bindings_signature(self) -> tuple[Any, ...]:
+        """
+            Everything of the screen bindings that the keys of the footer show.
+
+            Returns
+            ----------
+            tuple[Any, ...]
+                Comparable signature.
+        """
+        parts: list[Any] = [self.compact, self.show_command_palette]
+        for key, (_, binding, enabled, tooltip) in self.screen.active_bindings.items():
+            if binding.show or key == self.app.COMMAND_PALETTE_BINDING:
+                group: Any = binding.group
+                parts.append((key, binding.key, self.app.get_key_display(binding), binding.description,
+                              binding.action, binding.show, enabled, tooltip, binding.tooltip,
+                              None if group is None else (id(group), group.description, group.compact)))
+        return tuple(parts)
+
+    def bindings_changed(self, screen: Screen[Any]) -> None:
+        """
+            Rebuild the keys after a bindings change, once for every change before the next refresh, and only when
+            what they show changed.
+
+            Parameters
+            ----------
+            screen : Screen[Any]
+                Screen whose bindings changed.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self._bindings_ready = True
+        if not screen.app.app_focus:
+            return
+        if self.is_attached and screen is self.screen and not self._rebuild_pending:
+            self._rebuild_pending = True
+            self.call_after_refresh(self._recompose_if_changed)
+
+    async def _recompose_if_changed(self) -> None:
+        """
+            Rebuild the keys when the signature differs from the one shown.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self._rebuild_pending = False
+        if not self.is_attached:
+            return
+        signature: tuple[Any, ...] = self.bindings_signature()
+        if signature == self._shown_bindings:
+            return
+        self._shown_bindings = signature
+        if not await self._update_keys():
+            await self.recompose()
+
+    def key_entries(self) -> list[tuple[str, str, str, str, bool, str]] | None:
+        """
+            Keys the footer shows, as Textual's footer builds them (one per action, in binding order).
+
+            Returns
+            ----------
+            list[tuple[str, str, str, str, bool, str]] | None
+                (key, key display, description, action, disabled, tooltip) per key; None when a binding has a group
+                (Textual then groups keys, only a rebuild draws that).
+        """
+        entries: dict[str, tuple[str, str, str, str, bool, str]] = {}
+        for _, binding, enabled, tooltip in self.screen.active_bindings.values():
+            if not binding.show:
+                continue
+            if binding.group is not None:
+                return None
+            if binding.action not in entries:
+                entries[binding.action] = (binding.key, self.app.get_key_display(binding), binding.description,
+                                           binding.action, not enabled, tooltip)
+        return list(entries.values())
+
+    async def _update_keys(self) -> bool:
+        """
+            Change the keys in place: reuse the key widgets, mount or remove only the difference in count.
+
+            Returns
+            ----------
+            bool
+                False when only a rebuild can draw the bindings (groups, or no key widget yet).
+        """
+        entries: list[tuple[str, str, str, str, bool, str]] | None = self.key_entries()
+        if entries is None or not self._bindings_ready:
+            return False
+        keys: list[FooterKey] = [key for key in self.query_children(FooterKey) if not key.has_class("-command-palette")]
+        if not keys and not entries:
+            return True
+        if not keys:
+            return False
+        for key, (name, display, description, action, disabled, tooltip) in zip(keys, entries):
+            key.key, key.key_display, key.description, key.action = name, display, description, action
+            key._disabled = disabled
+            key.set_class(disabled, "-disabled")
+            key.tooltip = tooltip or None
+            key.refresh(layout=True)
+        if len(keys) > len(entries):
+            await self.remove_children(keys[len(entries):])
+        elif len(entries) > len(keys):
+            await self.mount_all([FooterKey(*entry).data_bind(compact=Footer.compact) for entry in entries[len(keys):]],
+                                 after=keys[-1])
+        self.styles.grid_size_columns = len(entries)
+        return True

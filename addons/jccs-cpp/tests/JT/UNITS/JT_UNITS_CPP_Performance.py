@@ -1,4 +1,3 @@
-import time
 from types import MappingProxyType
 from typing import Any
 
@@ -7,7 +6,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from jccs_api.analysis import SourceFile
 from jccs_cpp.frontend import CppFrontend
 
-from ..helpers import corpus, source, suite_exit_code
+from ..helpers import TIMED_RUNS, best_time, corpus, source, suite_exit_code
 
 
 # Lines of code of the typical project of plan 24 section 13.3 (about 50 files, about 10k LOC, cold).
@@ -44,7 +43,8 @@ def _project(lines: int) -> list[SourceFile]:
 
 def JT_typical_project() -> None:
     """
-        hints, analyse, facts and link over a typical project (about 10k LOC, cold) stay under the frontend budget.
+        hints, analyse, facts and link over a typical project (about 10k LOC, cold) stay under the frontend budget
+        (best of TIMED_RUNS cold runs: a loaded machine retries, a real slowdown fails every run).
 
         Returns
         ----------
@@ -52,14 +52,24 @@ def JT_typical_project() -> None:
             Nothing.
     """
     files: list[SourceFile] = _project(TYPICAL_LINES)
-    frontend: CppFrontend = CppFrontend()
-    start: float = time.perf_counter()
-    hints = frontend.hints(files, {})
-    facts: dict[str, Any] = {file.path: frontend.facts(frontend.analyse(file, hints)) for file in files}
-    frontend.link(MappingProxyType(facts), MappingProxyType({file.path: file for file in files}))
-    elapsed: float = time.perf_counter() - start
+
+    def cold_run() -> None:
+        """
+            hints, analyse, facts and link with a new frontend (cold).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        frontend: CppFrontend = CppFrontend()
+        hints = frontend.hints(files, {})
+        facts: dict[str, Any] = {file.path: frontend.facts(frontend.analyse(file, hints)) for file in files}
+        frontend.link(MappingProxyType(facts), MappingProxyType({file.path: file for file in files}))
+
+    elapsed, _ = best_time(cold_run, TYPICAL_BUDGET)
     print(f"cpp frontend: {len(files)} files, {sum(file.text.count(chr(10)) for file in files)} lines, {elapsed:.2f} s")
-    Assertion(elapsed < TYPICAL_BUDGET, f"typical project analysed in {elapsed:.2f} s (budget {TYPICAL_BUDGET} s)")
+    Assertion(elapsed < TYPICAL_BUDGET, f"typical project analysed in {elapsed:.2f} s, best of {TIMED_RUNS} runs (budget {TYPICAL_BUDGET} s)")
 
 
 # ---------------------------------------------------------------------------

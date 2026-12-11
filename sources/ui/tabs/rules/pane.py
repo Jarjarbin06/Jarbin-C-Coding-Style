@@ -8,9 +8,9 @@ from textual.containers import Horizontal
 from textual.widget import Widget
 from textual.widgets import Button, ContentSwitcher, Static
 
+from sources.constants import EVENT_CONFIG, EVENT_INSTALL, EVENT_PROJECT, EVENT_REPORT, EVENT_RUN_SETTINGS
 from sources.ui.backend.rules import ChangeKind, ChangeSet, PendingChange, RulesModel, RuleView
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState
-from sources.ui.session import EVENT_CONFIG, EVENT_INSTALL, EVENT_PROJECT, EVENT_REPORT, EVENT_RUN_SETTINGS
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import PaletteEntry, TabPane, textual_bindings
 from sources.ui.tabs.rules.actions import RulesActions
@@ -52,6 +52,8 @@ class Pane(RulesActions, TabPane):
         saving : bool
             Whether a settings write runs.
     """
+
+    LAZY: ClassVar[bool] = True
 
     SUB_TABS: ClassVar[tuple[tuple[str, str], ...]] = (
         ("catalogue", "Catalogue"), ("detail", "Detail"), ("editor", "Editor"), ("custom", "Custom"), ("explain", "Explain"),
@@ -175,7 +177,8 @@ class Pane(RulesActions, TabPane):
             self.selected = None
             self.selected_check = None
             self._pending_disk = None
-            self.query_one(CustomView).forget_buffers()
+            if self.is_mounted:
+                self.query_one(CustomView).forget_buffers()
             self.stale = True
             self.refresh_views()
             return
@@ -214,7 +217,7 @@ class Pane(RulesActions, TabPane):
             int
                 The count.
         """
-        return len(self.changes) + self.query_one(CustomView).modified_count()
+        return len(self.changes) + (self.query_one(CustomView).modified_count() if self.is_mounted else 0)
 
     def default_focus(self) -> Widget | None:
         """
@@ -324,9 +327,7 @@ class Pane(RulesActions, TabPane):
             None
                 Nothing.
         """
-        if not self.jccs.show_tab("rules", sub_tab):
-            return
-        self.ensure_model(lambda model: action())
+        self.jccs.show_tab("rules", sub_tab, then=lambda: self.ensure_model(lambda model: action()))
 
     # ------------------------------------------------------------------ model
 
@@ -542,9 +543,7 @@ class Pane(RulesActions, TabPane):
             if sub_tab == "custom":
                 self.query_one(CustomView).open_rule(rule_id)
             self.select_sub_tab(sub_tab)
-        if not self.jccs.show_tab("rules"):
-            return
-        self.ensure_model(show)
+        self.jccs.show_tab("rules", then=lambda: self.ensure_model(show))
 
     # ------------------------------------------------------------------ change set
 

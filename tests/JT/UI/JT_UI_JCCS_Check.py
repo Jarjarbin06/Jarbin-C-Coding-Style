@@ -24,7 +24,7 @@ from sources.ui.run_settings import (
 )
 from sources.ui.session import ProjectSession
 from tests.JT.UI.fakes_check import run_cli, set_settings
-from tests.JT.UI.helpers import CLEAN_SOURCE, DIRTY_SOURCE, make_app, make_project, run_pilot, screen_text, temporary_global, wait_for, wait_idle
+from tests.JT.UI.helpers import CLEAN_SOURCE, DIRTY_SOURCE, make_app, make_project, run_pilot, screen_text, temporary_global, tree_snapshot, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
 
@@ -546,13 +546,13 @@ def JT_run_panel_invalid_blocks_run() -> None:
             disabled: bool = panel.query_one("#run-run").disabled
             await pilot.press("f5")
             await pilot.pause()
-            texts: list[str] = [notice.text for notice in app.notifications.notices] if hasattr(app.notifications, "notices") else []
+            texts: list[str] = [notice.text for notice in app.notifications.notices]
             return disabled, " ".join(app.check_argv()), _checks(app) - jobs, texts
         disabled, argv, started, texts = run_pilot(app, scenario)
         Assertion(disabled, "Run enabled with an invalid field")
         Assertion("--max-errors" not in argv, f"invalid value in effect: {argv}")
         Assertion.eq(started, 0, "a check ran with invalid settings")
-        Assertion(not texts or any("Run settings invalid: max_errors" in text for text in texts), f"toasts: {texts}")
+        Assertion(any("Run settings invalid: max_errors" in text for text in texts), f"toasts: {texts}")
 
 
 def JT_run_panel_reset_all() -> None:
@@ -654,7 +654,6 @@ def JT_run_panel_presets() -> None:
         Assertion.eq(started, 0, "a preset ran a check")
         Assertion(isinstance(presets, dict) and "mine" in presets, f"preset not saved: {presets}")
         Assertion("mine" in title, f"preset title: {title}")
-        print(title)
 
 
 def JT_run_settings_persist_and_restore() -> None:
@@ -753,14 +752,17 @@ def JT_overview_no_safe_fix() -> None:
         root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
         app: Any = make_app(env, root)
 
-        async def scenario(app: Any, pilot: Any) -> list[str]:
+        async def scenario(app: Any, pilot: Any) -> tuple[list[str], dict[str, str], dict[str, str]]:
             await _report(app, pilot)
+            before: dict[str, str] = tree_snapshot(root)
             app.query_one("#overview-run").focus()
             await pilot.press("f")
             await pilot.pause()
-            return [notice.text for notice in getattr(app.notifications, "notices", [])]
-        texts: list[str] = run_pilot(app, scenario)
-        Assertion(not texts or any(text.startswith("No safe fix: none of the") for text in texts), f"toasts: {texts}")
+            await wait_idle(app, pilot)
+            return [notice.text for notice in app.notifications.notices], before, tree_snapshot(root)
+        texts, before, after = run_pilot(app, scenario)
+        Assertion(any(text.startswith("No safe fix: none of the") for text in texts), f"toasts: {texts}")
+        Assertion.eq(after, before, "E56: the project was written")
 
 
 def JT_overview_since_last_reference() -> None:
@@ -931,6 +933,43 @@ def JT_run_panel_history_disabled_in_live() -> None:
         disabled, tooltip = run_pilot(app, scenario)
         Assertion(disabled, "Record in history enabled in live mode")
         Assertion.eq(tooltip, "Live runs are never recorded.", "reason")
+
+
+
+def JT_check_long_run_toast() -> None:
+    """
+        A UI check estimated to last long shows the long-run warning of `jccs check` once, as a warning toast, while
+        it runs; a short check shows none.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.engine.forecast as forecast
+
+    def texts(app: Any) -> list[str]:
+        return [notice.text for notice in app.notifications.notices if " to analyse: " in notice.text]
+
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> tuple[list[str], list[str]]:
+            await wait_for(pilot, lambda: app.session.report is not None)
+            await wait_idle(app, pilot)
+            short: list[str] = texts(app)
+            saved: float = forecast.LONG_RUN_SECONDS
+            forecast.LONG_RUN_SECONDS = 0.0
+            try:
+                app.run_check()
+                await wait_idle(app, pilot)
+            finally:
+                forecast.LONG_RUN_SECONDS = saved
+            return short, texts(app)
+        short, long = run_pilot(app, scenario)
+        Assertion.eq(short, [], "short check")
+        Assertion(len(long) == 1 and "to analyse: this check may take about" in long[0], f"toasts: {long}")
 
 
 # ---------------------------------------------------------------------------

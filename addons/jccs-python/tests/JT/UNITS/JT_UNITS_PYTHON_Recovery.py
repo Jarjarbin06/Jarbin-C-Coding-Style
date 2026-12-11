@@ -17,6 +17,11 @@ BROKEN_INPUTS: tuple[str | bytes, ...] = (
 )
 
 
+# Message prefix of the safety net of `analyse` (a frontend bug turned into one error node): it must never be reached,
+# since it also gives lossless tokens and nodes with tokens.
+INTERNAL_ERROR: str = "internal error of the Python frontend"
+
+
 def _top(unit: Any) -> list[str]:
     """
         Kinds of the top-level nodes of a unit.
@@ -36,7 +41,8 @@ def _top(unit: Any) -> list[str]:
 
 def JT_recovery_never_raises() -> None:
     """
-        `analyse` never raises on broken input; the tokens stay lossless and every node spans tokens.
+        `analyse` handles broken input without its safety net (no internal error, which would also be lossless); the
+        tokens stay lossless and every node spans tokens.
 
         Returns
         ----------
@@ -47,6 +53,7 @@ def JT_recovery_never_raises() -> None:
         unit: Any = analyse(text)
         Assertion.eq("".join(token.text for token in unit.tokens), unit.source.text, f"lossless {text!r}")
         Assertion(all(node.first is not None for node in unit.tree.walk() if node is not unit.tree), f"spans {text!r}")
+        Assertion.eq([issue.message for issue in unit.errors if issue.message.startswith(INTERNAL_ERROR)], [], f"no internal error {text!r}")
 
 
 def JT_recovery_token_error() -> None:

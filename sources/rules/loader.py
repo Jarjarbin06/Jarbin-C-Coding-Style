@@ -9,18 +9,29 @@ from typing import Any
 
 from sources.configs.ini import IniDocument, IniEntry, IniSection, parse_ini
 from sources.constants import (
+    ARGUMENT_KEYS,
     ARGUMENT_NAME_PATTERN,
     BUILTIN_PACKAGE,
     C_LANGUAGE,
+    CHECK_GENERIC_KEYS,
+    EPITECH_KEYS,
+    EXAMPLE_FILE_KEYS,
+    EXAMPLE_KEYS,
     IDENTIFIER_PATTERN,
+    OTHER_KIND,
+    PACKAGE_SEPARATOR,
     PROGRAM_VERSION,
     PROJECT_PACKAGE,
     RESERVED_KINDS,
     RULE_KEY_SCHEMAS,
+    RULE_KEYS,
     RULE_SCHEMA_VERSION,
     RULE_SECTION_SCHEMAS,
     STANDARD_PLACEHOLDERS,
     SUPPORTED_RULE_SCHEMAS,
+    VANILLA_FIXER_LANGUAGES,
+    WHERE_KEYS,
+    WHERE_PREFIX,
 )
 from sources.enums import (
     ArgumentType,
@@ -37,6 +48,7 @@ from sources.enums import (
     StorageFilter,
 )
 from sources.errors.config import RuleDefinitionError
+from sources.errors.internal import RegistryError
 from sources.errors.usage import ValueConversionError
 from sources.rules.arguments import ArgumentSpec, adapt_reference_value, types_compatible
 from sources.rules.definition import (
@@ -50,46 +62,16 @@ from sources.rules.definition import (
     Selection,
 )
 from sources.rules.primitives.base import Primitive
-from sources.fixers.names import FIXER_NAME_REGISTRY, VANILLA_FIXER_LANGUAGES
-from sources.registries.registry import VANILLA_PACKAGE, Registry, RegistryError
+from sources.fixers.names import FIXER_NAME_REGISTRY
+from sources.registries.registry import Registry
 from sources.rules.primitives.registry import PRIMITIVE_REGISTRY
-from sources.languages.kinds import OTHER_KIND, VANILLA_KIND_REGISTRY, KindRegistry
-from sources.rules.rulesets import PACKAGE_SEPARATOR, StandardInfo, read_standard
+from sources.languages.kinds import VANILLA_KIND_REGISTRY, KindRegistry
+from sources.rules.rulesets import StandardInfo, read_standard
 from sources.utils.versions import check_constraint
 
 
 # Value meaning "every file kind" in `applies_to`.
 ANY_FILE_KIND: str = "any"
-
-# Keys of the `[rule]` section.
-RULE_KEYS: frozenset[str] = frozenset({
-    "schema", "id", "code", "title", "summary", "rationale", "advice", "applies_to", "severity", "detection", "status",
-    "since", "deprecated_by", "aliases", "tags", "docs_url", "suppressible", "requires_jccs", "supersedes",
-    "conflicts_with", "rulesets", "language", "requires",
-})
-
-# Keys of the `[epitech]` section.
-EPITECH_KEYS: frozenset[str] = frozenset({"ref", "version", "banana", "manual_part"})
-
-# Keys of an `[argument:*]` section.
-ARGUMENT_KEYS: frozenset[str] = frozenset({"type", "default", "min", "max", "choices", "item_type", "description"})
-
-# Keys every `[check:*]` section accepts, whatever its primitive.
-CHECK_GENERIC_KEYS: frozenset[str] = frozenset({
-    "kind", "entry", "description", "severity", "detection", "applies_to", "target", "report", "message", "fix", "fix.kind",
-})
-
-# Prefix of the selection keys of a check.
-WHERE_PREFIX: str = "where."
-
-# `where.*` keys known by the engine (each primitive accepts a subset).
-WHERE_KEYS: frozenset[str] = frozenset({"file_kind", "context", "not_context", "node", "name", "storage"})
-
-# Keys of an `[example:*]` section.
-EXAMPLE_KEYS: frozenset[str] = frozenset({"kind", "description", "expect"})
-
-# Keys of an `[example:*:file:*]` section.
-EXAMPLE_FILE_KEYS: frozenset[str] = frozenset({"code", "fixture", "final_newline"})
 
 # Argument types that may have an empty default (empty collection or empty text).
 EMPTY_DEFAULT_TYPES: frozenset[ArgumentType] = frozenset({ArgumentType.LIST, ArgumentType.WORD_SET, ArgumentType.STR})
@@ -263,7 +245,7 @@ class RuleFileReader:
 
             languages = VANILLA_LANGUAGES
         self.languages: Any = languages
-        self.packages: Mapping[str, str] = packages if packages is not None else MappingProxyType({VANILLA_PACKAGE: PROGRAM_VERSION})
+        self.packages: Mapping[str, str] = packages if packages is not None else MappingProxyType({BUILTIN_PACKAGE: PROGRAM_VERSION})
         self.fixer_languages: Mapping[str, tuple[str, ...]] = fixer_languages if fixer_languages is not None else VANILLA_FIXER_LANGUAGES
 
     def _error(self, message: str, line: int | None, hint: str | None = None) -> RuleDefinitionError:
@@ -408,9 +390,9 @@ class RuleFileReader:
             tuple[str, ...]
                 The packages, in order.
         """
-        if self.package in (VANILLA_PACKAGE, PROJECT_PACKAGE):
-            return (VANILLA_PACKAGE,)
-        return (self.package, VANILLA_PACKAGE)
+        if self.package in (BUILTIN_PACKAGE, PROJECT_PACKAGE):
+            return (BUILTIN_PACKAGE,)
+        return (self.package, BUILTIN_PACKAGE)
 
     def _requires(self, rule: IniSection) -> tuple[str, ...]:
         """
@@ -847,9 +829,9 @@ class RuleFileReader:
                 entry = self.primitives.resolve(kind, packages=self._search_packages())
             except RegistryError as error:
                 hint: str = ("Did you mean " + " or ".join(f"'{item}'" for item in error.suggestions) + "?") if error.suggestions else \
-                    f"Available: {', '.join(sorted(item.name for item in self.primitives.items(VANILLA_PACKAGE)))}."
+                    f"Available: {', '.join(sorted(item.name for item in self.primitives.items(BUILTIN_PACKAGE)))}."
                 raise self._error(f"Unknown primitive '{kind}'.", section.entries["kind"].line, hint) from None
-            kind = entry.name if entry.package == VANILLA_PACKAGE else entry.qualified
+            kind = entry.name if entry.package == BUILTIN_PACKAGE else entry.qualified
             if section.text("entry") is not None:
                 raise self._error("'entry' is only used by kind = python or plugin.", section.entries["entry"].line)
             primitive: Primitive = entry.item
@@ -871,11 +853,11 @@ class RuleFileReader:
                 try:
                     fixer_entry = self.fixers.resolve(fix_kind, packages=self._search_packages())
                 except RegistryError as error:
-                    names: list[str] = sorted(item.name for item in self.fixers.items(VANILLA_PACKAGE))
+                    names: list[str] = sorted(item.name for item in self.fixers.items(BUILTIN_PACKAGE))
                     close: list[str] = difflib.get_close_matches(fix_kind, names, n=1)
                     hint = f"Did you mean '{close[0]}'?" if close else "Known fix kinds: " + ", ".join(names) + "."
                     raise self._error(f"Check '{check_id}' has an unknown fix.kind '{fix_kind}'.", section.entries["fix.kind"].line, hint) from None
-                fix_kind = fixer_entry.name if fixer_entry.package == VANILLA_PACKAGE else fixer_entry.qualified
+                fix_kind = fixer_entry.name if fixer_entry.package == BUILTIN_PACKAGE else fixer_entry.qualified
                 fixer_languages: tuple[str, ...] = self.fixer_languages.get(fix_kind, ("*",))
                 if "*" not in fixer_languages and self.language not in fixer_languages:
                     raise self._error(f"Fixer {fixer_entry.qualified} does not support language {self.language}.", section.entries["fix.kind"].line,
@@ -1149,7 +1131,7 @@ class RuleFileReader:
             category=category,
             name=name,
             source=self.display,
-            origin="builtin" if package == VANILLA_PACKAGE else "custom" if package == PROJECT_PACKAGE else f"addon:{package}",
+            origin="builtin" if package == BUILTIN_PACKAGE else "custom" if package == PROJECT_PACKAGE else f"addon:{package}",
             code=rule.text("code") or epitech.ref or rule_id,
             title=rule.text("title") or name.replace("_", " ").capitalize(),
             summary=rule.text("summary") or "",
@@ -1204,7 +1186,7 @@ def reader_registries(addons: Any) -> dict[str, Any]:
         "primitives": addons.primitives,
         "fixers": addons.fixer_names,
         "languages": addons.languages,
-        "packages": MappingProxyType({VANILLA_PACKAGE: PROGRAM_VERSION, **addons.versions}),
+        "packages": MappingProxyType({BUILTIN_PACKAGE: PROGRAM_VERSION, **addons.versions}),
         "fixer_languages": addons.fixer_languages,
     }
 

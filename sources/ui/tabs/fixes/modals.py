@@ -4,14 +4,8 @@ from textual import on
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Label, Static
 
+from sources.constants import ANSWER_REVIEW, ANSWER_WRITE
 from sources.ui.modals.dialogs import ConfirmModal
-
-
-# Result of FixAllModal when the user writes the fixes.
-ANSWER_WRITE: str = "write"
-
-# Result of FixAllModal when the user opens Fixes > Session instead (ui/04 UIK-18).
-ANSWER_REVIEW: str = "review"
 
 
 class FixAllModal(ConfirmModal):

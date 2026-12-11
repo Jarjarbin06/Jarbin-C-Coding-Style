@@ -7,8 +7,15 @@ from textual import on
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Checkbox, Input, Label, RadioButton, RadioSet, Select, Static
 
+from sources.constants import (
+    CLIPBOARD_FORMATS,
+    CLIPBOARD_LIMIT,
+    EXTRA_PENDING_EXPORT,
+    FORMAT_EXTENSIONS,
+    NO_EXPLAIN_FORMATS,
+)
 from sources.ui.widgets.check_tile import PlainText
-from sources.ui.backend.check import CLIPBOARD_FORMATS, CLIPBOARD_LIMIT, FORMAT_EXTENSIONS, NO_EXPLAIN_FORMATS, ExportRequest, ExportTarget
+from sources.ui.backend.check import ExportRequest, ExportTarget
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.keymap import keys_of
 from sources.ui.modals.dialogs import JccsModal
@@ -23,9 +30,6 @@ EXPORT_FORMATS: tuple[str, ...] = ("text", "json", "junit", "sarif", "github", "
 
 # Key of the last targets of the project (kept for the session).
 EXTRA_TARGETS: str = "export.targets"
-
-# Key of the export waiting for the next report (`Run and export`).
-EXTRA_PENDING_EXPORT: str = "export.pending"
 
 # Group modes of a text export.
 TEXT_GROUPS: tuple[str, ...] = ("file", "rule", "severity")

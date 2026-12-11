@@ -9,7 +9,8 @@ from typing import Any
 
 from jccs_api.fixers import Edit, FixContext, Fixer
 from jccs_api.primitives import ArgumentSpec
-from jccs_cpp.fixers.common import LANGUAGES, analysed, diagnostic_position, whitespace_edits
+from jccs_cpp.constants import LANGUAGES
+from jccs_cpp.fixers.common import analysed, diagnostic_position, whitespace_edits
 from jccs_cpp.primitives.layout import (
     BlankLines, BracePlacement, DeclaratorLayout, DirectiveLayout, Indentation, Issue, Spacing, blank_line_issues,
     brace_placement_issues, declarator_issues, directive_issues, indentation_issues, issues_at, merged, spacing_issues,

@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from itertools import groupby
 
 from sources.analysis.source import SourceFile
-from sources.constants import EXPLAIN_INDENT, LEVEL_EXTREME_SILENT, LEVEL_NORMAL, LEVEL_SILENT
+from sources.constants import EXPLAIN_INDENT, LEVEL_EXTREME_SILENT, LEVEL_NORMAL, LEVEL_SILENT, SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
 from sources.engine.outcome import LimitsVerdict, limits_sentence
 from sources.enums import ExitCode, GroupBy, SeverityLevel
@@ -148,9 +148,6 @@ def _grouped(view: ReportView, items: tuple[Diagnostic, ...], style: Style, exce
     return lines
 
 
-# Order of the severity blocks (`--group-by severity`).
-SEVERITY_BLOCKS: tuple[SeverityLevel, ...] = (SeverityLevel.FATAL, SeverityLevel.MAJOR, SeverityLevel.MINOR, SeverityLevel.INFO)
-
 # Word naming the hidden groups of each layout (`... 3 more rules hidden`).
 GROUP_WORDS: dict[GroupBy, str] = {GroupBy.FILE: "files", GroupBy.RULE: "rules", GroupBy.SEVERITY: "severities"}
 
@@ -198,7 +195,7 @@ def _natural_order(view: ReportView, keys: set[str], group_by: GroupBy) -> list[
             The groups, in order.
     """
     if group_by is GroupBy.SEVERITY:
-        return [level.value for level in SEVERITY_BLOCKS if level.value in keys]
+        return [level.value for level in SEVERITY_ORDER if level.value in keys]
     if group_by is GroupBy.RULE:
         counts: dict[str, int] = {}
         for item in view.findings + view.review_items:

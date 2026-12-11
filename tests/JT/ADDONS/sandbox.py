@@ -149,7 +149,7 @@ class AddonSandbox:
             version : str
                 Distribution version.
             replace : Mapping[str, str] | None
-                Text replacements applied to `addon.py` after the renaming.
+                Text replacements applied to `addon.py` after the renaming; every old text must be found.
 
             Returns
             ----------
@@ -162,6 +162,8 @@ class AddonSandbox:
             text = text.replace(FAKE_PACKAGE, package).replace("Fakefile", f"{name.title()}file").replace(FAKE_WORD, name)
             if path.endswith("/addon.py"):
                 for old, new in (replace or {}).items():
+                    if old not in text:
+                        raise ValueError(f"{old!r} not found in {path}")
                     text = text.replace(old, new)
             files[path.replace(FAKE_PACKAGE, package).replace(FAKE_WORD, name)] = text
         return self._write(name, version, files)

@@ -11,6 +11,7 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
+from jccs_cpp.constants import ADDON_NAME, CV_QUALIFIERS, LANGUAGES
 from jccs_cpp.errors import CppArgumentError
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
@@ -36,12 +37,6 @@ __all__ = [
 ]
 
 
-# Name of the addon whose `[addon:<name>]` settings the primitives read.
-ADDON_NAME: str = "cpp"
-
-# Language of every primitive of the family.
-LANGUAGES: tuple[str, ...] = ("cpp",)
-
 # Keywords that name a fundamental type (a declaration of one of them has no constructor).
 BUILTIN_TYPE_WORDS: frozenset[str] = frozenset({
     "void", "bool", "char", "char8_t", "char16_t", "char32_t", "wchar_t", "short", "int", "long", "signed", "unsigned",
@@ -50,9 +45,6 @@ BUILTIN_TYPE_WORDS: frozenset[str] = frozenset({
     "std::int8_t", "std::int16_t", "std::int32_t", "std::int64_t", "std::uint8_t", "std::uint16_t", "std::uint32_t",
     "std::uint64_t", "std::intptr_t", "std::uintptr_t",
 })
-
-# cv-qualifiers.
-CV_WORDS: frozenset[str] = frozenset({"const", "volatile"})
 
 # Keywords of a declaration that say nothing about its type (skipped by the const-position scan).
 NON_TYPE_SPECIFIERS: frozenset[str] = frozenset({
@@ -668,7 +660,7 @@ def _type_base(type_text: str) -> str:
             The base name.
     """
     text: str = type_text.split("<", 1)[0]
-    words: list[str] = [word for word in text.replace("\t", " ").split(" ") if word and word not in CV_WORDS and word != "typename"]
+    words: list[str] = [word for word in text.replace("\t", " ").split(" ") if word and word not in CV_QUALIFIERS and word != "typename"]
     return "".join(words).lstrip(":").lower()
 
 
@@ -1375,10 +1367,10 @@ class CppDeclarators(_UnitPrimitive):
                     skip_parens = 1
                 elif text in DECLARATOR_START:
                     return None
-                elif text in CV_WORDS:
+                elif text in CV_QUALIFIERS:
                     if seen_type:
                         return token
-                elif token.kind == "identifier" or (token.kind == "keyword" and text not in NON_TYPE_SPECIFIERS and text not in CV_WORDS):
+                elif token.kind == "identifier" or (token.kind == "keyword" and text not in NON_TYPE_SPECIFIERS and text not in CV_QUALIFIERS):
                     seen_type = True
             previous = token
         return None

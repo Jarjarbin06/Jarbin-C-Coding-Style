@@ -2,10 +2,8 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import build_source_file, detect_file_kind
+from sources.constants import GLOB_STRENGTH, NAME_STRENGTH, SHEBANG_STRENGTH
 from sources.languages.kinds import (
-    GLOB_STRENGTH,
-    NAME_STRENGTH,
-    SHEBANG_STRENGTH,
     VANILLA_KINDS,
     Claim,
     KindRegistry,

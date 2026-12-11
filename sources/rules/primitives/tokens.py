@@ -2,7 +2,7 @@ from collections.abc import Iterator, Mapping
 from types import MappingProxyType
 from typing import Any
 
-from sources.constants import DEFAULT_TOKEN_EXCLUDED_CONTEXTS
+from sources.constants import DEFAULT_TOKEN_EXCLUDED_CONTEXTS, TOKEN_KIND_CONTEXTS
 from sources.enums import ArgumentType, CodeContext, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.definition import CheckDefinition
@@ -106,8 +106,8 @@ class TokenForbid(Primitive):
         """
         for unit, vocabulary in run.language_units():
             kinds: frozenset[str] = generic.expand_tokens(vocabulary, run.parameters["kinds"])
-            excluded: set[str] = set(generic.TOKEN_KIND_CONTEXTS)
-            excluded.difference_update(context for context in generic.TOKEN_KIND_CONTEXTS if kinds & vocabulary.token_kinds_of(context))
+            excluded: set[str] = set(TOKEN_KIND_CONTEXTS)
+            excluded.difference_update(context for context in TOKEN_KIND_CONTEXTS if kinds & vocabulary.token_kinds_of(context))
             for token in unit.tokens:
                 if run.parameters["kinds"] and token.kind not in kinds:
                     continue

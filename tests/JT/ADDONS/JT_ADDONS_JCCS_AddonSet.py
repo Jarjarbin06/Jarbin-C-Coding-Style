@@ -4,9 +4,10 @@ from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.addons.addon_set import ADDON_ORIGIN_PREFIX, EMPTY_ADDONS, AddonSet, LoadedAddon, resolve_reference
+from sources.addons.addon_set import EMPTY_ADDONS, AddonSet, LoadedAddon, resolve_reference
 from sources.addons.discovery import AddonCandidate
 from sources.addons.loader import load_addons, parse_requirements
+from sources.constants import ADDON_ORIGIN_PREFIX
 from sources.enums import AddonSource
 from sources.errors.addons import AddonConflictError, AddonLoadError
 from sources.errors.base import error_message

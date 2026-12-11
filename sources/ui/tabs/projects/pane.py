@@ -8,12 +8,11 @@ from textual.containers import Horizontal, Vertical
 from textual.widget import Widget
 from textual.widgets import Button, Checkbox, DataTable, Input, Static
 
+from sources.constants import EVENT_HISTORY, EVENT_PROJECT, RELOAD_HISTORY
 from sources.ui.backend.project import ProjectListing, ProjectRow
-from sources.ui.console.runner import RELOAD_HISTORY
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState
 from sources.ui.modals.dialogs import ChoiceModal, TypedConfirmModal
 from sources.ui.modals.tools import FilePickerModal
-from sources.ui.session import EVENT_HISTORY, EVENT_PROJECT
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import MenuEntry, PaletteEntry, TabPane, textual_bindings
 from sources.ui.tabs.project.common import plain

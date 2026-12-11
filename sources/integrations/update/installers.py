@@ -10,7 +10,17 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from sources.constants import BACKUP_DIRECTORY_NAME, DISTRIBUTION_NAME, GIT_TIMEOUT, METHOD_GIT, METHOD_RELEASE
+from sources.constants import (
+    BACKUP_DIRECTORY_NAME,
+    DISTRIBUTION_NAME,
+    GIT_TIMEOUT,
+    INSTALLER_PIP,
+    INSTALLER_PIPX,
+    INSTALLER_UV,
+    METHOD_GIT,
+    METHOD_RELEASE,
+    UI_EXTRA_MODULE,
+)
 from sources.errors.environment import ProjectEnvironmentError
 from sources.integrations.git.repository import run_git
 from sources.integrations.update.addons import AddonDistribution
@@ -21,14 +31,8 @@ from sources.integrations.update.state import PreviousInstall
 METHOD_PYPI: str = "pypi"
 METHOD_UNKNOWN: str = "unknown"
 
-# Installers of a PyPI install.
-INSTALLER_PIPX: str = "pipx"
-INSTALLER_UV: str = "uv"
-INSTALLER_PIP: str = "pip"
-
 # Optional extra of `jccs ui`, and the module that tells whether it is installed (plan 12 section 3.4, DIST-09).
 UI_EXTRA: str = "ui"
-UI_EXTRA_MODULE: str = "textual"
 
 # Longest time given to an installer, in seconds.
 INSTALL_TIMEOUT: float = 900.0

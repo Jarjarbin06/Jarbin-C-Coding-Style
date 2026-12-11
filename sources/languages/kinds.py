@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from types import MappingProxyType
 
+from sources.constants import GLOB_STRENGTH, NAME_STRENGTH, OTHER_KIND, SHEBANG_STRENGTH
 from sources.enums import FileKind
 from sources.utils.globs import match_glob
 
@@ -12,14 +13,6 @@ KIND_SEPARATOR: str = ":"
 
 # Value of `applies_to` meaning every kind of every language, `other` included.
 ANY_KIND: str = "any"
-
-# Kind of a file no checked language claims.
-OTHER_KIND: str = FileKind.OTHER.value
-
-# Strength of a claim on an exact file name, a glob and a shebang (plan 20, section 3.2).
-NAME_STRENGTH: int = 3
-GLOB_STRENGTH: int = 2
-SHEBANG_STRENGTH: int = 1
 
 
 @dataclass(frozen=True, slots=True)

@@ -1089,8 +1089,7 @@ class SessionView(Vertical):
         pane: Any = self.jccs.pane("findings")
         opener = getattr(pane, "open_file", None)
         if callable(opener):
-            self.jccs.show_tab("findings")
-            opener(path, line)
+            self.jccs.show_tab("findings", then=lambda: opener(path, line))
             return
         self.jccs.toast("The File screen is not available yet.", "warning")
 

@@ -1,4 +1,5 @@
 import importlib
+import os
 import sys
 import tempfile
 from collections.abc import Iterator, Mapping
@@ -176,3 +177,60 @@ def addon_package(files: Mapping[str, str] = FAKE_FILES, overrides: Mapping[str,
             sys.path.remove(directory)
             for name in [name for name in sys.modules if name == package or name.startswith(package + ".")]:
                 del sys.modules[name]
+
+
+@contextmanager
+def restored_imports() -> Iterator[None]:
+    """
+        Restore `sys.path` on exit and forget the modules imported from the entries added meanwhile (an addon imported
+        from its source directory, like the official sample addon), so that no test sees what another one imported.
+        Modules of entries already on `sys.path` stay cached, so JCCS classes keep their identity.
+
+        Returns
+        ----------
+        Iterator[None]
+            Nothing.
+    """
+    saved_path: list[str] = list(sys.path)
+    saved_modules: set[str] = set(sys.modules)
+    try:
+        yield
+    finally:
+        added: tuple[str, ...] = tuple(str(Path(entry).resolve()) + os.sep for entry in sys.path if entry and entry not in saved_path)
+        sys.path[:] = saved_path
+        for name in [name for name in sys.modules if name not in saved_modules]:
+            location: str | None = getattr(sys.modules[name], "__file__", None)
+            if location is not None and str(Path(location).resolve()).startswith(added):
+                del sys.modules[name]
+        importlib.invalidate_caches()
+
+
+@contextmanager
+def environment(**values: str | None) -> Iterator[None]:
+    """
+        Set (str) or remove (None) some variables of `os.environ`, restored on exit.
+
+        Parameters
+        ----------
+        **values : str | None
+            Variables by name.
+
+        Returns
+        ----------
+        Iterator[None]
+            Nothing.
+    """
+    saved: dict[str, str | None] = {name: os.environ.get(name) for name in values}
+    try:
+        for name, value in values.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        yield
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value

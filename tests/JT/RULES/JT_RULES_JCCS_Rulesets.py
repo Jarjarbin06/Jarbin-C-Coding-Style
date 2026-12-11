@@ -182,9 +182,13 @@ def JT_codes_unique_per_language() -> None:
         error = expect_error(RuleDefinitionError, RuleCatalog, [first, custom], registry, custom_prefix="")
         if error is not None:
             Assertion("Code 'X-1'" in error_message(error) and "is already used by" in error_message(error), f"duplicated code: {error_message(error)!r}")
-        second: RuleDefinition = load_rule_file(root / "one" / "demo" / "sample.ini", root / "one", builtin=True, package="jccs", ruleset="two", language="c")
-        Assertion(second.code == "X-1", "fixture")
-        expect_error(RuleDefinitionError, RuleCatalog, [first, second], registry, custom_prefix="")
+        nested: RulesetRegistry = RulesetRegistry([_ruleset("one", "c", "X-"), _ruleset("two", "c", "X-A")])
+        shared: RuleDefinition = _set_rule(root, "one", "X-A1")
+        second: RuleDefinition = _set_rule(root, "two", "X-A1")
+        Assertion(shared.code == second.code == "X-A1" and shared.id != second.id, "fixture")
+        error = expect_error(RuleDefinitionError, RuleCatalog, [shared, second], nested, custom_prefix="", message="code shared by two sets accepted")
+        if error is not None:
+            Assertion("Code 'X-A1'" in error_message(error) and "is already used by 'jccs:one/demo/sample'" in error_message(error), f"code of two sets: {error_message(error)!r}")
 
 
 def JT_default_set() -> None:
