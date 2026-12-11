@@ -120,8 +120,8 @@ used by the [JSON output](#use-the-json-output).
 `git ls-remote`, and a failure is a `warning`, never an `error`. Online, its line reads one of:
 
 ```text
-  ok       update                3.0.0 is the latest release
-  warning  update                <version> is available (running 3.0.0)
+  ok       update                3.1.0 is the latest release
+  warning  update                <version> is available (running 3.1.0)
   warning  update                could not check for updates: git ls-remote failed: fatal: Could not read from remote repository
 ```
 
@@ -361,7 +361,7 @@ jccs doctor --offline --only global --json
 ```json
 {
   "schema_version": 2,
-  "jccs_version": "3.0.0",
+  "jccs_version": "3.1.0",
   "root": "/home/user/project",
   "offline": true,
   "groups": [

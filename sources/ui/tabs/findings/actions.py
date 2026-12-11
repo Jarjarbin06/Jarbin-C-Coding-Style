@@ -3,9 +3,10 @@ from importlib import import_module
 from pathlib import Path
 from typing import Any
 
+from sources.constants import EXTRA_GIT
 from sources.ui.backend.check import FindingRow
 from sources.ui.run_settings import RunSettings, current, restore
-from sources.ui.tabs.findings.model import EXTRA_GIT, ViewFilters, save_settings, set_view_filters
+from sources.ui.tabs.findings.model import ViewFilters, save_settings, set_view_filters
 
 
 # Module of the Fixes tab actions (owned by the Fixes area, ui/04 section 7).
@@ -133,11 +134,14 @@ def show_filtered(app: Any, filters: ViewFilters, *, since_last: bool | None = N
     if since_last is not None and current(app.session).since_last != since_last:
         save_settings(app, current(app.session).changed(since_last=since_last), keep_preset=False)
     pane: Any = app.pane("findings")
-    if hasattr(pane, "show_table"):
-        pane.show_table()
-    if hasattr(pane, "reload_view"):
-        pane.reload_view()
-    app.show_tab("findings")
+
+    def show() -> None:
+        if hasattr(pane, "show_table"):
+            pane.show_table()
+        if hasattr(pane, "reload_view"):
+            pane.reload_view()
+        app.show_tab("findings")
+    app.when_pane_ready("findings", show)
 
 
 def open_file(app: Any, path: str, line: int | None = None) -> None:
@@ -158,11 +162,8 @@ def open_file(app: Any, path: str, line: int | None = None) -> None:
         None
             Nothing.
     """
-    if not app.show_tab("findings"):
-        return
     pane: Any = app.pane("findings")
-    if hasattr(pane, "open_file"):
-        pane.open_file(path, line)
+    app.show_tab("findings", then=lambda: pane.open_file(path, line) if hasattr(pane, "open_file") else None)
 
 
 def open_export(app: Any, *, rows: str = "report") -> None:
@@ -289,7 +290,7 @@ def disable_rules_for_files(app: Any, rows: list[FindingRow]) -> None:
         None
             Nothing.
     """
-    from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
+    from sources.constants import RELOAD_PROJECT, RELOAD_REPORT
     from sources.ui.jobs import Job, JobKind, JobSpec
     from sources.ui.modals.tools import DiffPreviewModal, Hunk
 

@@ -3,10 +3,9 @@ from pathlib import Path
 from typing import Any
 
 from sources.addons.addon_set import EMPTY_ADDONS, AddonSet
-from sources.addons.discovery import DISABLE_ADDONS_VARIABLE
 from sources.addons.loader import load_addons, run_disabled
 from sources.addons.versions import Requirement, parse_requirement
-from sources.constants import GLOBAL_CONFIG_FILE_NAME, VANILLA_LANGUAGES
+from sources.constants import DISABLE_ADDONS_VARIABLE, GLOBAL_CONFIG_FILE_NAME, VANILLA_LANGUAGES
 from sources.errors.base import JccsError
 from sources.errors.environment import ProjectEnvironmentError
 

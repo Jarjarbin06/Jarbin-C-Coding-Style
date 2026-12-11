@@ -8,8 +8,8 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widget import Widget
 from textual.widgets import Button, DataTable, Static
 
+from sources.constants import EVENT_CONFIG, EVENT_PROJECT
 from sources.ui.jobs import Job, JobKind, JobSpec
-from sources.ui.session import EVENT_CONFIG, EVENT_PROJECT
 from sources.ui.tabs.system.common import SystemView, scope_bindings
 from sources.ui.tabs.system.viewers import JsonViewerModal, TextViewerModal, ask_path
 

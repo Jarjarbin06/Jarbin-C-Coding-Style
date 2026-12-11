@@ -6,15 +6,12 @@
 from collections.abc import Mapping
 from typing import Any
 
-from jccs_sample.addon import ADDON, DEFAULT_MAX_STATEMENTS
+from jccs_sample.addon import ADDON
+from jccs_sample.constants import DEFAULT_MAX_STATEMENTS, MAX_STATEMENTS_KEY
 from jccs_sample.errors import SampleSettingsError
 
 
-__all__ = ["MAX_STATEMENTS_KEY", "validate_settings"]
-
-
-# Key of `[addon:sample]` that holds the statement limit.
-MAX_STATEMENTS_KEY: str = "max_statements"
+__all__ = ["validate_settings"]
 
 
 def validate_settings(values: Mapping[str, Any]) -> None:

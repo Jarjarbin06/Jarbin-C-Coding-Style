@@ -1,6 +1,6 @@
 from sources.outputs.terminal.style import Style
 from sources.rules.definition import RuleDefinition
-from sources.rules.payload import RULE_JSON_SCHEMA_VERSION, RuleState, argument_text, render_rule_json, render_rules_json, rule_object
+from sources.rules.payload import RuleState, argument_text, render_rule_json, render_rules_json, rule_object
 
 
 # Widest code column of a rule listing (longer codes overflow it).
@@ -8,7 +8,7 @@ MAX_CODE_WIDTH: int = 6
 
 # Names kept importable from this module (the JSON payloads moved to sources/rules/payload.py, plan ui/06 UIR-18).
 __all__: list[str] = [
-    "MAX_CODE_WIDTH", "RULE_JSON_SCHEMA_VERSION", "RuleState", "argument_text", "render_rule_json", "render_rule_text",
+    "MAX_CODE_WIDTH", "RuleState", "argument_text", "render_rule_json", "render_rule_text",
     "render_rules_json", "render_rules_text", "rule_object",
 ]
 

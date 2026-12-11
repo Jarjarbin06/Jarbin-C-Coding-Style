@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 import subprocess
@@ -11,7 +12,7 @@ from sources.enums import PromptShell, PromptSymbols, RunState
 from sources.integrations.shell.snippets import render_snippet
 from sources.integrations.shell.status import PromptStatus, find_status, parse_status, render_segment
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
-from tests.JT.helpers import suite_exit_code
+from tests.JT.helpers import program_command, require, suite_exit_code
 
 
 # Header every sample C file starts with (C-G1).
@@ -35,10 +36,28 @@ SHELL_RUNS: dict[str, tuple[list[str], str]] = {
         "print -r -- \"$JCCS_PROMPT|$JCCS_PROMPT_FAIL|0|${{(%)PROMPT}}|$precmd_functions\""
     )),
     "fish": (["fish", "--no-config", "-c"], (
-        "source {snippet}; cd {directory}; emit fish_prompt; "
-        "echo \"$JCCS_PROMPT|$JCCS_PROMPT_FAIL|0|\"(fish_right_prompt)\"|_jccs_prompt\""
+        "source {snippet}; cd {directory}; emit fish_prompt; set right (fish_right_prompt); "
+        "echo \"$JCCS_PROMPT|$JCCS_PROMPT_FAIL|0|$right|_jccs_prompt\""
     )),
 }
+
+
+def _shell_env(home: Path) -> dict[str, str]:
+    """
+        Environment of the real shells: PATH and a UTF-8 locale only, a temporary HOME, so that no start-up file,
+        BASH_ENV or fish universal variable of the machine is read.
+
+        Parameters
+        ----------
+        home : Path
+            Temporary HOME.
+
+        Returns
+        ----------
+        dict[str, str]
+            The environment.
+    """
+    return {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(home), "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"}
 
 
 def _project(directory: str, files: dict[str, str]) -> Path:
@@ -229,6 +248,8 @@ def JT_prompt_snippets_in_shells() -> None:
         (root / "project" / ".JCCS").mkdir()
         (root / "project" / ".JCCS" / "status").write_text(f"fail 3 1 80 {int(time.time())} full\n", encoding="ascii")
         (root / "outside").mkdir()
+        (root / "home").mkdir()
+        env: dict[str, str] = _shell_env(root / "home")
         for shell, (command, script) in SHELL_RUNS.items():
             if shutil.which(command[0]) is None:
                 Assertion(True, f"{shell} not installed: skipped")
@@ -236,7 +257,9 @@ def JT_prompt_snippets_in_shells() -> None:
             snippet: Path = root / f"snippet.{shell}"
             snippet.write_text(render_snippet(PromptShell(shell), PromptSymbols.UNICODE, "9.9.9"), encoding="utf-8")
             line: str = script.format(snippet=snippet, directory=root / "project" / "src")
-            output: str = subprocess.run([*command, line], capture_output=True, text=True, check=False, timeout=30).stdout.strip()
+            completed = subprocess.run([*command, line], capture_output=True, text=True, check=False, timeout=30, env=env)
+            Assertion(completed.returncode == 0 and completed.stderr == "", f"{shell}: shell failed: {completed.stderr!r}")
+            output: str = completed.stdout.strip()
             segment, fail, kept, prompt, hooks = output.split("|")
             Assertion.eq((segment, fail), ("JCCS(✘ 3)", "JCCS(✘ 3)"), f"{shell}: segment")
             if shell == "bash":
@@ -245,8 +268,10 @@ def JT_prompt_snippets_in_shells() -> None:
             Assertion.eq(prompt.count("✘"), 1, f"{shell}: segment added twice")
             Assertion.eq(hooks.count("_jccs_prompt"), 1, f"{shell}: hook added twice")
             outside: str = script.format(snippet=snippet, directory=root / "outside")
-            result: str = subprocess.run([*command, outside], capture_output=True, text=True, check=False, timeout=30).stdout.strip()
-            Assertion.eq(result.split("|")[0], "", f"{shell}: segment outside a project")
+            outside_run = subprocess.run([*command, outside], capture_output=True, text=True, check=False, timeout=30, env=env)
+            fields: list[str] = outside_run.stdout.strip().split("|")
+            Assertion(outside_run.returncode == 0 and len(fields) == 5, f"{shell}: run outside a project failed: {outside_run.stdout!r} {outside_run.stderr!r}")
+            Assertion.eq(fields[0], "", f"{shell}: segment outside a project")
 
 
 def JT_prompt_snippet_p10k() -> None:
@@ -258,24 +283,24 @@ def JT_prompt_snippet_p10k() -> None:
         None
             Nothing.
     """
-    if shutil.which("zsh") is None:
-        Assertion(True, "zsh not installed: skipped")
-        return
     with tempfile.TemporaryDirectory() as directory:
         root: Path = Path(directory).resolve()
         (root / ".JCCS").mkdir()
+        (root / "home").mkdir()
+        env: dict[str, str] = _shell_env(root / "home")
         snippet: Path = root / "snippet.zsh"
         snippet.write_text(render_snippet(PromptShell.P10K, PromptSymbols.UNICODE, "9.9.9"), encoding="utf-8")
         for line, expected in ((f"fail 4 0 70 {int(time.time())} full", "-f 1 -t JCCS(✘ 4)"), (f"pass 0 0 100 {int(time.time())} full", "-f 2 -t JCCS(✔)")):
             (root / ".JCCS" / "status").write_text(line + "\n", encoding="ascii")
             script: str = f"p10k() {{ print -r -- \"${{@:2}}\"; }}; source {snippet}; cd {root}; prompt_jccs; instant_prompt_jccs"
-            output: list[str] = subprocess.run(["zsh", "-f", "-c", script], capture_output=True, text=True, check=False, timeout=30).stdout.splitlines()
+            output: list[str] = subprocess.run(["zsh", "-f", "-c", script], capture_output=True, text=True, check=False, timeout=30, env=env).stdout.splitlines()
             Assertion.eq(output, [expected, expected], f"p10k segment of {line.split()[0]}")
 
 
 def JT_prompt_snippet_budget() -> None:
     """
-        A hook takes well under a millisecond: 1000 runs from a project subdirectory in under one second (bash, zsh).
+        A hook takes well under a millisecond: 1000 runs from a project subdirectory cost under one second more than
+        the same shell without the loop (bash, zsh), and every run succeeds.
 
         Returns
         ----------
@@ -288,9 +313,11 @@ def JT_prompt_snippet_budget() -> None:
         deep.mkdir(parents=True)
         (root / ".JCCS").mkdir()
         (root / ".JCCS" / "status").write_text(f"pass 0 0 100 {int(time.time())} full\n", encoding="ascii")
+        (root / "home").mkdir()
+        env: dict[str, str] = _shell_env(root / "home")
         loops: dict[str, list[str]] = {
-            "bash": ["bash", "--norc", "--noprofile", "-c", "source {snippet}; cd {deep}; for i in {{1..1000}}; do _jccs_prompt; done"],
-            "zsh": ["zsh", "-f", "-c", "source {snippet}; cd {deep}; for i in {{1..1000}}; do _jccs_prompt; done"],
+            "bash": ["bash", "--norc", "--noprofile", "-c"],
+            "zsh": ["zsh", "-f", "-c"],
         }
         for shell, command in loops.items():
             if shutil.which(shell) is None:
@@ -298,9 +325,16 @@ def JT_prompt_snippet_budget() -> None:
                 continue
             snippet: Path = root / f"snippet.{shell}"
             snippet.write_text(render_snippet(PromptShell(shell), PromptSymbols.UNICODE, "9.9.9"), encoding="utf-8")
-            started: float = time.perf_counter()
-            subprocess.run([*command[:-1], command[-1].format(snippet=snippet, deep=deep)], capture_output=True, check=False, timeout=60)
-            Assertion(time.perf_counter() - started < 1.0, f"{shell}: 1000 hooks took more than 1 s")
+            setup: str = f"source {snippet} || exit 3; cd {deep} || exit 3; "
+            check: str = "_jccs_prompt || exit 4; [ \"$JCCS_PROMPT\" = \"JCCS(✔)\" ] || exit 5; "
+            loop: str = "for i in {1..1000}; do _jccs_prompt || exit 6; done"
+            durations: list[float] = []
+            for script in (setup + check, setup + check + loop):
+                started: float = time.perf_counter()
+                completed = subprocess.run([*command, script], capture_output=True, text=True, check=False, timeout=60, env=env)
+                durations.append(time.perf_counter() - started)
+                Assertion(completed.returncode == 0 and completed.stderr == "", f"{shell}: hook failed (exit {completed.returncode}): {completed.stderr!r}")
+            Assertion(durations[1] - durations[0] < 1.0, f"{shell}: 1000 hooks took more than 1 s ({durations[1] - durations[0]:.3f} s)")
 
 
 # ---------------------------------------------------------------------------
@@ -310,6 +344,7 @@ def JT_prompt_snippet_budget() -> None:
 # Test group of sources/subcommands/prompt/, sources/integrations/shell/ and the status written by check.
 JTT_JCCS_APPLICATION_Prompt: JarTest = JarTest()
 JTT_JCCS_APPLICATION_Prompt.fetch()
+require(JTT_JCCS_APPLICATION_Prompt, "JT_prompt_snippet_p10k", program_command("zsh"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION_Prompt.run()

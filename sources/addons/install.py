@@ -1,4 +1,4 @@
-from sources.addons.discovery import DISTRIBUTION_PREFIX
+from sources.constants import DISTRIBUTION_PREFIX
 
 
 def install_command(name: str, target: object | None = None) -> str:
@@ -18,8 +18,8 @@ def install_command(name: str, target: object | None = None) -> str:
         str
             The command.
     """
-    from sources.constants import INSTALL_ROOT
-    from sources.integrations.update.installers import INSTALLER_PIP, INSTALLER_PIPX, INSTALLER_UV, METHOD_GIT, detect_install
+    from sources.constants import INSTALL_ROOT, INSTALLER_PIP, INSTALLER_PIPX, INSTALLER_UV
+    from sources.integrations.update.installers import METHOD_GIT, detect_install
 
     distribution: str = DISTRIBUTION_PREFIX + name
     if target is None:

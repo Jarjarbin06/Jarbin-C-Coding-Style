@@ -5,18 +5,12 @@ from typing import Any
 
 from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile
+from sources.constants import ANSWER_ALL, ANSWER_FILE, ANSWER_NO, ANSWER_QUIT, ANSWER_YES
 from sources.engine.plan import ActivePlan
 from sources.engine.runner import RunResult, run_plan
 from sources.fixers.engine import FileFixResult, FixOptions, FixOutcome, RejectedFix, collect_fixes, fix_file
 from sources.fixers.model import Fix
 
-
-# Answers of the interactive question (plan 07, section 12.3).
-ANSWER_YES: str = "y"
-ANSWER_NO: str = "n"
-ANSWER_FILE: str = "a"
-ANSWER_ALL: str = "A"
-ANSWER_QUIT: str = "q"
 
 # Identity of a fix across passes: path, rule, check, message and the text of its line without blanks (positions move
 # when earlier fixes change the file; the text of a line only loses or gains whitespace with safe fixes).

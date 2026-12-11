@@ -1,5 +1,5 @@
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -16,9 +16,17 @@ from sources.configs.project import (
     load_project_config_file,
     resolve_config_argument,
 )
-from sources.constants import CACHE_FILE_NAME, PROJECT_DIRECTORY_NAME, SEVERITY_RANK, VANILLA_LANGUAGES
+from sources.constants import (
+    CACHE_FILE_NAME,
+    INTERNAL_CODE_PREFIX,
+    OTHER_KIND,
+    PROJECT_DIRECTORY_NAME,
+    SEVERITY_RANK,
+    VANILLA_LANGUAGES,
+)
 from sources.services import Services
 from sources.diagnostics.model import Diagnostic
+from sources.engine.forecast import RunForecast
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
@@ -29,10 +37,6 @@ from sources.errors.config import ProjectConfigError
 from sources.errors.environment import ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_any_glob
-
-
-# Prefix of the internal diagnostics of JCCS (crashes, skipped files...), never hidden by --min-severity.
-INTERNAL_PREFIX: str = "jccs/"
 
 
 # Usual file suffixes of well-known addon languages, to count their files when their addon is disabled (the claims of
@@ -83,6 +87,9 @@ class CheckOptions:
             `--no-addons`: load no addon, check the vanilla languages only (plan 18, section 6.1).
         services : Any
             `Services` used to find the addons (environment, injected candidates); None: the process.
+        on_forecast : Callable[[RunForecast], None] | None
+            Called once the files to analyse are known, before the analysis (not under `--stdin`): `jccs check`
+            warns about a long run with it.
     """
 
     targets: tuple[Path, ...] = ()
@@ -102,6 +109,7 @@ class CheckOptions:
     rulesets: tuple[str, ...] = ()
     no_addons: bool = False
     services: Any = None
+    on_forecast: Callable[[RunForecast], None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,7 +293,7 @@ def hide_below(report: CheckReport, requested: SeverityLevel) -> CheckReport:
     kept: tuple[Diagnostic, ...] = tuple(
         item for item in report.result.diagnostics
         if SEVERITY_RANK[item.severity] >= SEVERITY_RANK[minimum]
-        or item.rule_id.startswith(INTERNAL_PREFIX)
+        or item.rule_id.startswith(INTERNAL_CODE_PREFIX)
         or counts_toward_failure(item, report.fail_on, report.strict_heuristics)
     )
     hidden: int = len(report.result.diagnostics) - len(kept)
@@ -460,7 +468,7 @@ def _without_caches(root: Path, paths: list[str], directories: Iterable[Path | N
     return [path for path in paths if not any(path.startswith(prefix) for prefix in prefixes)]
 
 
-def _analysed_files(root: Path, project: ProjectContext, settings: CheckOptions, include: tuple[str, ...], buffered: str | None) -> list[str]:
+def _analysed_files(root: Path, files: Iterable[str], settings: CheckOptions, include: tuple[str, ...], buffered: str | None) -> list[str]:
     """
         Files of the project to analyse: under the targets, matching the `include` globs and the restriction
         (`--changed`), or only the buffer of `--stdin`.
@@ -469,8 +477,8 @@ def _analysed_files(root: Path, project: ProjectContext, settings: CheckOptions,
         ----------
         root : Path
             Project root.
-        project : ProjectContext
-            The project.
+        files : Iterable[str]
+            Files of the project (`ProjectContext.files`, or the loaded files before the project is built).
         settings : CheckOptions
             Run settings (targets, restriction).
         include : tuple[str, ...]
@@ -498,12 +506,71 @@ def _analysed_files(root: Path, project: ProjectContext, settings: CheckOptions,
             except ValueError:
                 continue
     analysed: list[str] = [
-        path for path in project.files
+        path for path in files
         if (not prefixes or any(not prefix or path == prefix or path.startswith(prefix + "/") for prefix in prefixes))
         and (not include or match_any_glob(path, include))
         and (allowed is None or path in allowed)
     ]
     return [buffered] if buffered is not None else analysed
+
+
+def _language_files(paths: list[str], contents: Mapping[str, bytes], registry: Any, checked: Iterable[str], file_kinds: Any) -> list[str]:
+    """
+        The files that a language of the run analyses (their kind is not `other`), as the project context classifies
+        them: the others (documentation, scripts, files of unchecked languages) only get the cheap repository checks.
+
+        Parameters
+        ----------
+        paths : list[str]
+            Files to analyse.
+        contents : Mapping[str, bytes]
+            Loaded contents (the first bytes decide shebang claims).
+        registry : Any
+            Language registry of the run (`AddonSet.languages`), None for the vanilla languages.
+        checked : Iterable[str]
+            Checked languages.
+        file_kinds : Any
+            `[files]` entries of the configuration.
+
+        Returns
+        ----------
+        list[str]
+            The files of a checked language.
+    """
+    from sources.languages.kinds import assign_kind
+    from sources.languages.registry import VANILLA_LANGUAGES as VANILLA_REGISTRY
+
+    kinds: Any = (registry if registry is not None else VANILLA_REGISTRY).kinds
+    languages: tuple[str, ...] = tuple(checked)
+    entries: tuple[tuple[str, str], ...] = tuple(file_kinds)
+    return [path for path in paths
+            if assign_kind(path, contents.get(path, b"")[:256], registry=kinds, languages=languages, files=entries) != OTHER_KIND]
+
+
+def _forecast(root: Path, files: list[str], contents: Mapping[str, bytes], store: Any) -> RunForecast:
+    """
+        What a run is about to analyse: the files, how many have an entry in the result cache, and the size of the
+        others (`RunForecast`).
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        files : list[str]
+            Files to analyse.
+        contents : Mapping[str, bytes]
+            Loaded contents.
+        store : Any
+            Open result cache (`CacheStore`), or None.
+
+        Returns
+        ----------
+        RunForecast
+            The forecast.
+    """
+    known: set[str] = store.known_paths() if store is not None else set()
+    new_bytes: int = sum(len(contents.get(path, b"")) for path in files if path not in known)
+    return RunForecast(root, len(files), new_bytes, sum(1 for path in files if path in known))
 
 
 def analysis_settings(config: ProjectConfig, languages: Iterable[str] | None = None) -> str:
@@ -683,12 +750,15 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
     store, problem = open_cache(cache_directory, writable=settings.buffer is None, addons=addons)
     statistics: CacheStatistics = CacheStatistics(cache_directory, problem=problem)
     try:
+        if settings.on_forecast is not None and buffered is None:
+            analysed_paths: list[str] = _analysed_files(root, (path for path in contents if path not in skipped), settings, include, None)
+            settings.on_forecast(_forecast(root, _language_files(analysed_paths, contents, registry, languages.checked, config.files), contents, store))
         context: dict[str, Any] = {"languages": registry, "checked": languages.checked, "file_kinds": config.files,
                                    "addon_settings": config.addon_settings, "project_files": project_files}
         cached: CachedProject | None = load_project(contents, root=str(root), skipped=skipped, store=store, **context) if store is not None else None
         project: ProjectContext = cached.project if cached is not None else build_project_context(contents, root=str(root), skipped=skipped, **context)
         watch.lap("analyze")
-        analysed: list[str] = _analysed_files(root, project, settings, include, buffered)
+        analysed: list[str] = _analysed_files(root, project.files, settings, include, buffered)
         result: RunResult
         hits: int = 0
         if store is not None and cached is not None:

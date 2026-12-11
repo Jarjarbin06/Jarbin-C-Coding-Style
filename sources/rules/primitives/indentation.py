@@ -4,6 +4,7 @@ from sources.analysis.source import Line
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import CLOSING_TEXTS
 from sources.enums import ArgumentType, Layer, NodeKind, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.primitives.base import CheckRun, Finding, Primitive
@@ -12,9 +13,6 @@ from sources.rules.primitives.layout import first_code_of_line, starts_line
 
 # Control statements whose body is indented one level deeper when it is not a block.
 BODY_OWNERS: frozenset[NodeKind] = frozenset({NodeKind.WHILE_STATEMENT, NodeKind.FOR_STATEMENT, NodeKind.DO_STATEMENT, NodeKind.SWITCH_STATEMENT})
-
-# Tokens that may close a construct at the indentation of the statement that opened it.
-CLOSING_TEXTS: frozenset[str] = frozenset({"}", ")", "]"})
 
 
 def _leading(line: Line) -> str:

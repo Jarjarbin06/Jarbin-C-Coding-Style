@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from sources.constants import PACKAGE_SEPARATOR
 from sources.enums import (
     BananaSupport,
     CodeContext,
@@ -16,7 +17,7 @@ from sources.enums import (
     StorageFilter,
 )
 from sources.rules.arguments import ArgumentSpec
-from sources.rules.rulesets import PACKAGE_SEPARATOR, StandardInfo
+from sources.rules.rulesets import StandardInfo
 
 
 @dataclass(frozen=True, slots=True)

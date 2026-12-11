@@ -22,6 +22,7 @@ print name
 |-----------------------------|--------------------------------------------------------------------------------------------------------|
 | `pyproject.toml`            | Distribution `jccs-sample`, entry point `sample = "jccs_sample.addon:ADDON"`                           |
 | `jccs_sample/addon.py`      | The manifest: language, lazy references, rulesets, presets, config key, settings validator             |
+| `jccs_sample/constants.py`  | Constants shared by several modules: `MAX_STATEMENTS_KEY`, `DEFAULT_MAX_STATEMENTS`, `KEYWORD_KIND`    |
 | `jccs_sample/frontend.py`   | Lossless tokenizer, `SampleFrontend` and its fix verifier                                              |
 | `jccs_sample/primitives.py` | `keyword_case` (tokens) and `statement_count` (reads `[addon:sample]`)                                 |
 | `jccs_sample/fixers.py`     | `lowercase_keyword`                                                                                    |

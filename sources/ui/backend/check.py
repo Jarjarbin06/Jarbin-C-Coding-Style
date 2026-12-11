@@ -10,37 +10,19 @@ from typing import Any
 
 from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
-from sources.constants import ROOT_COMMAND
+from sources.constants import ANY_RULE, INTERNAL_CODE_PREFIX, ROOT_COMMAND, SEVERITY_NAMES_ASCENDING
 from sources.engine.api import CheckReport
 from sources.enums import ExitCode
 from sources.services import Services
 from sources.ui.jobs import JobContext, JobResult
-from sources.ui.run_settings import ANY_RULE, SEVERITIES, ConfigValues
+from sources.ui.run_settings import ConfigValues
 
-
-# Severity order of the UI, most severe first (`F`, `M`, `m`, `i`).
-SEVERITY_LETTERS: dict[str, str] = {"fatal": "F", "major": "M", "minor": "m", "info": "i"}
-
-# Prefix of the internal diagnostics of JCCS.
-INTERNAL_PREFIX: str = "jccs/"
 
 # Number of recorded runs of the Overview trend (plan 17 section 5.2).
 TREND_RUNS: int = 30
 
-# Largest text copied to the clipboard by an export (ui/04 section 5.10).
-CLIPBOARD_LIMIT: int = 1024 * 1024
-
 # Number of tags of the ref picker (ui/04 section 3.1).
 REF_TAGS: int = 20
-
-# Extension of each report format, for default export paths.
-FORMAT_EXTENSIONS: dict[str, str] = {"text": "txt", "json": "json", "junit": "xml", "sarif": "sarif", "github": "txt", "html": "html"}
-
-# Formats an export can copy to the clipboard instead of writing a file.
-CLIPBOARD_FORMATS: frozenset[str] = frozenset({"text", "json", "github"})
-
-# Formats that ignore explanations.
-NO_EXPLAIN_FORMATS: frozenset[str] = frozenset({"junit", "github"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,7 +186,7 @@ class FindingRow:
             bool
                 True for an internal code.
         """
-        return self.rule_id.startswith(INTERNAL_PREFIX)
+        return self.rule_id.startswith(INTERNAL_CODE_PREFIX)
 
 
 @dataclass(frozen=True, slots=True)
@@ -603,7 +585,8 @@ class CheckBackend:
                 reference, problem = self._read_reference(arguments, services)
                 context.check_cancelled()
                 context.progress("analyze")
-                code: ExitCode = run_check(arguments, services, observe=lambda analysed, shown: reports.append((analysed, shown)))
+                code: ExitCode = run_check(arguments, services, observe=lambda analysed, shown: reports.append((analysed, shown)),
+                                           notice=context.notice)
             except JccsError as error:
                 report_error(services, error)
                 return JobResult(error.exit_code, CheckRun(None, None))
@@ -741,7 +724,7 @@ class CheckBackend:
                 language=rule.language if rule is not None else (source.language if (source := report.project.files.get(item.location.path)) is not None else ""),
             ))
         minimum: SeverityLevel = effective_min_severity(SeverityLevel(min_severity), report.fail_on)
-        rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITIES)}
+        rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITY_NAMES_ASCENDING)}
         shown: tuple[FindingRow, ...] = tuple(row for row in rows if rank[row.severity] >= rank[minimum.value] or row.internal or row.counted)
         since: SinceLastInfo = self._since(run, rows, shown, minimum.value)
         outcome: Any = report.outcome
@@ -790,7 +773,7 @@ class CheckBackend:
         now: set[str] = {row.fingerprint for row in rows}
         analysed_paths: set[str] = set(run.analysed.result.files_analyzed) if run.analysed is not None else set()
         new_indexes: frozenset[int] = frozenset(row.index for row in rows if row.fingerprint not in known)
-        rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITIES)}
+        rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITY_NAMES_ASCENDING)}
         fixed: int = sum(
             1 for item in reference.diagnostics
             if item.fingerprint and rank[item.severity.value] >= rank[minimum] and item.fingerprint not in now
@@ -908,7 +891,7 @@ class CheckBackend:
                 set_keys.add(name)
         limits: str | None = None
         if config.limits.active:
-            limited: str = ", ".join(f"{level.value} {maximum}" for level, maximum in sorted(config.limits.maxima.items(), key=lambda pair: -SEVERITIES.index(pair[0].value)))
+            limited: str = ", ".join(f"{level.value} {maximum}" for level, maximum in sorted(config.limits.maxima.items(), key=lambda pair: -SEVERITY_NAMES_ASCENDING.index(pair[0].value)))
             limits = f"Limits ({config.limits.name or 'limits'}): {limited}"
         return ConfigValues(
             include=tuple(config.include), exclude=tuple(config.exclude), fail_on=config.fail_on.value,
@@ -1689,7 +1672,7 @@ def group_rows(rows: Iterable[FindingRow], mode: str) -> list[tuple[str, str, li
     elif mode == "rule":
         order = sorted(groups, key=lambda key: (-len(groups[key]), groups[key][0].rule_code, key))
     else:
-        order = [level for level in reversed(SEVERITIES) if level in groups]
+        order = [level for level in reversed(SEVERITY_NAMES_ASCENDING) if level in groups]
     result: list[tuple[str, str, list[FindingRow]]] = [(key, labels[key], groups[key]) for key in order]
     if review:
         result.append(("@review", "To review", review))

@@ -16,31 +16,9 @@ from textual.binding import Binding
 from textual.command import DiscoveryHit, Hit, Hits, Provider
 from textual.css.query import NoMatches
 from textual.screen import Screen
-from textual.widgets import ContentSwitcher, Footer
+from textual.widgets import ContentSwitcher
 
-from sources.constants import PROGRAM_NAME, UI_DEFAULT_THEME
-from sources.engine.api import CheckReport
-from sources.enums import ExitCode, UiScreen
-from sources.services import Services
-from sources.ui.backend import Backend
-from sources.ui.backend.check import CheckRun
-from sources.ui.backend.core import GlobalInfo
-from sources.ui.children import ChildLauncher
-from sources.ui.console.runner import (
-    RELOAD_HISTORY,
-    RELOAD_INSTALL,
-    RELOAD_PROJECT,
-    RELOAD_REPORT,
-    ConsoleCompleter,
-    ConsoleHistory,
-)
-from sources.ui.jobs import Executor, Job, JobKind, JobManager, JobRefused, JobSpec, JobState, LockGroup
-from sources.ui.keymap import GLOBAL_KEYS, SCOPE_GLOBAL, TAB_PACKAGES, KeyBinding, all_keys, parse_custom_keys
-from sources.ui.modals.dialogs import ConfirmModal, ErrorModal, ProgressModal
-from sources.ui.modals.tools import ContextMenu, TooSmallScreen
-from sources.ui.notices import Notice, NoticeCenter
-from sources.ui.options import UiOptions
-from sources.ui.session import (
+from sources.constants import (
     EVENT_CHECK_FAILED,
     EVENT_CHECK_STARTED,
     EVENT_CONFIG,
@@ -48,9 +26,34 @@ from sources.ui.session import (
     EVENT_INSTALL,
     EVENT_PROJECT,
     EVENT_REPORT,
-    ProjectSession,
+    PROGRAM_NAME,
+    RELOAD_HISTORY,
+    RELOAD_INSTALL,
+    RELOAD_PROJECT,
+    RELOAD_REPORT,
+    UI_DEFAULT_THEME,
 )
-from sources.ui.shell.bars import HeaderBar, NotificationLine, SubTabBar, TabBar
+from sources.engine.api import CheckReport
+from sources.enums import ExitCode, UiScreen
+from sources.errors.ui import JobRefused
+from sources.services import Services
+from sources.ui.clipboard import native_copy
+from sources.ui.backend import Backend
+from sources.ui.backend.check import CheckRun
+from sources.ui.backend.core import GlobalInfo
+from sources.ui.children import ChildLauncher
+from sources.ui.console.runner import (
+    ConsoleCompleter,
+    ConsoleHistory,
+)
+from sources.ui.jobs import Executor, Job, JobKind, JobManager, JobSpec, JobState, LockGroup
+from sources.ui.keymap import GLOBAL_KEYS, SCOPE_GLOBAL, TAB_PACKAGES, KeyBinding, all_keys, parse_custom_keys
+from sources.ui.modals.dialogs import ConfirmModal, ErrorModal, ProgressModal
+from sources.ui.modals.tools import ContextMenu, TooSmallScreen
+from sources.ui.notices import Notice, NoticeCenter
+from sources.ui.options import UiOptions
+from sources.ui.session import ProjectSession
+from sources.ui.shell.bars import HeaderBar, JccsFooter, NotificationLine, SubTabBar, TabBar
 from sources.ui.shell.tab import MenuEntry, PaletteEntry, PlaceholderPane, TabPane, textual_bindings
 from sources.ui.state import UiState
 from sources.ui.symbols import choose_symbols
@@ -59,6 +62,13 @@ from sources.ui.themes import all_themes, resolve_theme
 
 # Smallest usable terminal (plan 17 UI-13, ui/10 E6).
 MINIMUM_SIZE: tuple[int, int] = (80, 24)
+
+# Seconds after start before the lazy tabs are mounted in the background, and between two of them.
+PREFETCH_DELAY: float = 1.0
+PREFETCH_STEP: float = 0.2
+
+# Seconds without key or mouse input before a background mount (a mount blocks the UI for up to 0.3 s).
+PREFETCH_QUIET: float = 1.0
 
 # Tab metadata: (id, title, short title, requires a project, needs a valid configuration), in tab order (UIC-04).
 TAB_INFO: tuple[tuple[str, str, str, bool, bool], ...] = (
@@ -200,7 +210,8 @@ class JccsApp(App[int]):
     def __init__(self, options: UiOptions | None = None, services: Services | None = None, *,
                  backend: Backend | None = None, executor: Executor | None = None, launcher: ChildLauncher | None = None,
                  clock: Callable[[], float] = time.monotonic, wall_clock: Callable[[], float] = time.time,
-                 start_tab: str | None = None, global_info: GlobalInfo | None = None) -> None:
+                 start_tab: str | None = None, global_info: GlobalInfo | None = None,
+                 clipboard: Callable[[str], str | None] | None = None) -> None:
         """
             Create the application (UIQ-15: every collaborator can be replaced).
 
@@ -224,6 +235,9 @@ class JccsApp(App[int]):
                 Tab shown first (tests; `--screen` goes through options).
             global_info : GlobalInfo | None
                 Global directory information (default: read through the backend).
+            clipboard : Callable[[str], str | None] | None
+                Native clipboard copy, returning the tool used or None (default: `sources.ui.clipboard.native_copy`
+                over the environment of the services).
 
             Returns
             ----------
@@ -235,6 +249,7 @@ class JccsApp(App[int]):
         self.backend: Backend = backend or Backend.engine(self.services, launcher)
         self.clock: Callable[[], float] = clock
         self.wall_clock: Callable[[], float] = wall_clock
+        self.native_clipboard: Callable[[str], str | None] = clipboard or (lambda text: native_copy(text, self.services.env))
         self.global_info: GlobalInfo = global_info or self.backend.core.global_info()
         self.symbols: MappingProxyType[str, str] = choose_symbols(self.global_info.config.ui.symbols, self.services.stdout, self.services.env)
         self.session: ProjectSession = ProjectSession(rulesets=tuple(self.options.rulesets))
@@ -252,6 +267,11 @@ class JccsApp(App[int]):
         self._thread_id: int | None = None
         self._wall_offset: float = wall_clock() - clock()
         self._panes: dict[str, TabPane] = {}
+        self._pane_waiters: dict[str, list[Callable[[], Any]]] = {}
+        self._mounting: set[str] = set()
+        self._wanted_tab: str = "projects"
+        self._last_input: float = 0.0
+        self._notices_shown: set[int] = set()
         self._active: str = "projects"
         self._too_small: TooSmallScreen | None = None
         self._last_verdict: bool | None = None
@@ -284,7 +304,8 @@ class JccsApp(App[int]):
 
     def compose(self) -> Any:
         """
-            Build the shell (ui/01 section 2).
+            Build the shell (ui/01 section 2); a lazy pane (`TabPane.LAZY`) is mounted the first time it is needed
+            (`mount_pane`).
 
             Returns
             ----------
@@ -297,10 +318,12 @@ class JccsApp(App[int]):
         with ContentSwitcher(id="tabs", initial="tab-projects"):
             for tab_id, title, short, requires_project, needs_config in TAB_INFO:
                 pane: TabPane = _pane_class(tab_id, title, short, requires_project, needs_config)()
+                pane.bind_app(self)
                 self._panes[tab_id] = pane
-                yield pane
+                if not pane.LAZY or tab_id == "projects":
+                    yield pane
         yield NotificationLine()
-        yield Footer()
+        yield JccsFooter()
 
     def on_mount(self) -> None:
         """
@@ -334,6 +357,10 @@ class JccsApp(App[int]):
                 else:
                     self.toast(f"Last project {last} no longer exists: pick another one or add one with a.", "information")
         self.set_interval(1.0, self._tick)
+        for pane in self._panes.values():
+            pane.on_app_start()
+        if self.options.prefetch_tabs:
+            self.set_timer(PREFETCH_DELAY, self._prefetch_next)
         if self.options.watch:
             self.session.live = True
         if root is not None and self.options.config_file is None and self.options.config_error is None \
@@ -453,9 +480,147 @@ class JccsApp(App[int]):
         if 0 <= index < len(TAB_INFO):
             self.show_tab(TAB_INFO[index][0])
 
-    def show_tab(self, tab_id: str, sub_tab: str | None = None) -> bool:
+    def mount_pane(self, tab_id: str) -> None:
         """
-            Show a tab (and a sub-tab), unless it is disabled; focus is restored per tab (ui/01 section 5).
+            Mount a lazy pane (hidden) when it is not mounted yet; `when_pane_ready` callbacks run once it is.
+
+            Parameters
+            ----------
+            tab_id : str
+                Tab id.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        pane: TabPane = self._panes[tab_id]
+        if pane.is_mounted or tab_id in self._mounting or not self.screen_stack:
+            return
+        try:
+            switcher: ContentSwitcher = self.screen_stack[0].query_one("#tabs", ContentSwitcher)
+        except NoMatches:
+            return
+        self._mounting.add(tab_id)
+        pane.display = False
+        waiting: Any = switcher.mount(pane)
+
+        async def mounted() -> None:
+            await waiting
+            self._mounting.discard(tab_id)
+            for callback in self._pane_waiters.pop(tab_id, []):
+                callback()
+        self.call_later(mounted)
+
+    def _prefetch_next(self) -> None:
+        """
+            Mount the next lazy pane in the background when no key or mouse input came for `PREFETCH_QUIET` seconds,
+            so that its first show is instant.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        waiting: list[str] = [tab_id for tab_id, pane in self._panes.items() if not pane.is_mounted and tab_id not in self._mounting]
+        if not waiting:
+            return
+        if time.monotonic() - self._last_input < PREFETCH_QUIET:
+            self.set_timer(PREFETCH_QUIET, self._prefetch_next)
+            return
+        self.when_pane_ready(waiting[0], lambda: self.set_timer(PREFETCH_STEP, self._prefetch_next))
+
+    async def on_event(self, event: events.Event) -> None:
+        """
+            Note the time of the last key or mouse input (background mounts wait for a quiet moment).
+
+            Parameters
+            ----------
+            event : events.Event
+                The event.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        if isinstance(event, (events.Key, events.MouseDown, events.MouseScrollDown, events.MouseScrollUp)):
+            self._last_input = time.monotonic()
+        await super().on_event(event)
+
+    def mounts_pending(self) -> bool:
+        """
+            Whether a lazy pane is being mounted (its `when_pane_ready` callbacks have not run yet).
+
+            Returns
+            ----------
+            bool
+                True while a mount runs.
+        """
+        return bool(self._mounting)
+
+    def when_pane_ready(self, tab_id: str, callback: Callable[[], Any]) -> None:
+        """
+            Run a callback that uses the widgets of a pane: now when the pane is mounted, else once `mount_pane`
+            mounted it (callbacks run in the order they were given).
+
+            Parameters
+            ----------
+            tab_id : str
+                Tab id.
+            callback : Callable[[], Any]
+                What to run.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        if self._panes[tab_id].is_mounted:
+            callback()
+            return
+        self._pane_waiters.setdefault(tab_id, []).append(callback)
+        self.mount_pane(tab_id)
+
+    def show_tab(self, tab_id: str, sub_tab: str | None = None, then: Callable[[], Any] | None = None) -> bool:
+        """
+            Show a tab (and a sub-tab), unless it is disabled; focus is restored per tab (ui/01 section 5). A lazy
+            pane is mounted first: the tab shows once it is, unless another tab was asked for meanwhile.
+
+            Parameters
+            ----------
+            tab_id : str
+                Tab id.
+            sub_tab : str | None
+                Sub-tab id.
+            then : Callable[[], Any] | None
+                Run once the tab is shown (after the mount of a lazy pane): use it for anything that touches the
+                widgets of the pane.
+
+            Returns
+            ----------
+            bool
+                Whether the tab is shown (or will be, once mounted).
+        """
+        if tab_id == "history":
+            tab_id, sub_tab = "insights", sub_tab or "history"
+        reason: str | None = self.disabled_tabs().get(tab_id)
+        if reason is not None:
+            self.toast(reason, "warning")
+            return False
+        self._wanted_tab = tab_id
+
+        def ready() -> None:
+            if self._wanted_tab == tab_id and tab_id not in self.disabled_tabs():
+                self._show_mounted(tab_id, sub_tab)
+            if then is not None:
+                then()
+        self.when_pane_ready(tab_id, ready)
+        return True
+
+    def _show_mounted(self, tab_id: str, sub_tab: str | None) -> None:
+        """
+            Show a mounted tab (body of `show_tab`).
 
             Parameters
             ----------
@@ -466,15 +631,9 @@ class JccsApp(App[int]):
 
             Returns
             ----------
-            bool
-                Whether the tab is shown.
+            None
+                Nothing.
         """
-        if tab_id == "history":
-            tab_id, sub_tab = "insights", sub_tab or "history"
-        reason: str | None = self.disabled_tabs().get(tab_id)
-        if reason is not None:
-            self.toast(reason, "warning")
-            return False
         previous: TabPane = self._panes[self._active]
         previous.last_focus = self.focused if self.focused is not None and previous in self.focused.ancestors_with_self else previous.last_focus
         self._active = tab_id
@@ -492,7 +651,6 @@ class JccsApp(App[int]):
         if self.session.root is not None:
             self.state.project(self.session.root)["tab"] = tab_id
         self.refresh_shell()
-        return True
 
     def _focus_first(self, pane: TabPane) -> None:
         """
@@ -544,7 +702,8 @@ class JccsApp(App[int]):
             bar: SubTabBar = base.query_one(SubTabBar)
         except NoMatches:
             return
-        self.run_worker(bar.show_sub_tabs(pane.SUB_TABS, pane.sub_tab), group="shell", exclusive=False)
+        if not bar.mark_active(pane.SUB_TABS, pane.sub_tab):
+            self.run_worker(bar.show_sub_tabs(pane.SUB_TABS, pane.sub_tab), group="shell", exclusive=False)
 
     def refresh_shell(self) -> None:
         """
@@ -638,7 +797,8 @@ class JccsApp(App[int]):
         self.broadcast(EVENT_PROJECT)
         if self.session.config_error is not None:
             self.show_tab("project", "configuration")
-            from sources.ui.backend.core import MIGRATION_BANNER, from_jccs_2
+            from sources.constants import MIGRATION_BANNER
+            from sources.ui.backend.core import from_jccs_2
 
             self.toast(MIGRATION_BANNER if from_jccs_2(self.session.config_error) else f"Configuration invalid: {self.session.config_error}", "error")
             return
@@ -903,7 +1063,7 @@ class JccsApp(App[int]):
 
     def _job_changed(self, job: Job) -> None:
         """
-            A job changed: redraw the header (running jobs).
+            A job changed: show its notice once (`JobContext.notice`), redraw the header (running jobs).
 
             Parameters
             ----------
@@ -915,6 +1075,9 @@ class JccsApp(App[int]):
             None
                 Nothing.
         """
+        if job.notice is not None and job.id not in self._notices_shown:
+            self._notices_shown.add(job.id)
+            self.toast(job.notice, "warning")
         if self.is_mounted:
             base: Screen[Any] = self.screen_stack[0] if self.screen_stack else self.screen
             for header in base.query(HeaderBar):
@@ -1095,9 +1258,31 @@ class JccsApp(App[int]):
                 then()
         self.push_screen(ConfirmModal(title, body, confirm, destructive=destructive), answer)
 
+    def copy_to_clipboard(self, text: str) -> None:
+        """
+            Copy a text everywhere it can reach: the native clipboard tool of the session (`wl-copy`, `xclip`, `xsel`,
+            `clip.exe`, `pbcopy`, `termux-clipboard-set`, tmux buffer), then OSC 52 for terminals that support it
+            (over SSH too). Every copy of the UI goes through here.
+
+            Parameters
+            ----------
+            text : str
+                Text.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        try:
+            self.native_clipboard(text)
+        except Exception:  # noqa: BLE001 - a clipboard tool must never crash the UI; OSC 52 still runs
+            pass
+        super().copy_to_clipboard(text)
+
     def copy(self, text: str, what: str = "") -> None:
         """
-            Copy a text with OSC 52 (plan 17 LIMIT: some terminals disable it) and say so.
+            Copy a text (native clipboard tool, then OSC 52) and say so.
 
             Parameters
             ----------
@@ -1242,7 +1427,8 @@ class JccsApp(App[int]):
             None
                 Nothing.
         """
-        from sources.ui.console.runner import ConsoleRefused, parse_console_line
+        from sources.ui.console.runner import parse_console_line
+        from sources.errors.ui import ConsoleRefused
         from sources.ui.overlays.console import ConsoleDrawer
 
         drawer: ConsoleDrawer = ConsoleDrawer()

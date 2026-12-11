@@ -8,10 +8,10 @@ from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.addons.discovery import DISABLE_ADDONS_VARIABLE, AddonCandidate
+from sources.addons.discovery import AddonCandidate
 from sources.addons.install import install_command
 from sources.application import main
-from sources.constants import CONFIG_FILE_NAME, GLOBAL_CONFIG_FILE_NAME
+from sources.constants import CONFIG_FILE_NAME, DISABLE_ADDONS_VARIABLE, GLOBAL_CONFIG_FILE_NAME
 from sources.enums import ExitCode
 from sources.services import Services
 from tests.JT.ADDONS.sandbox import addon_sandbox
@@ -386,7 +386,7 @@ def JT_runs_config_refusals() -> None:
             ("[jccs]\nversion = 3\nlanguages = c, perl\n",
              f"jccs: error: {config}:3: Unknown language 'perl' in [jccs] languages.\n", "hint: Languages: c, make. An addon language needs its addon in [addons] enable.\n"),
             (CONFIG.replace("languages = c, fake", "languages = c, perl"),
-             f"jccs: error: {config}:3: Unknown language 'perl' in [jccs] languages.\n", ""),
+             f"jccs: error: {config}:3: Unknown language 'perl' in [jccs] languages.\n", "hint: Languages: c, make, fake. An addon language needs its addon in [addons] enable.\n"),
             (CONFIG.replace("width = 99", "widht = 99"),
              f"jccs: error: {config}:9: Unknown key 'widht' in [addon:fake].\n", "hint: Did you mean 'width'?\n"),
             (CONFIG.replace("width = 99", "width = 0"),
@@ -402,7 +402,7 @@ def JT_runs_config_refusals() -> None:
             _write_config(root, text)
             code, out, err = _run(["check", "--no-cache"], root, candidates)
             Assertion.eq((code, out), (int(ExitCode.CONFIG), ""), f"exit code: {message}")
-            Assertion(err.startswith(message) and err.endswith(hint), f"expected {message!r} {hint!r}, got {err!r}")
+            Assertion.eq(err, message + hint, f"message and hint of {message!r}")
 
 
 def JT_runs_rule_commands() -> None:

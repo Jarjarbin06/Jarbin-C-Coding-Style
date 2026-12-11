@@ -5,14 +5,24 @@ from textual.containers import Horizontal, Vertical
 from textual.widget import Widget
 from textual.widgets import Button, DataTable, Static
 
-from sources.ui.backend.insights import STORE_BUSY, STORE_NEWER, STORE_NO_DIRECTORY, CurrentNumbers, HistoryLoad, RunRow
+from sources.constants import LIMIT_PRESETS, METRICS, SINCE_PRESETS, STORE_BUSY, STORE_NEWER, STORE_NO_DIRECTORY
+from sources.ui.backend.insights import CurrentNumbers, HistoryLoad, RunRow
 from sources.ui.modals.dialogs import ChoiceModal, InputModal
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import MenuEntry, textual_bindings
 from sources.ui.tabs.insights.keys import HISTORY_KEYS
 from sources.ui.tabs.insights.model import (
-    LIMIT_PRESETS, METRICS, RUN_COLUMNS, SINCE_PRESETS, HistoryRange, chart_data, cell, command_text, compare_rows, detail_line,
-    history_argv, next_metric, run_text, validate_limit,
+    RUN_COLUMNS,
+    HistoryRange,
+    chart_data,
+    cell,
+    command_text,
+    compare_rows,
+    detail_line,
+    history_argv,
+    next_metric,
+    run_text,
+    validate_limit,
 )
 from sources.ui.tabs.insights.modals import ChecklistModal, CompareModal, RecordedFindingsModal
 from sources.ui.tabs.insights.parts import ClickText, EmptyBlock

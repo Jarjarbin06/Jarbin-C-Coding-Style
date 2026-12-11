@@ -156,8 +156,10 @@ def JT_indentation_skips_errors_and_directives() -> None:
         None
             Nothing.
     """
-    text: str = "int f() {\n  int x = ;\n        #define A 1\n  return 0;\n}\n"
+    text: str = "int f() {\n       int x = ;\n        #define A 1\n  return 0;\n}\n"
     Assertion.eq(_issues(L.indentation_issues, L.Indentation, text, width="2"), [], "error and directive")
+    valid: str = "int f() {\n       int x = 1;\n  int y = 2;\n  return 0;\n}\n"
+    Assertion.eq(_issues(L.indentation_issues, L.Indentation, valid, width="2"), [(2, 1, "indentation")], "the same line without the error is reported")
 
 
 def JT_brace_placement() -> None:

@@ -17,16 +17,15 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
+from jccs_python.constants import EOL_PATTERN, FSTRING_MIDDLE_KINDS, TRIVIA_KINDS
+
 
 __all__ = [
-    "FLAG_DOCSTRING",
     "FLAG_ERROR",
     "FLAG_SOFT_KEYWORD",
     "LexError",
     "PythonToken",
     "RawToken",
-    "TOKEN_KINDS",
-    "TRIVIA_KINDS",
     "build_tokens",
     "lex",
     "fallback_lex",
@@ -41,22 +40,6 @@ FLAG_SOFT_KEYWORD: str = "soft_keyword"
 
 # Flag of the first token of the fallback lexer, after a tokenizer error.
 FLAG_ERROR: str = "error"
-
-# Flag of the string tokens of a docstring (first statement of a module, class or function).
-FLAG_DOCSTRING: str = "docstring"
-
-# Token kinds that carry no meaning.
-TRIVIA_KINDS: frozenset[str] = frozenset({"whitespace", "comment", "nl", "continuation"})
-
-# Token kinds of an f-string or a t-string literal part: they own every character up to the next token.
-MIDDLE_KINDS: frozenset[str] = frozenset({"fstring_middle", "tstring_middle"})
-
-# Every token kind the frontend produces.
-TOKEN_KINDS: frozenset[str] = frozenset({
-    "keyword", "identifier", "number", "string", "fstring_start", "fstring_middle", "fstring_end", "tstring_start",
-    "tstring_middle", "tstring_end", "punctuator", "operator", "comment", "newline", "nl", "indent", "dedent",
-    "whitespace", "continuation", "unknown",
-})
 
 # Operators that are punctuators (`@` only at the start of a statement, as a decorator).
 PUNCTUATORS: frozenset[str] = frozenset({"(", ")", "[", "]", "{", "}", ",", ";", ":", "."})
@@ -81,9 +64,6 @@ STATEMENT_NEUTRAL_KINDS: frozenset[str] = TRIVIA_KINDS | {"indent", "dedent"}
 
 # A run of spaces and tabs (the usual gap between two tokens).
 BLANK_PATTERN: re.Pattern[str] = re.compile(r"[ \t\f\v]+")
-
-# A physical line break, as `SourceFile` splits lines.
-EOL_PATTERN: re.Pattern[str] = re.compile(r"\r\n|\r|\n")
 
 # Kinds of the tokenize types that map one to one (the others are handled by name).
 SIMPLE_TYPES: dict[int, str] = {
@@ -427,12 +407,12 @@ def _append_gap(tokens: list[RawToken], text: str, start: int, end: int) -> None
     if start >= end:
         return
     if end - start == 1 and text[start] == " " or BLANK_PATTERN.fullmatch(text, start, end):
-        if tokens and tokens[-1].kind in MIDDLE_KINDS:
+        if tokens and tokens[-1].kind in FSTRING_MIDDLE_KINDS:
             tokens[-1] = tokens[-1]._replace(end=end)
         else:
             tokens.append(RawToken("whitespace", start, end, frozenset()))
         return
-    if tokens and tokens[-1].kind in MIDDLE_KINDS:
+    if tokens and tokens[-1].kind in FSTRING_MIDDLE_KINDS:
         tokens[-1] = tokens[-1]._replace(end=end)
         return
     if tokens and tokens[-1].kind in ("fstring_start", "tstring_start") and not text[start:end].isspace():
@@ -511,7 +491,7 @@ def lex(text: str) -> tuple[list[RawToken], list[LexError]]:
                     if end < start:
                         end = start
                 if start > cursor:
-                    if start - cursor == 1 and text[cursor] == " " and tokens and tokens[-1][0] not in MIDDLE_KINDS:
+                    if start - cursor == 1 and text[cursor] == " " and tokens and tokens[-1][0] not in FSTRING_MIDDLE_KINDS:
                         append(new(RawToken, ("whitespace", cursor, start, no_flags)))
                     else:
                         _append_gap(tokens, text, cursor, start)

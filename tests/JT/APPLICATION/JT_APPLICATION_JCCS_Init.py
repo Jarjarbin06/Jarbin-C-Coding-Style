@@ -39,6 +39,26 @@ class TerminalStream(io.StringIO):
         return True
 
 
+def _git_env(home: Path) -> dict[str, str]:
+    """
+        Environment of the git commands of a test: the process environment without any GIT_* variable, a temporary
+        HOME and no global or system configuration, so that no setting, template or hook of the machine applies.
+
+        Parameters
+        ----------
+        home : Path
+            Temporary HOME.
+
+        Returns
+        ----------
+        dict[str, str]
+            The environment.
+    """
+    env: dict[str, str] = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update({"HOME": str(home), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+    return env
+
+
 def _sandbox(directory: Path, git: bool = True) -> tuple[Path, dict[str, str]]:
     """
         A temporary HOME, a zsh login shell, a global directory with the team preset, and a project (a git work
@@ -61,7 +81,7 @@ def _sandbox(directory: Path, git: bool = True) -> tuple[Path, dict[str, str]]:
     root: Path = directory / "project"
     root.mkdir()
     if git:
-        subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True)
+        subprocess.run(["git", "init", "-q", str(root)], check=True, capture_output=True, env=_git_env(home))
     presets: Path = directory / "global" / "presets"
     presets.mkdir(parents=True)
     (presets / "team.ini").write_text(TEAM_PRESET, encoding="utf-8")

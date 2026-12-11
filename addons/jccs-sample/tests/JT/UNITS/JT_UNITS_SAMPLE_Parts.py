@@ -2,7 +2,8 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 
 from jccs_api import ExitCode, ref
 from jccs_api.testing import SelfTestCase
-from jccs_sample.addon import ADDON, DEFAULT_MAX_STATEMENTS
+from jccs_sample.addon import ADDON
+from jccs_sample.constants import DEFAULT_MAX_STATEMENTS
 from jccs_sample.errors import SampleSettingsError
 from jccs_sample.primitives import PRIMITIVES, statement_limit
 from jccs_sample.fixers import FIXERS

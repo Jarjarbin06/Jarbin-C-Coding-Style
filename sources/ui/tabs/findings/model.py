@@ -3,8 +3,9 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from sources.constants import SEVERITY_NAMES_ASCENDING
 from sources.ui.backend.check import CheckRun, FindingRow, ReportModel, natural_key
-from sources.ui.run_settings import SEVERITIES, RunSettings, current, store
+from sources.ui.run_settings import RunSettings, current, store
 
 
 # Keys of the shared state in `session.extra` (several tabs read them).
@@ -14,36 +15,12 @@ EXTRA_STARTED: str = "check.started"
 EXTRA_RAN: str = "check.ran"
 EXTRA_STALE: str = "check.stale"
 EXTRA_FILTERS: str = "findings.filters"
-EXTRA_GIT: str = "check.git"
 EXTRA_REF_ERROR: str = "check.ref_error"
 
 # Stale reasons (ui/04 section 8).
 STALE_SETTINGS: str = "run settings changed"
-STALE_FILES: str = "files changed on disk"
 STALE_CONFIG: str = "configuration changed"
 STALE_FIXES: str = "fixes written"
-
-# Columns of the Findings table: (id, title, default shown, drop order when narrow; 0 never dropped).
-COLUMNS: tuple[tuple[str, str, bool, int], ...] = (
-    ("mark", "Mk", True, 0),
-    ("live", "Live", False, 5),
-    ("sev", "Sev", True, 0),
-    ("code", "Code", True, 0),
-    ("location", "Location", True, 0),
-    ("message", "Message", True, 0),
-    ("fix", "Fix", True, 4),
-    ("new", "New", True, 3),
-    ("cnt", "Cnt", True, 6),
-    ("rule", "Rule", False, 1),
-    ("category", "Category", False, 2),
-    ("language", "Language", False, 1),
-)
-
-# Sortable columns, in the order `s` cycles them.
-SORT_COLUMNS: tuple[str, ...] = ("sev", "code", "location", "message", "fix", "new", "cnt", "rule", "category", "language")
-
-# Fix filter values.
-FIX_FILTERS: tuple[str, ...] = ("any", "safe", "none")
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +52,7 @@ class ViewFilters:
             Language of the rows (3.0.0, only with addons, UI-17), "" for every language.
     """
 
-    severities: frozenset[str] = frozenset(SEVERITIES)
+    severities: frozenset[str] = frozenset(SEVERITY_NAMES_ASCENDING)
     review: bool = True
     rules: str = ""
     category: str = ""
@@ -203,7 +180,7 @@ def sort_key(column: str, new_indexes: frozenset[int]) -> Callable[[FindingRow],
             The key.
     """
     def base(row: FindingRow) -> tuple[Any, ...]:
-        return (row.review, -SEVERITIES.index(row.severity), natural_key(row.path), row.line, row.column)
+        return (row.review, -SEVERITY_NAMES_ASCENDING.index(row.severity), natural_key(row.path), row.line, row.column)
 
     keys: dict[str, Callable[[FindingRow], Any]] = {
         "sev": base,
@@ -381,8 +358,8 @@ def save_settings(app: Any, settings: RunSettings, *, preset: str | None = None,
         None
             Nothing.
     """
+    from sources.constants import EVENT_RUN_SETTINGS
     from sources.ui.run_settings import persistable
-    from sources.ui.session import EVENT_RUN_SETTINGS
 
     session: Any = app.session
     old_preset: Any = session.run_settings.get("_preset") if isinstance(session.run_settings, dict) else None

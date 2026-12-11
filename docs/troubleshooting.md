@@ -29,6 +29,7 @@ produced by `jccs` itself; paths in them are examples.
 - [Unknown git ref](#unknown-git-ref)
 - [Path outside the project root](#path-outside-the-project-root)
 - [No file to analyse](#no-file-to-analyse)
+- [Check may take a while](#check-may-take-a-while)
 - [A rule reports nothing](#a-rule-reports-nothing)
 - [Review items no longer show](#review-items-no-longer-show)
 - [Results look out of date](#results-look-out-of-date)
@@ -454,6 +455,25 @@ git check-ignore -v build/gen.c
 jccs info --config-path
 ```
 
+## Check may take a while
+
+```text
+jccs: warning: 1600 files to analyse: this check may take about 14 s (estimated from the file sizes)
+```
+
+**Cause:** the check is estimated to last 10 seconds or more. The estimate counts the files to analyse and their size;
+when the history of the project has a full run, a slower last run raises it. Files whose results are in the
+[result cache](guides/caching.md) count as fast. The check runs anyway; the warning goes to stderr only, so reports on
+stdout and the exit code do not change. `jccs ui` shows it as a notification.
+
+**Fix:** nothing is required. To make runs shorter, keep the result cache on (the default) or check only some files
+(a directory, or [`--changed-only`](reference/cli/check.md#--changed-only)). To hide the warning, run with `-s`:
+
+```bash
+jccs check src/
+jccs check -s
+```
+
 ## A rule reports nothing
 
 **Cause:** the rule is not active: it is disabled in `[rules] disable` or in its `[rule:<id>]` section, or it is a
@@ -776,7 +796,7 @@ jccs init --hooks git --force
 jccs: error: Cannot edit .pre-commit-config.yaml: its repos list is in flow style ([...]).
 hint: Add this entry under repos: by hand:
 hint:   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-hint:     rev: v3.0.0
+hint:     rev: v3.1.0
 hint:     hooks:
 hint:       - id: jccs-check
 hint:         args: [--cache, .JCCS/cache]
@@ -953,12 +973,15 @@ To keep the selection of your terminal instead, start the UI with `jccs ui --no-
 
 ## Copy does not reach the clipboard
 
-**Cause:** `jccs ui` copies with the OSC 52 escape sequence, which some terminals disable or limit. The UI cannot
-tell, so it shows `Copied` even when the terminal dropped the text.
+**Cause:** `jccs ui` copies with the clipboard tool of your session (`wl-copy` on Wayland, `xclip` or `xsel` on X11,
+`clip.exe` under WSL, `termux-clipboard-set`, or the tmux buffer), then with the OSC 52 escape sequence. When none of
+these tools is installed and the terminal disables OSC 52, the text never reaches the clipboard, but the UI cannot
+tell and still shows `Copied`.
 
-**Fix:** allow programs to write the clipboard in the settings of your terminal. Until then, select the text with the
-mouse after `jccs ui --no-mouse`, or save it to a file: the export dialog, the console (<kbd>Ctrl</kbd>+<kbd>S</kbd>)
-and the diff views write files.
+**Fix:** install the tool of your session (for example `wl-clipboard` on Wayland, `xclip` on X11), or allow programs
+to write the clipboard in the settings of your terminal. Until then, select the text with the mouse after
+`jccs ui --no-mouse`, or save it to a file: the export dialog, the console (<kbd>Ctrl</kbd>+<kbd>S</kbd>) and the diff
+views write files.
 
 ## Global configuration ignored
 

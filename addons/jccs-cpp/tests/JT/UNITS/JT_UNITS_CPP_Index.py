@@ -78,8 +78,9 @@ def JT_index_content() -> None:
 
 def JT_dependency_digest() -> None:
     """
-        The dependency digest of a file changes with its transitively included headers and the files of its base
-        classes, and is empty for a file that depends on nothing.
+        The dependency digest of a file changes with its transitively included headers, the files of its base classes
+        and the files of the classes it defines members of (included or not), and is empty for a file that depends on
+        nothing.
 
         Returns
         ----------
@@ -148,6 +149,17 @@ def JT_dependency_digest() -> None:
     second: str = CppFrontend().dependency_digest("src/shape.cpp", Project(changed))
     Assertion(first != "" and first != second, "the digest follows the included headers")
     Assertion.eq(CppFrontend().dependency_digest("include/lib/base.hpp", Project(PROJECT)), "", "no dependency")
+    unincluded: dict[str, str] = {
+        **PROJECT,
+        "src/circle.hpp": "#pragma once\nnamespace lib { class Circle : public Base {}; }\n",
+        "src/draw.cpp": "namespace lib { void Shape::Draw() {} }\n",
+    }
+    edited: dict[str, str] = {**unincluded, "include/lib/base.hpp": changed["include/lib/base.hpp"],
+                              "include/lib/shape.hpp": PROJECT["include/lib/shape.hpp"].replace("void Draw();", "void Draw(); void Fill();")}
+    for path, reason in (("src/circle.hpp", "base class"), ("src/draw.cpp", "class of an out-of-class member")):
+        before: str = CppFrontend().dependency_digest(path, Project(unincluded))
+        after: str = CppFrontend().dependency_digest(path, Project(edited))
+        Assertion(before != "" and before != after, f"the digest follows the file of the {reason}, not included")
 
 
 # ---------------------------------------------------------------------------

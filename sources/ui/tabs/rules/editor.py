@@ -8,10 +8,11 @@ from textual.widget import Widget
 from textual.widgets import Button, Input, Label, OptionList, RadioButton, RadioSet, Select, Static
 from textual.widgets.option_list import Option
 
-from sources.ui.backend.rules import SEVERITIES, PendingChange, RulesModel, RuleView
+from sources.constants import NO_SELECTION, RULES_LOADING, SEVERITY_NAMES
+from sources.ui.backend.rules import PendingChange, RulesModel, RuleView
 from sources.ui.modals.dialogs import ChoiceModal, InputModal
 from sources.ui.shell.tab import textual_bindings
-from sources.ui.tabs.rules.common import LOADING, NO_SELECTION, rules_pane, theme_style
+from sources.ui.tabs.rules.common import rules_pane, theme_style
 from sources.ui.tabs.rules.keys import KEYS
 
 
@@ -174,7 +175,7 @@ class EditorView(Horizontal):
         self._form_rule = view.rule_id if view is not None else None
         title: Static = self.query_one("#rules-editor-title", Static)
         if model is None or view is None:
-            title.update(LOADING if model is None else NO_SELECTION)
+            title.update(RULES_LOADING if model is None else NO_SELECTION)
             return
         disabled: bool = pane.write_refusal() is not None and not pane.saving
         reason: str = pane.write_refusal() or ""
@@ -195,7 +196,7 @@ class EditorView(Horizontal):
         widgets.append(radio)
         widgets.append(Static(Text(view.enabled_origin, style=muted), classes="rules-field-note"))
         severity: str | None = pane.current_value(view.rule_id, "severity")
-        widgets.append(self._select_row("Severity", "severity", [(f"inherit (rule file: {view.file_severity})", INHERIT), *((level, level) for level in SEVERITIES)],
+        widgets.append(self._select_row("Severity", "severity", [(f"inherit (rule file: {view.file_severity})", INHERIT), *((level, level) for level in SEVERITY_NAMES)],
                                         severity or INHERIT, disabled))
         widgets.append(Static(Text("Files of this rule", style="bold"), classes="rules-group"))
         for key, label in (("include", "Include"), ("exclude", "Exclude")):
@@ -209,7 +210,7 @@ class EditorView(Horizontal):
                 Label(check.id, classes="rules-field-label"),
                 Select([(f"inherit ({'on' if check.enabled else 'off'})", INHERIT), ("on", "true"), ("off", "false")],
                        value=check_enabled or INHERIT, allow_blank=False, id=self._field_id(f"check.{check.id}.enabled"), disabled=disabled, compact=True),
-                Select([(f"inherit ({check.file_severity})", INHERIT), *((level, level) for level in SEVERITIES)], value=check_severity or INHERIT,
+                Select([(f"inherit ({check.file_severity})", INHERIT), *((level, level) for level in SEVERITY_NAMES)], value=check_severity or INHERIT,
                        allow_blank=False, id=self._field_id(f"check.{check.id}.severity"), disabled=disabled, compact=True),
                 Label(f"{check.severity}  {check.detection}" + ("  safe fix" if check.safe_fix else ""), classes="rules-field-note"),
                 classes="rules-field-row",

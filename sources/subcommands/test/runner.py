@@ -13,7 +13,15 @@ from pathlib import Path
 from types import FrameType
 from typing import Any
 
-from sources.constants import INSTALL_ROOT, JARTEST_SUITE, STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
+from sources.constants import (
+    GLOB_CHARACTERS,
+    INSTALL_ROOT,
+    JARTEST_SUITE,
+    STATUS_ERROR,
+    STATUS_FAILED,
+    STATUS_PASSED,
+    STATUS_SKIPPED,
+)
 from sources.errors.control import TestTimeout
 
 
@@ -22,9 +30,6 @@ JARTEST_ROOT_NAME: str = "JTT_JCCS"
 
 # Prefix of the JarTest test function names, removed from test IDs.
 JARTEST_TEST_PREFIX: str = "JT_"
-
-# Characters that make a --filter pattern a glob.
-GLOB_CHARACTERS: frozenset[str] = frozenset("*?[")
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,7 +156,8 @@ def _assertion_message(assertion: Any) -> str:
 def jartest_call(benchmark: Any) -> Callable[[], tuple[str, str]]:
     """
         Wrap a JarTest test: it runs in a fresh Benchmark (so repeated runs never mix results), with the test's
-        own context setup and teardown.
+        own context setup and teardown. A test its group marked skipped, or whose context setup command fails (the
+        JarTest way to require a tool: `Context.Decorators.command(setup="git --version")`), is skipped.
 
         Parameters
         ----------
@@ -166,10 +172,13 @@ def jartest_call(benchmark: Any) -> Callable[[], tuple[str, str]]:
     def execute() -> tuple[str, str]:
         from jarbin_toolkit_jartest.benchmark import Benchmark
 
+        if benchmark.skipped:
+            return STATUS_SKIPPED, "skipped by its group"
         fresh: Any = Benchmark(benchmark.test)
         fresh.context = benchmark.context
         if not fresh.context.setup():
-            return STATUS_ERROR, "test setup failed"
+            _restore_environment(fresh.context)
+            return STATUS_SKIPPED, f"skipped: a setup command of its context failed ({setup_commands(fresh.context)})"
         try:
             fresh(1)
         finally:
@@ -182,6 +191,45 @@ def jartest_call(benchmark: Any) -> Callable[[], tuple[str, str]]:
         return STATUS_PASSED, ""
 
     return execute
+
+
+def _restore_environment(context: Any) -> None:
+    """
+        Put back the environment a context setup saved, after a setup that failed (its teardown is not run, as in
+        JarTest itself, but the variables it set must not leak into the next tests).
+
+        Parameters
+        ----------
+        context : Any
+            The jarbin_toolkit_jartest Context.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    saved: Any = getattr(context, "_save", {}).get("env")
+    if isinstance(saved, dict):
+        os.environ.clear()
+        os.environ.update(saved)
+
+
+def setup_commands(context: Any) -> str:
+    """
+        Setup commands of a JarTest context, for the message of a skipped test.
+
+        Parameters
+        ----------
+        context : Any
+            The jarbin_toolkit_jartest Context.
+
+        Returns
+        ----------
+        str
+            The commands joined with `; `, or `no command`.
+    """
+    commands: list[str] = [setup for setup, _ in getattr(context, "_command", ()) if setup]
+    return "; ".join(commands) or "no command"
 
 
 def _segment(name: str, parent: str) -> str:

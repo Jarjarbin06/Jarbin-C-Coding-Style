@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
+from sources.constants import ASM_KEYWORDS
 from sources.enums import NodeKind, TokenKind
 from sources.errors.control import ParseError
 
@@ -45,9 +46,6 @@ QUALIFIER_IDENTIFIERS: frozenset[str] = frozenset({
 
 # Compiler-specific words followed by a parenthesised argument that is skipped.
 ATTRIBUTE_IDENTIFIERS: frozenset[str] = frozenset({"__attribute__", "__attribute", "__declspec"})
-
-# Spellings of inline assembly.
-ASM_IDENTIFIERS: frozenset[str] = frozenset({"asm", "__asm__", "__asm"})
 
 # Keywords followed by a parenthesised argument that is skipped in declaration specifiers.
 PARENTHESIZED_SPECIFIERS: frozenset[str] = frozenset({"typeof", "typeof_unqual", "_Alignas", "alignas"})
@@ -417,7 +415,7 @@ class Parser:
                 Nothing.
         """
         while (token := self._peek()) is not None and token.kind is TokenKind.IDENTIFIER:
-            if token.text in ATTRIBUTE_IDENTIFIERS or (token.text in ASM_IDENTIFIERS and self._at("(", ahead=1)):
+            if token.text in ATTRIBUTE_IDENTIFIERS or (token.text in ASM_KEYWORDS and self._at("(", ahead=1)):
                 self._advance()
                 self._skip_parenthesized()
             elif token.text in QUALIFIER_IDENTIFIERS:
@@ -525,7 +523,7 @@ class Parser:
         following: Token | None = self._peek(1)
         if following is None:
             return False
-        if following.kind is TokenKind.IDENTIFIER and following.text not in ATTRIBUTE_IDENTIFIERS | ASM_IDENTIFIERS:
+        if following.kind is TokenKind.IDENTIFIER and following.text not in ATTRIBUTE_IDENTIFIERS | ASM_KEYWORDS:
             return True
         if context in ("parameter", "type_name"):
             return following.text in ("*", ")", ",", "[")
@@ -924,7 +922,7 @@ class Parser:
         name_token: Token | None = None
         nested: Node | None = None
         token: Token | None = self._peek()
-        if token is not None and token.kind is TokenKind.IDENTIFIER and token.text not in ASM_IDENTIFIERS:
+        if token is not None and token.kind is TokenKind.IDENTIFIER and token.text not in ASM_KEYWORDS:
             name_token = self._advance()
         elif self._at("(") and self._starts_nested_declarator(abstract):
             self._advance()
@@ -1144,7 +1142,7 @@ class Parser:
         if is_type_name(token.text, self.type_names):
             return following.kind is TokenKind.IDENTIFIER or following.text in ("*", "(") or following.text in QUALIFIER_KEYWORDS
         if following.kind is TokenKind.IDENTIFIER:
-            return following.text not in ASM_IDENTIFIERS
+            return following.text not in ASM_KEYWORDS
         ahead: int = 1
         while self._at("*", ahead=ahead):
             ahead += 1
@@ -1649,7 +1647,7 @@ class Parser:
         """
         token: Token = self._advance()
         if token.kind is TokenKind.IDENTIFIER or (token.kind is TokenKind.KEYWORD and token.text in CONSTANT_KEYWORDS):
-            if token.text in ASM_IDENTIFIERS and self._at("(", "volatile", "__volatile__", "goto", "inline"):
+            if token.text in ASM_KEYWORDS and self._at("(", "volatile", "__volatile__", "goto", "inline"):
                 self._position -= 1
                 return self._parse_opaque_call()
             return Node(NodeKind.IDENTIFIER, token, token, name=token.text, constant=token.kind is TokenKind.KEYWORD)

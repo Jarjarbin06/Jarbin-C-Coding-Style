@@ -1,47 +1,30 @@
 import json
 from typing import Any
 
-from sources.constants import ASCII_STATS_BAR_CHARS, SEVERITY_RANK, STATS_BAR_CHARS, STATS_BAR_WIDTH
+from sources.constants import (
+    ASCII_STATS_BAR_CHARS,
+    SEVERITY_RANK,
+    STATS_BAR_CHARS,
+    STATS_BAR_WIDTH,
+    STATS_DENSITY_SECTIONS,
+    STATS_ROOT_DIRECTORY,
+    STATS_ROOT_LABEL,
+    STATS_SECTION_NOUNS,
+    STATS_SECTION_TITLES,
+    TEXT_INDENT,
+)
 from sources.enums import SeverityLevel, StatsSection
 from sources.insights.snapshot import describe_run
-from sources.insights.stats import DENSITY_SECTIONS, ROOT_DIRECTORY, ProjectStats, SectionStats, StatsRow, stats_payload
+from sources.insights.stats import ProjectStats, SectionStats, StatsRow, stats_payload
 from sources.outputs.terminal.layout import text_table
 from sources.outputs.terminal.style import Style
 
-
-# Title of each section.
-SECTION_TITLES: dict[StatsSection, str] = {
-    StatsSection.RULE: "Top rules",
-    StatsSection.FILE: "Top files",
-    StatsSection.CATEGORY: "Categories",
-    StatsSection.RULESET: "Rulesets",
-    StatsSection.LANGUAGE: "Languages",
-    StatsSection.DIRECTORY: "Directories",
-    StatsSection.SEVERITY: "Severities",
-}
-
-# Indent of the rows of a section.
-INDENT: str = "  "
 
 # Width of the labels of the Totals section.
 TOTALS_LABEL_WIDTH: int = 17
 
 # Width of the values of the Totals section, before their explanation.
 TOTALS_VALUE_WIDTH: int = 10
-
-# How the rows of the files at the project root are named in the Directories section.
-ROOT_LABEL: str = "(root)"
-
-# Singular and plural noun of the rows of each section, for the "without failing findings" line.
-SECTION_NOUNS: dict[StatsSection, tuple[str, str]] = {
-    StatsSection.RULE: ("rule", "rules"),
-    StatsSection.FILE: ("file", "files"),
-    StatsSection.CATEGORY: ("category", "categories"),
-    StatsSection.RULESET: ("ruleset", "rulesets"),
-    StatsSection.LANGUAGE: ("language", "languages"),
-    StatsSection.DIRECTORY: ("folder", "folders"),
-    StatsSection.SEVERITY: ("severity", "severities"),
-}
 
 
 def _density_text(value: float | None) -> str:
@@ -80,8 +63,8 @@ def _row_name(row: StatsRow, section: StatsSection) -> list[str]:
     """
     if section is StatsSection.RULE:
         return [row.name, row.title or row.rule_id or ""]
-    if section is StatsSection.DIRECTORY and row.name == ROOT_DIRECTORY:
-        return [ROOT_LABEL]
+    if section is StatsSection.DIRECTORY and row.name == STATS_ROOT_DIRECTORY:
+        return [STATS_ROOT_LABEL]
     return [row.name]
 
 
@@ -105,7 +88,7 @@ def _labelled(style: Style, label: str, value: Any, note: str = "") -> str:
         str
             The line.
     """
-    text: str = f"{INDENT}{label:<{TOTALS_LABEL_WIDTH}}{str(value):<{TOTALS_VALUE_WIDTH}}  "
+    text: str = f"{TEXT_INDENT}{label:<{TOTALS_LABEL_WIDTH}}{str(value):<{TOTALS_VALUE_WIDTH}}  "
     return (text + note).rstrip() if note else text.rstrip()
 
 
@@ -150,9 +133,9 @@ def _header(stats: ProjectStats, style: Style) -> list[str]:
         fixable += "; jccs check --fix applies them"
     lines.extend([
         "",
-        f"{style.bold('Density')}{' ' * (TOTALS_LABEL_WIDTH + len(INDENT) - len('Density'))}{density:<{TOTALS_VALUE_WIDTH}}  "
+        f"{style.bold('Density')}{' ' * (TOTALS_LABEL_WIDTH + len(TEXT_INDENT) - len('Density'))}{density:<{TOTALS_VALUE_WIDTH}}  "
         + style.dim("failing findings per 1000 lines of code (lower is better)"),
-        f"{style.bold('Fixable')}{' ' * (TOTALS_LABEL_WIDTH + len(INDENT) - len('Fixable'))}{fixable}",
+        f"{style.bold('Fixable')}{' ' * (TOTALS_LABEL_WIDTH + len(TEXT_INDENT) - len('Fixable'))}{fixable}",
     ])
     return lines
 
@@ -197,14 +180,14 @@ def _table(section: SectionStats, stats: ProjectStats, style: Style) -> list[str
             The lines, title included.
     """
     names: int = 2 if section.section is StatsSection.RULE else 1
-    headers: list[str] = [SECTION_TITLES[section.section]] + [""] * (names - 1) + ["failing", "all"]
+    headers: list[str] = [STATS_SECTION_TITLES[section.section]] + [""] * (names - 1) + ["failing", "all"]
     rows: list[list[str]] = [_row_name(row, section.section) + [str(row.counted), str(row.total)] for row in section.rows]
-    if section.section in DENSITY_SECTIONS:
+    if section.section in STATS_DENSITY_SECTIONS:
         headers.append("per kLOC")
         for cells, row in zip(rows, section.rows):
             cells.append(_density_text(row.density))
     right: frozenset[int] = frozenset(range(names, len(headers)))
-    lines: list[str] = text_table(headers, [[INDENT + cells[0], *cells[1:]] for cells in rows], right)
+    lines: list[str] = text_table(headers, [[TEXT_INDENT + cells[0], *cells[1:]] for cells in rows], right)
     lines[0] = style.bold(lines[0])
     if section.section is StatsSection.SEVERITY:
         lines = [lines[0]] + [
@@ -241,9 +224,9 @@ def _bars(section: SectionStats, stats: ProjectStats, style: Style, width: int, 
     label_width: int = max((len(label) for label in labels), default=0)
     numbers: list[str] = [f"{row.counted} of {row.total}" for row in section.rows]
     number_width: int = max((len(text) for text in numbers), default=0)
-    bar_width: int = max(min(STATS_BAR_WIDTH, width - len(INDENT) - label_width - number_width - 4), 10)
+    bar_width: int = max(min(STATS_BAR_WIDTH, width - len(TEXT_INDENT) - label_width - number_width - 4), 10)
     largest: int = max((row.total for row in section.rows), default=0)
-    lines: list[str] = [style.bold(SECTION_TITLES[section.section])]
+    lines: list[str] = [style.bold(STATS_SECTION_TITLES[section.section])]
     for label, number, row in zip(labels, numbers, section.rows):
         total_cells: int = round(row.total * bar_width / largest) if largest else 0
         counted_cells: int = round(row.counted * bar_width / largest) if largest else 0
@@ -257,11 +240,11 @@ def _bars(section: SectionStats, stats: ProjectStats, style: Style, width: int, 
         bar: str = counted_part + rest * (total_cells - counted_cells)
         padding: str = " " * (bar_width - total_cells)
         extra: str = ""
-        if section.section in DENSITY_SECTIONS:
+        if section.section in STATS_DENSITY_SECTIONS:
             extra = f"  {_density_text(row.density)} per kLOC"
         elif section.section is StatsSection.SEVERITY and _severity_note(row, stats):
             extra = "  " + style.dim(_severity_note(row, stats))
-        lines.append(f"{INDENT}{label:<{label_width}}  {bar}{padding}  {number:>{number_width}}{extra}".rstrip())
+        lines.append(f"{TEXT_INDENT}{label:<{label_width}}  {bar}{padding}  {number:>{number_width}}{extra}".rstrip())
     return lines
 
 
@@ -281,10 +264,10 @@ def _left_out(section: SectionStats) -> list[str]:
     """
     lines: list[str] = []
     if section.dropped:
-        lines.append(f"{INDENT}... {section.dropped} more (--top)")
+        lines.append(f"{TEXT_INDENT}... {section.dropped} more (--top)")
     if section.clean:
-        noun: str = SECTION_NOUNS[section.section][0 if section.clean == 1 else 1]
-        lines.append(f"{INDENT}... {section.clean} {noun} without failing findings (--all-rows)")
+        noun: str = STATS_SECTION_NOUNS[section.section][0 if section.clean == 1 else 1]
+        lines.append(f"{TEXT_INDENT}... {section.clean} {noun} without failing findings (--all-rows)")
     return lines
 
 
@@ -313,7 +296,7 @@ def _next_steps(stats: ProjectStats, style: Style) -> list[str]:
         steps.append(("jccs check --fix", f"apply the {stats.fixable} safe fix{'es' if stats.fixable != 1 else ''}"))
     steps.append(("jccs history --graph", "how these numbers changed over time"))
     width: int = max(len(command) for command, _ in steps)
-    return [style.bold("Next"), *(f"{INDENT}{command:<{width}}  {style.dim(why)}" for command, why in steps)]
+    return [style.bold("Next"), *(f"{TEXT_INDENT}{command:<{width}}  {style.dim(why)}" for command, why in steps)]
 
 
 def render_stats(stats: ProjectStats, style: Style, *, graph: bool, width: int, ascii_only: bool) -> str:
@@ -346,7 +329,7 @@ def render_stats(stats: ProjectStats, style: Style, *, graph: bool, width: int, 
     for section in stats.sections:
         lines.append("")
         if not section.rows:
-            lines.extend([style.bold(SECTION_TITLES[section.section]), f"{INDENT}none", *_left_out(section)])
+            lines.extend([style.bold(STATS_SECTION_TITLES[section.section]), f"{TEXT_INDENT}none", *_left_out(section)])
             continue
         lines.extend(_bars(section, stats, style, width, ascii_only) if graph else _table(section, stats, style))
         lines.extend(_left_out(section))

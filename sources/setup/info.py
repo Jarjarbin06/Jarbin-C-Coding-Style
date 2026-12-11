@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from sources.constants import (
+    INFO_SCHEMA_VERSION,
     INSTALL_ROOT,
     PROGRAM_AUTHOR,
     PROGRAM_CONTACT,
@@ -14,16 +15,18 @@ from sources.constants import (
     PROGRAM_URL,
     PROGRAM_VERSION,
     RUNTIME_DEPENDENCIES,
+    STATUS_DISABLED,
     STATUS_FAIL,
+    STATUS_INVALID,
+    STATUS_MISSING,
+    STATUS_OK,
+    STATUS_WARN,
 )
 from sources.errors.base import JccsError
 from sources.services import Services
 from sources.setup.environment import builtin_rules_status, dependency_status, python_status
 from sources.utils.build_info import collect_build_info
 
-
-# Version of the `info --json` / `--plain` output contract (plan 02, section 6).
-INFO_SCHEMA_VERSION: int = 2
 
 # Versions of the `check --format json` report contract this program writes (plan 08, section 8); 3.0.0 writes 2 only
 # (plan 22, section 7.1).
@@ -32,24 +35,8 @@ REPORT_SCHEMA_VERSIONS: tuple[int, ...] = (2,)
 # License file of the installation.
 LICENSE_FILE: Path = INSTALL_ROOT / "LICENSE"
 
-# Query flags of `info`, in display order (mutually exclusive).
-QUERY_FLAGS: tuple[str, ...] = ("version", "author", "contact", "build", "rules_count", "schema", "config_path", "check_env", "license", "addons")
-
 # Keys of the full `info --json` object, in order.
 SUMMARY_KEYS: tuple[str, ...] = ("version", "author", "contact", "build", "rules_count", "config_path", "license")
-
-# Status of an environment check.
-STATUS_OK: str = "ok"
-STATUS_WARN: str = "warn"
-
-# Statuses of the addon lines of `info --check-env` (plan 18, section 11.5): an invalid or missing addon fails the
-# check like STATUS_FAIL; a disabled one does not.
-STATUS_INVALID: str = "invalid"
-STATUS_MISSING: str = "missing"
-STATUS_DISABLED: str = "disabled"
-
-# Statuses of `info --check-env` that make the environment broken (exit 4).
-FAILING_STATUSES: frozenset[str] = frozenset({STATUS_FAIL, STATUS_INVALID, STATUS_MISSING})
 
 
 @dataclass(frozen=True, slots=True)

@@ -4,7 +4,7 @@ Code:    sources/integrations/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/10-integrations.md,
          devs/plans/12-distribution-and-maintenance.md, devs/plans/14-watch-and-shell.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Adapters to the world outside the project: the git executable, the CI environment, the release services used by
 `jccs update`, the interactive shells that show the prompt segment, and the desktop notifications of `jccs watch`.
@@ -41,14 +41,14 @@ Adapters to the world outside the project: the git executable, the CI environmen
 
 | File                   | Holds                                                                                                                                |
 |------------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`, `STAGED_REF`                                                            |
+| `git/repository.py`    | `run_git`, `repository_root`, `verify_ref`, `changed_files`                                                                          |
 | `ci/github.py`         | `in_github_actions`, `step_summary`, `step_outputs`, `write_github_files`                                                            |
 | `update/releases.py`   | `Version`, `Release`, version parsing, release sources, `http_fetcher`, notes                                                        |
 | `update/state.py`      | `UpdateState`, `PreviousInstall`, `state_directory`, `load_state`, `save_state`                                                      |
 | `update/installers.py` | `InstallTarget`, `detect_install`, `available_releases`, `install`, `restore`, `manual_command`, `ui_extra_installed`, `requirement` |
-| `update/installers.py` | `addon_requirement`, `reinject_command`, `_reinject` (addons kept by an update, plan 18 §11.8)                                         |
+| `update/installers.py` | `addon_requirement`, `reinject_command`, `_reinject` (addons kept by an update, plan 18 §11.8)                                       |
 | `update/addons.py`     | `AddonDistribution`, `installed_addons`, `jccs_constraint`, `incompatible`, `conflict_warning`, `normalised`                         |
-| `update/addons.py`     | `TargetApi`, `notes_api`, `target_api`, `api_problem`, `revision_warning`, `api_warning`, `invalid_addons` (plan 18 §8)                |
+| `update/addons.py`     | `TargetApi`, `notes_api`, `target_api`, `api_problem`, `revision_warning`, `api_warning`, `invalid_addons` (plan 18 §8)              |
 | `shell/symbols.py`     | `SymbolSet` (marks of one prompt symbol set); no imports from `sources/`                                                             |
 | `shell/status.py`      | `find_status`, `parse_status`, `render_segment`, `read_segment`                                                                      |
 | `shell/snippets.py`    | `BASH_SNIPPET`, `ZSH_HOOK`, `ZSH_SNIPPET`, `P10K_SNIPPET`, `FISH_SNIPPET`                                                            |

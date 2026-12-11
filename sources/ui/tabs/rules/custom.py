@@ -10,16 +10,16 @@ from textual.widget import Widget
 from textual.widgets import Button, Label, OptionList, Static, TextArea
 from textual.widgets.option_list import Option
 
-from sources.constants import PROJECT_PACKAGE
+from sources.constants import PROJECT_PACKAGE, RULE_FILE_KEY_LINE, RULES_LOADING
 from sources.ui.backend.rules import CustomFile, FileOutcome, RulesModel, Validation, project_path, unified_diff
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.modals.dialogs import ChoiceModal, InputModal
 from sources.ui.modals.tools import Hunk
 from sources.ui.shell.tab import textual_bindings
-from sources.ui.tabs.rules.common import LOADING, rules_pane, theme_style
+from sources.ui.tabs.rules.common import rules_pane, theme_style
 from sources.ui.tabs.rules.keys import KEYS
 from sources.ui.tabs.rules.modals import SettingsDiffModal
-from sources.ui.widgets.rule_file_area import KEY_LINE, RuleFileArea
+from sources.ui.widgets.rule_file_area import RuleFileArea
 
 
 # Seconds after the last keystroke before the rule loads (ui/06 section 8.5, UIR-10).
@@ -288,7 +288,7 @@ class CustomView(Horizontal):
         highlighted: int | None = files.highlighted
         files.clear_options()
         if model is None:
-            self.query_one("#rules-custom-count", Label).update(LOADING)
+            self.query_one("#rules-custom-count", Label).update(RULES_LOADING)
             return
         self.query_one("#rules-custom-count", Label).update(f"Custom rules ({len(model.custom_files)})")
         self.query_one("#rules-custom-directory", Static).update(project_path(model, model.rules_directory) + "/")
@@ -444,7 +444,7 @@ class CustomView(Horizontal):
             line: str = area.document.get_line(area.cursor_location[0])
         except Exception:
             return ""
-        match: Any = KEY_LINE.match(line)
+        match: Any = RULE_FILE_KEY_LINE.match(line)
         if match is None:
             return ""
         key: str = match.group(2)

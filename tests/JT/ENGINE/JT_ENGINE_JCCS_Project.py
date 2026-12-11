@@ -1,3 +1,4 @@
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -15,7 +16,12 @@ from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UsageError
 from sources.rules.catalog import RuleCatalog
 from sources.utils.globs import match_glob
-from tests.JT.helpers import expect_error, suite_exit_code
+from tests.JT.helpers import expect_error, program_command, require, suite_exit_code
+
+
+# Environment of the git commands of the tests: the global and system git configs of the machine (core.excludesFile,
+# init.* settings) are ignored.
+GIT_ISOLATION: dict[str, str] = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}
 
 
 def _write(root: Path, files: dict[str, str]) -> None:
@@ -135,14 +141,21 @@ def JT_discover_ignored_root() -> None:
         None
             Nothing.
     """
-    with tempfile.TemporaryDirectory() as directory:
-        repository = Path(directory)
-        if subprocess.run(["git", "init", "-q", str(repository)], capture_output=True, check=False).returncode != 0:
-            Assertion(True, "git unavailable: test skipped")
-            return
-        _write(repository, {".gitignore": "perso/\nbuild/\n", "a.c": "x", "build/b.c": "x", "perso/c.c": "x"})
-        Assertion.eq(discover_files(repository, use_gitignore=True), [".gitignore", "a.c"], "ignored files listed in a repository")
-        Assertion.eq(discover_files(repository / "perso", use_gitignore=True), ["c.c"], "ignored project root hid every file")
+    saved: dict[str, str | None] = {name: os.environ.get(name) for name in GIT_ISOLATION}
+    try:
+        os.environ.update(GIT_ISOLATION)
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory)
+            subprocess.run(["git", "init", "-q", str(repository)], capture_output=True, check=True)
+            _write(repository, {".gitignore": "perso/\nbuild/\n", "a.c": "x", "build/b.c": "x", "perso/c.c": "x"})
+            Assertion.eq(discover_files(repository, use_gitignore=True), [".gitignore", "a.c"], "ignored files listed in a repository")
+            Assertion.eq(discover_files(repository / "perso", use_gitignore=True), ["c.c"], "ignored project root hid every file")
+    finally:
+        for name, value in saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
 
 
 # ---------------------------------------------------------------------------
@@ -197,9 +210,11 @@ def JT_project_root_discovery() -> None:
         Assertion.eq(find_project_root(root / "repo" / "src" / "deep"), root / "repo", "git root not found")
         (root / "repo" / "src" / PROJECT_DIRECTORY_NAME).mkdir()
         Assertion.eq(find_project_root(root / "repo" / "src" / "deep"), root / "repo" / "src", ".JCCS not preferred")
+        (root / "plain" / "sub").mkdir(parents=True)
+        marked: bool = any((parent / PROJECT_DIRECTORY_NAME).is_dir() or (parent / ".git").exists() for parent in root.parents)
+        Assertion(marked or find_project_root(root / "plain" / "sub") == root / "plain" / "sub", "start directory not used without .JCCS or .git")
         (root / PROJECT_DIRECTORY_NAME).mkdir()
         Assertion.eq(find_project_root(root / "repo"), root / "repo", ".JCCS above the git root used")
-        (root / "plain").mkdir()
         Assertion.eq(find_project_root(root / "plain"), root, "nearest .JCCS outside git not found")
 
 
@@ -379,6 +394,7 @@ def JT_check_project_custom_rules() -> None:
 # Test group of sources/configs/project.py, sources/engine/scanner.py and sources/engine/api.py.
 JTT_JCCS_ENGINE_Project: JarTest = JarTest()
 JTT_JCCS_ENGINE_Project.fetch()
+require(JTT_JCCS_ENGINE_Project, "JT_discover_ignored_root", program_command("git"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_ENGINE_Project.run()

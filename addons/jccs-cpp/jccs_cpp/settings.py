@@ -5,25 +5,15 @@
     `validate_settings` (the manifest validator) refuses a value when the configuration loads, before any file is
     analysed.
 """
-import re
 from collections.abc import Mapping
 from typing import Any
 
+from jccs_cpp.constants import DEFAULT_STANDARD, NON_IDENTIFIER, PROJECT_NAME_KEY, STANDARD_KEY, STANDARDS
 from jccs_cpp.errors import CppSettingsError
-from jccs_cpp.lexer import DEFAULT_STANDARD, STANDARDS
 
 
-__all__ = ["PROJECT_NAME_KEY", "STANDARD_KEY", "project_identifier", "standard_of", "validate_settings"]
+__all__ = ["project_identifier", "standard_of", "validate_settings"]
 
-
-# Key of the C++ standard in `[addon:cpp]`.
-STANDARD_KEY: str = "standard"
-
-# Key of the project name in `[addon:cpp]`.
-PROJECT_NAME_KEY: str = "project_name"
-
-# Characters that cannot be part of an identifier; each run becomes one `_` in `{PROJECT}`.
-NON_IDENTIFIER: re.Pattern[str] = re.compile(r"[^A-Za-z0-9_]+")
 
 
 def standard_of(settings: Mapping[str, Any]) -> int:

@@ -1,14 +1,18 @@
+import io
 import json
 import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-from jarbin_toolkit_jartest import JarTest, Assertion
+from jarbin_toolkit_jartest import Assertion, Benchmark, Context, JarTest
 
-from sources.constants import STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
-from sources.subcommands.test.render import render_junit, render_text
-from sources.subcommands.test.runner import TestCase, jartest_cases, matches, plain_call, run_cases, timeout_supported
+from sources.constants import STATUS_ERROR, STATUS_FAILED, STATUS_PASSED, STATUS_SKIPPED
+from sources.enums import ExitCode, SelfTestFormat
+from sources.services import Services
+from sources.subcommands.test.handler import TestOptions, run_test_cases
+from sources.subcommands.test.render import render_json, render_junit, render_text
+from sources.subcommands.test.runner import TestCase, jartest_call, jartest_cases, matches, plain_call, run_cases, timeout_supported
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
 
@@ -68,7 +72,7 @@ def JT_test_list_and_filter() -> None:
     Assertion(code == 0 and ids[0].startswith("selftest/environment/") and any(item.startswith("jartest/CLI/Parser/") for item in ids), "--list wrong")
     Assertion.eq(run_main(["test", "--list", "--filter", "selftest/golden"], REPOSITORY)[1].count("\n"), 5, "group prefix filter")
     listed = json.loads(run_main(["test", "--list", "-f", "json", "--filter", "*/golden/*"], REPOSITORY)[1])
-    Assertion(listed["schema_version"] == 1 and len(listed["tests"]) == 5, "--list json")
+    Assertion(listed["schema_version"] == 2 and len(listed["tests"]) == 5, "--list json")
     Assertion.eq(run_main(["test", "--list", "-f", "junit"], REPOSITORY)[0], 2, "--list as junit accepted")
     Assertion.eq(run_main(["test", "--list", "--seed", "1"], REPOSITORY)[0], 2, "--list with --seed accepted")
     code, _, err = run_main(["test", "--filter", "selftest/nothing"], REPOSITORY)
@@ -161,10 +165,60 @@ def JT_test_failures_and_timeout() -> None:
     Assertion(results[2].message.startswith("KeyError"), "error message lost")
     if timeout_supported():
         Assertion(results[3].status == STATUS_FAILED and "time budget" in results[3].message and results[3].duration < 1.5, "timeout not enforced")
+    else:
+        Assertion(True, "timeout case skipped: timeouts are not supported on this platform")
     text: str = render_text(results, None, lambda kind, value: value)
     Assertion("FAIL  selftest/demo/fails" in text and "    expected 1, got 2" in text and "      diagnostic output" in text, "text details missing")
     junit = ElementTree.fromstring(render_junit(results).split("\n", 1)[1])
     Assertion(junit.find(".//testcase[@name='fails']/failure") is not None and junit.find(".//testcase[@name='crashes']/error") is not None, "junit statuses wrong")
+
+
+def _skipped_body() -> None:
+    """
+        Body of a JarTest test that must never run (its context setup fails).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    raise AssertionError("a skipped test ran")
+
+
+def JT_test_skipped_tests() -> None:
+    """
+        A JarTest test whose context setup command fails, or that its group marked skipped, is SKIP (not run, not a
+        failure): its reason in the text report, `skipped` in the summary, JSON and JUnit, exit 0, and the variables its
+        context set are restored.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    guarded: Benchmark = Benchmark(_skipped_body)
+    guarded.context = Context(env={"JT_SKIP_LEAK": "set"}, command=[("sh -c 'exit 3'", None)])
+    marked: Benchmark = Benchmark(_skipped_body)
+    marked.skip()
+    cases: list[TestCase] = [
+        TestCase("jartest/Demo/passes", "jartest", plain_call(lambda: None)),
+        TestCase("jartest/Demo/needs_tool", "jartest", jartest_call(guarded)),
+        TestCase("jartest/Demo/marked", "jartest", jartest_call(marked)),
+    ]
+    results = run_cases(cases, working_directory=REPOSITORY)
+    Assertion.eq([result.status for result in results], [STATUS_PASSED, STATUS_SKIPPED, STATUS_SKIPPED], "statuses")
+    Assertion.eq(results[1].message, "skipped: a setup command of its context failed (sh -c 'exit 3')", "reason")
+    Assertion("JT_SKIP_LEAK" not in __import__("os").environ, "context variables leaked after a failed setup")
+    text: str = render_text(results, None, lambda kind, value: value)
+    Assertion("SKIP  jartest/Demo/needs_tool" in text and "SKIP jartest/Demo/marked\n    skipped by its group" in text, f"text: {text}")
+    Assertion("Tests: 1 passed, 0 failed, 0 errors, 2 skipped (3 total)" in text, "summary line")
+    document = json.loads(render_json(results, None))
+    Assertion.eq((document["schema_version"], document["summary"]["skipped"], document["tests"][1]["status"]), (2, 2, "skipped"), "json")
+    junit = ElementTree.fromstring(render_junit(results).split("\n", 1)[1])
+    Assertion(junit.get("skipped") == "2" and junit.find(".//testcase[@name='needs_tool']/skipped") is not None, "junit skipped")
+    services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), {}, REPOSITORY)
+    options: TestOptions = TestOptions(None, SelfTestFormat.TEXT, None, None, None, False)
+    Assertion.eq(run_test_cases(cases[1:], options, services, no_color=True), ExitCode.OK, "skipped tests fail the run")
 
 
 def JT_test_unavailable_suite() -> None:

@@ -4,11 +4,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from sources.constants import DISTRIBUTION_NAME
+from sources.constants import ADDON_ENTRY_POINT_GROUP, DISTRIBUTION_NAME
 
-
-# Entry point group of the addon manifests (plan 18, section 3.1); a distribution is an addon when it registers one.
-ADDON_ENTRY_POINT_GROUP: str = "jccs.addons"
 
 # Characters of a distribution name that PEP 503 normalises to `-`.
 NAME_SEPARATORS: re.Pattern[str] = re.compile(r"[-_.]+")

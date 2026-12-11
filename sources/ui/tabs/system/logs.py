@@ -11,10 +11,10 @@ from textual.widget import Widget
 from textual.widgets import Button, Checkbox, DataTable, Input, Label, Static, TextArea, Tree
 from textual.widgets.tree import TreeNode
 
+from sources.constants import EVENT_PROJECT, EVENT_REPORT, LOG_LOAD_LIMIT
 from sources.enums import ExitCode
-from sources.ui.backend.system import LOG_LOAD_LIMIT, LogEntry, home_text, log_kind
+from sources.ui.backend.system import LogEntry, home_text, log_kind
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState
-from sources.ui.session import EVENT_PROJECT, EVENT_REPORT
 from sources.ui.tabs.system.common import SystemView, scope_bindings
 from sources.ui.text import clock_time, size
 
@@ -173,38 +173,24 @@ class LogsView(SystemView):
 
     # ------------------------------------------------------------------ crash logs
 
-    def look_for_crash(self, previous_start: float | None) -> None:
+    def crash_found(self, crash: LogEntry) -> None:
         """
-            Compare the newest crash log with the start of the previous session (ui/09 section 8.5).
+            The newest crash log is newer than the previous session (ui/09 section 8.5): mark Logs and say so.
 
             Parameters
             ----------
-            previous_start : float | None
-                Start of the previous session, None when unknown.
+            crash : LogEntry
+                The crash log.
 
             Returns
             ----------
             None
                 Nothing.
         """
-        directory: Path | None = self.jccs.global_info.directory
-        if directory is None or previous_start is None:
-            return
-        backend = self.jccs.backend.system
-
-        def body(context: Any) -> Any:
-            from sources.ui.jobs import JobResult
-
-            return JobResult(ExitCode.OK, backend.newest_crash_log(directory))
-
-        def done(job: Job) -> None:
-            crash: Any = job.result
-            if isinstance(crash, LogEntry) and crash.modified > previous_start:
-                self.crash = crash
-                self.set_mark(True)
-                self.jccs.toast("The last jccs ui session crashed. Open the log (System > Logs)", "warning",
-                                lambda: self.pane.open_log(crash.path))
-        self.jccs.submit(JobSpec(JobKind.READ, "Crash logs", (), body, on_done=done))
+        self.crash = crash
+        self.set_mark(True)
+        self.jccs.toast("The last jccs ui session crashed. Open the log (System > Logs)", "warning",
+                        lambda: self.pane.open_log(crash.path))
 
     # ------------------------------------------------------------------ list
 
@@ -706,8 +692,7 @@ class LogsView(SystemView):
         project: Any = self.jccs.pane("project")
         hook: Any = getattr(project, "confirm_clean", None)
         if callable(hook):
-            self.jccs.show_tab("project", "maintenance")
-            hook()
+            self.jccs.show_tab("project", "maintenance", then=hook)
             return
         body: str = ("jccs --clean removes the generated state of the project: logs, cache, fix journals and the status file. "
                      "The configuration and custom rules are kept. There is no command that deletes one log file.")

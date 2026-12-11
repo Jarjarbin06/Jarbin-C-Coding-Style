@@ -47,6 +47,26 @@ from tests.JT.helpers import suite_exit_code
 CHANGELOG: str = "# Changelog\n\n## [2.1.0] - 2026-12-20\n\n- New rules.\n\n## 2.0.0\n\n- First release.\n"
 
 
+def _git_env(home: Path) -> dict[str, str]:
+    """
+        Environment of the git commands of a test: the process environment without any GIT_* variable, a temporary
+        HOME and no global or system configuration, so that no setting, template or hook of the machine applies.
+
+        Parameters
+        ----------
+        home : Path
+            Temporary HOME.
+
+        Returns
+        ----------
+        dict[str, str]
+            The environment.
+    """
+    env: dict[str, str] = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update({"HOME": str(home), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+    return env
+
+
 def _build(source: str, version: str = "2.0.0") -> BuildInfo:
     """
         Build information of a fake installation.
@@ -264,6 +284,29 @@ def JT_update_pypi() -> None:
             Assertion(False, "rollback without history accepted")
 
 
+def _fake_which(*installed: str) -> Callable[..., str | None]:
+    """
+        A `shutil.which` that finds the given installers (pipx, uv) whether or not the machine has them, and asks the
+        real one for every other name. The runners of these tests are fakes: nothing is ever started.
+
+        Parameters
+        ----------
+        *installed : str
+            Names found.
+
+        Returns
+        ----------
+        Callable[..., str | None]
+            The replacement of shutil.which.
+    """
+    real: Callable[..., str | None] = shutil.which
+
+    def which(name: str, *args: object, **kwargs: object) -> str | None:
+        return f"/usr/bin/{name}" if name in installed else real(name, *args, **kwargs)  # type: ignore[arg-type]
+
+    return which
+
+
 def JT_update_keeps_ui_extra() -> None:
     """
         The `[ui]` extra is kept by every installer when it is installed, and only then (plan 12 section 3.4).
@@ -273,29 +316,30 @@ def JT_update_keeps_ui_extra() -> None:
         None
             Nothing.
     """
-    with tempfile.TemporaryDirectory() as directory:
-        for installer, head in (("pipx", ["pipx", "install", "--force"]), ("uv", ["uv", "tool", "install", "--force"])):
-            runner: _Runner = _Runner()
-            target: InstallTarget = InstallTarget("pypi", installer, Path(directory))
-            for keep in (True, False):
-                try:
+    original: Callable[..., str | None] = shutil.which
+    shutil.which = _fake_which("pipx", "uv")  # type: ignore[assignment]
+    try:
+        with tempfile.TemporaryDirectory() as directory:
+            for installer, head in (("pipx", ["pipx", "install", "--force"]), ("uv", ["uv", "tool", "install", "--force"])):
+                runner: _Runner = _Runner()
+                target: InstallTarget = InstallTarget("pypi", installer, Path(directory))
+                for keep in (True, False):
                     _install_pypi(target, "2.1.0", runner, keep)
-                except ProjectEnvironmentError:
-                    continue
-                Assertion.eq(runner.commands[-1], [*head, requirement("2.1.0", keep)], f"{installer} command")
-        runner = _Runner()
-        _install_pypi(InstallTarget("pypi", "pip", Path(directory)), "2.1.0", runner, True)
-        Assertion.eq(runner.commands[-1][-1], f"{DISTRIBUTION_NAME}[ui]==2.1.0", "pip keeps the extra")
-        _install_pypi(InstallTarget("pypi", "pip", Path(directory)), "2.1.0", runner, False)
-        Assertion.eq(runner.commands[-1][-1], f"{DISTRIBUTION_NAME}==2.1.0", "pip without the extra")
-        if shutil.which("uv") is not None:
+                    Assertion.eq(runner.commands[-1], [*head, requirement("2.1.0", keep)], f"{installer} command")
+            runner = _Runner()
+            _install_pypi(InstallTarget("pypi", "pip", Path(directory)), "2.1.0", runner, True)
+            Assertion.eq(runner.commands[-1][-1], f"{DISTRIBUTION_NAME}[ui]==2.1.0", "pip keeps the extra")
+            _install_pypi(InstallTarget("pypi", "pip", Path(directory)), "2.1.0", runner, False)
+            Assertion.eq(runner.commands[-1][-1], f"{DISTRIBUTION_NAME}==2.1.0", "pip without the extra")
             _sync_dependencies(Path(directory), runner, True)
             Assertion.eq(runner.commands[-1], ["uv", "sync", "--extra", "ui"], "checkout keeps the extra")
             _sync_dependencies(Path(directory), runner, False)
             Assertion.eq(runner.commands[-1], ["uv", "sync"], "checkout without the extra")
-        target = InstallTarget("pypi", "pipx", Path(directory))
-        Assertion.eq(manual_command(target, "2.1.0", True), f"pipx install --force '{DISTRIBUTION_NAME}[ui]==2.1.0'", "manual command with the extra")
-        Assertion.eq(manual_command(target, "2.1.0", False), f"pipx install --force {DISTRIBUTION_NAME}==2.1.0", "manual command")
+            target = InstallTarget("pypi", "pipx", Path(directory))
+            Assertion.eq(manual_command(target, "2.1.0", True), f"pipx install --force '{DISTRIBUTION_NAME}[ui]==2.1.0'", "manual command with the extra")
+            Assertion.eq(manual_command(target, "2.1.0", False), f"pipx install --force {DISTRIBUTION_NAME}==2.1.0", "manual command")
+    finally:
+        shutil.which = original  # type: ignore[assignment]
 
 
 def JT_update_release_binary() -> None:
@@ -309,6 +353,7 @@ def JT_update_release_binary() -> None:
     """
     name: str | None = asset_name("2.1.0")
     if name is None:
+        Assertion(True, "release binary skipped: no release asset for this platform")
         return
     with tempfile.TemporaryDirectory() as state_home, tempfile.TemporaryDirectory() as install_dir:
         executable: Path = Path(install_dir) / "jccs"
@@ -350,7 +395,8 @@ def JT_update_git_checkout() -> None:
         base: Path = Path(directory)
 
         def git(cwd: Path, *arguments: str) -> str:
-            return subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t", *arguments], check=True, capture_output=True, text=True).stdout.strip()
+            return subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@t", *arguments], check=True, capture_output=True, text=True,
+                                  env=_git_env(base)).stdout.strip()
 
         origin: Path = base / "origin"
         origin.mkdir()
@@ -359,7 +405,7 @@ def JT_update_git_checkout() -> None:
         git(origin, "add", ".")
         git(origin, "commit", "-qm", "2.0.0")
         git(origin, "tag", "v2.0.0")
-        subprocess.run(["git", "clone", "-q", str(origin), str(base / "jccs")], check=True, capture_output=True)
+        subprocess.run(["git", "clone", "-q", str(origin), str(base / "jccs")], check=True, capture_output=True, env=_git_env(base))
         checkout: Path = base / "jccs"
         (origin / "version.txt").write_text("2.1.0\n", encoding="utf-8")
         git(origin, "commit", "-qam", "2.1.0")
@@ -621,13 +667,14 @@ def JT_update_keeps_addons() -> None:
         payload = json.loads(_update_with_addons(["--rollback", "--yes", "--json"], state_home, venv, _Runner(), ADDONS_3[:2])[1])
         Assertion.eq([(entry["name"], entry["result"], entry["compatible"]) for entry in payload["addons"]], [("alpha", "kept", True), ("beta", "kept", True)], "rollback json")
         Assertion("addons" not in json.loads(_update_with_addons(["--yes", "--json"], state_home, venv, _Runner(), ())[1]), "vanilla json gained addons")
-        if shutil.which("uv") is not None:
+        original: Callable[..., str | None] = shutil.which
+        shutil.which = _fake_which("pipx", "uv")  # type: ignore[assignment]
+        try:
             runner: _Runner = _Runner()
             Assertion.eq(_install_pypi(InstallTarget("pypi", "uv", Path(state_home)), "2.1.0", runner, False, ADDONS), (), "uv failures")
             Assertion.eq(runner.commands[-1], ["uv", "tool", "install", "--force", "--with", "jccs-alpha==1.0.0", "--with", "jccs-beta", f"{DISTRIBUTION_NAME}==2.1.0"], "uv --with")
             _sync_dependencies(Path(state_home), runner, False, keep_extra=True)
             Assertion.eq(runner.commands[-1], ["uv", "sync", "--inexact"], "checkout keeps addons")
-        if shutil.which("pipx") is not None:
             runner = _FailingInject()
             pipx: InstallTarget = InstallTarget("pypi", "pipx", Path(state_home) / "pipx")
             other: str = tempfile.mkdtemp(dir=state_home)
@@ -639,6 +686,8 @@ def JT_update_keeps_addons() -> None:
             Assertion.eq([(entry["result"], entry["command"]) for entry in entries],
                          [("failed", f"pipx inject {DISTRIBUTION_NAME} jccs-alpha==1.0.0"), ("reinjected", None)], "pipx json")
             Assertion(load_state(Path(other) / "jccs").previous is not None, "update not recorded")
+        finally:
+            shutil.which = original  # type: ignore[assignment]
 
 
 def JT_update_target_api() -> None:
@@ -658,7 +707,6 @@ def JT_update_target_api() -> None:
     Assertion.eq(notes_api("jccs_api 2\n"), (2, 0), "notes with a major only")
     Assertion.eq(notes_api("- The addon API is stable.\n"), None, "prose is not an API line")
     Assertion.eq(notes_api(None), None, "no notes")
-    Assertion.eq(target_api("3.1.0", "- Addon API: 1.3\n"), target_api("3.1.0", "- Addon API: 1.3\n"), "stable value")
     Assertion.eq((target_api("3.1.0", "- Addon API: 1.3\n").text, target_api("3.1.0", "- Addon API: 1.3\n").source), ("1.3", "release notes"), "from notes")
     Assertion.eq([(item.major, item.revision, item.source) for item in (target_api("3.2.0"), target_api("v4.0.0b1"), target_api("2.1.0"))],
                  [(1, None, "version"), (2, None, "version"), (None, None, "version")], "from the version")

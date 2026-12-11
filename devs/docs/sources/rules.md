@@ -4,7 +4,7 @@ Code:    sources/rules/
 Plans:   devs/plans/03-rule-system.md, devs/plans/01-core-architecture.md, devs/plans/15-explanations.md,
          devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md, devs/plans/21-extension-registries.md,
          devs/plans/22-rulesets.md, devs/plans/ui/06-rules-and-explain.md, devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Rule definitions: the rulesets, the `.ini` rule format, its loader, the rule catalog, the check primitives that rules
 run, and the JSON views and validation of rules shared by `jccs rule` and `jccs ui`.
@@ -23,7 +23,7 @@ Dependencies today:
 | `diagnostics`              | not imported: primitives return `Finding`, the engine builds diagnostics                      |
 | `enums`, `errors`, `utils` | `sources/enums.py`, `sources/errors/config.py`, `usage.py`, `sources/utils/globs.py`          |
 | `constants`                | `sources/constants.py` (`BUILTIN_RULES_DIRECTORY`, `RESERVED_KINDS`, `RULE_KEY_SCHEMAS`, ...) |
-| -                          | `sources/registries/registry.py` (`Registry`, `VANILLA_PACKAGE`), `sources/languages/`        |
+| -                          | `sources/registries/registry.py` (`Registry`), `BUILTIN_PACKAGE`, `sources/languages/`        |
 
 - MUST NOT import `outputs`, `cli`, `subcommands`, nor the fixer code of `fixers`. Only `validation.py` imports
   `engine` (`sources/engine/examples.py:run_rule_examples`, section 4.8).
@@ -35,19 +35,19 @@ Dependencies today:
 
 ## 2. Files
 
-| File             | Holds                                                                                           |
-|------------------|-------------------------------------------------------------------------------------------------|
-| `arguments.py`   | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers             |
-| `rulesets.py`    | `Ruleset`, `StandardInfo`, `RulesetRegistry`, `RulesetSelection`, `parse_ruleset_values`        |
-| `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`            |
-| `loader.py`      | `RuleFileReader` (schema 2 to 4 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`  |
-| `catalog.py`     | `RuleCatalog` (load, ID/code lookup, selector resolution), `rule_in_scope`, `matches_keyword`   |
-| `template.py`    | `RULE_SKELETON`, `render_rule_skeleton` (used by `jccs rule --create`)                          |
-| `payload.py`     | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`            |
-| `validation.py`  | `RuleValidation`, `validate_rule_file`, `validate_rule_text`, `run_validation_examples`         |
-| `data/verbs.txt` | English verbs, word set of `jccs:epitech/functions/naming_functions` (`C-F2`)                   |
+| File             | Holds                                                                                                   |
+|------------------|---------------------------------------------------------------------------------------------------------|
+| `arguments.py`   | `ArgumentSpec` (typed rule arguments, coercion), `TemplateValue`, reference helpers                     |
+| `rulesets.py`    | `Ruleset`, `StandardInfo`, `RulesetRegistry`, `RulesetSelection`, `parse_ruleset_values`                |
+| `definition.py`  | `RuleDefinition`, `CheckDefinition`, `Selection`, `ExampleDefinition`, `EpitechInfo`                    |
+| `loader.py`      | `RuleFileReader` (schema 2 to 4 reader), `load_rule_file`, `load_rule_text`, `bind_parameters`          |
+| `catalog.py`     | `RuleCatalog` (load, ID/code lookup, selector resolution), `rule_in_scope`, `matches_keyword`           |
+| `template.py`    | `render_rule_skeleton` (skeleton: `sources/constants.py:RULE_SKELETON`) (used by `jccs rule --create`)  |
+| `payload.py`     | `RuleState`, `rule_object`, `render_rules_json`, `render_rule_json`, `argument_text`                    |
+| `validation.py`  | `RuleValidation`, `validate_rule_file`, `validate_rule_text`, `run_validation_examples`                 |
+| `data/verbs.txt` | English verbs, word set of `jccs:epitech/functions/naming_functions` (`C-F2`)                           |
 | `primitives/`    | Base class, `CheckRun`, `Finding`, `PRIMITIVE_REGISTRY`, every primitive, `node_fields`, `generic` (§5) |
-| `sets/<set>/`    | Built-in rulesets: `ruleset.ini` and one folder per category (section 6)                        |
+| `sets/<set>/`    | Built-in rulesets: `ruleset.ini` and one folder per category (section 6)                                |
 
 ## 3. Data flow
 
@@ -99,7 +99,7 @@ schema value is refused with the list of readable schemas. Every built-in rule f
 | `[example:<id>]`             | `kind` (good or bad), `expect` (path:line:column:check)                                                             |
 | `[example:<id>:file:<path>]` | `code` (code lines prefixed with `\|`) or `fixture` (byte-exact file)                                               |
 
-Allowed keys are listed in `sources/rules/loader.py:RULE_KEYS`, `EPITECH_KEYS`, `ARGUMENT_KEYS`,
+Allowed keys are listed in `sources/constants.py:RULE_KEYS`, `EPITECH_KEYS`, `ARGUMENT_KEYS`,
 `CHECK_GENERIC_KEYS`, `WHERE_KEYS`, `EXAMPLE_KEYS`, `EXAMPLE_FILE_KEYS`. Every other key is an error with a
 suggestion (`sources/rules/loader.py:_suggest`). The full field reference is plan 03 §5.
 
@@ -168,7 +168,7 @@ them through, so `kind = <addon>:<name>`, `fix.kind = <addon>:<fixer>`, an addon
 - a manual check whose kind is not `manual_review`;
 - `fix` without `fix.kind`, or a `fix.kind` the fixer-name registry does not resolve (with a suggestion), or whose
   fixer does not accept the rule's language (`Fixer jccs:fix_spacing does not support language make.`, REG-11:
-  `RuleFileReader.fixer_languages`, from `sources/fixers/names.py:VANILLA_FIXER_LANGUAGES` or
+  `RuleFileReader.fixer_languages`, from `sources/constants.py:VANILLA_FIXER_LANGUAGES` or
   `AddonSet.fixer_languages`);
 - `fix = safe` in a rule of a language whose frontend has no `Verifier` (Make, plan 20 LANG-09);
 - a `stable` rule without at least one good and one bad example.

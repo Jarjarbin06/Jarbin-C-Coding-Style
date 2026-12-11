@@ -30,9 +30,13 @@ def _tokens_lossless() -> None:
     from jccs_sample.frontend import tokenize
 
     tokens = tokenize(SAMPLE_TEXT)
-    assert "".join(token.text for token in tokens) == SAMPLE_TEXT, "joining the tokens does not give the text back"
-    assert all(SAMPLE_TEXT.startswith(token.text, token.offset) for token in tokens), "a token offset is wrong"
-    assert [token.kind for token in tokens if token.text == "LET"] == ["keyword"], "LET is not a keyword"
+    # `if ... raise`, not `assert`: `python -O` strips assertions and the case would always pass.
+    if "".join(token.text for token in tokens) != SAMPLE_TEXT:
+        raise AssertionError("joining the tokens does not give the text back")
+    if not all(SAMPLE_TEXT.startswith(token.text, token.offset) for token in tokens):
+        raise AssertionError("a token offset is wrong")
+    if [token.kind for token in tokens if token.text == "LET"] != ["keyword"]:
+        raise AssertionError("LET is not a keyword")
 
 
 def _settings_error() -> None:
@@ -56,7 +60,8 @@ def _settings_error() -> None:
     try:
         validate_settings({"max_statements": 0})
     except SampleSettingsError as error:
-        assert error.code == "sample:E0001", f"unexpected code {error.code}"
+        if error.code != "sample:E0001":
+            raise AssertionError(f"unexpected code {error.code}")
         return
     raise AssertionError("max_statements = 0 is accepted")
 

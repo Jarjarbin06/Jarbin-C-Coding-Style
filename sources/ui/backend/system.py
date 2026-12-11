@@ -16,6 +16,7 @@ from typing import Any
 from sources.constants import (
     INSTALL_ROOT,
     LOG_DIRECTORY_NAME,
+    LOG_LOAD_LIMIT,
     PROGRAM_NAME,
     PROGRAM_VERSION,
     PROJECT_DIRECTORY_NAME,
@@ -40,9 +41,6 @@ ANSI_SEQUENCE: re.Pattern[str] = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 # Status of a parsed progress line, by its label.
 PROGRESS_STATUSES: MappingProxyType[str, str] = MappingProxyType({"PASS": "passed", "FAIL": "failed", "ERROR": "error"})
-
-# Largest part of a log file loaded at once (ui/09 section 8.3: the last 5 MiB).
-LOG_LOAD_LIMIT: int = 5 * 1024 * 1024
 
 # Prefix and suffix of the crash logs of `jccs ui` (plan 17 section 10).
 CRASH_LOG_PREFIX: str = "ui-"
@@ -1308,7 +1306,7 @@ class SystemBackend:
             str
                 The path, with `~`.
         """
-        from sources.setup.project_init import FISH_PROMPT_FILE
+        from sources.constants import FISH_PROMPT_FILE
 
         return FISH_PROMPT_FILE if shell is PromptShell.FISH else f"~/.jccs-prompt.{shell.value}"
 

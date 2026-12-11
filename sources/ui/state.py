@@ -8,15 +8,6 @@ from typing import Any
 # Schema of `<global>/ui/state.json` (ui/01 UIN-08).
 STATE_SCHEMA: int = 1
 
-# Name of the UI directory inside the global directory.
-UI_DIRECTORY_NAME: str = "ui"
-
-# State file name.
-STATE_FILE_NAME: str = "state.json"
-
-# Console history file name.
-CONSOLE_HISTORY_FILE_NAME: str = "console-history"
-
 
 class UiState:
     """

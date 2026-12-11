@@ -4,6 +4,15 @@ All notable changes to `jccs-cpp` are documented in this file. The format follow
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
+## [1.0.1] - 2026-12-12
+
+### Changed
+
+- Internal: the constants shared by several modules moved to the new module `jccs_cpp.constants`. `STANDARDS`,
+  `DEFAULT_STANDARD`, `TOKEN_KINDS` and `TRIVIA_KINDS` are no longer exported by `jccs_cpp.lexer`, `NODE_KINDS`,
+  `CONTEXTS` and `ALIASES` by `jccs_cpp.nodes`, `STANDARD_KEY` and `PROJECT_NAME_KEY` by `jccs_cpp.settings`, and
+  `LANGUAGE` by `jccs_cpp.frontend`: import them from `jccs_cpp.constants`.
+
 ## [1.0.0] - 2026-12-11
 
 ### Added

@@ -9,10 +9,11 @@ from textual.widget import Widget
 from textual.widgets import Input, Select, Static
 from textual.widgets.tree import TreeNode
 
-from sources.ui.backend.rules import DETECTION_SHORT, NOT_SELECTED, SEVERITIES, RulesModel, RuleView, natural_key
+from sources.constants import DETECTION_SHORT, NOT_SELECTED, RULES_LOADING, SEVERITY_NAMES
+from sources.ui.backend.rules import RulesModel, RuleView, natural_key
 from sources.ui.modals.dialogs import ChoiceModal
 from sources.ui.shell.tab import textual_bindings
-from sources.ui.tabs.rules.common import LOADING, box, pad, rules_pane, severity_rank, severity_style, theme_style
+from sources.ui.tabs.rules.common import box, pad, rules_pane, severity_rank, severity_style, theme_style
 from sources.ui.tabs.rules.keys import KEYS
 from sources.ui.widgets.rule_tree import NodeRef, RuleTree
 
@@ -25,7 +26,7 @@ FILTERS: dict[str, tuple[str, ...]] = {
     "status": ("all", "preview", "stable", "deprecated"),
     "origin": ("all", "builtin", "custom"),
     "state": ("all", "on", "partly", "off", NOT_SELECTED),
-    "severity": ("all", *SEVERITIES),
+    "severity": ("all", *SEVERITY_NAMES),
     "detection": ("all", "automatic", "heuristic", "manual"),
     "fixable": ("any", "safe fix", "no safe fix"),
 }
@@ -151,6 +152,7 @@ class CatalogueView(Vertical):
         self._shown: list[str] = []
         self._columns: list[str] = []
         self._building: bool = False
+        self._drawn_size: tuple[int, int, int] | None = None
 
     def compose(self) -> Any:
         """
@@ -345,13 +347,19 @@ class CatalogueView(Vertical):
 
     def refresh_view(self) -> None:
         """
-            Rebuild the filters, the tree and the panes from the model and the change set.
+            Rebuild the filters, the tree and the panes from the model and the change set; a hidden view waits for
+            the Resize of its next show.
 
             Returns
             ----------
             None
                 Nothing.
         """
+        if not self.size.width:
+            # Hidden (tab or sub-tab not shown): the Resize of the next show draws it at its real width.
+            self._drawn_size = None
+            return
+        self._drawn_size = (self.app.size.width, self.size.width, self.size.height)
         pane: Any = rules_pane(self)
         model: RulesModel | None = pane.model
         self._layout()
@@ -364,8 +372,8 @@ class CatalogueView(Vertical):
                     category_select.set_options(options)
                     category_select.value = self.filters["category"] if self.filters["category"] in model.categories else "all"
         self._rebuild_tree()
+        self._refresh_pending_line()
         self._refresh_preview()
-        self.changes_changed()
 
     def _layout(self) -> None:
         """
@@ -427,8 +435,8 @@ class CatalogueView(Vertical):
             for line in range(12):
                 tree.root.add_leaf(Text("  " + "░" * 40, style="dim"))
             empty.display = False
-            header.update(LOADING)
-            self.query_one("#rules-count", Static).update(LOADING)
+            header.update(RULES_LOADING)
+            self.query_one("#rules-count", Static).update(RULES_LOADING)
             return
         expanded: set[str] = {node.data.category if node.data.kind == "category" else node.data.rule_id
                               for node in self._all_nodes(tree) if node.data is not None and node.is_expanded}
@@ -696,15 +704,8 @@ class CatalogueView(Vertical):
             None
                 Nothing.
         """
-        pane: Any = rules_pane(self)
-        model: RulesModel | None = pane.model
-        line: Static = self.query_one("#rules-pending-line", Static)
-        count: int = len(pane.changes)
-        if count:
-            items: str = ", ".join(change.describe().replace("  ", " ") for change in list(pane.changes)[:3]) + (", ..." if count > 3 else "")
-            line.update(f"{count} unsaved change{'s' if count != 1 else ''}: {items}   Ctrl+S save  d diff  u revert")
-        else:
-            line.update(self._equivalent_command() or "")
+        model: RulesModel | None = rules_pane(self).model
+        self._refresh_pending_line()
         if model is None:
             return
         tree: RuleTree = self.query_one(RuleTree)
@@ -720,6 +721,24 @@ class CatalogueView(Vertical):
                 views: list[RuleView] = [model.rules[rule_id] for rule_id in self._shown if ref.category in model.rules[rule_id].group_keys]
                 node.set_label(self._group_label(model, ref.category, views))
         self._refresh_preview()
+
+    def _refresh_pending_line(self) -> None:
+        """
+            Line under the tree: the unsaved changes, else the equivalent `jccs rule` command.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        pane: Any = rules_pane(self)
+        line: Static = self.query_one("#rules-pending-line", Static)
+        count: int = len(pane.changes)
+        if count:
+            items: str = ", ".join(change.describe().replace("  ", " ") for change in list(pane.changes)[:3]) + (", ..." if count > 3 else "")
+            line.update(f"{count} unsaved change{'s' if count != 1 else ''}: {items}   Ctrl+S save  d diff  u revert")
+        else:
+            line.update(self._equivalent_command() or "")
 
     def _equivalent_command(self) -> str | None:
         """
@@ -815,7 +834,8 @@ class CatalogueView(Vertical):
 
     def on_resize(self, event: events.Resize) -> None:
         """
-            Follow the width (columns and panes).
+            Follow the width (columns and panes); a resize to the size already drawn (the tab shown again) does
+            nothing.
 
             Parameters
             ----------
@@ -827,8 +847,11 @@ class CatalogueView(Vertical):
             None
                 Nothing.
         """
-        if rules_pane(self).model is not None:
-            self.refresh_view()
+        size: tuple[int, int, int] = (self.app.size.width, event.size.width, event.size.height)
+        if size == self._drawn_size or rules_pane(self).model is None:
+            return
+        self._drawn_size = size
+        self.refresh_view()
 
     @on(RuleTree.NodeHighlighted)
     def _highlighted(self, event: RuleTree.NodeHighlighted[NodeRef]) -> None:
@@ -1319,9 +1342,11 @@ class CatalogueView(Vertical):
         def saved() -> None:
             if flag is not None:
                 self.app.toast(f"[rulesets] {language} saved; this session keeps --ruleset {flag} until jccs ui is started without it.", "warning")  # type: ignore[attr-defined]
-        configuration: Any = self.app.pane("project").query_one(ConfigurationView)  # type: ignore[attr-defined]
-        configuration.propose_change(path, scope, f"Ruleset of {language}", lambda draft: draft.set_value("rulesets", language, value),
-                                     title=f"[rulesets] {language} = {value or '(default set)'}", after=saved)
+        def propose() -> None:
+            configuration: Any = self.app.pane("project").query_one(ConfigurationView)  # type: ignore[attr-defined]
+            configuration.propose_change(path, scope, f"Ruleset of {language}", lambda draft: draft.set_value("rulesets", language, value),
+                                         title=f"[rulesets] {language} = {value or '(default set)'}", after=saved)
+        self.app.when_pane_ready("project", propose)  # type: ignore[attr-defined]
 
     def action_copy_command(self) -> None:
         """

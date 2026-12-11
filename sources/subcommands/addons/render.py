@@ -3,11 +3,19 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from sources.addons.discovery import ENTRY_POINT_GROUP, AddonCandidate
-from sources.addons.inspection import REFERENCE_FIELDS, api_text, peek_manifest, preset_files, rule_count, ruleset_names
+from sources.addons.discovery import AddonCandidate
+from sources.addons.inspection import api_text, peek_manifest, preset_files, rule_count, ruleset_names
 from sources.addons.install import install_command
 from sources.addons.loader import AddonStatus
-from sources.constants import ADDONS_SCHEMA_VERSION, CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME, VANILLA_LANGUAGES
+from sources.constants import (
+    ADDON_ENTRY_POINT_GROUP,
+    ADDONS_SCHEMA_VERSION,
+    CONFIG_FILE_NAME,
+    PROJECT_DIRECTORY_NAME,
+    REFERENCE_FIELDS,
+    TEXT_INDENT,
+    VANILLA_LANGUAGES,
+)
 from sources.enums import AddonState
 from sources.outputs.terminal.style import Style
 
@@ -17,9 +25,6 @@ UNCHECKED: str = "unchecked (run jccs addons --check)"
 
 # Text of an empty field of the text output.
 NONE_TEXT: str = "-"
-
-# Indent of the rows of the text output.
-INDENT: str = "  "
 
 # Width of the field names of `--show`.
 FIELD_WIDTH: int = 13
@@ -259,7 +264,7 @@ def _aligned(rows: list[list[str]], styled: int, style: Style) -> list[str]:
         for index, cell in enumerate(row):
             padded: str = cell if index == len(row) - 1 else cell.ljust(widths[index])
             cells.append(_state_text(padded, style) if index == styled else padded)
-        lines.append((INDENT + "  ".join(cells)).rstrip())
+        lines.append((TEXT_INDENT + "  ".join(cells)).rstrip())
     return lines
 
 
@@ -285,7 +290,7 @@ def render_list_text(statuses: Sequence[AddonStatus], reason_of: Callable[[str],
     vanilla: str = f"Vanilla languages: {', '.join(VANILLA_LANGUAGES)}."
     if not statuses:
         return "\n".join((
-            f"Addons ({ENTRY_POINT_GROUP} entry points): none installed.",
+            f"Addons ({ADDON_ENTRY_POINT_GROUP} entry points): none installed.",
             vanilla,
             f"Install an addon with: {install_command('<name>')}",
         )) + "\n"
@@ -301,7 +306,7 @@ def render_list_text(statuses: Sequence[AddonStatus], reason_of: Callable[[str],
             status.state.value,
             _row_text(status, reason_of(status.name)),
         ])
-    lines: list[str] = [f"Addons ({ENTRY_POINT_GROUP} entry points):", *_aligned(rows, 4, style), vanilla]
+    lines: list[str] = [f"Addons ({ADDON_ENTRY_POINT_GROUP} entry points):", *_aligned(rows, 4, style), vanilla]
     available: list[str] = [status.name for status in statuses if status.state is AddonState.AVAILABLE]
     if available:
         lines.append(f"Enable an addon in {PROJECT_DIRECTORY_NAME}/{CONFIG_FILE_NAME}: [addons] enable = {available[0]}")
@@ -410,7 +415,7 @@ def _field(name: str, value: str) -> str:
         str
             The line.
     """
-    return f"{INDENT}{name.ljust(FIELD_WIDTH)} {value or NONE_TEXT}"
+    return f"{TEXT_INDENT}{name.ljust(FIELD_WIDTH)} {value or NONE_TEXT}"
 
 
 def _key_text(key: Any) -> str:
@@ -483,7 +488,7 @@ def render_show_text(candidate: AddonCandidate, status: AddonStatus | None, reas
             _field("requires", ", ".join(manifest.requires)),
             _field("languages", ", ".join(language.name for language in manifest.languages)),
         ))
-        pad: str = INDENT + " " * (FIELD_WIDTH + 1)
+        pad: str = TEXT_INDENT + " " * (FIELD_WIDTH + 1)
         kinds: list[tuple[str, str]] = []
         for language in manifest.languages:
             kinds.extend((f"{language.name}:{kind}", " ".join(patterns)) for kind, patterns in language.kinds.items())
@@ -527,14 +532,14 @@ def render_check_text(rows: Sequence[CheckRow], style: Style) -> str:
             The text, ending with a newline.
     """
     if not rows:
-        return f"Addons ({ENTRY_POINT_GROUP} entry points): none installed, nothing to check.\n"
+        return f"Addons ({ADDON_ENTRY_POINT_GROUP} entry points): none installed, nothing to check.\n"
     table: list[list[str]] = [[row.candidate.name, row.candidate.version, row.result, row.problem] for row in rows]
     broken: int = sum(1 for row in rows if row.result == RESULT_ERROR)
     passed: int = sum(1 for row in rows if row.result == RESULT_OK)
     skipped: int = len(rows) - broken - passed
     summary: str = f"{len(rows)} addon{'s' if len(rows) != 1 else ''} checked: {passed} ok, {broken} broken"
     summary += f", {skipped} disabled." if skipped else "."
-    return "\n".join((f"Checking addons ({ENTRY_POINT_GROUP} entry points):", *_aligned(table, 2, style), summary)) + "\n"
+    return "\n".join((f"Checking addons ({ADDON_ENTRY_POINT_GROUP} entry points):", *_aligned(table, 2, style), summary)) + "\n"
 
 
 def render_test_empty(installed: bool) -> str:
@@ -552,7 +557,7 @@ def render_test_empty(installed: bool) -> str:
             The text, ending with a newline.
     """
     if not installed:
-        return f"Addons ({ENTRY_POINT_GROUP} entry points): none installed, nothing to test.\n"
+        return f"Addons ({ADDON_ENTRY_POINT_GROUP} entry points): none installed, nothing to test.\n"
     return "No addon to test: every installed addon is disabled on this machine ([addons] disable of the global config).\n"
 
 

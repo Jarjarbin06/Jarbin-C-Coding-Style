@@ -26,9 +26,6 @@ TARGET_WIDTH: int = 32
 # Suffix of a backup made by `jccs init --force` (then `.bak.1`, `.bak.2`...).
 BACKUP_SUFFIX: str = ".bak"
 
-# Mode of an executable file written by `jccs init` (git hook).
-EXECUTABLE_MODE: int = 0o755
-
 
 @dataclass(frozen=True, slots=True)
 class Action:

@@ -219,7 +219,7 @@ def JT_fixers_encoding() -> None:
     """
     crlf: bytes = b"int a(void)\r\n{\r\n    return 0;\r\n}\r\nint b(void)\r\n{\r\n    return 1;\r\n}\r\n"
     fixed: bytes = outcome("jccs:epitech/global_scope/separation_of_functions", crlf).contents["a.c"]
-    Assertion(b"}\r\n\r\nint b" in fixed and b"\n\n" not in fixed.replace(b"\r\n", b"R"), "inserted line break is not CRLF")
+    Assertion(b"}\r\n\r\nint b" in fixed and b"\n" not in fixed.replace(b"\r\n", b""), "inserted line break is not CRLF")
     bom: bytes = b"\xef\xbb\xbfint a; \n"
     Assertion.eq(outcome("jccs:epitech/global_scope/trailing_spaces", bom).contents["a.c"], b"\xef\xbb\xbfint a;\n", "BOM lost")
     invalid: bytes = b"int a; \n/* \xff */\n"

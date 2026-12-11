@@ -2,7 +2,7 @@
 
 Code:    sources/cache/
 Plans:   devs/plans/09-performance.md, devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-11
 
 Storage of the result cache of `jccs check`: one SQLite file, the engine fingerprint, and the diagnostic codec.
 
@@ -67,6 +67,8 @@ File `<cache directory>/cache.sqlite` (`CACHE_FILE_NAME`), created by `CACHE_SCH
 - `data` is compact JSON text (`store.py:_dumps`, `allow_nan=False`); `last_used` is `time.time_ns()`.
 - `facts_last_used` and `files_last_used` index `last_used` for the pruning.
 - A `files` row is replaced when the same path is stored with another key; `get_file` with another key is a miss.
+- `known_paths` lists the paths that have a `files` row, whatever its key, for the run forecast
+  (`devs/docs/sources/engine.md` §3.1.1).
 
 ### 3.2 Keys
 

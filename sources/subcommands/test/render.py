@@ -3,18 +3,23 @@ import xml.etree.ElementTree as ElementTree
 from itertools import groupby
 from typing import Any
 
-from sources.constants import INVALID_XML_CHARACTERS, PROGRAM_NAME, STATUS_ERROR, STATUS_FAILED, STATUS_PASSED
+from sources.constants import (
+    INVALID_XML_CHARACTERS,
+    PROGRAM_NAME,
+    STATUS_ERROR,
+    STATUS_FAILED,
+    STATUS_LABELS,
+    STATUS_PASSED,
+    STATUS_SKIPPED,
+)
 from sources.subcommands.test.runner import TestCase, TestResult
 
 
 # Version of the `test --format json` output.
-TEST_REPORT_VERSION: int = 1
-
-# Label of each status in the text report.
-STATUS_LABELS: dict[str, str] = {STATUS_PASSED: "PASS", STATUS_FAILED: "FAIL", STATUS_ERROR: "ERROR"}
+TEST_REPORT_VERSION: int = 2
 
 # Style method of each status in the text report.
-STATUS_STYLES: dict[str, str] = {STATUS_PASSED: "success", STATUS_FAILED: "failure", STATUS_ERROR: "error"}
+STATUS_STYLES: dict[str, str] = {STATUS_PASSED: "success", STATUS_FAILED: "failure", STATUS_ERROR: "error", STATUS_SKIPPED: "notice"}
 
 # Longest captured output kept per failing test in the text report, in characters.
 TEXT_OUTPUT_LIMIT: int = 2000
@@ -49,13 +54,14 @@ def counts(results: list[TestResult]) -> dict[str, int]:
         Returns
         ----------
         dict[str, int]
-            total, passed, failed, errors.
+            total, passed, failed, errors, skipped.
     """
     return {
         "total": len(results),
         "passed": sum(1 for result in results if result.status == STATUS_PASSED),
         "failed": sum(1 for result in results if result.status == STATUS_FAILED),
         "errors": sum(1 for result in results if result.status == STATUS_ERROR),
+        "skipped": sum(1 for result in results if result.status == STATUS_SKIPPED),
     }
 
 
@@ -78,7 +84,8 @@ def summary_line(results: list[TestResult], seed: int | None) -> str:
     total: dict[str, int] = counts(results)
     seconds: float = sum(result.duration for result in results)
     seeded: str = f", seed {seed}" if seed is not None else ""
-    return f"Tests: {total['passed']} passed, {total['failed']} failed, {total['errors']} errors ({total['total']} total) in {seconds:.3f} s{seeded}"
+    skipped: str = f", {total['skipped']} skipped" if total["skipped"] else ""
+    return f"Tests: {total['passed']} passed, {total['failed']} failed, {total['errors']} errors{skipped} ({total['total']} total) in {seconds:.3f} s{seeded}"
 
 
 def result_line(result: TestResult, index: int, total: int, paint: Any) -> str:
@@ -129,7 +136,8 @@ def render_text(results: list[TestResult], seed: int | None, paint: Any, *, with
             The report.
     """
     lines: list[str] = [result_line(result, index, len(results), paint) for index, result in enumerate(results, start=1)] if with_lines else []
-    problems: list[TestResult] = [result for result in results if result.status != STATUS_PASSED]
+    problems: list[TestResult] = [result for result in results if result.status not in (STATUS_PASSED, STATUS_SKIPPED)]
+    skipped: list[TestResult] = [result for result in results if result.status == STATUS_SKIPPED]
     if problems:
         lines.append("")
         for result in problems:
@@ -141,6 +149,11 @@ def render_text(results: list[TestResult], seed: int | None, paint: Any, *, with
                     output = "..." + output[-TEXT_OUTPUT_LIMIT:]
                 lines.append("    output:")
                 lines.extend(f"      {line}" for line in output.splitlines())
+    if skipped:
+        lines.append("")
+        for result in skipped:
+            lines.append(paint(STATUS_STYLES[STATUS_SKIPPED], f"{STATUS_LABELS[STATUS_SKIPPED]} {result.case.id}"))
+            lines.extend(f"    {line}" for line in result.message.splitlines() or [""])
     lines.append("")
     lines.append(paint("success" if not problems else "failure", summary_line(results, seed)))
     return "\n".join(lines) + "\n"
@@ -202,13 +215,15 @@ def render_junit(results: list[TestResult]) -> str:
         total: dict[str, int] = counts(members)
         suite: ElementTree.Element = ElementTree.SubElement(root, "testsuite", {
             "name": _xml(group), "tests": str(total["total"]), "failures": str(total["failed"]), "errors": str(total["errors"]),
-            "skipped": "0", "time": f"{sum(member.duration for member in members):.6f}",
+            "skipped": str(total["skipped"]), "time": f"{sum(member.duration for member in members):.6f}",
         })
         for result in members:
             case: ElementTree.Element = ElementTree.SubElement(suite, "testcase", {
                 "name": _xml(result.case.name), "classname": _xml(group), "time": f"{result.duration:.6f}",
             })
-            if result.status != STATUS_PASSED:
+            if result.status == STATUS_SKIPPED:
+                ElementTree.SubElement(case, "skipped", {"message": _xml(result.message)})
+            elif result.status != STATUS_PASSED:
                 tag: str = "failure" if result.status == STATUS_FAILED else "error"
                 ElementTree.SubElement(case, tag, {"message": _xml(result.message.splitlines()[0] if result.message else tag)}).text = _xml(result.message)
             if result.output:
@@ -217,6 +232,7 @@ def render_junit(results: list[TestResult]) -> str:
     root.set("tests", str(total["total"]))
     root.set("failures", str(total["failed"]))
     root.set("errors", str(total["errors"]))
+    root.set("skipped", str(total["skipped"]))
     ElementTree.indent(root, space="  ")
     return ElementTree.tostring(root, encoding="unicode", xml_declaration=True) + "\n"
 

@@ -87,8 +87,8 @@ def JT_addon_plan_languages() -> None:
 def JT_addon_plan_language_layer() -> None:
     """
         `ActivePlan.language_layer` gives the highest layer of the rules of one language (the gate of
-        `jccs/syntax-error`, plan 20 section 6.1): SYNTAX for C with the default rules, TEXT for Make, TEXT for the fake
-        language whose rule reads lines, REPOSITORY for a language without rule.
+        `jccs/syntax-error`, plan 20 section 6.1): PROJECT for C with the default rules (cross-file checks), TEXT for
+        Make, TEXT for the fake language whose rule reads lines, REPOSITORY for a language without rule or not checked.
 
         Returns
         ----------

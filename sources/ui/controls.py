@@ -2,11 +2,9 @@ from dataclasses import dataclass
 from importlib import import_module
 
 from sources.cli.arguments import CommandSpec
+from sources.constants import CONSOLE_ONLY
 from sources.ui.keymap import TAB_PACKAGES
 
-
-# Marker of a control that only the command console offers (ui/00 UIC-07).
-CONSOLE_ONLY: str = "console"
 
 # Modules holding CONTROLS tuples besides the tabs (shell, overlays).
 OTHER_CONTROL_MODULES: tuple[str, ...] = ("sources.ui.shell.controls", "sources.ui.overlays.run_panel_controls")

@@ -9,7 +9,17 @@ from typing import Any
 
 from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
-from sources.constants import BADGE_LABEL, CONFIG_FILE_NAME, GLOBAL_CONFIG_FILE_NAME, HISTORY_FILE_NAME, PROJECT_DIRECTORY_NAME, ROOT_COMMAND
+from sources.constants import (
+    BADGE_LABEL,
+    CONFIG_FILE_NAME,
+    GLOBAL_CONFIG_FILE_NAME,
+    HISTORY_FILE_NAME,
+    PROJECT_DIRECTORY_NAME,
+    ROOT_COMMAND,
+    STORE_BUSY,
+    STORE_NEWER,
+    STORE_NO_DIRECTORY,
+)
 from sources.engine.api import CheckReport
 from sources.enums import ExitCode, SeverityLevel, StatsSection
 from sources.errors.base import JccsError, error_message
@@ -19,17 +29,8 @@ from sources.ui.backend.core import CoreBackend
 from sources.ui.jobs import JobContext, JobResult
 
 
-# Kinds of store problem (ui/10 E80 to E83).
-STORE_BUSY: str = "busy"
-
-# Store written by a newer JCCS (ui/10 E83).
-STORE_NEWER: str = "newer"
-
 # Store unreadable or corrupt (ui/10 E82).
 STORE_CORRUPT: str = "corrupt"
-
-# No usable global directory (ui/10 E16, relative JCCS_GLOBAL_DIR).
-STORE_NO_DIRECTORY: str = "no-directory"
 
 # Text of sqlite busy errors.
 BUSY_MARKERS: tuple[str, ...] = ("database is locked", "database is busy")
@@ -743,7 +744,8 @@ class InsightsBackend:
             ScoreLoad
                 The score.
         """
-        from sources.insights.badge import GRADE_COLOURS, render_badge, shields_payload
+        from sources.constants import GRADE_COLOURS
+        from sources.insights.badge import render_badge, shields_payload
         from sources.insights.score import score_payload, trend_reference
         from sources.insights.snapshot import snapshot_score
         from sources.insights.store import HistoryStore, StoredRun

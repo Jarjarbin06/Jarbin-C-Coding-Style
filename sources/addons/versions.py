@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass
 
+from sources.constants import ADDON_REQUIREMENT_PATTERN
 from sources.errors.addons import AddonLoadError
 
 
@@ -20,9 +21,6 @@ PRE_LABELS: dict[str, int] = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2, "c
 
 # One specifier of a requirement: an operator and a version (with `.*` for `==` and `!=`).
 SPECIFIER_PATTERN: re.Pattern[str] = re.compile(r"\s*(?P<operator>==|!=|<=|>=|<|>|~=)\s*(?P<version>[0-9A-Za-z.*+!_-]+)\s*")
-
-# One requirement: an addon name and an optional list of specifiers (`python`, `cpp>=1.0,<2`).
-REQUIREMENT_PATTERN: re.Pattern[str] = re.compile(r"\s*(?P<name>[a-z][a-z0-9]*(-[a-z0-9]+)*)\s*(?P<specifiers>[<>=!~].*)?")
 
 
 @dataclass(frozen=True, slots=True, order=True)
@@ -249,7 +247,7 @@ def parse_requirement(text: str, *, owner: str = "requirement") -> Requirement:
         AddonLoadError
             The text is not a requirement.
     """
-    match: re.Match[str] | None = REQUIREMENT_PATTERN.fullmatch(text)
+    match: re.Match[str] | None = ADDON_REQUIREMENT_PATTERN.fullmatch(text)
     hint: str = "Write an addon name, optionally with PEP 440 constraints: python, cpp>=1.0,<2."
     if match is None:
         raise AddonLoadError(f"{owner}: '{text.strip()}' is not an addon requirement.", hint)

@@ -4,7 +4,7 @@ from jccs_api.testing import CheckResult, run_check
 from jccs_cpp.addon import ADDON
 from jccs_cpp.unit import CppUnit
 
-from ..helpers import corpus, suite_exit_code
+from ..helpers import corpus, internal_errors, suite_exit_code
 
 
 # A mixed C and C++ project.
@@ -47,7 +47,7 @@ def JT_h_files_stay_c() -> None:
     Assertion.eq(_kinds(result), {"src/main.cpp": "cpp:source", "src/api.h": "h", "src/shape.hpp": "cpp:header", "src/legacy.c": "c"}, "kinds")
     unit = result.report.project.language_unit("src/shape.hpp")
     Assertion(isinstance(unit, CppUnit) and not unit.errors, "C++ unit")
-    Assertion.eq([diagnostic.rule_id for diagnostic in result.diagnostics if diagnostic.rule_id.startswith("jccs/analysis")], [], "no analysis error")
+    Assertion.eq(internal_errors(result), [], "no analysis, syntax or internal error")
 
 
 def JT_h_files_mapped_to_cpp() -> None:
@@ -84,7 +84,8 @@ def JT_standard_setting() -> None:
 
 def JT_corpus_project() -> None:
     """
-        A project of the whole valid corpus runs without analysis error (no rule yet: no C++ finding).
+        A project of the whole valid corpus, checked with the default C++ rules, runs without an analysis or syntax error
+        and without a check that crashed.
 
         Returns
         ----------
@@ -93,8 +94,7 @@ def JT_corpus_project() -> None:
     """
     files: dict[str, str | bytes] = {f"src/{name}": content for name, content in corpus().items()}
     result: CheckResult = run_check(files, "[files]\n*.h = cpp:header\n", addons=(ADDON,))
-    Assertion.eq([diagnostic.rule_id for diagnostic in result.diagnostics if "analysis" in diagnostic.rule_id or "syntax" in diagnostic.rule_id],
-                 [], "no analysis or syntax error")
+    Assertion.eq(internal_errors(result), [], "no analysis, syntax or internal error")
     Assertion(all(isinstance(result.report.project.language_unit(path), CppUnit) for path in files), "every file is C++")
 
 

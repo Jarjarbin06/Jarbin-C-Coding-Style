@@ -3,6 +3,37 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [3.1.0] - 2026-12-12
+
+Addon API: 1.0
+
+### Added
+
+- `jccs check` warns on stderr before a run estimated to last 10 seconds or more:
+  `<n> files to analyse: this check may take about <duration> (estimated from the file sizes)`. The estimate uses the
+  size of the files not in the result cache, and the last recorded run when it was slower. `-s` hides it; `jccs ui`
+  shows it as a notification.
+- `jccs test` reports `SKIP` for a test that cannot run on this machine (a missing tool): it is counted as
+  `<n> skipped` in the summary, never fails the run, and appears as `skipped` in `--format json` (schema version 2)
+  and JUnit.
+
+### Changed
+
+- `jccs ui` starts about three times faster: the Findings, Rules, Insights, Fixes, Project and System tabs are built
+  the first time they are needed, or in the background once the UI is idle.
+- `jccs ui` switches tabs faster: the key footer is updated in place instead of rebuilt, and the Rules catalogue is
+  drawn once when the tab is shown again.
+- Internal: every constant used by several modules is defined in `sources/constants.py`, and every exception class
+  in `sources/errors/` (new module `sources/errors/ui.py`); no behaviour change.
+
+### Fixed
+
+- `jccs ui` copies to the clipboard with the tool of the session (`wl-copy`, `xclip`, `xsel`, `clip.exe`,
+  `termux-clipboard-set`, tmux), then OSC 52: copying (such as `Copy for a bug report`) works in terminals that ignore
+  OSC 52.
+- `jccs ui` no longer crashes when a popup is closed twice in a row (a fast double click outside it).
+- `jccs ui` Insights > Stats no longer fails to draw the Languages section (its row noun was missing).
+
 ## [3.0.0] - 2026-12-11
 
 Addon API: 1.0

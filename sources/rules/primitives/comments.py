@@ -3,10 +3,11 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
-from sources.analysis.directives import CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS, Directive
+from sources.analysis.directives import Directive
 from sources.analysis.syntax import Node
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit
+from sources.constants import CONDITIONAL_BRANCHES, CONDITIONAL_OPENERS
 from sources.enums import ArgumentType, Layer, TokenKind
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.primitives.base import CheckRun, Finding, Primitive, node_finding, token_finding

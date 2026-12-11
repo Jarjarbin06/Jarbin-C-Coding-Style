@@ -24,6 +24,7 @@ from sources.constants import (
     FILES_NONE,
     FILES_SECTION,
     FIXED_SECTIONS,
+    GIT_MARKER,
     GLOBAL_ADDONS_KEYS,
     GLOBAL_SECTIONS,
     IDENTIFIER_PATTERN,
@@ -31,6 +32,8 @@ from sources.constants import (
     JCCS_KEYS,
     JOURNAL_DIRECTORY,
     LIMITS_KEYS,
+    LIST_VALUE_INDENT,
+    PROJECT_GITIGNORE_HEADER,
     UI_KEYS,
     WATCH_KEYS,
     LOG_DIRECTORY_NAME,
@@ -59,17 +62,6 @@ from sources.utils.versions import check_constraint
 
 if TYPE_CHECKING:
     from sources.configs.preset import Preset, PresetEntry, PresetSection
-
-
-# First line of the generated .JCCS/.gitignore (a file starting with it is upgraded when entries are added).
-PROJECT_GITIGNORE_HEADER: str = PROJECT_GITIGNORE.splitlines()[0]
-
-
-# Directory or file marking the root of a git repository.
-GIT_MARKER: str = ".git"
-
-# Indent of the continuation lines of a list value written in a generated `.jccs.ini`.
-VALUE_INDENT: str = "    "
 
 
 @dataclass(frozen=True, slots=True)
@@ -464,7 +456,7 @@ def _value_lines(key: str, values: tuple[str, ...]) -> list[str]:
             The lines.
     """
     first: str = values[0] if values else ""
-    return [f"{key} = {first}" if first else f"{key} =", *(f"{VALUE_INDENT}{line}" for line in values[1:])]
+    return [f"{key} = {first}" if first else f"{key} =", *(f"{LIST_VALUE_INDENT}{line}" for line in values[1:])]
 
 
 def _preset_section_lines(section: "PresetSection") -> list[str]:
@@ -507,14 +499,14 @@ def _enable_entry(given: "PresetSection | None", addons: tuple[str, ...]) -> "Pr
         PresetEntry | None
             The entry, or None when the preset enables no addon (its own entry, if any, is then written as is).
     """
-    from sources.addons.versions import REQUIREMENT_PATTERN
+    from sources.constants import ADDON_REQUIREMENT_PATTERN
     from sources.configs.preset import PresetEntry
 
     entry: PresetEntry | None = given.entries.get("enable") if given is not None else None
     if not addons:
         return entry
     items: list[str] = [item.strip() for value in (entry.values if entry is not None else ()) for item in value.split(",") if item.strip()]
-    named: set[str] = {match.group("name") for item in items if (match := REQUIREMENT_PATTERN.fullmatch(item))}
+    named: set[str] = {match.group("name") for item in items if (match := ADDON_REQUIREMENT_PATTERN.fullmatch(item))}
     items.extend(name for name in addons if name not in named)
     return PresetEntry("enable", (", ".join(items),), entry.comments if entry is not None else (), entry.line if entry is not None else 0)
 
@@ -1311,9 +1303,9 @@ def _read_addon_settings(reader: "_ConfigReader", section: str, name: str, enabl
         ProjectConfigError
             The addon is not enabled, or a key is unknown or invalid.
     """
-    from sources.addons.versions import REQUIREMENT_PATTERN
+    from sources.constants import ADDON_REQUIREMENT_PATTERN
 
-    names: list[str] = [match.group("name") for item in enabled if (match := REQUIREMENT_PATTERN.fullmatch(item))]
+    names: list[str] = [match.group("name") for item in enabled if (match := ADDON_REQUIREMENT_PATTERN.fullmatch(item))]
     if name not in names:
         raise ProjectConfigError(f"Unknown section [{section}]: the addon '{name}' is not enabled.",
                                  f"Enable it in [addons] enable = {name}, or remove the section.", path=reader.path, line=_section_line(reader, section))

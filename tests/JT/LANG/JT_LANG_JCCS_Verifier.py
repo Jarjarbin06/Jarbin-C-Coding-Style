@@ -8,6 +8,7 @@ from sources.analysis.project import ProjectContext, build_project_context
 from sources.analysis.source import SourceFile, build_source_file
 from sources.analysis.unit import CUnit, build_unit
 from sources.configs.project import ProjectConfig
+from sources.constants import GLOB_STRENGTH
 from sources.engine.plan import ActivePlan, build_plan
 from sources.engine.runner import run_plan
 from sources.fixers.engine import collect_fixes, fix_file
@@ -15,7 +16,7 @@ from sources.fixers.model import Fix
 from sources.fixers.verify import syntax_health, whitespace_only
 from sources.languages.c.frontend import CFrontend, CVerifier
 from sources.languages.frontend import Health, LanguageFrontend, TextUnit, TokenVerifier, Unit, Verifier
-from sources.languages.kinds import GLOB_STRENGTH, VANILLA_KINDS, Claim, KindRegistry, KindSpec
+from sources.languages.kinds import VANILLA_KINDS, Claim, KindRegistry, KindSpec
 from sources.languages.make.frontend import MakeFrontend
 from sources.languages.registry import LanguageRegistry
 from sources.rules.catalog import RuleCatalog

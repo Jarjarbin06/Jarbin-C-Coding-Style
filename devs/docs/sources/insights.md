@@ -4,7 +4,7 @@ Code:    sources/insights/
 Plans:   devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/05-configuration-system.md,
          devs/plans/17-terminal-ui.md, devs/plans/ui/07-insights.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-10
+Checked: 2026-12-12
 
 Measures of a finished run: the coding-style score, the status file read by the shell prompt, the run history and
 the last-full-run snapshot of the global directory, the statistics `jccs stats` builds from that snapshot, and the
@@ -46,18 +46,18 @@ built from that snapshot only, the SVG badge and shields.io object of a score, a
 | `score.py`        | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`, `ScoreCounts`, `Score`, `grade_of`, `compute_score`  |
 | `score.py`        | `count_diagnostics`, `count_code_lines`, `score_files`                                                        |
 | `score.py`        | `LOCAL_DAY_FORMAT`, `trend_reference`, `other_rulesets`, `local_day`, `score_payload` (`jccs score`)          |
-| `stats.py`        | `SEVERITIES_DESCENDING`, `ROOT_DIRECTORY`, `INTERNAL_RULESET`, `StatsRow`, `SectionStats`, `ProjectStats`     |
+| `stats.py`        | `INTERNAL_RULESET`, `StatsRow`, `SectionStats`, `ProjectStats`                                                |
 | `stats.py`        | `density`, `directory_of`, `rule_ruleset`, `rule_category`, `default_sections`, `build_stats`                 |
-| `stats.py`        | `DENSITY_SECTIONS`, `stats_payload` (`jccs stats --json`)                                                     |
+| `stats.py`        | `stats_payload` (`jccs stats --json`)                                                                         |
 | `snapshot.py`     | `SnapshotDiagnostic`, `Snapshot`, `snapshot_path`, `build_snapshot`, `write_snapshot`, `read_snapshot`        |
 | `snapshot.py`     | `delete_snapshots`, `snapshot_counts`, `snapshot_score`, `describe_run`                                       |
-| `badge.py`        | `GRADE_COLOURS`, `ADVANCES`, `text_width`, `badge_message`, `render_badge`, `shields_payload`                 |
+| `badge.py`        | `ADVANCES`, `text_width`, `badge_message`, `render_badge`, `shields_payload`                                  |
 | `recorder.py`     | `STATUS_FILE_NAME`, `RunStatus`, `state_of`, `format_status`, `write_status`                                  |
 | `recorder.py`     | `utc_timestamp`, `git_metadata`, `selection_signature`, `run_rulesets`, `build_run`                           |
 | `store.py`        | `GLOBAL_DIRECTORY_VARIABLE`, `GLOBAL_DIRECTORY_NAME`, `global_directory`, `legacy_history_file`, `project_id` |
 | `store.py`        | `SCHEMA_VERSION`, `SCHEMA_STATEMENTS`, `MIGRATIONS`, `RunRecord`, `StoredRun`, `ProjectEntry`, `HistoryStore` |
 | `store.py`        | `forget_projects` (`history --forget` without its prompt)                                                     |
-| `history_view.py` | `HISTORY_SCHEMA_VERSION`, `FULL_SCOPES`, `ALL_SCOPES`, `local_time`, `parse_since`, `load_runs`               |
+| `history_view.py` | `FULL_SCOPES`, `ALL_SCOPES`, `local_time`, `parse_since`, `load_runs`                                         |
 | `history_view.py` | `run_payload`, `comparable`, `rulesets_text`, `deltas`, `history_payload`, `forget_result` (`jccs history`)   |
 | `since_last.py`   | `compare_since_last`: new and fixed diagnostics against a snapshot (`check --since-last`)                     |
 
@@ -428,15 +428,15 @@ whatever `sections`, `top` and `min_severity`), `None` when nothing counts; the 
 
 ### 7.2 Measures
 
-| Measure     | Source                                                                                                  |
-|-------------|---------------------------------------------------------------------------------------------------------|
-| `files`     | Entries of the snapshot `files` object                                                                  |
-| `lines`     | Sum of the snapshot `files` values                                                                      |
-| `counted`   | Recorded `counted` at the recorded threshold; `SnapshotDiagnostic.counts(fail_on, strict)` otherwise    |
-| `review`    | Diagnostics with `review` that do not count, plus manual ones                                           |
-| `fixable`   | Diagnostics recorded `fixable`                                                                          |
-| `density`   | `density(counted, lines)`: `counted * LINES_PER_KLOC / lines`, two decimals, `None` when `lines` is `0` |
-| directory   | `directory_of(path)`: first component of the relative path, `ROOT_DIRECTORY` (`.`) for a root file      |
+| Measure   | Source                                                                                                   |
+|-----------|----------------------------------------------------------------------------------------------------------|
+| `files`   | Entries of the snapshot `files` object                                                                   |
+| `lines`   | Sum of the snapshot `files` values                                                                       |
+| `counted` | Recorded `counted` at the recorded threshold; `SnapshotDiagnostic.counts(fail_on, strict)` otherwise     |
+| `review`  | Diagnostics with `review` that do not count, plus manual ones                                            |
+| `fixable` | Diagnostics recorded `fixable`                                                                           |
+| `density` | `density(counted, lines)`: `counted * LINES_PER_KLOC / lines`, two decimals, `None` when `lines` is `0`  |
+| directory | `directory_of(path)`: first component of the relative path, `STATS_ROOT_DIRECTORY` (`.`) for a root file |
 
 The totals (`diagnostics`, `counted`, `review`, `severities`, `fixable`, `density`) count every diagnostic of the
 snapshot. The section tables count only the diagnostics at or above
@@ -464,12 +464,12 @@ snapshot. The section tables count only the diagnostics at or above
 - Sections are built in `StatsSection` order, whatever the order and repeats of `sections`.
 - `_rows` sorts by counted (descending), total (descending), then name. With `failing_only`, the rows with `counted`
   `0` are removed first and `clean` counts them. Then `top` keeps the first rows and `dropped` counts the others.
-- `SEVERITY` is never cut nor filtered by `failing_only`: one row per level of `SEVERITIES_DESCENDING`, `0`/`0` for a
+- `SEVERITY` is never cut nor filtered by `failing_only`: one row per level of `SEVERITY_ORDER`, `0`/`0` for a
   level without diagnostic.
 
 The text and `--graph` renderings live in `sources/subcommands/stats/render.py` (`devs/docs/sources/subcommands.md`
 §12). `stats.py:stats_payload(stats, project_id)` builds the `--json` object (`STATS_SCHEMA_VERSION`); rows of the
-`DENSITY_SECTIONS` (`FILE`, `DIRECTORY`) carry a `density`, rows of `RULE` a `rule_id` and a `title`.
+`STATS_DENSITY_SECTIONS` (`FILE`, `DIRECTORY`) carry a `density`, rows of `RULE` a `rule_id` and a `title`.
 
 ## 8. Data flow
 
@@ -540,18 +540,18 @@ subcommands.stats.handler.run_stats
 
 ## 9. Extension points
 
-| Change                    | Where                                                                                                                    |
-|---------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| Another status field      | Append it in `RunStatus` and `format_status`, after the six fields; readers ignore it                                    |
-| Another writer of status  | Build a `RunStatus` and call `write_status`, as `write_run_status` does                                                  |
-| Score weights or grades   | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`; a change of plan 13 §7.1                                        |
-| Badge colours or label    | `badge.py:GRADE_COLOURS`, `sources/constants.py:BADGE_LABEL`; widths from `ADVANCES`                                     |
-| A history column          | `RunRecord`, `build_run`, a `MIGRATIONS` step from `3` and `SCHEMA_VERSION`; `SCHEMA_STATEMENTS` too                     |
-| Another history reader    | `HistoryStore.open_reader`; never `open_writer` for reading                                                              |
-| A JSON field of a command | `history_view.py:history_payload`, `stats.py:stats_payload` or `score.py:score_payload`; the command and the UI share it |
-| Another stats section     | `StatsSection` value, a branch of `build_stats`, `SECTION_TITLES` and nouns of `stats/render.py`, `default_sections`     |
-| A snapshot field          | `build_snapshot`, `read_snapshot`, `SnapshotDiagnostic`; `SNAPSHOT_SCHEMA_VERSION` if not                                |
-|                           | backward compatible                                                                                                      |
+| Change                    | Where                                                                                                                             |
+|---------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| Another status field      | Append it in `RunStatus` and `format_status`, after the six fields; readers ignore it                                             |
+| Another writer of status  | Build a `RunStatus` and call `write_status`, as `write_run_status` does                                                           |
+| Score weights or grades   | `SEVERITY_WEIGHTS`, `REVIEW_WEIGHT`, `GRADE_THRESHOLDS`; a change of plan 13 §7.1                                                 |
+| Badge colours or label    | `sources/constants.py:GRADE_COLOURS`, `BADGE_LABEL`; widths from `ADVANCES`                                                       |
+| A history column          | `RunRecord`, `build_run`, a `MIGRATIONS` step from `3` and `SCHEMA_VERSION`; `SCHEMA_STATEMENTS` too                              |
+| Another history reader    | `HistoryStore.open_reader`; never `open_writer` for reading                                                                       |
+| A JSON field of a command | `history_view.py:history_payload`, `stats.py:stats_payload` or `score.py:score_payload`; the command and the UI share it          |
+| Another stats section     | `StatsSection` value, a branch of `build_stats`, `STATS_SECTION_TITLES` and `STATS_SECTION_NOUNS` (constants), `default_sections` |
+| A snapshot field          | `build_snapshot`, `read_snapshot`, `SnapshotDiagnostic`; `SNAPSHOT_SCHEMA_VERSION` if not                                         |
+|                           | backward compatible                                                                                                               |
 
 ## 10. Invariants and limits
 
@@ -619,7 +619,7 @@ INVARIANT: a run of a project whose addons are disabled writes no history row an
 (`JT_APPLICATION_JCCS_AddonReports:JT_reports_history_addons`).
 INVARIANT: a vanilla run writes `addons = '{}'`, no `run.addons` in its snapshot, and `history --json`, `stats` and
 `stats --json` print nothing about addons for it (`JT_APPLICATION_JCCS_History`, `JT_APPLICATION_JCCS_Stats`).
-LIMIT:     `jccs ui` lists the stats sections of `sources/ui/tabs/insights/model.py:STATS_SECTIONS`, without
+LIMIT:     `jccs ui` lists the stats sections of `sources/constants.py:STATS_SECTIONS`, without
 `language`.
 INVARIANT: the JSON of `history`, `stats` and `score` and the copies of the Insights tab of `jccs ui` come from the
 same payload functions (`history_payload`, `stats_payload`, `score_payload`).

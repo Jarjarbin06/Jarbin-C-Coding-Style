@@ -3,13 +3,11 @@
     cheap to import: the frontend, primitives, fixers, errors, self-test and settings validator are lazy references, imported only when a command needs them.
 """
 from jccs_api import Addon, ConfigKey, Language, ref
+from jccs_cpp.constants import ADDON_NAME, DEFAULT_STANDARD, LANGUAGE, PROJECT_NAME_KEY, STANDARD_KEY, STANDARDS
 
 
 # C++ standards accepted by `[addon:cpp] standard` (two-digit years).
-STANDARD_CHOICES: tuple[str, ...] = ("11", "14", "17", "20", "23")
-
-# Default of `[addon:cpp] standard` (plan 24, CPP-19).
-DEFAULT_STANDARD: str = "20"
+STANDARD_CHOICES: tuple[str, ...] = tuple(str(standard) for standard in STANDARDS)
 
 # Globs of the C++ source files (claim strength 2; the first kind is the one `[files] <glob> = cpp` gives).
 SOURCE_GLOBS: tuple[str, ...] = ("*.cpp", "*.cc", "*.cxx", "*.c++")
@@ -19,7 +17,7 @@ HEADER_GLOBS: tuple[str, ...] = ("*.hpp", "*.hh", "*.hxx", "*.h++", "*.ipp", "*.
 
 # The manifest.
 ADDON: Addon = Addon(
-    name="cpp",
+    name=ADDON_NAME,
     api=1,
     title="C++",
     summary="C++ Core Guidelines and Google C++ Style Guide checks for C++ sources.",
@@ -28,7 +26,7 @@ ADDON: Addon = Addon(
     docs_url="https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/addons/jccs-cpp/docs/rules/{set}/README.md#{code}",
     languages=(
         Language(
-            name="cpp",
+            name=LANGUAGE,
             kinds={"source": SOURCE_GLOBS, "header": HEADER_GLOBS},
             frontend=ref("jccs_cpp.frontend:CppFrontend"),
             comment_syntax=("//",),
@@ -39,8 +37,8 @@ ADDON: Addon = Addon(
     rulesets="rulesets",
     presets="presets",
     config=(
-        ConfigKey("standard", "enum", default=DEFAULT_STANDARD, choices=STANDARD_CHOICES, description="C++ standard the project targets."),
-        ConfigKey("project_name", "str", default="", description="Project name for guard and macro prefixes (empty: the project directory name)."),
+        ConfigKey(STANDARD_KEY, "enum", default=str(DEFAULT_STANDARD), choices=STANDARD_CHOICES, description="C++ standard the project targets."),
+        ConfigKey(PROJECT_NAME_KEY, "str", default="", description="Project name for guard and macro prefixes (empty: the project directory name)."),
     ),
     errors=ref("jccs_cpp.errors"),
     selftest=ref("jccs_cpp.selftest:cases"),

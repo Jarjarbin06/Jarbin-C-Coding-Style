@@ -5,7 +5,17 @@ from pathlib import Path
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.constants import INSTALL_ROOT, METHOD_GIT, METHOD_RELEASE, PROGRAM_NAME, PROGRAM_VERSION
+from sources.constants import (
+    CONFIRMATIONS,
+    INSTALL_ROOT,
+    INSTALLER_PIPX,
+    INSTALLER_UV,
+    METHOD_GIT,
+    METHOD_RELEASE,
+    PIN_LATEST,
+    PROGRAM_NAME,
+    PROGRAM_VERSION,
+)
 from sources.enums import ExitCode
 from sources.errors.base import JccsError
 from sources.errors.environment import ProjectEnvironmentError
@@ -21,8 +31,6 @@ from sources.integrations.update.addons import (
     target_api,
 )
 from sources.integrations.update.installers import (
-    INSTALLER_PIPX,
-    INSTALLER_UV,
     CommandRunner,
     InstallTarget,
     available_releases,
@@ -40,12 +48,6 @@ from sources.utils.build_info import BuildInfo, collect_build_info
 
 # Version of the `update --json` output.
 UPDATE_REPORT_VERSION: int = 1
-
-# `--pin` value that removes the pin and installs the latest version of the channel.
-PIN_LATEST: str = "latest"
-
-# Answers accepted by the confirmation prompt.
-YES_ANSWERS: frozenset[str] = frozenset({"y", "yes"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,7 +246,7 @@ def _confirm(context: UpdateContext, question: str, assume_yes: bool) -> bool:
         raise UsageError("Cannot prompt for confirmation: standard input is not a terminal.", "Add --yes to update without confirmation.")
     services.stderr.write(f"{question} [y/N] ")
     services.stderr.flush()
-    return services.stdin.readline().strip().lower() in YES_ANSWERS
+    return services.stdin.readline().strip().lower() in CONFIRMATIONS
 
 
 def _save(context: UpdateContext) -> None:

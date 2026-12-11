@@ -404,6 +404,37 @@ def JT_history_refusals() -> None:
         Assertion.eq(_run(["history"], root, {})[:2], (0, "no history yet\n"), "no global directory")
 
 
+
+def JT_history_long_run_estimate() -> None:
+    """
+        The long-run estimate of `jccs check` uses the last recorded full run of the project when it is slower per
+        file than the size model; without a recorded run it uses the file sizes; a relative JCCS_GLOBAL_DIR never
+        stops the estimate.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.engine.forecast as forecast
+
+    with tempfile.TemporaryDirectory() as temporary:
+        base: Path = Path(temporary)
+        root: Path = _project(base / "project")
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(base / "global")}
+        saved: tuple[float, float] = (forecast.LONG_RUN_SECONDS, forecast.SECONDS_PER_BYTE)
+        forecast.LONG_RUN_SECONDS, forecast.SECONDS_PER_BYTE = 0.0, 0.0
+        try:
+            first: str = _run(["check", "--no-cache"], root, env)[2]
+            second: str = _run(["check", "--no-cache"], root, env)[2]
+            relative: tuple[int, str, str] = _run(["check", "--no-cache"], root, {"JCCS_GLOBAL_DIR": "relative"})
+        finally:
+            forecast.LONG_RUN_SECONDS, forecast.SECONDS_PER_BYTE = saved
+        Assertion("(estimated from the file sizes)" in first, f"first run: {first!r}")
+        Assertion("(estimated from the last run)" in second, f"second run: {second!r}")
+        Assertion(relative[0] == 84 and "(estimated from the file sizes)" in relative[2], f"relative directory: {relative!r}")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

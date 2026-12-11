@@ -7,11 +7,12 @@ from textual.widget import Widget
 from textual.widgets import Button, OptionList
 from textual.widgets.option_list import Option
 
+from sources.constants import SEVERITY_NAMES_ASCENDING
 from sources.ui.widgets.check_tile import PlainText
 from sources.ui.backend.addons import crash_lines, no_language_banner
 from sources.ui.backend.check import CheckRun, ReportModel, top_counts
 from sources.ui.jobs import JobKind, JobSpec
-from sources.ui.run_settings import SEVERITIES, RunSettings, current
+from sources.ui.run_settings import RunSettings, current
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import PaletteEntry, TabPane, textual_bindings
 from sources.ui.tabs.findings import actions
@@ -345,7 +346,7 @@ class Pane(TabPane):
                 The action, None for FIXED.
         """
         app: Any = self.jccs
-        if name in SEVERITIES:
+        if name in SEVERITY_NAMES_ASCENDING:
             return lambda: actions.show_filtered(app, ViewFilters(severities=frozenset({name}), review=False))
         if name == "review":
             return lambda: actions.show_filtered(app, ViewFilters(severities=frozenset(), review=True))
@@ -697,8 +698,8 @@ class Pane(TabPane):
             None
                 Nothing.
         """
-        rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITIES)}
-        for level in SEVERITIES:
+        rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITY_NAMES_ASCENDING)}
+        for level in SEVERITY_NAMES_ASCENDING:
             count: int = sum(1 for row in model.shown if not row.review and row.severity == level)
             word: str = "counted" if rank[level] >= rank[model.fail_on] else "shown"
             tile: CheckTile = self.query_one(f"#tile-{level}", CheckTile)
@@ -865,6 +866,6 @@ def list_index(name: str) -> int:
         int
             The position.
     """
-    from sources.ui.run_settings import ANALYSIS_FIELDS
+    from sources.constants import RUN_ANALYSIS_FIELDS
 
-    return ANALYSIS_FIELDS.index(name)
+    return RUN_ANALYSIS_FIELDS.index(name)

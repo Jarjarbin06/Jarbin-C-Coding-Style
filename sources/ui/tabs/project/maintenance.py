@@ -6,15 +6,13 @@ from textual.containers import Horizontal, Vertical
 from textual.widget import Widget
 from textual.widgets import Button, Checkbox, DataTable, Static
 
+from sources.constants import EVENT_CONFIG, NOT_SET_UP_KEY, RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.backend.project import BackupRow, MaintenanceState
-from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState
 from sources.ui.modals.dialogs import TypedConfirmModal
-from sources.ui.session import EVENT_CONFIG
 from sources.ui.shell.tab import textual_bindings
 from sources.ui.tabs.project.common import plain
 from sources.ui.tabs.project.keys import MAINTENANCE_KEYS
-from sources.ui.tabs.projects.opening import NOT_SET_UP_KEY
 from sources.ui.text import home_relative, plural, size
 
 if TYPE_CHECKING:

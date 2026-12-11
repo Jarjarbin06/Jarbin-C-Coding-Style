@@ -3,8 +3,8 @@ from typing import Any, ClassVar
 from textual.widget import Widget
 from textual.widgets import ContentSwitcher
 
+from sources.constants import AFTER_CHECK, EVENT_CHECK_FAILED, EVENT_CONFIG, EVENT_PROJECT, EVENT_REPORT
 from sources.ui.jobs import Job
-from sources.ui.session import EVENT_CHECK_FAILED, EVENT_CONFIG, EVENT_PROJECT, EVENT_REPORT
 from sources.ui.shell.tab import PaletteEntry, TabPane
 from sources.ui.tabs.fixes import actions
 from sources.ui.tabs.fixes.diff_view import DiffScreen
@@ -32,6 +32,8 @@ class Pane(TabPane):
         writes : int
             Write jobs started from any tab that have not ended.
     """
+
+    LAZY: ClassVar[bool] = True
 
     SUB_TABS: ClassVar[tuple[tuple[str, str], ...]] = ((SUB_SESSION, "Session"), (SUB_JOURNALS, "Journals"))
 
@@ -166,6 +168,11 @@ class Pane(TabPane):
             None
                 Nothing.
         """
+        then: Any = None
+        if event in (EVENT_PROJECT, EVENT_REPORT, EVENT_CHECK_FAILED):
+            then = self.jccs.session.extra.pop(AFTER_CHECK, None)
+        if event == EVENT_REPORT and callable(then):
+            self.jccs.call_later(then)
         if not self.is_mounted:
             return
         if event == EVENT_PROJECT:
@@ -173,19 +180,14 @@ class Pane(TabPane):
             self.session_view.set_journal(True)
             self.session_view.reset()
             self.journals.reset()
-            self.jccs.session.extra.pop(actions.AFTER_CHECK, None)
             return
         if event == EVENT_REPORT:
-            then: Any = self.jccs.session.extra.pop(actions.AFTER_CHECK, None)
             self.session_view.report_changed(self._visible() and self.sub_tab == SUB_SESSION)
             self.journals.dirty = True
             if self._visible() and self.sub_tab == SUB_JOURNALS:
                 self.journals.load()
-            if callable(then):
-                self.call_later(then)
             return
         if event == EVENT_CHECK_FAILED:
-            self.jccs.session.extra.pop(actions.AFTER_CHECK, None)
             self.session_view.refresh_view()
             return
         if event == EVENT_CONFIG:
@@ -255,7 +257,7 @@ class Pane(TabPane):
         return [
             PaletteEntry("Fixes: fix all safe", lambda: actions.fix_all(app), "check --fix after a confirmation"),
             PaletteEntry("Fixes: open the session", lambda: app.show_tab("fixes", SUB_SESSION), "accept or skip each safe fix"),
-            PaletteEntry("Fixes: diff of every safe fix", lambda: (app.show_tab("fixes", SUB_SESSION), self.session_view.action_diff_all()), "check --fix --diff"),
+            PaletteEntry("Fixes: diff of every safe fix", lambda: app.show_tab("fixes", SUB_SESSION, then=lambda: self.session_view.action_diff_all()), "check --fix --diff"),
             PaletteEntry("Fixes: journals", lambda: app.show_tab("fixes", SUB_JOURNALS), "roll back a fix (check --rollback)"),
         ]
 

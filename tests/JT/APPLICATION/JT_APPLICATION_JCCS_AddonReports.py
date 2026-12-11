@@ -307,6 +307,7 @@ def JT_reports_sarif_extensions() -> None:
         Assertion.eq([rule["id"] for rule in extensions[0]["rules"]], ["fake:fakelang/lines/marker"], "extension rules")
         driver: list[str] = [rule["id"] for rule in run["tool"]["driver"]["rules"]]
         Assertion(all(not rule_id.startswith("fake:") for rule_id in driver) and "jccs:epitech/global_scope/file_header" in driver, "driver rules")
+        Assertion(any(result["ruleId"].startswith("fake:") for result in run["results"]), "no result of the addon rule")
         for result in run["results"]:
             if result["ruleId"].startswith("fake:"):
                 Assertion.eq((result["rule"], "ruleIndex" in result), ({"id": result["ruleId"], "index": 0, "toolComponent": {"index": 0}}, False), "addon result")
@@ -326,7 +327,9 @@ def JT_reports_junit_property() -> None:
     with _project() as (root, sandbox, _):
         candidates = sandbox.candidates(_fake(sandbox))
         document: ElementTree.Element = ElementTree.fromstring(_report("junit", root, candidates).encode("utf-8"))
-        for suite in document.iter("testsuite"):
+        suites: list[ElementTree.Element] = list(document.iter("testsuite"))
+        Assertion(len(suites) > 0, "no test suite")
+        for suite in suites:
             names: list[tuple[str, str]] = [(item.get("name", ""), item.get("value", "")) for item in suite.iter("property")]
             Assertion.eq(names[-1], ("addon.fake", "1.2.0"), f"{suite.get('name')}: properties")
 
@@ -435,7 +438,9 @@ def JT_reports_history_late_column() -> None:
         folder: Path = Path(directory)
         record: RunRecord = RunRecord("2026-12-10T10:00:00Z", "3.0.0", "full", 1, 1, 0, 0, 0, 0, 0, 0, 0, 100, "A", 0, "minor", 0, 1, "-", "-", "0" * 16)
         writer: HistoryStore | None = HistoryStore.open_writer(folder)
-        assert writer is not None
+        if writer is None:
+            Assertion(False, "no history writer")
+            return
         writer.connection.execute("ALTER TABLE runs DROP COLUMN addons")
         writer.close()
         connection: sqlite3.Connection = sqlite3.connect(folder / HISTORY_FILE_NAME)
@@ -448,13 +453,17 @@ def JT_reports_history_late_column() -> None:
         connection.commit()
         connection.close()
         reader: HistoryStore | None = HistoryStore.open_reader(folder)
-        assert reader is not None
+        if reader is None:
+            Assertion(False, "no history reader")
+            return
         try:
             Assertion.eq([run.record.addon_map() for run in reader.runs("p")], [{}], "old row read without addons")
         finally:
             reader.close()
         writer = HistoryStore.open_writer(folder)
-        assert writer is not None
+        if writer is None:
+            Assertion(False, "no history writer after the old row")
+            return
         try:
             writer.record("p", folder, replace(record, addons="{\"fake\":\"1.2.0\"}"), 10)
             Assertion.eq([run.record.addon_map() for run in writer.runs("p")], [{"fake": "1.2.0"}, {}], "column added and written")

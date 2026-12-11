@@ -25,7 +25,8 @@ def JT_rulesets_prefixes() -> None:
     for set_name, prefix in SET_PREFIXES.items():
         parser: configparser.ConfigParser = configparser.ConfigParser(interpolation=None)
         parser.read(RULESETS_DIRECTORY / set_name / "ruleset.ini", encoding="utf-8")
-        Assertion.eq((parser["ruleset"]["code_prefix"], prefix), ("PY" + set_name.upper() + "-", prefix), f"{set_name}: prefix")
+        Assertion.eq(prefix, "PY" + set_name.upper() + "-", f"{set_name}: <LANGUAGE><RULESET>- form")
+        Assertion.eq(parser["ruleset"]["code_prefix"], prefix, f"{set_name}: declared prefix")
         codes: list[str] = [rule_values(path)["code"] for path in sorted((RULESETS_DIRECTORY / set_name).glob("*/*.ini"))]
         Assertion(bool(codes) and all(code.startswith(prefix) and len(code) > len(prefix) for code in codes), f"{set_name}: codes")
 

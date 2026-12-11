@@ -87,11 +87,11 @@ def JT_check_console_levels() -> None:
         _, normal, _ = run_main(["check", "--no-log", "--ci"], root)
         _, silent, _ = run_main(["check", "--no-log", "-s"], root)
         _, super_silent, _ = run_main(["check", "--no-log", "--super-silent"], root)
-        _, extreme, _ = run_main(["check", "--no-log", "--extreme-silent"], root)
+        extreme_code, extreme, extreme_err = run_main(["check", "--no-log", "--extreme-silent"], root)
         Assertion("[C-C3]" in normal and "Findings by rule:" in normal, "normal level incomplete")
         Assertion("[C-C3]" not in silent and "Findings by rule:" in silent, "silent level shows findings")
         Assertion.eq(len(super_silent.strip().splitlines()), 1, "super silent shows more than the result")
-        Assertion.eq(extreme, "", "extreme silent printed something")
+        Assertion.eq((extreme_code, extreme, extreme_err), (84, "", ""), "extreme silent printed something or did not run")
 
 
 def JT_check_json_and_output() -> None:
@@ -145,8 +145,8 @@ def JT_check_selection_and_targets() -> None:
         Assertion(code == 2 and "'global_scope/trailing_spaces' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/global_scope/trailing_spaces (C-G7)?" in err, "bare --only ID accepted")
         _, out, _ = run_main(["check", "--no-log", "--ci", "lib"], root)
         Assertion("lib/tool.c" in out and "src/main.c:" not in out, "operands ignored")
-        _, out, _ = run_main(["check", "--no-log", "--ci", "-e", "lib/**"], root)
-        Assertion("lib/tool.c" not in out, "--exclude ignored")
+        code, out, _ = run_main(["check", "--no-log", "--ci", "-e", "lib/**"], root)
+        Assertion(code == 84 and "lib/tool.c" not in out and "src/main.c:" in out, "--exclude ignored")
         Assertion.eq(run_main(["check", "--no-log", "-R", "C-F4"], root)[0], 0, "C-F4 failed without --override")
         code, _, _ = run_main(["check", "--no-log", "-R", "jccs:epitech/functions/number_of_lines", "-S", "C-F4", "max_lines", "1"], root)
         Assertion.eq(code, 84, "--override ignored")
@@ -156,8 +156,8 @@ def JT_check_selection_and_targets() -> None:
         code, _, err = run_main(["check", "--no-log", "--config", "bare.ini"], root)
         Assertion(code == 3 and "did you mean jccs:epitech/functions/number_of_lines (C-F4)?" in err and "migrating-to-3.md" in err, "bare ID accepted in a config file")
         (root / "custom.ini").write_text("[rules]\ndisable = jccs:epitech/control_structures/*\n[rule:C-G7]\nenabled = false\n", encoding="utf-8")
-        _, out, _ = run_main(["check", "--no-log", "--ci", "--config", "custom.ini"], root)
-        Assertion("[C-C3]" not in out and "[C-G7]" not in out, "--config ignored")
+        code, out, _ = run_main(["check", "--no-log", "--ci", "--config", "custom.ini"], root)
+        Assertion(code == 0 and "Result: PASSED" in out and "[C-C3]" not in out and "[C-G7]" not in out, "--config ignored")
 
 
 def JT_check_rulesets() -> None:
@@ -311,7 +311,7 @@ def JT_check_limits_outputs() -> None:
         services_env: dict[str, str] = {"GITHUB_ACTIONS": "true", "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary)}
         stdout: io.StringIO = io.StringIO()
         stderr: io.StringIO = io.StringIO()
-        main(["check", "--ci", "--no-history"], Services(io.StringIO(), stdout, stderr, services_env, root))
+        main(["check", "--ci", "--no-history"], Services(io.StringIO(), stdout, stderr, services_env, root, addon_candidates=()))
         Assertion("::error title=Epitech TA limits::Epitech TA would reject this project" in stdout.getvalue(), f"annotation: {stdout.getvalue()}")
         Assertion("limits=rejected" in output.read_text(encoding="utf-8") and "**Epitech TA limits: rejected**" in summary.read_text(encoding="utf-8"), "step output and summary")
         (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = fatal\n\n[limits]\nname = Epitech TA\nmajor = 50\n", encoding="utf-8")
@@ -359,7 +359,7 @@ def _cache_options(argv: list[str], cwd: Path) -> CheckOptions:
         CheckOptions
             The options.
     """
-    services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), {}, cwd)
+    services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), {}, cwd, addon_candidates=())
     return read_options(ArgumentParser(ROOT_COMMAND).parse(argv), services)
 
 
@@ -553,6 +553,38 @@ def JT_check_cache_after_fix() -> None:
         Assertion.eq(after["summary"]["files"]["cache_hits"], 2, "fixed file not stored in the cache")
         Assertion.eq(_comparable(after), _comparable(fresh), "cached report after --fix differs")
         Assertion.eq(fixed["diagnostics"], fresh["diagnostics"], "--fix report differs from the next check")
+
+
+
+def JT_check_long_run_warning() -> None:
+    """
+        A check estimated to last `LONG_RUN_SECONDS` or more warns on stderr before the analysis (file count,
+        duration, source), even with `--format json` (stdout stays the report); `--silent` hides it; a short run
+        prints nothing.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.engine.forecast as forecast
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": CLEAN_SOURCE, "src/other.c": CLEAN_SOURCE})
+        short: str = run_main(["check", "--no-log", "--no-cache"], root)[2]
+        saved: float = forecast.LONG_RUN_SECONDS
+        forecast.LONG_RUN_SECONDS = 0.0
+        try:
+            code, out, err = run_main(["check", "--no-log", "--no-cache"], root)
+            json_code, json_out, json_err = run_main(["check", "--no-log", "--no-cache", "--format", "json"], root)
+            silent: str = run_main(["check", "--no-log", "--no-cache", "-s"], root)[2]
+        finally:
+            forecast.LONG_RUN_SECONDS = saved
+        Assertion("files to analyse" not in short, f"short run warned: {short}")
+        Assertion(code == 0 and "jccs: warning: 2 files to analyse: this check may take about 1 s (estimated from the file sizes)" in err,
+                  f"warning: {err}")
+        Assertion(json_code == 0 and json.loads(json_out) and "files to analyse" in json_err, "json run")
+        Assertion("files to analyse" not in silent, f"--silent printed it: {silent}")
 
 
 # ---------------------------------------------------------------------------

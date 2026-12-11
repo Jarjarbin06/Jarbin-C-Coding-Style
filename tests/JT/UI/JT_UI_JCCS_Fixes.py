@@ -19,7 +19,7 @@ from sources.ui.tabs.fixes.diff_view import DiffScreen, file_starts, hunk_at
 from sources.ui.tabs.fixes.keys import KEYS
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.UI.fakes_fixes import FAKE_REASON, FIX_SOURCE, FIXED_SOURCE, OTHER_SOURCE, notice_texts, refusing, report_of
-from tests.JT.UI.helpers import CLEAN_SOURCE, make_app, make_project, make_services, run_pilot, screen_text, temporary_global, wait_for, wait_idle
+from tests.JT.UI.helpers import CLEAN_SOURCE, make_app, make_project, make_services, run_pilot, screen_text, show_tab, temporary_global, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
 
@@ -61,7 +61,7 @@ async def open_session(app: Any, pilot: Any) -> Any:
             The SessionView.
     """
     await wait_for(pilot, lambda: app.session.report is not None)
-    await pilot.press("5")
+    await show_tab(app, pilot, "fixes", "session")
     view: Any = session_view(app)
     await wait_for(pilot, lambda: view.session is not None and view.building is None and not view.recomputing)
     await wait_idle(app, pilot)
@@ -571,7 +571,9 @@ def JT_fixes_apply_all_parity() -> None:
             return fix_jobs(app, "Apply fixes")[0].argv
         argv: tuple[str, ...] = run_pilot(app, scenario)
         Assertion(argv[:2] == ("check", "--fix") and "-i" not in argv, f"argv: {argv}")
-        run_main(["check", "--no-log", "--no-history", "--fix"], Path(directory) / "copy")
+        Assertion.eq((root / "src/main.c").read_text(), FIXED_SOURCE, "Apply did not write the fixes")
+        code, _, _ = run_main(["check", "--no-log", "--no-history", "--fix"], Path(directory) / "copy")
+        Assertion.eq(code, 0, "check --fix exit code")
         for path in ("src/main.c", "src/other.c"):
             Assertion.eq((root / path).read_bytes(), (Path(directory) / "copy" / path).read_bytes(), f"parity of {path}")
 
@@ -788,7 +790,7 @@ def JT_fixes_fix_all() -> None:
             actions.fix_all(app)
             await wait_for(pilot, lambda: type(app.screen).__name__ == "FixAllModal")
             await pilot.click("#review")
-            await pilot.pause()
+            await wait_for(pilot, lambda: not app.mounts_pending() and app.active_tab == "fixes")
             seen["review"] = (app.active_tab, app.pane("fixes").sub_tab)
             await wait_idle(app, pilot)
             actions.fix_all(app)
@@ -946,9 +948,7 @@ def JT_fixes_journals_rollback() -> None:
             await wait_for(pilot, lambda: app.session.report is not None)
             await wait_idle(app, pilot)
             seen: dict[str, Any] = {}
-            await pilot.press("5")
-            await wait_idle(app, pilot)
-            await pilot.press("right_square_bracket")
+            await show_tab(app, pilot, "fixes", "journals")
             await wait_idle(app, pilot)
             seen["empty"] = "No fix journal." in "\n".join(screen_text(app))
             actions.fix_all(app)
@@ -1009,8 +1009,8 @@ def JT_fixes_journal_copy_keys() -> None:
 
         async def scenario(app: Any, pilot: Any) -> list[str]:
             await wait_for(pilot, lambda: app.session.report is not None)
-            await pilot.press("5")
-            await pilot.press("right_square_bracket")
+            await wait_idle(app, pilot)
+            await show_tab(app, pilot, "fixes", "journals")
             journals: Any = app.pane("fixes").journals
             await wait_for(pilot, lambda: journals.detail is not None)
             journals.query_one("#journals-table").focus()

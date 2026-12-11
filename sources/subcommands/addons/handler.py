@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from sources.addons.discovery import DISABLE_ADDONS_VARIABLE, AddonCandidate
+from sources.addons.discovery import AddonCandidate
 from sources.addons.inspection import check_candidate
 from sources.addons.install import install_command
 from sources.addons.loader import AddonStatus, addon_statuses, parse_requirements, run_disabled
@@ -10,7 +10,7 @@ from sources.addons.project import machine_disabled
 from sources.addons.versions import Requirement
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import ProjectConfig, find_project_root, load_project_config
-from sources.constants import PROJECT_DIRECTORY_NAME
+from sources.constants import DISABLE_ADDONS_VARIABLE, PROJECT_DIRECTORY_NAME
 from sources.enums import AddonState, ExitCode, SelfTestFormat
 from sources.errors.usage import UsageError
 from sources.outputs.terminal.style import Style

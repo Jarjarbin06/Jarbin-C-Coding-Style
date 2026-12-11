@@ -10,10 +10,6 @@ from sources.constants import PRESET_FILE_SUFFIX, RULESET_FILE_NAME
 from sources.errors.base import JccsError, error_message
 
 
-# Manifest fields that hold lazy references, in the order `jccs addons --show` lists them.
-REFERENCE_FIELDS: tuple[str, ...] = ("primitives", "fixers", "errors", "selftest")
-
-
 def api_text(manifest: Any) -> str:
     """
         API a manifest targets, as `jccs addons` prints it: `1`, or `1.2` when it needs a revision.

@@ -5,36 +5,19 @@ from math import floor
 from pathlib import Path
 from typing import Any
 
+from sources.constants import (
+    DEFAULT_HISTORY_ROWS,
+    MAXIMUM_SCORE,
+    METRICS,
+    SEVERITY_NAMES,
+    SEVERITY_NAMES_ASCENDING,
+    SINCE_PRESETS,
+    STATS_SECTIONS,
+)
 
-# Range presets of History (ui/07 section 4.1): `--limit` values, 0 for all.
-LIMIT_PRESETS: tuple[int, ...] = (20, 50, 100, 500, 0)
-
-# Since presets of History: `--since` values, "" for any.
-SINCE_PRESETS: tuple[tuple[str, str], ...] = (("", "any"), ("1d", "1 day"), ("7d", "7 days"), ("30d", "30 days"), ("90d", "90 days"))
-
-# Default `--limit` of `history` (CLI default).
-DEFAULT_LIMIT: int = 20
-
-# Chart metrics, in the order `M` cycles them (`history --metric`).
-METRICS: tuple[str, ...] = ("counted", "score", "severity")
-
-# Severity series of the `severity` metric, as the CLI draws them.
-SEVERITY_SERIES: tuple[str, ...] = ("fatal", "major", "minor", "info")
-
-# Stats sections in CLI order (`--by` values).
-STATS_SECTIONS: tuple[str, ...] = ("rule", "file", "category", "ruleset", "language", "directory", "severity")
-
-# Severity levels, lowest first.
-SEVERITY_LEVELS: tuple[str, ...] = ("info", "minor", "major", "fatal")
 
 # Default `--top` of `stats`.
 DEFAULT_TOP: int = 10
-
-# Largest score (`--fail-under` bound).
-MAXIMUM_SCORE: int = 100
-
-# Copies larger than this turn into a save (ui/07 section 11, ui/06 section 8.9).
-COPY_LIMIT: int = 64 * 1024
 
 # Characters of a commit in the table.
 SHORT_COMMIT: int = 7
@@ -108,7 +91,7 @@ class HistoryRange:
             `--all-scopes`.
     """
 
-    limit: int = DEFAULT_LIMIT
+    limit: int = DEFAULT_HISTORY_ROWS
     since: str = ""
     all_scopes: bool = False
 
@@ -169,9 +152,9 @@ class HistoryRange:
         """
         if not isinstance(data, Mapping):
             return HistoryRange()
-        limit: Any = data.get("limit", DEFAULT_LIMIT)
+        limit: Any = data.get("limit", DEFAULT_HISTORY_ROWS)
         since: Any = data.get("since", "")
-        return HistoryRange(limit if isinstance(limit, int) and limit >= 0 else DEFAULT_LIMIT,
+        return HistoryRange(limit if isinstance(limit, int) and limit >= 0 else DEFAULT_HISTORY_ROWS,
                             since if isinstance(since, str) else "", bool(data.get("all_scopes", False)))
 
 
@@ -533,7 +516,7 @@ def lower_min_severity(min_severity: str, fail_on: str) -> str:
         str
             Applied value.
     """
-    if SEVERITY_LEVELS.index(min_severity) > SEVERITY_LEVELS.index(fail_on):
+    if SEVERITY_NAMES_ASCENDING.index(min_severity) > SEVERITY_NAMES_ASCENDING.index(fail_on):
         return fail_on
     return min_severity
 
@@ -554,8 +537,8 @@ def step_severity(level: str, step: int) -> str:
         str
             The new level.
     """
-    index: int = max(0, min(len(SEVERITY_LEVELS) - 1, SEVERITY_LEVELS.index(level) + step))
-    return SEVERITY_LEVELS[index]
+    index: int = max(0, min(len(SEVERITY_NAMES_ASCENDING) - 1, SEVERITY_NAMES_ASCENDING.index(level) + step))
+    return SEVERITY_NAMES_ASCENDING[index]
 
 
 def chart_data(rows: Sequence[Any], metric: str, threshold: int | None = None) -> ChartData:
@@ -579,7 +562,7 @@ def chart_data(rows: Sequence[Any], metric: str, threshold: int | None = None) -
     ordered: list[Any] = list(reversed(rows))
     series: dict[str, list[int]]
     if metric == "severity":
-        series = {name: [int(row.payload[name]) for row in ordered] for name in SEVERITY_SERIES}
+        series = {name: [int(row.payload[name]) for row in ordered] for name in SEVERITY_NAMES}
     else:
         series = {metric: [int(row.payload[metric]) for row in ordered]}
     return ChartData(series, [row.day for row in ordered], [row.payload["scope"] != "full" for row in ordered],

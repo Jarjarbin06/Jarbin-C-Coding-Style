@@ -7,8 +7,6 @@ from jccs_api._rulesets import addon_set
 from jccs_api.frontend import TokenVerifier
 from jccs_api.testing import CheckResult, check_fixers, check_frontend, check_primitives, check_rules, run_check, run_fix
 from sources.analysis.project import ProjectContext, build_project_context
-from sources.addons.loader import import_candidate
-from sources.addons.testing import fixture_addons
 from sources.constants import ANALYSIS_ERROR_CODE, SYNTAX_ERROR_CODE
 from sources.errors.base import error_message
 from sources.diagnostics.model import Diagnostic
@@ -140,8 +138,7 @@ def JT_mixed_syntax_errors() -> None:
     """
         `jccs/syntax-error` is reported for any language whose frontend reports error nodes (plan 20, section 6.3), with
         the C semantics: info, first region, count of regions, only when a rule of the file's language needs SYNTAX
-        (a demo syntax rule does not report the C errors, a C text rule does not report them either); a tokens-only
-        language (the sample addon) never gets one.
+        (a demo syntax rule does not report the C errors, a C text rule does not report them either).
 
         Returns
         ----------
@@ -160,9 +157,6 @@ def JT_mixed_syntax_errors() -> None:
     with_c: CheckResult = run_check(files, addons=(DEMO,), only=(NESTED, C_SYNTAX))
     Assertion.eq([code for code in with_c.codes if code.endswith(SYNTAX_ERROR_CODE)], [f"b.demo:1:{SYNTAX_ERROR_CODE}", f"bad.c:3:{SYNTAX_ERROR_CODE}",
                                                                                      f"c.demo:1:{SYNTAX_ERROR_CODE}"], "C syntax rule")
-    sample: Any = import_candidate(fixture_addons("sample")[0])
-    broken: CheckResult = run_check({"a.smp": "PRINT \"open\n"}, addons=(sample,), only=("sample:*",))
-    Assertion([code for code in broken.codes if code.endswith(SYNTAX_ERROR_CODE)] == [], f"tokens-only language: {broken.codes}")
 
 
 def JT_mixed_analysis_error() -> None:

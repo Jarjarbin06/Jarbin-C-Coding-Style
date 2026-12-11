@@ -130,12 +130,19 @@ class StepExecutor(Executor):
             ----------
             None
                 Nothing.
+
+            Raises
+            ----------
+            TimeoutError
+                The body still runs after 30 s.
         """
         run: Callable[[], None] = self.held.pop(job_id)
         self.order.append(job_id)
         thread: threading.Thread = threading.Thread(target=run, daemon=True)
         thread.start()
         thread.join(30)
+        if thread.is_alive():
+            raise TimeoutError(f"job {job_id} still runs after 30 s")
 
     def release_all(self) -> None:
         """
@@ -284,6 +291,10 @@ class FakeChildLauncher(ChildLauncher):
         return child
 
 
+# Texts copied by the apps of the tests (fake native clipboard: tests never touch the user's clipboard).
+COPIED: list[str] = []
+
+
 @contextmanager
 def temporary_global() -> Iterator[dict[str, str]]:
     """
@@ -357,7 +368,7 @@ def make_services(env: Mapping[str, str], cwd: Path) -> Services:
 def make_app(env: Mapping[str, str], root: Path | None, *, cwd: Path | None = None, executor: Executor | None = None,
              launcher: ChildLauncher | None = None, backend: Backend | None = None, options: UiOptions | None = None,
              start_tab: str | None = None, clock: FakeClock | None = None, global_info: GlobalInfo | None = None,
-             addon_candidates: tuple[Any, ...] | None = None) -> Any:
+             addon_candidates: tuple[Any, ...] | None = None, startup_doctor: bool = False) -> Any:
     """
         A JccsApp for a pilot test, with the fakes given (UIQ-15).
 
@@ -385,6 +396,8 @@ def make_app(env: Mapping[str, str], root: Path | None, *, cwd: Path | None = No
             Global directory information (default: from the environment).
         addon_candidates : tuple[Any, ...] | None
             Addons JCCS can see (default: discovered from the environment).
+        startup_doctor : bool
+            Whether the start-up doctor runs (off by default: it costs seconds to every test that waits for idle).
 
         Returns
         ----------
@@ -399,8 +412,9 @@ def make_app(env: Mapping[str, str], root: Path | None, *, cwd: Path | None = No
     kwargs: dict[str, Any] = {}
     if clock is not None:
         kwargs["clock"] = clock.now
-    return JccsApp(options or UiOptions(root=root), services, backend=backend or Backend.engine(services, launcher or FakeChildLauncher()),
-                   executor=executor, launcher=launcher, start_tab=start_tab, global_info=global_info, **kwargs)
+    return JccsApp(dataclasses.replace(options or UiOptions(root=root), startup_doctor=startup_doctor, prefetch_tabs=False), services, backend=backend or Backend.engine(services, launcher or FakeChildLauncher()),
+                   executor=executor, launcher=launcher, start_tab=start_tab, global_info=global_info,
+                   clipboard=lambda text: COPIED.append(text) or "fake", **kwargs)
 
 
 def run_pilot(app: Any, scenario: Callable[[Any, Any], Awaitable[Any]], size: tuple[int, int] = PILOT_SIZE) -> Any:
@@ -421,7 +435,8 @@ def run_pilot(app: Any, scenario: Callable[[Any, Any], Awaitable[Any]], size: tu
         Any
             What the scenario returns.
     """
-    os.environ["TEXTUAL_ANIMATIONS"] = "none"
+    # Textual reads TEXTUAL_ANIMATIONS once at import: set the level of the app itself (no environment change).
+    app.animation_level = "none"
 
     async def run() -> Any:
         async with app.run_test(size=size) as pilot:
@@ -449,17 +464,51 @@ async def wait_for(pilot: Any, condition: Callable[[], bool], timeout: float = 2
     """
     loop: asyncio.AbstractEventLoop = asyncio.get_running_loop()
     deadline: float = loop.time() + timeout
-    while loop.time() < deadline:
-        await pilot.pause(0.02)
+    await asyncio.sleep(0)
+    while True:
         if condition():
             await pilot.pause()
             return True
-    return False
+        if loop.time() >= deadline:
+            return False
+        # A plain sleep lets every message pump run; `pilot.pause` would also walk every widget (tens of ms).
+        await asyncio.sleep(0.02)
+
+
+async def show_tab(app: Any, pilot: Any, tab_id: str, sub_tab: str | None = None) -> bool:
+    """
+        Show a tab and, for a lazy tab not mounted yet, wait for its mount, so that the test can use its widgets.
+
+        Parameters
+        ----------
+        app : Any
+            The JccsApp.
+        pilot : Any
+            The pilot.
+        tab_id : str
+            Tab id.
+        sub_tab : str | None
+            Sub-tab id.
+
+        Returns
+        ----------
+        bool
+            What `JccsApp.show_tab` returned.
+
+        Raises
+        ----------
+        TimeoutError
+            The lazy tab is not mounted after 20 s.
+    """
+    shown: bool = app.show_tab(tab_id, sub_tab)
+    if app.mounts_pending() and not await wait_for(pilot, lambda: not app.mounts_pending()):
+        raise TimeoutError(f"tab {tab_id} not mounted after 20 s")
+    return shown
 
 
 async def wait_idle(app: Any, pilot: Any, timeout: float = 30.0) -> bool:
     """
-        Wait until no job runs and the UI handled every message.
+        Wait until no job runs, no lazy tab is being mounted and the UI handled every message.
 
         Parameters
         ----------
@@ -475,7 +524,7 @@ async def wait_idle(app: Any, pilot: Any, timeout: float = 30.0) -> bool:
         bool
             Whether the app became idle in time.
     """
-    return await wait_for(pilot, lambda: not app.jobs.running(), timeout)
+    return await wait_for(pilot, lambda: not app.jobs.running() and not app.mounts_pending(), timeout)
 
 
 def screen_text(app: Any) -> list[str]:
@@ -499,7 +548,8 @@ def screen_text(app: Any) -> list[str]:
 
 def tree_snapshot(*roots: Path) -> dict[str, str]:
     """
-        Paths and SHA-256 of every file under some roots (QA-17), for no-write and parity checks.
+        Paths and SHA-256 of every file under some roots, and every directory (`<directory>`), so that a created
+        empty directory also counts as a write (QA-17), for no-write and parity checks.
 
         Parameters
         ----------
@@ -516,4 +566,6 @@ def tree_snapshot(*roots: Path) -> dict[str, str]:
         for path in sorted(root.rglob("*")):
             if path.is_file():
                 result[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
+            elif path.is_dir():
+                result[str(path)] = "<directory>"
     return result

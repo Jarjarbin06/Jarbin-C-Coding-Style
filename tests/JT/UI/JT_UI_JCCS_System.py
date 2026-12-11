@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import signal
@@ -11,12 +12,11 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.application import main
 from sources.cli.completion import generate_completion
-from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND
+from sources.constants import HISTORY_FILE_NAME, LOG_LOAD_LIMIT, ROOT_COMMAND
 from sources.enums import ExitCode, Shell
 from sources.integrations.update.addons import AddonDistribution
 from sources.services import Services
 from sources.ui.backend.system import (
-    LOG_LOAD_LIMIT,
     PtyChildLauncher,
     child_error,
     load_test_report,
@@ -43,6 +43,7 @@ from tests.JT.UI.helpers import (
     make_services,
     run_pilot,
     screen_text,
+    show_tab,
     temporary_global,
     wait_for,
     wait_idle,
@@ -347,15 +348,20 @@ def JT_system_startup_doctor_offline() -> None:
     """
     with temporary_global() as env:
         network: FakeNetwork = FakeNetwork()
-        app: Any = make_app(env, None)
+        app: Any = make_app(env, None, startup_doctor=True)
         app.backend.system.fetch = network
         app.backend.system.build = fake_build()
 
         async def scenario(app: Any, pilot: Any) -> Any:
-            await wait_for(pilot, lambda: _system(app).view("doctor").last is not None, 20)
+            started: float = asyncio.get_running_loop().time()
+            ran: bool = await wait_for(pilot, lambda: _system(app).is_mounted and _system(app).view("doctor").last is not None, 20)
+            waited: float = asyncio.get_running_loop().time() - started
             jobs = [job for job in app.jobs.jobs if job.kind is JobKind.DOCTOR]
-            return jobs, list(app.notifications.items) if hasattr(app.notifications, "items") else []
-        jobs, _ = run_pilot(app, scenario)
+            return ran, waited, jobs, [(notice.severity, notice.text) for notice in app.notifications.notices]
+        ran, waited, jobs, notices = run_pilot(app, scenario)
+        Assertion(ran, "start-up doctor never ran")
+        Assertion(waited >= 1.5, f"start-up doctor ran after {waited:.2f} s, not after its 2 s delay")
+        Assertion.eq([text for severity, text in notices if severity in ("warning", "error")], [], "toasts without a doctor error")
         Assertion.eq(len(jobs), 1, "start-up doctor jobs")
         Assertion.eq(jobs[0].argv, ("doctor", "--offline"), "argv")
         Assertion(jobs[0].group is LockGroup.FREE, "group")
@@ -379,9 +385,7 @@ def JT_system_doctor_groups_offline_and_refusals() -> None:
 
         async def scenario(app: Any, pilot: Any) -> Any:
             await wait_idle(app, pilot)
-            await wait_for(pilot, lambda: _system(app).view("doctor").last is not None, 20)
-            await wait_idle(app, pilot)
-            app.show_tab("system", "doctor")
+            await show_tab(app, pilot, "system", "doctor")
             await pilot.pause()
             view: Any = _system(app).view("doctor")
             for group in ("install", "global", "integrations", "addons"):
@@ -424,16 +428,16 @@ def JT_system_doctor_repair_and_export() -> None:
     """
     with temporary_global() as env:
         store: Path = _corrupt_history(env)
-        app: Any = make_app(env, None)
+        app: Any = make_app(env, None, startup_doctor=True)
         copied, copy = recorder()
         app.copy = copy
 
         async def scenario(app: Any, pilot: Any) -> Any:
-            await wait_for(pilot, lambda: _system(app).view("doctor").last is not None, 20)
+            await wait_for(pilot, lambda: _system(app).is_mounted and _system(app).view("doctor").last is not None, 20)
             await wait_idle(app, pilot)
             pane: Any = _system(app)
             marked: tuple[bool, bool, str] = (pane.badge, pane.marks["doctor"], dict(pane.SUB_TABS)["doctor"])
-            app.show_tab("system", "doctor")
+            await show_tab(app, pilot, "system", "doctor")
             await pilot.pause()
             view: Any = pane.view("doctor")
             await pilot.press("f")
@@ -543,7 +547,7 @@ async def _open_update(app: Any, pilot: Any) -> Any:
         Any
             The view.
     """
-    app.show_tab("system", "update")
+    await show_tab(app, pilot, "system", "update")
     view: Any = _system(app).view("update")
     await wait_for(pilot, lambda: view.info is not None, 10)
     view.query_one("#update-check").focus()
@@ -637,15 +641,19 @@ def JT_system_update_install_child_and_restart() -> None:
             await pilot.press("escape")
             await pilot.pause()
             launcher.script("update", [("stdout", json.dumps({"action": "update", "result": "up_to_date", "to": "2.0.0"}))])
+            # The restart was declined: a new session would start without the pending restart.
+            app.restart_pending = False
             await pilot.pause()
             _system(app).view("update").query_one("#update-check").focus()
             await pilot.press("u")
             await pilot.pause()
             await pilot.press("enter")
+            await wait_for(pilot, lambda: len([job for job in app.jobs.jobs if job.kind is JobKind.UPDATE]) == 2, 10)
             await wait_idle(app, pilot)
             await pilot.pause(0.3)
-            return confirm_text, restart, job, type(app.screen).__name__
-        confirm_text, restart, job, last_screen = run_pilot(app, scenario)
+            return confirm_text, restart, job, type(app.screen).__name__, len(launcher.launched)
+        confirm_text, restart, job, last_screen, launched = run_pilot(app, scenario)
+        Assertion.eq(launched, 2, "the up-to-date update did not run")
         Assertion("Update jccs 2.0.0" in confirm_text and "projects, history and settings are kept" in confirm_text, f"confirmation {confirm_text}")
         Assertion("Restart" in restart, "no restart question")
         Assertion(job.group is LockGroup.INSTALL and job.argv == ("update", "-y", "--json"), f"job {job.argv}")
@@ -843,7 +851,7 @@ async def _open_selftest(app: Any, pilot: Any) -> Any:
         Any
             The view.
     """
-    app.show_tab("system", "selftest")
+    await show_tab(app, pilot, "system", "selftest")
     view: Any = _system(app).view("selftest")
     await wait_for(pilot, lambda: bool(view.test_ids), 10)
     await wait_idle(app, pilot)
@@ -1021,7 +1029,7 @@ def JT_system_info_rows_and_copies() -> None:
 
         async def scenario(app: Any, pilot: Any) -> Any:
             await wait_idle(app, pilot)
-            app.show_tab("system", "info")
+            await show_tab(app, pilot, "system", "info")
             view: Any = _system(app).view("info")
             await wait_for(pilot, lambda: view.data is not None, 10)
             table: Any = view.query_one("#info-table")
@@ -1061,7 +1069,7 @@ def JT_system_shell_completion_install() -> None:
         app: Any = make_app(env, None)
 
         async def scenario(app: Any, pilot: Any) -> Any:
-            app.show_tab("system", "shell")
+            await show_tab(app, pilot, "system", "shell")
             view: Any = _system(app).view("shell")
             await wait_idle(app, pilot)
             view.query_one("#shell-completion").focus()
@@ -1100,7 +1108,7 @@ def JT_system_shell_prompt_snippet() -> None:
 
         async def scenario(app: Any, pilot: Any) -> Any:
             await wait_idle(app, pilot)
-            app.show_tab("system", "shell")
+            await show_tab(app, pilot, "system", "shell")
             view: Any = _system(app).view("shell")
             await wait_idle(app, pilot)
             view.query_one("#prompt-symbols-ascii").value = True

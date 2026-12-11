@@ -7,13 +7,29 @@ from textual.widget import Widget
 from textual.widgets import Button, DataTable, OptionList, Static
 from textual.widgets.option_list import Option
 
-from sources.ui.backend.insights import STORE_NO_DIRECTORY, SnapshotLoad, StatsLoad
+from sources.constants import (
+    SEVERITY_NAMES_ASCENDING,
+    STATS_DENSITY_SECTIONS,
+    STATS_ROOT_DIRECTORY,
+    STATS_ROOT_LABEL,
+    STATS_SECTIONS,
+    STATS_SECTION_NOUNS,
+    STATS_SECTION_TITLES,
+    STORE_NO_DIRECTORY,
+)
+from sources.ui.backend.insights import SnapshotLoad, StatsLoad
 from sources.ui.modals.dialogs import ChoiceModal, InputModal
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import MenuEntry, textual_bindings
 from sources.ui.tabs.insights.keys import STATS_KEYS
 from sources.ui.tabs.insights.model import (
-    SEVERITY_LEVELS, STATS_SECTIONS, StatsOptions, command_text, lower_min_severity, stats_argv, stats_bar, step_severity, validate_top,
+    StatsOptions,
+    command_text,
+    lower_min_severity,
+    stats_argv,
+    stats_bar,
+    step_severity,
+    validate_top,
 )
 from sources.ui.tabs.insights.modals import ChecklistModal
 from sources.ui.tabs.insights.parts import ClickText, EmptyBlock
@@ -21,22 +37,6 @@ from sources.ui.tabs.insights.parts import ClickText, EmptyBlock
 if TYPE_CHECKING:
     from sources.ui.tabs.insights.pane import Pane
 
-
-# Title of each section (plan 13 section 8.1).
-SECTION_TITLES: dict[str, str] = {"rule": "Top rules", "file": "Top files", "category": "Categories", "ruleset": "Rulesets", "language": "Languages", "directory": "Directories", "severity": "Severities"}
-
-# Singular and plural noun of the rows of each section.
-SECTION_NOUNS: dict[str, tuple[str, str]] = {"rule": ("rule", "rules"), "file": ("file", "files"), "category": ("category", "categories"), "ruleset": ("ruleset", "rulesets"),
-                                             "directory": ("folder", "folders"), "severity": ("severity", "severities")}
-
-# Sections with a density column.
-DENSITY_SECTIONS: frozenset[str] = frozenset({"file", "directory"})
-
-# Name of the Directories row of the files at the project root, and how it is shown.
-ROOT_DIRECTORY: str = "."
-
-# Label of the root directory row.
-ROOT_LABEL: str = "(root)"
 
 # Widest bar of the bars view (ui/07 section 5.3).
 MAXIMUM_BAR: int = 60
@@ -122,7 +122,7 @@ class StatsView(Vertical):
                 yield Button("Fix them", id="stats-fix", classes="insights-small")
             for section in STATS_SECTIONS:
                 with Vertical(id=f"stats-section-{section}", classes="stats-section"):
-                    yield Static(SECTION_TITLES[section], classes="stats-section-title")
+                    yield Static(STATS_SECTION_TITLES[section], classes="stats-section-title")
                     yield DataTable(id=f"stats-table-{section}", cursor_type="row", classes="stats-table")
                     yield ClickText("", action=lambda section=section: self.show_all_top(section), id=f"stats-more-{section}", classes="stats-left-out")
                     yield ClickText("", action=self.action_all_rows, id=f"stats-clean-{section}", classes="stats-left-out")
@@ -369,15 +369,15 @@ class StatsView(Vertical):
             width: int = max(10, min(MAXIMUM_BAR, self.size.width - 60))
             for row in data.rows:
                 extra: str = ""
-                if section in DENSITY_SECTIONS:
+                if section in STATS_DENSITY_SECTIONS:
                     extra = f"{density_text(row.density)} per kLOC"
-                elif section == "severity" and SEVERITY_LEVELS.index(row.name) < SEVERITY_LEVELS.index(fail_on):
+                elif section == "severity" and SEVERITY_NAMES_ASCENDING.index(row.name) < SEVERITY_NAMES_ASCENDING.index(fail_on):
                     extra = f"below {fail_on}: never fails"
                 table.add_row(self.row_name(section, row), stats_bar(row.counted, row.total, largest, width, symbols["bar_fill"], symbols["bar_rest"]),
                               f"{row.counted} of {row.total}", extra, key=row.name)
         else:
             headers: list[str] = ["name", "title", "failing", "all"] if section == "rule" else ["name", "failing", "all"]
-            if section in DENSITY_SECTIONS:
+            if section in STATS_DENSITY_SECTIONS:
                 headers.append("per kLOC")
             if section == "severity":
                 headers.append("note")
@@ -387,10 +387,10 @@ class StatsView(Vertical):
                 if section == "rule":
                     cells.append(row.title or row.rule_id or "")
                 cells += [str(row.counted), str(row.total)]
-                if section in DENSITY_SECTIONS:
+                if section in STATS_DENSITY_SECTIONS:
                     cells.append(density_text(row.density))
                 if section == "severity":
-                    cells.append(f"below {fail_on}: never fails" if SEVERITY_LEVELS.index(row.name) < SEVERITY_LEVELS.index(fail_on) else "")
+                    cells.append(f"below {fail_on}: never fails" if SEVERITY_NAMES_ASCENDING.index(row.name) < SEVERITY_NAMES_ASCENDING.index(fail_on) else "")
                 table.add_row(*cells, key=row.name)
             if not data.rows:
                 table.add_row("none", *([""] * (len(headers) - 1)), key="")
@@ -401,7 +401,7 @@ class StatsView(Vertical):
         more.update(f"  ... {data.dropped} more (--top)")
         clean: ClickText = self.query_one(f"#stats-clean-{section}", ClickText)
         clean.display = data.clean > 0
-        noun: str = SECTION_NOUNS[section][0 if data.clean == 1 else 1]
+        noun: str = STATS_SECTION_NOUNS[section][0 if data.clean == 1 else 1]
         clean.update(f"  ... {data.clean} {noun} without failing findings (a)")
 
     @staticmethod
@@ -421,7 +421,7 @@ class StatsView(Vertical):
             str
                 The name.
         """
-        return ROOT_LABEL if section == "directory" and row.name == ROOT_DIRECTORY else row.name
+        return STATS_ROOT_LABEL if section == "directory" and row.name == STATS_ROOT_DIRECTORY else row.name
 
     def _fill_next(self, stats: StatsLoad) -> None:
         """
@@ -560,7 +560,7 @@ class StatsView(Vertical):
         elif section == "category":
             self.findings(frozenset(), None, name, None, "category")
         elif section == "directory":
-            if name == ROOT_DIRECTORY and self.pane.snapshot is not None and self.pane.snapshot.snapshot is not None:
+            if name == STATS_ROOT_DIRECTORY and self.pane.snapshot is not None and self.pane.snapshot.snapshot is not None:
                 files: frozenset[str] = frozenset(path for path in self.pane.snapshot.snapshot.files if "/" not in path)
                 self.findings(files or frozenset({"(none)"}), None, None, None, "directory")
             else:
@@ -659,7 +659,7 @@ class StatsView(Vertical):
                 Nothing.
         """
         options: StatsOptions = self.pane.stats_options
-        entries: list[tuple[str, str, bool]] = [(section, SECTION_TITLES[section], section in options.sections) for section in STATS_SECTIONS]
+        entries: list[tuple[str, str, bool]] = [(section, STATS_SECTION_TITLES[section], section in options.sections) for section in STATS_SECTIONS]
 
         def chosen(values: list[str] | None) -> None:
             if values:
@@ -755,7 +755,7 @@ class StatsView(Vertical):
                 Nothing.
         """
         recorded: str = self.pane.stats.recorded_fail_on if self.pane.stats is not None else "minor"
-        choices: list[tuple[str, str]] = [("recorded", f"recorded ({recorded})"), *((level, level) for level in SEVERITY_LEVELS)]
+        choices: list[tuple[str, str]] = [("recorded", f"recorded ({recorded})"), *((level, level) for level in SEVERITY_NAMES_ASCENDING)]
 
         def chosen(value: str | None) -> None:
             if value is not None:
@@ -774,7 +774,7 @@ class StatsView(Vertical):
         def chosen(value: str | None) -> None:
             if value is not None:
                 self.set_options(replace(self.pane.stats_options, min_severity=value))
-        self.pane.jccs.push_screen(ChoiceModal("Min severity (--min-severity)", [(level, level) for level in SEVERITY_LEVELS],
+        self.pane.jccs.push_screen(ChoiceModal("Min severity (--min-severity)", [(level, level) for level in SEVERITY_NAMES_ASCENDING],
                                                self.pane.stats_options.min_severity), chosen)
 
     def action_min_down(self) -> None:
@@ -882,7 +882,7 @@ class StatsView(Vertical):
         if section == "rule":
             entries.append(MenuEntry("Explain", lambda: self.pane.jccs.open_explain(name), key="e"))
             entries.append(MenuEntry("Show in Rules", lambda: self.pane.jccs.show_tab("rules")))
-        self.pane.jccs.open_menu(f"{SECTION_TITLES[section]}: {name}", entries)
+        self.pane.jccs.open_menu(f"{STATS_SECTION_TITLES[section]}: {name}", entries)
 
     @on(Button.Pressed)
     def _pressed(self, event: Button.Pressed) -> None:

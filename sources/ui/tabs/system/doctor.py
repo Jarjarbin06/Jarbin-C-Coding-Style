@@ -9,6 +9,7 @@ from textual.widget import Widget
 from textual.widgets import Button, Checkbox, Label, Static, Tree
 from textual.widgets.tree import TreeNode
 
+from sources.constants import DOCTOR_STATUS_WIDTH, ZCOMPDUMP_COMMAND
 from sources.enums import DoctorGroup, DoctorStatus
 from sources.ui.backend.system import DoctorRun
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState, LockGroup
@@ -23,14 +24,10 @@ DOCTOR_EXPORT_NAME: str = "jccs-doctor.json"
 # Note shown when the offline switch is off (ui/09 section 3.1).
 ONLINE_NOTE: str = "install.update makes one request with a 3 s timeout"
 
-# Step zsh users run after a completion repair (doctor never deletes it).
-ZCOMPDUMP_COMMAND: str = "rm -f ~/.zcompdump*"
-
 # Support command of plan 12 section 11.
 SUPPORT_COMMAND: str = "jccs doctor --offline --json"
 
 # Width of the status word and of the short id in the tree rows.
-STATUS_WIDTH: int = 9
 NAME_WIDTH: int = 18
 
 
@@ -394,7 +391,7 @@ class DoctorView(SystemView):
             node: TreeNode[Any] = tree.root.add(label, data=group)
             for result in rows:
                 name: str = result.id.split(".", 1)[1] if "." in result.id else result.id
-                row: Text = Text(f"{result.status.value:<{STATUS_WIDTH}}{name:<{NAME_WIDTH}} {result.message}")
+                row: Text = Text(f"{result.status.value:<{DOCTOR_STATUS_WIDTH}}{name:<{NAME_WIDTH}} {result.message}")
                 leaf: TreeNode[Any] = node.add_leaf(row, data=result)
                 if result.id == selected:
                     cursor = leaf

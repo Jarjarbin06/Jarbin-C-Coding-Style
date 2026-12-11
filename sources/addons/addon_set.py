@@ -6,14 +6,13 @@ from types import MappingProxyType
 from typing import Any
 
 from sources.addons.discovery import AddonCandidate
+from sources.constants import ADDON_ORIGIN_PREFIX, BUILTIN_PACKAGE
 from sources.enums import AddonState
 from sources.errors.addons import AddonConflictError, AddonLoadError
 from sources.errors.base import error_message
-from sources.registries.registry import VANILLA_PACKAGE, Registry, RegistryError
+from sources.errors.internal import RegistryError
+from sources.registries.registry import Registry
 
-
-# Origin of the registry entries of an addon (plan 21): `addon:<name>`.
-ADDON_ORIGIN_PREFIX: str = "addon:"
 
 # Identifier of the primitives, fixers and file kinds an addon registers (`kind`, `fix.kind`).
 NAME_PATTERN: str = r"[a-z][a-z0-9_]*"
@@ -213,7 +212,7 @@ class AddonSet:
             tuple[str, ...]
                 The packages.
         """
-        return (VANILLA_PACKAGE, *self.names)
+        return (BUILTIN_PACKAGE, *self.names)
 
     @property
     def versions(self) -> Mapping[str, str]:
@@ -462,7 +461,7 @@ class AddonSet:
             Mapping[str, tuple[str, ...]]
                 The languages (`*`: every language).
         """
-        from sources.fixers.names import VANILLA_FIXER_LANGUAGES
+        from sources.constants import VANILLA_FIXER_LANGUAGES
 
         languages: dict[str, tuple[str, ...]] = dict(VANILLA_FIXER_LANGUAGES)
         owners: dict[str, LoadedAddon] = {addon.name: addon for addon in self.addons}

@@ -12,7 +12,7 @@ from sources.application import main
 from sources.services import Services
 from sources.subcommands.ui import handler
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
-from tests.JT.helpers import suite_exit_code
+from tests.JT.helpers import module_command, require, suite_exit_code
 
 
 class _Terminal(io.StringIO):
@@ -174,11 +174,16 @@ def JT_ui_lazy_import() -> None:
         None
             Nothing.
     """
-    code: str = ("import sys; from sources.application import main; main(['--version']); "
-                 "print('textual' in sys.modules, 'sources.ui' in sys.modules)")
-    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False,
-                            cwd=Path(__file__).resolve().parents[3], env={"JARBIN_CONSOLE_NO_BANNER": "1", "PATH": ""})
-    Assertion.contain(result.stdout, "False False", f"textual imported: {result.stdout} {result.stderr}")
+    code: str = ("import io, sys, tempfile; from pathlib import Path; from sources.application import main; "
+                 "from sources.services import Services; main(['--version']); "
+                 "directory = tempfile.mkdtemp(); root = Path(directory); (root / '.git').mkdir(); "
+                 "(root / 'main.c').write_text('int main(void)\\n{\\n    return 0;\\n}\\n', encoding='utf-8'); "
+                 "status = main(['check', '--no-log', '-s'], Services(io.StringIO(), io.StringIO(), io.StringIO(), {}, root)); "
+                 "print(status, 'textual' in sys.modules, 'sources.ui' in sys.modules)")
+    with tempfile.TemporaryDirectory() as directory:
+        result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False,
+                                cwd=Path(__file__).resolve().parents[3], env={"JARBIN_CONSOLE_NO_BANNER": "1", "PATH": "", "TMPDIR": directory})
+    Assertion.contain(result.stdout, "84 False False", f"textual imported: {result.stdout} {result.stderr}")
 
 
 def JT_ui_textual_pin_matches_pyproject() -> None:
@@ -209,9 +214,6 @@ def JT_ui_theme_names_constant() -> None:
         None
             Nothing.
     """
-    if importlib.util.find_spec("textual") is None:
-        Assertion(True, "textual not installed: skipped")
-        return
     from sources.constants import UI_THEME_NAMES
     from sources.ui.themes import theme_names
 
@@ -228,7 +230,7 @@ def JT_ui_install_command() -> None:
             Nothing.
     """
     command: str = handler.install_command()
-    Assertion("ui" in command or "textual==" in command, command)
+    Assertion("[ui]" in command or "--extra ui" in command or "textual==" in command, command)
 
 
 # ---------------------------------------------------------------------------
@@ -238,6 +240,7 @@ def JT_ui_install_command() -> None:
 # Test group of sources/subcommands/ui/ (start-up checks of plan 17 section 10 and ui/10 section 3).
 JTT_JCCS_APPLICATION_Ui: JarTest = JarTest()
 JTT_JCCS_APPLICATION_Ui.fetch()
+require(JTT_JCCS_APPLICATION_Ui, "JT_ui_theme_names_constant", module_command("textual"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION_Ui.run()

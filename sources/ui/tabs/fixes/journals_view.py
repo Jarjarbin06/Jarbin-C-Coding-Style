@@ -8,6 +8,7 @@ from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, DataTable, OptionList, Static
 from textual.widgets.option_list import Option
 
+from sources.constants import FIXES_WRITE_RELOADS, JOURNAL_STATE_RESTORABLE, STORE_TIME_FORMAT
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState
 from sources.ui.shell.tab import textual_bindings
 from sources.ui.tabs.fixes import actions
@@ -25,14 +26,8 @@ RETENTION_TEXT: str = "The 5 newest journals are kept (jccs check --fix, UI appl
 # Empty state of the sub-tab (ui/04 section 7.7).
 EMPTY_TEXT: str = "No fix journal. A journal is written each time fixes are applied with Keep a journal on; the 5 newest are kept."
 
-# State of a journal file that a rollback restores.
-RESTORABLE: str = "restorable"
-
 # States of a journal file that a rollback keeps (reported).
 KEPT_STATES: frozenset[str] = frozenset({"edited since", "missing"})
-
-# Format of the creation time in a manifest.
-CREATED_FORMAT: str = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def created_text(created: str | None, now: float) -> str:
@@ -54,7 +49,7 @@ def created_text(created: str | None, now: float) -> str:
     if not created:
         return "-"
     try:
-        moment: float = float(timegm(time.strptime(created.split(".")[0].rstrip("Z") + "Z", CREATED_FORMAT)))
+        moment: float = float(timegm(time.strptime(created.split(".")[0].rstrip("Z") + "Z", STORE_TIME_FORMAT)))
     except ValueError:
         return created
     day: str = time.strftime("%Y-%m-%d", time.localtime(moment))
@@ -340,7 +335,7 @@ class JournalsView(Vertical):
         """
         if self.detail is None or self.detail.error is not None:
             return [], []
-        restorable: list[str] = [file.path for file in self.detail.files if file.state == RESTORABLE]
+        restorable: list[str] = [file.path for file in self.detail.files if file.state == JOURNAL_STATE_RESTORABLE]
         kept: list[tuple[str, str]] = [(file.path, file.state) for file in self.detail.files if file.state in KEPT_STATES]
         return restorable, kept
 
@@ -475,7 +470,7 @@ class JournalsView(Vertical):
                 app.toast(self.last_result, "information")
             self.load(journal_id)
         app.submit(JobSpec(JobKind.ROLLBACK, "Roll back fixes", ("check", "--rollback", journal_id, "-r", str(root)),
-                           app.backend.fixes.rollback_body(root, journal_id), cwd=root, on_done=actions.in_app(app, done), reloads=actions.WRITE_RELOADS))
+                           app.backend.fixes.rollback_body(root, journal_id), cwd=root, on_done=actions.in_app(app, done), reloads=FIXES_WRITE_RELOADS))
 
     def action_copy_command(self) -> None:
         """

@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.constants import JARTEST_SUITE, SELFTEST_SUITE, STATUS_PASSED, STDOUT_PATH
+from sources.constants import JARTEST_SUITE, SELFTEST_SUITE, STATUS_PASSED, STATUS_SKIPPED, STDOUT_PATH
 from sources.enums import ExitCode, SelfTestFormat
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import UsageError
@@ -186,7 +186,7 @@ def run_test_cases(cases: list[TestCase], options: TestOptions, services: Servic
         Returns
         ----------
         ExitCode
-            OK when every test passed (or for `--list`), FINDINGS (84) otherwise.
+            OK when every test passed or was skipped (or for `--list`), FINDINGS (84) otherwise.
 
         Raises
         ----------
@@ -228,7 +228,7 @@ def run_test_cases(cases: list[TestCase], options: TestOptions, services: Servic
         services.stdout.write(text)
     if options.listing:
         return ExitCode.OK
-    return ExitCode.OK if all(result.status == STATUS_PASSED for result in results) else ExitCode.FINDINGS
+    return ExitCode.OK if all(result.status in (STATUS_PASSED, STATUS_SKIPPED) for result in results) else ExitCode.FINDINGS
 
 
 def run_test(arguments: ParsedArguments, services: Services) -> ExitCode:

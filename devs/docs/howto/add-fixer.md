@@ -2,7 +2,7 @@
 
 Code:    sources/fixers/, sources/fixers/names.py, sources/rules/sets/
 Plans:   devs/plans/07-automatic-fixing.md, devs/plans/03-rule-system.md, devs/plans/21-extension-registries.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Recipe for a new fix primitive: code that turns one diagnostic of a check into edits, used by `jccs check --fix`.
 
@@ -17,12 +17,11 @@ Recipe for a new fix primitive: code that turns one diagnostic of a check into e
    - return `()` when the diagnostic cannot be fixed mechanically (a comment or a directive in the way).
    Helpers: `sources/fixers/base.py:set_gap_before`, `set_gap_after`, `delete_line`, `token_at`,
    `only_layout_between`.
-3. Add the name to `sources/fixers/names.py:VANILLA_FIXER_NAMES` (with a comment naming the rule) and its
-   languages to `VANILLA_FIXER_LANGUAGES` (`("*",)` for a fix on lines, `("c",)` when it reads the C tree), set the
-   same `languages` on the class, and register an instance in `sources/fixers/registry.py:FIXERS`.
+3. Add the name to `sources/fixers/names.py:VANILLA_FIXER_NAMES` (with a comment naming the rule) and its languages to
+   `sources/constants.py:VANILLA_FIXER_LANGUAGES` (`("*",)` for a fix on lines, `("c",)` when it reads the C tree), set
+   the same `languages` on the class, and register an instance in `sources/fixers/registry.py:FIXERS`.
    `FIXER_NAME_REGISTRY` is built from `VANILLA_FIXER_NAMES` under the package `jccs`; keep `names.py` free of other
-   imports, since the rule loader reads it (and refuses a `fix.kind` whose fixer does not accept the rule's
-   language).
+   imports, since the rule loader reads it (and refuses a `fix.kind` whose fixer does not accept the rule's language).
 4. Declare it on the checks it fixes, in their `.ini`: `fix = safe` and `fix.kind = <name>` (or the qualified
    `jccs:<name>`). The loader refuses an unknown `fix.kind` with a suggestion, and `fix = safe` in a rule of a
    language whose frontend has no `Verifier` (`sources/rules/loader.py:RuleFileReader._read_checks`).
@@ -41,7 +40,8 @@ one file stays in that file.
 | File                                                   | Change                                                            |
 |--------------------------------------------------------|-------------------------------------------------------------------|
 | `sources/fixers/text.py` or `sources/fixers/layout.py` | The `Fixer` subclass, with its `languages`                        |
-| `sources/fixers/names.py`                              | Name in `VANILLA_FIXER_NAMES`, languages in `VANILLA_FIXER_LANGUAGES` |
+| `sources/fixers/names.py`                              | Name in `VANILLA_FIXER_NAMES`                                     |
+| `sources/constants.py`                                 | Languages in `VANILLA_FIXER_LANGUAGES`                            |
 | `sources/fixers/registry.py`                           | Import and entry in `FIXERS`                                      |
 | `sources/rules/sets/<set>/<category>/<name>.ini`       | `fix` and `fix.kind` on the checks                                |
 | `devs/plans/03-rule-system.md`                         | Row of section 4.1                 |

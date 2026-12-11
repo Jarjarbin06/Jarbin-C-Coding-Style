@@ -3,7 +3,7 @@ from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.preset import AddonPresets, Preset, PresetListing, available_presets
-from sources.constants import COMPLETION_LOADER, CONFIG_FILE_NAME, NO_PRESET, PROJECT_DIRECTORY_NAME
+from sources.constants import COMPLETION_LOADER, CONFIG_EDITED, CONFIG_FILE_NAME, NO_PRESET, PROJECT_DIRECTORY_NAME
 from sources.enums import ExitCode, HookKind, InitAction, Shell
 from sources.errors.usage import UsageError
 from sources.services import Services
@@ -11,7 +11,6 @@ from sources.setup.actions import Action, target_width
 from sources.setup.addons import addon_presets
 from sources.setup.hooks import git_top_level
 from sources.setup.project_init import (
-    CONFIG_EDITED,
     InitChoices,
     InitContext,
     apply_init,

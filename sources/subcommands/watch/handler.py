@@ -28,6 +28,7 @@ from sources.constants import (
 from sources.engine.api import CheckOptions
 from sources.enums import ExitCode, GroupBy, NotifyOn, OutputFormat, SeverityLevel
 from sources.errors.base import JccsError, error_message
+from sources.errors.control import WatchStopped
 from sources.errors.environment import ProjectEnvironmentError
 from sources.errors.usage import ConflictingFlagsError, UsageError
 from sources.insights.store import global_directory
@@ -41,12 +42,6 @@ from sources.watch.poller import Poller
 from sources.watch.screen import Screen
 from sources.watch.session import WatchSession, WatchSettings
 
-
-class WatchStopped(Exception):
-    """
-        Raised by the SIGTERM handler to leave the loop of `jccs watch` (exit 0, WATCH-06). Never reaches the user.
-        (Exception -> WatchStopped)
-    """
 
 
 def _reject(flags: CommandArguments) -> None:

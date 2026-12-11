@@ -12,7 +12,7 @@ from sources.ui.tabs.findings.export import target_errors
 from sources.ui.tabs.findings.file_view import editor_command
 from sources.ui.tabs.findings.model import ViewFilters, filter_rows, path_matches, sort_rows
 from tests.JT.UI.fakes_check import read_json, run_cli, set_settings
-from tests.JT.UI.helpers import CLEAN_SOURCE, DIRTY_SOURCE, HEADER, make_app, make_project, run_pilot, screen_text, temporary_global, wait_for, wait_idle
+from tests.JT.UI.helpers import CLEAN_SOURCE, DIRTY_SOURCE, HEADER, make_app, make_project, run_pilot, screen_text, show_tab, temporary_global, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
 
@@ -238,7 +238,7 @@ def JT_findings_table_and_count() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[int, str, int, str, int]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             pane: Any = app.pane("findings")
             total: int = len(pane.listed)
@@ -279,7 +279,7 @@ def JT_findings_language_select_without_addons() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, bool, list[str], Any, int]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             pane: Any = app.pane("findings")
             select: Any = pane.query_one("#filter-language")
@@ -309,7 +309,7 @@ def JT_findings_min_severity_live() -> None:
             from sources.ui.jobs import JobKind
 
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             checks: int = sum(1 for job in app.jobs.jobs if job.kind is JobKind.CHECK)
             for _ in range(3):
@@ -343,7 +343,7 @@ def JT_findings_group_fold_and_top() -> None:
             from sources.ui.run_settings import current
 
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             pane: Any = app.pane("findings")
             await pilot.press("b")
@@ -381,7 +381,7 @@ def JT_findings_summary_view() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str, int, str]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             pane: Any = app.pane("findings")
             await pilot.press("equals_sign")
@@ -415,7 +415,7 @@ def JT_findings_marks() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[int, str, int, int, str]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             pane: Any = app.pane("findings")
             app.query_one("#findings-table").focus()
@@ -428,12 +428,13 @@ def JT_findings_marks() -> None:
             every: int = len(pane.marked)
             await pilot.press("escape")
             await pilot.pause()
-            return one, detail, every, len(pane.marked), type(app.screen).__name__
-        one, detail, every, after, screen = run_pilot(app, scenario)
+            return one, detail, every, len(pane.marked), app.active_tab
+        one, detail, every, after, tab = run_pilot(app, scenario)
         Assertion.eq(one, 1, "m did not mark")
         Assertion(detail.startswith("1 marked: f fix"), f"action bar: {detail}")
         Assertion(every >= 2, "Ctrl+A did not mark every row")
         Assertion.eq(after, 0, "Escape did not clear the marks")
+        Assertion.eq(tab, "findings", "the first Escape left the tab instead of clearing the marks")
 
 
 def JT_findings_new_disabled_without_reference() -> None:
@@ -453,7 +454,7 @@ def JT_findings_new_disabled_without_reference() -> None:
             from sources.ui.run_settings import current
 
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             app.query_one("#findings-table").focus()
             await pilot.press("n")
@@ -480,7 +481,7 @@ def JT_file_screen_navigation() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str, int, int, str, str]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             pane: Any = app.pane("findings")
             app.query_one("#findings-table").focus()
@@ -493,15 +494,18 @@ def JT_file_screen_navigation() -> None:
             await pilot.press("n")
             await pilot.pause()
             second: int = file_view.selected
-            gutter: str = "\n".join(screen_text(app))
+            major_line: int = next(row.line for row in pane.listed if row.severity == "major")
+            marker: str = app.query_one("#file-source").markers.get(major_line, ("",))[0]
+            drawn: str = next((line.split("goto end;")[0] for line in screen_text(app) if "goto end;" in line), "")
+            gutter: str = marker if f"{major_line} M" in " ".join(drawn.split()) else f"{marker} (not drawn: {drawn!r})"
             await pilot.press("q")
             await pilot.pause()
             return view, header, first, second, gutter, pane.view
-        view, header, first, second, text, back = run_pilot(app, scenario)
+        view, header, first, second, gutter, back = run_pilot(app, scenario)
         Assertion.eq(view, "file", "Enter did not open the File screen")
         Assertion(header.startswith("src/main.c  ") and "finding" in header, f"header: {header}")
         Assertion.eq(second, first + 1, "n did not move")
-        Assertion(" M " in text or "M  " in text, "no gutter marker")
+        Assertion.eq(gutter, "M", "no major marker in the gutter of the major finding line")
         Assertion.eq(back, "table", "q did not return")
 
 
@@ -521,7 +525,7 @@ def JT_file_screen_missing_and_deleted() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str, str, list[str]]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             pane: Any = app.pane("findings")
             (root / "src" / "other.c").unlink()
@@ -565,7 +569,7 @@ def JT_file_screen_changed_on_disk() -> None:
             from sources.ui.tabs.findings.model import stale_reasons
 
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             app.pane("findings").open_file("src/main.c")
             await pilot.pause()
@@ -593,7 +597,7 @@ def JT_file_screen_no_editor() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             app.pane("findings").open_file("src/main.c")
             await pilot.pause()
@@ -667,7 +671,7 @@ def JT_export_every_format_and_rows() -> None:
         Assertion(all((root / "out" / f"r.{name}").is_file() for name in ("text", "json", "junit", "sarif", "github", "html")), "files")
         document: Any = json.loads((root / "marked.json").read_text(encoding="utf-8"))
         Assertion.eq(marked.result.written[0][2], 1, "marked rows")
-        Assertion("findings" in document or "diagnostics" in document or document, "json document")
+        Assertion.eq(len(document.get("diagnostics", [])), 1, f"json document of the marked row: {document.get('diagnostics')}")
 
 
 def _context(app: Any) -> JobContext:
@@ -706,7 +710,7 @@ def JT_export_dialog() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str, list[str]]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             app.query_one("#findings-table").focus()
             await pilot.press("X")
@@ -740,7 +744,7 @@ def JT_findings_selected_code_and_palette() -> None:
 
         async def scenario(app: Any, pilot: Any) -> tuple[str | None, list[str]]:
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             pane: Any = app.pane("findings")
             return pane.selected_code(), [entry.text for entry in pane.palette_entries()]
@@ -834,7 +838,7 @@ def JT_findings_live_column_and_filter() -> None:
             from sources.ui.tabs.findings.model import current_model
 
             await _report(app, pilot)
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await pilot.pause()
             model: Any = current_model(app)
             app.session.live = True

@@ -17,7 +17,7 @@ from types import MappingProxyType
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_python.addon import ADDON, DEFAULT_TEST_FILES
+from jccs_python.constants import ADDON_NAME, DEFAULT_TEST_FILES, PACKAGE_STEM, TEST_FILES_KEY
 from jccs_python.frontend import PythonUnit
 from jccs_python.tree import PythonNode
 
@@ -70,9 +70,6 @@ CATEGORY_WORDS: Mapping[str, str] = MappingProxyType({
     "module": "module", "package": "package", "class": "class", "nested_class": "nested class", "function": "function",
     "nested_function": "nested function", "method": "method", "init": "__init__", "magic": "magic method",
 })
-
-# Module file of a package.
-PACKAGE_STEM: str = "__init__"
 
 # Name of the constructor.
 INIT_NAME: str = "__init__"
@@ -1031,8 +1028,8 @@ class Docstrings(Primitive):
         view: Any = project_view(run)
         parameters: Mapping[str, Any] = run.parameters
         aspect: str = str(parameters["aspect"])
-        settings: Mapping[str, Any] = view.settings(ADDON.name)
-        test_files: tuple[str, ...] = tuple(settings.get("test_files", DEFAULT_TEST_FILES) or ())
+        settings: Mapping[str, Any] = view.settings(ADDON_NAME)
+        test_files: tuple[str, ...] = tuple(settings.get(TEST_FILES_KEY, DEFAULT_TEST_FILES) or ())
         for source in run.files:
             unit: Any = view.unit(source.path)
             if not isinstance(unit, PythonUnit):

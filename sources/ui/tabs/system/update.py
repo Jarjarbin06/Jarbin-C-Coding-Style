@@ -5,12 +5,11 @@ from textual.containers import Horizontal, VerticalScroll
 from textual.widget import Widget
 from textual.widgets import Button, Label, Markdown, RadioButton, RadioSet, Static
 
+from sources.constants import EVENT_INSTALL, PIN_LATEST, RELOAD_INSTALL
 from sources.enums import ExitCode
 from sources.ui.backend.system import UpdateInfo, child_error
-from sources.ui.console.runner import RELOAD_INSTALL
 from sources.ui.jobs import Job, JobContext, JobKind, JobResult, JobSpec, JobState, LockGroup
 from sources.ui.modals.dialogs import ChoiceModal, ProgressModal
-from sources.ui.session import EVENT_INSTALL
 from sources.ui.tabs.system.common import SystemView, scope_bindings
 from sources.ui.text import clock_time, plural
 
@@ -20,9 +19,6 @@ CHANNELS: tuple[str, ...] = ("stable", "beta")
 
 # Results of an installing update after which a restart is needed (ui/09 section 4.4).
 INSTALLED_RESULTS: frozenset[str] = frozenset({"updated", "rolled_back"})
-
-# Value of the pin picker that removes the pin.
-PIN_LATEST: str = "latest"
 
 # Lines of the release notes shown in the pin confirmation.
 NOTES_EXCERPT_LINES: int = 15

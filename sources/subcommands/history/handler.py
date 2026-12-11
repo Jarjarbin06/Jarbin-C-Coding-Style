@@ -7,12 +7,17 @@ from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
 from sources.configs.project import find_project_root
-from sources.constants import CONFIRMATIONS, HISTORY_RESTART_NOTE, LOCAL_TIME_FORMAT
+from sources.constants import (
+    CONFIRMATIONS,
+    DEFAULT_HISTORY_ROWS,
+    HISTORY_RESTART_NOTE,
+    HISTORY_SCHEMA_VERSION,
+    LOCAL_TIME_FORMAT,
+)
 from sources.enums import ExitCode, HistoryMetric
 from sources.errors.usage import UsageError
 from sources.insights.history_view import (
     addons_text,
-    HISTORY_SCHEMA_VERSION,
     comparable,
     deltas,
     forget_result,
@@ -36,9 +41,6 @@ from sources.insights.store import (
 from sources.outputs.terminal.layout import ascii_only, terminal_width, text_table
 from sources.services import Services
 
-
-# Rows shown when --limit is not given (without --graph).
-DEFAULT_LIMIT: int = 20
 
 # Levels of the chart, lowest first, and their ASCII fallback (same indexes).
 CHART_LEVELS: str = "▁▂▃▄▅▆▇█"
@@ -373,7 +375,7 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
     since: str | None = parse_since(str(flags["since"].value), datetime.now().astimezone()) if flags["since"].is_called else None
     if flags["projects"].is_called:
         store: HistoryStore | None = HistoryStore.open_reader(directory) if directory is not None else None
-        limit: int = int(flags["limit"].value) if flags["limit"].is_called else DEFAULT_LIMIT
+        limit: int = int(flags["limit"].value) if flags["limit"].is_called else DEFAULT_HISTORY_ROWS
         entries: list[ProjectEntry] = store.projects(limit) if store is not None else []
         if store is not None:
             store.close()
@@ -388,7 +390,7 @@ def run_history(arguments: ParsedArguments, services: Services) -> ExitCode:
     graph: bool = flags["graph"].is_called
     width: int = terminal_width(services)
     legacy: Path | None = legacy_history_file(directory)
-    default_limit: int = width if graph else DEFAULT_LIMIT
+    default_limit: int = width if graph else DEFAULT_HISTORY_ROWS
     limit = int(flags["limit"].value) if flags["limit"].is_called else default_limit
     all_scopes: bool = flags["all_scopes"].is_called
     identifier: str = project_id(root)

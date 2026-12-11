@@ -120,6 +120,7 @@ def JT_explain_examples_modes() -> None:
                 argvs.append(" ".join(app.jobs.jobs[-1].argv))
             return argvs
         argvs: list[str] = run_pilot(app, scenario)
+        Assertion.eq(len(copies), 3, f"c did not copy the JSON of every mode: {copies}")
         for copied, flag in zip(copies, ([], ["--examples"], ["--no-examples"])):
             _, out, _ = run_main(["explain", "C-L3", "-r", str(root), "--json", *flag], root)
             Assertion.eq(json.loads(copied), json.loads(out), f"JSON of mode {flag}")

@@ -2,25 +2,47 @@ import os
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from textual.containers import Horizontal
 from textual.timer import Timer
 from textual.widget import Widget
 from textual.widgets import ContentSwitcher, Static
 
+from sources.constants import (
+    COPY_LIMIT,
+    EVENT_CONFIG,
+    EVENT_HISTORY,
+    EVENT_INSTALL,
+    EVENT_PROJECT,
+    EVENT_REPORT,
+    STORE_BUSY,
+    STORE_TIME_FORMAT,
+)
 from sources.ui.backend.insights import (
-    CurrentNumbers, HistoryLoad, InsightsBackend, RecordingState, ScoreLoad, SnapshotLoad, StatsLoad, STORE_BUSY,
+    CurrentNumbers,
+    HistoryLoad,
+    InsightsBackend,
+    RecordingState,
+    ScoreLoad,
+    SnapshotLoad,
+    StatsLoad,
 )
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState, LockGroup
 from sources.ui.modals.dialogs import TypedConfirmModal
 from sources.ui.modals.tools import FilePickerModal
-from sources.ui.session import EVENT_CONFIG, EVENT_HISTORY, EVENT_INSTALL, EVENT_PROJECT, EVENT_REPORT
 from sources.ui.shell.tab import PaletteEntry, TabPane, textual_bindings
 from sources.ui.tabs.insights.history import HistoryView
 from sources.ui.tabs.insights.keys import TAB_KEYS
 from sources.ui.tabs.insights.model import (
-    COPY_LIMIT, RUN_COLUMNS, HistoryRange, ScoreOptions, StatsOptions, command_text, history_argv, score_argv, stats_argv,
+    RUN_COLUMNS,
+    HistoryRange,
+    ScoreOptions,
+    StatsOptions,
+    command_text,
+    history_argv,
+    score_argv,
+    stats_argv,
 )
 from sources.ui.tabs.insights.score import ScoreView
 from sources.ui.tabs.insights.stats import StatsView
@@ -41,9 +63,6 @@ RECOMPUTE_DELAY: float = 0.15
 # Key of the Insights state in the per-project UI state.
 STATE_KEY: str = "insights"
 
-# Store format of the snapshot and run times.
-STORE_FORMAT: str = "%Y-%m-%dT%H:%M:%SZ"
-
 # Message of a store busy on a write (ui/10 E80).
 BUSY_WRITE: str = "The history store is busy: another jccs process is writing to it. Try again in a moment."
 
@@ -63,7 +82,7 @@ def utc_epoch(started_at: str) -> float | None:
             The time, None when it cannot be read.
     """
     try:
-        return datetime.strptime(started_at, STORE_FORMAT).replace(tzinfo=timezone.utc).timestamp()
+        return datetime.strptime(started_at, STORE_TIME_FORMAT).replace(tzinfo=timezone.utc).timestamp()
     except ValueError:
         return None
 
@@ -105,6 +124,8 @@ class Pane(TabPane):
         stale : bool
             Whether a reload is due when the tab is shown.
     """
+
+    LAZY: ClassVar[bool] = True
 
     SUB_TABS = (("history", "History"), ("stats", "Stats"), ("score", "Score"))
 
@@ -1160,13 +1181,15 @@ class Pane(TabPane):
         """
         if self.root is None:
             return []
+        def ready(action: Callable[[], Any]) -> Callable[[], Any]:
+            return lambda: self.jccs.when_pane_ready(self.TAB_ID, action)
         return [
-            PaletteEntry("Insights: Record a full check", self.action_record, command_text(self.record_argv())),
-            PaletteEntry("Insights: Forget this project", self.forget_project, "jccs history --forget -y"),
-            PaletteEntry("Insights: Forget all projects", self.forget_all, "jccs history --forget --all -y"),
-            PaletteEntry("Insights: Save shields JSON", self.score_view.save_shields, "jccs score --shields"),
-            PaletteEntry("Insights: Save badge", self.score_view.action_badge, "jccs score --badge coding-style.svg"),
-            PaletteEntry("Insights: Copy JSON", self.action_copy_json, "history, stats or score --json"),
+            PaletteEntry("Insights: Record a full check", ready(self.action_record), command_text(self.record_argv())),
+            PaletteEntry("Insights: Forget this project", ready(self.forget_project), "jccs history --forget -y"),
+            PaletteEntry("Insights: Forget all projects", ready(self.forget_all), "jccs history --forget --all -y"),
+            PaletteEntry("Insights: Save shields JSON", ready(lambda: self.score_view.save_shields()), "jccs score --shields"),
+            PaletteEntry("Insights: Save badge", ready(lambda: self.score_view.action_badge()), "jccs score --badge coding-style.svg"),
+            PaletteEntry("Insights: Copy JSON", ready(self.action_copy_json), "history, stats or score --json"),
         ]
 
     def selected_code(self) -> str | None:

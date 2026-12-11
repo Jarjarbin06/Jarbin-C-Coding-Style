@@ -7,6 +7,7 @@ from typing import Any
 from sources.constants import DEFAULT_GITHUB_RAW_URL, DEFAULT_PYPI_URL, DISTRIBUTION_NAME, GITHUB_REPOSITORY
 from sources.errors.environment import ProjectEnvironmentError
 from sources.integrations.update.installers import InstallTarget
+from sources.subcommands.test.runner import TestCase, matches
 from sources.ui.children import ChildProcess
 from sources.utils.build_info import BuildInfo
 from tests.JT.UI.helpers import FakeChild, FakeChildLauncher
@@ -163,7 +164,9 @@ class ReportingLauncher(FakeChildLauncher):
             return child
         if argv[:1] == ["test"] and "-o" in argv and self.report is not None:
             pattern: str | None = argv[argv.index("--filter") + 1] if "--filter" in argv else None
-            tests: list[dict[str, Any]] = [test for test in self.report["tests"] if pattern is None or test["id"] == pattern or test["id"].startswith(pattern.rstrip("*"))]
+            # The selection of `jccs test --filter` itself (a glob, or an ID and the groups above it).
+            tests: list[dict[str, Any]] = [test for test in self.report["tests"] if pattern is None
+                                           or matches(TestCase(test["id"], test["id"].split("/", 1)[0], lambda: ("", "")), pattern)]
             Path(argv[argv.index("-o") + 1]).write_text(json.dumps({**self.report, "tests": tests}), encoding="utf-8")
         return super().launch(command, env, cwd)
 

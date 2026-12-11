@@ -14,6 +14,7 @@ from types import MappingProxyType
 from typing import Any, Self
 
 from jccs_api.frontend import LanguageIndex
+from jccs_cpp.constants import FUNCTION_DECLARATION_KINDS
 from jccs_cpp.hints import collect_names
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
@@ -23,10 +24,7 @@ __all__ = ["CppFacts", "build_facts", "build_index", "guard_of", "paths_by_name"
 
 
 # Node kinds that open a named scope in a qualified name.
-SCOPE_KINDS: frozenset[str] = frozenset({"namespace_definition", "class_definition"})
-
-# Function node kinds.
-FUNCTION_KINDS: frozenset[str] = frozenset({"function_definition", "function_declaration"})
+NAMED_SCOPE_KINDS: frozenset[str] = frozenset({"namespace_definition", "class_definition"})
 
 
 @dataclass(frozen=True)
@@ -155,7 +153,7 @@ def _scope_prefix(node: CppNode) -> str:
     parts: list[str] = []
     ancestor: CppNode | None = node.parent
     while ancestor is not None:
-        if ancestor.kind in SCOPE_KINDS and ancestor.fields.get("name"):
+        if ancestor.kind in NAMED_SCOPE_KINDS and ancestor.fields.get("name"):
             parts.append(str(ancestor.fields.get("qualified_name") or ancestor.fields["name"]))
         ancestor = ancestor.parent
     return "".join(f"{part}::" for part in reversed(parts))
@@ -225,7 +223,7 @@ def _class_facts(node: CppNode) -> dict[str, Any]:
     members: list[dict[str, Any]] = []
     for member in _members(node):
         access: str = str(member.fields.get("access", default_access))
-        if member.kind in FUNCTION_KINDS:
+        if member.kind in FUNCTION_DECLARATION_KINDS:
             methods.append({
                 "name": str(member.fields.get("name", "")), "parameters": len(member.fields.get("parameters", ())),
                 "virtual": bool(member.fields.get("virtual")), "override": bool(member.fields.get("override")),
@@ -318,7 +316,7 @@ def build_facts(tree: CppNode, tokens: tuple[CppToken, ...]) -> CppFacts:
         kind: str = node.kind
         if kind == "class_definition":
             facts.classes.append(_class_facts(node))
-        elif kind in FUNCTION_KINDS and node.nearest("class_definition", "lambda") is None:
+        elif kind in FUNCTION_DECLARATION_KINDS and node.nearest("class_definition", "lambda") is None:
             facts.functions.append({
                 "name": str(node.fields.get("name", "")), "qualified_name": _scope_prefix(node) + str(node.fields.get("qualified_name", "")),
                 "defined": kind == "function_definition", "member_of": str(node.fields.get("member_of", "")),

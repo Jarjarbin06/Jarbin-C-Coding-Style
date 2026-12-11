@@ -6,9 +6,9 @@ from collections.abc import Iterator, Mapping
 from typing import Any
 
 from jccs_api.primitives import CheckRun, Finding, Layer, Primitive, project_view, token_finding
-from jccs_sample.addon import ADDON, DEFAULT_MAX_STATEMENTS
-from jccs_sample.frontend import KEYWORD_KIND, SampleUnit, statements
-from jccs_sample.settings import MAX_STATEMENTS_KEY
+from jccs_sample.addon import ADDON
+from jccs_sample.constants import DEFAULT_MAX_STATEMENTS, KEYWORD_KIND, MAX_STATEMENTS_KEY
+from jccs_sample.frontend import SampleUnit, statements
 
 
 __all__ = ["PRIMITIVES", "KeywordCase", "StatementCount", "statement_limit"]

@@ -152,7 +152,7 @@ def JT_config_addons_enable() -> None:
     _refused(HEADER + "\n[addons]\nenable = make\n", None, "'make' is built into JCCS, not an addon", 5)
     _refused(HEADER + "\n[addons]\nenable = Python\n", None, "'Python' is not an addon requirement", 5)
     _refused(HEADER + "\n[addons]\nenable = python>=1.*\n", None, "uses '.*' with >=", 5)
-    _refused(HEADER + "\n[addons]\nunknown = 1\n", None, "unknown", None)
+    _refused(HEADER + "\n[addons]\nunknown = 1\n", None, "Unknown key 'unknown' in [addons].", 5)
 
 
 def JT_config_addon_section() -> None:
@@ -176,9 +176,9 @@ def JT_config_addon_section() -> None:
         Assertion(bound.addons_bound, "not bound")
         default: ProjectConfig = _load(HEADER + "\n[addons]\nenable = alpha\n\n[addon:alpha]\n", addons)
         Assertion.eq(dict(default.addon_settings["alpha"]), {"width": 80}, "manifest default")
-        _refused(HEADER + "\n[addons]\nenable = alpha\n\n[addon:alpha]\nheight = 3\n", addons, "height", None)
-        _refused(HEADER + "\n[addons]\nenable = alpha\n\n[addon:alpha]\nwidth = 0\n", addons, "width", None)
-        _refused(HEADER + "\n[addons]\nenable = alpha\n\n[addon:alpha]\nwidth = wide\n", addons, "width", None)
+        _refused(HEADER + "\n[addons]\nenable = alpha\n\n[addon:alpha]\nheight = 3\n", addons, "Unknown key 'height' in [addon:alpha].", 8)
+        _refused(HEADER + "\n[addons]\nenable = alpha\n\n[addon:alpha]\nwidth = 0\n", addons, "Invalid value '0' for 'width' in [addon:alpha]: must be >= 1.", 8)
+        _refused(HEADER + "\n[addons]\nenable = alpha\n\n[addon:alpha]\nwidth = wide\n", addons, "Invalid value 'wide' for 'width' in [addon:alpha]: must be an integer.", 8)
     _refused(HEADER + "\n[addon:beta]\nwidth = 1\n", None, "Unknown section [addon:beta]: the addon 'beta' is not enabled.", None)
 
 
@@ -194,9 +194,9 @@ def JT_config_rulesets() -> None:
     """
     text: str = HEADER + "\n[rulesets]\nc = epitech\npython = pep8\n"
     first: ProjectConfig = _load(text)
-    Assertion(first is not None, "addon language refused before binding")
+    Assertion.eq(dict(first.rulesets), {"c": "epitech", "python": "pep8"}, "addon language refused before binding")
     _refused(text, EMPTY_ADDONS, "Unknown language 'python' in [rulesets].", 6)
-    Assertion(_load(HEADER + "\n[rulesets]\nc = epitech\n", EMPTY_ADDONS) is not None, "vanilla language refused")
+    Assertion.eq(dict(_load(HEADER + "\n[rulesets]\nc = epitech\n", EMPTY_ADDONS).rulesets), {"c": "epitech"}, "vanilla language refused")
 
 
 def JT_config_files() -> None:

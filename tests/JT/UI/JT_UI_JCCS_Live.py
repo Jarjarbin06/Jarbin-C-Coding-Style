@@ -22,6 +22,7 @@ from tests.JT.UI.helpers import (
     make_services,
     run_pilot,
     screen_text,
+    show_tab,
     temporary_global,
     tree_snapshot,
     wait_for,
@@ -290,13 +291,15 @@ def JT_live_stepper_debounce_and_cap() -> None:
     poller.touch("a.c")
     stepper.step()
     due: Any = None
-    for _ in range(30):
+    steps: int = 0
+    for steps in range(1, 31):
         clock.advance(0.2)
         poller.touch("a.c")
         due = stepper.step()
         if due is not None:
             break
     Assertion.eq(due, ("a.c",), "cap: runs after debounce + 2 s of changes")
+    Assertion(10 <= steps <= 12, f"cap reached after {steps * 0.2:.1f} s of changes, not about 2.2 s")
 
 
 def JT_live_backoff() -> None:
@@ -344,6 +347,7 @@ def JT_live_notify_channel() -> None:
     Assertion(channel.send("t", "one", False).sent, "sent")
     Assertion(channel.send("t", "two", False).dropped, "rate limited")
     Assertion(channel.send("t", "test", False, test=True).sent, "test bypasses the rate limit")
+    Assertion.eq([body for _, body, _ in notifier.sent], ["one", "test"], "notifications delivered")
     clock.advance(3)
     notifier.fail = "no server"
     results = []
@@ -474,7 +478,7 @@ def JT_live_start_first_run_and_stop() -> None:
         Assertion("IDLE  run #1" in result["screen"] and "jccs watch" in result["screen"], "Live tab drawn")
         Assertion.eq((result["after"], result["live"]), ("OFF", False), "stopped")
         Assertion(result["rows"][0].separator.startswith("session stopped at") and result["rows"][0].separator.endswith("1 run"), "separator")
-        Assertion("live" not in result["header_off"].split("│")[-1] or "● live" not in result["header_off"], "header part gone")
+        Assertion(not any("live" in part.split() for part in result["header_off"].split("│")), f"header part gone: {result['header_off']}")
         lines: list[dict[str, Any]] = [json.loads(line) for line in (root / ".JCCS" / "live.jsonl").read_text(encoding="utf-8").splitlines()]
         Assertion.eq([line["kind"] for line in lines], ["run", "stop"], f"JSON lines: {lines}")
         Assertion.eq(lines[0]["run"], 1, "run number")
@@ -865,11 +869,6 @@ def JT_live_hook_kill_and_stop_waits() -> None:
             live.hook_text = "sleep 100"
             live.hook_confirmed.add("sleep 100")
             live.hook_on = True
-            seen: dict[str, Any] = {}
-
-            def during(kill: threading.Event) -> None:
-                seen["status"] = "pending"
-            rig.hook.on_run = during
             await start_live(rig, pilot)
             engine: Any = live.engine
             engine.hook_running = True
@@ -947,7 +946,7 @@ def JT_live_toasts_and_live_new() -> None:
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
             await start_live(rig, pilot)
             live: Any = controller(rig)
-            app.show_tab("overview")
+            await show_tab(app, pilot, "overview")
             await pilot.pause()
             (root / "src" / "main.c").write_text(DIRTY_SOURCE, encoding="utf-8")
             rig.clock.advance(5)
@@ -1101,7 +1100,7 @@ def JT_live_write_run_and_git_wait() -> None:
         rig: Rig = make_rig(env, root)
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
-            from sources.ui.console.runner import RELOAD_REPORT
+            from sources.constants import RELOAD_REPORT
             from sources.ui.jobs import JobResult, JobSpec
 
             await start_live(rig, pilot)

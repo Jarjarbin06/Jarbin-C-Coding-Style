@@ -1,6 +1,6 @@
 import io
+import os
 import re
-import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -12,7 +12,7 @@ from sources.integrations.ci.github import step_outputs, step_summary
 from sources.services import Services
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Check import CLEAN_SOURCE, DIRTY_SOURCE, HEADER
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
-from tests.JT.helpers import suite_exit_code
+from tests.JT.helpers import program_command, require, suite_exit_code
 
 
 # Root of the repository.
@@ -22,9 +22,29 @@ REPOSITORY: Path = Path(__file__).resolve().parents[3]
 TRAILING_SOURCE: str = HEADER + "int f(void)\n{\n    return 0; \n}\n"
 
 
+def _git_env(home: Path) -> dict[str, str]:
+    """
+        Environment of the git commands of a test: the process environment without any GIT_* variable, a temporary
+        HOME and no global or system configuration, so that no setting, template or hook of the machine applies.
+
+        Parameters
+        ----------
+        home : Path
+            Temporary HOME.
+
+        Returns
+        ----------
+        dict[str, str]
+            The environment.
+    """
+    env: dict[str, str] = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update({"HOME": str(home), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
+    return env
+
+
 def _git(root: Path, *arguments: str) -> None:
     """
-        Run git in a test repository.
+        Run git in a test repository, with the test environment (_git_env, HOME is the parent of the repository).
 
         Parameters
         ----------
@@ -38,7 +58,7 @@ def _git(root: Path, *arguments: str) -> None:
         None
             Nothing.
     """
-    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *arguments], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *arguments], check=True, capture_output=True, env=_git_env(root.parent))
 
 
 def _repository(directory: str) -> Path:
@@ -56,8 +76,8 @@ def _repository(directory: str) -> Path:
         Path
             The repository root.
     """
-    root: Path = Path(directory).resolve()
-    (root / "src").mkdir()
+    root: Path = Path(directory).resolve() / "repository"
+    (root / "src").mkdir(parents=True)
     for name in ("a.c", "b.c", "old.c"):
         (root / "src" / name).write_text(TRAILING_SOURCE, encoding="utf-8")
     _git(root, "init", "-q", "-b", "main")
@@ -125,8 +145,6 @@ def JT_integrations_changed_only() -> None:
         None
             Nothing.
     """
-    if shutil.which("git") is None:
-        return
     with tempfile.TemporaryDirectory() as directory:
         root = _repository(directory)
         code, out, _ = run_main(["check", "--no-log", "--ci", "--changed-only", "main"], root)
@@ -243,6 +261,7 @@ def JT_integrations_github() -> None:
 # Test group of the integrations (git, stdin, GitHub Actions, shipped files).
 JTT_JCCS_APPLICATION_Integrations: JarTest = JarTest()
 JTT_JCCS_APPLICATION_Integrations.fetch()
+require(JTT_JCCS_APPLICATION_Integrations, "JT_integrations_changed_only", program_command("git"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION_Integrations.run()

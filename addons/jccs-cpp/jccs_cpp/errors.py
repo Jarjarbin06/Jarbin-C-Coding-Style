@@ -2,11 +2,14 @@
     Errors of the C++ addon (plan 24, section 12.1). Each class inherits from a class of `jccs_api.errors`, carries a
     code `cpp:<id>` that `jccs explain` reads, and never uses the exit code of an outcome. Frontend bugs are not addon
     errors: a raise in a hook is `jccs/analysis-error`, printed with the `issues` URL of the manifest.
+
+    The internal exceptions of the parser (`ParseFailure`, `TooDeep`) live here too: they carry no code and never leave
+    the frontend (the parser turns the region into an `error` node).
 """
 from jccs_api.errors import ConfigError
 
 
-__all__ = ["CppArgumentError", "CppSettingsError"]
+__all__ = ["CppArgumentError", "CppSettingsError", "ParseFailure", "TooDeep"]
 
 
 class CppSettingsError(ConfigError):
@@ -44,3 +47,18 @@ class CppArgumentError(ConfigError):
 
     code = "cpp:E0002"
     advice = "Change the [rule:<id>] arguments named in the message: the primitive cannot use this combination."
+
+
+class ParseFailure(Exception):
+    """
+        Internal: the grammar cannot parse the tokens at the current position. Caught by the item sequences, which
+        turn the region into an `error` node.
+        (Exception)
+    """
+
+
+class TooDeep(ParseFailure):
+    """
+        Internal: the nesting is deeper than `MAX_DEPTH` of `jccs_cpp.parser`.
+        (ParseFailure)
+    """

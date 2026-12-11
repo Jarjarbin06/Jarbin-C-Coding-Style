@@ -10,6 +10,7 @@ from sources.addons.versions import parse_requirement
 from sources.addons.testing import OFFICIAL_ADDONS_DIRECTORY, fixture_addon_set, fixture_addons, official_addon_names
 from sources.enums import AddonSource, AddonState
 from tests.JT.ADDONS.sandbox import addon_sandbox
+from tests.JT.API.fake_addon import restored_imports
 from tests.JT.helpers import expect_error, suite_exit_code
 
 
@@ -54,12 +55,13 @@ def JT_fixture_addon_set() -> None:
         None
             Nothing.
     """
-    addons: AddonSet = fixture_addon_set("sample")
-    Assertion.eq((addons.names, addons.addon_languages), (("sample",), ("sample",)), "names and languages")
-    Assertion.eq([addon.state for addon in addons], [AddonState.ENABLED], "state")
-    Assertion.eq(sorted(entry.qualified for entry in addons.primitives.items("sample")), ["sample:keyword_case", "sample:statement_count"], "primitives")
-    Assertion.eq(sorted(addons.fixers), ["sample:lowercase_keyword"], "fixers")
-    Assertion.eq(dict(default_settings(addons)["sample"]), {"max_statements": 20}, "default settings")
+    with restored_imports():
+        addons: AddonSet = fixture_addon_set("sample")
+        Assertion.eq((addons.names, addons.addon_languages), (("sample",), ("sample",)), "names and languages")
+        Assertion.eq([addon.state for addon in addons], [AddonState.ENABLED], "state")
+        Assertion.eq(sorted(entry.qualified for entry in addons.primitives.items("sample")), ["sample:keyword_case", "sample:statement_count"], "primitives")
+        Assertion.eq(sorted(addons.fixers), ["sample:lowercase_keyword"], "fixers")
+        Assertion.eq(dict(default_settings(addons)["sample"]), {"max_statements": 20}, "default settings")
 
 
 def JT_manifest_candidate() -> None:
@@ -71,11 +73,12 @@ def JT_manifest_candidate() -> None:
         None
             Nothing.
     """
-    manifest: Any = import_candidate(fixture_addons("sample")[0])
-    candidate: ManifestCandidate = manifest_candidate(manifest)
-    Assertion.eq((candidate.name, candidate.distribution, candidate.value, candidate.problem), ("sample", "jccs-sample", "jccs_sample.addon:ADDON", None), "fields")
-    Assertion(candidate.import_manifest() is manifest, "import_manifest")
-    Assertion.eq(candidate.location, OFFICIAL_ADDONS_DIRECTORY / "jccs-sample" / "jccs_sample", "package directory")
+    with restored_imports():
+        manifest: Any = import_candidate(fixture_addons("sample")[0])
+        candidate: ManifestCandidate = manifest_candidate(manifest)
+        Assertion.eq((candidate.name, candidate.distribution, candidate.value, candidate.problem), ("sample", "jccs-sample", "jccs_sample.addon:ADDON", None), "fields")
+        Assertion(candidate.import_manifest() is manifest, "import_manifest")
+        Assertion.eq(candidate.location, OFFICIAL_ADDONS_DIRECTORY / "jccs-sample" / "jccs_sample", "package directory")
 
 
 def JT_sample_examples() -> None:
@@ -87,21 +90,22 @@ def JT_sample_examples() -> None:
         None
             Nothing.
     """
-    from jccs_api._rulesets import package_catalog
+    with restored_imports():
+        from jccs_api._rulesets import package_catalog
 
-    addons: AddonSet = fixture_addon_set("sample")
-    catalog: Any = package_catalog(addons.get("sample").manifest, addons)
-    Assertion.eq(sorted(rule.code for rule in catalog.rules.values()), ["SMP-L1", "SMP-N1", "SMP-S1", "SMP-S2", "SMS-L1"], "rules")
-    for rule in catalog.rules.values():
-        for result in run_addon_rule_examples(rule, addons, catalog.rulesets):
-            Assertion(result.passed, f"{rule.id} {result.example_id}: {result.problems}")
-    with addon_sandbox() as sandbox:
-        directory = sandbox.sample_copy({"rulesets/sample/style/keyword_case.ini": (("main.smp:2:1:case", "main.smp:2:2:case"),)})
-        broken: AddonSet = load_addons((parse_requirement("sample"),), sandbox.candidates(directory))
-        copy: Any = package_catalog(broken.get("sample").manifest, broken)
-        rule: Any = next(item for item in copy.rules.values() if item.code == "SMP-S1")
-        problems: list[str] = [problem for result in run_addon_rule_examples(rule, broken, copy.rulesets) for problem in result.problems]
-        Assertion.eq(problems, ["missing main.smp:2:2:case", "unexpected main.smp:2:1:case"], "broken example")
+        addons: AddonSet = fixture_addon_set("sample")
+        catalog: Any = package_catalog(addons.get("sample").manifest, addons)
+        Assertion.eq(sorted(rule.code for rule in catalog.rules.values()), ["SMP-L1", "SMP-N1", "SMP-S1", "SMP-S2", "SMS-L1"], "rules")
+        for rule in catalog.rules.values():
+            for result in run_addon_rule_examples(rule, addons, catalog.rulesets):
+                Assertion(result.passed, f"{rule.id} {result.example_id}: {result.problems}")
+        with addon_sandbox() as sandbox:
+            directory = sandbox.sample_copy({"rulesets/sample/style/keyword_case.ini": (("main.smp:2:1:case", "main.smp:2:2:case"),)})
+            broken: AddonSet = load_addons((parse_requirement("sample"),), sandbox.candidates(directory))
+            copy: Any = package_catalog(broken.get("sample").manifest, broken)
+            rule: Any = next(item for item in copy.rules.values() if item.code == "SMP-S1")
+            problems: list[str] = [problem for result in run_addon_rule_examples(rule, broken, copy.rulesets) for problem in result.problems]
+            Assertion.eq(problems, ["missing main.smp:2:2:case", "unexpected main.smp:2:1:case"], "broken example")
 
 
 # ---------------------------------------------------------------------------

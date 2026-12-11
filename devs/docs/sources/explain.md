@@ -3,7 +3,7 @@
 Code:    sources/explain/
 Plans:   devs/plans/15-explanations.md, devs/plans/03-rule-system.md, devs/plans/08-output-and-reporting.md,
          devs/plans/ui/06-rules-and-explain.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Explanations of rules and internal codes: what `jccs explain` prints and what `check --explain` adds under each
 shown diagnostic.
@@ -158,7 +158,7 @@ panel.
 ### 3.3 Text
 
 `render_text(explanations, mode, style, columns)` joins one block per explanation with `EXPLAIN_SEPARATOR` (40 `-`).
-Paragraphs are wrapped by `textwrap` at `min(columns, EXPLAIN_WRAP_WIDTH)` (100) with a 2-space indent (`INDENT`).
+Paragraphs are wrapped by `textwrap` at `min(columns, EXPLAIN_WRAP_WIDTH)` (100) with a 2-space indent (`TEXT_INDENT`).
 
 | Part        | Printed by        | Content                                                                                  |
 |-------------|-------------------|------------------------------------------------------------------------------------------|

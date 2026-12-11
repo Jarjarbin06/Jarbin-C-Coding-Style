@@ -4,7 +4,8 @@ from rich.style import Style
 from rich.text import Text
 from textual.widget import Widget
 
-from sources.ui.backend.rules import SEVERITIES
+from sources.constants import SEVERITY_NAMES
+
 
 if TYPE_CHECKING:
     from sources.ui.tabs.rules.pane import Pane
@@ -15,12 +16,6 @@ SEVERITY_VARIABLES: dict[str, str] = {"fatal": "jccs-fatal", "major": "jccs-majo
 
 # Symbol of each tri-state (ui/06 section 4.1).
 STATE_SYMBOLS: dict[str, str] = {"on": "checked", "partly": "mixed", "off": "unchecked"}
-
-# Text of the empty Detail and Editor sub-tabs (ui/06 section 2.1).
-NO_SELECTION: str = "Select a rule in the Catalogue."
-
-# Text shown while the first model builds (ui/06 section 3.1).
-LOADING: str = "Loading rules..."
 
 
 def rules_pane(widget: Widget) -> "Pane":
@@ -57,9 +52,9 @@ def severity_rank(severity: str) -> int:
         Returns
         ----------
         int
-            The rank (len(SEVERITIES) for an unknown one).
+            The rank (len(SEVERITY_NAMES) for an unknown one).
     """
-    return SEVERITIES.index(severity) if severity in SEVERITIES else len(SEVERITIES)
+    return SEVERITY_NAMES.index(severity) if severity in SEVERITY_NAMES else len(SEVERITY_NAMES)
 
 
 def monochrome(widget: Widget) -> bool:

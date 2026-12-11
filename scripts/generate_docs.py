@@ -34,10 +34,11 @@ sys.path.insert(0, str(REPOSITORY))
 from sources.cli.arguments import CommandSpec, FlagSpec  # noqa: E402
 from sources.cli.help import render_usage  # noqa: E402
 from sources.cli.parser import ArgumentParser  # noqa: E402
-from sources.constants import PROGRAM_NAME, ROOT_COMMAND, UNAVAILABLE_FLAGS
-from sources.docs.markdown import GENERATED_MARKER, GenerationError, Page, code, fenced, page, table, wrap  # noqa: E402
+from sources.constants import GENERATED_MARKER, PROGRAM_NAME, ROOT_COMMAND, UNAVAILABLE_FLAGS
+from sources.docs.markdown import Page, code, fenced, page, table, wrap  # noqa: E402
 from sources.docs.rules import FIRST_VERSION, category_page_content, rules_index, ruleset_index, set_categories  # noqa: E402
 from sources.enums import ExitCode, RepeatPolicy  # noqa: E402
+from sources.errors.internal import GenerationError  # noqa: E402
 from sources.explain.links import heading_anchor as anchor  # noqa: E402
 from sources.rules.catalog import RuleCatalog  # noqa: E402
 from sources.rules.definition import RuleDefinition  # noqa: E402
@@ -214,7 +215,7 @@ EXIT_MEANINGS: dict[ExitCode, str] = {
 EXIT_MEANING_OVERRIDES: dict[tuple[str, ExitCode], str] = {
     ("check", ExitCode.OK): "No failing finding",
     ("check", ExitCode.INTERNAL): "A check or JCCS crashed",
-    ("test", ExitCode.OK): "Every test passed",
+    ("test", ExitCode.OK): "Every test passed or was skipped",
     ("test", ExitCode.FINDINGS): "At least one test failed",
     ("update", ExitCode.OK): "Up to date, or the update succeeded",
     ("score", ExitCode.FINDINGS): "The score is below --fail-under",

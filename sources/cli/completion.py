@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
 from sources.constants import (
+    ADDONS_HEADER,
     ALL_BACKUPS,
     BACKUP_ORIGIN_FILE_NAME,
     BUILTIN_PACKAGE,
@@ -103,9 +104,6 @@ ADDONS_COMMAND_NAME: str = "addons"
 
 # Flags of the `addons` command whose values are addon names.
 ADDON_NAME_FLAGS: frozenset[str] = frozenset({"show"})
-
-# Start of the script line that lists the addons a completion script was generated with (plan 18, section 11.9).
-ADDONS_HEADER: str = "# Addons: "
 
 
 @dataclass(frozen=True, slots=True)

@@ -2,7 +2,12 @@ import difflib
 import re
 from dataclasses import dataclass
 
-from sources.constants import EXPLAIN_SUGGESTION_COUNT, EXPLAIN_SUGGESTION_CUTOFF, INTERNAL_CODE_PREFIX
+from sources.constants import (
+    EXPLAIN_SUGGESTION_COUNT,
+    EXPLAIN_SUGGESTION_CUTOFF,
+    INTERNAL_CODE_PREFIX,
+    PACKAGE_SEPARATOR,
+)
 from sources.enums import MatchKind
 from sources.errors.base import error_message, suggestion_hint
 from sources.errors.config import BareRuleIdError, ConfigError
@@ -10,7 +15,7 @@ from sources.errors.usage import UsageError
 from sources.explain.internal import INTERNAL_CODES
 from sources.rules.catalog import RuleCatalog
 from sources.rules.definition import RuleDefinition
-from sources.rules.rulesets import PACKAGE_SEPARATOR, RulesetSelection
+from sources.rules.rulesets import RulesetSelection
 
 
 # Shape of a rule code of any set (`C-F4`, `c-l3`, `CLINUX-F1`, `PRJ-T1`).

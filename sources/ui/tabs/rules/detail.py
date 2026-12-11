@@ -7,18 +7,13 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widget import Widget
 from textual.widgets import Button, Static
 
+from sources.constants import EXAMPLE_MODES, NO_SELECTION, RULES_LOADING
 from sources.ui.backend.rules import ExplainResult, RulesModel, RuleView
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.shell.tab import textual_bindings
-from sources.ui.tabs.rules.common import LOADING, NO_SELECTION, box, rules_pane, theme_style
+from sources.ui.tabs.rules.common import box, rules_pane, theme_style
 from sources.ui.tabs.rules.keys import KEYS
 
-
-# Example modes cycled by `v` (ui/06 section 10.3): first pair, all (`--examples`), hidden (`--no-examples`).
-EXAMPLE_MODES: tuple[str, ...] = ("first", "all", "none")
-
-# Title of each example mode.
-EXAMPLE_MODE_TITLES: dict[str, str] = {"first": "first pair", "all": "all", "none": "hidden"}
 
 # Prefix of the `Already disabled by` lines of `explain`.
 DISABLED_BY: str = "Already disabled by: "
@@ -101,7 +96,7 @@ class DetailView(Horizontal):
         findings: Button = self.query_one("#rules-detail-findings", Button)
         self.set_class(self.app.size.width < 120, "-narrow")
         if model is None:
-            facts.update(LOADING)
+            facts.update(RULES_LOADING)
             explain.update("")
             findings.display = False
             return

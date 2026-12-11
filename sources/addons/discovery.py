@@ -7,20 +7,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from sources.constants import ADDON_ENTRY_POINT_GROUP, ADDON_PATH_VARIABLE, DISABLE_ADDONS_VARIABLE, DISTRIBUTION_PREFIX
 from sources.enums import AddonSource
 
-
-# Entry point group every addon distribution registers its manifest under (plan 18, section 3.1).
-ENTRY_POINT_GROUP: str = "jccs.addons"
-
-# Prefix of the distribution name of an addon: `jccs-<name>` (ADD-02).
-DISTRIBUTION_PREFIX: str = "jccs-"
-
-# Environment variable listing addon source directories, `:`-separated (plan 18, section 3.3).
-ADDON_PATH_VARIABLE: str = "JCCS_ADDON_PATH"
-
-# Environment variable that disables every addon, like `--no-addons` (plan 18, section 7.4).
-DISABLE_ADDONS_VARIABLE: str = "JCCS_DISABLE_ADDONS"
 
 # Values of JCCS_DISABLE_ADDONS that do not disable addons.
 FALSE_VALUES: frozenset[str] = frozenset({"", "0", "false", "no", "off"})
@@ -233,7 +222,7 @@ def installed_candidates(entry_points: Iterable[Any] | None = None) -> list[Addo
         list[AddonCandidate]
             The candidates.
     """
-    points: Iterable[Any] = importlib.metadata.entry_points(group=ENTRY_POINT_GROUP) if entry_points is None else entry_points
+    points: Iterable[Any] = importlib.metadata.entry_points(group=ADDON_ENTRY_POINT_GROUP) if entry_points is None else entry_points
     candidates: list[AddonCandidate] = []
     for point in points:
         dist: Any = getattr(point, "dist", None)
@@ -284,10 +273,10 @@ def path_candidates(value: str, cwd: Path) -> list[AddonCandidate]:
         project: Any = data.get("project", {})
         distribution: str = str(project.get("name", label)) if isinstance(project, dict) else label
         version: str = str(project.get("version", "0")) if isinstance(project, dict) else "0"
-        points: Any = project.get("entry-points", {}).get(ENTRY_POINT_GROUP, {}) if isinstance(project, dict) else {}
+        points: Any = project.get("entry-points", {}).get(ADDON_ENTRY_POINT_GROUP, {}) if isinstance(project, dict) else {}
         if not isinstance(points, dict) or not points:
             candidates.append(AddonCandidate(label, distribution, version, "", AddonSource.PATH, directory,
-                                             f"{ADDON_PATH_VARIABLE} entry {directory}: no [project.entry-points.\"{ENTRY_POINT_GROUP}\"] in pyproject.toml"))
+                                             f"{ADDON_PATH_VARIABLE} entry {directory}: no [project.entry-points.\"{ADDON_ENTRY_POINT_GROUP}\"] in pyproject.toml"))
             continue
         for name, target in points.items():
             candidates.append(AddonCandidate(str(name), distribution, version, str(target), AddonSource.PATH, directory,

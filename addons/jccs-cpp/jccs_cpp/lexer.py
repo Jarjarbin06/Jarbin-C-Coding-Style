@@ -11,37 +11,17 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from jccs_cpp.constants import DEFAULT_STANDARD, INCLUDE_DIRECTIVES, NOT_SYNTAX_KINDS, STANDARDS, TRIVIA_KINDS
+
 
 __all__ = [
     "ALTERNATIVE_TOKENS",
     "CppToken",
-    "DEFAULT_STANDARD",
     "DIGRAPHS",
-    "STANDARDS",
-    "TOKEN_KINDS",
-    "TRIVIA_KINDS",
     "keywords_of",
     "tokenize",
 ]
 
-
-# C++ standards the lexer knows, as the two-digit year of each (`[addon:cpp] standard`).
-STANDARDS: tuple[int, ...] = (11, 14, 17, 20, 23)
-
-# Standard used when none is given (plan 24, CPP-19).
-DEFAULT_STANDARD: int = 20
-
-# Token kinds (plan 24, section 5.3).
-TOKEN_KINDS: frozenset[str] = frozenset({
-    "identifier", "keyword", "number", "string", "char", "punctuator", "comment", "whitespace", "newline", "directive",
-    "header_name", "line_splice", "unknown",
-})
-
-# Token kinds that carry no meaning (plan 24, section 5.3).
-TRIVIA_KINDS: frozenset[str] = frozenset({"whitespace", "newline", "comment"})
-
-# Token kinds the parser never reads (trivia and line splices); directive lines are skipped too.
-SKIPPED_KINDS: frozenset[str] = TRIVIA_KINDS | {"line_splice"}
 
 # Keywords of C++11 (the alternative tokens are listed apart).
 KEYWORDS_11: frozenset[str] = frozenset({
@@ -110,9 +90,6 @@ HEADER_NAME_PATTERN: re.Pattern[str] = re.compile(r"<[^>\r\n]*>")
 
 # End of line, as the file model splits lines.
 EOL_PATTERN: re.Pattern[str] = re.compile(r"\r\n|\n|\r")
-
-# Directive names whose operand may be a `<...>` header name.
-INCLUDE_DIRECTIVES: frozenset[str] = frozenset({"include", "include_next", "import"})
 
 # Identifiers after which `(<...>)` holds a header name inside a directive (C++17).
 HAS_INCLUDE_NAMES: frozenset[str] = frozenset({"__has_include", "__has_include_next"})
@@ -278,7 +255,7 @@ class CppToken:
             bool
                 True for tokens of the C++ syntax.
         """
-        return self.kind not in SKIPPED_KINDS and not self.in_directive
+        return self.kind not in NOT_SYNTAX_KINDS and not self.in_directive
 
     @property
     def value(self) -> str:
@@ -385,7 +362,7 @@ class Lexer:
             None
                 Nothing.
         """
-        if token.kind in SKIPPED_KINDS:
+        if token.kind in NOT_SYNTAX_KINDS:
             return
         if self._define_state == DEFINE_NAME and token.kind in ("identifier", "keyword"):
             self._define_state = DEFINE_PARAMETERS if next_char == "(" else DEFINE_BODY
@@ -521,7 +498,7 @@ class Lexer:
                 self._at_line_start = True
             elif self._directive is not None:
                 self._track_directive(token, text[end:end + 1])
-            elif kind not in SKIPPED_KINDS:
+            elif kind not in NOT_SYNTAX_KINDS:
                 self._at_line_start = False
                 self._last_significant = value
             position = end

@@ -47,6 +47,40 @@ class CrashingPrimitive(Primitive):
         raise RuntimeError("boom")
 
 
+class DuplicatingPrimitive(Primitive):
+    """
+        Primitive that reports the same finding twice at the start of every file, to test the merge of identical
+        diagnostics.
+        (ABC -> Primitive)
+
+        Attributes
+        ----------
+        kind : str
+            "twice".
+    """
+
+    kind = "twice"
+    layer = Layer.TEXT
+
+    def run(self, run: CheckRun) -> Iterator[Finding]:
+        """
+            Yield two identical findings per file.
+
+            Parameters
+            ----------
+            run : CheckRun
+                Files to analyse.
+
+            Returns
+            ----------
+            Iterator[Finding]
+                The findings.
+        """
+        for source in run.files:
+            yield Finding(source.path, 1, 1)
+            yield Finding(source.path, 1, 1)
+
+
 # Rule whose first check finds "TODO" in C files only.
 RULE_TEXT: str = "[rule]\nschema = 2\nid = demo/todo\nseverity = minor\napplies_to = c\n[check:todo]\nkind = text_regex\npattern = TODO\n"
 
@@ -143,6 +177,9 @@ def JT_runner_sorted_and_unique() -> None:
     keys = [(item.location.path, item.location.line, item.check_id) for item in result.diagnostics]
     Assertion.eq(keys, sorted(keys), "diagnostics not sorted")
     Assertion.eq(len(keys), 6, "invalid diagnostic count")
+    twice = BoundCheck(rule, rule.checks[0], DuplicatingPrimitive(), MappingProxyType({}), SeverityLevel.MINOR, Detection.AUTOMATIC, frozenset({FileKind.C}))
+    duplicated = run_plan(ActivePlan((BoundRule(rule, MappingProxyType({}), (twice,)),), layer=Layer.TEXT), build_project_context({"b.c": b"x\n", "a.c": b"x\n"}))
+    Assertion.eq([(item.location.path, item.location.line, item.check_id) for item in duplicated.diagnostics], [("a.c", 1, "todo"), ("b.c", 1, "todo")], "identical diagnostics not merged")
 
 
 def JT_render_message() -> None:

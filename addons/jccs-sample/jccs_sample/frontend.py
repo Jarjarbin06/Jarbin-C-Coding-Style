@@ -13,6 +13,7 @@ from typing import Any
 from jccs_api.primitives import Layer
 from jccs_api.analysis import SourceFile
 from jccs_api.frontend import Health, LanguageFrontend, Verifier, Vocabulary
+from jccs_sample.constants import KEYWORD_KIND
 
 
 __all__ = [
@@ -39,9 +40,6 @@ TOKEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("word", re.compile(r"[A-Za-z_][A-Za-z0-9_]*")),
     ("symbol", re.compile(r".", re.DOTALL)),
 )
-
-# Token kind of a word that is a keyword (any case).
-KEYWORD_KIND: str = "keyword"
 
 # Token kinds that carry no meaning.
 TRIVIA_KINDS: frozenset[str] = frozenset({"newline", "whitespace", "comment"})

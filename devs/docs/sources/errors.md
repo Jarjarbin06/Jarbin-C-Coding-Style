@@ -3,7 +3,7 @@
 Code:    sources/errors/, sources/application.py
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/13-insights.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The exception hierarchy of JCCS and how each error becomes a message and an exit code.
 
@@ -21,15 +21,16 @@ code (plan 01, ARCH-05).
 
 ## 2. Files
 
-| File             | Holds                                                                                      |
-|------------------|--------------------------------------------------------------------------------------------|
-| `base.py`        | `JccsError`, `InvalidErrorDefinition`, `suggestion_hint` ("Did you mean ...?" hint)        |
-| `internal.py`    | `InternalError`, `FlagDefinitionError`, `CacheCodecError`                                  |
-| `usage.py`       | `ValueConversionError`, `UsageError` and its subclasses (§3)                               |
-| `config.py`      | `ConfigError` and its subclasses, `_located` (path and line prefix)                        |
-| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`, `UiUnavailableError`                       |
-| `addons.py`      | `AddonError`, `AddonLoadError`, `AddonApiError`, `AddonConflictError`, `AddonMissingError` |
-| `control.py`     | Control flow, never shown: `ParseError`, `UnstableValueError`, `TestTimeout`               |
+| File             | Holds                                                                                                        |
+|------------------|--------------------------------------------------------------------------------------------------------------|
+| `base.py`        | `JccsError`, `InvalidErrorDefinition`, `suggestion_hint` ("Did you mean ...?" hint)                          |
+| `internal.py`    | `InternalError`, `FlagDefinitionError`, `CacheCodecError`, `RegistryError`, `GenerationError`                |
+| `usage.py`       | `ValueConversionError`, `UsageError` and its subclasses (§3)                                                 |
+| `config.py`      | `ConfigError` and its subclasses, `_located` (path and line prefix)                                          |
+| `environment.py` | `ProjectEnvironmentError`, `HistoryStoreError`, `UiUnavailableError`                                         |
+| `addons.py`      | `AddonError`, `AddonLoadError`, `AddonApiError`, `AddonConflictError`, `AddonMissingError`                   |
+| `control.py`     | Control flow, never shown: `ParseError`, `UnstableValueError`, `TestTimeout`, `WatchStopped`, `JobCancelled` |
+| `ui.py`          | Refusals of the terminal UI, shown as a toast or in the console: `JobRefused`, `ConsoleRefused`              |
 
 Imports between the files:
 
@@ -37,15 +38,18 @@ Imports between the files:
 base.py <- internal.py, usage.py, config.py, environment.py
 base.py, config.py, environment.py <- addons.py
 control.py -> sources/analysis/tokens.py   (independent of base.py)
+ui.py                                      (independent of base.py)
 ```
 
 Control-flow exceptions, each raised and caught in one place:
 
-| Class                | Raised by                                         | Caught by                                     |
-|----------------------|---------------------------------------------------|-----------------------------------------------|
-| `ParseError`         | `sources/analysis/parser.py:Parser`               | `Parser`, which turns the region into `ERROR` |
-| `UnstableValueError` | `sources/engine/incremental.py:_stable`           | `sources/engine/incremental.py:PlanSigner`    |
-| `TestTimeout`        | `sources/subcommands/test/runner.py:_time_budget` | `sources/subcommands/test/runner.py:run_case` |
+| Class                | Raised by                                               | Caught by                                        |
+|----------------------|---------------------------------------------------------|--------------------------------------------------|
+| `ParseError`         | `sources/analysis/parser.py:Parser`                     | `Parser`, which turns the region into `ERROR`    |
+| `UnstableValueError` | `sources/engine/incremental.py:_stable`                 | `sources/engine/incremental.py:PlanSigner`       |
+| `TestTimeout`        | `sources/subcommands/test/runner.py:_time_budget`       | `sources/subcommands/test/runner.py:run_case`    |
+| `WatchStopped`       | `sources/subcommands/watch/handler.py:_stop_on_sigterm` | `sources/subcommands/watch/handler.py:run_watch` |
+| `JobCancelled`       | `sources/ui/jobs.py:JobContext.check_cancelled`         | `sources/ui/jobs.py` (the job runner)            |
 
 ## 3. Hierarchy
 
@@ -76,6 +80,11 @@ JException (jarbin_toolkit_error)
 
 Exception
   ParseError, UnstableValueError    control flow (control.py)
+  WatchStopped, JobCancelled        control flow (control.py)
+  JobRefused, ConsoleRefused        UI refusals (ui.py), caught by ui/app.py and ui/overlays/console.py
+  GenerationError                   code make docs cannot document (internal.py), caught by generate_docs.py
+ValueError
+  RegistryError                     registry name registered twice, after the freeze, or unknown (internal.py)
 TypeError
   InvalidErrorDefinition            an error class defined outside sources uses an outcome exit code (base.py)
 BaseException

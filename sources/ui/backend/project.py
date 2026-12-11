@@ -39,9 +39,16 @@ from sources.constants import (
     ALL_BACKUPS,
     BACKUP_ORIGIN_FILE_NAME,
     CHECK_SETTING_KEYS,
+    CONFIG_ABSENT,
+    CONFIG_EDITED,
     CONFIG_FILE_NAME,
+    CONFIG_SCOPE_GLOBAL,
     CONFIG_SECTION_SCHEMAS,
+    CONFIG_UNTOUCHED,
     DEFAULT_PRESET,
+    DISK_DELETED,
+    DISK_SAME,
+    DISK_UNREADABLE,
     FIXED_SECTIONS,
     GLOBAL_CONFIG_FILE_NAME,
     GLOBAL_PRESETS_DIRECTORY_NAME,
@@ -50,6 +57,9 @@ from sources.constants import (
     JOURNAL_DIRECTORY,
     LOG_DIRECTORY_NAME,
     NO_PRESET,
+    OPEN_ERROR,
+    OPEN_NESTED,
+    OPEN_NOT_SET_UP,
     OVERRIDE_KEYS,
     OVERRIDE_SECTION_PREFIX,
     PRE_COMMIT_FILE,
@@ -62,6 +72,7 @@ from sources.constants import (
     PROJECT_DIRECTORY_NAME,
     RULE_SECTION_PREFIX,
     RULE_SETTING_KEYS,
+    SECTION_HEADER_PATTERN,
 )
 from sources.enums import ExitCode, HookKind, InitAction, PresetSource
 from sources.errors.base import JccsError, error_message
@@ -73,9 +84,6 @@ from sources.rules.arguments import ArgumentSpec
 from sources.services import Services
 from sources.setup.actions import Action, target_width, write_atomic
 from sources.setup.project_init import (
-    CONFIG_ABSENT,
-    CONFIG_EDITED,
-    CONFIG_UNTOUCHED,
     InitAnswers,
     InitInspection,
     InitPlan,
@@ -93,12 +101,6 @@ from sources.utils.globs import match_glob
 # Names the project screens use from the setup code (screens import only this module, plan 17 section 3.1).
 SETUP_NAMES: tuple[object, ...] = (CONFIG_ABSENT, CONFIG_EDITED, CONFIG_UNTOUCHED, StepPreview, HookKind, InitAction, target_width)
 
-# Key of the recent list in `<global>/ui/state.json` (ui/08 UIP-01).
-RECENT_KEY: str = "recent_projects"
-
-# Projects kept in the recent list, newest first.
-RECENT_LIMIT: int = 50
-
 # Full runs drawn in the Trend column of Projects.
 TREND_RUNS: int = 12
 
@@ -115,28 +117,15 @@ SOURCE_BOTH: str = "store+recent"
 
 # Kinds of the decision of section 2.5 (UIP-02).
 OPEN_PROJECT: str = "open"
-OPEN_NOT_SET_UP: str = "not-set-up"
-OPEN_NESTED: str = "nested"
-OPEN_ERROR: str = "error"
 
 # Scopes of a configuration draft.
 SCOPE_PROJECT: str = "project"
 SCOPE_CONFIG_ARGUMENT: str = "-c"
-SCOPE_GLOBAL: str = "global"
-
-# Disk states of a draft file (ui/08 section 4.10).
-DISK_SAME: str = "same"
-DISK_CHANGED: str = "changed"
-DISK_DELETED: str = "deleted"
-DISK_UNREADABLE: str = "unreadable"
 
 # Origins of a field (ui/08 section 4.5).
 ORIGIN_DEFAULT: str = "default"
 ORIGIN_PENDING: str = "pending"
 ORIGIN_INVALID: str = "invalid"
-
-# Values of `[limits]` filled by `Epitech TA values` (ui/08 section 4.4).
-EPITECH_LIMITS: tuple[tuple[str, str], ...] = (("name", "Epitech TA"), ("fatal", "0"), ("major", "0"), ("minor", "3"))
 
 # Message of a verdict key typed in the global file (CFG-14).
 PROJECT_ONLY_MESSAGE: str = "Project-only key: {key} changes the verdict and is read from the project file only (CFG-14)"
@@ -157,9 +146,6 @@ GLOBAL_PATH_ROWS: tuple[tuple[str, str], ...] = (
 
 # Prefix of a key line (`key =` or `key:`), for line numbers.
 KEY_LINE: re.Pattern[str] = re.compile(r"([A-Za-z0-9_.+-]+)[ \t]*[=:]")
-
-# Section header line.
-SECTION_LINE: re.Pattern[str] = re.compile(r"\[([^\[\]]+)\]\s*")
 
 
 # ====================================================================== projects
@@ -490,7 +476,7 @@ def section_lines(text: str) -> dict[str, int]:
     """
     lines: dict[str, int] = {}
     for number, line in enumerate(text.splitlines(), start=1):
-        match: re.Match[str] | None = SECTION_LINE.fullmatch(line)
+        match: re.Match[str] | None = SECTION_HEADER_PATTERN.fullmatch(line)
         if match is not None:
             lines.setdefault(match.group(1).strip(), number)
     return lines
@@ -516,7 +502,7 @@ def key_values(text: str) -> dict[str, dict[str, tuple[str, int]]]:
     last: tuple[str, str] | None = None
     for number, line in enumerate(text.splitlines(), start=1):
         stripped: str = line.strip()
-        header: re.Match[str] | None = SECTION_LINE.fullmatch(line)
+        header: re.Match[str] | None = SECTION_HEADER_PATTERN.fullmatch(line)
         if header is not None:
             current = header.group(1).strip()
             result.setdefault(current, {})
@@ -598,7 +584,7 @@ class ConfigDraft:
         path : Path
             The file.
         scope : str
-            SCOPE_PROJECT, SCOPE_CONFIG_ARGUMENT or SCOPE_GLOBAL.
+            SCOPE_PROJECT, SCOPE_CONFIG_ARGUMENT or CONFIG_SCOPE_GLOBAL.
         base_text : str | None
             Text read when the draft started, None when the file was absent.
         template : str
@@ -851,7 +837,7 @@ class ConfigDraft:
         """
         lines: list[str] = self.text.split("\n")
         for index, line in enumerate(lines):
-            match: re.Match[str] | None = SECTION_LINE.fullmatch(line)
+            match: re.Match[str] | None = SECTION_HEADER_PATTERN.fullmatch(line)
             if match is not None and match.group(1).strip() == section:
                 lines[index] = f"[{new}]"
                 return self._apply(f"[{section}] renamed [{new}]", "\n".join(lines))
@@ -1026,7 +1012,7 @@ def split_blocks(text: str) -> list[tuple[str | None, list[str]]]:
     """
     blocks: list[tuple[str | None, list[str]]] = [(None, [])]
     for line in text.split("\n"):
-        match: re.Match[str] | None = SECTION_LINE.fullmatch(line)
+        match: re.Match[str] | None = SECTION_HEADER_PATTERN.fullmatch(line)
         if match is not None:
             blocks.append((match.group(1).strip(), []))
         blocks[-1][1].append(line)
@@ -1703,7 +1689,7 @@ class ProjectBackend:
                 The draft.
         """
         state, text = read_disk(path)
-        template: str = render_config_template(self.rules()) if scope != SCOPE_GLOBAL else ""
+        template: str = render_config_template(self.rules()) if scope != CONFIG_SCOPE_GLOBAL else ""
         draft: ConfigDraft = ConfigDraft(path, scope, text if state == DISK_SAME else None, template)
         if state == DISK_UNREADABLE:
             draft.problems = (Problem(f"Cannot read {path}: permission denied."),)
@@ -1756,11 +1742,11 @@ class ProjectBackend:
         global_values: dict[str, tuple[str, int]] = key_values(global_text).get(section, {}) if global_text else {}
         version_text: str = key_values(draft.text).get("jccs", {}).get("version", ("", 0))[0]
         try:
-            version: int = int(version_text) if version_text else (PROJECT_CONFIG_VERSION if draft.scope == SCOPE_GLOBAL else 1)
+            version: int = int(version_text) if version_text else (PROJECT_CONFIG_VERSION if draft.scope == CONFIG_SCOPE_GLOBAL else 1)
         except ValueError:
             version = PROJECT_CONFIG_VERSION
         specs: list[tuple[str, ArgumentSpec | None]] = []
-        if draft.scope == SCOPE_GLOBAL:
+        if draft.scope == CONFIG_SCOPE_GLOBAL:
             specs = [(spec.name, spec) for spec in GLOBAL_SECTIONS.get(section, ())]
         elif section in FIXED_SECTIONS:
             specs = [(spec.name, spec) for spec in FIXED_SECTIONS[section]]
@@ -1778,8 +1764,8 @@ class ProjectBackend:
                         specs.append((f"check.{check.id}.{check_spec.name}", check_spec))
         known: set[str] = {name for name, _ in specs}
         specs.extend((key, None) for key in values if key not in known)
-        prefix: str = "-c" if draft.scope == SCOPE_CONFIG_ARGUMENT else ("global" if draft.scope == SCOPE_GLOBAL else "project")
-        needs: int | None = CONFIG_SECTION_SCHEMAS.get(section) if draft.scope != SCOPE_GLOBAL else None
+        prefix: str = "-c" if draft.scope == SCOPE_CONFIG_ARGUMENT else ("global" if draft.scope == CONFIG_SCOPE_GLOBAL else "project")
+        needs: int | None = CONFIG_SECTION_SCHEMAS.get(section) if draft.scope != CONFIG_SCOPE_GLOBAL else None
         read_only_section: bool = needs is not None and version < needs
         result: list[FieldInfo] = []
         for key, spec in specs:
@@ -1788,7 +1774,7 @@ class ProjectBackend:
             line: int | None = raw_line[1] if raw_line is not None else None
             default: str = default_text(spec) if spec is not None else ""
             origin: str = f"{prefix} :{line}" if raw is not None else ORIGIN_DEFAULT
-            if raw is None and spec is not None and draft.scope != SCOPE_GLOBAL and section in GLOBAL_SECTIONS and key in global_values and global_values[key][0]:
+            if raw is None and spec is not None and draft.scope != CONFIG_SCOPE_GLOBAL and section in GLOBAL_SECTIONS and key in global_values and global_values[key][0]:
                 if any(item.name == key for item in GLOBAL_SECTIONS[section]):
                     default = global_values[key][0]
                     origin = f"global :{global_values[key][1]}"
@@ -1797,9 +1783,9 @@ class ProjectBackend:
             error: str = check_value(spec, raw) if spec is not None and raw is not None else ""
             if error:
                 origin = ORIGIN_INVALID
-            read_only: bool = (key == "version" and section == "jccs" and draft.scope != SCOPE_GLOBAL) or read_only_section
+            read_only: bool = (key == "version" and section == "jccs" and draft.scope != CONFIG_SCOPE_GLOBAL) or read_only_section
             note: str = f"needs schema {needs}" if read_only_section else ""
-            if draft.scope == SCOPE_GLOBAL:
+            if draft.scope == CONFIG_SCOPE_GLOBAL:
                 note = "applies to every project on this machine unless the project file sets the key"
                 if section == "addons":
                     note = "applies to every project on this machine"
@@ -1895,7 +1881,7 @@ class ProjectBackend:
                 (section, present in the file).
         """
         present: list[str] = list(section_lines(draft.text))
-        names: list[str] = list(GLOBAL_SECTIONS) if draft.scope == SCOPE_GLOBAL else list(FIXED_SECTIONS)
+        names: list[str] = list(GLOBAL_SECTIONS) if draft.scope == CONFIG_SCOPE_GLOBAL else list(FIXED_SECTIONS)
         return [(name, True) for name in present] + [(name, False) for name in names if name not in present]
 
     def validate(self, draft_path: Path, scope: str, text: str, root: Path | None, generation: int) -> Validation:
@@ -1936,7 +1922,7 @@ class ProjectBackend:
                     found: re.Match[str] | None = re.search(re.escape(str(draft_path)) + r":(\d+):", message)
                     line = int(found.group(1)) if found is not None else None
                 return Problem(message, line, _section_at(text, line))
-            if scope == SCOPE_GLOBAL:
+            if scope == CONFIG_SCOPE_GLOBAL:
                 verdict: set[str] = {spec.name for spec in JCCS_KEYS} - {spec.name for spec in GLOBAL_SECTIONS["jccs"]}
                 for key, (_, line) in key_values(text).get("jccs", {}).items():
                     if key in verdict:
@@ -2044,7 +2030,7 @@ class ProjectBackend:
             raise ProjectEnvironmentError(f"Cannot read '{path}': permission denied.")
         if text_hash(current) != base_hash:
             return SaveResult(path, current or "", True, f"{path.name} changed on disk")
-        if scope == SCOPE_GLOBAL:
+        if scope == CONFIG_SCOPE_GLOBAL:
             with private_creation():
                 path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             self._write_checked(path, text, current, lambda: load_global_config(path), 0o600)
@@ -2740,7 +2726,7 @@ def _section_at(text: str, line: int | None) -> str | None:
     for number, content in enumerate(text.splitlines(), start=1):
         if number > line:
             break
-        match: re.Match[str] | None = SECTION_LINE.fullmatch(content)
+        match: re.Match[str] | None = SECTION_HEADER_PATTERN.fullmatch(content)
         if match is not None:
             current = match.group(1).strip()
     return current

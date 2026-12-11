@@ -3,7 +3,7 @@
 Code:    sources/addons/, sources/subcommands/addons/, sources/errors/addons.py, sources/services.py
 Plans:   devs/plans/18-addon-system.md, devs/plans/19-public-api.md, devs/plans/20-language-frontends.md,
          devs/plans/21-extension-registries.md, devs/plans/22-rulesets.md, devs/plans/05-configuration-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The addon loader: discovery of the installed and path addons, validation of their manifests, the `AddonSet` that
 extends the registries of a run, the two-phase loading of a project, and `jccs addons`.
@@ -29,7 +29,7 @@ It does not run checks, read rule files or render output: the engine, the rule l
 | Import                                      | Why                                                                           |
 |---------------------------------------------|-------------------------------------------------------------------------------|
 | `jccs_api`                                  | `Addon`, `LazyRef`, `RESERVED_NAMES`, `API_VERSION`, `API_REVISION`           |
-| `sources/registries/registry.py`            | `Registry`, `VANILLA_PACKAGE` for the qualified primitive and fixer names     |
+| `sources/registries/registry.py`            | `Registry`; `BUILTIN_PACKAGE` (constants) for the qualified names             |
 | `sources/languages/`                        | `KindRegistry`, `VANILLA_KINDS`, `LanguageRegistry`, the C and Make frontends |
 | `sources/rules/primitives/`, `fixers/`      | Vanilla primitive registry and fixer names, `Primitive` and `Fixer` types     |
 | `sources/configs/project.py`                | `load_project_config`, `load_project_config_file`, `load_global_config`       |
@@ -42,19 +42,19 @@ It does not run checks, read rule files or render output: the engine, the rule l
 
 ## 2. Files
 
-| File            | Holds                                                                                                            |
-|-----------------|------------------------------------------------------------------------------------------------------------------|
-| `versions.py`   | `Version`, `parse_version`, `Specifier`, `Requirement`, `parse_requirement`, `REQUIREMENT_PATTERN`               |
+| File            | Holds                                                                                                                                        |
+|-----------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| `versions.py`   | `Version`, `parse_version`, `Specifier`, `Requirement`, `parse_requirement`                                                                  |
 | `discovery.py`  | `AddonCandidate`, `ManifestCandidate`, `manifest_candidate`, `find_candidates`, `installed_candidates`, `path_candidates`, `addons_disabled` |
-| `manifest.py`   | `validate_manifest`, `check_api`                                                                                 |
-| `install.py`    | `install_command`                                                                                                |
-| `addon_set.py`  | `LoadedAddon`, `AddonSet`, `EMPTY_ADDONS`, `resolve_reference`, `ADDON_ORIGIN_PREFIX`                            |
-| `loader.py`     | `parse_requirements`, `import_candidate`, `load_addons`, `AddonStatus`, `addon_statuses`, `run_disabled`         |
-| `project.py`    | `load_project`, `project_addons`, `machine_disabled`, `disabled_reason`, `checked_languages`, `CheckedLanguages` |
-| `inspection.py` | `check_candidate`, `api_text`, `peek_manifest`, `ruleset_names`, `preset_files`, `rule_count`                    |
-| `examples.py`   | `run_addon_example`, `run_addon_rule_examples`, `default_settings`                                               |
-| `selftest.py`   | `addon_test_cases`, `ADDONS_SUITE`: the tests of `jccs addons --test`                                            |
-| `testing.py`    | `fixture_addons`, `fixture_addon_set`, `official_addon_names`, `OFFICIAL_ADDONS_DIRECTORY` (JCCS tests only)     |
+| `manifest.py`   | `validate_manifest`, `check_api`                                                                                                             |
+| `install.py`    | `install_command`                                                                                                                            |
+| `addon_set.py`  | `LoadedAddon`, `AddonSet`, `EMPTY_ADDONS`, `resolve_reference`                                                                               |
+| `loader.py`     | `parse_requirements`, `import_candidate`, `load_addons`, `AddonStatus`, `addon_statuses`, `run_disabled`                                     |
+| `project.py`    | `load_project`, `project_addons`, `machine_disabled`, `disabled_reason`, `checked_languages`, `CheckedLanguages`                             |
+| `inspection.py` | `check_candidate`, `api_text`, `peek_manifest`, `ruleset_names`, `preset_files`, `rule_count`                                                |
+| `examples.py`   | `run_addon_example`, `run_addon_rule_examples`, `default_settings`                                                                           |
+| `selftest.py`   | `addon_test_cases`, `ADDONS_SUITE`: the tests of `jccs addons --test`                                                                        |
+| `testing.py`    | `fixture_addons`, `fixture_addon_set`, `official_addon_names`, `OFFICIAL_ADDONS_DIRECTORY` (JCCS tests only)                                 |
 
 `sources/subcommands/addons/` holds the command: `command.py` (`AddonsCommand`), `handler.py` (`run_addons`,
 `AddonsContext`, `_run_tests`), `render.py` (text and JSON of `--list`, `--show`, `--check`, `render_test_empty`). See
@@ -90,7 +90,7 @@ importlib.metadata entry points (group jccs.addons)     JCCS_ADDON_PATH director
 
 ### 3.1 Discovery
 
-- `installed_candidates` reads `importlib.metadata.entry_points(group=ENTRY_POINT_GROUP)` and never imports the
+- `installed_candidates` reads `importlib.metadata.entry_points(group=ADDON_ENTRY_POINT_GROUP)` and never imports the
   value. The distribution name MUST normalise to `jccs-<entry point name>` and the value MUST name a module
   (`_check_names`); otherwise the candidate carries a `problem` and is refused at import.
 - `path_candidates` reads `pyproject.toml` of each `:`-separated directory (relative ones from `cwd`): the name and

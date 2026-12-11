@@ -47,3 +47,17 @@ class TestTimeout(BaseException):
         JarTest's own benchmark, let it through).
         (BaseException)
     """
+
+
+class WatchStopped(Exception):
+    """
+        Raised by the SIGTERM handler to leave the loop of `jccs watch` (exit 0, WATCH-06). Never reaches the user.
+        (Exception -> WatchStopped)
+    """
+
+
+class JobCancelled(Exception):
+    """
+        Raised by `JobContext.check_cancelled` inside a job body to stop at a safe point.
+        (Exception)
+    """

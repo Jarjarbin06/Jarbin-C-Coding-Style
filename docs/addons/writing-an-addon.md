@@ -104,10 +104,8 @@ The manifest is an `Addon` object in a module that stays cheap to import: the he
 
 ```python
 from jccs_api import Addon, ConfigKey, Language, ref
+from jccs_sample.constants import DEFAULT_MAX_STATEMENTS, MAX_STATEMENTS_KEY
 
-
-# Default of the `max_statements` key of `[addon:sample]` (also read by the primitive when the key is absent).
-DEFAULT_MAX_STATEMENTS: int = 20
 
 # The manifest.
 ADDON: Addon = Addon(
@@ -131,7 +129,7 @@ ADDON: Addon = Addon(
     rulesets="rulesets",
     presets="presets",
     config=(
-        ConfigKey("max_statements", "int", default=DEFAULT_MAX_STATEMENTS, minimum=1, description="Most statements in one sample file."),
+        ConfigKey(MAX_STATEMENTS_KEY, "int", default=DEFAULT_MAX_STATEMENTS, minimum=1, description="Most statements in one sample file."),
     ),
     validate_settings=ref("jccs_sample.settings:validate_settings"),
     errors=ref("jccs_sample.errors"),
@@ -139,6 +137,8 @@ ADDON: Addon = Addon(
 )
 ```
 
+- The constants that several modules share (`MAX_STATEMENTS_KEY`, `DEFAULT_MAX_STATEMENTS`, `KEYWORD_KIND`) live in
+  `jccs_sample/constants.py`, a module that imports nothing from the addon, so the manifest stays cheap to import.
 - `api=1` is the major version of `jccs_api` the addon is written for. Write `api=(1, <revision>)` when the addon
   needs names added later in the 3.x series.
 - `issues` is printed with every internal error of the addon, so that users report crashes to you.

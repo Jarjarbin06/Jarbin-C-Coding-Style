@@ -7,8 +7,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-from sources.addons.addon_set import ADDON_ORIGIN_PREFIX
-from sources.constants import PROJECT_PACKAGE, SEVERITY_ORDER
+from sources.constants import ADDON_ORIGIN_PREFIX, PACKAGE_SEPARATOR, PROJECT_PACKAGE, SEVERITY_ORDER
 from sources.diagnostics.model import Diagnostic
 from sources.engine.api import CheckReport
 from sources.engine.outcome import counts_toward_failure
@@ -16,7 +15,6 @@ from sources.enums import SeverityLevel
 from sources.errors.environment import ProjectEnvironmentError
 from sources.explain.model import ShortExplanation
 from sources.rules.definition import RuleDefinition
-from sources.rules.rulesets import PACKAGE_SEPARATOR
 
 
 def multi_check_rules(rules: Iterable[RuleDefinition]) -> frozenset[str]:

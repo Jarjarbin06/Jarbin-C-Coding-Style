@@ -1,9 +1,10 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.constants import GLOB_STRENGTH
 from sources.errors.base import error_message
 from sources.errors.config import RuleDefinitionError
 from sources.languages.c.frontend import CFrontend
-from sources.languages.kinds import GLOB_STRENGTH, VANILLA_KIND_REGISTRY, VANILLA_KINDS, Claim, KindRegistry, KindSpec
+from sources.languages.kinds import VANILLA_KIND_REGISTRY, VANILLA_KINDS, Claim, KindRegistry, KindSpec
 from sources.languages.make.frontend import MakeFrontend
 from sources.languages.registry import VANILLA_LANGUAGES, LanguageRegistry
 from sources.rules.definition import RuleDefinition

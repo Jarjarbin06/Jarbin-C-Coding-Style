@@ -4,7 +4,13 @@ from typing import Any
 
 from sources.configs.custom_rules import read_rule_file, rule_id_of
 from sources.configs.project import ProjectConfig, find_project_root
-from sources.constants import BUILTIN_RULESETS_DIRECTORY, PROGRAM_VERSION, PROJECT_DIRECTORY_NAME, RULE_VALIDATE_SCHEMA_VERSION
+from sources.constants import (
+    BUILTIN_RULESETS_DIRECTORY,
+    PACKAGE_SEPARATOR,
+    PROGRAM_VERSION,
+    PROJECT_DIRECTORY_NAME,
+    RULE_VALIDATE_SCHEMA_VERSION,
+)
 from sources.engine.examples import ExampleResult, run_rule_examples
 from sources.engine.plan import ActivePlan, build_plan
 from sources.enums import RuleStatus
@@ -14,7 +20,7 @@ from sources.errors.environment import ProjectEnvironmentError
 from sources.rules.catalog import RuleCatalog, rule_in_scope
 from sources.rules.definition import RuleDefinition
 from sources.rules.loader import load_rule_file, load_rule_text
-from sources.rules.rulesets import PACKAGE_SEPARATOR, Ruleset, RulesetRegistry
+from sources.rules.rulesets import Ruleset, RulesetRegistry
 from sources.utils.versions import check_constraint
 
 

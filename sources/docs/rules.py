@@ -1,9 +1,10 @@
 from enum import Enum
 from typing import Any
 
-from sources.constants import CATEGORY_PAGES
-from sources.docs.markdown import BREADCRUMB_SEPARATOR, LINE_WIDTH, GenerationError, Page, code, fenced, page, table, wrap
+from sources.constants import BREADCRUMB_SEPARATOR, CATEGORY_PAGES, DOCS_LINE_WIDTH
+from sources.docs.markdown import Page, code, fenced, page, table, wrap
 from sources.enums import Detection, ExampleKind, FixApplicability, RuleStatus
+from sources.errors.internal import GenerationError
 from sources.explain.links import category_page, heading_anchor as anchor, rule_heading, rule_order
 from sources.rules.arguments import ArgumentSpec
 from sources.rules.catalog import RuleCatalog
@@ -324,7 +325,7 @@ def category_page_content(catalog: RuleCatalog, ruleset: Ruleset, category: str)
         (title, None),
     ]
     # A long category title would push the breadcrumb past the line width: the "Reference" crumb is dropped then.
-    if len(BREADCRUMB_SEPARATOR.join(f"[{label}]({link})" if link else label for label, link in breadcrumb)) > LINE_WIDTH:
+    if len(BREADCRUMB_SEPARATOR.join(f"[{label}]({link})" if link else label for label, link in breadcrumb)) > DOCS_LINE_WIDTH:
         breadcrumb = [crumb for crumb in breadcrumb if crumb != ("Reference", None)]
     see_also: list[tuple[str, str, str]] = [
         (ruleset.title, "README.md", "every rule of the ruleset in one table"),

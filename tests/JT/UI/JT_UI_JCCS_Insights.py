@@ -8,10 +8,22 @@ from typing import Any
 from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.application import main
-from sources.constants import HISTORY_FILE_NAME, ROOT_COMMAND, SNAPSHOT_DIRECTORY_NAME
+from sources.constants import (
+    HISTORY_FILE_NAME,
+    ROOT_COMMAND,
+    SNAPSHOT_DIRECTORY_NAME,
+    STORE_BUSY,
+    STORE_NEWER,
+    STORE_NO_DIRECTORY,
+)
 from sources.services import Services
 from sources.ui.backend.insights import (
-    NO_RUN_RECORDED, ONLY_PARTIAL_RUNS, STORE_BUSY, STORE_CORRUPT, STORE_NEWER, STORE_NO_DIRECTORY, HistoryLoad, InsightsBackend, StoreProblem,
+    NO_RUN_RECORDED,
+    ONLY_PARTIAL_RUNS,
+    STORE_CORRUPT,
+    HistoryLoad,
+    InsightsBackend,
+    StoreProblem,
     classify,
 )
 from sources.ui.backend.core import CoreBackend
@@ -273,6 +285,24 @@ def JT_insights_stats_payload_parity() -> None:
             Assertion.eq(json.dumps(loaded.payload, indent=2) + "\n", out, f"payload differs for {argv}")
 
 
+def JT_insights_stats_sections_named() -> None:
+    """
+        Every section of `stats` has a title and a row noun (singular, plural): Insights > Stats draws each one,
+        Languages included, without a missing key (regression: the UI copy of the nouns had no `language`).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.constants import STATS_SECTION_NOUNS, STATS_SECTION_TITLES
+    from sources.enums import StatsSection
+
+    Assertion.eq(sorted(STATS_SECTION_TITLES), sorted(StatsSection), "section titles")
+    Assertion.eq(sorted(STATS_SECTION_NOUNS), sorted(StatsSection), "section nouns")
+    Assertion(all(len(nouns) == 2 and all(nouns) for nouns in STATS_SECTION_NOUNS.values()), f"nouns: {STATS_SECTION_NOUNS}")
+
+
 def JT_insights_score_payload_parity() -> None:
     """
         Score JSON, shields JSON and badge equal `jccs score --json`, `--shields` and `--badge`, strict or not, with
@@ -473,7 +503,8 @@ def JT_insights_never_creates() -> None:
 
 def JT_insights_no_analysis() -> None:
     """
-        Insights never analyses: the loads run with `check_project` and `run_check` replaced by a failing function.
+        Insights never analyses: the loads run with every reference of `check_project` (the engine and each module
+        that imported it by name) and `run_check` replaced by a failing function.
 
         Returns
         ----------
@@ -482,6 +513,7 @@ def JT_insights_no_analysis() -> None:
     """
     import sources.engine.api as engine_api
     import sources.subcommands.check.handler as check_handler
+    import sources.watch.session as watch_session
 
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root: Path = make_project(Path(directory) / "demo", SOURCES)
@@ -491,17 +523,20 @@ def JT_insights_no_analysis() -> None:
         def refuse(*args: Any, **kwargs: Any) -> Any:
             calls.append("analysis")
             raise AssertionError("analysis called")
-        saved: tuple[Any, Any] = (engine_api.check_project, check_handler.run_check)
-        engine_api.check_project = refuse  # type: ignore[assignment]
-        check_handler.run_check = refuse  # type: ignore[assignment]
+        targets: tuple[tuple[Any, str], ...] = ((engine_api, "check_project"), (check_handler, "check_project"),
+                                                (watch_session, "check_project"), (check_handler, "run_check"))
+        saved: list[tuple[Any, str, Any]] = [(module, name, getattr(module, name)) for module, name in targets]
         try:
+            for module, name in targets:
+                setattr(module, name, refuse)
             backend: InsightsBackend = backend_of(env, root)
             backend.load_history(root, limit=0, since="", all_scopes=True)
             snapshot: Any = backend.load_snapshot(root).snapshot
             backend.build_stats(snapshot, sections=("rule",), top=3, all_rows=True, fail_on="major", min_severity="info")
             backend.build_score(root, snapshot, strict=True, fail_under=50)
         finally:
-            engine_api.check_project, check_handler.run_check = saved
+            for module, name, value in saved:
+                setattr(module, name, value)
         Assertion.eq(calls, [], "an analysis ran")
 
 

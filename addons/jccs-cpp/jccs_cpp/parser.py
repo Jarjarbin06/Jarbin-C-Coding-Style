@@ -13,6 +13,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from jccs_cpp.constants import ASSIGNMENT_OPERATORS, CV_QUALIFIERS
+from jccs_cpp.errors import ParseFailure, TooDeep
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.std_names import STD_TEMPLATES, STD_TYPES
@@ -33,9 +35,6 @@ BUILTIN_TYPES: frozenset[str] = frozenset({
 # Storage class specifiers (the `storage` field read by `where.storage`).
 STORAGE_CLASSES: frozenset[str] = frozenset({"static", "extern", "thread_local", "mutable", "register"})
 
-# cv-qualifiers.
-CV_QUALIFIERS: frozenset[str] = frozenset({"const", "volatile"})
-
 # Storage class and function specifiers of a declaration.
 SPECIFIERS: frozenset[str] = frozenset({
     "static", "extern", "mutable", "register", "thread_local", "inline", "virtual", "explicit", "friend", "constexpr",
@@ -55,9 +54,6 @@ ACCESS_SPECIFIERS: frozenset[str] = frozenset({"public", "protected", "private"}
 
 # Named casts.
 NAMED_CASTS: frozenset[str] = frozenset({"static_cast", "dynamic_cast", "const_cast", "reinterpret_cast"})
-
-# Assignment operators.
-ASSIGNMENT_OPERATORS: frozenset[str] = frozenset({"=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "^=", "|="})
 
 # Binary operators and their precedence (higher binds tighter); assignment and `?:` are handled apart.
 BINARY_PRECEDENCE: dict[str, int] = {
@@ -111,21 +107,6 @@ OPENERS: dict[str, str] = {"(": ")", "[": "]", "{": "}"}
 
 # Closing brackets.
 CLOSERS: frozenset[str] = frozenset({")", "]", "}"})
-
-
-class ParseFailure(Exception):
-    """
-        Internal: the grammar cannot parse the tokens at the current position. Caught by the item sequences, which
-        turn the region into an `error` node.
-        (Exception)
-    """
-
-
-class TooDeep(ParseFailure):
-    """
-        Internal: the nesting is deeper than MAX_DEPTH.
-        (ParseFailure)
-    """
 
 
 @dataclass(slots=True)

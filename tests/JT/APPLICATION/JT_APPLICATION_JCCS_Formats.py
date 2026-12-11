@@ -96,7 +96,8 @@ def JT_formats_outputs() -> None:
         names = {suite.get("name"): suite for suite in suites}
         clean = names["src/ok.c"]
         Assertion(clean.get("failures") == "0" and clean.find("testcase/failure") is None, "clean file has a failing case")
-        Assertion(all(case.get("name") == "clean" for case in clean.findall("testcase")) or clean.find("testcase/system-out") is not None, "clean file without passing case")
+        clean_cases = clean.findall("testcase")
+        Assertion(len(clean_cases) > 0 and (all(case.get("name") == "clean" for case in clean_cases) or clean.find("testcase/system-out") is not None), "clean file without passing case")
         code, out, _ = run_main(["check", "--no-log", "--ci", "-f", "sarif"], root)
         run = json.loads(out)["runs"][0]
         rule_ids = [rule["id"] for rule in run["tool"]["driver"]["rules"]]

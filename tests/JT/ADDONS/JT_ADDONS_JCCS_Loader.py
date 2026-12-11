@@ -3,10 +3,11 @@ import sys
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.addons.addon_set import AddonSet
-from sources.addons.discovery import DISABLE_ADDONS_VARIABLE, AddonCandidate
+from sources.addons.discovery import AddonCandidate
 from sources.addons.install import install_command
 from sources.addons.loader import AddonStatus, addon_statuses, import_candidate, load_addons, parse_requirements, run_disabled
 from sources.addons.versions import parse_requirement
+from sources.constants import DISABLE_ADDONS_VARIABLE
 from sources.enums import AddonSource, AddonState, ExitCode
 from sources.errors.addons import AddonApiError, AddonLoadError, AddonMissingError
 from sources.errors.base import error_message

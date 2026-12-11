@@ -7,7 +7,7 @@ Plans:   devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md, de
          devs/plans/08-output-and-reporting.md, devs/plans/17-terminal-ui.md, devs/plans/20-language-frontends.md,
          devs/plans/22-rulesets.md, devs/plans/19-public-api.md, devs/plans/21-extension-registries.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 One line per term used in the code, with the symbol that defines it.
 
@@ -40,6 +40,7 @@ One line per term used in the code, with the symbol that defines it.
 | dependency digest  | Hash of every cross-file fact a check on a file may read                                          | `ProjectContext.dependency_digest`                                 |
 | layer              | Analysis depth a check needs: repository, text, tokens, syntax, project                           | `sources/enums.py:Layer`                                           |
 | code context       | Where a token or node sits (file scope, function body, condition...)                              | `sources/enums.py:CodeContext`                                     |
+| run forecast       | Files a check is about to analyse, cached count and new bytes, for the long-run warning           | `sources/engine/forecast.py:RunForecast`                           |
 
 ## 2. Rules
 
@@ -256,41 +257,41 @@ One line per term used in the code, with the symbol that defines it.
 
 ## 13. Registries and public API
 
-| Term              | Meaning                                                                                 | Defined by                                       |
-|-------------------|-----------------------------------------------------------------------------------------|--------------------------------------------------|
-| registry          | Named items of one sort, keyed by qualified names, filled then frozen                   | `sources/registries/registry.py:Registry`        |
-| qualified name    | `<package>:<name>` of a registry entry (`jccs:text_regex`)                              | `Entry.qualified`                                |
-| bare name         | A name without package; resolved in vanilla, or in the rule's addon then vanilla        | `Registry.resolve`                               |
-| vanilla package   | `jccs`: the package of everything shipped with JCCS                                     | `sources/registries/registry.py:VANILLA_PACKAGE` |
-| jccs_api          | The public Python package of JCCS for addons, shipped in the same wheel                 | `jccs_api/__init__.py`                           |
-| API version       | Major version of `jccs_api`, `1` for JCCS 3.x                                           | `jccs_api/__init__.py:API_VERSION`               |
-| API revision      | Additions made to the API version; one more per new public name                         | `jccs_api/__init__.py:API_REVISION`              |
-| surface snapshot  | JSON description of every public name of `jccs_api`, compared by a test                 | `tests/JT/API/surface.json`                      |
-| manifest          | What an addon declares: name, API, languages, primitives, fixers, rulesets, config keys | `jccs_api/addon.py:Addon`                        |
-| lazy reference    | `module:attribute` imported on first use, so a manifest import stays cheap              | `jccs_api/addon.py:LazyRef`                      |
-| project view      | Read-only project an addon primitive reads: files, units, indexes, settings             | `sources/languages/view.py:ProjectView`          |
-| outcome exit code | `0`, `10`, `84`, `130`: refused for error classes defined outside `sources`             | `sources/errors/base.py:OUTCOME_EXIT_CODES`      |
+| Term              | Meaning                                                                                 | Defined by                                  |
+|-------------------|-----------------------------------------------------------------------------------------|---------------------------------------------|
+| registry          | Named items of one sort, keyed by qualified names, filled then frozen                   | `sources/registries/registry.py:Registry`   |
+| qualified name    | `<package>:<name>` of a registry entry (`jccs:text_regex`)                              | `Entry.qualified`                           |
+| bare name         | A name without package; resolved in vanilla, or in the rule's addon then vanilla        | `Registry.resolve`                          |
+| vanilla package   | `jccs`: the package of everything shipped with JCCS                                     | `sources/constants.py:BUILTIN_PACKAGE`      |
+| jccs_api          | The public Python package of JCCS for addons, shipped in the same wheel                 | `jccs_api/__init__.py`                      |
+| API version       | Major version of `jccs_api`, `1` for JCCS 3.x                                           | `jccs_api/__init__.py:API_VERSION`          |
+| API revision      | Additions made to the API version; one more per new public name                         | `jccs_api/__init__.py:API_REVISION`         |
+| surface snapshot  | JSON description of every public name of `jccs_api`, compared by a test                 | `tests/JT/API/surface.json`                 |
+| manifest          | What an addon declares: name, API, languages, primitives, fixers, rulesets, config keys | `jccs_api/addon.py:Addon`                   |
+| lazy reference    | `module:attribute` imported on first use, so a manifest import stays cheap              | `jccs_api/addon.py:LazyRef`                 |
+| project view      | Read-only project an addon primitive reads: files, units, indexes, settings             | `sources/languages/view.py:ProjectView`     |
+| outcome exit code | `0`, `10`, `84`, `130`: refused for error classes defined outside `sources`             | `sources/errors/base.py:OUTCOME_EXIT_CODES` |
 
 ## 14. Addons
 
-| Term                | Meaning                                                                                 | Defined by                                              |
-|---------------------|-----------------------------------------------------------------------------------------|---------------------------------------------------------|
-| addon               | A distribution `jccs-<name>` with an entry point `<name>` in the group `jccs.addons`    | `sources/addons/discovery.py:ENTRY_POINT_GROUP`         |
-| candidate           | An addon found from metadata or `JCCS_ADDON_PATH`, before its manifest is imported      | `sources/addons/discovery.py:AddonCandidate`            |
-| path addon          | Addon source directory of `JCCS_ADDON_PATH`, found as if installed (source `path`)      | `sources/enums.py:AddonSource.PATH`                     |
-| loaded addon        | Candidate whose manifest was imported and validated for a run                           | `sources/addons/addon_set.py:LoadedAddon`               |
-| addon set           | The loaded addons of a run and the registries they extend, built on first use           | `sources/addons/addon_set.py:AddonSet`                  |
-| requirement (addon) | `[addons] enable` or `Addon.requires` entry: an addon name and PEP 440 constraints      | `sources/addons/versions.py:Requirement`                |
-| enabled             | Addon state: listed in `[addons] enable` and loadable                                   | `sources/enums.py:AddonState.ENABLED`                   |
-| required            | Addon state: loaded because an enabled addon requires it                                | `sources/enums.py:AddonState.REQUIRED`                  |
-| available           | Addon state: installed, not enabled by the project                                      | `sources/enums.py:AddonState.AVAILABLE`                 |
-| missing             | Addon state: enabled but not installed, or installed outside the constraint             | `sources/enums.py:AddonState.MISSING`                   |
-| invalid             | Addon state: refused at import or manifest validation                                   | `sources/enums.py:AddonState.INVALID`                   |
-| disabled            | Addon state: off by `--no-addons`, `JCCS_DISABLE_ADDONS` or global `[addons] disable`   | `sources/enums.py:AddonState.DISABLED`                  |
-| skipped addon       | Enabled addon not loaded in a run because addons are disabled                           | `sources/addons/addon_set.py:AddonSet.skipped`          |
-| checked language    | Language whose files a run checks: `[jccs] languages` that a loaded package provides    | `sources/addons/project.py:CheckedLanguages`            |
-| official addon      | An addon maintained in `addons/jccs-<name>/` of this repository, its own distribution    | `sources/addons/testing.py:fixture_addons`              |
-| sample addon        | `addons/jccs-sample/`: language `sample`, template of addons and fixture of JCCS tests   | `addons/jccs-sample/jccs_sample/addon.py:ADDON`         |
-| manifest candidate  | Candidate built around a manifest object already imported (test kit)                    | `sources/addons/discovery.py:ManifestCandidate`         |
-| bound config        | `ProjectConfig` read again with the `AddonSet` (second phase)                           | `sources/configs/project.py:ProjectConfig.addons_bound` |
-| left-out rule       | Custom rule that needs a disabled addon, kept out of the run with a warning             | `sources/rules/catalog.py:RuleCatalog.left_out`         |
+| Term                | Meaning                                                                                | Defined by                                              |
+|---------------------|----------------------------------------------------------------------------------------|---------------------------------------------------------|
+| addon               | A distribution `jccs-<name>` with an entry point `<name>` in the group `jccs.addons`   | `sources/constants.py:ADDON_ENTRY_POINT_GROUP`          |
+| candidate           | An addon found from metadata or `JCCS_ADDON_PATH`, before its manifest is imported     | `sources/addons/discovery.py:AddonCandidate`            |
+| path addon          | Addon source directory of `JCCS_ADDON_PATH`, found as if installed (source `path`)     | `sources/enums.py:AddonSource.PATH`                     |
+| loaded addon        | Candidate whose manifest was imported and validated for a run                          | `sources/addons/addon_set.py:LoadedAddon`               |
+| addon set           | The loaded addons of a run and the registries they extend, built on first use          | `sources/addons/addon_set.py:AddonSet`                  |
+| requirement (addon) | `[addons] enable` or `Addon.requires` entry: an addon name and PEP 440 constraints     | `sources/addons/versions.py:Requirement`                |
+| enabled             | Addon state: listed in `[addons] enable` and loadable                                  | `sources/enums.py:AddonState.ENABLED`                   |
+| required            | Addon state: loaded because an enabled addon requires it                               | `sources/enums.py:AddonState.REQUIRED`                  |
+| available           | Addon state: installed, not enabled by the project                                     | `sources/enums.py:AddonState.AVAILABLE`                 |
+| missing             | Addon state: enabled but not installed, or installed outside the constraint            | `sources/enums.py:AddonState.MISSING`                   |
+| invalid             | Addon state: refused at import or manifest validation                                  | `sources/enums.py:AddonState.INVALID`                   |
+| disabled            | Addon state: off by `--no-addons`, `JCCS_DISABLE_ADDONS` or global `[addons] disable`  | `sources/enums.py:AddonState.DISABLED`                  |
+| skipped addon       | Enabled addon not loaded in a run because addons are disabled                          | `sources/addons/addon_set.py:AddonSet.skipped`          |
+| checked language    | Language whose files a run checks: `[jccs] languages` that a loaded package provides   | `sources/addons/project.py:CheckedLanguages`            |
+| official addon      | An addon maintained in `addons/jccs-<name>/` of this repository, its own distribution  | `sources/addons/testing.py:fixture_addons`              |
+| sample addon        | `addons/jccs-sample/`: language `sample`, template of addons and fixture of JCCS tests | `addons/jccs-sample/jccs_sample/addon.py:ADDON`         |
+| manifest candidate  | Candidate built around a manifest object already imported (test kit)                   | `sources/addons/discovery.py:ManifestCandidate`         |
+| bound config        | `ProjectConfig` read again with the `AddonSet` (second phase)                          | `sources/configs/project.py:ProjectConfig.addons_bound` |
+| left-out rule       | Custom rule that needs a disabled addon, kept out of the run with a warning            | `sources/rules/catalog.py:RuleCatalog.left_out`         |

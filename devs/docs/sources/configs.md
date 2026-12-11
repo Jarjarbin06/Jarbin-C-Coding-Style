@@ -5,7 +5,7 @@ Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.
          devs/plans/13-insights.md, devs/plans/14-watch-and-shell.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/17-terminal-ui.md, devs/plans/ui/06-rules-and-explain.md,
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
@@ -119,7 +119,7 @@ in its own error messages.
 
 `sources/configs/editor.py:IniEditor` edits INI text by lines: only the lines of the key or section being changed are
 rewritten; comments, blank lines and order of everything else stay byte for byte. Lists are written one item per
-line, indented by `LIST_INDENT`. A new key goes after the last entry of its section; a missing section is appended
+line, indented by `LIST_VALUE_INDENT`. A new key goes after the last entry of its section; a missing section is appended
 at the end. It does not validate the result: callers re-load the text before writing it.
 
 `IniEditor.get` returns the raw value of a key (continuation lines joined by newlines) and `IniEditor.sections` the
@@ -377,7 +377,7 @@ code.
   the addons it requires) and `settings` (the `ArgumentSpec`s of each `[addon:<name>]`), from the manifests only.
   `find_preset`, `load_preset`, `load_preset_file` and `available_presets` take them as `addons`. `<addon>:<preset>`
   (`PACKAGE_SEPARATOR`) is looked up only in the presets of that addon (`PresetSource.ADDON`); `jccs:<preset>`
-  (`VANILLA_PACKAGE`) is a vanilla name. An addon preset is named with its qualified name (the `[preset] name` stays
+  (`BUILTIN_PACKAGE`) is a vanilla name. An addon preset is named with its qualified name (the `[preset] name` stays
   the file stem) and is validated with its `enable` list added to `[addons] enable` (`_with_addons`, which keeps the
   line numbers of the file); `Preset.addons` and `Preset.addon_settings` collect the addons of the whole `extends`
   chain, so a global preset that extends `python:strict` enables `python` too. `available_presets` lists the addon
@@ -389,7 +389,7 @@ code.
 |----------------------|--------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
 | Header               | 5 generic comment lines  | Plus `# Preset: <name> (jccs init --preset <name>).`, `# Built on: ...` for a chain, the description as comments                                   |
 | Fixed section header | `[<section>]`            | Preceded by the preset section comments                                                                                                            |
-| Fixed key            | Default (`default_text`) | Preset comments, then the preset value (`_value_lines`, `VALUE_INDENT`)                                                                            |
+| Fixed key            | Default (`default_text`) | Preset comments, then the preset value (`_value_lines`, `LIST_VALUE_INDENT`)                                                                       |
 | `[rule:<id>]`        | Commented block per rule | Preset sections written active (`_preset_section_lines`); the commented block of a rule whose selectors include `<id>` is dropped                  |
 | `[override:<glob>]`  | Commented example        | Preset sections appended after the example                                                                                                         |
 | `[addons] enable`    | Empty                    | The preset entries, then every name of `Preset.addons` they do not name, on one line (`_enable_entry`)                                             |
@@ -598,7 +598,5 @@ LIMIT:     a preset validated with an `[addons]` section that has no `enable` ke
            too low (`_with_addons` inserts the key under the header).
 LIMIT:     `edit_config_file` writes the edited text before reloading it, so another reader can see the invalid text
 for the time of the reload.
-LIMIT:     `rule_settings.py` defines its own `RULE_SECTION` and `OVERRIDE_SECTION`, equal to
-`sources/constants.py:RULE_SECTION_PREFIX` and `OVERRIDE_SECTION_PREFIX`.
 LIMIT:     `configs` imports `engine` (`custom_rules.py` uses `sources/engine/examples.py:run_rule_examples`) and
 `outputs` (`write_atomically`); plan 01 forbids both.

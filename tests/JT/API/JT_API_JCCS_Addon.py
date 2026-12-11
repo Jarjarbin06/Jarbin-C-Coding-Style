@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
@@ -13,10 +14,10 @@ from jccs_api.addon import RESERVED_NAMES
 from jccs_api.docs import API_MARKER, generate_rule_pages
 from jccs_api.errors import AddonError, AddonLoadError, ConfigError, InvalidErrorDefinition, JccsError
 from jccs_api.testing import check_manifest
+from sources.constants import GLOB_STRENGTH, NAME_STRENGTH, SHEBANG_STRENGTH
 from sources.enums import ArgumentType
 from sources.errors.addons import AddonApiError
 from sources.explain.links import reference_link
-from sources.languages.kinds import GLOB_STRENGTH, NAME_STRENGTH, SHEBANG_STRENGTH
 from sources.rules.arguments import ArgumentSpec
 from tests.JT.API.fake_addon import FAKE_FILES, addon_package
 from tests.JT.helpers import expect_error, suite_exit_code
@@ -523,9 +524,10 @@ def JT_addon_rule_pages() -> None:
         Assertion("`fake:fakeset`" in readme and "`FK-L1`" in readme and "](lines.md#" in readme, "ruleset table")
         Assertion("`fake:fakeset/lines/long_lines`" in category and "](README.md)" in category, "category page")
         Assertion("](../" not in readme + category and "/blob/main/docs/reference/cli/rule.md)" in category, "links leave no relative parent")
-        before: dict[Path, int] = {page: page.stat().st_mtime_ns for page in pages}
+        for page in pages:
+            os.utime(page, ns=(0, 0))
         Assertion.eq(generate_rule_pages(module.ADDON, output), pages, "second run")
-        Assertion.eq({page: page.stat().st_mtime_ns for page in pages}, before, "unchanged pages rewritten")
+        Assertion.eq({page: page.stat().st_mtime_ns for page in pages}, {page: 0 for page in pages}, "unchanged pages rewritten")
 
 
 # ---------------------------------------------------------------------------

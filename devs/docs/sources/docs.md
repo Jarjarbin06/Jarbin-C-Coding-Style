@@ -2,7 +2,7 @@
 
 Code:    sources/docs/
 Plans:   devs/plans/15-explanations.md, devs/plans/18-addon-system.md, devs/plans/19-public-api.md
-Checked: 2026-12-10
+Checked: 2026-12-12
 
 The Markdown helpers and the rule page builders shared by `scripts/generate_docs.py` and `jccs_api.docs`.
 
@@ -13,28 +13,28 @@ The Markdown helpers and the rule page builders shared by `scripts/generate_docs
 
 - Callers: `scripts/generate_docs.py` (`make docs`, `devs/docs/scripts.md` §4) and `jccs_api/docs.py`
   (`generate_rule_pages`, `devs/docs/jccs_api.md` §3.5). No command of `jccs` imports it.
-- `markdown.py` imports only `sources/explain/links.py:heading_anchor`; `rules.py` imports `constants`, `enums`,
-  `explain/links.py`, `rules` (`RuleCatalog`, `RuleDefinition`, `Ruleset`, `ArgumentSpec`).
+- `markdown.py` imports only `sources/constants.py` and `sources/explain/links.py:heading_anchor`; `rules.py` imports
+  `constants`, `enums`, `explain/links.py`, `rules` (`RuleCatalog`, `RuleDefinition`, `Ruleset`, `ArgumentSpec`).
 - `sources/docs/__init__.py` is empty.
 
 ## 2. Files
 
 | File          | Holds                                                                                                                                                                                       |
 |---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `markdown.py` | `GENERATED_MARKER`, `LINE_WIDTH`, `BOLD_NAMES`, `BREADCRUMB_SEPARATOR`, `GenerationError`, `Page`, `code`, `names`, `wrap`, `cell`, `table`, `fenced`, `page`                               |
+| `markdown.py` | `BOLD_NAMES`, `Page`, `code`, `names`, `wrap`, `cell`, `table`, `fenced`, `page`                                                                                                            |
 | `rules.py`    | `FIRST_VERSION`, `DETECTION_TEXTS`, `MAX_LISTED_ITEMS`, `C_SUFFIXES`, `rule_section`, `rules_in`, `set_categories`, `category_page_content`, `legend_lines`, `ruleset_index`, `rules_index` |
 
 ## 3. Markdown helpers
 
-| Symbol             | Role                                                                                         |
-|--------------------|----------------------------------------------------------------------------------------------|
-| `GENERATED_MARKER` | First line of every page of `make docs`; how stale generated pages are recognised            |
-| `Page`             | Frozen: `path` (relative to the documentation directory) and `content`                       |
-| `GenerationError`  | The code holds something that cannot be documented; `generate_docs.py` exits `1`             |
-| `code`, `fenced`   | Inline code span (longer fence around a backtick), fenced block naming only its language     |
-| `names`, `wrap`    | Bold `BOLD_NAMES` outside code spans; wrap a paragraph at `LINE_WIDTH` (120)                 |
-| `cell`, `table`    | One-line cell without final full stop; table with pipes aligned when it fits in `LINE_WIDTH` |
-| `page`             | Title, breadcrumb, summary, Contents (more than 5 sections), sections, See also              |
+| Symbol             | Role                                                                                              |
+|--------------------|---------------------------------------------------------------------------------------------------|
+| `GENERATED_MARKER` | First line of every page of `make docs`; how stale generated pages are recognised (constants)     |
+| `Page`             | Frozen: `path` (relative to the documentation directory) and `content`                            |
+| `GenerationError`  | `sources/errors/internal.py`: code that cannot be documented; `generate_docs.py` exits `1`        |
+| `code`, `fenced`   | Inline code span (longer fence around a backtick), fenced block naming only its language          |
+| `names`, `wrap`    | Bold `BOLD_NAMES` outside code spans; wrap a paragraph at `DOCS_LINE_WIDTH` (120)                 |
+| `cell`, `table`    | One-line cell without final full stop; table with pipes aligned when it fits in `DOCS_LINE_WIDTH` |
+| `page`             | Title, breadcrumb, summary, Contents (more than 5 sections), sections, See also                   |
 
 ## 4. Rule pages
 

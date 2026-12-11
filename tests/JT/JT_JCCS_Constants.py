@@ -168,8 +168,7 @@ def JT_global_version_not_inherited() -> None:
     """
     error: UnknownFlagError | None = expect_error(UnknownFlagError, _parse, "check", "-v")
 
-    if error is not None and error.hint is not None:
-        Assertion.contain(error.hint, "'-V'", "-V not suggested")
+    Assertion(error is not None and error.hint is not None and "'-V'" in error.hint, "-V not suggested")
 
 
 def JT_version_flags_per_command() -> None:

@@ -2,18 +2,22 @@ import json
 from typing import Any
 
 from sources.cli.context import CommandArguments, ParsedArguments
-from sources.constants import PROGRAM_LICENSE, REPORT_SCHEMA_FILE, STATUS_FAIL
-from sources.enums import ExitCode
-from sources.services import Services
-from sources.setup.info import (
+from sources.constants import (
     FAILING_STATUSES,
     INFO_SCHEMA_VERSION,
+    PROGRAM_LICENSE,
     QUERY_FLAGS,
+    REPORT_SCHEMA_FILE,
     STATUS_DISABLED,
+    STATUS_FAIL,
     STATUS_INVALID,
     STATUS_MISSING,
     STATUS_OK,
     STATUS_WARN,
+)
+from sources.enums import ExitCode
+from sources.services import Services
+from sources.setup.info import (
     EnvironmentCheck,
     environment_checks,
     info_summary,

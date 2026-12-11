@@ -1,18 +1,22 @@
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from sources.ui.backend.project import OPEN_ERROR, OPEN_NESTED, OPEN_NOT_SET_UP, RECENT_KEY, RECENT_LIMIT, OpenDecision
+from sources.constants import (
+    EVENT_CONFIG,
+    NOT_SET_UP_KEY,
+    OPEN_ERROR,
+    OPEN_NESTED,
+    OPEN_NOT_SET_UP,
+    RECENT_KEY,
+    RECENT_LIMIT,
+)
+from sources.ui.backend.project import OpenDecision
 from sources.ui.modals.dialogs import ChoiceModal
-from sources.ui.session import EVENT_CONFIG
 from sources.ui.text import home_relative
 
 if TYPE_CHECKING:
     from sources.ui.app import JccsApp
 
-
-# Key of `ProjectSession.extra` set while the open project has no `.JCCS/` (ui/08 section 2.5, UIP-02): Overview
-# shows the `Not set up` banner and no check runs until asked.
-NOT_SET_UP_KEY: str = "not_set_up"
 
 # Key of `ProjectSession.extra` with the root the Init wizard opens on (set by Projects `n` and `i`).
 INIT_ROOT_KEY: str = "init_root"
@@ -129,9 +133,12 @@ def open_init(app: "JccsApp", root: Path | None) -> None:
             Nothing.
     """
     pane: Any = app.pane("project")
-    if root is not None and hasattr(pane, "start_init"):
-        pane.start_init(root)
-    app.show_tab("project", "init")
+
+    def start() -> None:
+        if root is not None and hasattr(pane, "start_init"):
+            pane.start_init(root)
+        app.show_tab("project", "init")
+    app.when_pane_ready("project", start)
 
 
 def open_directory(app: "JccsApp", directory: Path) -> None:

@@ -8,31 +8,30 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sources.addons.discovery import DISABLE_ADDONS_VARIABLE
 from sources.addons.install import install_command
-from sources.addons.versions import REQUIREMENT_PATTERN
 from sources.configs.editor import IniEditor
-from sources.constants import ADDON_SECTION_PREFIX, FILES_SECTION, INTERNAL_ERROR_CODE, OVERRIDE_SECTION_PREFIX, ROOT_COMMAND, RULE_SECTION_PREFIX
+from sources.constants import (
+    ADDON_REQUIREMENT_PATTERN,
+    ADDON_SECTION_PREFIX,
+    ADDONS_SECTION,
+    DISABLE_KEY,
+    FILES_SECTION,
+    INTERNAL_ERROR_CODE,
+    OVERRIDE_SECTION_PREFIX,
+    ROOT_COMMAND,
+    RULE_SECTION_PREFIX,
+)
 from sources.enums import AddonState, ExitCode
 from sources.errors.base import JccsError, error_message
 from sources.services import Services
 from sources.ui.jobs import JobContext, JobResult
 
 
-# Columns of the Project > Addons table (ui/08 section 9).
-ADDON_COLUMNS: tuple[str, ...] = ("Name", "Version", "Source", "API", "State", "Summary")
-
-# Why every addon is off in a UI session started with `--no-addons` (the handler sets JCCS_DISABLE_ADDONS for every
-# job, so both sources read the same here).
-SESSION_DISABLED_REASON: str = f"jccs ui --no-addons or {DISABLE_ADDONS_VARIABLE}"
-
 # Start of the message of the check refusal when no language is left to check (plan 18 ADD-23, ui/10 E140).
 NO_LANGUAGE_PREFIX: str = "no language to check"
 
 # Section and keys of `[addons]` (plan 18, section 7): `enable` in a project file, `disable` in the global file.
-ADDONS_SECTION: str = "addons"
 ENABLE_KEY: str = "enable"
-DISABLE_KEY: str = "disable"
 
 # End of the message of a crashed addon check: the issues URL of its manifest (`; report it at <url>`).
 ISSUES_SUFFIX: re.Pattern[str] = re.compile(r"; report it at (\S+)$")
@@ -439,7 +438,7 @@ def requirement_name(item: str) -> str:
         str
             The name, or the entry itself when it is not a requirement.
     """
-    found: re.Match[str] | None = REQUIREMENT_PATTERN.fullmatch(item)
+    found: re.Match[str] | None = ADDON_REQUIREMENT_PATTERN.fullmatch(item)
     return found.group("name") if found is not None else item.strip()
 
 

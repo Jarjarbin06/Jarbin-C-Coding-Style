@@ -428,7 +428,7 @@ same rule applies to a hook or a completion file replaced with `--force`.
 
 ```bash
 #!/bin/sh
-# jccs-hook: 1 (installed by jccs init 3.0.0; checked by jccs doctor)
+# jccs-hook: 1 (installed by jccs init 3.1.0; checked by jccs doctor)
 # Checks the staged C files with JCCS. Skip it once with: git commit --no-verify
 if ! command -v jccs >/dev/null 2>&1; then
     echo "jccs pre-commit hook: jccs is not on PATH; install it or commit with --no-verify" >&2
@@ -452,7 +452,7 @@ exec jccs check --changed-only :staged --ci --cache .JCCS/cache
 # pre-commit configuration (created by jccs init).
 repos:
   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-    rev: v3.0.0
+    rev: v3.1.0
     hooks:
       - id: jccs-check
         args: [--cache, .JCCS/cache]

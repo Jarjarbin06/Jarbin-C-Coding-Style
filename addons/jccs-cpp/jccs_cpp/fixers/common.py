@@ -8,6 +8,7 @@ from collections.abc import Iterable, Iterator
 from typing import Any
 
 from jccs_api.fixers import Edit, FixContext
+from jccs_cpp.constants import LANGUAGES
 from jccs_cpp.frontend import CppFrontend
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
@@ -16,9 +17,6 @@ from jccs_cpp.unit import CppUnit
 
 __all__ = ["LANGUAGES", "analysed", "diagnostic_position", "innermost", "line_tokens", "whitespace_edits"]
 
-
-# Languages the C++ fixers fix.
-LANGUAGES: tuple[str, ...] = ("cpp",)
 
 # Most analysed texts kept in memory: a fix pass asks the fixers once per diagnostic of the same text.
 CACHE_SIZE: int = 16

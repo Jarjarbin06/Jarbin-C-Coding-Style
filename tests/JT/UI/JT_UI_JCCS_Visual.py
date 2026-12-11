@@ -17,7 +17,7 @@ from sources.ui.backend import Backend
 from sources.ui.jobs import JobContext, JobKind, JobResult, JobSpec
 from sources.ui.options import UiOptions
 from tests.JT.UI.fakes_fixes import FIX_SOURCE
-from tests.JT.UI.helpers import DIRTY_SOURCE, FakeChildLauncher, FakeClock, make_project, make_services, run_pilot, screen_text, wait_for, wait_idle
+from tests.JT.UI.helpers import DIRTY_SOURCE, FakeChildLauncher, FakeClock, make_project, make_services, run_pilot, screen_text, show_tab, wait_for, wait_idle
 from tests.JT.helpers import suite_exit_code
 
 
@@ -95,8 +95,9 @@ def visual_env() -> Iterator[dict[str, str]]:
 
 def visual_app(env: dict[str, str], root: Path | None, *, start_tab: str | None = None) -> Any:
     """
-        A monochrome JccsApp with the real engine, a fake child launcher, a fake monotonic clock, a fixed wall clock
-        and no addon (the addons installed on the machine never reach a snapshot).
+        A monochrome JccsApp with the real engine, a fake child launcher, a fake monotonic clock, a fixed wall clock,
+        no addon (the addons installed on the machine never reach a snapshot) and no start-up doctor (its results
+        depend on the machine).
 
         Parameters
         ----------
@@ -115,7 +116,7 @@ def visual_app(env: dict[str, str], root: Path | None, *, start_tab: str | None 
     from sources.ui.app import JccsApp
 
     services = dataclasses.replace(make_services(env, root or Path(env["HOME"])), addon_candidates=())
-    return JccsApp(UiOptions(root=root, monochrome=True), services, backend=Backend.engine(services, FakeChildLauncher()),
+    return JccsApp(UiOptions(root=root, monochrome=True, prefetch_tabs=False, startup_doctor=False), services, backend=Backend.engine(services, FakeChildLauncher()),
                    clock=FakeClock().now, wall_clock=lambda: WALL_CLOCK, start_tab=start_tab)
 
 
@@ -214,7 +215,7 @@ async def settle(app: Any, pilot: Any, *, idle: bool = True) -> None:
     await pilot.wait_for_scheduled_animations()
     if idle:
         await wait_idle(app, pilot)
-    await pilot.pause(0.3)
+    await pilot.pause(0.1)
 
 
 def tab_targets(app: Any) -> list[tuple[str, str]]:
@@ -268,7 +269,7 @@ async def capture_tabs(app: Any, pilot: Any, state: str, size: tuple[int, int], 
     """
     problems: list[str] = []
     for tab_id, sub_tab in targets if targets is not None else tab_targets(app):
-        app.show_tab(tab_id, sub_tab or None)
+        await show_tab(app, pilot, tab_id, sub_tab or None)
         await settle(app, pilot)
         name: str = "-".join(part for part in (tab_id, sub_tab, state) if part) + f"-{size[0]}x{size[1]}"
         problems.extend(snapshot_problems(name, normalise(screen_text(app), env), env))
@@ -295,7 +296,8 @@ async def capture(app: Any, pilot: Any, name: str, size: tuple[int, int], env: d
         opener : Callable[[], Awaitable[Any]]
             Opens the overlay.
         idle : bool
-            Whether to wait for the end of the jobs before the snapshot.
+            Whether to wait for the end of the jobs, before the snapshot and after closing (False when a job of the
+            scenario stays blocked until the capture ends).
 
         Returns
         ----------
@@ -312,7 +314,7 @@ async def capture(app: Any, pilot: Any, name: str, size: tuple[int, int], env: d
     while len(app.screen_stack) > depth:
         app.pop_screen()
         await pilot.pause()
-    await settle(app, pilot)
+    await settle(app, pilot, idle=idle)
     return problems
 
 
@@ -428,7 +430,7 @@ def JT_visual_overlays() -> None:
     problems: list[str] = []
     for size in SIZES:
         async def scenario(app: Any, pilot: Any, env: dict[str, str], size: tuple[int, int] = size) -> list[str]:
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await settle(app, pilot)
             app.query_one("#findings-table").focus()
             await settle(app, pilot)
@@ -461,7 +463,7 @@ def JT_visual_modals() -> None:
     for size in SIZES:
         async def scenario(app: Any, pilot: Any, env: dict[str, str], size: tuple[int, int] = size) -> list[str]:
             root: Path = app.session.root
-            app.show_tab("findings")
+            await show_tab(app, pilot, "findings")
             await settle(app, pilot)
             modals: list[tuple[str, Callable[[], Any]]] = [
                 ("modal-confirm", lambda: ConfirmModal("Delete 2 backups?", "Backups: 20261209T100000Z, 20261209T110000Z", "Delete", destructive=True)),
@@ -526,6 +528,8 @@ def JT_visual_too_small_and_invalid_configuration() -> None:
             app: Any = visual_app(env, root)
 
             async def invalid(app: Any, pilot: Any, env: dict[str, str] = env, size: tuple[int, int] = size) -> list[str]:
+                # No check runs on an invalid configuration: wait for the Project tab and its configuration view.
+                await wait_for(pilot, lambda: app.active_tab == "project" and not app.mounts_pending(), 10.0)
                 await settle(app, pilot)
                 found: list[str] = [] if app.active_tab == "project" else [f"invalid configuration opened {app.active_tab}"]
                 return found + snapshot_problems(f"invalid-config-{size[0]}x{size[1]}", normalise(screen_text(app), env), env)

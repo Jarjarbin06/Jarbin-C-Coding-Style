@@ -12,10 +12,10 @@ from jccs_api.testing import (
     run_check, run_fix,
 )
 from sources.addons.loader import import_candidate
-from sources.addons.testing import fixture_addons
+from sources.addons.testing import OFFICIAL_ADDONS_DIRECTORY, fixture_addons
 from sources.errors.addons import AddonMissingError
 from sources.languages.c.frontend import CFrontend
-from tests.JT.API.fake_addon import FAKE_FILES, addon_package
+from tests.JT.API.fake_addon import FAKE_FILES, addon_package, environment, restored_imports
 from tests.JT.helpers import expect_error, suite_exit_code
 
 
@@ -301,15 +301,23 @@ def JT_kit_run_check_refusals() -> None:
         None
             Nothing.
     """
-    sample: Any = _sample()
-    expect_error(ValueError, run_check, {"../escape.c": CLEAN_C}, message="path outside the project")
-    expect_error(ValueError, run_check, {"/abs.c": CLEAN_C}, message="absolute path")
-    expect_error(ValueError, run_check, {"main.c": CLEAN_C}, languages=(), message="no language accepted")
-    expect_error(ValueError, run_check, {"main.c": CLEAN_C}, languages=("C++",), message="malformed language accepted")
-    expect_error(ValueError, run_check, {"main.c": CLEAN_C}, "[jccs]\nlanguages = c\n", languages=("c",), message="languages twice")
-    expect_error(ValueError, run_check, {"a.smp": "let x = 1\n"}, "[addons]\nenable = sample\n", addons=(sample,), message="enable twice")
-    expect_error(ValueError, run_check, {"a.smp": "let x = 1\n"}, addons=(sample, sample), message="addon twice")
-    expect_error(ValueError, run_fix, {"../escape.c": CLEAN_C}, addons=(sample,), message="run_fix path outside the project")
+    with restored_imports():
+        sample: Any = _sample()
+        refusals: tuple[tuple[str, Any, tuple[Any, ...], dict[str, Any]], ...] = (
+            ("must be relative to the project", run_check, ({"../escape.c": CLEAN_C},), {}),
+            ("must be relative to the project", run_check, ({"/abs.c": CLEAN_C},), {}),
+            ("must name one language or more", run_check, ({"main.c": CLEAN_C},), {"languages": ()}),
+            ("must name one language or more", run_check, ({"main.c": CLEAN_C},), {"languages": ("C++",)}),
+            ("[jccs] languages is set by the configuration and by an argument", run_check, ({"main.c": CLEAN_C}, "[jccs]\nlanguages = c\n"),
+             {"languages": ("c",)}),
+            ("[addons] enable is set by the configuration and by an argument", run_check, ({"a.smp": "let x = 1\n"}, "[addons]\nenable = sample\n"),
+             {"addons": (sample,)}),
+            ("are given twice", run_check, ({"a.smp": "let x = 1\n"},), {"addons": (sample, sample)}),
+            ("must be relative to the project", run_fix, ({"../escape.c": CLEAN_C},), {"addons": (sample,)}),
+        )
+        for needle, function, arguments, options in refusals:
+            error: ValueError | None = expect_error(ValueError, function, *arguments, message=f"accepted: {needle}", **options)
+            Assertion(error is not None and needle in str(error), f"{needle!r} not in {error}")
 
 
 def JT_kit_run_check_addons() -> None:
@@ -323,19 +331,21 @@ def JT_kit_run_check_addons() -> None:
         None
             Nothing.
     """
-    sample: Any = _sample()
-    files: dict[str, str] = {"hello.smp": "LET x = 1\nprint x\n", "main.c": DIRTY_C}
-    both: CheckResult = run_check(files, addons=(sample,), only=(SAMPLE_CASE, TRAILING))
-    Assertion.eq(both.codes, (f"hello.smp:1:{SAMPLE_CASE}", f"main.c:3:{TRAILING}"), "both languages")
-    only_sample: CheckResult = run_check(files, addons=(sample,), languages=("sample",))
-    Assertion.eq(only_sample.codes, ("hello.smp:1:sample:sample/naming/file_names", f"hello.smp:1:{SAMPLE_CASE}"), "languages=('sample',)")
-    Assertion.eq(only_sample.report.addons.names, ("sample",), "addons of the report")
-    only_c: CheckResult = run_check(files, addons=(sample,), languages="c", only=(TRAILING,))
-    Assertion.eq(only_c.codes, (f"main.c:3:{TRAILING}",), "languages='c'")
-    text: str = "".join(f"print {index}\n" for index in range(4))
-    limited: CheckResult = run_check({"a.smp": text}, "[jccs]\nfail_on = fatal\n\n[rulesets]\nsample = strict\n\n[addon:sample]\nmax_statements = 2\n", addons=(sample,))
-    Assertion.eq((limited.codes, limited.outcome.exit_code), (("a.smp:3:sample:strict/layout/statement_count",), ExitCode.OK), "setting and fail_on")
-    expect_error(AddonMissingError, run_check, {"a.smp": "x\n"}, "[jccs]\nversion = 3\n\n[addons]\nenable = sample\n", message="enabled addon read from the environment")
+    with restored_imports():
+        sample: Any = _sample()
+        files: dict[str, str] = {"hello.smp": "LET x = 1\nprint x\n", "main.c": DIRTY_C}
+        both: CheckResult = run_check(files, addons=(sample,), only=(SAMPLE_CASE, TRAILING))
+        Assertion.eq(both.codes, (f"hello.smp:1:{SAMPLE_CASE}", f"main.c:3:{TRAILING}"), "both languages")
+        only_sample: CheckResult = run_check(files, addons=(sample,), languages=("sample",))
+        Assertion.eq(only_sample.codes, ("hello.smp:1:sample:sample/naming/file_names", f"hello.smp:1:{SAMPLE_CASE}"), "languages=('sample',)")
+        Assertion.eq(only_sample.report.addons.names, ("sample",), "addons of the report")
+        only_c: CheckResult = run_check(files, addons=(sample,), languages="c", only=(TRAILING,))
+        Assertion.eq(only_c.codes, (f"main.c:3:{TRAILING}",), "languages='c'")
+        text: str = "".join(f"print {index}\n" for index in range(4))
+        limited: CheckResult = run_check({"a.smp": text}, "[jccs]\nfail_on = fatal\n\n[rulesets]\nsample = strict\n\n[addon:sample]\nmax_statements = 2\n", addons=(sample,))
+        Assertion.eq((limited.codes, limited.outcome.exit_code), (("a.smp:3:sample:strict/layout/statement_count",), ExitCode.OK), "setting and fail_on")
+        with environment(JCCS_ADDON_PATH=str(OFFICIAL_ADDONS_DIRECTORY / "jccs-sample")):
+            expect_error(AddonMissingError, run_check, {"a.smp": "x\n"}, "[jccs]\nversion = 3\n\n[addons]\nenable = sample\n", message="enabled addon read from the environment")
 
 
 def JT_kit_run_fix() -> None:
@@ -363,7 +373,8 @@ def JT_kit_run_fix_addons() -> None:
         None
             Nothing.
     """
-    result: FixResult = run_fix({"hello.smp": "LET x = 1\nPrint x\n", "main.c": DIRTY_C}, addons=(_sample(),), only=(SAMPLE_CASE, TRAILING))
+    with restored_imports():
+        result: FixResult = run_fix({"hello.smp": "LET x = 1\nPrint x\n", "main.c": DIRTY_C}, addons=(_sample(),), only=(SAMPLE_CASE, TRAILING))
     Assertion.eq(dict(result.files), {"hello.smp": "let x = 1\nprint x\n", "main.c": CLEAN_C}, "fixed texts")
     Assertion.eq(sorted((fix.path, fix.kind) for fix in result.applied),
                  [("hello.smp", "lowercase_keyword"), ("hello.smp", "lowercase_keyword"), ("main.c", "strip_trailing_whitespace")], "applied")
@@ -384,12 +395,13 @@ def JT_kit_sample_addon() -> None:
         None
             Nothing.
     """
-    sample: Any = _sample()
-    Assertion.eq(check_manifest(sample), (), "manifest")
-    Assertion.eq(check_rules(sample), (), "rules")
-    Assertion.eq(check_primitives(sample), (), "primitives")
-    Assertion.eq(check_fixers(sample), (), "fixers")
-    Assertion.eq(check_frontend(sample.languages[0], {"a.smp": "LET x = 1\n# c\nprint \"s\"\n", "b.smp": b"\"open\n\xff"}), (), "frontend")
+    with restored_imports():
+        sample: Any = _sample()
+        Assertion.eq(check_manifest(sample), (), "manifest")
+        Assertion.eq(check_rules(sample), (), "rules")
+        Assertion.eq(check_primitives(sample), (), "primitives")
+        Assertion.eq(check_fixers(sample), (), "fixers")
+        Assertion.eq(check_frontend(sample.languages[0], {"a.smp": "LET x = 1\n# c\nprint \"s\"\n", "b.smp": b"\"open\n\xff"}), (), "frontend")
 
 
 def JT_kit_fake_addon() -> None:

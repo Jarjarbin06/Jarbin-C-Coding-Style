@@ -5,13 +5,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from sources.constants import STORE_TIME_FORMAT
+from sources.constants import HISTORY_SCHEMA_VERSION, STORE_TIME_FORMAT
 from sources.errors.usage import UsageError
 from sources.insights.store import ForgottenProject, HistoryStore, RunRecord, StoredRun
 
-
-# Version of the `history --json` output contract (plan 13, section 9.5).
-HISTORY_SCHEMA_VERSION: int = 2
 
 # Pattern of a duration given to --since: a number and a unit (minutes, hours, days, weeks).
 DURATION_PATTERN: re.Pattern[str] = re.compile(r"(\d+)([mhdw])")

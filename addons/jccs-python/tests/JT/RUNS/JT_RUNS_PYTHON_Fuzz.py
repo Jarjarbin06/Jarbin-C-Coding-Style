@@ -19,14 +19,14 @@ INSERTED: tuple[str, ...] = ("(", ")", "[", "]", "{", "}", "'", "\"", "\\", "\t"
 INTERNAL_ERROR: str = "internal error of the Python frontend"
 
 
-def _problems(text: str, label: str) -> list[str]:
+def _problems(text: str | bytes, label: str) -> list[str]:
     """
         Contract problems of the analysis of one input: internal error, lost text, wrong positions, nodes without tokens.
 
         Parameters
         ----------
-        text : str
-            Input text.
+        text : str | bytes
+            Input text, or raw bytes (decoded as JCCS decodes files).
         label : str
             Label for messages.
 
@@ -101,8 +101,7 @@ def JT_fuzz_random_bytes() -> None:
     for size in (1, 2, 5, 17, 64, 300):
         for _ in range(20):
             raw: bytes = bytes(generator.randrange(1, 256) for _ in range(size))
-            unit: Any = analyse(raw)
-            problems.extend(_problems(unit.source.text, f"random {raw!r}"))
+            problems.extend(_problems(raw, f"random {raw!r}"))
     Assertion(not problems, "; ".join(problems[:5]))
 
 

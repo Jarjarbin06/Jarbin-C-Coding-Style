@@ -18,6 +18,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
+from jccs_python.constants import ADDON_NAME, CLOSING_BRACKETS, EOL_PATTERN, FUNCTION_CLASSES, LAYOUT_KINDS, LINE_BREAK_KINDS
 from jccs_python.frontend import PythonUnit, module_index
 from jccs_python.settings import PythonSettings, read_settings
 
@@ -33,41 +34,23 @@ __all__ = [
 ]
 
 
-# Name of the addon, for `project_view(run).settings`.
-ADDON_NAME: str = "python"
-
 # Language of every primitive of this module.
 LANGUAGES: tuple[str, ...] = ("python",)
 
 # Parsed views kept in memory (one per distinct file text of the run; a run reads each text many times).
 CACHE_SIZE: int = 256
 
-# A physical line break, as `ast` counts lines.
-EOL_PATTERN: re.Pattern[str] = re.compile(r"\r\n|\r|\n")
-
-# Token kinds that carry no meaning for the positions of the checks.
-LAYOUT_TOKEN_KINDS: frozenset[str] = frozenset({"whitespace", "comment", "nl", "continuation", "indent", "dedent", "newline"})
-
 # Token kinds skipped after a semicolon to find what follows it on its line.
 GAP_TOKEN_KINDS: frozenset[str] = frozenset({"whitespace", "comment", "continuation"})
 
-# Token kinds that end a logical line.
-LINE_END_KINDS: frozenset[str] = frozenset({"newline", "nl"})
-
 # Opening brackets and the closing bracket of each.
 BRACKETS: Mapping[str, str] = {"(": ")", "[": "]", "{": "}"}
-
-# Closing brackets.
-CLOSING_BRACKETS: frozenset[str] = frozenset(BRACKETS.values())
 
 # `ast` fields of a statement that hold a body (a list of statements).
 BODY_FIELDS: tuple[str, ...] = ("body", "orelse", "finalbody")
 
 # Statement classes whose bodies define a new scope.
 SCOPE_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
-
-# Function definition classes.
-FUNCTION_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef)
 
 # Nodes that open a scope of their own below a statement (their names never bind in the enclosing scope).
 NESTED_SCOPE_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.ListComp, ast.SetComp,
@@ -293,7 +276,7 @@ class Code:
             self.starts.append(match.end())
         self.module: ast.Module | None = module
         self.tokens: tuple[Any, ...] = tuple(unit.tokens)
-        self.significant: list[Any] = [token for token in self.tokens if token.kind not in LAYOUT_TOKEN_KINDS and token.text]
+        self.significant: list[Any] = [token for token in self.tokens if token.kind not in LAYOUT_KINDS and token.text]
         self.offsets: list[int] = [token.offset for token in self.significant]
         self._parents: dict[int, ast.AST] | None = None
         self._matches: dict[int, int] | None = None
@@ -1200,7 +1183,7 @@ class Statements(_CodePrimitive):
                 if item.kind not in GAP_TOKEN_KINDS:
                     following = item
                     break
-            yield token, following is not None and following.kind not in LINE_END_KINDS and following.kind != "dedent"
+            yield token, following is not None and following.kind not in LINE_BREAK_KINDS and following.kind != "dedent"
 
     def _semicolon_compound(self, code: Code, path: str, parameters: Mapping[str, Any], context: Mapping[str, Any]) -> Iterator[Finding]:
         """

@@ -46,7 +46,8 @@ jccs test --filter selftest
 | `-f, --format <text\|json\|junit>` | `text`  | 2.0.0 |
 
 Report format: text (each test printed as soon as it has run, as [i/N], then a summary), json or junit for CI
-dashboards. `<format>` is one of `text`, `json`, `junit`.
+dashboards. A test that cannot run on this machine is SKIP and does not fail the run. `<format>` is one of `text`,
+`json`, `junit`.
 
 Example:
 
@@ -120,7 +121,7 @@ These flags of `jccs` are also accepted after `test`: [`-h`](global.md#-h), [`--
 
 | Exit code | Meaning                                    |
 |----------:|--------------------------------------------|
-| `0`       | Every test passed                          |
+| `0`       | Every test passed or was skipped           |
 | `84`      | At least one test failed                   |
 | `1`       | Internal error in **JCCS**                 |
 | `2`       | Bad command line                           |

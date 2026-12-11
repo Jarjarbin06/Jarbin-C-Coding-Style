@@ -1,9 +1,18 @@
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from sources.constants import PROJECT_PACKAGE
-from sources.ui.backend.rules import COPY_LIMIT, NOT_SELECTED, ChangeKind, ChangePreview, FileOutcome, ImportCheck, PendingChange, RulesModel, RuleView, SaveOutcome, Validation
-from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
+from sources.constants import COPY_LIMIT, NOT_SELECTED, PROJECT_PACKAGE, RELOAD_PROJECT, RELOAD_REPORT
+from sources.ui.backend.rules import (
+    ChangeKind,
+    ChangePreview,
+    FileOutcome,
+    ImportCheck,
+    PendingChange,
+    RulesModel,
+    RuleView,
+    SaveOutcome,
+    Validation,
+)
 from sources.ui.jobs import Job, JobKind, JobSpec
 from sources.ui.modals.dialogs import ChoiceModal, InputModal
 from sources.ui.modals.tools import FilePickerModal, Hunk
@@ -338,7 +347,7 @@ class RulesActions:
             None
                 Nothing.
         """
-        from sources.ui.backend.rules import SEVERITIES
+        from sources.constants import SEVERITY_NAMES
 
         pane: Pane = self._pane()
         if ref is None or ref.kind == "category" or not pane.can_write() or pane.model is None:
@@ -351,8 +360,8 @@ class RulesActions:
         else:
             key = "severity"
             current = pane.current_value(view.rule_id, key) or view.file_severity
-        index: int = max(0, min(len(SEVERITIES) - 1, SEVERITIES.index(current) + step))
-        target: str = SEVERITIES[index]
+        index: int = max(0, min(len(SEVERITY_NAMES) - 1, SEVERITY_NAMES.index(current) + step))
+        target: str = SEVERITY_NAMES[index]
         file_value: str | None = view.configured.get(key)
         inherited: str = view.file_severity if key == "severity" else (pane.current_value(view.rule_id, "severity") or view.check(ref.check_id).file_severity)  # type: ignore[union-attr]
         if file_value is None and target == inherited:
@@ -369,7 +378,7 @@ class RulesActions:
             str
                 The title.
         """
-        from sources.ui.tabs.rules.detail import EXAMPLE_MODE_TITLES
+        from sources.constants import EXAMPLE_MODE_TITLES
 
         return EXAMPLE_MODE_TITLES.get(self._pane().example_mode, "first pair")
 

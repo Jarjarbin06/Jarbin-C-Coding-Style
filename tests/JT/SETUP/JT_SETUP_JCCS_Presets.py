@@ -287,8 +287,8 @@ def JT_preset_refusals() -> None:
         Assertion(old is not None and "migrating-to-3.md" in (old.hint or ""), f"migration guide: {old}")
         badvalue = _error(lambda: load_preset("badvalue", gdir, Path(directory)))
         Assertion(f"badvalue.ini:6:" in str(badvalue), f"value error located: {badvalue}")
-        reserved: Path = _write(Path(directory) / "files", "reserved", "[preset]\nname = none\ndescription = R.\n")
-        Assertion("reserved" in str(_error(lambda: load_preset(str(reserved), gdir, Path(directory)))), "none is reserved")
+        blocked: Path = _write(Path(directory) / "files", "blocked", "[preset]\nname = none\ndescription = R.\n")
+        Assertion("'none' is reserved" in str(_error(lambda: load_preset(str(blocked), gdir, Path(directory)))), "none is reserved")
         for value in ("missing", "./missing.ini"):
             error = _error(lambda value=value: load_preset(value, gdir, Path(directory)))
             Assertion(isinstance(error, UnknownPresetError) and int(error.exit_code) == 2, f"{value}: {error}")
@@ -438,7 +438,8 @@ def JT_preset_addon_lookup() -> None:
         Assertion.eq(find_preset("demo:strict", None, base, addons), (folder / "strict.ini", PresetSource.ADDON), "addon preset")
         Assertion(find_preset("demo:strict", None, base) is None and find_preset("demo:none", None, base, addons) is None
                   and find_preset("other:strict", None, base, addons) is None, "unknown addon preset found")
-        Assertion.eq(find_preset("jccs:epitech", None, base), find_preset("epitech", None, base), "jccs: prefix")
+        Assertion.eq(find_preset("jccs:epitech", None, base), (preset_module.BUILTIN_PRESETS_DIRECTORY / "epitech.ini", PresetSource.BUILTIN), "jccs: prefix")
+        Assertion.eq(find_preset("epitech", None, base), (preset_module.BUILTIN_PRESETS_DIRECTORY / "epitech.ini", PresetSource.BUILTIN), "bare vanilla name")
         strict = load_preset("demo:strict", None, base, addons)
         Assertion.eq((strict.name, strict.source, strict.chain, strict.addons), ("demo:strict", PresetSource.ADDON, ("demo:strict",), ("demo", "dep")), "strict")
         chained = load_preset("demo:base", None, base, addons)

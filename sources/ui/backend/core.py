@@ -4,23 +4,26 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sources.configs.project import GlobalConfig, find_project_root, load_global_config
-from sources.constants import GLOBAL_CONFIG_FILE_NAME, MIGRATION_GUIDE, PROJECT_DIRECTORY_NAME
+from sources.constants import (
+    CONSOLE_HISTORY_FILE_NAME,
+    GLOBAL_CONFIG_FILE_NAME,
+    MIGRATION_GUIDE,
+    PROJECT_DIRECTORY_NAME,
+    UI_DIRECTORY_NAME,
+    UI_STATE_FILE_NAME,
+)
 from sources.errors.base import JccsError, error_message
 from sources.insights.store import global_directory
 from sources.services import Services
 from sources.ui.children import ChildLauncher
 from sources.ui.jobs import JobContext, JobResult
-from sources.ui.state import CONSOLE_HISTORY_FILE_NAME, STATE_FILE_NAME, UI_DIRECTORY_NAME
 
 
 # Parts of the loader messages that refuse a configuration of JCCS 2.x: an old schema, or a bare 2.x rule ID
 # (ui/10 E139, plan 22 SET-11).
 MIGRATION_MARKERS: tuple[str, ...] = ("is from JCCS 2.x", "is not a rule ID in JCCS 3.0.0")
 
-# Banner of a configuration of JCCS 2.x (ui/10 E139).
-MIGRATION_BANNER: str = "Configuration from JCCS 2.x: rule IDs changed in 3.0.0. See the migration guide."
-
-__all__ = ["MIGRATION_BANNER", "MIGRATION_GUIDE", "MIGRATION_MARKERS", "CoreBackend", "GlobalInfo", "from_jccs_2"]
+__all__ = ["MIGRATION_GUIDE", "MIGRATION_MARKERS", "CoreBackend", "GlobalInfo", "from_jccs_2"]
 
 
 def from_jccs_2(message: str | None) -> bool:
@@ -146,7 +149,7 @@ class CoreBackend:
         """
         if info.directory is None or info.problem is not None:
             return None
-        return info.directory / UI_DIRECTORY_NAME / STATE_FILE_NAME
+        return info.directory / UI_DIRECTORY_NAME / UI_STATE_FILE_NAME
 
     def console_history_file(self, info: GlobalInfo) -> Path | None:
         """

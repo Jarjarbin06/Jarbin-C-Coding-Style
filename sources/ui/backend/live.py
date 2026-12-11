@@ -20,12 +20,6 @@ from sources.ui.backend.core import CoreBackend
 from sources.ui.jobs import JobContext, JobResult
 
 
-# Range of the Interval field, in seconds (ui/05 section 4.4, W1).
-INTERVAL_RANGE: tuple[float, float] = (0.1, 10.0)
-
-# Range of the Debounce field, in seconds (ui/05 section 4.4, W2).
-DEBOUNCE_RANGE: tuple[float, float] = (0.0, 5.0)
-
 # Longest effective interval of the auto back-off, in seconds (ui/05 UIL-06).
 BACKOFF_MAX_INTERVAL: float = 10.0
 
@@ -47,12 +41,6 @@ HOOK_KILL_GRACE: float = 2.0
 # Longest wait of the live job between two looks at its commands, in seconds.
 LIVE_WAIT_SLICE: float = 0.05
 
-# Default path of the JSON lines export, relative to the project root (ui/05 section 8.1).
-DEFAULT_JSON_PATH: str = ".JCCS/live.jsonl"
-
-# Watched files and poll seconds above which the state part suggests exclude globs (ui/05 section 4.5).
-LARGE_TREE: tuple[int, float] = (5000, 0.05)
-
 # Shell of the on-change hook: the only shell the UI runs (ui/05 section 7.2, plan 02 INVARIANT).
 HOOK_SHELL: tuple[str, ...] = ("/bin/sh", "-c")
 
@@ -61,9 +49,6 @@ GIT_MARKERS: tuple[str, ...] = ("index.lock", "rebase-merge", "rebase-apply", "M
 
 # Longest wait of a live run for a git operation, in seconds (ui/10 E79, UIE-13).
 GIT_WAIT: float = 30.0
-
-# Flags of a check command line that live runs never take: live mode never applies a fix (plan 17, FIX-11).
-NEVER_IN_LIVE: frozenset[str] = frozenset({"--fix", "--diff", "-i", "--interactive", "--rollback", "--no-backup"})
 
 
 class LiveState(StrEnum):

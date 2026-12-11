@@ -6,9 +6,10 @@ from pathlib import Path
 from sources.cli.completion import CommandCompletion, collect_commands
 from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
-from sources.constants import PROGRAM_NAME, ROOT_COMMAND
+from sources.constants import PROGRAM_NAME, RELOAD_HISTORY, RELOAD_INSTALL, RELOAD_PROJECT, RELOAD_REPORT, ROOT_COMMAND
 from sources.enums import ExitCode
 from sources.errors.base import JccsError
+from sources.errors.ui import ConsoleRefused
 from sources.ui.jobs import JobContext, JobKind, JobResult, JobSpec, LockGroup
 
 
@@ -21,18 +22,6 @@ CHILD_COMMANDS: frozenset[str] = frozenset({"test", "update"})
 # `rule` flags that write a file (ui/02 section 3).
 RULE_WRITE_FLAGS: tuple[str, ...] = ("set", "enable", "disable", "create", "delete", "reset", "duplicate", "import_rule")
 
-# What each reload tag means for the app (ui/02 section 7).
-RELOAD_REPORT: str = "report"
-RELOAD_PROJECT: str = "project"
-RELOAD_HISTORY: str = "history"
-RELOAD_INSTALL: str = "install"
-
-
-class ConsoleRefused(Exception):
-    """
-        A console line cannot run (`jccs ui` inside the UI, empty line, bad quoting).
-        (Exception)
-    """
 
 
 @dataclass(frozen=True, slots=True)

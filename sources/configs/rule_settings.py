@@ -3,7 +3,7 @@ from collections.abc import Iterable
 
 from sources.configs.editor import IniEditor
 from sources.configs.project import ProjectConfig, RuleSettings
-from sources.constants import CHECK_SETTING_KEYS, RULE_SETTING_KEYS
+from sources.constants import CHECK_SETTING_KEYS, OVERRIDE_SECTION_PREFIX, RULE_SECTION_PREFIX, RULE_SETTING_KEYS
 from sources.errors.usage import UsageError, ValueConversionError
 from sources.rules.arguments import ArgumentSpec, split_list
 from sources.rules.catalog import RuleCatalog, rule_in_scope
@@ -11,12 +11,6 @@ from sources.rules.definition import RuleDefinition
 from sources.rules.payload import RuleState
 from sources.rules.rulesets import RulesetSelection
 
-
-# Prefix of per-rule sections of the project config.
-RULE_SECTION: str = "rule:"
-
-# Prefix of path-scoped override sections of the project config.
-OVERRIDE_SECTION: str = "override:"
 
 # Keys of an `[override:<glob>]` section that hold selectors.
 OVERRIDE_LIST_KEYS: tuple[str, ...] = ("enable", "disable")
@@ -125,8 +119,8 @@ def section_name(config: ProjectConfig, rule: RuleDefinition) -> str:
     """
     for written in config.rules:
         if written in rule.selectors:
-            return RULE_SECTION + written
-    return RULE_SECTION + rule.id
+            return RULE_SECTION_PREFIX + written
+    return RULE_SECTION_PREFIX + rule.id
 
 
 def setting_spec(rule: RuleDefinition, key: str) -> ArgumentSpec:
@@ -335,7 +329,7 @@ def reset_rule(editor: IniEditor, config: ProjectConfig, selectors: Iterable[str
             The sections removed.
     """
     names: set[str] = set(selectors)
-    sections: list[str] = [RULE_SECTION + written for written in config.rules if written in names]
+    sections: list[str] = [RULE_SECTION_PREFIX + written for written in config.rules if written in names]
     for section in sections:
         editor.remove_section(section)
     return sections
@@ -358,7 +352,7 @@ def rule_sections(config: ProjectConfig, selectors: Iterable[str]) -> list[str]:
             The section names.
     """
     names: set[str] = set(selectors)
-    return [RULE_SECTION + written for written in config.rules if written in names]
+    return [RULE_SECTION_PREFIX + written for written in config.rules if written in names]
 
 
 def override_selectors(editor: IniEditor, glob: str, key: str) -> list[str]:
@@ -379,7 +373,7 @@ def override_selectors(editor: IniEditor, glob: str, key: str) -> list[str]:
         list[str]
             The selectors, empty when the section or the key is missing.
     """
-    raw: str | None = editor.get(OVERRIDE_SECTION + glob, key)
+    raw: str | None = editor.get(OVERRIDE_SECTION_PREFIX + glob, key)
     return split_list(raw) if raw else []
 
 
@@ -413,7 +407,7 @@ def add_override_selector(editor: IniEditor, glob: str, key: str, selector: str)
     selectors: list[str] = override_selectors(editor, glob, key)
     if selector in selectors:
         return False
-    editor.set(OVERRIDE_SECTION + glob, key, LIST_SEPARATOR.join([*selectors, selector]))
+    editor.set(OVERRIDE_SECTION_PREFIX + glob, key, LIST_SEPARATOR.join([*selectors, selector]))
     return True
 
 
@@ -444,7 +438,7 @@ def remove_override_selector(editor: IniEditor, glob: str, key: str, selector: s
             The key is not `enable` or `disable`, or the glob is empty.
     """
     _check_override(glob, key)
-    section: str = OVERRIDE_SECTION + glob
+    section: str = OVERRIDE_SECTION_PREFIX + glob
     selectors: list[str] = override_selectors(editor, glob, key)
     if selector not in selectors:
         return False

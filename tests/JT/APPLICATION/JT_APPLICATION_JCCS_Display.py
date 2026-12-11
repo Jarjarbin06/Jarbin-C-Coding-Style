@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -80,7 +81,7 @@ def _run(argv: list[str], cwd: Path, env: dict[str, str]) -> tuple[int, str, str
     """
     out: io.StringIO = io.StringIO()
     err: io.StringIO = io.StringIO()
-    code: int = main(argv, Services(io.StringIO(), out, err, env, cwd))
+    code: int = main(argv, Services(io.StringIO(), out, err, env, cwd, addon_candidates=()))
     return code, out.getvalue(), err.getvalue()
 
 
@@ -109,7 +110,7 @@ def JT_group_by_layouts() -> None:
         config.write_text(config.read_text(encoding="utf-8").replace("group_by = file", "group_by = severity"), encoding="utf-8")
         _, out, _ = _run(["check", "--no-history", "--report", "text:report.txt"], root, env)
         Assertion(out.startswith("major (4)") and (root / "report.txt").read_text(encoding="utf-8").startswith("major (4)"), "config key")
-        _, out, _ = _run(["check", "--no-history", "--group-by", "file", "-f", "json"], root, env)
+        Assertion.eq(_run(["check", "--no-history", "--group-by", "file", "-f", "json"], root, env)[0], int(ExitCode.USAGE), "--group-by with json (K20)")
         Assertion.eq(_run(["check", "--no-history", "-f", "json"], root, env)[0], 84, "config key never refused with json (K20)")
 
 
@@ -129,7 +130,8 @@ def JT_top_and_refusals() -> None:
         Assertion("a.c:" in out and "\nb.c:" not in out and "... 1 more files hidden (--top 1)" in out, out)
         Assertion("Findings: 14 (" in out, "the summary counts every finding")
         code, out, _ = _run(["check", "--no-history", "--group-by", "rule", "--top", "2"], root, env)
-        Assertion("... 4 more rules hidden (--top 2)" in out and out.count(" (") >= 2, out)
+        blocks: list[str] = re.findall(r"^\S+ \S+ \(\d+\)$", out, re.MULTILINE)
+        Assertion("... 4 more rules hidden (--top 2)" in out and len(blocks) == 2, out)
         for argv in (["--group-by", "rule", "-f", "json"], ["--top", "2", "-f", "sarif"], ["--group-by", "rule", "--summary-only"],
                      ["--top", "1", "--super-silent"], ["--top", "0"], ["--group-by", "line"]):
             Assertion.eq(_run(["check", "--no-history", *argv], root, env)[0], int(ExitCode.USAGE), f"{argv}")
@@ -156,7 +158,7 @@ def JT_since_last() -> None:
         (root / "a.c").write_text(FILES["a.c"] + "void h(){}\n", encoding="utf-8")
         code, out, err = _run(["check", "--since-last", "--no-history"], root, env)
         Assertion.eq(code, 84, "exit code of every finding")
-        Assertion("a.c:3:" in out and "b.c:1:9" not in out and "\nNew: 5  Fixed: " in out, out)
+        Assertion("a.c:3:" in out and "a.c:1:" not in out and "a.c:2:" not in out and "\nNew: 5  Fixed: " in out, out)
         fixed: int = int(out.split("Fixed: ")[1].split()[0])
         Assertion(fixed >= 2, f"b.c findings fixed: {fixed}")
         code, out, _ = _run(["check", "--since-last", "--no-history", "-f", "json"], root, env)
@@ -187,13 +189,13 @@ def JT_interactive_fix() -> None:
         (root / "b.c").write_text("int f(void)\n{\n    return 1;  \n}\n", encoding="utf-8")
         out: TerminalStream = TerminalStream()
         err: io.StringIO = io.StringIO()
-        code: int = main(["check", "--fix", "-i", "--no-history"], Services(TerminalStream("?\nn\na\nq\n"), out, err, env, root))
+        code: int = main(["check", "--fix", "-i", "--no-history"], Services(TerminalStream("?\nn\na\nq\n"), out, err, env, root, addon_candidates=()))
         Assertion.eq(code, 84, f"exit on the remaining findings: {err.getvalue()}")
         Assertion("Apply? [y]es [n]o [a]ll in file [A]ll [q]uit [?]help" in err.getvalue() and "a: apply this fix and every remaining fix" in err.getvalue(), "prompt and help")
         Assertion.eq((root / "a.c").read_text(encoding="utf-8"), "int main(void)\n{\n    return 0;   \n}\n\n", "n kept the trailing spaces, a fixed the rest")
         Assertion.eq((root / "b.c").read_text(encoding="utf-8"), "int f(void)\n{\n    return 1;  \n}\n", "q stopped before b.c")
         Assertion(any((root / ".JCCS" / "fix-journal").iterdir()), "journal of the accepted fixes")
-        main(["check", "--fix", "-i", "--no-history"], Services(TerminalStream(""), TerminalStream(), io.StringIO(), env, root))
+        main(["check", "--fix", "-i", "--no-history"], Services(TerminalStream(""), TerminalStream(), io.StringIO(), env, root, addon_candidates=()))
         Assertion.eq((root / "b.c").read_text(encoding="utf-8"), "int f(void)\n{\n    return 1;  \n}\n", "end of input is q")
         for argv in (["-i"], ["--fix", "-i", "--diff"], ["--fix", "-i", "--ci"]):
             Assertion.eq(_run(["check", *argv], root, env)[0], int(ExitCode.USAGE), f"{argv}")

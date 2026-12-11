@@ -14,17 +14,24 @@ from textual.widget import Widget
 from textual.widgets import Button, DataTable, OptionList, Static
 from textual.widgets.option_list import Option
 
-from sources.ui.backend.core import MIGRATION_BANNER, MIGRATION_GUIDE, from_jccs_2
-from sources.ui.backend.project import (
+from sources.constants import (
+    CONFIG_SCOPE_GLOBAL,
     DISK_CHANGED,
     DISK_DELETED,
     DISK_SAME,
     DISK_UNREADABLE,
     EPITECH_LIMITS,
+    FILE_PROJECT,
+    MIGRATION_BANNER,
+    NOT_SET_UP_KEY,
+    RELOAD_PROJECT,
+    RELOAD_REPORT,
+)
+from sources.ui.backend.core import MIGRATION_GUIDE, from_jccs_2
+from sources.ui.backend.project import (
     OVERRIDE_SECTION_PREFIX,
     PROJECT_CONFIG_VERSION,
     RULE_SECTION_PREFIX,
-    SCOPE_GLOBAL,
     ConfigDraft,
     FieldInfo,
     SaveResult,
@@ -33,7 +40,6 @@ from sources.ui.backend.project import (
     read_disk,
     text_hash,
 )
-from sources.ui.console.runner import RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState, LockGroup
 from sources.ui.modals.dialogs import ChoiceModal, ConfirmModal, InputModal
 from sources.ui.modals.tools import DiffPreviewModal, FilePickerModal, Hunk
@@ -41,7 +47,6 @@ from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import textual_bindings
 from sources.ui.tabs.project.common import ListEditModal, TextModal, plain, shown_path
 from sources.ui.tabs.project.keys import CONFIGURATION_KEYS
-from sources.ui.tabs.projects.opening import NOT_SET_UP_KEY
 from sources.ui.text import plural, seconds
 from sources.ui.widgets.ini_editor import IniTextArea
 
@@ -53,7 +58,6 @@ if TYPE_CHECKING:
 VALIDATION_DELAY: float = 0.3
 
 # Kinds of the file selector (`f`).
-FILE_PROJECT: str = "project"
 FILE_GLOBAL: str = "global"
 
 # Location prefix of a loader message (`<path>:<line>:`).
@@ -251,7 +255,7 @@ class ConfigurationView(Vertical):
         session: Any = self.jccs.session
         if self.file_kind == FILE_PROJECT and (session.root is not None or session.config_file is not None):
             return backend.config_path(session.root, session.config_file)
-        return backend.global_config_path(), SCOPE_GLOBAL
+        return backend.global_config_path(), CONFIG_SCOPE_GLOBAL
 
     def load(self) -> None:
         """
@@ -287,7 +291,7 @@ class ConfigurationView(Vertical):
                 if self.target()[0] == path:
                     self.draft = self.drafts[path]
                     self.disk = DISK_SAME
-                    if self.jccs.session.config_error is not None and scope != SCOPE_GLOBAL:
+                    if self.jccs.session.config_error is not None and scope != CONFIG_SCOPE_GLOBAL:
                         self.draft.raw_mode = True
                     self.render_all()
                     self.schedule_validation(0.0)
@@ -359,7 +363,7 @@ class ConfigurationView(Vertical):
         save.disabled = draft is None or bool(draft.problems) or self.read_only() is not None or self.saving
         absent: Static = self.query_one("#config-absent", Static)
         if draft is not None and draft.base_text is None:
-            absent.update(ABSENT_GLOBAL_TEXT if draft.scope == SCOPE_GLOBAL else ABSENT_TEXT)
+            absent.update(ABSENT_GLOBAL_TEXT if draft.scope == CONFIG_SCOPE_GLOBAL else ABSENT_TEXT)
             absent.display = True
         elif draft is None:
             absent.update("No configuration file to edit: open a project, or set HOME or JCCS_GLOBAL_DIR for the global file.")
@@ -418,7 +422,7 @@ class ConfigurationView(Vertical):
             title.update("")
             return
         global_text: str | None = None
-        if draft.scope != SCOPE_GLOBAL:
+        if draft.scope != CONFIG_SCOPE_GLOBAL:
             global_path: Path | None = self.jccs.backend.project.global_config_path()
             global_draft: ConfigDraft | None = self.drafts.get(global_path) if global_path is not None else None
             global_text = global_draft.start_text if global_draft is not None else self._global_text(global_path)
@@ -430,7 +434,7 @@ class ConfigurationView(Vertical):
             actions = ["alt+up/down move", "T test glob", "delete remove"]
         elif self.section == "limits":
             actions = ["L Epitech TA values"]
-        elif self.section == "jccs" and draft.scope != SCOPE_GLOBAL and self._schema_below_current():
+        elif self.section == "jccs" and draft.scope != CONFIG_SCOPE_GLOBAL and self._schema_below_current():
             actions = [f"U upgrade to schema {PROJECT_CONFIG_VERSION}"]
         title.update(f"[{self.section}]" + (f"   {'   '.join(actions)}" if actions else ""))
         for field in self._fields:
@@ -575,13 +579,13 @@ class ConfigurationView(Vertical):
         if read_only is not None:
             self.show_banner(read_only, "error")
             return
-        if draft.scope != SCOPE_GLOBAL and from_jccs_2(session.config_error):
+        if draft.scope != CONFIG_SCOPE_GLOBAL and from_jccs_2(session.config_error):
             self.show_banner(f"{MIGRATION_BANNER} {session.config_error}", "error", migration=True)
             return
-        if draft.scope != SCOPE_GLOBAL and session.config_error is not None:
+        if draft.scope != CONFIG_SCOPE_GLOBAL and session.config_error is not None:
             self.show_banner(f"Configuration invalid: {session.config_error}. Fix it here or in your editor; jccs ui checks again on save.", "error")
             return
-        if draft.scope == SCOPE_GLOBAL and self.jccs.global_info.config_problem:
+        if draft.scope == CONFIG_SCOPE_GLOBAL and self.jccs.global_info.config_problem:
             self.show_banner(f"Ignored by every command: {self.jccs.global_info.config_problem}", "error")
             return
         self.show_banner(None)
@@ -1051,7 +1055,7 @@ class ConfigurationView(Vertical):
         backend: Any = self.jccs.backend.project
         path, scope, text, base_hash, root = draft.path, draft.scope, draft.text, draft.base_hash, self.jccs.session.root
         count: int = len(draft.changes)
-        reloads: frozenset[str] = frozenset({RELOAD_PROJECT}) if scope == SCOPE_GLOBAL else frozenset({RELOAD_PROJECT, RELOAD_REPORT})
+        reloads: frozenset[str] = frozenset({RELOAD_PROJECT}) if scope == CONFIG_SCOPE_GLOBAL else frozenset({RELOAD_PROJECT, RELOAD_REPORT})
         self.saving = True
         self.render_toolbar()
 
@@ -1076,7 +1080,7 @@ class ConfigurationView(Vertical):
                 return
             draft.restart(result.text)
             self.disk = DISK_SAME
-            if scope == SCOPE_GLOBAL:
+            if scope == CONFIG_SCOPE_GLOBAL:
                 self.jccs.global_info = self.jccs.backend.core.global_info()
             elif self.jccs.session.extra.get(NOT_SET_UP_KEY):
                 self.jccs.session.extra.pop(NOT_SET_UP_KEY, None)
@@ -1102,7 +1106,7 @@ class ConfigurationView(Vertical):
             path : Path
                 Configuration file.
             scope : str
-                SCOPE_PROJECT, SCOPE_CONFIG_ARGUMENT or SCOPE_GLOBAL.
+                SCOPE_PROJECT, SCOPE_CONFIG_ARGUMENT or CONFIG_SCOPE_GLOBAL.
             description : str
                 What changes (undo history, diff title).
             change : Callable[[ConfigDraft], bool]
@@ -1448,7 +1452,7 @@ class ConfigurationView(Vertical):
                 Nothing.
         """
         draft: ConfigDraft | None = self.draft
-        if draft is None or draft.scope == SCOPE_GLOBAL:
+        if draft is None or draft.scope == CONFIG_SCOPE_GLOBAL:
             self.jccs.toast("Rule sections belong to the project file.", "warning")
             return
         backend: Any = self.jccs.backend.project
@@ -1482,7 +1486,7 @@ class ConfigurationView(Vertical):
                 Nothing.
         """
         draft: ConfigDraft | None = self.draft
-        if draft is None or draft.scope == SCOPE_GLOBAL:
+        if draft is None or draft.scope == CONFIG_SCOPE_GLOBAL:
             self.jccs.toast("Overrides belong to the project file.", "warning")
             return
 
@@ -1579,7 +1583,7 @@ class ConfigurationView(Vertical):
                 Nothing.
         """
         draft: ConfigDraft | None = self.draft
-        if draft is None or draft.scope == SCOPE_GLOBAL:
+        if draft is None or draft.scope == CONFIG_SCOPE_GLOBAL:
             return
         if draft.set_many("limits", list(EPITECH_LIMITS), "[limits] Epitech TA values"):
             self.section = "limits"
@@ -1595,7 +1599,7 @@ class ConfigurationView(Vertical):
                 Nothing.
         """
         draft: ConfigDraft | None = self.draft
-        if draft is None or draft.scope == SCOPE_GLOBAL:
+        if draft is None or draft.scope == CONFIG_SCOPE_GLOBAL:
             return
         if draft.set_value("jccs", "version", str(PROJECT_CONFIG_VERSION)):
             self.jccs.toast(f"Version {PROJECT_CONFIG_VERSION} pending: JCCS older than 3.0.0 refuses a schema {PROJECT_CONFIG_VERSION} file.")

@@ -11,15 +11,16 @@ from textual.timer import Timer
 from textual.widgets import OptionList, Static
 from textual.widgets.option_list import Option
 
+from sources.constants import SEVERITY_LETTERS, STALE_FILES
 from sources.ui.widgets.check_tile import PlainText
-from sources.ui.backend.check import SEVERITY_LETTERS, FindingRow, ReportModel
+from sources.ui.backend.check import FindingRow, ReportModel
 from sources.ui.jobs import JobKind, JobSpec
 from sources.ui.keymap import keys_of
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import MenuEntry, textual_bindings
 from sources.ui.tabs.findings import actions
 from sources.ui.tabs.findings.keys import KEYS, SCOPE_FILE
-from sources.ui.tabs.findings.model import STALE_FILES, current_model, mark_stale, sort_rows, view_filters
+from sources.ui.tabs.findings.model import current_model, mark_stale, sort_rows, view_filters
 from sources.ui.text import plural
 from sources.ui.widgets.file_source import FileSource
 

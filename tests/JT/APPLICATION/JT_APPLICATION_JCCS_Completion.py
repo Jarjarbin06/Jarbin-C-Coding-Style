@@ -13,7 +13,7 @@ from sources.constants import BACKUP_ORIGIN_FILE_NAME, PROJECT_BACKUPS_DIRECTORY
 from sources.services import Services
 from sources.enums import Shell
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
-from tests.JT.helpers import expect_error, suite_exit_code
+from tests.JT.helpers import expect_error, program_command, require, suite_exit_code
 
 
 # Bash harness: completes the words given as arguments and prints the candidates on one line.
@@ -88,7 +88,7 @@ def _complete(shell: str, words: list[str], cwd: Path, env: dict[str, str] | Non
     harness: Path = cwd / f"harness.{shell}"
     harness.write_text(BASH_HARNESS if shell == "bash" else ZSH_HARNESS, encoding="utf-8")
     arguments: list[str] = ["bash", str(harness)] if shell == "bash" else ["zsh", "-f", str(harness)]
-    output = subprocess.run([*arguments, str(script), *words], cwd=cwd, capture_output=True, text=True, check=False, env={**os.environ, **(env or {})}).stdout
+    output = subprocess.run([*arguments, str(script), *words], cwd=cwd, capture_output=True, text=True, check=False, env={"HOME": str(cwd), "PATH": os.environ.get("PATH", "/usr/bin:/bin"), **(env or {})}).stdout
     return " ".join(sorted(output.split()))
 
 
@@ -190,18 +190,33 @@ def JT_completion_shells() -> None:
             Assertion(not canary.exists(), f"{shell}: command line executed")
 
 
-# Zsh driver: starts an interactive zsh with compinit and the script in $fpath, types the words given as
-# argument followed by a tab, and prints what the terminal shows.
+# Zsh driver: starts an interactive zsh with compinit and the script in $fpath, types the words given as second
+# argument followed by a tab, and prints what the terminal shows. It polls the terminal instead of sleeping: it stops
+# once the screen contains the pattern given as third argument and nothing new arrived for a short while, or at a
+# deadline (10 s), so a slow machine only waits longer.
 ZSH_COMPSYS_DRIVER: str = """
 zmodload zsh/zpty || exit 3
+typeset -F SECONDS
+float deadline
+integer quiet
+typeset screen= chunk=
+drain() {
+    quiet=0
+    deadline=$(( SECONDS + 10 ))
+    while (( SECONDS < deadline )); do
+        if zpty -r -t z chunk; then screen+=$chunk; quiet=0; else (( quiet++ )); fi
+        [[ $screen == *${~1}* ]] && (( quiet >= 6 )) && return 0
+        sleep 0.05
+    done
+}
 zpty -b z "env HOME=$1 ZDOTDIR=$1 TERM=dumb zsh -f -i"
 zpty -w z "PS1='> '; fpath=($1/functions \\$fpath); autoload -Uz compinit; compinit -u -D; jccs() { :; }; cd $1/project; print READY"
 zpty -r -m z out '*READY*'
-sleep 0.5
-zpty -r -t z out
+drain '>'
+screen=
 zpty -w -n z "$2"$'\\t'
-sleep 1.5
-while zpty -r -t z out; do print -rn -- "$out"; done
+drain "$3"
+print -rn -- "$screen"
 zpty -d z
 """
 
@@ -216,9 +231,6 @@ def JT_completion_zsh_compsys() -> None:
         None
             Nothing.
     """
-    if shutil.which("zsh") is None:
-        Assertion(True, "zsh not installed: skipped")
-        return
     with tempfile.TemporaryDirectory() as directory:
         home = Path(directory)
         (home / "functions").mkdir()
@@ -226,17 +238,17 @@ def JT_completion_zsh_compsys() -> None:
         (home / "functions" / "_jccs").write_text(generate_completion(ROOT_COMMAND, Shell.ZSH), encoding="utf-8")
         driver: Path = home / "driver.zsh"
         driver.write_text(ZSH_COMPSYS_DRIVER, encoding="utf-8")
-        result = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs check "], capture_output=True, text=True, check=False, timeout=30)
+        result = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs check ", "jccs check src/"], capture_output=True, text=True, check=False, timeout=30)
         if result.returncode == 3:
             Assertion(True, "zsh/zpty not available: skipped")
             return
         screen: str = result.stdout + result.stderr
         Assertion("no matches found" not in screen and "(eval)" not in screen, f"zsh completion error: {screen!r}")
         Assertion("jccs check src/" in screen, f"file not completed: {screen!r}")
-        menu = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs -"], capture_output=True, text=True, check=False, timeout=30)
+        menu = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs -", "-- options --"], capture_output=True, text=True, check=False, timeout=30)
         plain: str = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", menu.stdout + menu.stderr)
         Assertion("-- options --" in plain, f"zsh group header missing: {plain!r}")
-        init = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs init --"], capture_output=True, text=True, check=False, timeout=30)
+        init = subprocess.run(["zsh", "-f", str(driver), str(home), "jccs init --", "-- global options --"], capture_output=True, text=True, check=False, timeout=30)
         listed: str = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", init.stdout + init.stderr)
         Assertion("-- options --" in listed and "-- global options --" in listed, f"zsh global group missing: {listed!r}")
         own_part, _, global_part = listed.partition("-- global options --")
@@ -303,9 +315,6 @@ def JT_completion_zsh_aliases() -> None:
         None
             Nothing.
     """
-    if shutil.which("zsh") is None:
-        Assertion(True, "zsh not available: skipped")
-        return
     with tempfile.TemporaryDirectory() as directory:
         cwd = Path(directory)
         every: list[str] = _complete("zsh", ["jccs", "history", ""], cwd).split()
@@ -354,10 +363,13 @@ def JT_completion_watch_groups() -> None:
         None
             Nothing.
     """
-    if shutil.which("zsh") is None:
-        return
     with tempfile.TemporaryDirectory() as directory:
         cwd = Path(directory)
+        if shutil.which("bash") is not None:
+            Assertion.eq(_complete("bash", ["jccs", "watch", "--fail"], cwd), "--fail-on", "bash offers check flags")
+        if shutil.which("zsh") is None:
+            Assertion(True, "zsh not installed: skipped")
+            return
         script: Path = cwd / "completion.zsh"
         script.write_text(generate_completion(ROOT_COMMAND, Shell.ZSH), encoding="utf-8")
         harness: Path = cwd / "harness.zsh"
@@ -376,7 +388,6 @@ def JT_completion_watch_groups() -> None:
         check_output: list[str] = subprocess.run(["zsh", "-f", str(harness), str(script), "jccs", "check", "--"], cwd=cwd, capture_output=True,
                                                  text=True, check=False).stdout.split()
         Assertion("group:check" not in check_output and "group:global" in check_output, f"check: own and global groups only: {check_output}")
-    Assertion.eq(_complete("bash", ["jccs", "watch", "--fail"], Path(tempfile.gettempdir())), "--fail-on", "bash offers check flags")
 
 
 def JT_completion_commands() -> None:
@@ -494,7 +505,7 @@ def JT_completion_every_flag() -> None:
                 Assertion(not missing and not unknown, f"{shell} {' '.join(words)}: missing {missing}, unknown {sorted(unknown)}")
                 for flag in flags:
                     choices = flag.values[0].choices if flag.values else None
-                    if choices and shell == "bash":
+                    if choices:
                         values: set[str] = set(_complete(shell, [*words, flag.tokens[-1], ""], cwd).split())
                         Assertion(set(choices) <= values, f"{shell} {' '.join(words)} {flag.tokens[-1]}: {sorted(choices)} not all offered ({sorted(values)})")
 
@@ -642,6 +653,8 @@ def JT_completion_addon_rules() -> None:
 # Test group of sources/cli/completion.py.
 JTT_JCCS_APPLICATION_Completion: JarTest = JarTest()
 JTT_JCCS_APPLICATION_Completion.fetch()
+require(JTT_JCCS_APPLICATION_Completion, "JT_completion_zsh_compsys", program_command("zsh"))
+require(JTT_JCCS_APPLICATION_Completion, "JT_completion_zsh_aliases", program_command("zsh"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION_Completion.run()

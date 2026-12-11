@@ -6,9 +6,12 @@ from types import MappingProxyType
 
 from sources.configs.project import load_config_text
 from sources.constants import (
+    BUILTIN_PACKAGE,
     BUILTIN_PRESETS_DIRECTORY,
+    COMMENT_PREFIXES,
     GLOBAL_PRESETS_DIRECTORY_NAME,
     NO_PRESET,
+    PACKAGE_SEPARATOR,
     PRESET_EXTENDS_DEPTH,
     PRESET_FILE_SUFFIX,
     PRESET_KEYS,
@@ -25,16 +28,6 @@ from sources.errors.config import ConfigError, PresetError
 from sources.errors.usage import UnknownPresetError, ValueConversionError
 from sources.rules.arguments import ArgumentSpec
 from sources.utils.versions import check_constraint
-
-
-# Characters starting a comment line.
-COMMENT_PREFIXES: tuple[str, ...] = ("#", ";")
-
-# Package of the vanilla presets: `jccs:<preset>` names a built-in or global preset (plan 18, section 7.5).
-VANILLA_PACKAGE: str = "jccs"
-
-# Separator of the package and the preset in a qualified preset name (`python:strict`).
-PACKAGE_SEPARATOR: str = ":"
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,7 +423,7 @@ def find_preset(value: str, global_directory: Path | None, relative_to: Path, ad
         path: Path = (relative_to / Path(value).expanduser()).resolve()
         return (path, PresetSource.FILE) if path.is_file() else None
     package, separator, bare = value.partition(PACKAGE_SEPARATOR)
-    if separator and package != VANILLA_PACKAGE:
+    if separator and package != BUILTIN_PACKAGE:
         owner: AddonPresets | None = next((item for item in addons if item.addon == package), None)
         if owner is None or not PRESET_NAME_PATTERN.fullmatch(bare) or not (owner.directory / f"{bare}{PRESET_FILE_SUFFIX}").is_file():
             return None

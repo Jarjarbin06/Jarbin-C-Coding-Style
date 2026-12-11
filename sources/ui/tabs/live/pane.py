@@ -5,12 +5,12 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widget import Widget
 from textual.widgets import Button, Checkbox, DataTable, Input, Label, Select, Static
 
+from sources.constants import EVENT_LIVE, NOTIFY_CHOICES
 from sources.ui.jobs import Job, JobKind, JobResult, JobSpec, JobState
-from sources.ui.session import EVENT_LIVE
 from sources.ui.shell.bars import Banner
 from sources.ui.shell.tab import MenuEntry, PaletteEntry, TabPane, textual_bindings
 from sources.ui.tabs.live.keys import KEYS
-from sources.ui.tabs.live.session import NOTIFY_CHOICES, LiveController, RunRow
+from sources.ui.tabs.live.session import LiveController, RunRow
 from sources.ui.text import clock_time
 
 

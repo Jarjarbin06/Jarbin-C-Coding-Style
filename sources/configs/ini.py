@@ -1,6 +1,7 @@
 import re
 from dataclasses import dataclass, field
 
+from sources.constants import COMMENT_PREFIXES
 from sources.errors.config import IniSyntaxError
 
 
@@ -12,9 +13,6 @@ KEY_PATTERN: re.Pattern[str] = re.compile(r"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*\+?
 
 # Escape sequences accepted in `|` code lines, and the character each one stands for.
 CODE_ESCAPES: dict[str, str] = {"t": "\t", "r": "\r", "s": " ", "\\": "\\"}
-
-# Characters starting a comment line.
-COMMENT_PREFIXES: tuple[str, ...] = ("#", ";")
 
 
 def decode_code_line(content: str, path: str | None = None, line: int | None = None) -> str:

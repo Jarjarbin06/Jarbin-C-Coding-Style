@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 
+from sources.constants import CONFIRMATIONS
 from sources.errors.usage import UsageError
 from sources.services import Services
 
@@ -8,7 +9,6 @@ from sources.services import Services
 MAXIMUM_ATTEMPTS: int = 3
 
 # Answers of a yes/no question.
-YES_ANSWERS: tuple[str, ...] = ("y", "yes")
 NO_ANSWERS: tuple[str, ...] = ("n", "no")
 
 
@@ -132,7 +132,7 @@ def ask_yes_no(services: Services, question: str, default: bool = False) -> bool
         answer: str = _read_answer(services, f"{question} [{'Y/n' if default else 'y/N'}]: ")
         if not answer:
             return default
-        if answer in YES_ANSWERS:
+        if answer in CONFIRMATIONS:
             return True
         if answer in NO_ANSWERS:
             return False
