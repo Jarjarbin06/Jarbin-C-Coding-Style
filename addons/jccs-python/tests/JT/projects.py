@@ -211,7 +211,7 @@ def preset_config(name: str) -> str:
         Returns
         ----------
         str
-            The `.JCCS/.jccs.ini` text.
+            The `.JCCS/jccs.ini` text.
     """
     sections: dict[str, dict[str, str]] = {}
     chain: list[configparser.ConfigParser] = []

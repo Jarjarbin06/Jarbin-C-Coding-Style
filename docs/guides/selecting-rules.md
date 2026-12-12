@@ -90,7 +90,7 @@ jccs:make     make      C-          2  selected, default
               Makefile rules of the Epitech C Coding Style: The rules of the Epitech C Coding Style that apply to Makefiles: the standard header and the 80-column limit.
 ```
 
-Choose the ruleset of the project in the `[rulesets]` section of `.JCCS/.jccs.ini`:
+Choose the ruleset of the project in the `[rulesets]` section of `.JCCS/jccs.ini`:
 
 ```ini
 [rulesets]
@@ -133,7 +133,7 @@ run by default, and `jccs check --ruleset linux --min-severity info` shows them.
 
 The text report starts with `Rulesets:` when a language does not use its default ruleset. `--ruleset` also works with
 `jccs watch`, `jccs rule`, `jccs explain` and `jccs ui`. An unknown ruleset stops the command with exit code `2` on
-the command line and `3` in `.jccs.ini`.
+the command line and `3` in `jccs.ini`.
 
 The rules of the other rulesets stay off. To add one of them, name it in `[rules] enable` or `--only`: only that rule
 joins the run. **JCCS** does not detect two rules that contradict each other.
@@ -247,7 +247,7 @@ jccs check --override C-C1 max_depth 2
 ## Turn rules off for the project
 
 Turn a rule off with `jccs rule --disable`. It writes `enabled = false` in the `[rule:<id>]` section of
-`.JCCS/.jccs.ini`:
+`.JCCS/jccs.ini`:
 
 ```bash
 jccs rule --disable C-F8
@@ -256,7 +256,7 @@ jccs rule --disable C-F8
 The output looks like this:
 
 ```text
-[rule:jccs:epitech/functions/comments_inside_a_function] enabled = false  (/home/user/demo/.JCCS/.jccs.ini)
+[rule:jccs:epitech/functions/comments_inside_a_function] enabled = false  (/home/user/demo/.JCCS/jccs.ini)
 ```
 
 The rule now shows `off` in `jccs rule --list`, and `jccs rule --enable` turns it back on. To turn off several rules
@@ -324,7 +324,7 @@ In a project with no `major` or `fatal` finding, the result line becomes:
 Result: PASSED (0 finding(s) >= major within max_errors 0)
 ```
 
-| To                                          | Command line            | `.JCCS/.jccs.ini`                       |
+| To                                          | Command line            | `.JCCS/jccs.ini`                        |
 |---------------------------------------------|-------------------------|-----------------------------------------|
 | Fail from a severity                        | `--fail-on <level>`     | `fail_on = <level>` in `[jccs]`         |
 | Tolerate some findings                      | `--max-errors <n>`      | `max_errors = <n>` in `[jccs]`          |
@@ -387,7 +387,7 @@ hint: Did you mean 'language:make'?
 
 ## See also
 
-- [Configure a project](configuration.md): every setting of `.JCCS/.jccs.ini`
+- [Configure a project](configuration.md): every setting of `.JCCS/jccs.ini`
 - [`jccs check`](../reference/cli/check.md): `--only`, `--override`, `--ruleset`, `--fail-on` and the other flags
 - [Rules](../reference/rules/README.md): every ruleset and its rules, with their checks and arguments
 - [Migrate to JCCS 3](migrating-to-3.md): the 2.x rule IDs and their 3.0.0 form

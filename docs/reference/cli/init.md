@@ -51,7 +51,7 @@ jccs init --root src
 |---------------------|---------|-------|
 | `--preset <preset>` | -       | 2.2.0 |
 
-Preset written into .JCCS/.jccs.ini: a name from --list-presets (default: epitech), the path of a preset file, or none
+Preset written into .JCCS/jccs.ini: a name from --list-presets (default: epitech), the path of a preset file, or none
 for the built-in defaults. Cannot be combined with [`--list-presets`](#--list-presets).
 
 Example:
@@ -83,7 +83,7 @@ jccs init --list-presets
 |-----------|---------|-------|
 | `--force` | off     | 2.2.0 |
 
-Replace an edited .jccs.ini, a foreign git hook or a foreign completion file, after a backup. Cannot be combined with
+Replace an edited jccs.ini, a foreign git hook or a foreign completion file, after a backup. Cannot be combined with
 [`--list-presets`](#--list-presets).
 
 Example:

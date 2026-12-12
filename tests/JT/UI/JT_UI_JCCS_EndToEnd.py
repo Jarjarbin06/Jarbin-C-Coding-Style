@@ -127,7 +127,7 @@ def JT_e2e_live_change_runs() -> None:
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
-        (root / ".JCCS" / ".jccs.ini").write_text("[watch]\ninterval = 0.2\ndebounce = 0.1\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[watch]\ninterval = 0.2\ndebounce = 0.1\n", encoding="utf-8")
         app: Any = make_app(env, root)
 
         async def scenario(app: Any, pilot: Any) -> tuple[int, int, str]:

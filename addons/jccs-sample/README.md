@@ -49,7 +49,7 @@ The addon imports `jccs_api` only, never `sources`.
 which work on every language whose frontend provides the layer they need: `SMP-S2` names the common token kind
 `punctuator`, which the sample vocabulary maps to its `symbol` tokens.
 
-`max_statements` is a key of `[addon:sample]` in `.jccs.ini` (default 20, minimum 1). The manifest names
+`max_statements` is a key of `[addon:sample]` in `jccs.ini` (default 20, minimum 1). The manifest names
 `jccs_sample.settings:validate_settings`, which JCCS calls when the configuration loads: a value that is not a whole
 number of 1 or more is refused with `sample:E0001` (exit code 3).
 

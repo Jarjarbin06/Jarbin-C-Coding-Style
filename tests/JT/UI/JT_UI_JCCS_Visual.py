@@ -524,7 +524,7 @@ def JT_visual_too_small_and_invalid_configuration() -> None:
     for size in SIZES:
         with visual_env() as env:
             root: Path = make_project(Path(env["HOME"]) / "demo", {"src/main.c": DIRTY_SOURCE})
-            (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = sometimes\n", encoding="utf-8")
+            (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nfail_on = sometimes\n", encoding="utf-8")
             app: Any = visual_app(env, root)
 
             async def invalid(app: Any, pilot: Any, env: dict[str, str] = env, size: tuple[int, int] = size) -> list[str]:

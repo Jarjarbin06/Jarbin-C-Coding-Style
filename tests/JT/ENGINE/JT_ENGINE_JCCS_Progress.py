@@ -1,0 +1,143 @@
+import tempfile
+from dataclasses import replace
+from pathlib import Path
+
+from jarbin_toolkit_jartest import Assertion, JarTest
+
+from sources.constants import PROGRESS_CHECKING, PROGRESS_PARSING, PROGRESS_READING
+from sources.engine.api import CheckOptions, CheckReport, check_project
+from sources.engine.progress import CheckProgress
+from tests.JT.helpers import suite_exit_code
+
+
+# Sample C file of the progress project, with findings.
+SOURCE: str = "int f(int a,int b){return a+b ;}\n"
+
+
+def _project(directory: str, count: int) -> Path:
+    """
+        Create a project with C files under `src/`, one header and one Markdown file (checked by no rule of C).
+
+        Parameters
+        ----------
+        directory : str
+            Temporary directory.
+        count : int
+            C files under `src/`.
+
+        Returns
+        ----------
+        Path
+            The project root.
+    """
+    root: Path = Path(directory).resolve()
+    (root / ".git").mkdir()
+    (root / "src").mkdir()
+    for index in range(count):
+        (root / "src" / f"file_{index}.c").write_text(SOURCE, encoding="utf-8")
+    (root / "src" / "file.h").write_text("int f(int a, int b);\n", encoding="utf-8")
+    (root / "README.md").write_text("# Notes\n", encoding="utf-8")
+    return root
+
+
+def _steps(seen: list[CheckProgress]) -> dict[str, list[tuple[int, int]]]:
+    """
+        Progress reports grouped by step, in order.
+
+        Parameters
+        ----------
+        seen : list[CheckProgress]
+            Every report.
+
+        Returns
+        ----------
+        dict[str, list[tuple[int, int]]]
+            (done, total) of each report, by step.
+    """
+    steps: dict[str, list[tuple[int, int]]] = {}
+    for progress in seen:
+        steps.setdefault(progress.step, []).append((progress.done, progress.total))
+    return steps
+
+
+def JT_progress_text() -> None:
+    """
+        `CheckProgress` gives a percentage rounded down (100 for an empty step) and the text shown by `jccs check` and
+        `jccs ui`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(CheckProgress(PROGRESS_CHECKING, 80, 150).text(), "Checking 80/150 files (53%)", "text")
+    Assertion.eq(CheckProgress(PROGRESS_READING, 1, 1).text(), "Reading 1/1 file (100%)", "one file")
+    Assertion.eq([CheckProgress(PROGRESS_PARSING, done, total).percent for done, total in ((0, 3), (2, 3), (3, 3), (0, 0))], [0, 66, 100, 100], "percent")
+
+
+def JT_progress_check_project_steps() -> None:
+    """
+        Without cache, `check_project` reports `Reading` then `Parsing` for every C/H file, then `Checking` for every
+        file to analyse, each step counting from 1 to its total, once per file; the report is the same as without
+        the callback.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, 4)
+        seen: list[CheckProgress] = []
+        options: CheckOptions = CheckOptions(use_cache=False)
+        report: CheckReport = check_project(root, replace(options, on_progress=seen.append))
+        steps: dict[str, list[tuple[int, int]]] = _steps(seen)
+        Assertion.eq(list(steps), [PROGRESS_READING, PROGRESS_PARSING, PROGRESS_CHECKING], "step order")
+        Assertion.eq(steps[PROGRESS_READING], [(done, 5) for done in range(1, 6)], "reading")
+        Assertion.eq(steps[PROGRESS_PARSING], [(done, 5) for done in range(1, 6)], "parsing")
+        files: int = len(report.result.files_analyzed)
+        Assertion.eq(steps[PROGRESS_CHECKING], [(done, files) for done in range(1, files + 1)], "checking")
+        plain: CheckReport = check_project(root, options)
+        Assertion.eq(report.result.diagnostics, plain.result.diagnostics, "same diagnostics")
+        targeted: list[CheckProgress] = []
+        check_project(root, replace(options, targets=(root / "src" / "file_0.c",), on_progress=targeted.append))
+        Assertion.eq(_steps(targeted)[PROGRESS_CHECKING], [(1, 1)], "a target: one file to check")
+
+
+def JT_progress_check_project_cache() -> None:
+    """
+        With a warm result cache nothing is read or parsed, and the cached files count at once in `Checking`; a
+        changed file is read, parsed and checked after them.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, 3)
+        options: CheckOptions = CheckOptions(use_cache=True)
+        check_project(root, options)
+        seen: list[CheckProgress] = []
+        report: CheckReport = check_project(root, replace(options, on_progress=seen.append))
+        files: int = len(report.result.files_analyzed)
+        Assertion.eq(_steps(seen), {PROGRESS_CHECKING: [(files, files)]}, "warm cache")
+        (root / "src" / "file_0.c").write_text(SOURCE + "int g(void);\n", encoding="utf-8")
+        seen.clear()
+        check_project(root, replace(options, on_progress=seen.append))
+        steps: dict[str, list[tuple[int, int]]] = _steps(seen)
+        Assertion.eq(steps[PROGRESS_CHECKING], [(files - 1, files), (files, files)], "one changed file")
+        Assertion.eq(steps[PROGRESS_READING][-1], (1, 1), "changed file read")
+
+
+# ---------------------------------------------------------------------------
+# Run
+# ---------------------------------------------------------------------------
+
+# Test group of sources/engine/progress.py and CheckOptions.on_progress.
+JTT_JCCS_ENGINE_Progress: JarTest = JarTest()
+JTT_JCCS_ENGINE_Progress.fetch()
+
+if __name__ == "__main__":
+    JTT_EXIT_CODE: int = JTT_JCCS_ENGINE_Progress.run()
+    raise SystemExit(JTT_EXIT_CODE or suite_exit_code(JTT_JCCS_ENGINE_Progress))

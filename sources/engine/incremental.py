@@ -1,7 +1,7 @@
 import dataclasses
 import hashlib
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PurePath
@@ -14,10 +14,11 @@ from sources.analysis.unit import CUnit
 from sources.cache.codec import decode_diagnostic, encode_diagnostic
 from sources.cache.fingerprint import run_fingerprint
 from sources.cache.store import CacheStore
-from sources.constants import C_LANGUAGE, CRASH_CODES
+from sources.constants import C_LANGUAGE, CRASH_CODES, PROGRESS_READING
 from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import ActivePlan, BoundCheck, BoundRule
-from sources.engine.runner import RunResult, execute_plan, finish_diagnostics
+from sources.engine.progress import StepCallback
+from sources.engine.runner import RunResult, execute_plan, finish_diagnostics, spans_files
 from sources.languages.c.frontend import CFrontend
 from sources.languages.frontend import LanguageFrontend
 from sources.languages.kinds import VANILLA_KIND_REGISTRY
@@ -31,12 +32,6 @@ FILE_KEY_VERSION: int = 2
 # Prefix of the cache keys of the lexical typedef names of a C content ("lex:<language>:<frontend version>:<content>",
 # plan 20 section 7).
 LEXICAL_KEY_PREFIX: str = f"lex:c:{CFrontend.version}:"
-
-# Checks whose findings for one file depend on the other files analysed in the same run, as (primitive kind,
-# target): `naming` on `path_component` reports each directory once, on the first analysed file inside it. They are
-# never cached: they run on every analysed file at each run (cheap, no parsing) (plan 09, section 8).
-FILE_SET_CHECKS: frozenset[tuple[str, str]] = frozenset({("naming", "path_component")})
-
 
 @dataclass(frozen=True, slots=True)
 class CacheStatistics:
@@ -151,24 +146,6 @@ def _sha256(*parts: str) -> str:
         hasher.update(part.encode("utf-8", "surrogatepass"))
         hasher.update(b"\0")
     return hasher.hexdigest()
-
-
-def spans_files(bound: BoundCheck) -> bool:
-    """
-        Whether the findings of a check for one file depend on the other files analysed with it (FILE_SET_CHECKS).
-
-        Parameters
-        ----------
-        bound : BoundCheck
-            The check.
-
-        Returns
-        ----------
-        bool
-            True for a check that is never cached.
-    """
-    target: str = bound.check.selection.target or (bound.primitive.targets[0] if bound.primitive.targets else "")
-    return (bound.primitive.kind, target) in FILE_SET_CHECKS
 
 
 class PlanSigner:
@@ -464,7 +441,8 @@ def remember_project(project: ProjectContext, store: CacheStore) -> CachedProjec
 
 def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[str, str], store: CacheStore, languages: Any = None,
                  checked: Iterable[str] | None = None, file_kinds: Iterable[tuple[str, str]] = (),
-                 addon_settings: Mapping[str, Mapping[str, Any]] | None = None, project_files: Mapping[str, str] | None = None) -> CachedProject:
+                 addon_settings: Mapping[str, Mapping[str, Any]] | None = None, project_files: Mapping[str, str] | None = None,
+                 progress: StepCallback | None = None) -> CachedProject:
     """
         Build the project context with the cached lexical typedef names (key `lex:<content>`) and facts (key
         `facts:<content>:<types>`): files with cached facts are not parsed now (only if a check needs their unit).
@@ -491,6 +469,8 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
             Typed `[addon:<name>]` values of the project.
         project_files : Mapping[str, str] | None
             Text of the declared project files, by relative path.
+        progress : StepCallback | None
+            Called after each C/H file lexed (names missing from the cache) and parsed (facts missing from the cache).
 
         Returns
         ----------
@@ -498,7 +478,7 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
             The context and the hashes of the keys.
     """
     context: dict[str, Any] = {"languages": languages, "checked": checked, "file_kinds": tuple(file_kinds), "addon_settings": addon_settings,
-                               "project_files": project_files}
+                               "project_files": project_files, "progress": progress}
     hashes: dict[str, str] = {path: hashlib.sha256(content).hexdigest() for path, content in contents.items() if path not in skipped}
     c_like: list[str] = [path for path in sorted(hashes) if VANILLA_KIND_REGISTRY.language_of(detect_file_kind(path)) == "c" and b"\0" not in contents[path]]
     names: dict[str, frozenset[str]] = {}
@@ -511,9 +491,11 @@ def load_project(contents: Mapping[str, bytes], *, root: str, skipped: Mapping[s
             names[path] = found
     if missing and not names:
         return remember_project(build_project_context(contents, root=root, skipped=skipped, **context), store)
-    for path in missing:
+    for done, path in enumerate(missing, 1):
         names[path] = lexical_typedef_names(build_source_file(path, contents[path]))
         store.put_facts(LEXICAL_KEY_PREFIX + hashes[path], {"names": sorted(names[path])})
+        if progress is not None:
+            progress(PROGRESS_READING, done, len(missing))
     type_hash: str = _type_hash(set().union(*names.values()))
     known: dict[str, FileFacts] = {}
     for path in c_like:
@@ -714,7 +696,8 @@ def _frontend_version(project: ProjectContext, language: str) -> str:
     return str(frontend.version) if frontend is not None else ""
 
 
-def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[str], store: CacheStore, settings: str) -> tuple[RunResult, int]:
+def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[str], store: CacheStore, settings: str,
+                   on_file: Callable[[int], None] | None = None) -> tuple[RunResult, int]:
     """
         Run a plan like `run_plan`, reusing the cached diagnostics of the files whose key did not change (plan 09,
         section 8). The other files are parsed and checked in one run, and their diagnostics are stored unless a
@@ -735,6 +718,9 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
             The cache.
         settings : str
             Text of the analysis settings that change diagnostics (part of the plan signature).
+        on_file : Callable[[int], None] | None
+            Called with the number of files done: once for the files served from the cache, then after each other
+            file (the fresh checks run after the last call).
 
         Returns
         ----------
@@ -755,8 +741,12 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
             cached.extend(decoded)
     fresh: list[Diagnostic] = []
     crashes: int = 0
+    served: int = len(paths) - len(misses)
+    if on_file is not None and served:
+        on_file(served)
     if misses:
-        fresh, _, _, crashes = execute_plan(plan, project, misses, include=signer.is_cached)
+        fresh, _, _, crashes = execute_plan(plan, project, misses, include=signer.is_cached,
+                                            on_file=(lambda done: on_file(served + done)) if on_file is not None else None)
         if not crashes:
             _store_files(store, {path: keys[path] for path in misses if path in keys}, fresh)
     spanning: list[Diagnostic] = []

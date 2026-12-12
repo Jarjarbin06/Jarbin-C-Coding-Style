@@ -237,7 +237,7 @@ code, finding messages nor columns. Delete the 2.x files when you no longer need
 | For                         | Do                                                                                    |
 |-----------------------------|---------------------------------------------------------------------------------------|
 | One run                     | `jccs check --no-history`                                                             |
-| One project                 | `history = false` in `[jccs]` of `.JCCS/.jccs.ini`                                    |
+| One project                 | `history = false` in `[jccs]` of `.JCCS/jccs.ini`                                     |
 | Every project on your login | `history = false` in `[jccs]` of `~/.JCCS-global/config.ini`; it wins over projects   |
 
 Change the number of runs kept with `limit` in a `[history]` section, in either file (10 to 100000):

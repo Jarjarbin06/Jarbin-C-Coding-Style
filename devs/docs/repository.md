@@ -30,7 +30,7 @@ integration definitions and version records.
 | Key                                | Value                                                     | Kept in sync with                                        |
 |------------------------------------|-----------------------------------------------------------|----------------------------------------------------------|
 | `project.name`                     | `jarbin-c-coding-style`                                   | `sources/constants.py:DISTRIBUTION_NAME`                 |
-| `project.version`                  | `3.1.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
+| `project.version`                  | `3.2.0`                                                   | `sources/constants.py:PROGRAM_VERSION`, `VERSION`        |
 | `project.authors`                  | name and email                                            | `sources/constants.py:PROGRAM_AUTHOR`, `PROGRAM_CONTACT` |
 | `project.requires-python`          | `>=3.12`                                                  | `sources/constants.py:MINIMUM_PYTHON`, `.python-version` |
 | `project.license`                  | `GPL-3.0-or-later`                                        | `sources/constants.py:PROGRAM_LICENSE`, `LICENSE`        |
@@ -120,7 +120,7 @@ without it, the API major follows the JCCS major and the revision is unknown. Wr
 
 ## 6. VERSION
 
-One line, the version as a tag name (`v3.1.0`). No code, script or test reads it; it records the current version for
+One line, the version as a tag name (`v3.2.0`). No code, script or test reads it; it records the current version for
 people and future release tooling.
 
 ## 7. .gitignore
@@ -195,7 +195,7 @@ addons/
 
 - JCCS tests read these folders through `sources/addons/testing.py:fixture_addons` (`devs/docs/sources/addons.md`
   §3.8); a developer uses one with `JCCS_ADDON_PATH=addons/jccs-sample`.
-- `jccs-sample` depends on `jarbin-c-coding-style>=3.0,<4`, which the checkout (3.1.0) satisfies. The opt-in
+- `jccs-sample` depends on `jarbin-c-coding-style>=3.0,<4`, which the checkout (3.2.0) satisfies. The opt-in
   install test installs it offline with `--no-deps --target` (`devs/docs/tests.md` §5.11). `JCCS_ADDON_PATH` and the
   fixtures never check the dependency.
 - `uv build` of an addon folder writes `dist/` there unless `--out-dir` is given.

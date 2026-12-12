@@ -240,7 +240,7 @@ def JT_doctor_project_and_refusals() -> None:
         checks = _checks(_run(["doctor", "--offline", "--only", "project", "--json"], root, env)[1])
         Assertion(checks["project.cache"]["status"] == "warning" and checks["project.cache"]["fixable"], f"cache: {checks['project.cache']}")
         Assertion.eq(checks["project.gitignore"]["status"], "ok", "state ignored by git")
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nnot_a_key = 1\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nnot_a_key = 1\n", encoding="utf-8")
         code, out, _ = _run(["doctor", "--offline", "--only", "project", "--json"], root, env)
         Assertion(code == int(ExitCode.ENVIRONMENT) and _checks(out)["project.config"]["status"] == "error", "invalid config")
         outside: Path = Path(directory) / "home"
@@ -253,7 +253,7 @@ def JT_doctor_project_and_refusals() -> None:
 
 def _enable(root: Path, enable: str) -> None:
     """
-        Write a `.JCCS/.jccs.ini` that enables some addons.
+        Write a `.JCCS/jccs.ini` that enables some addons.
 
         Parameters
         ----------
@@ -268,7 +268,7 @@ def _enable(root: Path, enable: str) -> None:
             Nothing.
     """
     (root / ".JCCS").mkdir(exist_ok=True)
-    (root / ".JCCS" / ".jccs.ini").write_text(f"[jccs]\nversion = 3\n\n[addons]\nenable = {enable}\n", encoding="utf-8")
+    (root / ".JCCS" / "jccs.ini").write_text(f"[jccs]\nversion = 3\n\n[addons]\nenable = {enable}\n", encoding="utf-8")
 
 
 def JT_doctor_addons_vanilla() -> None:

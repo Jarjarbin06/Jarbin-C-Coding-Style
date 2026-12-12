@@ -66,7 +66,7 @@ def _context(flags: CommandArguments, services: Services, no_addons: bool = Fals
         try:
             config_file = resolve_config_argument(services.cwd / Path(flags["config"].value))
         except JccsError as error:
-            raise UsageError(str(error.args[0]).split("\n", 1)[0], "Give a .jccs.ini file or a directory that holds one.") from None
+            raise UsageError(str(error.args[0]).split("\n", 1)[0], "Give a jccs.ini file or a directory that holds one.") from None
     return explain_context(root, config_file, lambda error: _warn(services, error), tuple(flags["ruleset"].value), services, no_addons)
 
 

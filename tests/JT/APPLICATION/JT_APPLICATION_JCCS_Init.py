@@ -150,24 +150,24 @@ def JT_init_creates_and_is_idempotent() -> None:
         code, out, _ = _run(["init", "--hooks", "git", "--install-completion", "--install-prompt", "--dry-run"], root, env)
         Assertion.eq(code, 0, "dry run exit")
         Assertion(out.startswith("jccs init: dry run, nothing is written.\ncreate    .JCCS/\n"), out)
-        for line in ("create    .JCCS/.jccs.ini                  preset epitech", "create    .git/hooks/pre-commit", "create    ~/.zfunc/_jccs", "print     ~/.zshrc"):
+        for line in ("create    .JCCS/jccs.ini                   preset epitech", "create    .git/hooks/pre-commit", "create    ~/.zfunc/_jccs", "print     ~/.zshrc"):
             Assertion(line in out, f"dry run line {line!r}: {out}")
         Assertion.eq(_tree(Path(directory)), before, "dry run writes nothing (project, HOME, global)")
         code, out, _ = _run(["init", "-y"], root, env)
         Assertion.eq(code, 0, "init exit")
-        Assertion("created   .JCCS/.jccs.ini" in out and "created   .gitignore" in out and "Next steps:\n  Check the project: jccs check" in out, out)
+        Assertion("created   .JCCS/jccs.ini" in out and "created   .gitignore" in out and "Next steps:\n  Check the project: jccs check" in out, out)
         Assertion((root / ".JCCS" / "rules").is_dir() and (root / ".JCCS" / ".gitignore").is_file(), ".JCCS content")
         Assertion.eq((root / ".gitignore").read_text(encoding="utf-8"), "# JCCS local state (jccs init)\n.JCCS/cache/\n.JCCS/logs/\n.JCCS/status\n", "root .gitignore")
         Assertion(not (root / ".git" / "hooks" / "pre-commit").exists(), "no hook by default")
         snapshot = _tree(root)
         code, out, _ = _run(["init", "-y"], root, env)
-        Assertion(code == 0 and "kept      .JCCS/.jccs.ini" in out and "kept      .gitignore" in out, f"second run: {out}")
+        Assertion(code == 0 and "kept      .JCCS/jccs.ini" in out and "kept      .gitignore" in out, f"second run: {out}")
         Assertion.eq(_tree(root), snapshot, "second run changes nothing")
 
 
 def JT_init_presets_and_existing_config() -> None:
     """
-        `--preset` renders a preset into `.jccs.ini`; an untouched generated file is replaced without `--force`
+        `--preset` renders a preset into `jccs.ini`; an untouched generated file is replaced without `--force`
         (SETUP-29); an edited file is kept without `--preset` and refused with it (I1, exit 2); `--force` backs it
         up (`.bak`, then `.bak.1`) and replaces it (I5 in dry run); `--preset none` gives the built-in defaults; an
         unknown preset is exit 2 and an invalid one exit 3 (I8); `--list-presets` lists them.
@@ -180,32 +180,32 @@ def JT_init_presets_and_existing_config() -> None:
     with tempfile.TemporaryDirectory() as directory:
         root, env = _sandbox(Path(directory))
         _run(["check", "-s", "--no-history"], root, env)
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         code, out, _ = _run(["init", "-y", "--preset", "team"], root, env)
         Assertion("created   .gitignore                       .JCCS/cache/, .JCCS/logs/, .JCCS/status" in out, f"root lines on a project made by check: {out}")
-        Assertion(code == 0 and "replaced  .JCCS/.jccs.ini                  preset team (the generated file was never edited)" in out, f"untouched: {out}")
+        Assertion(code == 0 and "replaced  .JCCS/jccs.ini                   preset team (the generated file was never edited)" in out, f"untouched: {out}")
         text: str = config.read_text(encoding="utf-8")
         Assertion("# Preset: team (jccs init --preset team)." in text and "# Majors fail.\nfail_on = major" in text and "[rule:C-F4]\nseverity = minor" in text, "rendered preset")
         Assertion(not list((root / ".JCCS").glob("*.bak*")), "no backup of an untouched file")
         code, out, _ = _run(["init", "-y"], root, env)
-        Assertion(code == 0 and "kept      .JCCS/.jccs.ini                  preset team" in out, f"untouched preset file keeps its preset: {out}")
+        Assertion(code == 0 and "kept      .JCCS/jccs.ini                   preset team" in out, f"untouched preset file keeps its preset: {out}")
         text += "# edited\n"
         config.write_text(text, encoding="utf-8")
         code, out, _ = _run(["init", "-y"], root, env)
-        Assertion(code == 0 and "kept      .JCCS/.jccs.ini                  already set up" in out, f"edited kept: {out}")
+        Assertion(code == 0 and "kept      .JCCS/jccs.ini                   already set up" in out, f"edited kept: {out}")
         code, _, err = _run(["init", "-y", "--preset", "none"], root, env)
         Assertion(code == int(ExitCode.USAGE) and "already set up" in err and "--force" in err, f"I1: {err}")
         code, out, _ = _run(["init", "-y", "--preset", "none", "--force", "--dry-run"], root, env)
-        Assertion(code == 0 and "backup    .JCCS/.jccs.ini                  -> .JCCS/.jccs.ini.bak" in out and config.read_text(encoding="utf-8") == text, f"I5: {out}")
+        Assertion(code == 0 and "backup    .JCCS/jccs.ini                   -> .JCCS/jccs.ini.bak" in out and config.read_text(encoding="utf-8") == text, f"I5: {out}")
         code, out, _ = _run(["init", "-y", "--preset", "none", "--force"], root, env)
-        Assertion(code == 0 and "backed up .JCCS/.jccs.ini" in out and "replaced  .JCCS/.jccs.ini                  built-in defaults" in out, out)
-        Assertion.eq((root / ".JCCS" / ".jccs.ini.bak").read_text(encoding="utf-8"), text, "backup content")
+        Assertion(code == 0 and "backed up .JCCS/jccs.ini" in out and "replaced  .JCCS/jccs.ini                   built-in defaults" in out, out)
+        Assertion.eq((root / ".JCCS" / "jccs.ini.bak").read_text(encoding="utf-8"), text, "backup content")
         Assertion("# Preset:" not in config.read_text(encoding="utf-8"), "defaults written")
         code, out, _ = _run(["init", "-y", "--preset", "team"], root, env)
-        Assertion("replaced  .JCCS/.jccs.ini                  preset team (the generated file was never edited)" in out, f"untouched defaults replaced: {out}")
+        Assertion("replaced  .JCCS/jccs.ini                   preset team (the generated file was never edited)" in out, f"untouched defaults replaced: {out}")
         config.write_text(config.read_text(encoding="utf-8") + "# edited\n", encoding="utf-8")
         _run(["init", "-y", "--preset", "team", "--force"], root, env)
-        Assertion((root / ".JCCS" / ".jccs.ini.bak.1").is_file(), "second backup numbered")
+        Assertion((root / ".JCCS" / "jccs.ini.bak.1").is_file(), "second backup numbered")
         code, _, err = _run(["init", "-y", "--preset", "tem"], root, env)
         Assertion(code == int(ExitCode.USAGE) and "Unknown preset 'tem'" in err and "'team'" in err, f"unknown preset before the edited refusal: {err}")
         (Path(directory) / "global" / "presets" / "bad.ini").write_text("[preset]\nname = bad\ndescription = Bad.\n\n[rules]\ndisable = C-ZZ9\n", encoding="utf-8")
@@ -388,11 +388,11 @@ def JT_init_addon_presets() -> None:
         Assertion("  team          global      Team rules." in lines, f"vanilla rows widened: {lines}")
         code, out, err = run_with_addons(["init", "--preset", "demo:strict", "-y", "--no-gitignore"], root, env, candidates)
         Assertion.eq(code, 0, f"init: {err}")
-        text: str = (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+        text: str = (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8")
         Assertion("# Preset: demo:strict (jccs init --preset demo:strict).\n" in text and "\n[addons]\n" in text and "\nenable = demo\n" in text, "enable")
         Assertion(text.endswith("\n[addon:demo]\n# Short lines.\nwidth = 60\n"), f"addon section: {text[-200:]!r}")
         code, out, _ = run_with_addons(["init", "-y", "--no-gitignore", "--dry-run"], root, env, candidates)
-        Assertion("keep      .JCCS/.jccs.ini                  preset demo:strict" in out, f"untouched: {out}")
+        Assertion("keep      .JCCS/jccs.ini                   preset demo:strict" in out, f"untouched: {out}")
         Assertion.eq(run_with_addons(["check", "--format", "json"], root, env, candidates)[0], 0, "the written configuration checks")
         code, _, err = run_with_addons(["--no-addons", "init", "--preset", "demo:strict", "-y", "--force"], root, env, candidates)
         Assertion(code == int(ExitCode.USAGE) and "Unknown preset 'demo:strict'" in err, f"--no-addons: {err}")
@@ -404,7 +404,7 @@ def JT_init_addon_presets() -> None:
         manifest.write_text(manifest.read_text(encoding="utf-8").replace("    rulesets=", "    requires=(\"base\",),\n    rulesets=", 1), encoding="utf-8")
         code, _, err = run_with_addons(["init", "--preset", "demo:relaxed", "-y", "--no-gitignore"], root, env, candidates)
         Assertion.eq(code, 0, f"requires: {err}")
-        text = (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+        text = (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8")
         Assertion("\nenable = demo, base\n" in text, "requires chain enabled")
         Assertion(text.endswith("\n# [addon:demo]\n# Longest line.\n# width = 80\n\n# [addon:base]\n# (no settings)\n"), f"commented blocks: {text[-200:]!r}")
 

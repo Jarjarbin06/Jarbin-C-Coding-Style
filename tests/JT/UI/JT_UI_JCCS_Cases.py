@@ -363,7 +363,7 @@ def JT_case_startup_configurations() -> None:
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE})
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nmin_jccs_version = 99.0\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nmin_jccs_version = 99.0\n", encoding="utf-8")
         facts: dict[str, Any] = start_facts(env, root)
         Assertion.eq(facts["tab"], "project", "E20: Project > Configuration not shown")
         Assertion(facts["config_error"] is not None and "This project needs JCCS 99.0 or newer" in facts["config_error"], f"E20: {facts['config_error']}")
@@ -861,7 +861,7 @@ def JT_case_configuration_from_jccs_2() -> None:
 
     for text in ("[jccs]\nversion = 2\nfail_on = major\n", "[jccs]\nversion = 3\n\n[rules]\ndisable = functions/number_of_lines\n"):
         with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-            root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": text})
+            root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/jccs.ini": text})
             app: Any = make_app(env, root)
             opened: list[str] = []
             app.open_url = lambda url, **_: opened.append(url)
@@ -888,7 +888,7 @@ def JT_case_configuration_from_jccs_2() -> None:
             Assertion(facts["button"], "E139: no Open the migration guide button")
             Assertion(MIGRATION_BANNER in facts["toasts"], f"E139 toast: {facts['toasts']}")
             Assertion.eq(opened, [MIGRATION_GUIDE], "E139: the guide was not opened")
-            Assertion.eq((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), text, "E139: the file was rewritten")
+            Assertion.eq((root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), text, "E139: the file was rewritten")
 
 
 def JT_case_invalid_configuration_has_no_migration_button() -> None:
@@ -902,7 +902,7 @@ def JT_case_invalid_configuration_has_no_migration_button() -> None:
             Nothing.
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": "[jccs]\nversion = 3\nfail_on = bogus\n"})
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/jccs.ini": "[jccs]\nversion = 3\nfail_on = bogus\n"})
         app: Any = make_app(env, root)
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, bool]:
@@ -963,7 +963,7 @@ def JT_case_addon_check_crash_banner() -> None:
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
         source: Path = sandbox.sample_copy({"primitives.py": [(crash, crash.replace("        view: Any", "        raise RuntimeError(\"boom\")\n        view: Any", 1))]})
         root: Path = make_project(Path(directory) / "demo", {"main.c": CLEAN_SOURCE, "main.smp": "let total = 1\n"})
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 3\n\n[addons]\nenable = sample\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nversion = 3\n\n[addons]\nenable = sample\n", encoding="utf-8")
         app: Any = make_app(env, root, addon_candidates=sandbox.candidates(source))
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, list[Any]]:

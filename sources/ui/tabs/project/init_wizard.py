@@ -11,7 +11,7 @@ from textual.widget import Widget
 from textual.widgets import Button, Checkbox, ContentSwitcher, Input, OptionList, RadioButton, RadioSet, Static
 from textual.widgets.option_list import Option
 
-from sources.constants import DEFAULT_PRESET, NO_PRESET, NOT_SET_UP_KEY, PROGRAM_NAME, RELOAD_PROJECT, RELOAD_REPORT
+from sources.constants import CONFIG_FILE_NAME, DEFAULT_PRESET, NO_PRESET, NOT_SET_UP_KEY, PROGRAM_NAME, PROJECT_DIRECTORY_NAME, RELOAD_PROJECT, RELOAD_REPORT
 from sources.ui.backend.project import (
     CONFIG_ABSENT,
     CONFIG_EDITED,
@@ -271,7 +271,7 @@ class InitView(Vertical):
                     with Horizontal(classes="init-row"):
                         yield Static("", markup=False, id="init-review-header")
                         yield Button("Actions", id="init-review-actions", compact=True)
-                        yield Button(".jccs.ini", id="init-review-ini", compact=True)
+                        yield Button("jccs.ini", id="init-review-ini", compact=True)
                         yield Button("Copy", id="init-review-copy", compact=True)
                     with Horizontal(id="init-refusal-bar"):
                         yield Static("", markup=False, id="init-review-refusal")
@@ -483,17 +483,17 @@ class InitView(Vertical):
             Returns
             ----------
             str
-                `.JCCS/.jccs.ini.bak` or `.bak.<n>`.
+                `.JCCS/jccs.ini.bak` or `.bak.<n>`.
         """
         root: Path | None = self.state.root
         if root is None:
-            return ".JCCS/.jccs.ini.bak"
-        base: Path = root / ".JCCS" / ".jccs.ini.bak"
+            return f"{PROJECT_DIRECTORY_NAME}/{CONFIG_FILE_NAME}.bak"
+        base: Path = root / PROJECT_DIRECTORY_NAME / f"{CONFIG_FILE_NAME}.bak"
         index: int = 0
         candidate: Path = base
         while candidate.exists():
             index += 1
-            candidate = base.with_name(f".jccs.ini.bak.{index}")
+            candidate = base.with_name(f"{CONFIG_FILE_NAME}.bak.{index}")
         return str(candidate.relative_to(root))
 
     def step_state(self, step: int) -> str:
@@ -609,7 +609,7 @@ class InitView(Vertical):
         if inspection.state == CONFIG_UNTOUCHED:
             config += f" (preset {inspection.current_preset})" if inspection.current_preset else " (built-in defaults)"
         if inspection.has_directory and inspection.state == CONFIG_ABSENT:
-            config = ".JCCS without .jccs.ini"
+            config = ".JCCS without jccs.ini"
         lines.append(f"configuration: {config}")
         kept: list[str] = []
         if inspection.custom_rules:
@@ -702,7 +702,7 @@ class InitView(Vertical):
 
     def preset_preview(self) -> str:
         """
-            Preview of step 2: description and keys, or (`t`) the rendered `.jccs.ini` and its diff with the file.
+            Preview of step 2: description and keys, or (`t`) the rendered `jccs.ini` and its diff with the file.
 
             Returns
             ----------
@@ -711,7 +711,7 @@ class InitView(Vertical):
         """
         state: WizardState = self.state
         if state.preset == KEEP:
-            return "Keep the current configuration: .jccs.ini is not written (--preset is not passed)."
+            return "Keep the current configuration: jccs.ini is not written (--preset is not passed)."
         if state.preset == NO_PRESET:
             return "none: the built-in defaults (every stable rule, fail_on = minor, no limits)."
         row: PresetRow | None = self.chosen_row()
@@ -719,21 +719,21 @@ class InitView(Vertical):
             return ""
         if state.preview == "ini":
             text: str = row.rendered
-            current: Path | None = state.root / ".JCCS" / ".jccs.ini" if state.root is not None else None
+            current: Path | None = state.root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME if state.root is not None else None
             if current is not None and current.is_file():
                 try:
                     before: str = current.read_text(encoding="utf-8")
                 except (OSError, UnicodeDecodeError):
                     before = ""
-                diff: list[str] = list(difflib.unified_diff(before.splitlines(True), text.splitlines(True), "current .jccs.ini", f"preset {row.name}"))
-                return "".join(diff) or "Same as the current .jccs.ini."
+                diff: list[str] = list(difflib.unified_diff(before.splitlines(True), text.splitlines(True), "current jccs.ini", f"preset {row.name}"))
+                return "".join(diff) or "Same as the current jccs.ini."
             return text
         lines: list[str] = [f"{row.name}  {row.source}", "", row.description, ""]
         if len(row.chain) > 1:
             lines.append(f"Built on: {', '.join(row.chain[:-1])}")
         lines.extend(row.keys)
         lines.append("")
-        lines.append("t: rendered .jccs.ini")
+        lines.append("t: rendered jccs.ini")
         return "\n".join(lines)
 
     def render_hook(self) -> None:
@@ -849,7 +849,7 @@ class InitView(Vertical):
         actions: list[Any] = [action for action in plan.actions if action.kind is not InitAction.PRINT]
         header.update(REVIEW_HEADER.format(count=plural(len(plan.actions), "action")))
         if state.preview == "ini":
-            body.update(plan.text or "The configuration is kept: .jccs.ini is not written.")
+            body.update(plan.text or "The configuration is kept: jccs.ini is not written.")
             return
         width: int = target_width(list(plan.actions))
         lines: list[str] = [action.line(False, width) for action in plan.actions]
@@ -1090,7 +1090,7 @@ class InitView(Vertical):
 
     def action_preview_mode(self) -> None:
         """
-            `t`: description or rendered `.jccs.ini` (step 2), actions or `.jccs.ini` (step 6).
+            `t`: description or rendered `jccs.ini` (step 2), actions or `jccs.ini` (step 6).
 
             Returns
             ----------

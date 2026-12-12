@@ -453,7 +453,7 @@ def _project_checks(context: DoctorContext) -> list[CheckResult]:
         if selection_error is not None:
             results.append(_result("project.config", DoctorStatus.ERROR, error_message(selection_error).splitlines()[0], selection_error.hint or "fix the selector named in the message"))
         else:
-            results.append(_result("project.config", DoctorStatus.OK, f"{PROJECT_DIRECTORY_NAME}/{CONFIG_FILE_NAME} valid" if exists else "no .jccs.ini (built-in defaults)"))
+            results.append(_result("project.config", DoctorStatus.OK, f"{PROJECT_DIRECTORY_NAME}/{CONFIG_FILE_NAME} valid" if exists else "no jccs.ini (built-in defaults)"))
         results.append(rules_result)
         results.append(_cache_check(config.cache_directory(root) / CACHE_FILE_NAME, context))
     results.append(_journal_check(directory))

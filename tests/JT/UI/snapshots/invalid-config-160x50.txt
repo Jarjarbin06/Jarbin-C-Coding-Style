@@ -1,11 +1,11 @@
  jccs 0.0.0 │ ~/demo │ not checked │ 1 unread                                                                                                               [?]
  0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
  Configuration  Init  Presets  Maintenance  Paths  Addons
- project ~/demo   config .JCCS/.jccs.ini (invalid: line 2)   global ~/.JCCS-global/config.ini (absent)                                       Go to the problem
+ project ~/demo   config .JCCS/jccs.ini (invalid: line 2)   global ~/.JCCS-global/config.ini (absent)                                        Go to the problem
  Configuration invalid:
  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/demo/.JCCS/.jccs.ini:2: Invalid value 'sometimes' for 'fail_on' in : must be one of: info, minor, major, fatal..
- Fix it here or in your editor; jccs ui checks again on save.
+ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/demo/.JCCS/jccs.ini:2: Invalid value 'sometimes' for 'fail_on' in : must be one of: info, minor, major, fatal.. Fix
+ it here or in your editor; jccs ui checks again on save.
  File: (•) Project  ( ) Global (f)   Structured (t)   -c file... (c)                                       no unsaved change      Diff (v)      Save (ctrl+s)
 ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎
 ▊ 1  [jccs]                                                                                                                                                    ▎
@@ -44,7 +44,7 @@
 ▊▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▎
  Problem:
  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
- xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/demo/.JCCS/.jccs.ini:2: Invalid value 'sometimes' for 'fail_on' in [jccs]: must be one of: info, minor, major,
+ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/demo/.JCCS/jccs.ini:2: Invalid value 'sometimes' for 'fail_on' in [jccs]: must be one of: info, minor, major,
  fatal.  (line 2)
  Configuration invalid:
  Ctrl+S Save (diff first)  u Revert the unsaved changes  t Raw or structured editor  v Diff of the unsaved changes  f Project or global file  c Anot▏^p palette

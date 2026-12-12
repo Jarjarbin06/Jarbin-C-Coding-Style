@@ -28,7 +28,7 @@ HEADER: str = "[jccs]\nversion = 3\n"
 
 def _with_config(text: str, test: Callable[[Path], None]) -> None:
     """
-        Write a `.JCCS/.jccs.ini` in a temporary project and run a test on its `.JCCS` directory.
+        Write a `.JCCS/jccs.ini` in a temporary project and run a test on its `.JCCS` directory.
 
         Parameters
         ----------
@@ -56,7 +56,7 @@ def _load(text: str, addons: Any = None) -> ProjectConfig:
         Parameters
         ----------
         text : str
-            Content of `.jccs.ini`.
+            Content of `jccs.ini`.
         addons : Any
             `AddonSet` to bind to, or None.
 
@@ -77,7 +77,7 @@ def _refused(text: str, addons: Any, needle: str, line: int | None) -> None:
         Parameters
         ----------
         text : str
-            Content of `.jccs.ini`.
+            Content of `jccs.ini`.
         addons : Any
             `AddonSet` to bind to, or None.
         needle : str

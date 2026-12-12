@@ -68,14 +68,14 @@ importlib.metadata entry points (group jccs.addons)     JCCS_ADDON_PATH director
   -> discovery.py:find_candidates                         path first, then installed; first name wins; sorted
   -> services.py:Services.candidates                      injected addon_candidates (tests), else find_candidates
        |
-.jccs.ini, first phase (addons=None)
+jccs.ini, first phase (addons=None)
   -> configs/project.py:load_project_config              [addons] enable kept as normalised requirements
   -> addons/project.py:project_addons                    disabled -> AddonSet(disabled=True, skipped=...)
                                                          no requirement -> EMPTY_ADDONS (no discovery)
   -> addons/loader.py:load_addons                        requires first, cycles, versions, global [addons] disable
        -> loader.py:import_candidate -> manifest.py:validate_manifest
   -> addons/addon_set.py:AddonSet                        nothing resolved yet
-.jccs.ini, second phase (addons=AddonSet)
+jccs.ini, second phase (addons=AddonSet)
   -> configs/project.py:load_project_config              [addon:<name>] typed, languages and kinds checked
   -> addons/project.py:checked_languages                 [jccs] languages or every loaded language
        |

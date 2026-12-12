@@ -5,7 +5,7 @@ Plans:   devs/plans/11-testing-and-quality-assurance.md, devs/plans/14-watch-and
          devs/plans/16-project-setup.md, devs/plans/07-automatic-fixing.md, devs/plans/08-output-and-reporting.md,
          devs/plans/ui/11-testing.md, devs/plans/22-rulesets.md, devs/plans/19-public-api.md,
          devs/plans/21-extension-registries.md, devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The development test suite: JarTest groups under `tests/`, how they are collected and run, and how to add tests,
 groups and areas.
@@ -219,7 +219,7 @@ The primitive groups of the `linux` and `gnu` sets (`devs/docs/sources/rules.md`
 | Group         | Tests                                                                                                                                                                                                                               |
 |---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `Plan`        | Active plan: default selection, enable/disable, `--only`, overrides                                                                                                                                                                 |
-| `Runner`      | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints; outcome of `jccs/analysis-error`                                                                                                                 |
+| `Runner`      | `run_plan`: targets and file kinds, crash isolation, de-duplication, fingerprints; outcome of `jccs/analysis-error`; files one by one (`on_file`, one crash per check)                                                              |
 | `Examples`    | Every `[example:*]` of every built-in rule, findings and fixes (`engine/examples.py`)                                                                                                                                               |
 | `Project`     | Globs, discovery (git, walk, ignored root), `read_project_files`, `.JCCS` creation, root and config, schema 2 and `[limits]`, limits verdict, `check_project`                                                                       |
 | `Cache`       | `CacheStore` round trip, mismatch wipe, corrupted file, unwritable directory, lock, pruning; `engine_fingerprint`, `run_fingerprint` with addons, `analysis_settings`; codec                                                        |
@@ -227,6 +227,7 @@ The primitive groups of the `linux` and `gnu` sets (`devs/docs/sources/rules.md`
 | `AddonPlan`   | `build_plan` with addons: checked languages, `language_layer`, the ruleset of an addon language, skipped packages and their selectors, `[rulesets]` values of addons                                                                |
 | `Insights`    | Score formula vectors, grades, counted and review counts; status line, atomic write, never creates `.JCCS/`; global directory resolution, store write, read, prune and forget, private modes, unusable stores, git metadata         |
 | `Forecast`    | `estimate_run` (file sizes, last run, cache), `describe_duration`, `long_run_warning` threshold and text; `check_project` `on_forecast` with targets, `include`, warm cache, never under `--stdin`                                  |
+| `Progress`    | `CheckProgress` percent and text; `check_project` `on_progress`: `Reading`, `Parsing`, `Checking` counts, targets, warm and changed cache, same diagnostics                                                                         |
 
 ### 5.5 JT_FIXERS
 
@@ -246,7 +247,7 @@ checks are not here: they go through the command line in `JT_APPLICATION_JCCS_Do
 
 | Group       | Tests                                                                                                                                      |
 |-------------|--------------------------------------------------------------------------------------------------------------------------------------------|
-| `Presets`   | Preset reader, any `.jccs.ini` key, default rendering unchanged, `extends`, refusals, listing, built-in presets, `epitech`, `linux`, `gnu` |
+| `Presets`   | Preset reader, any `jccs.ini` key, default rendering unchanged, `extends`, refusals, listing, built-in presets, `epitech`, `linux`, `gnu`  |
 | `Hooks`     | Git hook script, existing-hook table, backups and atomic writes, step lines, root `.gitignore`, wizard answers                             |
 | `PreCommit` | `.pre-commit-config.yaml` creation and keep, insertion, refused layouts                                                                    |
 
@@ -267,7 +268,7 @@ preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, 
 | Group          | Tests                                                                                                                                                                                                           |
 |----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `Entry`        | `main`: usage, help, version, paths, completion flag, error format, subcommand registry                                                                                                                         |
-| `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, limits outputs, logs, result cache (keys, flags, directory, `--paths`, runs, after `--fix`), long-run warning    |
+| `Check`        | `jccs check`: exit codes, console levels, `--min-severity`, paths and selection, usage errors, limits outputs, logs, result cache (keys, flags, directory, `--paths`, runs, after `--fix`), long-run warning, progress line |
 | `Rule`         | `jccs rule`: INI editor, skeleton, every action                                                                                                                                                                 |
 | `Completion`   | Generated bash, zsh and fish scripts, executed in the real shells when installed; descriptions; backup names; preset names; `explain` codes; `--on-change` command names; addon names, rules, categories and rulesets; zsh also inside compinit (`zsh/zpty`) |
 | `Formats`      | Report formats, `--report`, fingerprints, GitHub selection under `--ci`                                                                                                                                         |
@@ -292,7 +293,7 @@ preset) and `JT_linux_and_gnu_presets` (each selects its set, fails on `minor`, 
 | `AddonTests`   | `jccs addons --test` on the official sample addon: pass, a failing example, failing and erroring self-test cases, a broken manifest, `--filter`, `--list` and JSON, JUnit file, refusals and machine disable; `check` and `check --fix` on a sample project |
 | `AddonRuns`    | `check`, `rule`, `explain` with a path addon: findings, JSON, `--only`, `[files]` assignment, cache, `--no-addons`, disabled elsewhere, no language left, missing addon, config refusals, custom rule           |
 | `AddonReports` | Reports, cache and history with a path addon: vanilla byte-identity, text header, JSON keys, SARIF extensions, JUnit and GitHub summary, HTML language filter, `--no-addons` markers, cache rebuilt on a new addon version, history and `stats --by language`, late `runs.addons` column |
-| `Migration`    | 2.x to 3.0.0: `.jccs.ini` schemas 1 and 2 refused, 2.x rule IDs in the config and in flags refused with the suggestion, 2.x presets refused                                                                     |
+| `Migration`    | 2.x to 3.0.0: `jccs.ini` schemas 1 and 2 refused, 2.x rule IDs in the config and in flags refused with the suggestion, 2.x presets refused                                                                      |
 
 Test IDs per group: `bin/jccs test --list --filter jartest/<AREA>/<Group>`.
 
@@ -429,7 +430,7 @@ Textual is in the `dev` dependency group, so `make tests` runs every group.
 | Group           | Tests                                                                                                     |
 |-----------------|-----------------------------------------------------------------------------------------------------------|
 | `Keymap`        | `sources/ui/keymap.py`: no conflict, overrides, a digit per tab, key display, `[ui] keys` parsing         |
-| `JobsModel`     | `sources/ui/jobs.py`: states of exit codes, lock groups, free limit, cancel rules, keys, output, input    |
+| `JobsModel`     | `sources/ui/jobs.py`: states of exit codes, lock groups, free limit, cancel rules, keys, output, input, check progress |
 | `ConsoleRunner` | `sources/ui/console/runner.py`: `ui` refused, leading `jccs`, groups, child commands, completion, history |
 | `Coverage`      | `sources/ui/controls.py`: every flag of every command has a control or is console-only (ui/00 gate)       |
 | `Shell`         | Disabled tabs, check at start, tab keys and clicks, overlays, console, state file, invalid config, size   |

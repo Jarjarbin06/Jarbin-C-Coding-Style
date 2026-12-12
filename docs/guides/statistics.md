@@ -45,7 +45,7 @@ A `jccs check` replaces the snapshot only when the run is both full and recorded
 | Full run with another ruleset (`--ruleset linux`)                             | Replaced            |
 | `--no-history`, `--ci`, `--stdin`, `--fix --diff`                             | Kept (not recorded) |
 | Ends with another exit code (`1`, `2`, `3`, `4`, `130`)                       | Kept                |
-| `history = false` in `.JCCS/.jccs.ini` or `~/.JCCS-global/config.ini`         | Never written       |
+| `history = false` in `.JCCS/jccs.ini` or `~/.JCCS-global/config.ini`          | Never written       |
 
 To refresh the statistics, run a full check from any folder of the project, then `jccs stats`:
 
@@ -89,7 +89,7 @@ jccs stats
 The output looks like this:
 
 ```text
-jccs stats  /home/user/demo  (last check 2026-12-10 14:11, jccs 3.1.0)
+jccs stats  /home/user/demo  (last check 2026-12-10 14:11, jccs 3.2.0)
 
 Totals
   files            4
@@ -394,7 +394,7 @@ jccs stats --json --by rule --by directory --top 2
   "run": {
     "id": 1,
     "started_at": "2026-12-10T13:11:15Z",
-    "version": "3.1.0",
+    "version": "3.2.0",
     "scope": "full",
     "selection": "dfc1a58ed05082d7",
     "fail_on": "minor",

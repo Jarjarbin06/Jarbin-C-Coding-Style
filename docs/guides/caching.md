@@ -76,7 +76,7 @@ For one run, add `--no-cache`. **JCCS** analyses every file, and neither reads n
 jccs check --no-cache
 ```
 
-For the whole project, set `cache = false` in the `[jccs]` section of `.JCCS/.jccs.ini`:
+For the whole project, set `cache = false` in the `[jccs]` section of `.JCCS/jccs.ini`:
 
 ```ini
 [jccs]

@@ -283,7 +283,7 @@ Use a specific .ini rule config file/dir instead of defaults.
 Example:
 
 ```bash
-jccs check --config .JCCS/.jccs.ini
+jccs check --config .JCCS/jccs.ini
 ```
 
 ## `--format`

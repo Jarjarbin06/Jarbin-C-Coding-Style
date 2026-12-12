@@ -65,14 +65,14 @@ Example
    5   }
 
 Turn off
-  For the whole project, in .JCCS/.jccs.ini:
+  For the whole project, in .JCCS/jccs.ini:
     [rules]
     disable = C-F4
   For some files only:
     [override:<glob>]
     disable = C-F4
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.1.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.2.0/docs/reference/rules/epitech/functions.md#c-f4-number-of-lines
 ```
 
 `jccs explain` takes exactly one code, of any ruleset. It only reads: it never creates `.JCCS/` and never changes a
@@ -131,12 +131,12 @@ Why
 Fix
   Fix the syntax error and compile the file; the region is checked again on the next run.
 
-See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.1.0/docs/troubleshooting.md
+See https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/v3.2.0/docs/troubleshooting.md
 ```
 
 ## See the values of a project
 
-Inside a project, `jccs explain` shows the effective values of `.JCCS/.jccs.ini`: severity, arguments and whether
+Inside a project, `jccs explain` shows the effective values of `.JCCS/jccs.ini`: severity, arguments and whether
 the rule is enabled. The project is found the same way as for `jccs check`, starting from the current directory.
 
 With `severity = minor` and `max_columns = 100` in `[rule:C-F3]`:
@@ -163,7 +163,7 @@ When the project turns the rule off, the status says `disabled in this project` 
 | Flag              | Effect                                                                     |
 |-------------------|----------------------------------------------------------------------------|
 | `-r <dir>`        | Find the project from `<dir>` instead of the current directory             |
-| `-c <path>`       | Read this configuration file, or the `.jccs.ini` of this directory         |
+| `-c <path>`       | Read this configuration file, or the `jccs.ini` of this directory          |
 | `--ruleset <set>` | Use this ruleset for the values shown; `--list` then shows only that set   |
 
 Outside a project, the status line ends with `(built-in values)`. Your global configuration
@@ -228,12 +228,12 @@ jccs explain jccs:epitech/functions/number_of_lines --json
 ```json
 {
   "schema_version": 2,
-  "jccs_version": "3.1.0",
+  "jccs_version": "3.2.0",
   "query": "jccs:epitech/functions/number_of_lines",
   "matched_by": "rule_id",
   "project": {
     "root": "/home/user/demo",
-    "config": "/home/user/demo/.JCCS/.jccs.ini",
+    "config": "/home/user/demo/.JCCS/jccs.ini",
     "valid": true
   },
   "explanations": [
@@ -291,7 +291,7 @@ Result: FAILED (2 finding(s) >= minor exceeded max_errors 0)
 - The exit code, the counts and the order of the results do not change.
 - `--explain` is refused with `--summary-only`, `--super-silent` and `--extreme-silent` (exit code `2`).
 
-To turn it on for every check of a project, set `explain` in `[jccs]` of `.JCCS/.jccs.ini`:
+To turn it on for every check of a project, set `explain` in `[jccs]` of `.JCCS/jccs.ini`:
 
 ```ini
 [jccs]
@@ -311,7 +311,7 @@ refused.
 | `Rule 'C-L3' has no check 'comas'.`                   | Wrong check name: the hint lists the closest checks                               |
 | `explain needs a code or --list.`                     | Add a code: `jccs explain C-F4`                                                   |
 | `explain takes one code.`                             | Run one `jccs explain` per code                                                   |
-| `No config file at '<path>'.`                         | `-c` names no configuration file: give a `.jccs.ini` or its directory             |
+| `No config file at '<path>'.`                         | `-c` names no configuration file: give a `jccs.ini` or its directory              |
 | `warning: <message>; showing built-in values.`        | The configuration or a custom rule is invalid: fix it, the exit code stays `0`    |
 | A custom rule is unknown                              | Custom rules are found inside their project only: run from it, or add `-r <dir>`  |
 | `Flags '--explain', '--summary-only' cannot be ...`   | `check --explain` needs the diagnostics: drop one of the two flags                |

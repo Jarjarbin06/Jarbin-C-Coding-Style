@@ -1,6 +1,6 @@
 import hashlib
 import json
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 from types import MappingProxyType
@@ -11,6 +11,7 @@ from sources.analysis.facts import CallFact, FileFacts, FunctionFact, IncludeFac
 from sources.analysis.source import SourceFile, build_source_file
 from sources.analysis.tokens import Token
 from sources.analysis.unit import CUnit, build_unit, lex_unit
+from sources.constants import PROGRESS_PARSING, PROGRESS_READING
 from sources.enums import FileKind
 from sources.errors.config import ConfigError
 
@@ -759,6 +760,7 @@ def build_project_context(
         file_kinds: Iterable[tuple[str, str]] = (),
         addon_settings: Mapping[str, Mapping[str, Any]] | None = None,
         project_files: Mapping[str, str] | None = None,
+        progress: Callable[[str, int, int], None] | None = None,
 ) -> ProjectContext:
     """
         Load a whole project: decode every file, collect the typedef names of the whole project (lexing only),
@@ -791,6 +793,9 @@ def build_project_context(
             Typed `[addon:<name>]` values of the project.
         project_files : Mapping[str, str] | None
             Text of the declared project files, by relative path (`sources/engine/scanner.py:read_project_files`).
+        progress : Callable[[str, int, int], None] | None
+            Called with (`PROGRESS_READING` or `PROGRESS_PARSING`, files done, files of the step) after each C/H file
+            lexed, then parsed; a step with no file to process is not reported.
 
         Returns
         ----------
@@ -814,21 +819,29 @@ def build_project_context(
     c_files: dict[str, SourceFile] = {path: source for path, source in files.items() if source.is_c_like}
     tokens: dict[str, tuple[Token, ...]] = {}
     type_names: set[str] = set(extra_type_names)
+    to_lex: int = sum(1 for path in c_files if path not in known_names)
     for path, source in c_files.items():
         names: frozenset[str] | None = known_names.get(path)
         if names is None:
             tokens[path] = lex_unit(source)
             names = lexical_typedef_names(source, tokens[path])
+            if progress is not None:
+                progress(PROGRESS_READING, len(tokens), to_lex)
         type_names.update(names)
     frozen_names: frozenset[str] = frozenset(type_names)
     units: LazyUnits = LazyUnits(MappingProxyType(c_files), frozen_names)
     every_facts: dict[str, FileFacts] = {}
+    to_parse: int = sum(1 for path in c_files if path not in known_facts)
+    parsed: int = 0
     for path, source in c_files.items():
         given: FileFacts | None = known_facts.get(path)
         if given is None:
             unit: CUnit = build_unit(source, frozen_names, tokens.get(path))
             units.store(unit)
             given = extract_facts(unit)
+            parsed += 1
+            if progress is not None:
+                progress(PROGRESS_PARSING, parsed, to_parse)
         every_facts[path] = given
     ordered: list[tuple[str, FileFacts]] = list(every_facts.items())
     return ProjectContext(

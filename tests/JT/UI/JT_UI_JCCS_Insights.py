@@ -611,9 +611,9 @@ def JT_insights_recording_state() -> None:
         global_file: Path = Path(env["JCCS_GLOBAL_DIR"]) / "config.ini"
         state: Any = backend.recording_state(root, None, False, global_file, None)
         Assertion(state.config_file == global_file and str(global_file) in str(state.reason), "global history = false")
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nhistory = false\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nhistory = false\n", encoding="utf-8")
         state = backend.recording_state(root, None, True, global_file, None)
-        Assertion(state.reason is not None and ".jccs.ini" in state.reason, f"project history = false: {state}")
+        Assertion(state.reason is not None and "jccs.ini" in state.reason, f"project history = false: {state}")
         bare: dict[str, str] = {key: value for key, value in env.items() if key not in ("HOME", "JCCS_GLOBAL_DIR")}
         Assertion(backend_of(bare, root).recording_state(root, None, True, None, None).reason is not None, "no global directory")
 

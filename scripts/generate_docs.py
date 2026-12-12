@@ -147,14 +147,14 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("stats", "graph"): "jccs stats --graph --by rule",
     ("explain", "no_examples"): "jccs explain C-F4 --no-examples",
     ("explain", "json"): "jccs explain C-F4 --json",
-    ("explain", "config"): "jccs explain C-F4 --config .JCCS/.jccs.ini",
+    ("explain", "config"): "jccs explain C-F4 --config .JCCS/jccs.ini",
     ("explain", "root"): "jccs explain C-F4 --root ../other-project",
     ("jccs", "clean_backups"): "jccs --clean-backups all",
     ("history", "metric"): "jccs history --graph --metric score",
     ("history", "all"): "jccs history --forget --all",
     ("history", "yes"): "jccs history --forget -y",
     ("check", "exclude"): "jccs check --exclude tests build",
-    ("check", "config"): "jccs check --config .JCCS/.jccs.ini",
+    ("check", "config"): "jccs check --config .JCCS/jccs.ini",
     ("check", "output"): "jccs check --format json --output jccs.json",
     ("check", "report"): "jccs check --report json:jccs.json --report sarif:jccs.sarif",
     ("check", "fail_on"): "jccs check --fail-on major",
@@ -183,7 +183,7 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("addons", "filter"): "jccs addons --test --filter addons/sample/selftest",
     ("addons", "output"): "jccs addons --test --format junit --output addon-tests.xml",
     ("ui", "theme"): "jccs ui --theme jccs-light",
-    ("ui", "config"): "jccs ui --config .JCCS/.jccs.ini",
+    ("ui", "config"): "jccs ui --config .JCCS/jccs.ini",
 }
 
 # Behaviour checked by the command handlers rather than declared in the specification (command, flag name).

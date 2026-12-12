@@ -24,12 +24,12 @@ pipeline must do to keep the gate meaningful.
 
 ### Protect the configuration
 
-A change can edit `.JCCS/.jccs.ini` or add custom rules in `.JCCS/rules/` to weaken the gate. When authors must not
+A change can edit `.JCCS/jccs.ini` or add custom rules in `.JCCS/rules/` to weaken the gate. When authors must not
 be able to do that, check with a configuration they cannot change, from the base branch or from a repository of your
 organisation:
 
 ```bash
-git show origin/main:.JCCS/.jccs.ini > "$RUNNER_TEMP/jccs.ini"
+git show origin/main:.JCCS/jccs.ini > "$RUNNER_TEMP/jccs.ini"
 jccs check --ci --config "$RUNNER_TEMP/jccs.ini"
 ```
 
@@ -70,6 +70,6 @@ as feedback, not as a grade.
 
 - [GitHub Actions](ci-github.md): a workflow that follows these rules
 - [GitLab CI](ci-gitlab.md): the same check in **GitLab** pipelines
-- [Configuration](../guides/configuration.md): what `.JCCS/.jccs.ini` controls
+- [Configuration](../guides/configuration.md): what `.JCCS/jccs.ini` controls
 - [Custom rules](../guides/custom-rules.md): how custom rules are defined and loaded
 - [Caching](../guides/caching.md): what the result cache stores and how CI uses it

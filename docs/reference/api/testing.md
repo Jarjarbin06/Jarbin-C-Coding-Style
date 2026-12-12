@@ -249,7 +249,7 @@ Parameters:
 | Name | Type | Description |
 |---|---|---|
 | `files` | `Mapping[str, str \| bytes]` | Content by relative POSIX path |
-| `config` | `str` | Content of `.JCCS/.jccs.ini` ("" for the defaults) |
+| `config` | `str` | Content of `.JCCS/jccs.ini` ("" for the defaults) |
 | `addons` | `Sequence[Addon]` | Addons to load: they are added to `[addons] enable` (give the addons they require too) |
 | `languages` | `Sequence[str] \| None` | Languages to check, written to `[jccs] languages` (None: the configuration decides) |
 | `only` | `Sequence[str]` | Selectors replacing the active rules, like `--only` |
@@ -281,7 +281,7 @@ Parameters:
 | Name | Type | Description |
 |---|---|---|
 | `files` | `Mapping[str, str \| bytes]` | Content by relative POSIX path |
-| `config` | `str` | Content of `.JCCS/.jccs.ini` ("" for the defaults) |
+| `config` | `str` | Content of `.JCCS/jccs.ini` ("" for the defaults) |
 | `addons` | `Sequence[Addon]` | Addons to load (added to `[addons] enable`) |
 | `languages` | `Sequence[str] \| None` | Languages to check, written to `[jccs] languages` (None: the configuration decides) |
 | `only` | `Sequence[str]` | Selectors replacing the active rules |

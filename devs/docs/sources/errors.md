@@ -94,7 +94,7 @@ BaseException
 | Base                      | Exit | Raised for                                                                                                       |
 |---------------------------|------|------------------------------------------------------------------------------------------------------------------|
 | `UsageError`              | `2`  | Bad command line, refused combination, unavailable feature                                                       |
-| `ConfigError`             | `3`  | Invalid `.jccs.ini`, rule `.ini`, INI syntax, unknown selector, 2.x rule ID or schema, invalid preset            |
+| `ConfigError`             | `3`  | Invalid `jccs.ini`, rule `.ini`, INI syntax, unknown selector, 2.x rule ID or schema, invalid preset             |
 | `ProjectEnvironmentError` | `4`  | Filesystem, git, network, missing dependency, write failure                                                      |
 | `HistoryStoreError`       | `4`  | Unusable store or snapshot, relative `JCCS_GLOBAL_DIR`; `stats`, `score` with no snapshot or no global directory |
 | `UiUnavailableError`      | `4`  | `jccs ui` without Textual, or Textual fails to import (hint: the install command of the `[ui]` extra)            |
@@ -148,7 +148,7 @@ so in the addon's own tests, never during a user's run.
 - `UnknownPresetError(preset, suggestions, is_path)`: `Unknown preset '<name>'.` with close names, else the hint
   `List the presets with: jccs init --list-presets`; for a path, `No preset file at '<path>'.` (exit `2`).
 - `PresetError` (exit `3`) is raised by `sources/configs/preset.py` and `sources/setup/project_init.py`; a
-  `ConfigError` of the `.jccs.ini` loader, or a binding error of `build_plan`, is re-raised as `PresetError` with the
+  `ConfigError` of the `jccs.ini` loader, or a binding error of `build_plan`, is re-raised as `PresetError` with the
   preset path (and the same line when known).
 - `BareRuleIdError(selector, suggestion, guide, path=)` (exit `3`, a subclass of `UnknownSelectorError`):
   `'<selector>' is not a rule ID in JCCS 3.0.0; did you mean <qualified ID> (<code>)?`, with the hint
@@ -158,7 +158,7 @@ so in the addon's own tests, never during a user's run.
   the message), `sources/configs/custom_rules.py:find_rule` (`jccs rule`) and `sources/explain/resolve.py:_refuse_bare`
   (`jccs explain`). A `[rule:<id>]` section with a 2.x ID becomes a
   `ProjectConfigError`: `[rule:<id>] names a rule by its 2.x ID; write [rule:<qualified ID>].`
-- 2.x configuration files: `.jccs.ini` of schema 1 or 2 (`ProjectConfigError`) and presets of schema 1
+- 2.x configuration files: `jccs.ini` of schema 1 or 2 (`ProjectConfigError`) and presets of schema 1
   (`PresetError`) carry `configuration schema <n> is from JCCS 2.x; ...` or `preset schema 1 is from JCCS 2.x; ...`
   and the same migration hint (plan 22, SET-11).
 - An unknown set raises `ProjectConfigError` (`Unknown ruleset '<name>' for <language> in [rulesets].`) or, for

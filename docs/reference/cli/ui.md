@@ -103,7 +103,7 @@ Use a specific .ini config file/dir instead of the project one.
 Example:
 
 ```bash
-jccs ui --config .JCCS/.jccs.ini
+jccs ui --config .JCCS/jccs.ini
 ```
 
 ## `--ruleset`

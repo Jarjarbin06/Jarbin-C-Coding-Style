@@ -1,5 +1,5 @@
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from rich.text import Text
@@ -11,6 +11,8 @@ from textual.widgets._footer import FooterKey
 
 from sources.addons.discovery import addons_disabled
 from sources.constants import PROGRAM_NAME, PROGRAM_VERSION
+from sources.engine.progress import CheckProgress
+from sources.ui.jobs import Job, JobKind, JobProgress
 from sources.ui.text import home_relative, seconds
 
 if TYPE_CHECKING:
@@ -21,16 +23,38 @@ if TYPE_CHECKING:
 SHORT_TABS_BELOW: int = 120
 
 # Order in which header parts are dropped on narrow terminals, first dropped first (ui/01 UIN-01).
-HEADER_DROP_ORDER: tuple[str, ...] = ("jobs", "live", "duration", "time", "run", "addons")
+HEADER_DROP_ORDER: tuple[str, ...] = ("jobs", "live", "duration", "time", "run", "addons", "progress")
 
 # Header tag shown while addons are disabled for the session (`--no-addons`, JCCS_DISABLE_ADDONS; ui/10 E138).
 ADDONS_OFF_TAG: str = "addons off"
 
 
+
+def check_progress_text(jobs: Iterable[Job]) -> str | None:
+    """
+        Progress of the first running check job that reports files (`Checking 80/150 files (53%)`), None when none
+        does.
+
+        Parameters
+        ----------
+        jobs : Iterable[Job]
+            Running jobs.
+
+        Returns
+        ----------
+        str | None
+            The text.
+    """
+    for job in jobs:
+        progress: JobProgress | None = job.progress
+        if job.kind is JobKind.CHECK and progress is not None and progress.done is not None and progress.total:
+            return CheckProgress(progress.phase, progress.done, progress.total).text()
+    return None
+
 class HeaderBar(Static):
     """
         One-line header (ui/01 section 2): product and version, project, run number, time, duration, verdict,
-        limits, live mark, `addons off` (ui/10 E138), running jobs, help button. Parts drop from the right on
+        limits, live mark, `addons off` (ui/10 E138), progress of a running check, running jobs, help button. Parts drop from the right on
         narrow terminals (UIN-01).
         (Static -> HeaderBar)
     """
@@ -92,6 +116,9 @@ class HeaderBar(Static):
             parts.append(("addons", ADDONS_OFF_TAG, "bold"))
         if getattr(app, "restart_pending", False):
             parts.append(("restart", "restart needed", "bold"))
+        progress: str | None = check_progress_text(app.jobs.running())
+        if progress is not None:
+            parts.append(("progress", progress, "bold"))
         running: int = len(app.jobs.running())
         if running:
             parts.append(("jobs", f"{running} job{'s' if running > 1 else ''}", ""))

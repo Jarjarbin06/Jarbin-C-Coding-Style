@@ -19,7 +19,7 @@ the configuration files and the rule IDs of 2.x until you update them. Rule code
 ## Before you start
 
 - **JCCS** 3.0.0 is installed: `jccs info --version` prints the version.
-- The project has a `.JCCS/.jccs.ini` written by **JCCS** 2.x. A project without one needs nothing: `jccs check`
+- The project has a `.JCCS/jccs.ini` written by **JCCS** 2.x. A project without one needs nothing: `jccs check`
   writes a new file.
 - Keep the old file at hand: **JCCS** never rewrites it for you.
 
@@ -36,7 +36,7 @@ it checks. A rule now belongs to a ruleset, and its ID names it:
 | Custom rule ID               | `team/no_todo`                         | `project:team/no_todo`                     |
 | Group of rules               | `functions`, `functions/*`             | `jccs:epitech/functions/*`, or `C-F*`      |
 | Rule code                    | `C-F4`                                 | `C-F4` (unchanged)                         |
-| `.jccs.ini` schema           | `version = 1` or `2`                   | `version = 3`                              |
+| `jccs.ini` schema            | `version = 1` or `2`                   | `version = 3`                              |
 | Ruleset of a language        | -                                      | `[rulesets] c = epitech` (or `--ruleset`)  |
 | Rule on the command line     | two words: `functions number_of_lines` | one word: `C-F4` or the qualified ID       |
 | JSON report `schema_version` | `1`                                    | `2` (qualified `rule`, new `run.rulesets`) |
@@ -49,13 +49,13 @@ and is checked as before; see [Use addons](addons.md).
 A 2.x configuration stops the run with exit code `3` and points here:
 
 ```text
-jccs: error: /home/me/project/.JCCS/.jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
+jccs: error: /home/me/project/.JCCS/jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
 hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
 ```
 
 ## Update the configuration
 
-1. In `[jccs]` of `.JCCS/.jccs.ini`, set the schema to 3:
+1. In `[jccs]` of `.JCCS/jccs.ini`, set the schema to 3:
 
    ```ini
    [jccs]
@@ -83,7 +83,7 @@ hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://githu
 3. Run `jccs check`. A 2.x ID left in the file stops the run with exit code `3` and the qualified form to use:
 
    ```text
-   jccs: error: /home/me/project/.JCCS/.jccs.ini: 'functions/number_of_lines' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/functions/number_of_lines (C-F4)?
+   jccs: error: /home/me/project/.JCCS/jccs.ini: 'functions/number_of_lines' is not a rule ID in JCCS 3.0.0; did you mean jccs:epitech/functions/number_of_lines (C-F4)?
    hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
    ```
 
@@ -193,6 +193,6 @@ them. A tool that reads the `json` or `sarif` report, or the history, finds the 
 ## See also
 
 - [Select rules](selecting-rules.md): choose a ruleset, run only some rules, or turn rules off
-- [Configuration file](../reference/configuration-file.md): every key of `.JCCS/.jccs.ini`, schema 3 included
+- [Configuration file](../reference/configuration-file.md): every key of `.JCCS/jccs.ini`, schema 3 included
 - [Rules](../reference/rules/README.md): every ruleset and its rules
 - [Exit codes](../reference/exit-codes.md): what exit code `3` means

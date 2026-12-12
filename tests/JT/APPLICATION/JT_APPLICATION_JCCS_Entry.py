@@ -107,7 +107,7 @@ def JT_entry_paths() -> None:
         (root / "src").mkdir()
         code, out, _ = run_main(["--paths"], root / "src")
         Assertion.eq(code, 0, "invalid exit code")
-        Assertion(f"root: {root}" in out and f"config: {root / '.JCCS' / '.jccs.ini'}" in out, "invalid paths")
+        Assertion(f"root: {root}" in out and f"config: {root / '.JCCS' / 'jccs.ini'}" in out, "invalid paths")
 
 
 def JT_cli_operands() -> None:

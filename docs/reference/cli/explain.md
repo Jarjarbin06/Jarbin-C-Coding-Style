@@ -105,7 +105,7 @@ Configuration file (or directory) whose values are shown as the effective ones.
 Example:
 
 ```bash
-jccs explain C-F4 --config .JCCS/.jccs.ini
+jccs explain C-F4 --config .JCCS/jccs.ini
 ```
 
 ## `--root`

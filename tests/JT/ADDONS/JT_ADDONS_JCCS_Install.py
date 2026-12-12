@@ -68,7 +68,7 @@ def JT_install_sample_wheel() -> None:
         project: Path = root / "project"
         (project / ".JCCS").mkdir(parents=True)
         (project / ".git").mkdir()
-        (project / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 3\n\n[addons]\nenable = sample\n", encoding="utf-8")
+        (project / ".JCCS" / "jccs.ini").write_text("[jccs]\nversion = 3\n\n[addons]\nenable = sample\n", encoding="utf-8")
         (project / "hello.smp").write_text("LET x = 1\n", encoding="utf-8")
         env: dict[str, str] = {key: value for key, value in os.environ.items() if not key.startswith("JCCS_")}
         env.update({"PYTHONPATH": f"{root / 'site'}{os.pathsep}{INSTALL_ROOT}", "JCCS_GLOBAL_DIR": str(root / "global"), "JARBIN_CONSOLE_NO_BANNER": "1"})

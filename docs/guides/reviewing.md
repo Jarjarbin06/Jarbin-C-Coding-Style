@@ -110,7 +110,7 @@ Files analysed: 2  |  Findings: 0 (0 fatal, 0 major, 0 minor, 0 info)  |  To rev
 Result: FAILED (1 finding(s) >= info (including 1 heuristic review item(s)) exceeded max_errors 0)
 ```
 
-To make it the project default, set `strict_heuristics` in `.JCCS/.jccs.ini`, with a threshold low enough for the
+To make it the project default, set `strict_heuristics` in `.JCCS/jccs.ini`, with a threshold low enough for the
 items you want to count:
 
 ```ini
@@ -125,7 +125,7 @@ fail_on = info
 ## Stop a check you have reviewed
 
 When a question no longer helps (a reviewed project, a check that does not apply), disable the check or the rule in
-`.JCCS/.jccs.ini`. A selector names a rule (`C-F1`) or one of its checks (`C-O4:meaning`):
+`.JCCS/jccs.ini`. A selector names a rule (`C-F1`) or one of its checks (`C-O4:meaning`):
 
 ```ini
 [rules]

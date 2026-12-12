@@ -19,14 +19,14 @@ CI to flag a rejected project.
 
 ## Before you start
 
-- The project has a `.JCCS/.jccs.ini` with `version = 3` in `[jccs]`. `jccs init` and `jccs check` write that version
+- The project has a `.JCCS/jccs.ini` with `version = 3` in `[jccs]`. `jccs init` and `jccs check` write that version
   in every new file; a file of **JCCS** 2.x must be updated first (see [Migrate to JCCS 3](migrating-to-3.md)).
 - You know the difference between a finding and a review item: see
   [Findings and review items](../concepts/findings-and-review-items.md).
 
 ## How limits work
 
-The `[limits]` section of `.JCCS/.jccs.ini` gives, for each severity, the number of findings the grader tolerates.
+The `[limits]` section of `.JCCS/jccs.ini` gives, for each severity, the number of findings the grader tolerates.
 After the analysis, **JCCS** counts the findings of each limited severity and compares them with the limits:
 
 - **Accepted:** every limited severity is within its limit.
@@ -49,7 +49,7 @@ crashed check still gives exit code `1`.
 
 ## Use the Epitech TA limits
 
-`jccs init` writes `.JCCS/.jccs.ini` from the built-in `epitech` preset when you give no `--preset`:
+`jccs init` writes `.JCCS/jccs.ini` from the built-in `epitech` preset when you give no `--preset`:
 
 ```bash
 jccs init
@@ -84,7 +84,7 @@ then has no `Limits` line.
 
 ## Set your own limits
 
-1. Open `.JCCS/.jccs.ini` and check that the `version` key of `[jccs]` says `3`:
+1. Open `.JCCS/jccs.ini` and check that the `version` key of `[jccs]` says `3`:
 
    ```ini
    [jccs]

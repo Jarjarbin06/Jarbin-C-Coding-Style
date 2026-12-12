@@ -23,6 +23,7 @@ from jccs_api.addon import Addon, Language, LazyRef
 from sources.addons.examples import run_addon_rule_examples
 from sources.analysis.source import SourceFile, build_source_file
 from sources.constants import (
+    CONFIG_FILE_NAME,
     BUILTIN_PACKAGE,
     IDENTIFIER_PATTERN,
     PACKAGE_SEPARATOR,
@@ -196,7 +197,7 @@ def _set_key(text: str, section: str, key: str, value: str) -> str:
         Parameters
         ----------
         text : str
-            Content of `.JCCS/.jccs.ini`.
+            Content of `.JCCS/jccs.ini`.
         section : str
             Section name, without brackets.
         key : str
@@ -236,7 +237,7 @@ def _run_config(config: str, addons: Sequence[Addon], languages: Sequence[str] |
         Parameters
         ----------
         config : str
-            Content of `.JCCS/.jccs.ini` given by the caller.
+            Content of `.JCCS/jccs.ini` given by the caller.
         addons : Sequence[Addon]
             Addons to load.
         languages : Sequence[str] | None
@@ -265,7 +266,7 @@ def _run_config(config: str, addons: Sequence[Addon], languages: Sequence[str] |
 
 def _write_project(root: Path, files: Mapping[str, str | bytes], config: str) -> None:
     """
-        Write a scratch project: its files and `.JCCS/.jccs.ini`.
+        Write a scratch project: its files and `.JCCS/jccs.ini`.
 
         Parameters
         ----------
@@ -274,7 +275,7 @@ def _write_project(root: Path, files: Mapping[str, str | bytes], config: str) ->
         files : Mapping[str, str | bytes]
             Content by relative POSIX path (text is written as UTF-8).
         config : str
-            Content of `.JCCS/.jccs.ini` ("" for none: the defaults).
+            Content of `.JCCS/jccs.ini` ("" for none: the defaults).
 
         Returns
         ----------
@@ -288,7 +289,7 @@ def _write_project(root: Path, files: Mapping[str, str | bytes], config: str) ->
     """
     (root / PROJECT_DIRECTORY_NAME).mkdir()
     if config:
-        (root / PROJECT_DIRECTORY_NAME / ".jccs.ini").write_text(config, encoding="utf-8")
+        (root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME).write_text(config, encoding="utf-8")
     for path, content in files.items():
         relative: Path = Path(path)
         if relative.is_absolute() or ".." in relative.parts:
@@ -334,7 +335,7 @@ def run_check(files: Mapping[str, str | bytes], config: str = "", addons: Sequen
         files : Mapping[str, str | bytes]
             Content by relative POSIX path.
         config : str
-            Content of `.JCCS/.jccs.ini` ("" for the defaults).
+            Content of `.JCCS/jccs.ini` ("" for the defaults).
         addons : Sequence[Addon]
             Addons to load: they are added to `[addons] enable` (give the addons they require too).
         languages : Sequence[str] | None
@@ -374,7 +375,7 @@ def run_fix(files: Mapping[str, str | bytes], config: str = "", addons: Sequence
         files : Mapping[str, str | bytes]
             Content by relative POSIX path.
         config : str
-            Content of `.JCCS/.jccs.ini` ("" for the defaults).
+            Content of `.JCCS/jccs.ini` ("" for the defaults).
         addons : Sequence[Addon]
             Addons to load (added to `[addons] enable`).
         languages : Sequence[str] | None

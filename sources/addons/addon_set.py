@@ -309,7 +309,7 @@ class AddonSet:
                         if other is not None and other != addon.name:
                             raise AddonConflictError(
                                 f"The file pattern '{claim.pattern}' is claimed by two addons: {other} and {addon.name}.",
-                                f"Add a [files] entry to .jccs.ini, such as: {claim.pattern} = {language.name}",
+                                f"Add a [files] entry to jccs.ini, such as: {claim.pattern} = {language.name}",
                             )
                         claims[key] = addon.name
                     specs.append(spec)

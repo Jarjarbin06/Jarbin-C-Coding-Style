@@ -19,7 +19,7 @@ conventions of PEP 257: presence, quotes, one-line and multi-line docstrings, su
 | Rules       | 23                                                                    |
 
 Select this ruleset for one run with `jccs check --ruleset pep257`, or for the project with `[rulesets] python = pep257`
-in `.JCCS/.jccs.ini`.
+in `.JCCS/jccs.ini`.
 
 ## Categories
 

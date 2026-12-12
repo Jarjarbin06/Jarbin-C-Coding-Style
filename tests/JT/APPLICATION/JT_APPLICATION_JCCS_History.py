@@ -178,7 +178,7 @@ def JT_history_settings() -> None:
         store: Path = base / "global"
         env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(store)}
         _run(["check"], root, env)
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         original: str = config.read_text(encoding="utf-8")
         config.write_text("[jccs]\nhistory = false\n", encoding="utf-8")
         _run(["check"], root, env)

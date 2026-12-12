@@ -29,7 +29,7 @@ name of `jccs_api`, generated from the docstrings: import them as `from jccs_api
 |---|---|
 | [`Addon`](#addon) | The manifest of an addon: what the entry point `jccs.addons` of the distribution `jccs-<name>` points to |
 | [`AddonError`](#addonerror) | Base of the errors an addon defines that are neither configuration nor usage errors |
-| [`ConfigKey`](#configkey) | One key of the `[addon:<name>]` section of `.jccs.ini`, typed like a rule argument |
+| [`ConfigKey`](#configkey) | One key of the `[addon:<name>]` section of `jccs.ini`, typed like a rule argument |
 | [`ExitCode`](#exitcode) | Process exit codes returned by **JCCS** |
 | [`JccsError`](#jccserror) | Base class of every error raised by **JCCS** |
 | [`Language`](#language) | A language an addon provides: its file kinds with the patterns that claim files, its shebang words and its frontend |
@@ -104,7 +104,7 @@ class ConfigKey
 ConfigKey(name: str, type: ArgumentType, default: Any = None, minimum: float | None = None, maximum: float | None = None, choices: tuple[str, ...] = (), description: str = '') -> None
 ```
 
-Dataclass. One key of the `[addon:<name>]` section of `.jccs.ini`, typed like a rule argument.
+Dataclass. One key of the `[addon:<name>]` section of `jccs.ini`, typed like a rule argument.
 
 Attributes:
 

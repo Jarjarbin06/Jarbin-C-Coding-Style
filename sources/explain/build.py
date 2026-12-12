@@ -124,7 +124,7 @@ def explain_context(root: Path, config_file: Path | None, warn: Callable[[JccsEr
         root : Path
             Project root.
         config_file : Path | None
-            Configuration file given with `-c` (already resolved), None for `.JCCS/.jccs.ini`.
+            Configuration file given with `-c` (already resolved), None for `.JCCS/jccs.ini`.
         warn : Callable[[JccsError], None] | None
             Called with the problem when the built-in values are used instead (plan 15, E9).
         rulesets : Iterable[str]

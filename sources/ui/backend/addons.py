@@ -165,7 +165,7 @@ def missing_message(row: AddonRow, config: str) -> str:
         row : AddonRow
             The `missing` row.
         config : str
-            Configuration file shown to the user (`.JCCS/.jccs.ini`).
+            Configuration file shown to the user (`.JCCS/jccs.ini`).
 
         Returns
         ----------

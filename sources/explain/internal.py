@@ -22,7 +22,7 @@ INTERNAL_CODES: MappingProxyType[str, InternalCode] = MappingProxyType({
         "File skipped",
         "The file was listed but not loaded: it is larger than max_file_size, or it cannot be read. No rule checked "
         "it, and it never counts toward failure.",
-        "Raise max_file_size in .JCCS/.jccs.ini, fix the permissions, or exclude the file.",
+        "Raise max_file_size in .JCCS/jccs.ini, fix the permissions, or exclude the file.",
     ),
     FIX_REJECTED_CODE: InternalCode(
         "Fix rejected",

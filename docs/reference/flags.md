@@ -287,9 +287,9 @@ Set up a project: .JCCS from a preset, git hook, shell completion and .gitignore
 | Flag | Value | Default | Effect |
 |---|---|---|---|
 | [`-r`, `--root`](cli/init.md#--root) | `<path>` | `.` | Directory to set up (default: the current directory; no upward search) |
-| [`--preset`](cli/init.md#--preset) | `<preset>` | - | Preset written into .JCCS/.jccs.ini: a name from --list-presets (default: epitech), the path of a preset file, or none for the built-in defaults |
+| [`--preset`](cli/init.md#--preset) | `<preset>` | - | Preset written into .JCCS/jccs.ini: a name from --list-presets (default: epitech), the path of a preset file, or none for the built-in defaults |
 | [`--list-presets`](cli/init.md#--list-presets) | - | off | List the available presets and where they come from, then exit |
-| [`--force`](cli/init.md#--force) | - | off | Replace an edited .jccs.ini, a foreign git hook or a foreign completion file, after a backup |
+| [`--force`](cli/init.md#--force) | - | off | Replace an edited jccs.ini, a foreign git hook or a foreign completion file, after a backup |
 | [`--hooks`](cli/init.md#--hooks) | `<none\|git\|pre-commit>` | - | Install a git pre-commit hook, a pre-commit framework entry, or none |
 | [`--install-completion`](cli/init.md#--install-completion) | - | off | Install the completion script of the shell of $SHELL (jccs --completion <shell> prints it) |
 | [`--install-prompt`](cli/init.md#--install-prompt) | - | off | Print how to add the **JCCS** segment to the prompt of the shell of $SHELL (jccs prompt prints the segment) |

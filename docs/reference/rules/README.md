@@ -24,7 +24,7 @@ that starts with the prefix of its ruleset (`C-F4`). Reports show the code; sele
 
 ## Select and tune
 
-Each language uses one ruleset per run: the one of `--ruleset`, else `[rulesets]` of `.JCCS/.jccs.ini`, else the default
+Each language uses one ruleset per run: the one of `--ruleset`, else `[rulesets]` of `.JCCS/jccs.ini`, else the default
 ruleset of the language. Change an argument for one run with `jccs check --override <rule> <arg> <value>`, or keep the
 change with `jccs rule --set <rule> <arg> <value>`, where `<rule>` is a code or a qualified ID. `jccs rule --list`
 prints the rules of the running version, custom rules included, and `jccs rule --list-rulesets` the rulesets.

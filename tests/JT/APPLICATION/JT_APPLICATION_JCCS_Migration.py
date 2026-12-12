@@ -4,7 +4,8 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.constants import CONFIG_FILE_NAME, MIGRATION_GUIDE, PROJECT_DIRECTORY_NAME
+from sources.configs.legacy import rename_legacy_config, take_renamed_configs
+from sources.constants import CONFIG_FILE_NAME, LEGACY_CONFIG_FILE_NAME, MIGRATION_GUIDE, PROJECT_DIRECTORY_NAME
 from sources.enums import ExitCode
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import suite_exit_code
@@ -22,14 +23,14 @@ BARE_C_F4: str = "'functions/number_of_lines' is not a rule ID in JCCS 3.0.0; di
 
 def _project(directory: Path, config: str) -> Path:
     """
-        A project with one source file and a given `.jccs.ini`.
+        A project with one source file and a given `jccs.ini`.
 
         Parameters
         ----------
         directory : Path
             Project root (created).
         config : str
-            Content of `.JCCS/.jccs.ini`.
+            Content of `.JCCS/jccs.ini`.
 
         Returns
         ----------
@@ -45,7 +46,7 @@ def _project(directory: Path, config: str) -> Path:
 
 def JT_migration_config_schemas() -> None:
     """
-        A `.jccs.ini` of schema 1 or 2 (JCCS 2.x) is refused with exit 3 and the migration message, by `check`,
+        A `jccs.ini` of schema 1 or 2 (JCCS 2.x) is refused with exit 3 and the migration message, by `check`,
         `rule --list` and `doctor`; it is never rewritten; schema 3 is accepted.
 
         Returns
@@ -168,6 +169,84 @@ def JT_migration_presets() -> None:
         code, _, err = run_main(["init", "-y", "--preset", str(good), "--no-gitignore"], root)
         written: str = (root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME).read_text(encoding="utf-8") if code == int(ExitCode.OK) else ""
         Assertion(re.search(r"^\[rulesets\]\n(#.*\n)*c = linux$", written, re.MULTILINE) is not None, f"schema 2 preset: {err!r}")
+
+
+def _legacy_project(directory: Path, config: str) -> Path:
+    """
+        A project of JCCS 3.1.0: its config file is `.JCCS/.jccs.ini`.
+
+        Parameters
+        ----------
+        directory : Path
+            Project root (created).
+        config : str
+            Content of `.JCCS/.jccs.ini`.
+
+        Returns
+        ----------
+        Path
+            The legacy config file.
+    """
+    root: Path = _project(directory, config)
+    legacy: Path = root / PROJECT_DIRECTORY_NAME / LEGACY_CONFIG_FILE_NAME
+    (root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME).rename(legacy)
+    legacy.chmod(0o640)
+    return legacy
+
+
+def JT_migration_legacy_config_renamed() -> None:
+    """
+        Every command renames `.JCCS/.jccs.ini` to `.JCCS/jccs.ini` before it loads the configuration, with a notice on
+        stderr (once): same bytes, same mode, no schema upgrade (a schema 2 file is renamed, then refused).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    text: str = "[jccs]\nversion = 3\nfail_on = major\n"
+    with tempfile.TemporaryDirectory() as directory:
+        for command in (["check", "--no-log"], ["rule", "--list"], ["doctor", "--json"], ["explain", "C-F4"], ["init"]):
+            legacy: Path = _legacy_project(Path(directory) / command[0], text)
+            current: Path = legacy.with_name(CONFIG_FILE_NAME)
+            _, _, err = run_main(command, legacy.parent.parent)
+            Assertion.eq((legacy.exists(), current.is_file()), (False, True), f"{command[0]}: not renamed")
+            Assertion.eq((current.read_text(encoding="utf-8"), current.stat().st_mode & 0o777), (text, 0o640), f"{command[0]}: content or mode")
+            Assertion(f"jccs: notice: renamed {legacy} to {CONFIG_FILE_NAME} (JCCS 3.2.0); commit the rename." in err, f"{command[0]}: notice {err!r}")
+        root: Path = Path(directory) / "check"
+        Assertion.eq((run_main(["check", "--no-log"], root)[0], "notice" in run_main(["check", "--no-log"], root)[2]), (int(ExitCode.OK), False), "second run (config applied)")
+        old: str = "[jccs]\nversion = 2\n"
+        legacy = _legacy_project(Path(directory) / "schema2", old)
+        code, _, err = run_main(["check", "--no-log"], legacy.parent.parent)
+        Assertion.eq((code, legacy.with_name(CONFIG_FILE_NAME).read_text(encoding="utf-8")), (int(ExitCode.CONFIG), old), "schema 2: renamed, not upgraded")
+        Assertion("configuration schema 2 is from JCCS 2.x" in err, f"schema 2: {err!r}")
+
+
+def JT_migration_legacy_config_conflicts() -> None:
+    """
+        `--config .JCCS/.jccs.ini` reads the renamed file; with both names present every command stops with exit 3
+        and leaves both files; a directory without `.jccs.ini` is left alone.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        legacy: Path = _legacy_project(Path(directory) / "config", "[jccs]\nversion = 3\nfail_on = major\n")
+        root: Path = legacy.parent.parent
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--config", str(legacy)], root)[0], int(ExitCode.OK), "--config renamed now")
+        Assertion.eq(run_main(["check", "--no-log", "-s", "--config", f"{PROJECT_DIRECTORY_NAME}/{LEGACY_CONFIG_FILE_NAME}"], root)[0], int(ExitCode.OK), "--config renamed before")
+        both: Path = _legacy_project(Path(directory) / "both", "[jccs]\nversion = 3\n")
+        both.with_name(CONFIG_FILE_NAME).write_text("[jccs]\nversion = 3\n# new\n", encoding="utf-8")
+        for command in (["check", "--no-log"], ["rule", "--list"]):
+            code, _, err = run_main(command, both.parent.parent)
+            Assertion.eq(code, int(ExitCode.CONFIG), f"{command[0]}: both names")
+            Assertion(f"Both {LEGACY_CONFIG_FILE_NAME} and {CONFIG_FILE_NAME} exist" in err and f"delete {LEGACY_CONFIG_FILE_NAME}" in err, f"{command[0]}: {err!r}")
+        Assertion.eq((both.is_file(), both.with_name(CONFIG_FILE_NAME).read_text(encoding="utf-8").endswith("# new\n")), (True, True), "both files kept")
+        take_renamed_configs()
+        Assertion.eq((rename_legacy_config(None), rename_legacy_config(root), rename_legacy_config(Path(directory) / "missing")), (None, None, None), "nothing to rename")
+        Assertion.eq(take_renamed_configs(), [], "nothing recorded")
 
 
 # ---------------------------------------------------------------------------

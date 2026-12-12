@@ -289,7 +289,7 @@ def JT_stats_rulesets() -> None:
         Assertion("ruleset" not in document["sections"], "JSON ruleset section with one set")
         Assertion(all(row["rule_id"].startswith("jccs:epitech/") for row in document["sections"]["rule"]), "rule IDs not qualified")
         Assertion("control_structures" in {row["name"] for row in document["sections"]["category"]}, "category not read from the qualified ID")
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         text: str = config.read_text(encoding="utf-8")
         text = re.sub(r"(\[rules\][^\[]*?\nenable =)[^\n]*", r"\1 C-C3", text, count=1)
         config.write_text(re.sub(r"(\[rulesets\][^\[]*?\nc =)[^\n]*", r"\1 linux", text, count=1), encoding="utf-8")

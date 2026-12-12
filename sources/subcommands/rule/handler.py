@@ -47,7 +47,7 @@ class Workspace:
         root : Path
             Project root.
         config_file : Path
-            Project config file (`.JCCS/.jccs.ini`).
+            Project config file (`.JCCS/jccs.ini`).
         config : ProjectConfig
             Loaded project config.
         rules_directory : Path

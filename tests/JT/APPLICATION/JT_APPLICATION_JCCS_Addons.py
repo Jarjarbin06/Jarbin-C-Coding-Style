@@ -55,7 +55,7 @@ def _run(argv: list[str], cwd: Path, candidates: Sequence[AddonCandidate], env: 
 @contextmanager
 def _project(enable: str = "") -> Iterator[tuple[Path, AddonSandbox]]:
     """
-        A project (git marker, `.JCCS/.jccs.ini` enabling some addons) and an addon sandbox.
+        A project (git marker, `.JCCS/jccs.ini` enabling some addons) and an addon sandbox.
 
         Parameters
         ----------
@@ -138,7 +138,7 @@ def JT_addons_list() -> None:
         Assertion(lines[2].startswith("  broken  0.1.0   path  api 2  invalid    jccs-broken 0.1.0 targets API 2"), f"invalid row: {lines[2]}")
         Assertion.eq(lines[3], f"  ghost   -       -     api -  missing    not installed; install it with: {install_command('ghost')}", "missing row")
         Assertion.eq(lines[4], "  spare   10.0.0  path  api 1  available  Minimal addon spare.", "available row")
-        Assertion.eq(lines[5:], ["Vanilla languages: c, make.", "Enable an addon in .JCCS/.jccs.ini: [addons] enable = spare"], "footer")
+        Assertion.eq(lines[5:], ["Vanilla languages: c, make.", "Enable an addon in .JCCS/jccs.ini: [addons] enable = spare"], "footer")
 
 
 def JT_addons_list_required() -> None:

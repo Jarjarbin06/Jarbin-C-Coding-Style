@@ -447,7 +447,7 @@ code =
 ```
 
 - `max = @max_lines` feeds the argument to the `node_metric` primitive, so `max_lines = 25` in
-  `[rule:C-F4]` of `.jccs.ini` changes the limit.
+  `[rule:C-F4]` of `jccs.ini` changes the limit.
 - `{code}`, `{name}`, `{value}` and `{limit}` are filled for each finding.
 - `rationale` and `advice` are multi-line values: their lines are joined with a space.
 - `\\n` in a code line is the two characters `\n` of the C string.

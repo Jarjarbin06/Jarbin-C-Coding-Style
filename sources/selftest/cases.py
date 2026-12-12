@@ -155,7 +155,7 @@ def lexer_lossless() -> None:
 
 def config_template() -> None:
     """
-        The `.jccs.ini` template written for new projects is a valid configuration.
+        The `jccs.ini` template written for new projects is a valid configuration.
 
         Returns
         ----------

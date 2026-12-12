@@ -109,6 +109,16 @@ Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 
 The report has two parts: the findings and the summary. The review items are hidden by default.
 
+While the check runs, a terminal shows its progress on one line of stderr, rewritten in place and erased before the
+report: `Reading`, then `Parsing` the C files, then `Checking` every file to analyse.
+
+```text
+Checking 80/150 files (53%)
+```
+
+The line is not shown when stderr is not a terminal (a pipe, a file, CI logs), with `-s` and quieter levels, with
+`--ci`, and with `--stdin`.
+
 ## Read the findings
 
 The first three lines are findings: results **JCCS** decided from the source. Take the first one:
@@ -212,7 +222,7 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 ```text
 .JCCS/
 ├── .gitignore
-├── .jccs.ini
+├── jccs.ini
 ├── cache/
 ├── logs/
 └── rules/
@@ -220,7 +230,7 @@ The first `jccs check` creates a `.JCCS/` directory at the root of the project:
 
 | Path                | Content                                       | Commit it |
 |---------------------|-----------------------------------------------|-----------|
-| `.JCCS/.jccs.ini`   | Project configuration, commented              | Yes       |
+| `.JCCS/jccs.ini`    | Project configuration, commented              | Yes       |
 | `.JCCS/rules/`      | Custom rules of the project, empty by default | Yes       |
 | `.JCCS/cache/`      | Results reused by the next run                | No        |
 | `.JCCS/logs/`       | One log file per run                          | No        |
@@ -240,5 +250,5 @@ The project has three findings. Continue with [First fix](first-fix.md) to corre
 - [First fix](first-fix.md): correct the findings of this tutorial
 - [Findings and review items](../concepts/findings-and-review-items.md): what is counted and why
 - [`jccs check`](../reference/cli/check.md): every flag of the command
-- [Configuration file](../reference/configuration-file.md): every key of `.JCCS/.jccs.ini`
+- [Configuration file](../reference/configuration-file.md): every key of `.JCCS/jccs.ini`
 - [Set up a project](../guides/init.md): create `.JCCS/` with `jccs init`, from a preset

@@ -100,7 +100,7 @@ def _write_config(root: Path, text: str) -> None:
         root : Path
             Project root.
         text : str
-            The new `.JCCS/.jccs.ini`.
+            The new `.JCCS/jccs.ini`.
 
         Returns
         ----------
@@ -119,7 +119,7 @@ def _scenario(config: str = CONFIG) -> Iterator[tuple[Path, tuple[AddonCandidate
         Parameters
         ----------
         config : str
-            The `.JCCS/.jccs.ini` of the project.
+            The `.JCCS/jccs.ini` of the project.
 
         Returns
         ----------

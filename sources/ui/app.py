@@ -1337,7 +1337,7 @@ class JccsApp(App[int]):
             self.show_tab("overview")
         elif part == "live":
             self.action_toggle_live()
-        elif part == "jobs":
+        elif part in ("jobs", "progress"):
             self.action_jobs()
         elif part == "notifications":
             self.action_notifications()

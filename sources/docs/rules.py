@@ -414,7 +414,7 @@ def ruleset_index(catalog: RuleCatalog, ruleset: Ruleset) -> Page:
     ]
     selecting: list[str] = wrap(
         f"Select this ruleset for one run with `jccs check --ruleset {ruleset.name}`, or for the project with "
-        f"`[rulesets] {ruleset.language} = {ruleset.name}` in `.JCCS/.jccs.ini`."
+        f"`[rulesets] {ruleset.language} = {ruleset.name}` in `.JCCS/jccs.ini`."
         + (" It is the default ruleset of its language." if ruleset.default else "")
     )
     sections: list[tuple[str, list[str]]] = [
@@ -467,7 +467,7 @@ def rules_index(catalog: RuleCatalog) -> Page:
         "`project:<category>/<name>`."
     )
     tuning: list[str] = wrap(
-        "Each language uses one ruleset per run: the one of `--ruleset`, else `[rulesets]` of `.JCCS/.jccs.ini`, else "
+        "Each language uses one ruleset per run: the one of `--ruleset`, else `[rulesets]` of `.JCCS/jccs.ini`, else "
         "the default ruleset of the language. Change an argument for one run with "
         "`jccs check --override <rule> <arg> <value>`, or keep the change with `jccs rule --set <rule> <arg> <value>`, "
         "where `<rule>` is a code or a qualified ID. `jccs rule --list` prints the rules of the running version, "

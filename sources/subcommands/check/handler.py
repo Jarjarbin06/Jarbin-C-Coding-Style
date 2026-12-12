@@ -21,6 +21,7 @@ from sources.constants import (
 )
 from sources.engine.api import CheckOptions, CheckReport, check_project, hide_below
 from sources.engine.forecast import RunForecast, estimate_run, long_run_warning
+from sources.engine.progress import CheckProgress
 from sources.enums import ExitCode, GroupBy, OutputFormat, ReportFormat, RunScope, RunState, SeverityLevel
 from sources.errors.base import JccsError
 from sources.errors.environment import HistoryStoreError, ProjectEnvironmentError
@@ -34,6 +35,7 @@ from sources.insights.store import HistoryStore, global_directory, project_id
 from sources.integrations.ci.github import in_github_actions
 from sources.outputs.registry import RenderOptions, ReportTarget, parse_report_target, render_report
 from sources.outputs.report import ReportView, write_atomically
+from sources.outputs.terminal.progress import ProgressLine
 from sources.outputs.terminal.renderer import TextOptions, render_text
 from sources.outputs.terminal.style import Style
 from sources.services import Services
@@ -829,6 +831,30 @@ def _warn_long_run(forecast: RunForecast, settings: CheckSettings, services: Ser
         notice(text)
 
 
+def _progress_line(options: CheckOptions, settings: CheckSettings, services: Services) -> ProgressLine | None:
+    """
+        Progress line of a run on stderr: only when stderr is a terminal, below `--silent`, without `--ci` and
+        without `--stdin` (a single buffer).
+
+        Parameters
+        ----------
+        options : CheckOptions
+            Options of the run.
+        settings : CheckSettings
+            Settings of the run.
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        ProgressLine | None
+            The line, or None when the progress is not shown.
+    """
+    if options.buffer is not None or settings.ci or settings.level >= LEVEL_SILENT or not services.is_tty(services.stderr):
+        return None
+    return ProgressLine(services.stderr)
+
+
 def _warn(text: str, settings: CheckSettings, services: Services, log: RunLog) -> None:
     """
         Print a warning on stderr (unless --super-silent or --extreme-silent) and write it to the run log.
@@ -1013,7 +1039,7 @@ def since_last_report(report: CheckReport, analysed: CheckReport, options: Check
 
 def run_check(arguments: ParsedArguments, services: Services,
               observe: Callable[[CheckReport, CheckReport], None] | None = None,
-              notice: Callable[[str], None] | None = None) -> ExitCode:
+              notice: Callable[[str], None] | None = None, progress: Callable[[CheckProgress], None] | None = None) -> ExitCode:
     """
         `jccs check`: load the project, run the active rules, write the report and compute the exit code
         (plan 01, section 7.2; plan 02, section 4).
@@ -1029,6 +1055,9 @@ def run_check(arguments: ParsedArguments, services: Services,
             the output is written; `jccs ui` uses it to get the structured reports of the same run (ui/02 UIC-06).
         notice : Callable[[str], None] | None
             Called with the long-run warning before the analysis (`_warn_long_run`); `jccs ui` shows it as a toast.
+        progress : Callable[[CheckProgress], None] | None
+            Called with the progress of the analysis (`jccs ui` shows it in its header); without it, a terminal stderr
+            shows the progress on one line (`_progress_line`).
 
         Returns
         ----------
@@ -1055,6 +1084,9 @@ def run_check(arguments: ParsedArguments, services: Services,
         return _run_rollback(find_project_root(start), settings, services, log)
     _trace(services, settings, log, "INFO", "check started")
     options = replace(options, on_forecast=lambda forecast: _warn_long_run(forecast, settings, services, log, notice))
+    line: ProgressLine | None = _progress_line(options, settings, services) if progress is None else None
+    if progress is not None or line is not None:
+        options = replace(options, on_progress=progress if progress is not None else line.update)
     try:
         report: CheckReport = check_project(start, options)
     except JccsError as error:
@@ -1063,6 +1095,9 @@ def run_check(arguments: ParsedArguments, services: Services,
         if error.exit_code is not ExitCode.USAGE:
             write_run_status(find_project_root(start), options, settings, None)
         raise
+    finally:
+        if line is not None:
+            line.clear()
     _trace_report(report, settings, services, log)
     write_failed: bool = False
     if settings.fix:

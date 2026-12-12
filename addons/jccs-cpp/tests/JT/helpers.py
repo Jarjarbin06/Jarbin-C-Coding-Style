@@ -146,7 +146,7 @@ TYPICAL_RUN_BUDGET: float = 3.0
 
 def preset_config(name: str) -> str:
     """
-        Configuration sections of a preset of the addon (every section but `[preset]`), as `.jccs.ini` text.
+        Configuration sections of a preset of the addon (every section but `[preset]`), as `jccs.ini` text.
 
         Parameters
         ----------
@@ -236,7 +236,7 @@ def assert_safe_fix_run(files: dict[str, str], config: str, label: str) -> dict[
         files : dict[str, str]
             Content by relative path.
         config : str
-            Content of `.JCCS/.jccs.ini`.
+            Content of `.JCCS/jccs.ini`.
         label : str
             Prefix of the assertion messages.
 

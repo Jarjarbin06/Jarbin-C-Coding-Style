@@ -73,7 +73,7 @@ All fields are keyword-only.
 | `fixers` | `LazyRef` | `None` | Reference to a sequence of fixer instances |
 | `rulesets` | `str` | `None` | Package-data folder of the rulesets, relative to the manifest module |
 | `presets` | `str` | `None` | Package-data folder of the presets (`<name>.ini`) |
-| `config` | `tuple[ConfigKey, ...]` | `()` | Keys of the `[addon:<name>]` section of `.JCCS/.jccs.ini` |
+| `config` | `tuple[ConfigKey, ...]` | `()` | Keys of the `[addon:<name>]` section of `.JCCS/jccs.ini`  |
 | `errors` | `LazyRef` | `None` | Reference to the module of the addon errors, for `jccs explain <code>` |
 | `selftest` | `LazyRef` | `None` | Reference to a function that returns `SelfTestCase`s |
 | `requires` | `tuple[str, ...]` | `()` | Other addons it needs, with PEP 440 constraints: `("cpp>=1.0",)` |
@@ -118,7 +118,7 @@ Two read-only properties help tests: `api_version` gives `(major, revision)`, an
 
 ## `ConfigKey`
 
-A key of the `[addon:<name>]` section of `.JCCS/.jccs.ini`. The first two fields are positional.
+A key of the `[addon:<name>]` section of `.JCCS/jccs.ini`. The first two fields are positional.
 
 | Field         | Type                    | Default  | Meaning                                                 |
 |---------------|-------------------------|----------|---------------------------------------------------------|
@@ -177,7 +177,7 @@ ADDON: Addon = Addon(
 file is analysed. A refused value stops `jccs check` with exit code `3`, at the line of the key:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini:8: max_statements = 900 is more than 500.
+jccs: error: /home/user/project/.JCCS/jccs.ini:8: max_statements = 900 is more than 500.
 hint: Set max_statements in [addon:sample] to 500 or less.
 ```
 

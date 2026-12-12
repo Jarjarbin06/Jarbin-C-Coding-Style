@@ -7,7 +7,7 @@ Plans:   devs/plans/05-configuration-system.md, devs/plans/01-core-architecture.
          devs/plans/22-rulesets.md, devs/plans/18-addon-system.md
 Checked: 2026-12-12
 
-INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/.jccs.ini` and its schema), the
+INI reading and editing, the project configuration (the `.JCCS` directory, `.JCCS/jccs.ini` and its schema), the
 global configuration of the global directory, and the presets of `jccs init`.
 
 ## 1. Responsibility
@@ -16,12 +16,12 @@ global configuration of the global directory, and the presets of `jccs init`.
 
 - the strict INI dialect of rule files (`ini.py`) and the line-preserving INI editor (`editor.py`), with the
   validated write of a project config file (`editor.py:edit_config_file`);
-- the project configuration (`project.py`): finding the project root, creating `.JCCS/`, reading `.jccs.ini` into
+- the project configuration (`project.py`): finding the project root, creating `.JCCS/`, reading `jccs.ini` into
   an immutable `ProjectConfig`, and reading the personal keys of `<global directory>/config.ini` into a
   `GlobalConfig`;
 - the presets of `jccs init --preset` (`preset.py`, `presets/`): finding, parsing, validating and merging them, and
-  rendering one into a new `.jccs.ini` (`project.py:render_config_template`);
-- the edits of the rule settings of `.jccs.ini` (`rule_settings.py`) and the file operations on custom rules
+  rendering one into a new `jccs.ini` (`project.py:render_config_template`);
+- the edits of the rule settings of `jccs.ini` (`rule_settings.py`) and the file operations on custom rules
   (`custom_rules.py`), shared by `jccs rule` and `jccs ui` (section 5.1, section 5.2);
 - the file operations of `--clean`, `--restore` and the backups (`cleanup.py`, section 6.6).
 
@@ -48,7 +48,7 @@ into an active plan (rule selection, effective arguments, severities, path overr
   function-level imports of `edit_config_file` do (section 8).
   `project.py` names `Preset` and `PresetSection` for type hints only (`TYPE_CHECKING`): `preset.py` imports
   `project.py`, not the reverse.
-- Third-party: `jarbin_toolkit_config` (opens `.jccs.ini`), `jarbin_toolkit_error`.
+- Third-party: `jarbin_toolkit_config` (opens `jccs.ini`), `jarbin_toolkit_error`.
 
 ## 2. Files
 
@@ -57,6 +57,7 @@ into an active plan (rule selection, effective arguments, severities, path overr
 | `ini.py`           | `parse_ini` (strict reader), `IniDocument`, `IniSection`, `IniEntry`, `decode_code_line`                                                                                                                                                                                                                                                 |
 | `editor.py`        | `IniEditor`: `set`, `get`, `remove_key`, `remove_section`, `has_section`, `sections`, `text`; `edit_config_file` (validated write of a config file), `text_digest` (SHA-256 of a config text)                                                                                                                                            |
 | `project.py`       | `ProjectConfig`, `RuleSettings`, `PathOverride`, `find_project_root`, `ensure_project_directory`, `project_paths`, `load_project_config`, `load_project_config_file`, `load_config_text`, `_build_config`, `resolve_config_argument`, `render_config_template`, `default_text`, `GlobalConfig`, `load_global_config`, `history_settings` |
+| `legacy.py`        | `rename_legacy_config` (renames `.JCCS/.jccs.ini` of JCCS 3.1.0 to `jccs.ini` before any load), `current_config_path`, `take_renamed_configs`. TODO: remove in 4.0.0                                                                                                                                                                     |
 | `preset.py`        | `AddonPresets`, `PresetEntry`, `PresetSection`, `Preset` (`rulesets`, `addons`), `PresetListing` (`source_label`), `parse_preset_text`, `load_preset_file`, `find_preset`, `load_preset`, `available_presets`, `global_presets_directory`, `is_preset_path`, `bare_message`                                                              |
 | `presets/`         | Built-in presets, one `<name>.ini` per ruleset: `epitech.ini`, `linux.ini`, `gnu.ini`                                                                                                                                                                                                                                                    |
 | `cleanup.py`       | `generated_entries`, `clean_generated`, `backup_key`, `backup_project`, `remove_project_directory`, `match_backup_key`, `find_backup`, `restore_project`, `remove_backups`, `ProjectBackup`                                                                                                                                              |
@@ -68,8 +69,8 @@ into an active plan (rule selection, effective arguments, severities, path overr
 ```text
 start directory
   -> configs/project.py:find_project_root          nearest directory with .JCCS/ or .git, else start
-  -> configs/project.py:ensure_project_directory   creates .JCCS/, .jccs.ini (template), rules/, .gitignore
-  -> configs/project.py:load_project_config         no .jccs.ini: ProjectConfig() defaults
+  -> configs/project.py:ensure_project_directory   creates .JCCS/, jccs.ini (template), rules/, .gitignore
+  -> configs/project.py:load_project_config         no jccs.ini: ProjectConfig() defaults
        configs/project.py:_open_config               jarbin_toolkit_config Config.open -> ConfigParser
        configs/project.py:_build_config              _ConfigReader: unknown keys refused, values coerced by ArgumentSpec
   -> configs/project.py:ProjectConfig                addons=None: first phase, addon parts lenient (section 6.13)
@@ -89,7 +90,7 @@ start directory
 
 rule file text
   -> configs/ini.py:parse_ini -> IniDocument      (used by rules/loader.py and jccs rule)
-rule file or .jccs.ini text
+rule file or jccs.ini text
   -> configs/editor.py:IniEditor.set/remove_*      (used by jccs rule to persist changes)
 
 jccs rule --set/--enable/--disable/--reset, jccs ui (settings writes)
@@ -140,7 +141,7 @@ two digests to detect a file changed outside the UI.
 
 ### 5.1 Rule settings
 
-`sources/configs/rule_settings.py` holds the edits of the rule settings of `.jccs.ini`, moved out of
+`sources/configs/rule_settings.py` holds the edits of the rule settings of `jccs.ini`, moved out of
 `sources/subcommands/rule/handler.py` so that `jccs ui` calls them without the command (plan ui/06). Every editing
 function takes an `IniEditor` and the `ProjectConfig` the text was loaded as; none writes a file (the caller wraps it
 in `edit_config_file`).
@@ -200,7 +201,7 @@ in `edit_config_file`).
 - `sources/configs/project.py:find_project_root`: the nearest ancestor (or the start) holding `.JCCS/` or `.git`;
   otherwise the start directory itself. The search stops at the git root, so a `.JCCS/` above it is never used
   (plan 05, section 5).
-- `sources/configs/project.py:ensure_project_directory` creates `.JCCS/`, `.JCCS/rules/`, `.JCCS/.jccs.ini` from
+- `sources/configs/project.py:ensure_project_directory` creates `.JCCS/`, `.JCCS/rules/`, `.JCCS/jccs.ini` from
   `render_config_template` and `.JCCS/.gitignore` (`PROJECT_GITIGNORE`: `cache/`, `logs/`, `fix-journal/`,
   `status`, the prompt status file of `devs/docs/sources/insights.md` §4). Existing files are never overwritten,
   except a `.gitignore` that starts with the generated header: `_upgrade_gitignore` appends the entries it misses.
@@ -211,7 +212,7 @@ in `edit_config_file`).
   `ProjectConfig.cache_directory(root)`, or the text `sources/constants.py:CACHE_DISABLED` (`disabled`) when
   `[jccs] cache = false`; it ignores `--cache` and `--no-cache`.
 
-### 6.2 .jccs.ini
+### 6.2 jccs.ini
 
 Read by `sources/configs/project.py:load_project_config_file` through `jarbin_toolkit_config` (Python
 `configparser` syntax, not the strict reader of section 4). Sections and keys are declared in
@@ -258,7 +259,7 @@ Read by `sources/configs/project.py:load_project_config_file` through `jarbin_to
 ### 6.3 Explicit config
 
 `jccs check --config <path>` goes through `sources/configs/project.py:resolve_config_argument`: a file, or a
-directory holding `.jccs.ini` or `.JCCS/.jccs.ini`. Relative paths of that config (`rules_dir`) resolve from the
+directory holding `jccs.ini` or `.JCCS/jccs.ini`. Relative paths of that config (`rules_dir`) resolve from the
 directory of the file (`ProjectConfig.custom_rules_directory`).
 
 ### 6.4 Result cache keys
@@ -345,9 +346,9 @@ by `sources/explain/build.py:explain_rule` (argument defaults) and by `JT_RULES_
 
 ### 6.8 Presets
 
-A preset (plan 16 §2, SETUP-31) is a `.jccs.ini` overlay with a `[preset]` section (`PRESET_SECTION`). Its keys are
+A preset (plan 16 §2, SETUP-31) is a `jccs.ini` overlay with a `[preset]` section (`PRESET_SECTION`). Its keys are
 `sources/constants.py:PRESET_KEYS`: `name`, `description`, `schema` (default `PRESET_SCHEMA_VERSION`, `2`),
-`extends`, `min_jccs_version`. Every other section is any section of `.jccs.ini`; keys are not listed by the preset
+`extends`, `min_jccs_version`. Every other section is any section of `jccs.ini`; keys are not listed by the preset
 code.
 
 - `parse_preset_text(text, path)` splits the file into `PresetSection`s of `PresetEntry`s, keeping each value as
@@ -479,7 +480,7 @@ key of `sources/constants.py:UI_KEYS` into `GlobalConfig.ui`, a `UiConfig`:
 | `animations` | `BOOL`                            | `UiConfig.animations` | `true`                           |
 
 - Every spec has `default=None`: an unset key is `None` in `UiConfig`, and the UI keeps its built-in behaviour.
-- `ProjectConfig` has no `[ui]` section: `_build_config` refuses it in `.jccs.ini` as an unknown section.
+- `ProjectConfig` has no `[ui]` section: `_build_config` refuses it in `jccs.ini` as an unknown section.
 - `sources/ui/backend/core.py` loads the global config with `load_global_config`; `sources/ui/app.py` applies the
   values (`devs/docs/sources/ui.md`).
 
@@ -560,11 +561,11 @@ INVARIANT: every key written by `render_config_template` is accepted by `load_pr
 (`selftest/golden/config_template`).
 INVARIANT: `ensure_project_directory` never overwrites an existing file in `.JCCS/`; a generated `.gitignore` only gets
 missing entries appended (`JT_project_directory_creation`).
-LIMIT:     `.jccs.ini` uses `configparser` syntax through `jarbin_toolkit_config`, not the strict reader planned by
+LIMIT:     `jccs.ini` uses `configparser` syntax through `jarbin_toolkit_config`, not the strict reader planned by
 plan 05 (CFG-01): `%` must be written `%%`, and only value errors carry a line (`_ConfigReader.line_of`).
 HACK:      `_open_config` reads the private `_config` attribute of the toolkit `Config` object, the only way to list
 sections and keys for unknown-key detection.
-INVARIANT: the global config accepts only `GLOBAL_SECTIONS` keys, read by the same `_ConfigReader` as `.jccs.ini`
+INVARIANT: the global config accepts only `GLOBAL_SECTIONS` keys, read by the same `_ConfigReader` as `jccs.ini`
 (`JT_APPLICATION_JCCS_History:JT_history_settings`).
 LIMIT:     the global config is read only by the recording step of `check`, by `watch` at start and by `ui`;
 `jccs --paths` and `info --config-path` do not list it.
@@ -574,13 +575,13 @@ LIMIT:     `[jccs] group_by` is read from the project config only; the global co
 LIMIT:     outside a git repository, a stray `.JCCS/` in a parent directory captures nested projects that have none.
 INVARIANT: `render_config_template(rules)` without a preset gives the bytes `check` has always written
 (`JT_SETUP_JCCS_Presets:JT_preset_default_rendering_unchanged`); `init` relies on it to tell an untouched file.
-INVARIANT: a preset is validated by the `.jccs.ini` loader, so any key `.jccs.ini` accepts is accepted in a preset
+INVARIANT: a preset is validated by the `jccs.ini` loader, so any key `jccs.ini` accepts is accepted in a preset
 (`JT_SETUP_JCCS_Presets:JT_preset_sets_any_key`).
 INVARIANT: a global preset never shadows a built-in preset (`JT_SETUP_JCCS_Presets:JT_preset_listing_and_lookup`).
 LIMIT:     `load_config_text` reads with a plain `configparser.ConfigParser`, not through `jarbin_toolkit_config`.
 LIMIT:     after `extends`, an error found in the rendered file (`build_plan`) points to no line; line numbers point to
 the base file only when the error is found while that base file is loaded.
-INVARIANT: a `.jccs.ini` of schema 1 or 2 is refused with exit `3` and never rewritten
+INVARIANT: a `jccs.ini` of schema 1 or 2 is refused with exit `3` and never rewritten
 (`JT_APPLICATION_JCCS_Migration:JT_migration_config_schemas`).
 INVARIANT: a preset of schema 1 is refused with exit `3` (`JT_APPLICATION_JCCS_Migration:JT_migration_presets`).
 INVARIANT: a section of `CONFIG_SECTION_SCHEMAS` is refused in a file whose `version` is lower than its schema
@@ -590,7 +591,7 @@ LIMIT:     a preset without a `schema` key reads as schema `2` (the default of `
 never set `schema` is not refused by its schema; its 2.x rule IDs are refused instead.
 INVARIANT: `clean_generated` never removes a directory outside `.JCCS`; an outside `cache_dir` loses only its database
            files.
-INVARIANT: a settings write of `jccs rule` or `jccs ui` that makes `.jccs.ini` invalid leaves the file as it was:
+INVARIANT: a settings write of `jccs rule` or `jccs ui` that makes `jccs.ini` invalid leaves the file as it was:
 `edit_config_file` restores the original text before raising
 (`JT_UI_JCCS_Rules:JT_rules_edit_config_file_restores`).
 INVARIANT: `generated_entries` writes nothing; `clean_generated` removes exactly the entries it lists.

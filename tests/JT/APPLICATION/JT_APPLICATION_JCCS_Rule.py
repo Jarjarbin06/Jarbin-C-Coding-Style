@@ -47,7 +47,7 @@ def _config(root: Path) -> str:
         str
             The content.
     """
-    return (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+    return (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8")
 
 
 def JT_ini_editor() -> None:
@@ -188,7 +188,7 @@ def JT_rule_list_rulesets() -> None:
         Assertion(code == 0 and " on " in rows["CLINUX-F1"] and " on " in rows["CLINUX-G1"] and "not selected" in rows["C-F4"], "--ruleset linux --list does not select the linux rules")
         Assertion("2 active" in out, "invalid --ruleset linux --list summary")
         (root / ".JCCS").mkdir(exist_ok=True)
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = gnu\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = gnu\n", encoding="utf-8")
         _, out, _ = run_main(["rule", "--list-rulesets"], root)
         Assertion(_rows(out, "jccs:")["jccs:gnu"].endswith("selected") and _rows(out, "jccs:")["jccs:epitech"].endswith("-, default") and _rows(out, "jccs:")["jccs:make"].endswith("-, default"), "[rulesets] ignored by --list-rulesets")
 
@@ -516,7 +516,7 @@ def JT_rule_validate_context() -> None:
         Assertion(code == 0 and "it runs only with the rulesets linux, and the project uses c=epitech" in out, f"rulesets note: {out}")
         Assertion("the argument 'unused' is used by no check" in out, f"unused argument note: {out}")
         _edit(rule, "rule", "rulesets", "")
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         config.write_text(config.read_text(encoding="utf-8") + "\n[rule:project:team/no_todo]\nforbidden_word = (\n", encoding="utf-8")
         code, out = _validate(root, rule)
         Assertion(code == 3 and "the project configuration sets an invalid value for this rule" in out, f"project setting: {out}")

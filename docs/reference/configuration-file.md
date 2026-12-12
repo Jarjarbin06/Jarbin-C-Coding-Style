@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) › Reference › Configuration file
 
-Every section and key of the project configuration file `.JCCS/.jccs.ini`, where **JCCS** finds it, and how
+Every section and key of the project configuration file `.JCCS/jccs.ini`, where **JCCS** finds it, and how
 command-line flags override it. For a task-oriented introduction, read [Configure a project](../guides/configuration.md).
 
 ## Contents
@@ -36,19 +36,23 @@ command-line flags override it. For a task-oriented introduction, read [Configur
 |--------------------|-----------------------------------------|------------------------------------------------------------|
 | Project root       | First directory with `.JCCS/` or `.git` | Searched upward from `--root` (default: current directory) |
 | Project directory  | `<root>/.JCCS/`                         | Created by `jccs init`, or by `jccs check` when missing    |
-| Configuration file | `<root>/.JCCS/.jccs.ini`                | Created with every key and its default, or from a preset   |
+| Configuration file | `<root>/.JCCS/jccs.ini`                 | Created with every key and its default, or from a preset   |
 | Custom rules       | `<root>/.JCCS/<rules_dir>/`             | `rules_dir` of [`[paths]`](#paths)                         |
-| Explicit file      | `jccs check --config <path>`            | Replaces `.JCCS/.jccs.ini` for this run                    |
+| Explicit file      | `jccs check --config <path>`            | Replaces `.JCCS/jccs.ini` for this run                     |
 
 - The upward search stops at the first directory holding a `.JCCS` directory or a `.git` entry. Without either, the
   start directory is the root.
-- A missing `.jccs.ini` means every default applies.
+- A missing `jccs.ini` means every default applies.
 - `jccs init --preset <name>` writes the file from a preset: the same layout, with the values and comments of the
   preset, a `# Preset: <name>` header line, and the `[rule:<id>]` and `[override:<glob>]` sections of the preset
   active. The file is then read like any other. See [Preset format](preset-format.md#rendering).
-- [`--config`](cli/check.md#--config) accepts a file, or a directory holding `.jccs.ini` or `.JCCS/.jccs.ini`. The
+- [`--config`](cli/check.md#--config) accepts a file, or a directory holding `jccs.ini` or `.JCCS/jccs.ini`. The
   project file is then not read at all: the two files are never merged. Relative paths of that file (`rules_dir`)
   start from its own directory.
+
+> [!NOTE]
+> Before **JCCS** 3.2.0 the file was `.JCCS/.jccs.ini`. Every command renames it to `jccs.ini` before reading it (same
+> content, no schema change) and prints a notice: commit the rename. If both names exist, JCCS stops with exit code 3.
 
 Print the paths in use with `jccs --paths` or `jccs info --config-path`:
 
@@ -62,7 +66,7 @@ Each line is `<name>: <absolute path>`:
 |------------------|--------------------------------------------------------------------|
 | `root`           | Project root                                                       |
 | `jccs_directory` | `<root>/.JCCS`                                                     |
-| `config`         | `<root>/.JCCS/.jccs.ini`                                           |
+| `config`         | `<root>/.JCCS/jccs.ini`                                            |
 | `custom_rules`   | Directory named by `rules_dir`                                     |
 | `builtin_rules`  | Built-in rule files of the running **JCCS**                        |
 | `logs`           | `<root>/.JCCS/logs`, run logs of `jccs check`                      |
@@ -240,7 +244,7 @@ To upgrade a 2.x file, set `version = 3` and replace its rule IDs, as
 ## Global configuration file
 
 `~/.JCCS-global/config.ini` holds your personal settings, shared by every project. It uses the same syntax as
-`.jccs.ini` and accepts only these keys:
+`jccs.ini` and accepts only these keys:
 
 | Section     | Keys      | Effect                                                                     |
 |-------------|-----------|----------------------------------------------------------------------------|
@@ -439,7 +443,7 @@ and so is a 2.x ID such as `layout_inside_a_function_scope/spaces`.
 | `<argument>`                | type of the argument              | rule file | Value of one rule argument                     |
 
 - The arguments of a rule, their types and defaults are printed by `jccs rule --show <rule>`, and listed as
-  commented blocks in the generated `.jccs.ini`.
+  commented blocks in the generated `jccs.ini`.
 - A section may name a rule of a ruleset that is not selected: its settings apply when the rule runs, and
   `enabled = true` makes it run alone.
 - An unknown argument, an unknown check ID or a value of the wrong type is refused.
@@ -496,7 +500,7 @@ A flag given on the command line wins over the configuration file for that run. 
 
 | Setting            | Configuration                    | Flag                                            | Combination                 |
 |--------------------|----------------------------------|-------------------------------------------------|-----------------------------|
-| Whole file         | `.JCCS/.jccs.ini`                | [`--config`](cli/check.md#--config)             | Flag replaces the file      |
+| Whole file         | `.JCCS/jccs.ini`                 | [`--config`](cli/check.md#--config)             | Flag replaces the file      |
 | Failure threshold  | `fail_on`                        | [`--fail-on`](cli/check.md#--fail-on)           | Flag replaces               |
 | Failure threshold  | `fail_on`, `strict_heuristics`   | [`--strict`](cli/check.md#--strict)             | `info`, heuristics count    |
 | Tolerated findings | `max_errors`                     | [`--max-errors`](cli/check.md#--max-errors)     | Flag replaces               |
@@ -536,20 +540,20 @@ jccs check
 With `fail_on = huge`, the output looks like this:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini:22: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+jccs: error: /home/user/project/.JCCS/jccs.ini:22: Invalid value 'huge' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
 ```
 
 Since 3.0.0, an unknown key gives its line too:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini:30: Unknown key 'max_error' in [jccs].
+jccs: error: /home/user/project/.JCCS/jccs.ini:30: Unknown key 'max_error' in [jccs].
 hint: Did you mean 'max_errors'?
 ```
 
 Other problems name the file only, such as a 2.x file:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
+jccs: error: /home/user/project/.JCCS/jccs.ini: configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3.
 hint: Rule IDs are qualified since 3.0.0. See the migration guide: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style/blob/main/docs/guides/migrating-to-3.md
 ```
 

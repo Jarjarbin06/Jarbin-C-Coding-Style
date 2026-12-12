@@ -32,6 +32,10 @@ from tests.JT.helpers import suite_exit_code
 # Root of the repository.
 REPOSITORY: Path = Path(__file__).resolve().parents[3]
 
+# Directory without a project configuration: the developer's own `.JCCS/jccs.ini` of the repository (an enabled addon)
+# must not change what `info` reports.
+NO_PROJECT: Path = Path(tempfile.gettempdir()).resolve()
+
 def JT_info_queries() -> None:
     """
         Summary, bare values, --json (full and single key) and --plain records.
@@ -46,7 +50,7 @@ def JT_info_queries() -> None:
     Assertion.eq(run_main(["info", "--version"], REPOSITORY)[1], f"{PROGRAM_VERSION}\n", "--version not bare")
     Assertion.eq(run_main(["info", "--author"], REPOSITORY)[1], f"{PROGRAM_AUTHOR}\n", "--author")
     Assertion.eq(run_main(["info", "--contact"], REPOSITORY)[1], f"{PROGRAM_CONTACT}\n", "--contact")
-    full: dict[str, Any] = json.loads(run_main(["info", "--json"], REPOSITORY)[1])
+    full: dict[str, Any] = json.loads(run_main(["info", "--json"], NO_PROJECT)[1])
     expected: list[str] = ["schema_version", "name", "url", "version", "author", "contact", "build", "rules_count", "config_path", "license", "report_schema_versions"]
     Assertion(list(full) == expected and full["report_schema_versions"] == [2], "full JSON keys wrong")
     Assertion.eq(json.loads(run_main(["info", "--json", "--version"], REPOSITORY)[1]), {"schema_version": 2, "version": PROGRAM_VERSION}, "--json --version")
@@ -74,7 +78,7 @@ def JT_info_paths_and_license() -> None:
         root = _project(directory, {"src/main.c": DIRTY_SOURCE})
         Assertion.eq(run_main(["info", "--config-path"], root)[1], run_main(["--paths"], root)[1], "--config-path differs from --paths")
         (root / ".JCCS").mkdir(exist_ok=True)
-        (root / ".JCCS/.jccs.ini").write_text("[jccs]\nfail_onn = minor\n", encoding="utf-8")
+        (root / ".JCCS/jccs.ini").write_text("[jccs]\nfail_onn = minor\n", encoding="utf-8")
         Assertion.eq(run_main(["info", "--config-path"], root)[0], 3, "invalid config not exit 3")
         Assertion(json.loads(run_main(["info", "--json"], root)[1])["config_path"] is None, "summary failed on an invalid config")
     out: str = run_main(["info", "--license"], REPOSITORY)[1]
@@ -189,7 +193,7 @@ def JT_info_check_env() -> None:
         None
             Nothing.
     """
-    code, out, _ = run_main(["--no-color", "info", "--check-env"], REPOSITORY)
+    code, out, _ = run_main(["--no-color", "info", "--check-env"], NO_PROJECT)
     Assertion(code == 0 and out.rstrip().endswith("Environment: healthy"), "environment not healthy")
     services: Services = Services(sys.stdin, sys.stdout, sys.stderr, {}, REPOSITORY)
     checks = environment_checks(services, dependencies={"jccs-missing-package": "1.0", "jarbin-toolkit-error": "0.0.1"})
@@ -222,7 +226,7 @@ def JT_info_startup() -> None:
 
 def _addon_project(directory: str, enable: str) -> Path:
     """
-        A project (git marker) whose `.JCCS/.jccs.ini` enables some addons.
+        A project (git marker) whose `.JCCS/jccs.ini` enables some addons.
 
         Parameters
         ----------
@@ -239,7 +243,7 @@ def _addon_project(directory: str, enable: str) -> Path:
     root: Path = Path(directory).resolve()
     (root / ".git").mkdir()
     (root / ".JCCS").mkdir()
-    (root / ".JCCS" / ".jccs.ini").write_text(f"[jccs]\nversion = 3\n\n[addons]\nenable = {enable}\n", encoding="utf-8")
+    (root / ".JCCS" / "jccs.ini").write_text(f"[jccs]\nversion = 3\n\n[addons]\nenable = {enable}\n", encoding="utf-8")
     return root
 
 
@@ -256,9 +260,9 @@ def JT_info_addons() -> None:
     """
     with tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
         root: Path = _addon_project(directory, "alpha, ghost")
-        Assertion.eq(run_with_addons(["info", "--addons"], REPOSITORY, {}, ()), (0, "No addon installed.\n", ""), "none")
-        Assertion.eq(json.loads(run_with_addons(["info", "--addons", "--json"], REPOSITORY, {}, ())[1]), {"schema_version": 2, "addons": []}, "none json")
-        Assertion("addons" not in json.loads(run_with_addons(["info", "--json"], REPOSITORY, {}, ())[1]), "vanilla summary gained addons")
+        Assertion.eq(run_with_addons(["info", "--addons"], NO_PROJECT, {}, ()), (0, "No addon installed.\n", ""), "none")
+        Assertion.eq(json.loads(run_with_addons(["info", "--addons", "--json"], NO_PROJECT, {}, ())[1]), {"schema_version": 2, "addons": []}, "none json")
+        Assertion("addons" not in json.loads(run_with_addons(["info", "--json"], NO_PROJECT, {}, ())[1]), "vanilla summary gained addons")
         candidates = sandbox.candidates(sandbox.fake("alpha", "1.2.0"), sandbox.minimal("broken", "0.1.0", api="2"), sandbox.minimal("spare", "10.0.0"))
         code, out, err = run_with_addons(["info", "--addons"], root, {}, candidates)
         Assertion.eq((code, err), (0, ""), "exit code")
@@ -294,7 +298,7 @@ def JT_info_check_env_addons() -> None:
     """
     with tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
         root: Path = _addon_project(directory, "alpha, ghost")
-        vanilla: list[str] = run_with_addons(["info", "--check-env", "--plain"], REPOSITORY, {}, ())[1].splitlines()
+        vanilla: list[str] = run_with_addons(["info", "--check-env", "--plain"], NO_PROJECT, {}, ())[1].splitlines()
         Assertion(not any(line.startswith("check_env.addon.") for line in vanilla), "vanilla addon line")
         candidates = sandbox.candidates(sandbox.fake("alpha", "1.2.0"), sandbox.minimal("broken", "0.1.0", api="2"))
         code, out, _ = run_with_addons(["info", "--check-env", "--plain"], root, {}, candidates)

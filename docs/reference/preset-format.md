@@ -3,7 +3,7 @@
 [Documentation](../README.md) › Reference › Preset format
 
 The exact format of a preset of `jccs init --preset` (format version `2`, since 3.0.0): where **JCCS** looks for
-it, its `[preset]` section, the sections it copies into `.JCCS/.jccs.ini`, `extends`, validation and rendering. For a
+it, its `[preset]` section, the sections it copies into `.JCCS/jccs.ini`, `extends`, validation and rendering. For a
 task-oriented introduction, read [Set up a project](../guides/init.md#use-a-preset).
 
 ## Contents
@@ -122,7 +122,7 @@ disable =
 
 ## Structure
 
-A preset uses the syntax of `.JCCS/.jccs.ini` (see [Syntax](configuration-file.md#syntax)): sections, `key = value`
+A preset uses the syntax of `.JCCS/jccs.ini` (see [Syntax](configuration-file.md#syntax)): sections, `key = value`
 or `key: value`, values continued on indented lines, full-line comments starting with `#` or `;`.
 
 | Section             | Required | Content                                                              |
@@ -137,7 +137,7 @@ or `key: value`, values continued on indented lines, full-line comments starting
 | `[rule:<id>]`       | No       | Any key of [`[rule:<id>]`](configuration-file.md#ruleid)             |
 | `[override:<glob>]` | No       | Any key of [`[override:<glob>]`](configuration-file.md#overrideglob) |
 
-- Keys are not listed by the preset format: every section and key that `.JCCS/.jccs.ini` accepts is accepted, now
+- Keys are not listed by the preset format: every section and key that `.JCCS/jccs.ini` accepts is accepted, now
   and in later versions.
 - A line outside any section, an indented line that continues no key, a repeated section or a repeated key is
   refused.
@@ -160,12 +160,12 @@ or `key: value`, values continued on indented lines, full-line comments starting
 - **`schema`:** `1` is the format of **JCCS** 2.x, whose rule IDs changed in 3.0.0: such a preset is refused with
   exit code `3` and the [migration guide](../guides/migrating-to-3.md). **JCCS** never rewrites it.
 - **`min_jccs_version`:** guards the preset itself. To make an older **JCCS** refuse the project, set
-  `[jccs] min_jccs_version` in the preset: it is copied into `.JCCS/.jccs.ini`.
+  `[jccs] min_jccs_version` in the preset: it is copied into `.JCCS/jccs.ini`.
 - Any other key of `[preset]` is refused, with a close spelling when there is one.
 
 ## Configuration sections
 
-Every section other than `[preset]` is written into `.JCCS/.jccs.ini`:
+Every section other than `[preset]` is written into `.JCCS/jccs.ini`:
 
 | Section                                                               | Written as                                                      |
 |-----------------------------------------------------------------------|-----------------------------------------------------------------|
@@ -174,7 +174,7 @@ Every section other than `[preset]` is written into `.JCCS/.jccs.ini`:
 | `[override:<glob>]`                                                   | An active section at the end of the file, in the preset order   |
 
 Keys that the preset leaves out keep their documented default in the rendered file. The rendered file says
-`version = 3`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `.jccs.ini`. Rule IDs in
+`version = 3`; a preset that sets `version = 1` or `2` in `[jccs]` is refused, like a 2.x `jccs.ini`. Rule IDs in
 the preset are the 3.0.0 ones: codes, qualified IDs, groups or code patterns.
 
 ## Extends
@@ -202,7 +202,7 @@ directory of the preset that names it.
 A preset is checked when it is loaded, and again once rendered, before `jccs init` writes anything:
 
 1. The `[preset]` section: required keys, types, name, format version, `min_jccs_version`.
-2. The other sections, with the loader of `.JCCS/.jccs.ini`: unknown sections and keys, value types and ranges,
+2. The other sections, with the loader of `.JCCS/jccs.ini`: unknown sections and keys, value types and ranges,
    duplicate keys. Problems name the preset file, and its line when the loader knows it.
 3. Each preset of the `extends` chain, the same way.
 4. The rendered file, against the rules and rulesets **JCCS** knows, built-in and custom: unknown rulesets, 2.x rule
@@ -212,7 +212,7 @@ Every problem stops `jccs init` with exit code `3`. Nothing is written.
 
 ## Rendering
 
-The rendered `.JCCS/.jccs.ini` is the file that `jccs check` generates, with these changes:
+The rendered `.JCCS/jccs.ini` is the file that `jccs check` generates, with these changes:
 
 | Part                 | Change                                                                                              |
 |----------------------|-----------------------------------------------------------------------------------------------------|
@@ -288,7 +288,7 @@ starts with its path, and its line when it is known (`<file>:<line>: `):
 | `The extends chain loops back to this preset.`                                      | `3`       |
 | `The extends chain is longer than 8 presets.`                                       | `3`       |
 | `Key line '<line>' outside of any section.`, `Duplicate key ...`                    | `3`       |
-| Any message of an invalid `.jccs.ini`, such as `Unknown key 'max_error' in [jccs].` | `3`       |
+| Any message of an invalid `jccs.ini`, such as `Unknown key 'max_error' in [jccs].`  | `3`       |
 | `Unknown rule selector '<selector>'.`, `Unknown argument ...` (rendered file)       | `3`       |
 
 For example, a preset file `bad.ini` with `fail_on = huge` on line 6:

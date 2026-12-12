@@ -76,7 +76,7 @@ share rules between projects.
      `jccs check --explain` shows it alone under each finding.
    - **`advice`:** how to fix a finding by hand. `jccs explain` shows it in its **Fix** section. It needs
      `schema = 3` or later: a schema 2 file with `advice` is refused.
-   - **`code`:** optional. A code must start with the prefix of `[rules] custom_prefix` in `.JCCS/.jccs.ini`
+   - **`code`:** optional. A code must start with the prefix of `[rules] custom_prefix` in `.JCCS/jccs.ini`
      (`PRJ-` by default), such as `PRJ-T1`; another prefix stops every run with exit code `3`. Without a code, reports
      show the rule ID.
    - **`rulesets`:** optional. A custom rule runs whatever the ruleset of the project; `rulesets = linux, gnu` limits
@@ -152,7 +152,7 @@ Fix
   No safe fix. Open a ticket for the remaining work, then remove the marker.
 
 Turn off
-  For the whole project, in .JCCS/.jccs.ini:
+  For the whole project, in .JCCS/jccs.ini:
     [rules]
     disable = project:team/no_todo
   For some files only:
@@ -185,7 +185,7 @@ Result: FAILED (1 finding(s) >= minor exceeded max_errors 0)
 ## Enable the rule
 
 Turn the rule on for the project. This writes `enabled = true` in `[rule:project:team/no_todo]` of
-`.JCCS/.jccs.ini`:
+`.JCCS/jccs.ini`:
 
 ```bash
 jccs rule --enable project:team/no_todo
@@ -333,7 +333,7 @@ preview.
 | `jccs rule --reset <rule>`  | Rewrites a custom rule file as `--create` made it, in its language; removes its settings |
 | `jccs rule --delete <rule>` | Deletes a custom rule file and its `[rule:<id>]` section                                 |
 
-On a built-in rule, `--reset` removes its settings from `.JCCS/.jccs.ini` and leaves the rule file alone. Built-in
+On a built-in rule, `--reset` removes its settings from `.JCCS/jccs.ini` and leaves the rule file alone. Built-in
 rules cannot be deleted: turn them off with `jccs rule --disable`.
 
 > [!CAUTION]

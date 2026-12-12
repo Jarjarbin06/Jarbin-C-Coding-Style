@@ -56,7 +56,7 @@ The **JCCS** repository ships two hooks in [.pre-commit-hooks.yaml](../../.pre-c
    ```yaml
    repos:
      - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-       rev: v3.1.0
+       rev: v3.2.0
        hooks:
          - id: jccs-check
          - id: jccs-fix

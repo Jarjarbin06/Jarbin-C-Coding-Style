@@ -28,7 +28,7 @@ def _refusal(config: str) -> ConfigError:
         Parameters
         ----------
         config : str
-            Content of `.JCCS/.jccs.ini`.
+            Content of `.JCCS/jccs.ini`.
 
         Returns
         ----------
@@ -44,7 +44,7 @@ def _refusal(config: str) -> ConfigError:
 
 def _preset(name: str) -> tuple[configparser.ConfigParser, str]:
     """
-        A preset of the addon, parsed, and its configuration sections as `.jccs.ini` text.
+        A preset of the addon, parsed, and its configuration sections as `jccs.ini` text.
 
         Parameters
         ----------

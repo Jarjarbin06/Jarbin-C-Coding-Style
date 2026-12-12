@@ -102,7 +102,7 @@ def _customise(root: Path) -> None:
         None
             Nothing.
     """
-    (root / ".JCCS" / ".jccs.ini").write_text(CUSTOM_CONFIG, encoding="utf-8")
+    (root / ".JCCS" / "jccs.ini").write_text(CUSTOM_CONFIG, encoding="utf-8")
     (root / ".JCCS" / "rules" / "mine.ini").write_text(CUSTOM_RULE, encoding="utf-8")
 
 
@@ -126,8 +126,8 @@ def JT_clean_generated() -> None:
         code, out, _ = _run(["--clean"], root, env)
         Assertion.eq(code, int(ExitCode.OK), "clean exit code")
         names: set[str] = {path.name for path in (root / ".JCCS").iterdir()}
-        Assertion.eq(names, {".gitignore", ".jccs.ini", "rules"}, "entries left by --clean")
-        Assertion.eq((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), CUSTOM_CONFIG, "config kept")
+        Assertion.eq(names, {".gitignore", "jccs.ini", "rules"}, "entries left by --clean")
+        Assertion.eq((root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), CUSTOM_CONFIG, "config kept")
         Assertion("cleaned" in out and ".JCCS/cache" in out and ".JCCS/fix-journal" in out, f"clean message: {out!r}")
         code, out, _ = _run(["--clean"], root, env)
         Assertion(code == int(ExitCode.OK) and out.startswith("nothing to clean"), f"second clean: {out!r}")
@@ -170,7 +170,7 @@ def JT_clean_cache_outside() -> None:
         root: Path = _project(Path(directory) / "demo")
         env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(Path(directory) / "global")}
         _run(["check", "-s"], root, env)
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         config.write_text("[jccs]\nversion = 3\ncache_dir = build/cache\n", encoding="utf-8")
         _run(["check", "-s"], root, env)
         cache: Path = root / "build" / "cache"
@@ -204,11 +204,11 @@ def JT_clean_all_and_restore() -> None:
         backups: Path = global_directory / PROJECT_BACKUPS_DIRECTORY_NAME / backup_key(root)
         saved: list[Path] = list(backups.iterdir())
         Assertion.eq(len(saved), 1, "one backup")
-        Assertion.eq({path.name for path in saved[0].iterdir()}, {".gitignore", ".jccs.ini", "rules", "origin"}, "backup content")
+        Assertion.eq({path.name for path in saved[0].iterdir()}, {".gitignore", "jccs.ini", "rules", "origin"}, "backup content")
         Assertion("jccs --restore demo" in out, f"restore hint: {out!r}")
         code, out, _ = _run(["--restore", "demo"], root, env)
         Assertion.eq(code, int(ExitCode.OK), "restore exit code")
-        Assertion.eq((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), CUSTOM_CONFIG, "config restored")
+        Assertion.eq((root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), CUSTOM_CONFIG, "config restored")
         Assertion.eq((root / ".JCCS" / "rules" / "mine.ini").read_text(encoding="utf-8"), CUSTOM_RULE, "rule restored")
         Assertion("restored" in out, f"restore message: {out!r}")
         code, _, err = _run(["--clean-all"], root, env, answer="yes")
@@ -240,7 +240,7 @@ def JT_clean_all_refusals() -> None:
         Assertion(code == int(ExitCode.OK) and out == "nothing removed\n" and (root / ".JCCS").is_dir(), f"declined: out={out!r} err={err!r}")
         code, _, err = _run(["--clean-all"], root, {}, answer="y")
         Assertion(code == int(ExitCode.ENVIRONMENT) and "JCCS_GLOBAL_DIR" in err, f"no global directory: {err!r}")
-        Assertion((root / ".JCCS" / ".jccs.ini").is_file(), ".JCCS removed by a refused --clean-all")
+        Assertion((root / ".JCCS" / "jccs.ini").is_file(), ".JCCS removed by a refused --clean-all")
         for argv in (["--clean", "--clean-all"], ["--clean", "--paths"], ["--clean-all", "--version"], ["--clean", "--restore", "demo"]):
             code, _, _ = _run(argv, root, env)
             Assertion.eq(code, int(ExitCode.USAGE), f"conflict {argv}")
@@ -269,7 +269,7 @@ def JT_restore_refusals() -> None:
         code, _, err = _run(["--restore", "demo"], first, env)
         Assertion(code == int(ExitCode.USAGE) and "Several projects" in err and backup_key(first) in err, f"ambiguous: {err!r}")
         code, _, _ = _run(["--restore", backup_key(first)], first, env)
-        Assertion(code == int(ExitCode.OK) and (first / ".JCCS" / ".jccs.ini").is_file(), "restore by key")
+        Assertion(code == int(ExitCode.OK) and (first / ".JCCS" / "jccs.ini").is_file(), "restore by key")
         code, _, err = _run(["--restore", backup_key(first), "check"], first, env)
         Assertion(code == int(ExitCode.USAGE) and "subcommand" in err, f"restore with a subcommand: {err!r}")
 
@@ -330,7 +330,7 @@ def JT_backup_retention() -> None:
         root: Path = _project(Path(directory) / "demo")
         global_directory: Path = Path(directory) / "global"
         (root / ".JCCS").mkdir()
-        (root / ".JCCS" / ".jccs.ini").write_text(CUSTOM_CONFIG, encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text(CUSTOM_CONFIG, encoding="utf-8")
         start: datetime = datetime(2026, 1, 1, tzinfo=timezone.utc)
         for index in range(PROJECT_BACKUP_RETENTION + 2):
             backup_project(root, global_directory, start + timedelta(minutes=index))
@@ -340,7 +340,7 @@ def JT_backup_retention() -> None:
         Assertion.eq(kept[0], "20260101T000200Z", "oldest kept backup")
         last = backup_project(root, global_directory, start + timedelta(minutes=PROJECT_BACKUP_RETENTION + 1))
         Assertion(last is not None and last.path.name.endswith("-2"), "same-second backup folder")
-        (root / ".JCCS" / ".jccs.ini").unlink()
+        (root / ".JCCS" / "jccs.ini").unlink()
         Assertion(backup_project(root, global_directory) is None, "backup of an empty .JCCS")
 
 

@@ -27,7 +27,7 @@ Install an addon, enable it in a project, set its options and turn it off when y
 - **JCCS** 3.0.0 or later is installed: see [Installation](../getting-started/installation.md).
 - You know the name of the addon. An addon named `<name>` is the **Python** distribution `jccs-<name>`: the addon
   `python` is installed as `jccs-python`.
-- The project has a `.JCCS/.jccs.ini`: `jccs init` or a first `jccs check` writes it.
+- The project has a `.JCCS/jccs.ini`: `jccs init` or a first `jccs check` writes it.
 
 Out of the box, **JCCS** checks the vanilla languages `c` and `make` only. Installing an addon changes nothing until a
 project enables it: an addon that is installed but not enabled is never imported by `jccs check`.
@@ -89,10 +89,10 @@ Install an addon with: uv pip install --python /home/user/tools/Jarbin-C-Coding-
    Addons (jccs.addons entry points):
      fake  1.2.0  path  api 1  available  Test addon of the API group.
    Vanilla languages: c, make.
-   Enable an addon in .JCCS/.jccs.ini: [addons] enable = fake
+   Enable an addon in .JCCS/jccs.ini: [addons] enable = fake
    ```
 
-2. Add the addon to `[addons] enable` in `.JCCS/.jccs.ini`:
+2. Add the addon to `[addons] enable` in `.JCCS/jccs.ini`:
 
    ```ini
    [addons]
@@ -118,7 +118,7 @@ Enabling is a decision of the project only: the global configuration file cannot
 checked the same way on every machine.
 
 In [`jccs ui`](ui.md#addons), **Project** > **Addons** does the same with `e`: the UI checks the file with the loader
-of `jccs check`, shows the diff of `.JCCS/.jccs.ini`, and writes it on **Save**:
+of `jccs check`, shows the diff of `.JCCS/jccs.ini`, and writes it on **Save**:
 
 ```diff
 +[addons]
@@ -154,7 +154,7 @@ hint: Install a matching version with: uv pip install --python /home/user/tools/
 
 ## Set the options of an addon
 
-An addon may declare settings. They go in an `[addon:<name>]` section of `.JCCS/.jccs.ini`. `jccs addons --show`
+An addon may declare settings. They go in an `[addon:<name>]` section of `.JCCS/jccs.ini`. `jccs addons --show`
 lists them, with their type, default and limits. Its `validation` line says whether the addon checks the values
 further when the configuration loads, and `project_files` names the project files its languages read:
 

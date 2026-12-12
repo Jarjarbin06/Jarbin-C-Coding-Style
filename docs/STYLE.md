@@ -203,7 +203,7 @@ itself is code, never bold.
 | finding                      | error, violation, issue                | A diagnostic that is not a review item         |
 | review item                  | warning, manual finding                | Heuristic or manual output, never counted      |
 | rule `C-L3`                  | C-L3 rule, rule L3                     | Rule codes in code style                       |
-| `.JCCS/.jccs.ini`            | the config, jccs.ini                   | Full path on first use in a page               |
+| `.JCCS/jccs.ini`             | the config, jccs.ini                   | Full path on first use in a page               |
 | exit code `84`               | return value 84, status 84             |                                                |
 
 Severities are written `info`, `minor`, `major`, `fatal`, in code style and in that order.
@@ -242,7 +242,7 @@ jccs check --ci --report json:jccs.json
 | `text`     | Program output, file trees, anything not code |
 | `diff`     | Before / after, fixes (renders red and green) |
 | `c`        | C sources and headers                         |
-| `ini`      | `.jccs.ini` and rule files                    |
+| `ini`      | `jccs.ini` and rule files                     |
 | `yaml`     | CI files, pre-commit configuration            |
 | `json`     | Reports and `--json` output                   |
 | `python`   | Python code of addons (manifests, frontends)  |

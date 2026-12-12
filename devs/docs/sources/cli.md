@@ -177,7 +177,7 @@ Descriptions:
   `__jccs_custom_rules`, `FISH_CUSTOM_RULES_FUNCTION`). It reads the project only when the word being completed
   (`$current` of the front-end, `commandline -ct` in fish) starts with `project:` or with an upper-case letter that
   starts no built-in code prefix (`builtin_code_prefixes`): it finds the nearest `.JCCS/` upwards, reads
-  `[paths] rules_dir` of its `.jccs.ini` with a line reader, then the `[rule]` `id`, `code` and `title` of each
+  `[paths] rules_dir` of its `jccs.ini` with a line reader, then the `[rule]` `id`, `code` and `title` of each
   `<category>/<name>.ini` whose `id` matches its place. Nothing else is read and Python never runs at `Tab` time.
 - Preset names: `PRESET_FLAG_KINDS` gives `init --preset` the kind `preset` (`KIND_PRESET`). `PRESET_ROWS_FUNCTION`
   (`_jccs_preset_rows`, bash and zsh) and fish `__jccs_presets` print the built-in presets, written into the script

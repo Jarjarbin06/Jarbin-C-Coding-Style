@@ -213,7 +213,7 @@ nothing, so it stores nothing. The fix engine itself never reads the cache.
 | `84`  | Findings above the threshold and budget, or a `[limits]` severity exceeded      |
 | `1`   | A check crashed                                                                 |
 | `2`   | Usage error                                                                     |
-| `3`   | Invalid `.jccs.ini`, `--config` or rule file                                    |
+| `3`   | Invalid `jccs.ini`, `--config` or rule file                                     |
 | `4`   | Missing root or path, git or stdin problem, write failure, rollback kept a file |
 | `130` | Ctrl-C during `--fix --interactive` (files finished before are written)         |
 
@@ -321,7 +321,7 @@ accepted fixes.
 | `list`, `search`, `show`   | Nothing; text from `rule/render.py`, JSON from `sources/rules/payload.py`                                              |
 | `list_rulesets`            | Nothing; text or JSON of the rulesets                                                                                  |
 | `create`                   | A custom rule skeleton (`custom_rules.create_rule`), of the `--language` given                                         |
-| `set`, `enable`, `disable` | `.JCCS/.jccs.ini` through `_edit_config` (`sources/configs/editor.py:edit_config_file`)                                |
+| `set`, `enable`, `disable` | `.JCCS/jccs.ini` through `_edit_config` (`sources/configs/editor.py:edit_config_file`)                                 |
 | `delete`                   | Removes a custom rule file (`custom_rules.delete_rule`) and its settings (`rule_settings.reset_rule`)                  |
 | `reset`                    | Re-renders a custom rule skeleton in the rule's language (`custom_rules.reset_rule_file`); removes the rule's sections |
 | `duplicate`, `import_rule` | A new custom rule file `project:<category>/<name>` (fixtures copied by `custom_rules.install_rule`)                    |
@@ -802,7 +802,7 @@ run_init
   apply_init -> Action.line(True, target_width) per non-print step, "Next steps:"      exit 0
 ```
 
-1. `config_state` compares `.JCCS/.jccs.ini` with `render_config_template(rules)` of the built-in rules: equal
+1. `config_state` compares `.JCCS/jccs.ini` with `render_config_template(rules)` of the built-in rules: equal
    bytes are `CONFIG_UNTOUCHED`, anything else (unreadable included) `CONFIG_EDITED` (SETUP-29).
 2. `run_init` loads `--preset` (other than `NO_PRESET`) with `load_preset` before the edited-configuration refusal,
    so an unknown or invalid preset is reported first (`UnknownPresetError` exit `2`, `PresetError` exit `3`).
@@ -819,7 +819,7 @@ run_init
 3. `validated_config` loads the rendered text with `load_config_text` and binds it with
    `sources/engine/plan.py:build_plan` over `RuleCatalog.load` (built-in plus the custom rules directory of the
    config), so an unknown rule, selector or argument raises `PresetError` (exit `3`) before any write (SETUP-36).
-4. `plan_init` returns the steps in order: `config_actions` (`.JCCS/`, `.jccs.ini`, `rules/`, `.JCCS/.gitignore`
+4. `plan_init` returns the steps in order: `config_actions` (`.JCCS/`, `jccs.ini`, `rules/`, `.JCCS/.gitignore`
    through `ensure_project_directory`), `gitignore_action`, `git_hook_actions` or `pre_commit_actions`,
    `completion_actions`, `prompt_actions`; `print` steps are moved last. Refusals are `ProjectEnvironmentError`
    (exit `4`).
@@ -854,7 +854,7 @@ Spec: `sources/constants.py:INIT_FLAGS`, `INIT_COMMAND` (no operands); registry 
 | `-r`, `--root`         | Directory set up, relative to `Services.cwd`; not a directory raises `UsageError`     |
 | `--preset <preset>`    | Name, `<addon>:<preset>`, path or `none`; absent: `DEFAULT_PRESET`; kind `preset`     |
 | `--list-presets`       | Prints `render_presets` and exits; conflicts with every other flag of `init`          |
-| `--force`              | Replace an edited `.jccs.ini`, a foreign hook or completion file, after `next_backup` |
+| `--force`              | Replace an edited `jccs.ini`, a foreign hook or completion file, after `next_backup`  |
 | `--hooks <kind>`       | `HookKind`: `none`, `git`, `pre-commit`                                               |
 | `--install-completion` | `completion_actions`                                                                  |
 | `--install-prompt`     | `prompt_actions`                                                                      |
@@ -941,12 +941,12 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
    `<global>/logs/ui-<UTC timestamp>.log`, else to the temporary directory, and `run_ui` prints
    `jccs: internal error: the traceback is in <file>` and returns `ExitCode.INTERNAL`.
 
-| Code | When                                                                                           |
-|------|------------------------------------------------------------------------------------------------|
-| `0`  | The user quit (also `Ctrl+C` without a selection)                                              |
-| `1`  | The application crashed (crash log)                                                            |
+| Code | When                                                                                                      |
+|------|-----------------------------------------------------------------------------------------------------------|
+| `0`  | The user quit (also `Ctrl+C` without a selection)                                                         |
+| `1`  | The application crashed (crash log)                                                                       |
 | `2`  | No TTY, `TERM` unset or `dumb`, bad or extra `PATH`, `--screen` without project, unknown theme or ruleset |
-| `4`  | Textual missing or not importable, `-c` path without a file                                    |
+| `4`  | Textual missing or not importable, `-c` path without a file                                               |
 
 - Spec: `sources/constants.py:UI_FLAGS`, `UI_COMMAND` (`--screen` takes `sources/enums.py:UiScreen`); registry entry
   `"ui"` in `registry.py:COMMANDS`.

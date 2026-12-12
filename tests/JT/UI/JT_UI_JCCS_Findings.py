@@ -814,7 +814,7 @@ def JT_disable_rules_for_files() -> None:
             await wait_idle(app, pilot)
             return screen, [row.rule_id for row in current_model(app).rows]
         screen, rules = run_pilot(app, scenario)
-        text: str = (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+        text: str = (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8")
         Assertion.eq(screen, "DiffPreviewModal", "no preview")
         Assertion("[override:src/main.c]" in text and "control_structures/goto" in text, "override not written")
         Assertion("control_structures/goto" not in rules, f"rule still reported: {rules}")

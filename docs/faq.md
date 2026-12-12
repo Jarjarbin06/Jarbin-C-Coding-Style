@@ -88,13 +88,13 @@ jccs info --license
 
 | File                                        | When                                                 |
 |---------------------------------------------|------------------------------------------------------|
-| `.JCCS/`, `.JCCS/.jccs.ini`, `.JCCS/rules/` | First run in a project, when `.JCCS/` does not exist |
+| `.JCCS/`, `.JCCS/jccs.ini`, `.JCCS/rules/`  | First run in a project, when `.JCCS/` does not exist |
 | `.JCCS/logs/`                               | Every run, unless `--no-log`                         |
 | `.JCCS/cache/`                              | Every run, unless the cache is off (since 2.1.0)     |
 | Report files                                | `--output` and `--report`                            |
 | GitHub job summary and outputs              | `--ci` inside **GitHub Actions**                     |
 
-`jccs rule` changes `.JCCS/.jccs.ini` or the rule files of `.JCCS/rules/` when you ask it to (`--set`, `--enable`,
+`jccs rule` changes `.JCCS/jccs.ini` or the rule files of `.JCCS/rules/` when you ask it to (`--set`, `--enable`,
 `--create`...). `jccs init` writes `.JCCS/`, the root `.gitignore`, a hook and a completion script, only when you run
 it; `--dry-run` lists them first. `jccs check --fix --diff` prints the changes and writes nothing, and
 `jccs check --fix -i` writes only the fixes you accept. `jccs explain` only reads: it never creates `.JCCS/`.
@@ -103,7 +103,7 @@ no `--fix`.
 
 ## What to commit from .JCCS
 
-Commit `.JCCS/.jccs.ini` and `.JCCS/rules/`: they hold the settings and custom rules every member of the project
+Commit `.JCCS/jccs.ini` and `.JCCS/rules/`: they hold the settings and custom rules every member of the project
 shares. The `.JCCS/.gitignore` that **JCCS** creates keeps the local state out of git: run logs, fix journals and
 cache.
 

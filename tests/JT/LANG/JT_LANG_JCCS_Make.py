@@ -28,7 +28,7 @@ BARE_C: str = "int helper(void)\n{\n    return 0;\n}\n"
 
 def _project(directory: Path, config: str = "") -> Path:
     """
-        A project with a Makefile, a `.mk` file, two C files and a `.jccs.ini` (schema 3, no cache, no history).
+        A project with a Makefile, a `.mk` file, two C files and a `jccs.ini` (schema 3, no cache, no history).
 
         Parameters
         ----------
