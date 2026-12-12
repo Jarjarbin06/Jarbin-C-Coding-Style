@@ -112,7 +112,7 @@ def _run(argv: list[str], cwd: Path, env: dict[str, str], answers: str | None = 
     stdin: io.StringIO = io.StringIO() if answers is None else TerminalStream(answers)
     out: io.StringIO = io.StringIO() if answers is None else TerminalStream()
     err: io.StringIO = io.StringIO()
-    code: int = main(argv, Services(stdin, out, err, env, cwd))
+    code: int = main(argv, Services(stdin, out, err, env, cwd, addon_candidates=()))
     return code, out.getvalue(), err.getvalue()
 
 

@@ -641,9 +641,9 @@ The minimum severity is the `--min-severity` of the command line, applied live (
 5.3 "`--min-severity` does not exist in the UI"):
 
 - `<` lowers it, `>` raises it; the select in the bar and the run panel do the same.
-- Semantics are those of `sources/engine/api.py:hide_below`: the effective level is lowered to `fail_on`, so a counted
-  diagnostic is never hidden; internal `jccs/*` diagnostics are never hidden. When the effective level differs, the
-  select shows `min: major (minor: fail-on)`.
+- Semantics are those of `sources/engine/api.py:hide_below`: every diagnostic below the level is hidden, counted ones
+  included (since 3.3.0; before, the level was lowered to `fail_on` and the select showed `min: major (minor:
+  fail-on)`); internal `jccs/*` diagnostics are never hidden.
 - The UI default is `info`, so every diagnostic is shown on first open, as plan 17 intended; the equivalent command
   line carries `--min-severity info`.
 - The severity toggles `F M m i` stay as view filters on top of it (UIK-12): `min` decides what the report shows and

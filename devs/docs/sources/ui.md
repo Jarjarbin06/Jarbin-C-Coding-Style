@@ -62,7 +62,7 @@ The tab packages, in tab order (`keymap.py:TAB_PACKAGES`): `projects`, `overview
 ## 3. Data flow
 
 ```text
-run_ui -> UiOptions -> app.run_app -> JccsApp(options, services)
+run_ui -> start_check_workers (forkserver, §5.1) -> UiOptions -> app.run_app -> JccsApp(options, services)
                                         |  Backend.engine(services)   (backend/__init__.py)
                                         |  UiState, ConsoleHistory, parse_custom_keys([ui] keys)
                                         v
@@ -165,6 +165,26 @@ when its generation is the newest, then broadcasts `EVENT_REPORT`.
   the `post` callback (`JccsApp._post`).
 - `JccsApp.reload` maps `reloads` tags (`console/runner.py:RELOAD_*`): `report` runs a check, `project` validates the
   configuration and broadcasts `EVENT_CONFIG`, `history` broadcasts `EVENT_HISTORY`, `install` asks for the restart.
+
+### 5.1 Check workers
+
+A check job runs `check_project` in a job thread, and its process pool (`devs/docs/sources/engine.md` §3.5.1) MUST NOT
+fork from a thread of the running app (plan 26 §5.3: a fork copies the locks other threads hold).
+
+- `sources/subcommands/ui/handler.py:start_check_workers` runs in `run_ui` after the start-up checks, before
+  `run_app` (so before Textual starts any thread). It calls `sources/engine/pool.py:start_forkserver` with
+  `FORKSERVER_PRELOAD` (engine, pool, the modules a check imports on its way) and the manifest module of each
+  installed addon candidate without a problem (none with JCCS_DISABLE_ADDONS or `--no-addons`). The server is a fresh
+  single-threaded interpreter that imports them once; a module it cannot import is skipped.
+- `start_forkserver` sets the process-wide `PoolStart.FORKSERVER`: every check of the UI process then starts its
+  workers from the server; each worker rebuilds the run (`api.rebuild_run`) and the UI progress (`on_progress`,
+  `_job_progress`) is still called in the job thread, by batch.
+- When the server cannot start, `start_forkserver` sets `PoolStart.SERIAL` (every check runs serial, no crash) and
+  `start_check_workers` returns `Checks run on one core: the check workers could not start (<error>).`, kept in
+  `UiOptions.pool_warning` and shown as a warning toast at first paint with the other start-up problems
+  (`JccsApp.on_mount`), so it stays in the notifications drawer.
+- One pool per check (per `execute_plan` call), not per session: the server lives for the session, the workers for
+  one check.
 
 ## 6. Backend seams
 
@@ -382,6 +402,8 @@ The addons of plan 18 reach the UI at these points (ui/08 section 9, ui/10 secti
 
 INVARIANT: only `sources/subcommands/ui/handler.py:run_ui` imports `sources.ui`; other commands never import Textual
 (`JT_APPLICATION_JCCS_Ui:JT_ui_lazy_import`).
+INVARIANT: a UI check never forks from a job thread: its workers come from the forkserver started before the app, or
+           it runs serial (`JT_UI_JCCS_Shell:JT_shell_check_workers`).
 INVARIANT: a `write` job is never cancelled once running, and at most one runs
 (`JT_UI_JCCS_JobsModel:JT_jobs_cancel_rules`, `JT_jobs_writes_one_at_a_time`).
 INVARIANT: nothing starts while an `install` job is queued or running (`JT_jobs_install_exclusive`).
@@ -393,6 +415,10 @@ INVARIANT: every flag of every command has a control or a console-only row (`JT_
 INVARIANT: no key conflict in the keymap (`JT_UI_JCCS_Keymap:JT_keymap_no_conflict`).
 INVARIANT: UI checks run with `--no-history` unless `Record in history` is set, and `record_history` is never restored
 from the state file (`run_settings.py:NOT_RESTORED`, `JT_UI_JCCS_Check:JT_run_settings_record_history`).
+INVARIANT: `RunSettings.parallel` (Run panel Advanced `Parallel workers`, None for `auto`) gives `--parallel <n>`
+only when set, is saved with the settings and presets, and is in neither `RUN_ANALYSIS_FIELDS` nor
+`RUN_DISPLAY_FIELDS`: the worker count never changes the result, so a change never makes the report stale; `0` or a
+non-number is a field error (`JT_UI_JCCS_Check:JT_run_settings_parallel_argv`, `JT_run_panel_parallel_field`).
 LIMIT:     screens import some JCCS modules directly besides the backend: `sources.engine.api.CheckReport` (types),
 `sources.application.main` (console), `sources.cli`, `sources.outputs.terminal.layout.ascii_only`,
 `sources.setup.info.flatten`, `sources.addons.discovery.addons_disabled`, `sources.addons.install.install_command`;

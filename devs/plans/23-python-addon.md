@@ -257,13 +257,18 @@ at the first error and has no recovery. `analyse` MUST never raise (plan 20 §4.
 
 ### 4.5 Hints, facts and link
 
-| Hook                | 1.0.0 behaviour                                                                                                                                         |
-|---------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `hints`             | Project module index from paths only: dotted names of every `python` file, relative to the root and to `src/`; top-level names give the first-party set |
-| `facts`, `link`     | Defaults (empty): no rule of the three guides needs a cross-file fact (PYTHON-18)                                                                       |
-| `dependency_digest` | Default: a file's results depend on itself and on the hints (module index), which are in the key                                                        |
+| Hook                | Behaviour                                                                                                                                                 |
+|---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `hints`             | Target version and first-party names (top-level names of the module index and `known_first_party`), third-party names; no module names (plan 26 SPEED-05) |
+| `facts`, `link`     | Defaults (empty): no rule of the three guides needs a cross-file fact (PYTHON-18)                                                                         |
+| `dependency_digest` | SHA-256 of the module names under the top-level packages a file imports names from (`from x import y`, light text scan); "" when there are none           |
 
-The module index is a pure function of the paths, so it needs no I/O (plan 20 §4.2). The target version of
+The module index is a pure function of the paths, so it needs no I/O (plan 20 §4.2). It is built by one function
+(`frontend.py:project_index` of `indexed_paths`: the Python files that are neither binary nor skipped, the files of
+the `hints` pre-pass) for the first-party names of the hints, for the module names that `PYGOOGLE-I1`
+(`modules_only`) reads, and for the dependency digests. Until plan 26 the module names were a hint (`modules`), so
+adding any module changed the cache key of every Python file; now it changes the key of the files that import from
+its package only (a new top-level package still changes the first-party hint, so every key). The target version of
 `target_version = auto` is resolved in `hints` too (section 8.3), so the content of `pyproject.toml` is part of the
 hints hash and of every cache key. `known_first_party` and
 `known_third_party` of `[addon:python]` complete it; `sys.stdlib_module_names` of the running interpreter gives the

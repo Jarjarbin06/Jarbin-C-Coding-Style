@@ -181,6 +181,9 @@ class RunSettings:
             Whether the log opens after the run (`--show-log`).
         trace : str
             `off`, `verbose` (`-V`) or `super` (`--super-verbose`).
+        parallel : int | None
+            Worker processes of `--parallel` (>= 1), None for `auto`. Neither an analysis nor a display field: the
+            worker count never changes the result, so a change does not make the report stale.
         min_severity : str
             Lowest severity shown (`--min-severity`).
         since_last : bool
@@ -216,6 +219,7 @@ class RunSettings:
     log_format: str = "jar"
     show_log: bool = False
     trace: str = "off"
+    parallel: int | None = None
     min_severity: str = "info"
     since_last: bool = False
     group_by: str = "flat"
@@ -356,7 +360,8 @@ class RunSettings:
 
     def effective_min_severity(self, config: ConfigValues) -> str:
         """
-            Lowest severity shown, lowered to the failure threshold (`hide_below` semantics, ui/04 section 5.3).
+            Lowest severity shown: the minimum severity of the settings, whatever the failure threshold (`hide_below`
+            semantics).
 
             Parameters
             ----------
@@ -368,8 +373,7 @@ class RunSettings:
             str
                 The severity.
         """
-        fail_on: str = self.effective_fail_on(config)
-        return self.min_severity if SEVERITY_NAMES_ASCENDING.index(self.min_severity) <= SEVERITY_NAMES_ASCENDING.index(fail_on) else fail_on
+        return self.min_severity
 
     @property
     def partial(self) -> bool:
@@ -560,6 +564,8 @@ class RunSettings:
             argv.append("-V")
         elif self.trace == "super":
             argv.append("--super-verbose")
+        if self.parallel is not None:
+            argv += ["--parallel", str(self.parallel)]
         if self.min_severity != CLI_MIN_SEVERITY:
             argv += ["--min-severity", self.min_severity]
         if self.since_last:
@@ -668,6 +674,8 @@ class RunSettings:
             problems["fail_on"] = f"Unknown severity {self.fail_on}."
         if self.max_errors is not None and self.max_errors < 0:
             problems["max_errors"] = "Enter an integer >= 0."
+        if self.parallel is not None and self.parallel < 1:
+            problems["parallel"] = "Enter a number >= 1, or auto."
         if self.cache == "directory" and not (self.cache_dir or "").strip():
             problems["cache_dir"] = "Choose a cache directory."
         if self.top is not None and self.top < 1:
@@ -732,11 +740,13 @@ def _coerce(name: str, raw: Any, current: Any) -> Any:
         if not isinstance(raw, bool):
             raise TypeError(name)
         return raw
-    if name in ("max_errors", "top"):
+    if name in ("max_errors", "top", "parallel"):
         if raw is None:
             return None
         if isinstance(raw, bool) or not isinstance(raw, int):
             raise TypeError(name)
+        if name == "parallel" and raw < 1:
+            raise ValueError(raw)
         return raw
     if isinstance(current, bool):
         if not isinstance(raw, bool):
@@ -1089,7 +1099,8 @@ def summary(settings: RunSettings, section: str, config: ConfigValues | None = N
     history: str = "history on" if settings.record_history else "history off"
     log: str = f"run log {settings.log_format}" if settings.run_log else "no run log"
     trace: str = "" if settings.trace == "off" else f", trace {settings.trace}"
-    return f"{cache}, {history}, {log}{trace}"
+    parallel: str = "" if settings.parallel is None else f", {settings.parallel} worker{'s' if settings.parallel != 1 else ''}"
+    return f"{cache}, {history}, {log}{trace}{parallel}"
 
 
 def section_of(name: str) -> str:

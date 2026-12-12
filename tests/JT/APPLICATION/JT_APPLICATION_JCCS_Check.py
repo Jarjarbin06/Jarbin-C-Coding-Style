@@ -225,8 +225,8 @@ def JT_check_strict_counts_heuristics() -> None:
 
 def JT_check_min_severity() -> None:
     """
-        --min-severity (default minor) hides lower diagnostics from the output and every report, says how many it hid,
-        never hides a diagnostic that counts toward failure, and never changes the exit code.
+        --min-severity (default minor) hides lower diagnostics from the output and every report, including the ones that
+        count toward failure, says how many it hid and how many of them count, and never changes the exit code.
 
         Returns
         ----------
@@ -242,7 +242,8 @@ def JT_check_min_severity() -> None:
         code, out, _ = run_main(["check", "--no-log", "--min-severity", "info"], root)
         Assertion(code == 84 and "(to review)" in out and "Hidden" not in out, "--min-severity info hid diagnostics")
         code, out, _ = run_main(["check", "--no-log", "--min-severity", "fatal"], root)
-        Assertion(code == 84 and "[C-L3" in out and "[C-C3]" in out, "a counted finding was hidden")
+        Assertion(code == 84 and "[C-L3" not in out and "[C-C3]" not in out, "a finding below fatal was shown")
+        Assertion(" counted)" in out and "Result: FAILED" in out, f"hidden counted findings not named: {out}")
         code, out, _ = run_main(["check", "--no-log", "--fail-on", "major", "--min-severity", "major"], root)
         Assertion(code == 84 and "[C-L3" not in out and "[C-C3]" in out, "minor finding shown above the minimum")
         target: Path = Path(reports) / "r.json"
@@ -264,7 +265,7 @@ def JT_check_usage_errors() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root = _project(directory, {"src/main.c": CLEAN_SOURCE})
-        for argv in (["check", "--baseline", "b.json"], ["check", "--timeout", "5"], ["check", "-p", "2"]):
+        for argv in (["check", "--baseline", "b.json"], ["check", "--timeout", "5"]):
             code, _, err = run_main(argv, root)
             Assertion(code == 2 and "not available yet" in err, f"{argv} not refused")
         Assertion.eq(run_main(["check", "--strict", "--fail-on", "major"], root)[0], 2, "--strict conflict accepted")
@@ -652,6 +653,109 @@ def JT_check_progress_line() -> None:
             Assertion(erase not in _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history", *argv], root)[2], f"{argv} printed the line")
         Assertion(erase not in _run_on_terminal(["check", "--no-log", "--no-cache", "--stdin", "--stdin-filename", "src/main.c"], root, CLEAN_SOURCE)[2], "--stdin printed it")
         Assertion(erase not in run_main(["check", "--no-log", "--no-cache", "--no-history"], root)[2], "not a terminal")
+
+
+def _parallel_project(directory: str) -> Path:
+    """
+        A small C project of twelve files, clean and dirty, for the `--parallel` tests.
+
+        Parameters
+        ----------
+        directory : str
+            Temporary directory.
+
+        Returns
+        ----------
+        Path
+            The project root.
+    """
+    files: dict[str, str] = {f"src/file_{index:02}.c": DIRTY_SOURCE if index % 3 == 0 else CLEAN_SOURCE for index in range(12)}
+    files["include/lib.h"] = HEADER + "int lib_value(void);\n"
+    return _project(directory, files)
+
+
+def JT_check_parallel_same_report() -> None:
+    """
+        `--parallel 1`, `--parallel 4`, `-p auto` and the default give the same text and JSON reports and exit code.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _parallel_project(directory)
+        base: list[str] = ["check", "--no-log", "--no-cache", "--no-history", "--min-severity", "info"]
+        code, text, _ = run_main(base, root)
+        document: dict[str, Any] = json.loads(run_main([*base, "-f", "json"], root)[1])
+        Assertion(code == 84 and "src/file_00.c" in text, f"default run: {code}")
+        for argv in (["--parallel", "1"], ["--parallel", "4"], ["-p", "auto"], ["-p", "2"]):
+            other_code, other_text, _ = run_main([*base, *argv], root)
+            Assertion.eq((other_code, other_text), (code, text), f"{argv} changed the text report")
+            other: dict[str, Any] = json.loads(run_main([*base, *argv, "-f", "json"], root)[1])
+            Assertion.eq(_comparable(other), _comparable(document), f"{argv} changed the JSON report")
+
+
+def JT_check_parallel_options() -> None:
+    """
+        `--parallel` reaches the check options: None without the flag and for `auto`, the number otherwise, 1 for a
+        `--stdin` buffer whatever the flag.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = Path(directory).resolve()
+        Assertion(_cache_options(["check"], root).parallel is None, "default not auto")
+        Assertion(_cache_options(["check", "--parallel", "auto"], root).parallel is None, "auto not None")
+        Assertion.eq(_cache_options(["check", "-p", "1"], root).parallel, 1, "-p 1 lost")
+        Assertion.eq(_cache_options(["check", "--parallel", "4"], root).parallel, 4, "--parallel 4 lost")
+        Assertion.eq(_cache_options(["check", "-p", "4", "--stdin", "--stdin-filename", "a.c"], root).parallel, 1, "--stdin not serial")
+
+
+def JT_check_parallel_refusals() -> None:
+    """
+        `--parallel 0`, a negative or a non-number value, and a missing value exit 2 with the expected message.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _project(directory, {"src/main.c": CLEAN_SOURCE})
+        for value in ("0", "x", "-3", "AUTO", "1.5"):
+            code, out, err = run_main(["check", "--no-log", "--parallel", value], root)
+            Assertion(code == 2 and out == "", f"--parallel {value} not refused")
+            Assertion(f"Invalid value '{value}' for <n> of '--parallel': expected a number >= 1 or auto" in err, f"--parallel {value}: {err}")
+        Assertion.eq(run_main(["check", "--no-log", "--parallel"], root)[0], 2, "missing value accepted")
+
+
+def JT_check_parallel_stdin_and_log() -> None:
+    """
+        `--stdin` with `--parallel 4` checks the buffer in one process; the run log and `-V` record the worker count.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _parallel_project(directory)
+        argv: list[str] = ["check", "--no-log", "--no-cache", "-V", "--parallel", "4", "--stdin", "--stdin-filename", "src/file_00.c"]
+        code, out, err = _run_on_terminal(argv, root, DIRTY_SOURCE)
+        Assertion(code == 84 and "src/file_00.c:10:5: major [C-C3]" in out, f"--stdin with --parallel 4: {code} {out}")
+        Assertion("jccs: info: workers: 1" in err.splitlines(), f"--stdin not serial: {err}")
+        _, _, err = run_main(["check", "--no-cache", "--no-history", "-V", "--parallel", "4"], root)
+        Assertion("jccs: info: workers: 4" in err.splitlines(), f"worker count not traced: {err}")
+        logs: list[Path] = list((root / ".JCCS/logs").glob("*.jar-log"))
+        Assertion(len(logs) == 1 and "workers: 4" in logs[0].read_text(encoding="utf-8"), "worker count missing from the run log")
+        _, _, err = run_main(["check", "--no-log", "--no-cache", "--no-history", "-V", "-p", "1"], root)
+        Assertion("jccs: info: workers: 1" in err.splitlines(), f"-p 1 not serial: {err}")
+        _, _, err = run_main(["check", "--no-log", "--no-cache", "--no-history", "-V"], root)
+        Assertion("jccs: info: workers: 1" in err.splitlines(), f"small auto run not serial: {err}")
 
 
 # ---------------------------------------------------------------------------

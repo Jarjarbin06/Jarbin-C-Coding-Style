@@ -5,7 +5,7 @@ Code:    sources/cache/, sources/engine/incremental.py, sources/engine/api.py, s
 Plans:   01-core-architecture.md, 04-c-source-analysis.md, 05-configuration-system.md, 06-diagnostic-system.md,
          10-integrations.md, 11-testing-and-quality-assurance.md, 14-watch-and-shell.md, 18-addon-system.md,
          20-language-frontends.md
-Checked: 2026-12-08
+Checked: 2026-12-12
 Status:  partial
 Version: 2.1.0
 Prefix:  PERF-
@@ -169,10 +169,11 @@ Plan 20 §7 and plan 18 §10.4 change the keys (ADD-11, LANG-08):
 - Frontends are pure and deterministic (plan 20 §4.2), so units of every language are cacheable and, once PERF-02
   resumes, parallelisable per language.
 
-## 7. Parallelism and run timeout (PERF-02, PERF-09: deferred)
+## 7. Parallelism and run timeout (PERF-02: implemented by SPEED-03, PERF-09: deferred)
 
-Update of 2026-12-12: plan 26 (`26-check-speed.md`, SPEED-03) reactivates PERF-02 for 3.3.0 with a process pool
-over files and `--parallel auto` by default; `--timeout` (PERF-09) stays deferred.
+Update of 2026-12-12: PERF-02 is implemented in 3.3.0 by plan 26 (`26-check-speed.md` §5, SPEED-03): a process pool
+over files, `--parallel auto` by default, `-p 1` in one process; that plan is the reference for the design.
+`--timeout` (PERF-09) stays deferred. The text below is the history of the decision.
 
 Decision of 2026-12-04: `--parallel` (`-p`) and `check --timeout` are not built for now. Both flags stay declared and
 are refused (`sources/constants.py:UNAVAILABLE_FLAGS`); exit code 5 (`TIMEOUT`) stays reserved and
@@ -236,7 +237,7 @@ only.
 | ID        | Topic                 | Decision                                                                                                                | Status      |
 |-----------|-----------------------|-------------------------------------------------------------------------------------------------------------------------|-------------|
 | `PERF-01` | Approach              | Measure first; targets provisional until the harness exists                                                             | accepted    |
-| `PERF-02` | Parallelism           | Process pool over analysis and rules, in-process at `--parallel 1`; not built now                                       | deferred    |
+| `PERF-02` | Parallelism           | Process pool over files, in-process at `--parallel 1`; implemented by SPEED-03 (plan 26 §5)                             | implemented |
 | `PERF-03` | Cache backend         | SQLite (stdlib), per project `.JCCS/cache/`, main-process writer, file-granular with dependency digests                 | implemented |
 | `PERF-04` | Rule scheduling       | Single dispatch pass with triggers and prefilters                                                                       | proposed    |
 | `PERF-05` | Lexer implementation  | Master regex with named groups; compile only if budgets are missed                                                      | implemented |

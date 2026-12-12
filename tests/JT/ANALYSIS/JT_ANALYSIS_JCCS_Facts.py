@@ -170,7 +170,7 @@ def JT_facts_only_context_diagnostics() -> None:
     cached: ProjectContext = _cached_context(FILES)
     targeted = run_plan(plan, cached, targets=["src/main.c"]).diagnostics
     Assertion.eq(targeted, tuple(diagnostic for diagnostic in expected if diagnostic.location.path == "src/main.c"), "targeted run differs")
-    Assertion.eq(cached.units.built, ("src/main.c",), "a targeted run parsed other files")
+    Assertion.eq(cached.units.parsed, frozenset({"src/main.c"}), "a targeted run parsed other files")
 
 
 # ---------------------------------------------------------------------------

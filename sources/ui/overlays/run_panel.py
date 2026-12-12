@@ -25,6 +25,7 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
+from sources.cli.converters import AUTO_KEYWORD
 from sources.constants import (
     ANY_RULE,
     BUILTIN_PRESETS,
@@ -67,7 +68,6 @@ SECTIONS: tuple[tuple[str, str], ...] = (
 # Reasons of the disabled Advanced controls (ui/04 section 3.7, K31).
 DISABLED_FLAGS: tuple[tuple[str, str], ...] = (
     ("Baseline", "Not available yet: baselines need plan 06 (CLI-17)"),
-    ("Parallel workers", "Not available yet: JCCS runs in one process (plan 09)"),
     ("Timeout", "Not available yet: --timeout is deferred (exit 5 reserved)"),
 )
 
@@ -560,6 +560,11 @@ class RunPanel(JccsModal):
                     with Horizontal(classes="run-line"):
                         yield Label("Trace        ")
                         yield Select([("Off", "off"), ("Verbose", "verbose"), ("Super verbose", "super")], value=self.draft.trace, allow_blank=False, id="trace")
+                    with Horizontal(classes="run-line"):
+                        yield Label("Parallel workers ")
+                        workers: Input = Input(self._parallel_text(), placeholder="auto", id="parallel")
+                        workers.tooltip = "auto (one per usable CPU, serial for a small run) or a number >= 1; 1 runs in one process"
+                        yield workers
                     with Horizontal(classes="run-line"):
                         yield PlainText(f"Configuration file: {config.source}", id="config-source")
                         yield Button("Change...", id="config-change")
@@ -1609,6 +1614,39 @@ class RunPanel(JccsModal):
         text: str = event.value.strip()
         self._change(max_errors=int(text) if text.isdigit() else (-1 if text else None))
 
+    def _parallel_text(self) -> str:
+        """
+            Text of the Parallel workers field: the worker count, or `auto`.
+
+            Returns
+            ----------
+            str
+                The text.
+        """
+        return AUTO_KEYWORD if self.draft.parallel is None else str(self.draft.parallel)
+
+    @on(Input.Changed, "#parallel")
+    def _parallel(self, event: Input.Changed) -> None:
+        """
+            Parallel workers: `auto` (or empty) or an integer >= 1, like `--parallel`; anything else is refused.
+
+            Parameters
+            ----------
+            event : Input.Changed
+                The change.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        event.stop()
+        text: str = event.value.strip()
+        if not text or text == AUTO_KEYWORD:
+            self._change(parallel=None)
+        else:
+            self._change(parallel=int(text) if text.isdigit() else 0)
+
     @on(Input.Changed, "#top")
     def _top(self, event: Input.Changed) -> None:
         """
@@ -1807,7 +1845,7 @@ class RunPanel(JccsModal):
         ids: dict[str, str] = {
             "fail-on": "fail_on", "strict": "strict", "max-errors": "max_errors", "min-severity": "min_severity", "since-last": "since_last",
             "group-by": "group_by", "top": "top", "explain": "explain", "summary-only": "summary_only", "cache": "cache", "cache-dir": "cache",
-            "record-history": "record_history", "run-log": "run_log", "log-format": "log_format", "show-log": "show_log", "trace": "trace",
+            "record-history": "record_history", "run-log": "run_log", "log-format": "log_format", "show-log": "show_log", "trace": "trace", "parallel": "parallel",
             "run-scope": "scope", "changed-ref": "scope", "rules-only": "only", "rules-list": "only", "overrides-table": "overrides",
         }
         widget: Any = focused
@@ -1889,6 +1927,7 @@ class RunPanel(JccsModal):
             self.query_one("#log-format", Select).value = draft.log_format
             self.query_one("#show-log", Checkbox).value = draft.show_log
             self.query_one("#trace", Select).value = draft.trace
+            self.query_one("#parallel", Input).value = self._parallel_text()
             self._fill_rules()
             self._fill_overrides()
         finally:

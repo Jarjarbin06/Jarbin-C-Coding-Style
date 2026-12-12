@@ -955,6 +955,39 @@ PROGRESS_READING: str = "Reading"
 PROGRESS_PARSING: str = "Parsing"
 PROGRESS_CHECKING: str = "Checking"
 
+# Below this forecast duration of a run, in seconds, `--parallel auto` checks every file in the main process: forking
+# the workers would cost more than it saves (plan 26, section 5.1).
+PARALLEL_MIN_SECONDS: float = 2.0
+
+# Below this number of analysed files of a checked language, `--parallel auto` runs serial (plan 26, section 5.1).
+PARALLEL_MIN_FILES: int = 50
+
+# Batches of files the process pool cuts per worker (plan 26, section 5.2): the files are sorted largest first and
+# cut into batches of about the same size in bytes, so that the last batches are small and no worker waits alone on
+# a long file at the end.
+POOL_BATCHES_PER_WORKER: int = 4
+
+# Cost of one file in the batch sizes of the pool, in bytes, added to its size: a file costs a check run per check
+# whatever its size.
+POOL_FILE_OVERHEAD_BYTES: int = 1024
+
+# Rule and check named by the `jccs/internal-error` of the files a crashed worker process did not finish.
+POOL_CHECK_RULE: str = "jccs"
+POOL_CHECK_ID: str = "pool"
+
+# JCCS modules the forkserver of `jccs ui` imports once at start (plan 26, section 5.3), so that its workers start with
+# the engine, the catalog, the frontends and what a check imports on its way already loaded; the modules of the
+# installed addons are added by `run_ui`.
+FORKSERVER_PRELOAD: tuple[str, ...] = (
+    "sources.engine.api",
+    "sources.engine.pool",
+    "sources.fixers.base",
+    "sources.insights.store",
+    "sources.languages.registry",
+    "sources.languages.make.frontend",
+    "sources.languages.view",
+)
+
 
 # ============================================================
 # OUTPUTS
@@ -1118,7 +1151,7 @@ PIN_LATEST: str = "latest"
 
 # `check` flags declared by the CLI specification but not implemented yet (decision of 2026-12-01).
 UNAVAILABLE_FLAGS: tuple[str, ...] = (
-    "baseline", "parallel", "timeout",
+    "baseline", "timeout",
 )
 
 # Value of `--output` / `--report` meaning standard output.
@@ -1356,7 +1389,8 @@ PRESET_CONFIGURATION: str = "Configuration"
 # Name of the built-in staged-files preset (disabled outside git).
 PRESET_STAGED: str = "Staged files"
 
-# Fields whose change marks the report stale (ui/04 UIK-01).
+# Fields whose change marks the report stale (ui/04 UIK-01). `parallel` is in neither this list nor the display one:
+# the worker count never changes the result (plan 26, SPEED-03).
 RUN_ANALYSIS_FIELDS: tuple[str, ...] = (
     "scope", "paths", "changed_ref", "list_paths", "list_nul", "include", "exclude", "rulesets", "only", "overrides",
     "fail_on", "strict", "max_errors", "cache", "cache_dir", "record_history", "run_log", "log_format", "show_log", "trace",
@@ -1373,7 +1407,7 @@ RUN_SECTION_FIELDS: dict[str, tuple[str, ...]] = {
     "overrides": ("overrides",),
     "outcome": ("fail_on", "strict", "max_errors"),
     "display": RUN_DISPLAY_FIELDS,
-    "advanced": ("cache", "record_history", "run_log", "log_format", "show_log", "trace"),
+    "advanced": ("cache", "record_history", "run_log", "log_format", "show_log", "trace", "parallel"),
 }
 
 # Built-in run presets (ui/04 section 2.5): name and the fields they set.
@@ -1533,7 +1567,7 @@ VALUE_RULE_ARGUMENT: ValueSpec = ValueSpec("arg", non_empty_str)
 VALUE_RULE_ARGUMENT_VALUE: ValueSpec = ValueSpec("value", str)
 
 # A duration in seconds, strictly positive.
-VALUE_SECONDS: ValueSpec = ValueSpec("seconds", positive_float)
+VALUE_SECONDS: ValueSpec = ValueSpec("seconds", positive_float, requirement="seconds > 0")
 
 
 # ============================================================
@@ -1793,7 +1827,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
     FlagSpec(
         name="min_severity",
         long="--min-severity",
-        description="Hide diagnostics below this severity from the output and the reports (counted findings stay shown).",
+        description="Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change).",
         values=(ValueSpec("level", SeverityLevel),),
         default=SeverityLevel.MINOR,
         since="2.1.0",
@@ -1811,7 +1845,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         name="changed_only",
         long="--changed-only",
         description="Report only on files changed since a git ref, or ':staged' for the index (fast PR checks).",
-        values=(ValueSpec("git-ref", non_empty_str),),
+        values=(ValueSpec("git-ref", non_empty_str, requirement="git ref (branch, tag, commit), or :staged for the index"),),
         conflicts=("stdin_filelist",),
     ),
     # Baseline of known violations.
@@ -1838,7 +1872,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         name="include",
         long="--include",
         description="Only scan files matching the given glob(s).",
-        values=(ValueSpec("glob", non_empty_str),),
+        values=(ValueSpec("glob", non_empty_str, requirement="glob, e.g. src/*.c"),),
         variadic=True,
         repeat=RepeatPolicy.ACCUMULATE,
         default=(),
@@ -1848,15 +1882,16 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         name="parallel",
         short="-p",
         long="--parallel",
-        description="Number of worker threads/processes for scanning large projects ('auto' by default).",
+        description="Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process.",
         values=(ValueSpec("n", positive_int_or_auto),),
+        since="3.3.0",
     ),
     # Whole-run time budget.
     FlagSpec(
         name="timeout",
         long="--timeout",
         description="Abort the scan if it exceeds this time budget (CI pipeline safety).",
-        values=(VALUE_SECONDS,),
+        values=(ValueSpec("seconds", positive_float, requirement="seconds > 0 (not available yet: the flag is deferred)"),),
     ),
     # Result cache directory (plan 09, section 6).
     FlagSpec(
@@ -2002,7 +2037,7 @@ CHECK_FLAGS: tuple[FlagSpec, ...] = (
         name="rollback",
         long="--rollback",
         description="Restore the files of a fix journal (an ID, or 'latest'); files edited since the fix are kept.",
-        values=(ValueSpec("id", non_empty_str),),
+        values=(ValueSpec("id", non_empty_str, requirement=f"fix journal ID, or {LATEST_JOURNAL}"),),
         conflicts=("fix", "diff"),
     ),
 )
@@ -2030,7 +2065,7 @@ CHECK_COMMAND: CommandSpec = CommandSpec(
 WATCH_SHARED_FLAGS: tuple[str, ...] = (
     "root", "config", "exclude", "include", "only", "cache", "no_cache", "fail_on", "strict", "min_severity",
     "max_errors", "explain", "silent", "summary_only", "format", "report", "changed_only", "group_by", "top",
-    "ruleset",
+    "ruleset", "parallel",
 )
 
 # Report formats `watch -f` accepts (text screen, or JSON lines).
@@ -2140,7 +2175,7 @@ RULE_FLAGS: tuple[FlagSpec, ...] = (
         short="-c",
         long="--create",
         description="Generate a new custom rule .ini with every available customization field present.",
-        values=(VALUE_CATEGORY, ValueSpec("name", non_empty_str)),
+        values=(VALUE_CATEGORY, ValueSpec("name", non_empty_str, requirement="name of the new rule, e.g. no_todo")),
     ),
     # Show one rule.
     FlagSpec(
@@ -2239,7 +2274,7 @@ RULE_FLAGS: tuple[FlagSpec, ...] = (
         name="search",
         long="--search",
         description="Find rules by keyword in their name or description.",
-        values=(ValueSpec("keyword", non_empty_str),),
+        values=(ValueSpec("keyword", non_empty_str, requirement="keyword of a rule name or description"),),
     ),
     # List the rulesets.
     FlagSpec(
@@ -2409,7 +2444,7 @@ UPDATE_FLAGS: tuple[FlagSpec, ...] = (
         name="pin",
         long="--pin",
         description="Lock the installation to a specific version.",
-        values=(ValueSpec("version", non_empty_str),),
+        values=(ValueSpec("version", non_empty_str, requirement="version, e.g. 3.3.0"),),
     ),
     # Roll back.
     FlagSpec(
@@ -2451,7 +2486,7 @@ TEST_FLAGS: tuple[FlagSpec, ...] = (
         name="filter",
         long="--filter",
         description="Run only tests matching a name pattern.",
-        values=(ValueSpec("pattern", non_empty_str),),
+        values=(ValueSpec("pattern", non_empty_str, requirement="test ID glob, or a group such as selftest/rules"),),
     ),
     # Report format.
     FlagSpec(
@@ -2522,7 +2557,7 @@ HISTORY_FLAGS: tuple[FlagSpec, ...] = (
         name="limit",
         long="--limit",
         description="Number of runs (or projects) shown, 0 for all (default 20; with --graph, the terminal width).",
-        values=(ValueSpec("n", non_negative_int),),
+        values=(ValueSpec("n", non_negative_int, requirement="number >= 0, 0 for all"),),
         since="2.2.0",
     ),
     # Oldest run shown.
@@ -2530,7 +2565,7 @@ HISTORY_FLAGS: tuple[FlagSpec, ...] = (
         name="since",
         long="--since",
         description="Show the runs started since a date (2026-11-01) or a duration (30m, 12h, 7d, 2w).",
-        values=(ValueSpec("when", non_empty_str),),
+        values=(ValueSpec("when", non_empty_str, requirement="date (2026-11-01) or duration (30m, 12h, 7d, 2w)"),),
         since="2.2.0",
     ),
     # Partial runs too.
@@ -2817,7 +2852,7 @@ SCORE_FLAGS: tuple[FlagSpec, ...] = (
         name="fail_under",
         long="--fail-under",
         description="Exit 84 when the score is below N (0 to 100).",
-        values=(ValueSpec("n", non_negative_int),),
+        values=(ValueSpec("n", non_negative_int, requirement="score, 0 to 100"),),
         since="2.2.0",
     ),
     # Strict score.
@@ -3140,7 +3175,7 @@ ADDONS_FLAGS: tuple[FlagSpec, ...] = (
         name="show",
         long="--show",
         description="Show the manifest of one installed addon: languages, config keys, rulesets, presets, rules count, install command.",
-        values=(ValueSpec("name", non_empty_str),),
+        values=(ValueSpec("name", non_empty_str, requirement="name of an installed addon"),),
         since="3.0.0",
     ),
     # Full load.
@@ -3169,7 +3204,7 @@ ADDONS_FLAGS: tuple[FlagSpec, ...] = (
         name="filter",
         long="--filter",
         description="With --test: run only the tests whose ID matches a glob, or a group (addons/sample/rules).",
-        values=(ValueSpec("pattern", non_empty_str),),
+        values=(ValueSpec("pattern", non_empty_str, requirement="test ID glob, or a group such as addons/<name>/rules"),),
         requires=("test",),
         since="3.0.0",
     ),

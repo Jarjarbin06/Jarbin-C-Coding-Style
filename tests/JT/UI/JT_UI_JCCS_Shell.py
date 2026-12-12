@@ -414,6 +414,77 @@ def JT_shell_modal_closed_twice() -> None:
         Assertion.eq((extra, answers), (0, [False]), "second close")
 
 
+def JT_shell_check_workers() -> None:
+    """
+        `start_check_workers` (plan 26, section 5.3): when the forkserver cannot start, it returns the warning, every
+        check runs serial, and the UI shows the warning as a toast and still checks; when it starts, a check run from
+        a thread (as a job) uses the forkserver workers, never `os.fork`, and gives the serial report.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import io
+    import os
+    import threading
+    from multiprocessing import forkserver
+    from types import MappingProxyType
+
+    from sources.engine.api import CheckOptions, CheckReport, check_project
+    from sources.engine.pool import pool_start, resolve_workers, set_pool_start
+    from sources.enums import PoolStart
+    from sources.services import Services
+    from sources.subcommands.ui.handler import start_check_workers
+
+    def refused() -> None:
+        raise OSError("no socket")
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo", {f"src/file_{index:02d}.c": CLEAN_SOURCE + "int  x ;\n" for index in range(12)})
+        services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), MappingProxyType(dict(env)), root)
+        original: Any = forkserver.ensure_running
+        try:
+            forkserver.ensure_running = refused  # type: ignore[assignment]
+            warning: str | None = start_check_workers(services)
+            forkserver.ensure_running = original  # type: ignore[assignment]
+            Assertion.eq(warning, "Checks run on one core: the check workers could not start (OSError: no socket).", "warning")
+            Assertion.eq((pool_start(), resolve_workers(4, 30.0, 500)), (PoolStart.SERIAL, 1), "serial")
+            app: Any = make_app(env, root, options=UiOptions(root=root, pool_warning=warning))
+
+            async def scenario(app: Any, pilot: Any) -> tuple[list[str], bool]:
+                await wait_for(pilot, lambda: app.session.report is not None or app.session.check_error is not None)
+                return [notice.text for notice in app.notifications.notices], app.session.report is not None
+            texts, checked = run_pilot(app, scenario)
+            Assertion(warning in texts, f"toast: {texts}")
+            Assertion(checked, "no report")
+            Assertion.eq(start_check_workers(services), None, "started")
+            Assertion.eq(pool_start(), PoolStart.FORKSERVER, "forkserver")
+            options: CheckOptions = CheckOptions(use_cache=False, create_project_directory=False, services=services, parallel=2)
+            reports: list[CheckReport] = []
+            forks: list[int] = []
+            real_fork: Any = os.fork
+
+            def counted() -> int:
+                forks.append(1)
+                return real_fork()
+            os.fork = counted  # type: ignore[assignment]
+            try:
+                thread: threading.Thread = threading.Thread(target=lambda: reports.append(check_project(root, options)))
+                thread.start()
+                thread.join(60)
+            finally:
+                os.fork = real_fork  # type: ignore[assignment]
+            set_pool_start(PoolStart.FORK)
+            serial: CheckReport = check_project(root, dataclasses.replace(options, parallel=1))
+            Assertion.eq(len(reports), 1, "threaded check")
+            Assertion.eq(forks, [], "os.fork called")
+            Assertion.eq(reports[0].workers, 2, "workers")
+            Assertion.eq(list(reports[0].result.diagnostics), list(serial.result.diagnostics), "same report")
+        finally:
+            forkserver.ensure_running = original  # type: ignore[assignment]
+            set_pool_start(PoolStart.FORK)
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

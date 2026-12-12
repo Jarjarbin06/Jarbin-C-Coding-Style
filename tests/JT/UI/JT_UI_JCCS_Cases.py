@@ -487,6 +487,10 @@ def JT_case_startup_broken_textual_and_early_ctrl_c() -> None:
             code, err = run(root, env)
         finally:
             application.run_app = original  # type: ignore[assignment]
+            from sources.engine.pool import set_pool_start
+            from sources.enums import PoolStart
+
+            set_pool_start(PoolStart.FORK)
         Assertion.eq(code, 130, f"E120 exit: {err}")
         Assertion.eq({str(path): path.read_text(encoding="utf-8") for path in root.rglob("*") if path.is_file()}, before, "E120 wrote files")
 
@@ -694,8 +698,13 @@ def JT_case_console_invalid_line_and_ctrl_c() -> None:
             facts: dict[str, Any] = {"code": invalid.exit_code, "stderr": ANSI.sub("", invalid.output.text("stderr"))}
             app.screen.query_one("#console-input").value = "rule --list"
             await pilot.press("enter")
-            await wait_for(pilot, lambda: bool(executor.held))
-            running: Any = [job for job in app.jobs.jobs if job.kind is JobKind.CONSOLE][-1]
+            # Wait for the job of this line itself: another job (start-up, projects) may be held first, and the last
+            # console job may still be the invalid line above.
+
+            def listing() -> Any:
+                return next((job for job in app.jobs.jobs if job.kind is JobKind.CONSOLE and "rule --list" in job.title), None)
+            await wait_for(pilot, lambda: listing() is not None and listing().id in executor.held, 10)
+            running: Any = listing()
             await wait_for(pilot, lambda: app.console_state.job_id == running.id, 10)
             await wait_for(pilot, lambda: getattr(app.focused, "id", None) == "console-input", 10)
             await pilot.pause()

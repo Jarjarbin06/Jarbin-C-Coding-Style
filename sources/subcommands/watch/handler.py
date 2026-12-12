@@ -270,6 +270,7 @@ def options_builder(arguments: ParsedArguments, services: Services) -> Callable[
     targets: tuple[Path, ...] = tuple(services.cwd / Path(operand) for operand in arguments.operands)
     use_cache: bool | None = False if flags["no_cache"].is_called else True if flags["cache"].is_called else None
     cache_directory: Path | None = services.cwd / Path(flags["cache"].value) if flags["cache"].is_called else None
+    parallel: int | None = flags["parallel"].value
 
     def build() -> CheckOptions:
         """
@@ -304,6 +305,7 @@ def options_builder(arguments: ParsedArguments, services: Services) -> Callable[
             cache_directory=cache_directory,
             rulesets=tuple(flags["ruleset"].value),
             no_addons=bool(arguments.value("no_addons")),
+            parallel=parallel,
             services=services,
         )
 

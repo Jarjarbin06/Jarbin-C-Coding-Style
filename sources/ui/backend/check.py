@@ -753,7 +753,7 @@ class CheckBackend:
             ))
         minimum: SeverityLevel = effective_min_severity(SeverityLevel(min_severity), report.fail_on)
         rank: dict[str, int] = {level: position for position, level in enumerate(SEVERITY_NAMES_ASCENDING)}
-        shown: tuple[FindingRow, ...] = tuple(row for row in rows if rank[row.severity] >= rank[minimum.value] or row.internal or row.counted)
+        shown: tuple[FindingRow, ...] = tuple(row for row in rows if rank[row.severity] >= rank[minimum.value] or row.internal)
         since: SinceLastInfo = self._since(run, rows, shown, minimum.value)
         outcome: Any = report.outcome
         from sources.subcommands.check.handler import describe_cache

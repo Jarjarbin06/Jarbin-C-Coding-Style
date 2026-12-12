@@ -4,7 +4,7 @@ Code:    sources/cli/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/02-cli-specification.md, devs/plans/15-explanations.md,
          devs/plans/16-project-setup.md, devs/plans/14-watch-and-shell.md, devs/plans/22-rulesets.md,
          devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The declarative command-line layer: flag and command specifications, value converters, the parser, the parse
 result, help and usage text, and the shell completion generator.
@@ -63,6 +63,10 @@ subcommands.runner.dispatch              help / usage / global action / Command.
 
 - `ValueSpec` names one value (`metavar`) and the callable that converts its raw text. An `Enum` class is accepted as
   converter: `ValueSpec.choices` then lists its values, used by help and completion.
+- `ValueSpec.requirement_text` says what a valid value looks like, for the completion messages: the `requirement`
+  field of the spec (`"number >= 0, 0 for all"`), else the text of its converter in
+  `converters.py:CONVERTER_REQUIREMENTS` (`positive_int` -> `number >= 1`), else the metavar. The bounds of a converter
+  and its requirement text live in the same module, so they change together.
 - `FlagSpec` is pure data. The shape of its parsed value depends on `values`, `variadic` and `repeat`; the table is
   in the `FlagSpec` docstring.
 - `FlagSpec.since` is the version that added the flag, empty for the flags of the first release (`2.0.0`). The
@@ -157,7 +161,7 @@ Descriptions:
   never shortens the typed word.
 - `ZSH_FRONTEND:_jccs_offer` adds only the first matching token, with `compadd -l -d` (one display line per flag);
   `compadd -O` applies the user's matchers. The other aliases are not added: menu selection would list hidden
-  (`-n`) matches on an extra uncoloured line. Tags: `options`, `check-options`, `global-options`, `commands`, `categories`, `rules`
+  (`-n`) matches on an extra uncoloured line. Tags: `options`, `check-options`, `global-options`, `commands`, `categories`, `arguments`, `rules`
   (rules and selectors), `codes`, `rulesets`, `backups`, `presets`, `values`. `_jccs_default_styles` sets `format`,
   `group-name` (empty) and `list-colors` for the `:completion:*:*:jccs:*` context only when the user has none
   (`zstyle -s` for `format`, `zstyle -L` on the exact pattern for `list-colors`).
@@ -213,10 +217,61 @@ Descriptions:
   (`KIND_COMMAND`, `_value_kind`). The shell completes its own command names: bash `compgen -c` (sorted, unique),
   zsh `_cmdstring`, fish `__fish_complete_command`. Nothing is written into the script at generation time.
 
+- Free values: `_free_values` (in `collect_commands`) gives every value still `text` the kind
+  `values:<command>.<flag>` (`KIND_VALUES_PREFIX`; `.<index>` after the first value, `rule.create.1`), and
+  `FlagCompletion.requirements` holds `ValueSpec.requirement_text` of each value. `value_groups` groups the IDs that
+  share requirement, source and suggestions; `_jccs_values <id> message|rows` (bash and zsh) calls
+  `_jccs_value_rows` (`VALUE_ROWS_FUNCTION`) and fish `__jccs_values <id>` prints the rows. The rows are the fixed
+  suggestions written at generation time (`value_suggestions`: `VALUE_SUGGESTIONS`, the test groups of
+  `test --filter`, the addon test groups of `addons --filter`), then the candidates of the source of the ID
+  (`VALUE_SOURCES`), read at completion time with shell commands only (never python or jccs):
+
+  | Source    | Flags                          | Candidates                                                            |
+  |-----------|--------------------------------|-----------------------------------------------------------------------|
+  | `cpus`    | `check`/`watch --parallel`     | `auto`, then 1 to `nproc` (else `getconf _NPROCESSORS_ONLN`, else 1)  |
+  | `journal` | `check --rollback`             | Fix journals of the nearest `.JCCS/` upwards, newest first            |
+  | `git-ref` | `check`/`watch --changed-only` | `git for-each-ref` branches, then tags                                |
+  | `today`   | `history --since`              | `date +%F`                                                            |
+  | `release` | `update --pin`                 | Stable versions of the release source, newest first (network, cached) |
+
+  Zsh shows the requirement as the header of the candidates (`_jccs_offer values "<requirement>"`), or with
+  `_message` when no candidate matches (`--max-errors`: `-- number >= 0 --`); the `cpus` requirement adds the CPU
+  count. Bash offers the candidates and nothing for a message-only value. Fish appends ` [<requirement>]` to the
+  description of the flag.
+- `test --filter` offers `selftest`, `selftest/<group>` (`SELFTEST_FILTER_GROUPS`) and, when the installation has
+  `tests/__main__.py` and `jarbin_toolkit_jartest`, `jartest` and `jartest/<GROUP>` (`jartest_groups`, from the file
+  names of `tests/JT/`, nothing imported). The group prefixes are offered without glob characters: `matches`
+  selects every test below a prefix, and a `*` would need quoting on the command line.
+- Rule arguments: `RULE_ARGUMENT_FLAG_KINDS` gives `check -S` and `rule --set` the kinds `rule`, `rule-argument`,
+  `rule-value`. `set_rules` reads the `[argument:<name>]` sections of each rule file (`rule_arguments`) into
+  `RuleCompletion.arguments` (`ArgumentCompletion`: name, offered values, requirement from
+  `argument_requirement`: type, `min`/`max`, choices; not compared, so `RuleCompletion` equality is unchanged).
+  `rule_argument_groups` writes `_jccs_rule_arguments <rule>` (bash, zsh) and fish `__jccs_rule_argument_data`: one
+  `case` branch per distinct argument list, rows `name<TAB><choices><TAB>requirement`. The parser keeps the two words
+  before the cursor (`_jccs_before2`, `_jccs_before`); `_jccs_rule_value` offers the choices of an enum or bool
+  argument, else returns its requirement (`max_lines: integer >= 1`). Fish matches the second and third values with
+  `__jccs_after <distance> <tokens>`, and the path operand of `check` is not offered there. Custom rules have no
+  embedded arguments. `CATEGORY_FLAG_KINDS` gives `rule --category` the kind `category`.
+
 Every word written into a script passes `_safe` (`SAFE_WORD_PATTERN`, `[A-Za-z0-9_.+/:=-]+`: `/` and `:` for the
 qualified rule IDs and `jccs/` codes, `=` for `<language>=<set>`) or a shell quoting function; anything else is
-dropped. Value kinds: path, dir (`ValueSpec` metavar `dir`, directories only), category, rule, selector, code,
-ruleset, command, backup, preset, enum choices, free text.
+dropped. Value kinds:
+
+| Kind                      | Completed with                                            | Set by                                |
+|---------------------------|-----------------------------------------------------------|---------------------------------------|
+| `path`, `dir`             | Files, directories                                        | Metavar (`_value_kind`)               |
+| `category`                | Rule categories                                           | Metavar, `CATEGORY_FLAG_KINDS`        |
+| `rule`, `selector`        | Rule codes and IDs (and groups), custom rules at Tab time | Metavar                               |
+| `code`                    | Rules and internal codes (`explain`)                      | Metavar                               |
+| `ruleset`                 | `<set>`, `<language>=<set>`                               | `RULESET_FLAG_KINDS`                  |
+| `command`                 | Shell command names                                       | Metavar                               |
+| `backup`, `backup-or-all` | Projects saved by `--clean-all` (and `all`)               | `BACKUP_FLAG_KINDS`                   |
+| `preset`                  | Built-in, addon and global presets, `none`                | `PRESET_FLAG_KINDS`                   |
+| `enum:a\|b`               | Fixed choices                                             | Choices, theme, language, addon names |
+| `rule-argument`           | Argument names of the rule typed before                   | `RULE_ARGUMENT_FLAG_KINDS`            |
+| `rule-value`              | Choices of an enum or bool argument, else its requirement | `RULE_ARGUMENT_FLAG_KINDS`            |
+| `values:<id>`             | Suggestions and source candidates, with the requirement   | `_free_values` (every other value)    |
+| `text`                    | Nothing (zsh: `-- value --`); no flag uses it any more    | `_value_kind` fallback                |
 
 The zsh script never calls `emulate`: compsys runs `_jccs` with its own options (`_comp_options`, `nullglob`
 among them), and `_files` breaks without them (`no matches found: *:globbed-files`). When the script is autoloaded
@@ -250,6 +305,14 @@ LIMIT:     `builtin_explain_codes` imports `sources/explain/internal.py`, which 
 through `sources/explain/model.py`, when a completion script is generated (plan 01 forbids `cli` -> `rules`).
 LIMIT:     backup folder names with blanks are not offered (rows are split on blanks); `--restore` still accepts
            them typed in quotes.
-LIMIT:     completion has no dynamic values (journal IDs, release versions).
+LIMIT:     `update --pin` is the only completion that uses the network. `release_method` picks the release source
+           of `jccs update` at generation time (git checkout: `timeout 2 git ls-remote` of its root, embedded in
+           the script; `build_info.json` source `github-release`: GitHub releases; else PyPI); `RELEASE_ROWS_FUNCTION`
+           and `FISH_RELEASE_FUNCTIONS` download with curl or wget (2 s), extract `x.y.z` with grep and sed (a
+           GitHub release flagged pre-release with a plain `x.y.z` tag is offered; `GITHUB_TOKEN` is not sent),
+           cache the list 10 minutes and a failure 1 minute in `${XDG_CACHE_HOME:-~/.cache}/jccs/releases-<source>`.
+LIMIT:     the arguments of `-S <rule>` are embedded for the built-in and addon rules only; a custom rule offers none.
+INVARIANT: completion at Tab time runs shell builtins and small commands only (`nproc`, `getconf`, `git`, `date`,
+           `find`, `curl` or `wget`), never python or jccs (`JT_completion_values`, `JT_completion_release_versions`).
 INVARIANT: a script generated without addon is byte-identical to the vanilla script, and completion data of an addon
            is read without importing its frontend, primitives or fixers (`JT_completion_addon_rules`).

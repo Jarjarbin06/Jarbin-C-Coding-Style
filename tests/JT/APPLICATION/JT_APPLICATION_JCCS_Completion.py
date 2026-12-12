@@ -8,10 +8,27 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.cli.completion import NO_ADDONS, CompletionAddons, RuleCompletion, _safe, builtin_code_prefixes, builtin_rule_details, builtin_ruleset_rows, collect_commands, generate_completion
+from sources.cli.completion import (
+    KIND_TEXT,
+    KIND_VALUES_PREFIX,
+    NO_ADDONS,
+    ArgumentCompletion,
+    CompletionAddons,
+    RuleCompletion,
+    _safe,
+    argument_requirement,
+    builtin_code_prefixes,
+    builtin_rule_details,
+    builtin_ruleset_rows,
+    collect_commands,
+    generate_completion,
+    jartest_groups,
+)
+from sources.cli.arguments import ValueSpec
+from sources.cli.converters import non_negative_int
 from sources.constants import BACKUP_ORIGIN_FILE_NAME, PROJECT_BACKUPS_DIRECTORY_NAME, ROOT_COMMAND, UI_THEME_NAMES
 from sources.services import Services
-from sources.enums import Shell
+from sources.enums import ArgumentType, Shell
 from tests.JT.APPLICATION.JT_APPLICATION_JCCS_Entry import run_main
 from tests.JT.helpers import expect_error, program_command, require, suite_exit_code
 
@@ -646,6 +663,252 @@ def JT_completion_addon_rules() -> None:
         Assertion("'FL-L1 fake:fakelang/lines/marker\t\tMarker'" in script and "fake=fakelang" in script, "embedded in the script")
 
 
+# Zsh harness printing the requirement messages: `_message` and `_description` print their text ("message=...",
+# "label=...") instead of nothing.
+ZSH_MESSAGE_HARNESS: str = ZSH_HARNESS.replace("_message() { :; }", '_message() { print -r -- "message=${@[-1]}"; }').replace(
+    "_description() { [[ $1 == -V ]] && shift; set -A $2; }", '_description() { [[ $1 == -V ]] && shift; print -r -- "label=${@[-1]}"; set -A $2; }'
+)
+
+# Addon rule with an enum and a bool argument (`-S <rule> <arg> <value>` completes their values).
+ENUM_RULE: RuleCompletion = RuleCompletion(
+    "alpha:pep8/naming/suffixes", "PY-S1", "File suffixes",
+    (ArgumentCompletion("style", ("consistent", "fixed"), "one of consistent, fixed"), ArgumentCompletion("strict", ("true", "false"), "true or false")),
+)
+
+
+def _zsh_messages(words: list[str], cwd: Path, env: dict[str, str] | None = None, addons: CompletionAddons = NO_ADDONS) -> list[str]:
+    """
+        Run a zsh completion and keep the requirement texts it shows.
+
+        Parameters
+        ----------
+        words : list[str]
+            Words of the command line (the last one is being completed).
+        cwd : Path
+            Directory of the shell.
+        env : dict[str, str] | None
+            Extra environment variables of the shell (default: none).
+        addons : CompletionAddons
+            Installed addons embedded in the script (default: none).
+
+        Returns
+        ----------
+        list[str]
+            The "label=..." and "message=..." lines.
+    """
+    script: Path = cwd / "messages.zsh"
+    script.write_text(generate_completion(ROOT_COMMAND, Shell.ZSH, addons), encoding="utf-8")
+    harness: Path = cwd / "messages-harness.zsh"
+    harness.write_text(ZSH_MESSAGE_HARNESS, encoding="utf-8")
+    output: str = subprocess.run(["zsh", "-f", str(harness), str(script), *words], cwd=cwd, capture_output=True, text=True, check=False,
+                                 env={"HOME": str(cwd), "PATH": os.environ.get("PATH", "/usr/bin:/bin"), **(env or {})}).stdout
+    return [line for line in output.splitlines() if line.startswith(("label=", "message="))]
+
+
+def JT_completion_value_kinds() -> None:
+    """
+        Every flag value has a completion kind (no free `text` value is left): free values get a `values:` kind with
+        the requirement of their ValueSpec (or of its converter), `-S` and `rule --set` complete the rule arguments,
+        `rule --category` the categories; the rule arguments are read from the rule files with their requirement.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    commands = collect_commands(ROOT_COMMAND)
+    flags = {(command.name, flag.tokens[-1]): flag for command in commands for flag in command.flags}
+    Assertion.eq([key for key, flag in flags.items() if KIND_TEXT in flag.kinds], [], "free text values left")
+    Assertion.eq(flags[("check", "--parallel")].kinds, (KIND_VALUES_PREFIX + "check.parallel",), "--parallel kind")
+    Assertion.eq(flags[("check", "--parallel")].requirements, ("number >= 1 or auto",), "--parallel requirement")
+    Assertion.eq(flags[("check", "--max-errors")].requirements, ("number >= 0",), "--max-errors requirement")
+    Assertion.eq(flags[("history", "--limit")].requirements, ("number >= 0, 0 for all",), "--limit requirement")
+    Assertion.eq(flags[("check", "--override")].kinds, ("rule", "rule-argument", "rule-value"), "-S kinds")
+    Assertion.eq(flags[("rule", "--set")].kinds, ("rule", "rule-argument", "rule-value"), "--set kinds")
+    Assertion.eq(flags[("rule", "--category")].kinds, ("category",), "--category kind")
+    Assertion.eq(flags[("rule", "--create")].kinds, ("category", KIND_VALUES_PREFIX + "rule.create.1"), "--create name kind")
+    Assertion.eq(ValueSpec("n", non_negative_int).requirement_text, "number >= 0", "converter requirement")
+    Assertion.eq(ValueSpec("n", non_negative_int, requirement="0 to 100").requirement_text, "0 to 100", "explicit requirement")
+    Assertion.eq(ValueSpec("word").requirement_text, "word", "metavar as requirement")
+    Assertion.eq(argument_requirement(ArgumentType.INT, "1"), "integer >= 1", "int minimum")
+    Assertion.eq(argument_requirement(ArgumentType.FLOAT, "0", "1.0"), "number, 0 to 1", "float bounds")
+    Assertion.eq(argument_requirement(ArgumentType.LIST, "0", "", (), ArgumentType.INT), "comma-separated list of integer >= 0", "list items")
+    Assertion.eq(argument_requirement(ArgumentType.ENUM, choices=("a", "b")), "one of a, b", "enum choices")
+    rule = next(rule for rule in builtin_rule_details() if rule.code == "C-F4")
+    Assertion.eq(rule.arguments, (ArgumentCompletion("max_lines", (), "integer >= 1"),), "arguments of C-F4")
+    with tempfile.TemporaryDirectory() as directory:
+        Assertion.eq(jartest_groups(Path(directory)), (), "JarTest groups without tests/")
+    Assertion("APPLICATION" in jartest_groups(), "JarTest groups of the checkout")
+    bash: str = generate_completion(ROOT_COMMAND, Shell.BASH, NO_ADDONS)
+    zsh: str = generate_completion(ROOT_COMMAND, Shell.ZSH, NO_ADDONS)
+    fish: str = generate_completion(ROOT_COMMAND, Shell.FISH, NO_ADDONS)
+    for name, script in (("bash", bash), ("zsh", zsh)):
+        Assertion("_jccs_values() {" in script and "_jccs_value_rows() {" in script and "_jccs_rule_arguments() {" in script, f"{name}: value functions missing")
+        Assertion("values:*)" in script and "rule-argument)" in script and "rule-value)" in script, f"{name}: new kinds not handled")
+        Assertion("'C-F4'|'jccs:epitech/functions/number_of_lines'" in script, f"{name}: rule arguments not embedded")
+    Assertion("function __jccs_values" in fish and "__jccs_after 2 -S --override" in fish and "__jccs_after 3 -s --set" in fish, "fish value functions missing")
+    Assertion("(progressive adoption) [number >= 0]" in fish, "fish requirement in the description")
+
+
+def JT_completion_values() -> None:
+    """
+        In bash, zsh and fish: `--parallel` offers `auto` then 1 to the CPU count, `--rollback` `latest` and the fix
+        journals of the project (newest first, from a subfolder too), `--changed-only` `:staged`, `HEAD` and the
+        branches and tags, `rule --category` the categories, `-S <rule>` the arguments of the rule and
+        `-S <rule> <arg>` the values of an enum or bool argument, `history --since` the durations and today's date,
+        `watch --interval` its suggestions, and a free number offers nothing.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    cpus: str = subprocess.run(["sh", "-c", "nproc 2>/dev/null || getconf _NPROCESSORS_ONLN"], capture_output=True, text=True, check=False).stdout.strip() or "1"
+    today: str = subprocess.run(["date", "+%F"], capture_output=True, text=True, check=False).stdout.strip()
+    addons: CompletionAddons = CompletionAddons((("alpha", "1.0.0", "Alpha."),), ("alpha",), (), (ENUM_RULE,), (("pep8", "alpha", "PEP 8"),), ("PY-",))
+    with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as elsewhere:
+        cwd = Path(directory)
+        outside = Path(elsewhere)
+        journals: Path = cwd / ".JCCS" / "fix-journal"
+        for name in ("20261210T101010Z-abc123", "20261211T090000Z-def456", "notes"):
+            (journals / name).mkdir(parents=True)
+        (cwd / "src").mkdir()
+        git: list[str] = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run([*git, "init", "-q", "-b", "main"], cwd=cwd, check=True)
+        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "first"], cwd=cwd, check=True)
+        subprocess.run([*git, "branch", "feature"], cwd=cwd, check=True)
+        subprocess.run([*git, "tag", "v1.0"], cwd=cwd, check=True)
+        env: dict[str, str] = {"JCCS_GLOBAL_DIR": str(cwd / "none")}
+        for shell in ("bash", "zsh", "fish"):
+            if shutil.which(shell) is None:
+                Assertion(True, f"{shell} not installed: skipped")
+                continue
+            Assertion.eq(_complete(shell, ["jccs", "check", "-p", ""], cwd, env).split(), sorted(["auto", *(str(index) for index in range(1, int(cpus) + 1))]), f"{shell} --parallel")
+            Assertion.eq(_complete(shell, ["jccs", "watch", "--parallel", "a"], cwd, env), "auto", f"{shell} --parallel prefix")
+            Assertion.eq(_complete(shell, ["jccs", "check", "--rollback", ""], cwd, env), "20261210T101010Z-abc123 20261211T090000Z-def456 latest", f"{shell} --rollback")
+            Assertion.eq(_complete(shell, ["jccs", "check", "--rollback", "2026121"], cwd / "src", env), "20261210T101010Z-abc123 20261211T090000Z-def456", f"{shell} --rollback in a subfolder")
+            Assertion.eq(_complete(shell, ["jccs", "check", "--rollback", ""], outside, env), "latest", f"{shell} --rollback outside a project")
+            Assertion.eq(_complete(shell, ["jccs", "check", "--changed-only", ""], cwd, env), ":staged HEAD HEAD~1 feature main v1.0", f"{shell} --changed-only")
+            Assertion.eq(_complete(shell, ["jccs", "watch", "--changed-only", "fe"], cwd, env), "feature", f"{shell} --changed-only branch")
+            Assertion("functions" in _complete(shell, ["jccs", "rule", "--category", ""], cwd, env).split(), f"{shell} --category")
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--category", "head"], cwd, env), "header_files", f"{shell} --category prefix")
+            Assertion.eq(_complete(shell, ["jccs", "check", "-S", "C-F4", ""], cwd, env), "max_lines", f"{shell} -S arguments")
+            Assertion.eq(_complete(shell, ["jccs", "check", "-S", "jccs:epitech/functions/number_of_columns", ""], cwd, env), "max_columns tab_width", f"{shell} -S arguments by ID")
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--set", "C-F4", "max_lines", ""], cwd, env), "", f"{shell} --set int value")
+            Assertion.eq(_complete(shell, ["jccs", "check", "-S", "PY-S1", ""], cwd, env, addons), "strict style", f"{shell} -S addon arguments")
+            Assertion.eq(_complete(shell, ["jccs", "check", "-S", "PY-S1", "style", ""], cwd, env, addons), "consistent fixed", f"{shell} -S enum values")
+            Assertion.eq(_complete(shell, ["jccs", "rule", "--set", "alpha:pep8/naming/suffixes", "strict", "t"], cwd, env, addons), "true", f"{shell} --set bool value")
+            Assertion.eq(_complete(shell, ["jccs", "history", "--since", ""], cwd, env).split(), sorted(["30m", "12h", "1d", "7d", "2w", "30d", today]), f"{shell} --since")
+            Assertion.eq(_complete(shell, ["jccs", "watch", "--interval", ""], cwd, env), "0.1 0.2 0.5 1 10 2 5", f"{shell} --interval")
+            Assertion.eq(_complete(shell, ["jccs", "test", "--filter", "selftest/r"], cwd, env), "selftest/rules", f"{shell} test --filter")
+            Assertion.eq(_complete(shell, ["jccs", "addons", "--filter", "addons/alpha/r"], cwd, env, addons), "addons/alpha/rules", f"{shell} addons --filter")
+            Assertion.eq(_complete(shell, ["jccs", "check", "--max-errors", ""], cwd, env), "", f"{shell} free number")
+
+
+def JT_completion_requirements() -> None:
+    """
+        Zsh shows the requirement of a free value (`_message`), with the CPU count for `--parallel` and the type of
+        the argument for `-S <rule> <arg>`; bash offers nothing for a free number; fish adds the requirement to the
+        flag description.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    cpus: str = subprocess.run(["sh", "-c", "nproc 2>/dev/null || getconf _NPROCESSORS_ONLN"], capture_output=True, text=True, check=False).stdout.strip() or "1"
+    unit: str = "CPU" if cpus == "1" else "CPUs"
+    with tempfile.TemporaryDirectory() as directory:
+        cwd = Path(directory)
+        Assertion.eq(_zsh_messages(["jccs", "check", "--max-errors", ""], cwd), ["label=number >= 0", "message=number >= 0"], "zsh --max-errors")
+        Assertion.eq(_zsh_messages(["jccs", "check", "-p", ""], cwd), [f"label=number >= 1 or auto ({cpus} {unit})"], "zsh --parallel label")
+        Assertion.eq(_zsh_messages(["jccs", "score", "--fail-under", "1"], cwd)[-1], "message=score, 0 to 100", "zsh --fail-under")
+        Assertion.eq(_zsh_messages(["jccs", "check", "-S", "C-F4", "max_lines", ""], cwd)[-1], "message=max_lines: integer >= 1", "zsh -S value")
+        Assertion.eq(_zsh_messages(["jccs", "check", "-S", "PRJ-9", ""], cwd)[-1], "message=argument of the rule (none known)", "zsh -S unknown rule")
+        Assertion.eq(_zsh_messages(["jccs", "check", "--timeout", ""], cwd)[-1], "message=seconds > 0 (not available yet: the flag is deferred)", "zsh deferred flag")
+        if shutil.which("fish") is not None:
+            script: Path = cwd / "completion.fish"
+            script.write_text(generate_completion(ROOT_COMMAND, Shell.FISH), encoding="utf-8")
+            output: str = subprocess.run(["fish", "--no-config", "-c", f"source {script}; complete -C 'jccs check --max-e'"], cwd=cwd, capture_output=True, text=True, check=False,
+                                         env={"HOME": str(cwd), "PATH": "/usr/bin:/bin"}).stdout
+            Assertion("--max-errors\tAllow up to N counted findings before failing (progressive adoption) [number >= 0]" in output, f"fish requirement: {output!r}")
+
+
+# Canned answers of the release sources for `update --pin` (never the real network): PyPI JSON and GitHub releases,
+# each with a pre-release that must not be offered.
+RELEASE_ANSWERS: dict[str, str] = {
+    "pypi": '{"info": {"version": "3.2.0"}, "releases": {"2.10.0": [], "3.1.0": [], "3.2.0": [{"size": 1}], "3.3.0rc1": []}}',
+    "github": '[{"tag_name": "v3.2.0", "prerelease": false}, {"tag_name": "v2.10.0"}, {"tag_name": "v3.1.0"}, {"tag_name": "v3.3.0-beta.1"}]',
+}
+
+
+def JT_completion_release_versions() -> None:
+    """
+        `update --pin` offers `latest` and the stable versions of the release source of the installation (PyPI JSON
+        or GitHub releases, through a stub `curl` on the PATH), newest first, cached for 10 minutes; the base URL
+        follows `JCCS_PYPI_URL`; when the fetch fails, zsh shows `failed to fetch versions` and no shell prints an
+        error. A git checkout reads the tags of its remote.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    import sources.cli.completion as completion
+
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        Assertion.eq(completion.release_method(root, root / "none.json"), "pypi", "PyPI by default")
+        (root / "build_info.json").write_text('{"source": "github-release"}', encoding="utf-8")
+        Assertion.eq(completion.release_method(root, root / "build_info.json"), "github", "standalone binary")
+        (root / ".git").mkdir()
+        Assertion.eq(completion.release_method(root, root / "build_info.json"), "git", "git checkout")
+    original = completion.release_method
+    try:
+        for method, answer in RELEASE_ANSWERS.items():
+            completion.release_method = lambda *_, chosen=method: chosen
+            with tempfile.TemporaryDirectory() as directory:
+                cwd = Path(directory)
+                stub: Path = cwd / "bin"
+                stub.mkdir()
+                (cwd / "answer.json").write_text(answer, encoding="utf-8")
+                curl: Path = stub / "curl"
+                env: dict[str, str] = {"PATH": f"{stub}:{os.environ.get('PATH', '/usr/bin:/bin')}", "JCCS_PYPI_URL": "https://mirror.example/pypi"}
+                for shell in ("bash", "zsh", "fish"):
+                    if shutil.which(shell) is None:
+                        Assertion(True, f"{shell} not installed: skipped")
+                        continue
+                    curl.write_text('#!/bin/sh\necho "$@" >> "$HOME/curl.log"\ncat "$HOME/answer.json"\n', encoding="utf-8")
+                    curl.chmod(0o755)
+                    shutil.rmtree(cwd / ".cache", ignore_errors=True)
+                    (cwd / "curl.log").write_text("", encoding="utf-8")
+                    Assertion.eq(_complete(shell, ["jccs", "update", "--pin", ""], cwd, env), "2.10.0 3.1.0 3.2.0 latest", f"{method} {shell} --pin")
+                    Assertion.eq(_complete(shell, ["jccs", "update", "--pin", "3."], cwd, env), "3.1.0 3.2.0", f"{method} {shell} --pin cached")
+                    calls: list[str] = (cwd / "curl.log").read_text(encoding="utf-8").splitlines()
+                    Assertion.eq(len(calls), 1, f"{method} {shell}: list not cached ({calls})")
+                    Assertion("--max-time 2" in calls[0], f"{method} {shell}: no time limit ({calls})")
+                    if method == "pypi":
+                        Assertion(calls[0].endswith("https://mirror.example/pypi/jarbin-c-coding-style/json"), f"{shell}: JCCS_PYPI_URL ignored ({calls})")
+                    curl.write_text("#!/bin/sh\necho 'curl: (28) timeout' >&2\nsleep 1\nexit 28\n", encoding="utf-8")
+                    shutil.rmtree(cwd / ".cache", ignore_errors=True)
+                    Assertion.eq(_complete(shell, ["jccs", "update", "--pin", ""], cwd, env), "latest", f"{method} {shell}: fetch failure")
+                script: Path = cwd / "order.bash"
+                script.write_text(generate_completion(ROOT_COMMAND, Shell.BASH), encoding="utf-8")
+                curl.write_text('#!/bin/sh\ncat "$HOME/answer.json"\n', encoding="utf-8")
+                shutil.rmtree(cwd / ".cache", ignore_errors=True)
+                order = subprocess.run(["bash", "-c", 'source "$1"; _jccs_releases', "_", str(script)], cwd=cwd, capture_output=True, text=True, check=False,
+                                       env={"HOME": str(cwd), **env})
+                Assertion.eq((order.stdout.split(), order.stderr), (["3.2.0", "3.1.0", "2.10.0"], ""), f"{method}: newest first")
+                if shutil.which("zsh") is not None:
+                    shutil.rmtree(cwd / ".cache", ignore_errors=True)
+                    Assertion.eq(_zsh_messages(["jccs", "update", "--pin", ""], cwd, env), ["label=version, e.g. 3.3.0"], f"{method} zsh label")
+                    curl.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
+                    shutil.rmtree(cwd / ".cache", ignore_errors=True)
+                    Assertion.eq(_zsh_messages(["jccs", "update", "--pin", ""], cwd, env), ["label=version, e.g. 3.3.0 (failed to fetch versions: offline?)"], f"{method} zsh failure")
+    finally:
+        completion.release_method = original
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
@@ -655,6 +918,8 @@ JTT_JCCS_APPLICATION_Completion: JarTest = JarTest()
 JTT_JCCS_APPLICATION_Completion.fetch()
 require(JTT_JCCS_APPLICATION_Completion, "JT_completion_zsh_compsys", program_command("zsh"))
 require(JTT_JCCS_APPLICATION_Completion, "JT_completion_zsh_aliases", program_command("zsh"))
+require(JTT_JCCS_APPLICATION_Completion, "JT_completion_values", program_command("git"))
+require(JTT_JCCS_APPLICATION_Completion, "JT_completion_requirements", program_command("zsh"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_APPLICATION_Completion.run()

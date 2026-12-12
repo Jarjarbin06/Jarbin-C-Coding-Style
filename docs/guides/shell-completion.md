@@ -13,6 +13,7 @@ Complete `jccs` commands, flags and values with <kbd>Tab</kbd> in **Bash**, **Zs
 - [fish](#fish)
 - [Check the result](#check-the-result)
 - [What each shell shows](#what-each-shell-shows)
+- [Values and requirements](#values-and-requirements)
 - [Addons](#addons)
 - [Change the Zsh colors](#change-the-zsh-colors)
 - [After an update](#after-an-update)
@@ -22,8 +23,9 @@ Complete `jccs` commands, flags and values with <kbd>Tab</kbd> in **Bash**, **Zs
 
 - `jccs` is on your `PATH` (see [Installation](../getting-started/installation.md)). Completion is registered for the
   command name `jccs`: it does not apply to `bin/jccs` or another path typed in full.
-- `jccs --completion <shell>` prints the script for `bash`, `zsh` or `fish`. The script is static: it calls nothing
-  when you press <kbd>Tab</kbd>.
+- `jccs --completion <shell>` prints the script for `bash`, `zsh` or `fish`. The script never starts **JCCS** when
+  you press <kbd>Tab</kbd>: it only reads files and runs small shell commands (see
+  [Values and requirements](#values-and-requirements)).
 
 ## Install with jccs init
 
@@ -121,11 +123,8 @@ categories, and since 3.0.0 the ruleset names after `--ruleset` and the codes an
 ruleset after the rule flags, `--only`, `--override` and `jccs explain` (then the internal `jccs/*` codes). It also
 offers the projects saved by `--clean-all` after `--restore` and `--clean-backups` (plus
 `all`), each with its root and its number of backups, and, since 2.2.0, the command names of your shell after
-`jccs watch --on-change` and the theme names after `jccs ui --theme`.
-
-> [!NOTE]
-> Completion offers built-in rules only: custom rules of a project, fix journal IDs and release versions are not
-> completed.
+`jccs watch --on-change` and the theme names after `jccs ui --theme`. Since 3.3.0, every other value is completed
+or described: see [Values and requirements](#values-and-requirements).
 
 If nothing happens, check that the script loads without a syntax error:
 
@@ -224,6 +223,88 @@ the word names one:
 The project is the nearest folder above the current one that holds `.JCCS/`; its rules folder follows
 `[paths] rules_dir`. A rule file whose `id` does not match its place is not offered. After a JCCS update, generate the
 script again (`jccs init --install-completion`) to get the new rules of the rulesets.
+
+## Values and requirements
+
+Since 3.3.0, a flag value without fixed choices offers suggestions or values read when you press <kbd>Tab</kbd>, and
+**Zsh** shows what a valid value looks like as the header of the list. <kbd>Tab</kbd> only runs small shell commands
+(`nproc`, `git`, `date`, `curl` or `wget`), never **JCCS**.
+
+| Typed                                       | Offered                                                                   |
+|---------------------------------------------|---------------------------------------------------------------------------|
+| `jccs check -p ` (also `watch`)             | `auto`, then `1` up to the number of CPUs                                 |
+| `jccs check --rollback `                    | `latest`, then the fix journals of the project, newest first              |
+| `jccs check --changed-only ` (also `watch`) | `:staged`, `HEAD`, `HEAD~1`, then the branches and tags of the repository |
+| `jccs check -S C-F3 ` (also `rule --set`)   | The arguments of the rule: `max_columns`, `tab_width`                     |
+| `jccs check -S <rule> <arg> `               | The choices of an enum or a `true`/`false` argument, else its type        |
+| `jccs rule --category `                     | The rule categories                                                       |
+| `jccs watch --interval `                    | `0.5` (the default), `0.1`, `0.2`, `1`, `2`, `5`, `10`                    |
+| `jccs watch --debounce `                    | `0.2` (the default), `0`, `0.5`, `1`, `2`, `5`                            |
+| `jccs history --since `                     | `30m`, `12h`, `1d`, `7d`, `2w`, `30d` and today's date                    |
+| `jccs test --filter `                       | `selftest`, its groups, and in a development checkout the JarTest groups  |
+| `jccs addons --filter `                     | `addons/<name>` and its `manifest`, `rules` and `selftest` groups         |
+| `jccs update --pin `                        | `latest`, then the stable versions you can install, newest first          |
+
+The journals are those of the nearest folder above the current one that holds `.JCCS/`. The arguments of `-S` are
+written into the script for the rules of the rulesets and of the installed addons; a custom rule offers none.
+
+`update --pin` reads the versions from the same place as `jccs update`: PyPI (or `JCCS_PYPI_URL`), the GitHub
+releases for a standalone binary (or `JCCS_GITHUB_API_URL`), the tags of the remote for a git checkout. It is the
+only completion that uses the network:
+
+- **Time limit:** the download stops after 2 seconds (`curl --max-time 2`, else `wget -T 2`).
+- **Cache:** the list is kept for 10 minutes in `${XDG_CACHE_HOME:-~/.cache}/jccs/`, so the next <kbd>Tab</kbd> answers
+  at once.
+- **Offline:** when the list cannot be fetched (no network, no `curl` or `wget`, timeout), only `latest` is offered
+  and **Zsh** shows `-- version, e.g. 3.3.0 (failed to fetch versions: offline?) --`. A failure is remembered for one
+  minute.
+
+The other values are free: numbers (`--max-errors`, `--top`, `--max-annotations`, `history --limit`,
+`score --fail-under`, `--seed`, `--timeout`), globs (`--include`), keywords (`rule --search`) and the name of
+`rule --create`. **Zsh** shows their requirement, **fish** adds it to the
+description of the flag, and **Bash** offers nothing.
+
+`jccs check -p ` then <kbd>Tab</kbd> in **Zsh** (12 CPUs):
+
+```text
+-- number >= 1 or auto (12 CPUs) --
+auto  one worker per usable CPU
+1
+2
+3
+...
+12
+```
+
+`jccs check --max-errors ` then <kbd>Tab</kbd> in **Zsh** shows only the requirement:
+
+```text
+-- number >= 0 --
+```
+
+`jccs check -S C-F3 ` then <kbd>Tab</kbd>, then `max_columns ` and <kbd>Tab</kbd> in **Zsh**:
+
+```text
+-- argument of the rule --
+max_columns  integer >= 1
+tab_width    integer >= 1
+```
+
+```text
+-- max_columns: integer >= 1 --
+```
+
+`jccs check --changed-only ` then <kbd>Tab</kbd> in **Bash**, in a repository with a `feature/parser` branch and a
+`v3.2.0` tag:
+
+```text
+:staged         the staged changes (index)
+HEAD            the last commit
+HEAD~1          the commit before it
+feature/parser  branch
+main            branch
+v3.2.0          tag
+```
 
 ## Addons
 

@@ -1,4 +1,5 @@
 import asyncio
+import dataclasses
 import io
 import json
 import signal
@@ -243,7 +244,7 @@ def JT_system_completion_install_backend() -> None:
         rc: Path = home / ".zshrc"
         rc.write_text("autoload -U compinit && compinit\n", encoding="utf-8")
         env = {**env, "SHELL": "/bin/bash"}
-        services: Services = make_services(env, home)
+        services: Services = dataclasses.replace(make_services(env, home), addon_candidates=())
         from sources.ui.backend import Backend
 
         backend = Backend.engine(services, FakeChildLauncher()).system
@@ -1066,7 +1067,7 @@ def JT_system_shell_completion_install() -> None:
         env = {**env, "SHELL": "/bin/zsh"}
         home: Path = Path(env["HOME"])
         (home / ".zshrc").write_text("# mine\n", encoding="utf-8")
-        app: Any = make_app(env, None)
+        app: Any = make_app(env, None, addon_candidates=())
 
         async def scenario(app: Any, pilot: Any) -> Any:
             await show_tab(app, pilot, "system", "shell")

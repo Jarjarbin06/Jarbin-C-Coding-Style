@@ -13,13 +13,12 @@ import re
 import sys
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from fnmatch import fnmatchcase
-from functools import lru_cache
 from pathlib import PurePosixPath
 from typing import Any
 
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
-from jccs_python.constants import ADDON_NAME, CLOSING_BRACKETS, EOL_PATTERN, FUNCTION_CLASSES, LAYOUT_KINDS, LINE_BREAK_KINDS
-from jccs_python.frontend import PythonUnit, module_index
+from jccs_python.constants import ADDON_NAME, CLOSING_BRACKETS, EOL_PATTERN, FUNCTION_CLASSES, LANGUAGE, LAYOUT_KINDS, LINE_BREAK_KINDS
+from jccs_python.frontend import FIRST_PARTY_HINT, ModuleIndex, PythonUnit, first_party_names, indexed_paths, project_index, relative_package, unit_memo
 from jccs_python.settings import PythonSettings, read_settings
 
 
@@ -37,8 +36,11 @@ __all__ = [
 # Language of every primitive of this module.
 LANGUAGES: tuple[str, ...] = ("python",)
 
-# Parsed views kept in memory (one per distinct file text of the run; a run reads each text many times).
-CACHE_SIZE: int = 256
+# Key of the parsed view in the memo of a unit (`unit_memo`).
+CODE_MEMO_KEY: str = "code"
+
+# Key of the bindings in the memo of a parsed view (`Code.memo`).
+BINDINGS_MEMO_KEY: str = "bindings"
 
 # Token kinds skipped after a semicolon to find what follows it on its line.
 GAP_TOKEN_KINDS: frozenset[str] = frozenset({"whitespace", "comment", "continuation"})
@@ -55,6 +57,13 @@ SCOPE_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Cl
 # Nodes that open a scope of their own below a statement (their names never bind in the enclosing scope).
 NESTED_SCOPE_CLASSES: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.ListComp, ast.SetComp,
                                           ast.DictComp, ast.GeneratorExp)
+
+# Nodes with a signature (`args`): functions and lambdas.
+CALLABLE_CLASSES: tuple[type, ...] = (*FUNCTION_CLASSES, ast.Lambda)
+
+# Node classes that `_statement_bindings` reads (every other node binds nothing).
+BINDING_NODE_TYPES: frozenset[type] = frozenset({ast.Assign, ast.AugAssign, ast.AnnAssign, ast.For, ast.AsyncFor, ast.withitem, ast.NamedExpr,
+                                                 ast.ExceptHandler, ast.alias, ast.Global, ast.Nonlocal})
 
 # Text of the comparison operators of `ast.Compare`, by class name (the first token of the operator).
 COMPARE_TEXTS: Mapping[str, str] = {"Eq": "==", "NotEq": "!=", "Lt": "<", "LtE": "<=", "Gt": ">", "GtE": ">=", "Is": "is", "IsNot": "is",
@@ -168,68 +177,6 @@ STDLIB_SUBMODULES: frozenset[str] = frozenset({
 # ---------------------------------------------------------------------------
 
 
-class _Key:
-    """
-        Cache key of a parsed view: the text, the target version and the blanked lines. Holds the unit for the tokens
-        (equal texts have equal tokens).
-
-        Attributes
-        ----------
-        unit : PythonUnit
-            The unit.
-        key : tuple[str, tuple[int, int], tuple[tuple[int, int], ...]]
-            Text, target version, blanked line ranges.
-    """
-
-    __slots__ = ("unit", "key")
-
-    def __init__(self, unit: PythonUnit, blanks: tuple[tuple[int, int], ...]) -> None:
-        """
-            Create the key.
-
-            Parameters
-            ----------
-            unit : PythonUnit
-                The unit.
-            blanks : tuple[tuple[int, int], ...]
-                Line ranges (1-based, inclusive) of the error nodes.
-
-            Returns
-            ----------
-            None
-                Nothing.
-        """
-        self.unit: PythonUnit = unit
-        self.key: tuple[str, tuple[int, int], tuple[tuple[int, int], ...]] = (unit.source.text, tuple(unit.target), blanks)
-
-    def __hash__(self) -> int:
-        """
-            Hash of the key.
-
-            Returns
-            ----------
-            int
-                The hash.
-        """
-        return hash(self.key)
-
-    def __eq__(self, other: object) -> bool:
-        """
-            Equality of the keys.
-
-            Parameters
-            ----------
-            other : object
-                Another key.
-
-            Returns
-            ----------
-            bool
-                True when the texts, targets and blanks are equal.
-        """
-        return isinstance(other, _Key) and self.key == other.key
-
-
 class Code:
     """
         Parsed view of one Python file: its `ast` module, lines and significant tokens, with position helpers. Built
@@ -251,6 +198,8 @@ class Code:
             Tokens that are not layout (whitespace, comments, line breaks, indentation).
         offsets : list[int]
             Start offsets of the significant tokens.
+        memo : dict[str, Any]
+            Models derived from the view, built once and shared by every check (`bindings`, plan 26 SPEED-01).
     """
 
     def __init__(self, unit: PythonUnit, module: ast.Module | None) -> None:
@@ -280,6 +229,11 @@ class Code:
         self.offsets: list[int] = [token.offset for token in self.significant]
         self._parents: dict[int, ast.AST] | None = None
         self._matches: dict[int, int] | None = None
+        self._nodes: list[ast.AST] | None = None
+        self._by_type: dict[type, list[int]] = {}
+        self._by_classes: dict[tuple[type, ...], list[ast.AST]] = {}
+        self._scopes: dict[int, list[ast.AST]] = {}
+        self.memo: dict[str, Any] = {}
 
     def column(self, line: int, byte_column: int) -> int:
         """
@@ -513,13 +467,64 @@ class Code:
                 The parent (None for the module).
         """
         if self._parents is None:
-            parents: dict[int, ast.AST] = {}
-            if self.module is not None:
-                for item in ast.walk(self.module):
-                    for child in ast.iter_child_nodes(item):
-                        parents[id(child)] = item
-            self._parents = parents
+            self._index()
+        assert self._parents is not None
         return self._parents.get(id(node))
+
+    def _index(self) -> None:
+        """
+            Walk the module once (breadth first, as `ast.walk`) to build the parent of each node, the nodes in source
+            order (stable sort of the walk order) and the positions of each node class in that order.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        parents: dict[int, ast.AST] = {}
+        walked: list[ast.AST] = [self.module] if self.module is not None else []
+        index: int = 0
+        while index < len(walked):
+            item: ast.AST = walked[index]
+            index += 1
+            children: list[ast.AST] = child_nodes(item)
+            for child in children:
+                parents[id(child)] = item
+            walked.extend(children)
+        keys: list[tuple[int, int, int]] = [(getattr(node, "lineno", 0), getattr(node, "col_offset", 0), order) for order, node in enumerate(walked)]
+        keys.sort()
+        every: list[ast.AST] = [walked[key[2]] for key in keys]
+        by_type: dict[type, list[int]] = {}
+        for order, node in enumerate(every):
+            positions: list[int] | None = by_type.get(type(node))
+            if positions is None:
+                by_type[type(node)] = [order]
+            else:
+                positions.append(order)
+        self._parents = parents
+        self._nodes = every
+        self._by_type = by_type
+
+    def scope(self, body: list[ast.stmt]) -> list[ast.AST]:
+        """
+            Nodes of a scope of the module (`walk_scope` of its statements), memoised per body list. The list is shared:
+            never change it.
+
+            Parameters
+            ----------
+            body : list[ast.stmt]
+                Statements of the scope (a body list of the module).
+
+            Returns
+            ----------
+            list[ast.AST]
+                The nodes, depth first.
+        """
+        found: list[ast.AST] | None = self._scopes.get(id(body))
+        if found is None:
+            found = list(walk_scope(body))
+            self._scopes[id(body)] = found
+        return found
 
     def nodes(self, *classes: type) -> Iterator[Any]:
         """
@@ -537,8 +542,21 @@ class Code:
         """
         if self.module is None:
             return iter(())
-        found: list[ast.AST] = [node for node in ast.walk(self.module) if not classes or isinstance(node, classes)]
-        found.sort(key=lambda node: (getattr(node, "lineno", 0), getattr(node, "col_offset", 0)))
+        if self._nodes is None:
+            self._index()
+        assert self._nodes is not None
+        if not classes:
+            return iter(self._nodes)
+        found: list[ast.AST] | None = self._by_classes.get(classes)
+        if found is None:
+            indexes: list[int] = []
+            for kind, positions in self._by_type.items():
+                if issubclass(kind, classes):
+                    indexes.extend(positions)
+            indexes.sort()
+            every: list[ast.AST] = self._nodes
+            found = [every[index] for index in indexes]
+            self._by_classes[classes] = found
         return iter(found)
 
 
@@ -566,29 +584,34 @@ def _blanked(text: str, blanks: Sequence[tuple[int, int]]) -> str:
     return "".join(part + (breaks[index] if index < len(breaks) else "") for index, part in enumerate(parts))
 
 
-@lru_cache(maxsize=CACHE_SIZE)
-def _parsed(key: _Key) -> Code:
+def _parsed(unit: PythonUnit, blanks: tuple[tuple[int, int], ...]) -> Code:
     """
-        Parsed view of a text (memoised: a pure function of the text, the target and the blanks).
+        Parsed view of a unit (built once per unit: `code_of` keeps it in the memo of the unit, which dies with it).
 
         Parameters
         ----------
-        key : _Key
-            The key and its unit.
+        unit : PythonUnit
+            The unit.
+        blanks : tuple[tuple[int, int], ...]
+            Line ranges (1-based, inclusive) of its error nodes, emptied before parsing.
 
         Returns
         ----------
         Code
             The view.
     """
-    text, target, blanks = key.key
+    target: tuple[int, int] = tuple(unit.target)
+    whole: ast.Module | None = getattr(unit.tree, "module", None)
+    if not blanks and whole is not None and target[0] == 3:
+        return Code(unit, whole)
+    text: str = unit.source.text
     source: str = _blanked(text, blanks) if blanks else text
     module: ast.Module | None
     try:
         module = ast.parse(source, feature_version=target if target[0] == 3 else None)
     except (SyntaxError, ValueError, RecursionError, MemoryError, OverflowError):
         module = None
-    return Code(key.unit, module)
+    return Code(unit, module)
 
 
 def code_of(unit: Any) -> Code | None:
@@ -607,10 +630,26 @@ def code_of(unit: Any) -> Code | None:
     """
     if not isinstance(unit, PythonUnit):
         return None
-    blanks: tuple[tuple[int, int], ...] = ()
-    if unit.errors:
-        blanks = tuple((child.line, child.end_line) for child in unit.tree.children if child.kind == "error")
-    return _parsed(_Key(unit, blanks))
+    return unit_memo(unit, CODE_MEMO_KEY, lambda: _parsed(unit, _blanks(unit)))
+
+
+def _blanks(unit: PythonUnit) -> tuple[tuple[int, int], ...]:
+    """
+        Line ranges of the `error` nodes of a unit: what is blanked before parsing.
+
+        Parameters
+        ----------
+        unit : PythonUnit
+            The unit.
+
+        Returns
+        ----------
+        tuple[tuple[int, int], ...]
+            1-based inclusive line ranges (empty for a file without errors).
+    """
+    if not unit.errors:
+        return ()
+    return tuple((child.line, child.end_line) for child in unit.tree.children if child.kind == "error")
 
 
 # ---------------------------------------------------------------------------
@@ -753,17 +792,46 @@ def walk_scope(nodes: Iterable[ast.AST]) -> Iterator[ast.AST]:
         Iterator[ast.AST]
             The nodes, depth first.
     """
-    stack: list[ast.AST] = list(reversed(list(nodes)))
+    stack: list[ast.AST] = list(nodes)
+    stack.reverse()
     while stack:
         node: ast.AST = stack.pop()
         yield node
         if isinstance(node, NESTED_SCOPE_CLASSES):
             if isinstance(node, SCOPE_CLASSES):
                 stack.extend(reversed(node.decorator_list))
-            if isinstance(node, (*FUNCTION_CLASSES, ast.Lambda)):
+            if isinstance(node, CALLABLE_CLASSES):
                 stack.extend(reversed([*node.args.defaults, *[item for item in node.args.kw_defaults if item is not None]]))
             continue
-        stack.extend(reversed(list(ast.iter_child_nodes(node))))
+        children: list[ast.AST] = child_nodes(node)
+        children.reverse()
+        stack.extend(children)
+
+
+def child_nodes(node: ast.AST) -> list[ast.AST]:
+    """
+        Direct children of a node, in the order of `ast.iter_child_nodes` (a new list, without its generators).
+
+        Parameters
+        ----------
+        node : ast.AST
+            The node.
+
+        Returns
+        ----------
+        list[ast.AST]
+            The children.
+    """
+    children: list[ast.AST] = []
+    for name in node._fields:
+        value: Any = getattr(node, name, None)
+        if isinstance(value, ast.AST):
+            children.append(value)
+        elif isinstance(value, list):
+            for item in value:
+                if isinstance(item, ast.AST):
+                    children.append(item)
+    return children
 
 
 def target_names(target: ast.AST) -> Iterator[ast.Name]:
@@ -870,6 +938,79 @@ def settings_of(run: CheckRun) -> PythonSettings:
             The settings.
     """
     return read_settings(project_view(run).settings(ADDON_NAME))
+
+
+def context_settings(context: Mapping[str, Any]) -> PythonSettings:
+    """
+        `[addon:python]` values of the project of a check run, read once per run (kept in its context).
+
+        Parameters
+        ----------
+        context : Mapping[str, Any]
+            Run and view (a dict keeps the settings).
+
+        Returns
+        ----------
+        PythonSettings
+            The settings.
+    """
+    cached: PythonSettings | None = context.get("settings")
+    if cached is None:
+        cached = settings_of(context["run"])
+        if isinstance(context, dict):
+            context["settings"] = cached
+    return cached
+
+
+def _project_hints(context: Mapping[str, Any]) -> Mapping[str, Any]:
+    """
+        Hints of the Python frontend for the project of a run (`PythonFrontend.hints`), when the view gives access to
+        them.
+
+        Parameters
+        ----------
+        context : Mapping[str, Any]
+            Run and view.
+
+        Returns
+        ----------
+        Mapping[str, Any]
+            The hints (empty when the view has no project context or the pre-pass failed).
+    """
+    project: Any = getattr(context.get("view"), "context", None)
+    language_hints: Any = getattr(project, "language_hints", None)
+    hints: Any = language_hints(LANGUAGE) if callable(language_hints) else None
+    return hints if isinstance(hints, Mapping) else {}
+
+
+def _parties(context: Mapping[str, Any]) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """
+        First-party names, third-party names and dotted module names of the project of a run, kept in the context
+        (`parties`). The first-party names are those of the hints the files were analysed with; the module names come
+        from the same module index (`project_index` of `indexed_paths`), so both see the same files.
+
+        Parameters
+        ----------
+        context : Mapping[str, Any]
+            Run and view.
+
+        Returns
+        ----------
+        tuple[frozenset[str], frozenset[str], frozenset[str]]
+            First-party top-level names (module index and `known_first_party`), third-party names (`known_third_party`),
+            module names.
+    """
+    cached: Any = context.get("parties")
+    if cached is None:
+        settings: PythonSettings = context_settings(context)
+        index: ModuleIndex = project_index(indexed_paths(context["view"].files(LANGUAGE)))
+        first: Any = _project_hints(context).get(FIRST_PARTY_HINT)
+        if not isinstance(first, tuple):
+            first = first_party_names(index, settings.known_first_party)
+        cached = (frozenset(first), frozenset(settings.known_third_party), index.modules)
+        if isinstance(context, dict):
+            context["parties"] = cached
+    return cached
 
 
 def finding(path: str, position: tuple[int, int], **values: Any) -> Finding:
@@ -1528,14 +1669,7 @@ class Imports(_CodePrimitive):
             tuple[frozenset[str], frozenset[str]]
                 First-party and third-party names.
         """
-        cached: Any = context.get("parties")
-        if cached is None:
-            run: CheckRun = context["run"]
-            settings: PythonSettings = settings_of(run)
-            modules, tops = module_index(source.path for source in context["view"].files(ADDON_NAME))
-            cached = (frozenset(tops) | frozenset(settings.known_first_party), frozenset(settings.known_third_party), frozenset(modules))
-            if isinstance(context, dict):
-                context["parties"] = cached
+        cached: tuple[frozenset[str], frozenset[str], frozenset[str]] = _parties(context)
         return cached[0], cached[1]
 
     def _groups(self, code: Code, path: str, parameters: Mapping[str, Any], context: Mapping[str, Any]) -> Iterator[Finding]:
@@ -1686,26 +1820,6 @@ class Imports(_CodePrimitive):
             if node.level:
                 yield finding(path, code.start(node), name=import_key(node), data={"detail": f"relative import {import_key(node)}"})
 
-    @staticmethod
-    def _package_of(path: str) -> list[str]:
-        """
-            Dotted parts of the package that holds a module, for relative imports (`src/` stripped).
-
-            Parameters
-            ----------
-            path : str
-                Relative path of the module.
-
-            Returns
-            ----------
-            list[str]
-                The package parts.
-        """
-        parts: list[str] = list(PurePosixPath(path).parent.parts)
-        if parts and parts[0] == "src":
-            parts = parts[1:]
-        return parts
-
     def _modules_only(self, code: Code, path: str, parameters: Mapping[str, Any], context: Mapping[str, Any]) -> Iterator[Finding]:
         """
             `from x import y` where `y` is not a module (Google 2.2). Exact for first-party packages (module index); for
@@ -1729,16 +1843,9 @@ class Imports(_CodePrimitive):
                 The findings, on the imported name.
         """
         exempt: set[str] = set(parameters.get("exempt_modules") or ())
-        first, third = self._party_names(context)
-        modules: frozenset[str] = context["parties"][2] if isinstance(context, dict) and "parties" in context else frozenset()
+        first, third, modules = _parties(context)
         for node in code.nodes(ast.ImportFrom):
-            if node.level:
-                base: list[str] = self._package_of(path)
-                if node.level > 1:
-                    base = base[:len(base) - (node.level - 1)] if node.level - 1 <= len(base) else []
-                package: str = ".".join([*base, *([node.module] if node.module else [])])
-            else:
-                package = node.module or ""
+            package: str = relative_package(path, node.level, node.module)
             if not package or package in exempt or package == FUTURE_MODULE:
                 continue
             top: str = package.split(".")[0]
@@ -2414,7 +2521,7 @@ class Constructs(_CodePrimitive):
             Iterator[Finding]
                 The findings, on `assert`.
         """
-        if is_test_file(path, settings_of(context["run"]).test_files):
+        if is_test_file(path, context_settings(context).test_files):
             return
         for node in code.nodes(ast.Assert):
             yield finding(path, code.start(node), data={"detail": "assert statement used outside tests"})
@@ -2570,7 +2677,7 @@ class Constructs(_CodePrimitive):
                 The findings, on the bare return or on the function name.
         """
         for node in code.nodes(*FUNCTION_CLASSES):
-            own: list[ast.AST] = [item for item in walk_scope(node.body)]
+            own: list[ast.AST] = code.scope(node.body)
             if any(isinstance(item, ast.Yield | ast.YieldFrom) for item in own):
                 continue
             returns: list[ast.Return] = [item for item in own if isinstance(item, ast.Return)]
@@ -2673,7 +2780,7 @@ class Constructs(_CodePrimitive):
         assert code.module is not None
         scopes: list[list[ast.stmt]] = [code.module.body, *[node.body for node in code.nodes(*FUNCTION_CLASSES)]]
         for body in scopes:
-            own: list[ast.AST] = list(walk_scope(body))
+            own: list[ast.AST] = code.scope(body)
             strings: set[str] = set()
             for item in own:
                 if isinstance(item, ast.Assign) and is_string(item.value):
@@ -2960,7 +3067,7 @@ class Constructs(_CodePrimitive):
                 The findings, on the first public definition.
         """
         assert code.module is not None
-        if PurePosixPath(path).name == "__main__.py" or has_main_guard(code.module) or is_test_file(path, settings_of(context["run"]).test_files):
+        if PurePosixPath(path).name == "__main__.py" or has_main_guard(code.module) or is_test_file(path, context_settings(context).test_files):
             return
         for node in walk_scope(code.module.body):
             targets: list[ast.AST] = (node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign | ast.AugAssign) else [])
@@ -3033,7 +3140,7 @@ class Constructs(_CodePrimitive):
         """
         assert code.module is not None
         name: str = PurePosixPath(path).name
-        if name in ("__init__.py", "__main__.py", "setup.py", "conftest.py") or is_test_file(path, settings_of(context["run"]).test_files):
+        if name in ("__init__.py", "__main__.py", "setup.py", "conftest.py") or is_test_file(path, context_settings(context).test_files):
             return
         for statement in code.module.body:
             running: bool = (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call | ast.Await)) or isinstance(
@@ -3335,7 +3442,28 @@ class Binding:
 def bindings(code: Code) -> list[Binding]:
     """
         Every binding of a file, in source order: definitions, parameters, and the variables bound in module, class and
-        function scopes (comprehension targets with `how = comprehension`).
+        function scopes (comprehension targets with `how = comprehension`). Built once per view (`Code.memo`).
+
+        Parameters
+        ----------
+        code : Code
+            The file.
+
+        Returns
+        ----------
+        list[Binding]
+            The bindings (a new list each call).
+    """
+    found: tuple[Binding, ...] | None = code.memo.get(BINDINGS_MEMO_KEY)
+    if found is None:
+        found = tuple(_build_bindings(code))
+        code.memo[BINDINGS_MEMO_KEY] = found
+    return list(found)
+
+
+def _build_bindings(code: Code) -> list[Binding]:
+    """
+        Every binding of a file, in source order (see `bindings`).
 
         Parameters
         ----------
@@ -3353,10 +3481,11 @@ def bindings(code: Code) -> list[Binding]:
     while scopes:
         body, scope = scopes.pop()
         declared: set[str] = set()
-        for node in walk_scope(body):
+        own: list[ast.AST] = code.scope(body)
+        for node in own:
             if isinstance(node, ast.Global | ast.Nonlocal):
                 declared.update(node.names)
-        for node in walk_scope(body):
+        for node in own:
             if isinstance(node, SCOPE_CLASSES):
                 found.append(Binding(node.name, "class" if isinstance(node, ast.ClassDef) else "function", scope, code.name_token(node, node.name), "", node))
                 if isinstance(node, ast.ClassDef):
@@ -3372,7 +3501,7 @@ def bindings(code: Code) -> list[Binding]:
                 for generator in node.generators:
                     for name in target_names(generator.target):
                         found.append(Binding(name.id, "variable", scope, code.start(name), "comprehension", generator))
-            else:
+            elif type(node) in BINDING_NODE_TYPES:
                 found.extend(_statement_bindings(code, node, scope, declared))
     found.sort(key=lambda binding: binding.position)
     return found

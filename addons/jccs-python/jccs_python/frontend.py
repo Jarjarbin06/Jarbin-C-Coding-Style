@@ -1,21 +1,25 @@
 """
     Frontend of the `python` language (plan 23, section 4): lossless tokens over `tokenize`, a syntax tree over `ast`
-    with error nodes, the vocabulary, the project hints (target version, module index) and the safe-fix verifier.
-    `analyse` never raises: broken input gives a fallback token stream, error nodes and `unit.errors`.
+    with error nodes, the vocabulary, the project hints (target version, first-party names), the dependency digest of
+    a file (the modules of the first-party packages it imports from) and the safe-fix verifier. `analyse` never raises:
+    broken input gives a fallback token stream, error nodes and `unit.errors`.
 """
+import hashlib
 import re
 import sys
 from bisect import bisect_right
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import PurePosixPath
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeVar
 
 from jccs_api.analysis import SourceFile
 from jccs_api.frontend import LanguageFrontend, Verifier, Vocabulary
 from jccs_api.primitives import Layer
-from jccs_python.constants import ERROR_KIND, FLAG_DOCSTRING, PACKAGE_STEM, PYPROJECT_FILE, TOKEN_KINDS, TRIVIA_KINDS
+from jccs_python.constants import ERROR_KIND, FLAG_DOCSTRING, LANGUAGE, PACKAGE_STEM, PYPROJECT_FILE, TOKEN_KINDS, TRIVIA_KINDS
 from jccs_python.settings import read_settings, resolve_target_version, running_version
 from jccs_python.tokens import PythonToken, build_tokens, fallback_lex, lex, line_starts, row_starts
 from jccs_python.tree import NODE_KINDS, ParseIssue, PythonNode, build_tree, resolve_tokens
@@ -23,11 +27,19 @@ from jccs_python.verifier import PythonVerifier
 
 
 __all__ = [
+    "ModuleIndex",
     "PythonFrontend",
     "PythonUnit",
+    "UnitMemo",
     "analyse_source",
+    "first_party_names",
     "frontend_settings",
+    "imported_packages",
+    "indexed_paths",
     "module_index",
+    "project_index",
+    "relative_package",
+    "unit_memo",
 ]
 
 
@@ -50,9 +62,6 @@ ALIASES: Mapping[str, frozenset[str]] = MappingProxyType({
 # Hint key: the target version of the parser, (3, N).
 TARGET_HINT: str = "target_version"
 
-# Hint key: dotted names of every Python module of the project (relative to the root and to `src/`).
-MODULES_HINT: str = "modules"
-
 # Hint key: top-level names of the first-party modules (module index and `known_first_party`).
 FIRST_PARTY_HINT: str = "first_party"
 
@@ -67,6 +76,65 @@ SOURCE_FOLDER: str = "src"
 
 # A Python identifier.
 IDENTIFIER_PATTERN: re.Pattern[str] = re.compile(r"[^\W\d]\w*")
+
+# `from <dots><package> import` in a text: a light scan, not a parse (`imported_packages`). It may also match words in
+# strings and comments, or `raise ... from x` followed by an `import` line: that only widens a dependency digest.
+FROM_IMPORT_PATTERN: re.Pattern[str] = re.compile(
+    r"\bfrom\b[\s\\]*((?:\.[\s\\]*)*)([^\W\d]\w*(?:[\s\\]*\.[\s\\]*[^\W\d]\w*)*)?[\s\\]*\bimport\b"
+)
+
+# Blanks and line continuations inside a dotted name matched by FROM_IMPORT_PATTERN.
+NAME_GAP_PATTERN: re.Pattern[str] = re.compile(r"[\s\\]+")
+
+# Module indexes kept in memory (one per distinct list of indexed paths; a run has one).
+INDEX_CACHE_SIZE: int = 4
+
+
+class UnitMemo(dict[str, Any]):
+    """
+        Memo of a `PythonUnit` (`unit_memo`): a dict that also knows the tree of its unit. `clear`, which JCCS calls when
+        it drops the unit once its file is checked (`ProjectContext.release`, plan 26 SPEED-04), also cuts the parent
+        links of the tree: the nodes then hold no reference cycle and the unit is freed at once by reference counting,
+        instead of becoming cyclic garbage the collector must walk.
+        (dict)
+
+        Attributes
+        ----------
+        tree : PythonNode | None
+            The `file` node of the unit (None until the unit is built).
+    """
+
+    def __init__(self) -> None:
+        """
+            Create an empty memo.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().__init__()
+        self.tree: PythonNode | None = None
+
+    def clear(self) -> None:
+        """
+            Drop every model and cut the parent links of the tree (the unit is being released: nothing reads it again).
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        super().clear()
+        tree: PythonNode | None = self.tree
+        self.tree = None
+        if tree is None:
+            return
+        pending: list[PythonNode] = [tree]
+        while pending:
+            node: PythonNode = pending.pop()
+            node.parent = None
+            pending.extend(node.children)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +155,10 @@ class PythonUnit:
             Tokenizer and syntax errors, in file order (empty for a healthy file).
         target : tuple[int, int]
             Version the parser targeted.
+        memo : dict[str, Any]
+            Models derived from the unit, built once and shared by every check of the run (`unit_memo`, plan 26
+            SPEED-01); it lives and dies with the unit. Not part of equality. A `UnitMemo`, whose `clear` also cuts
+            the parent links of the tree when the unit is released.
     """
 
     source: SourceFile
@@ -94,6 +166,50 @@ class PythonUnit:
     tree: PythonNode
     errors: tuple[ParseIssue, ...] = ()
     target: tuple[int, int] = (sys.version_info.major, sys.version_info.minor)
+    memo: dict[str, Any] = field(default_factory=UnitMemo, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        """
+            Give the memo the tree of the unit, for `UnitMemo.clear`.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        if isinstance(self.memo, UnitMemo):
+            self.memo.tree = self.tree
+
+
+# Value built by `unit_memo`.
+Memoised = TypeVar("Memoised")
+
+
+def unit_memo(unit: Any, key: str, build: Callable[[], Memoised]) -> Memoised:
+    """
+        Model derived from a unit, built on the first call and returned as is afterwards (plan 26, SPEED-01): every
+        check of a run shares it. A unit without a memo (not a `PythonUnit`) gets a fresh model each time.
+
+        Parameters
+        ----------
+        unit : Any
+            The unit (`PythonUnit`).
+        key : str
+            Name of the model, unique per kind of model and its parameters (`"layout"`, `"code"`...).
+        build : Callable[[], Memoised]
+            Builds the model.
+
+        Returns
+        ----------
+        Memoised
+            The model.
+    """
+    memo: dict[str, Any] | None = getattr(unit, "memo", None)
+    if memo is None:
+        return build()
+    if key not in memo:
+        memo[key] = build()
+    return memo[key]
 
 
 def frontend_settings(frontend: Any) -> Mapping[str, Any]:
@@ -147,6 +263,144 @@ def module_index(paths: Iterable[str]) -> tuple[tuple[str, ...], tuple[str, ...]
         else:
             tops.add(parts[0])
     return tuple(sorted(modules)), tuple(sorted(tops))
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleIndex:
+    """
+        Module index of a project (`project_index`): what the first-party names of the hints, the check `PYGOOGLE-I1`
+        and the dependency digests are built from.
+        (dataclass)
+
+        Attributes
+        ----------
+        modules : frozenset[str]
+            Dotted names of every module (relative to the root and to `src/`).
+        tops : tuple[str, ...]
+            Sorted top-level names of the first-party modules.
+        by_top : Mapping[str, tuple[str, ...]]
+            Sorted dotted names of the modules by their first part.
+    """
+
+    modules: frozenset[str]
+    tops: tuple[str, ...]
+    by_top: Mapping[str, tuple[str, ...]]
+
+
+def indexed_paths(sources: Iterable[SourceFile]) -> tuple[str, ...]:
+    """
+        Paths the module index is built from: the Python files that are neither binary nor skipped, the files JCCS
+        gives to the `hints` pre-pass. The one file list of the first-party names (hints), of the module names
+        (`PYGOOGLE-I1`) and of the dependency digests.
+
+        Parameters
+        ----------
+        sources : Iterable[SourceFile]
+            Python files of the project.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            Their relative POSIX paths, in the given order.
+    """
+    return tuple(source.path for source in sources if not source.binary and source.skipped is None)
+
+
+@lru_cache(maxsize=INDEX_CACHE_SIZE)
+def project_index(paths: tuple[str, ...]) -> ModuleIndex:
+    """
+        Module index of a list of indexed paths (`indexed_paths`), memoised: a pure function of the paths, built once
+        per run instead of once per check.
+
+        Parameters
+        ----------
+        paths : tuple[str, ...]
+            The indexed paths.
+
+        Returns
+        ----------
+        ModuleIndex
+            The index.
+    """
+    modules, tops = module_index(paths)
+    by_top: dict[str, list[str]] = {}
+    for module in modules:
+        by_top.setdefault(module.split(".", 1)[0], []).append(module)
+    return ModuleIndex(frozenset(modules), tops, MappingProxyType({top: tuple(names) for top, names in by_top.items()}))
+
+
+def first_party_names(index: ModuleIndex, known_first_party: Iterable[str]) -> tuple[str, ...]:
+    """
+        First-party top-level names of a project: those of its module index and those of `known_first_party`.
+
+        Parameters
+        ----------
+        index : ModuleIndex
+            Module index of the project.
+        known_first_party : Iterable[str]
+            `known_first_party` of `[addon:python]`.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The sorted names.
+    """
+    return tuple(sorted(set(index.tops) | set(known_first_party)))
+
+
+def relative_package(path: str, level: int, module: str | None) -> str:
+    """
+        Dotted package a `from` import names: its module for an absolute import, else the package of the file
+        (`src/` stripped) climbed `level - 1` times, followed by the module.
+
+        Parameters
+        ----------
+        path : str
+            Relative path of the importing file.
+        level : int
+            Number of leading dots (0: absolute).
+        module : str | None
+            Dotted name after the dots (None for `from . import x`).
+
+        Returns
+        ----------
+        str
+            The package ("" when the dots climb above the root and no module follows).
+    """
+    if not level:
+        return module or ""
+    base: list[str] = list(PurePosixPath(path).parent.parts)
+    if base and base[0] == SOURCE_FOLDER:
+        base = base[1:]
+    if level > 1:
+        base = base[:len(base) - (level - 1)] if level - 1 <= len(base) else []
+    return ".".join([*base, *([module] if module else [])])
+
+
+def imported_packages(path: str, text: str) -> frozenset[str]:
+    """
+        Packages a file imports names from (`from x import y`, relative imports resolved), found by a light scan of
+        its text (FROM_IMPORT_PATTERN): every `from` import of the file is seen, and a few false matches may be added.
+
+        Parameters
+        ----------
+        path : str
+            Relative path of the file.
+        text : str
+            Its decoded text.
+
+        Returns
+        ----------
+        frozenset[str]
+            The dotted package names.
+    """
+    packages: set[str] = set()
+    for match in FROM_IMPORT_PATTERN.finditer(text):
+        dots, name = match.group(1), match.group(2)
+        package: str = relative_package(path, dots.count("."), NAME_GAP_PATTERN.sub("", name) if name else None)
+        if package:
+            packages.add(package)
+    return frozenset(packages)
 
 
 def _target_of(hints: Mapping[str, Any]) -> tuple[int, int]:
@@ -249,6 +503,34 @@ def _line_index(starts: Sequence[int], offset: int) -> int:
     return max(bisect_right(starts, offset) - 1, 0)
 
 
+# Project whose module index `_index_of` built last: its file mapping and the index (one entry, replaced by the next
+# project; it keeps that mapping alive until then).
+_LAST_INDEX: list[tuple[Any, ModuleIndex]] = []
+
+
+def _index_of(project: Any) -> ModuleIndex:
+    """
+        Module index of a project for `dependency_digest`, built once per project (the digest is asked for every file;
+        the index is a function of the whole file list, of the language of this frontend).
+
+        Parameters
+        ----------
+        project : Any
+            The project context (its `files`).
+
+        Returns
+        ----------
+        ModuleIndex
+            The index of its indexed Python files.
+    """
+    files: Any = project.files
+    if _LAST_INDEX and _LAST_INDEX[0][0] is files:
+        return _LAST_INDEX[0][1]
+    index: ModuleIndex = project_index(indexed_paths(source for source in files.values() if source.language == LANGUAGE))
+    _LAST_INDEX[:] = [(files, index)]
+    return index
+
+
 class PythonFrontend(LanguageFrontend):
     """
         Frontend of the `python` language: tokens, syntax tree, hints and verifier. No facts and no link (PYTHON-18).
@@ -274,7 +556,9 @@ class PythonFrontend(LanguageFrontend):
     def hints(self, sources: Sequence[SourceFile], cached: Mapping[str, Any]) -> Mapping[str, Any]:
         """
             Project hints, resolved once per run: the target version (`auto`: the `requires-python` lower bound of the
-            project file `pyproject.toml`) and the module index.
+            project file `pyproject.toml`) and the first-party and third-party names. The module names are not a hint
+            (adding a module would change the cache key of every Python file): `dependency_digest` gives each file the
+            modules it depends on.
 
             Parameters
             ----------
@@ -286,7 +570,7 @@ class PythonFrontend(LanguageFrontend):
             Returns
             ----------
             Mapping[str, Any]
-                `target_version`, `modules`, `first_party`, `third_party`.
+                `target_version`, `first_party`, `third_party`.
 
             Raises
             ----------
@@ -296,13 +580,42 @@ class PythonFrontend(LanguageFrontend):
                 A module list of `[addon:python]` holds an invalid name (`python:E0002`).
         """
         settings = read_settings(frontend_settings(self))
-        modules, tops = module_index(source.path for source in sources)
+        index: ModuleIndex = project_index(indexed_paths(sources))
         return MappingProxyType({
             TARGET_HINT: resolve_target_version(settings.target_version, self.project_files.get(PYPROJECT_FILE), path=PYPROJECT_FILE),
-            MODULES_HINT: modules,
-            FIRST_PARTY_HINT: tuple(sorted(set(tops) | set(settings.known_first_party))),
+            FIRST_PARTY_HINT: first_party_names(index, settings.known_first_party),
             THIRD_PARTY_HINT: tuple(sorted(settings.known_third_party)),
         })
+
+    def dependency_digest(self, path: str, project: Any) -> str:
+        """
+            What the findings of a file depend on besides the file and the hints (plan 26, SPEED-05): the module names
+            under the top-level packages it imports names from (`PYGOOGLE-I1` reads them to tell a module from another
+            name). Adding a module to a package therefore invalidates only the files that import from that package.
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path of a Python file.
+            project : Any
+                The project context (its `files`).
+
+            Returns
+            ----------
+            str
+                SHA-256 of the module names, or "" when the file imports from no package of the project.
+        """
+        source: SourceFile | None = project.files.get(path)
+        if source is None or source.binary or source.skipped is not None:
+            return ""
+        tops: set[str] = {package.split(".", 1)[0] for package in imported_packages(path, source.text)}
+        if not tops:
+            return ""
+        index: ModuleIndex = _index_of(project)
+        names: list[str] = [name for top in sorted(tops) for name in index.by_top.get(top, ())]
+        if not names:
+            return ""
+        return hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()
 
     def analyse(self, source: SourceFile, hints: Mapping[str, Any]) -> PythonUnit:
         """

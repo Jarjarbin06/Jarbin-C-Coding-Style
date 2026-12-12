@@ -48,7 +48,7 @@ and this table is a bug.
 | `23-python-addon.md`                  | `PY-`    | accepted    | -       | Addon `jccs-python`: rulesets `pep8`, `google`, `pep257` on `tokenize` and `ast`  |
 | `24-cpp-addon.md`                     | `CPP-`   | accepted    | -       | Addon `jccs-cpp`: rulesets `core` (C++ Core Guidelines) and `google`              |
 | `25-inline-suppression.md`            | `SUP-`   | accepted    | 3.1.0   | `jccs: ignore[...]` directives for every language, tool forms, policy, hygiene    |
-| `26-check-speed.md`                   | `SPEED-` | accepted    | 3.3.0   | Per-file memoisation, cheaper selection, process pool, cache keys of large runs   |
+| `26-check-speed.md`                   | `SPEED-` | implemented | 3.3.0   | Per-file memoisation, cheaper selection, process pool, cache keys of large runs   |
 | `flags.md`                            | -        | partial     | 2.0.0   | Inventory of every command and flag, one table per command                      |
 | `flags-status.xit`                    | -        | -           | -       | Implementation checklist of every flag (xit format, owned by the user)          |
 | `tree.md`                             | -        | partial     | 2.2.0   | Target source tree, the 2.2.0 and 3.0.0 packages included                       |

@@ -1,4 +1,6 @@
+import gc
 import sys
+from types import SimpleNamespace
 from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
@@ -6,10 +8,10 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from jccs_api import ExitCode
 from jccs_api.errors import ConfigError
 from jccs_python.errors import ModuleNameError, TargetVersionError
-from jccs_python.frontend import PythonFrontend, module_index
+from jccs_python.frontend import PythonFrontend, UnitMemo, imported_packages, indexed_paths, module_index
 from jccs_python.settings import PythonSettings, module_names, read_settings, requires_python_bound, resolve_target_version, running_version
 
-from ..helpers import source, suite_exit_code
+from ..helpers import analyse, source, suite_exit_code
 
 
 # The interpreter running the tests.
@@ -142,8 +144,8 @@ def JT_settings_errors() -> None:
 
 def JT_settings_hints() -> None:
     """
-        The hints of the frontend hold the target version (from the `[addon:python]` settings), the module index and
-        the first-party and third-party names; invalid settings raise.
+        The hints of the frontend hold the target version (from the `[addon:python]` settings) and the first-party
+        and third-party names, not the module names; invalid settings raise.
 
         Returns
         ----------
@@ -153,7 +155,8 @@ def JT_settings_hints() -> None:
     files: list[Any] = [source("", path) for path in ("src/app/__init__.py", "src/app/core.py", "tools/run.py", "stubs/x.pyi", "my-dir/a.py", "setup.py")]
     hints: Any = PythonFrontend().hints(files, {})
     Assertion.eq(hints["target_version"], running_version(), "default target")
-    Assertion.eq(hints["modules"], ("app", "app.core", "setup", "src.app", "src.app.core", "stubs.x", "tools.run"), "modules")
+    Assertion.eq(sorted(hints), ["first_party", "target_version", "third_party"], "no module names in the hints")
+    Assertion.eq(module_index(source.path for source in files)[0], ("app", "app.core", "setup", "src.app", "src.app.core", "stubs.x", "tools.run"), "modules")
     Assertion.eq(hints["first_party"], ("app", "setup", "stubs", "tools"), "first party")
     Assertion.eq(module_index(["a.txt", "__init__.py"]), ((), ()), "no module")
     configured: Any = PythonFrontend().with_settings({"target_version": "3.9", "known_first_party": ("extra",), "known_third_party": ("lib",)})
@@ -163,6 +166,93 @@ def JT_settings_hints() -> None:
     Assertion.eq((unit.target, bool(unit.errors)), ((3, 9), True), "target given to the parser")
     error: Any = _error(lambda: PythonFrontend().with_settings({"target_version": "2.7"}).hints(files, {}))
     Assertion(isinstance(error, TargetVersionError), "invalid target in hints")
+
+
+def _project(files: dict[str, str]) -> Any:
+    """
+        Project context with Python files held in memory (its `files` only, what `dependency_digest` reads).
+
+        Parameters
+        ----------
+        files : dict[str, str]
+            Content by path.
+
+        Returns
+        ----------
+        Any
+            The project.
+    """
+    return SimpleNamespace(files={path: source(text, path) for path, text in files.items()})
+
+
+def JT_settings_dependency_digest() -> None:
+    """
+        `dependency_digest` of a file covers the module names of the packages it imports from: adding a module to such
+        a package changes it, adding one elsewhere does not; a file without first-party `from` import gives "".
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    frontend: PythonFrontend = PythonFrontend()
+    files: dict[str, str] = {"app/__init__.py": "", "app/main.py": "import os\nfrom app import util\n", "lib/__init__.py": "",
+                             "app/plain.py": "import app\nfrom os import path\n", "tools/run.py": "from ..app import main\n",
+                             "top.py": "from .. import x\n"}
+    first: str = frontend.dependency_digest("app/main.py", _project(files))
+    Assertion(len(first) == 64, "digest of a file importing from app")
+    Assertion.eq(frontend.dependency_digest("app/plain.py", _project(files)), "", "no first-party from import")
+    Assertion.eq(frontend.dependency_digest("top.py", _project(files)), "", "relative import above the root")
+    Assertion.eq(frontend.dependency_digest("missing.py", _project(files)), "", "unknown file")
+    Assertion.eq(frontend.dependency_digest("app/main.py", _project(files)), first, "deterministic")
+    Assertion.eq(frontend.dependency_digest("app/main.py", _project({**files, "lib/extra.py": ""})), first, "module of another package")
+    Assertion(frontend.dependency_digest("app/main.py", _project({**files, "app/util.py": ""})) != first, "module added to app")
+    Assertion(frontend.dependency_digest("app/main.py", _project({**files, "src/app/util.py": ""})) != first, "module added to app under src")
+    Assertion.eq(frontend.dependency_digest("tools/run.py", _project(files)), first, "relative import resolved to app")
+
+
+def JT_settings_imported_packages() -> None:
+    """
+        The light scan of `from` imports resolves relative imports from the path of the file (`src/` stripped), joins
+        dotted names split by blanks or continuations, and reads several imports per line.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    text: str = "import os; from a.b import c\nfrom . import x\nfrom ..up import y\nfrom \\\n  d . e import (f)\nfrom .import g\n"
+    Assertion.eq(sorted(imported_packages("src/pkg/sub/m.py", text)), ["a.b", "d.e", "pkg.sub", "pkg.up"], "packages")
+    Assertion.eq(imported_packages("m.py", "from .. import x\nimport y\n"), frozenset(), "above the root")
+    Assertion.eq(indexed_paths([source("", "a.py"), source(b"\0\1", "b.py")]), ("a.py",), "binary files are not indexed")
+
+
+def JT_settings_unit_release() -> None:
+    """
+        Clearing the memo of a unit (what JCCS does when it releases the unit) cuts the parent links of its tree, so
+        the unit is freed without the cyclic garbage collector.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    unit: Any = analyse("def f():\n    return 1\n")
+    Assertion(isinstance(unit.memo, UnitMemo) and unit.memo.tree is unit.tree, "memo knows the tree")
+    child: Any = unit.tree.children[0]
+    Assertion(child.parent is unit.tree, "parent link")
+    unit.memo["x"] = 1
+    unit.memo.clear()
+    Assertion.eq((dict(unit.memo), child.parent, unit.memo.tree), ({}, None, None), "links cut")
+    gc.collect()
+    gc.disable()
+    try:
+        released: Any = analyse("class A:\n    def f(self):\n        return [x for x in self]\n")
+        released.memo.clear()
+        del released
+        Assertion.eq(gc.collect(), 0, "no cyclic garbage")
+    finally:
+        gc.enable()
 
 
 # ---------------------------------------------------------------------------

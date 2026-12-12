@@ -125,8 +125,9 @@ They leave the terminal output and every report, and the summary counts them ins
 
 Hiding is a display choice, never a verdict:
 
-- a result that counts toward failure is never hidden: when `fail_on` is lower than `--min-severity`, the minimum
-  drops to `fail_on`, so `--fail-on info` and `--strict` show every `info` result;
+- a result that counts toward failure is hidden like any other result below the minimum, and the summary names how
+  many of the hidden results count (`Hidden: 30 below major (12 counted)`); the `Result` line still gives the reason
+  of a failure;
 - internal `jccs/*` items are never hidden;
 - the exit code is the same as without hiding.
 

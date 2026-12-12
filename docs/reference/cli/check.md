@@ -365,10 +365,10 @@ jccs check --fail-on major
 |----------------------------------------------|---------|-------|
 | `--min-severity <info\|minor\|major\|fatal>` | `minor` | 2.1.0 |
 
-Hide diagnostics below this severity from the output and the reports (counted findings stay shown). `<level>` is one of
-`info`, `minor`, `major`, `fatal`. A diagnostic that counts toward failure is never hidden: when `--fail-on` is lower,
-it is the minimum. Internal `jccs/` diagnostics are never hidden. The summary line gives the number of hidden
-diagnostics, and the exit code does not change.
+Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change).
+`<level>` is one of `info`, `minor`, `major`, `fatal`. Diagnostics that count toward failure are hidden too when they
+are below it; internal `jccs/` diagnostics are never hidden. The summary line gives the number of hidden diagnostics and
+how many of them count (`Hidden: 26 below major (19 counted)`); the verdict and the exit code do not change.
 
 Example:
 
@@ -470,17 +470,15 @@ jccs check --include 'src/*.c'
 
 | Syntax               | Default | Since |
 |----------------------|---------|-------|
-| `-p, --parallel <n>` | auto    | 2.0.0 |
+| `-p, --parallel <n>` | auto    | 3.3.0 |
 
-> [!WARNING]
-> Not available yet: `jccs check` refuses this flag with exit code `2`.
-
-Number of worker threads/processes for scanning large projects ('auto' by default).
+Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in
+one process.
 
 Example:
 
 ```bash
-jccs check --parallel 10
+jccs check --parallel 4
 ```
 
 ## `--timeout`

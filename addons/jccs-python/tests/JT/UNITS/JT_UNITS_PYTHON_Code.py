@@ -196,7 +196,8 @@ def JT_code_primitive_declarations() -> None:
 
 def JT_code_view_positions() -> None:
     """
-        The parsed view maps `ast` byte columns to character columns on non-ASCII lines and is shared by equal texts.
+        The parsed view maps `ast` byte columns to character columns on non-ASCII lines and is memoised per unit (not
+        shared between units: a unit keeps its own view, freed with it).
 
         Returns
         ----------
@@ -205,7 +206,9 @@ def JT_code_view_positions() -> None:
     """
     text: str = "é = 1; x = None == y\n"
     Assertion.eq(_run("comparisons", text, aspect="none_equality"), [("a.py", 1, 17, "None")], "column after a non-ASCII character")
-    Assertion(code_of(analyse(text)) is code_of(analyse(text)), "memoised view")
+    unit: Any = analyse(text)
+    Assertion(code_of(unit) is code_of(unit), "memoised view")
+    Assertion(code_of(analyse(text)) is not code_of(unit), "one view per unit")
     Assertion(code_of(object()) is None, "a unit of another frontend")
 
 
@@ -332,6 +335,24 @@ def JT_code_imports_modules_only() -> None:
                              "from json import JSONDecoder\nfrom typing import Any\nfrom lib import CONSTANT, module\n"}
     found: list[tuple[Any, ...]] = _run("imports", files, aspect="modules_only", exempt_modules=("typing",))
     Assertion.eq([(line, name) for _path, line, _column, name in found], [(2, "helper"), (4, "thing"), (6, "JSONDecoder"), (8, "CONSTANT")], "modules only")
+
+
+def JT_code_imports_modules_only_project() -> None:
+    """
+        PYGOOGLE-I1 through JCCS: `from app import util` imports a module when `app/util.py` exists, else a name; the
+        first-party names come from the hints and the module names from the same file list.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    files: dict[str, str] = {"app/__init__.py": "", "app/main.py": "from app import util\n"}
+    settings: str = "[rulesets]\npython = google\n"
+    result: CheckResult = run_check(files, settings, addons=(ADDON,), only=("PYGOOGLE-I1",))
+    Assertion.eq([(item.location.path, item.location.line) for item in result.diagnostics], [("app/main.py", 1)], "util is not a module")
+    result = run_check({**files, "app/util.py": ""}, settings, addons=(ADDON,), only=("PYGOOGLE-I1",))
+    Assertion.eq(list(result.diagnostics), [], "util is a module")
 
 
 def JT_code_comparisons_singletons() -> None:

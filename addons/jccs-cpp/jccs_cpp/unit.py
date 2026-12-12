@@ -4,8 +4,8 @@
     walk. The analysis never raises: an internal failure gives a tree with one error node (`fallback` set).
 """
 from bisect import bisect_right
-from collections.abc import Iterable, Sequence
-from typing import Any
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, TypeVar
 
 from jccs_api.analysis import SourceFile
 from jccs_cpp.constants import EXPRESSION_KINDS, INCLUDE_DIRECTIVES
@@ -14,7 +14,7 @@ from jccs_cpp.nodes import CppNode
 from jccs_cpp.parser import parse
 
 
-__all__ = ["CppUnit", "analyse_source", "directive_nodes"]
+__all__ = ["CppUnit", "analyse_source", "directive_nodes", "project_memo", "unit_memo"]
 
 
 # Contexts that mean "inside something": a token outside all of them is at file scope.
@@ -46,10 +46,13 @@ class CppUnit:
             (start, end) character offsets of the error nodes.
         fallback : str
             Reason of an internal failure of the parser ("" when the parse went through).
+        memo : dict[str, Any]
+            Models derived from the unit, built once and shared by every check of the run (`unit_memo`, plan 26
+            SPEED-01); JCCS empties it when it releases the unit after its file is checked.
     """
 
     __slots__ = ("source", "tokens", "tree", "standard", "errors", "confidence", "error_regions", "fallback", "_spans", "_owners",
-                 "_token_contexts")
+                 "_token_contexts", "memo")
 
     def __init__(self, source: SourceFile, tokens: tuple[CppToken, ...], tree: CppNode, standard: int, fallback: str = "") -> None:
         """
@@ -84,6 +87,7 @@ class CppUnit:
         self._spans: list[tuple[int, int, str]] = []
         self._owners: dict[int, list[tuple[int, int, str]]] = {}
         self._token_contexts: list[frozenset[str]] | None = None
+        self.memo: dict[str, Any] = {}
         self._collect_spans()
 
     @property
@@ -298,8 +302,28 @@ class CppUnit:
             list[CppNode]
                 The nodes.
         """
-        wanted: frozenset[str] = frozenset(kinds)
-        return [node for node in self.tree.walk() if not wanted or node.kind in wanted]
+        key: str = "nodes:" + ",".join(sorted(set(kinds)))
+        found: tuple[CppNode, ...] = unit_memo(self, key, lambda: self._select(frozenset(kinds)))
+        return list(found)
+
+    def _select(self, wanted: frozenset[str]) -> tuple[CppNode, ...]:
+        """
+            Nodes of some kinds, in source order, picked from the memoised walk of the tree.
+
+            Parameters
+            ----------
+            wanted : frozenset[str]
+                Kinds kept (empty: every node).
+
+            Returns
+            ----------
+            tuple[CppNode, ...]
+                The nodes.
+        """
+        every: tuple[CppNode, ...] = unit_memo(self, "nodes:", lambda: tuple(self.tree.walk()))
+        if not wanted:
+            return every
+        return tuple(node for node in every if node.kind in wanted)
 
 
 def _line_tokens(tokens: Sequence[CppToken], index: int) -> int:
@@ -472,3 +496,68 @@ def analyse_source(source: SourceFile, types: Iterable[str], templates: Iterable
     _place(tree, extras)
     return CppUnit(source, tokens, tree, standard, fallback)
 
+
+# Value built by `unit_memo`.
+Memoised = TypeVar("Memoised")
+
+
+def unit_memo(unit: Any, key: str, build: Callable[[], Memoised]) -> Memoised:
+    """
+        Model derived from a unit, built on the first call and returned as is afterwards (plan 26, SPEED-01): every
+        check of a run shares it. A unit without a memo gets a fresh model each time.
+
+        Parameters
+        ----------
+        unit : Any
+            The unit (`CppUnit`).
+        key : str
+            Name of the model, unique per kind of model and its parameters.
+        build : Callable[[], Memoised]
+            Builds the model.
+
+        Returns
+        ----------
+        Memoised
+            The model.
+    """
+    memo: dict[str, Any] | None = getattr(unit, "memo", None)
+    if memo is None:
+        return build()
+    if key not in memo:
+        memo[key] = build()
+    return memo[key]
+
+
+# Project-wide models of the last project asked (`project_memo`): (holder of the project, models by key). One project
+# at a time: a new run replaces the models of the previous one.
+_PROJECT_MEMO: list[Any] = [None, {}]
+
+
+def project_memo(view: Any, key: str, build: Callable[[], Memoised]) -> Memoised:
+    """
+        Model derived from the whole project (every C++ file or the cross-file index), built once per run and shared
+        by every check and every file (plan 26, step 6). Built before the process pool forks, it is inherited by the
+        workers; built in a worker, it is built once per worker instead of once per file.
+
+        Parameters
+        ----------
+        view : Any
+            The project view (`ProjectView`); the models live as long as its project context.
+        key : str
+            Name of the model, unique per kind of model and its parameters.
+        build : Callable[[], Memoised]
+            Builds the model.
+
+        Returns
+        ----------
+        Memoised
+            The model.
+    """
+    holder: Any = getattr(view, "context", view)
+    if _PROJECT_MEMO[0] is not holder:
+        _PROJECT_MEMO[0] = holder
+        _PROJECT_MEMO[1] = {}
+    models: dict[str, Any] = _PROJECT_MEMO[1]
+    if key not in models:
+        models[key] = build()
+    return models[key]

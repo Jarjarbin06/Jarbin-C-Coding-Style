@@ -3,7 +3,7 @@
 Code:    sources/languages/
 Plans:   devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md, devs/plans/18-addon-system.md,
          devs/plans/19-public-api.md, devs/plans/21-extension-registries.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The languages JCCS checks: file kinds and how a file gets one, the frontend interface that analyses the files of a
 language, the vanilla C and Make frontends, and the registry of a run.
@@ -121,6 +121,11 @@ language (the name itself when it is a kind, plus `aliases[name]`, filtered by `
 rule may use: the kinds and the common kinds aliased to some of them. The rule loader and the generic primitives
 read them (`rules.md` §5.4).
 
+`LanguageFrontend.dependency_digest(path, project)` declares what else the findings of a file depend on: the result
+cache adds it to the file key of every file of an addon language whose frontend overrides it, so a change of a file
+it depends on re-checks it; a digest that raises leaves the file uncached (`engine.md`, result cache,
+`incremental.py:_addon_digest`). C keeps `ProjectContext.dependency_digest`.
+
 `LanguageFrontend.syntax_errors(unit)` returns `unit.errors` when the unit has a sequence attribute `errors` (C units,
 the units of `jccs-python`), else the nodes of the tree whose kind is in `vocabulary.node_kinds_of("error")`, sorted by
 (line, column); `()` without tree or without an error kind. Each region has `line`, `column`, `end_line`,
@@ -192,7 +197,11 @@ the model `jccs_api.analysis` exposes (`devs/docs/jccs_api.md` §3.2); token and
 | `index(language)`                | `link` of the language's frontend over the facts of its files; None without a frontend |
 | `settings(addon)`                | Typed values of `[addon:<name>]`, empty when absent                                    |
 
-`ContextView(context, settings=None)` implements it over a `ProjectContext`; it builds each index once and keeps it.
+`ContextView(context, settings=None)` implements it over a `ProjectContext`; it builds each index once and keeps it
+in `ProjectContext._memo` (key `view:indexes`), so every view of one context shares the indexes (plan 26, SPEED-06).
+`ContextView.frontend(language)` gives the frontend configured for the project, and `link_index(language, known)`
+links an index and stores it in that memo: from `known` facts by path when given (the process pool computes them in
+its workers before the checks fork, `engine.md` §3.5.1), else from the units of the files, as `index` does.
 `jccs_api.primitives.project_view(run)` wraps the project of a `CheckRun` in it.
 
 ### 4.6 Settings and origins

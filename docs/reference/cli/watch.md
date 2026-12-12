@@ -26,6 +26,7 @@ in the order of `jccs watch --help`.
 - [`--summary-only`](#--summary-only)
 - [`--strict`](#--strict)
 - [`--include`](#--include)
+- [`--parallel`](#--parallel)
 - [`--cache`](#--cache)
 - [`--no-cache`](#--no-cache)
 - [`--explain`](#--explain)
@@ -193,8 +194,8 @@ jccs watch --fail-on info
 |----------------------------------------------|---------|-------|
 | `--min-severity <info\|minor\|major\|fatal>` | `minor` | 2.1.0 |
 
-Hide diagnostics below this severity from the output and the reports (counted findings stay shown). `<level>` is one of
-`info`, `minor`, `major`, `fatal`.
+Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change).
+`<level>` is one of `info`, `minor`, `major`, `fatal`.
 
 Example:
 
@@ -272,6 +273,21 @@ Example:
 
 ```bash
 jccs watch --include 'src/*.c'
+```
+
+## `--parallel`
+
+| Syntax               | Default | Since |
+|----------------------|---------|-------|
+| `-p, --parallel <n>` | auto    | 3.3.0 |
+
+Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in
+one process.
+
+Example:
+
+```bash
+jccs watch -p 1
 ```
 
 ## `--cache`

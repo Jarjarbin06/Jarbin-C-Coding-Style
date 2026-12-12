@@ -3,8 +3,9 @@ from types import MappingProxyType
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.configs.project import PathOverride, ProjectConfig, RuleSettings
-from sources.engine.plan import build_plan
-from sources.enums import Layer, SeverityLevel
+from sources.engine.plan import ActivePlan, CheckSelection, build_plan
+from sources.enums import FileKind, Layer, SeverityLevel
+from sources.utils.globs import match_glob
 from sources.errors.config import BareRuleIdError, ProjectConfigError, UnknownSelectorError
 from sources.errors.usage import UsageError
 from sources.rules.catalog import RuleCatalog
@@ -256,6 +257,133 @@ def JT_plan_path_overrides() -> None:
     Assertion(plan.check_enabled_for(stable, "src/a.c", True), "override applied outside its glob")
     Assertion.eq([bound.rule.id for bound in plan.dormant], ["project:demo/preview"], "dormant rule missing")
     Assertion(plan.check_enabled_for(plan.dormant[0].checks[0], "tests/a.c", False), "override did not enable")
+
+
+def _selection_plan() -> ActivePlan:
+    """
+        Plan of the selection tests: rule include/exclude globs, a C-only rule, single-check and whole-rule path
+        overrides that later overrides undo, and a dormant rule enabled by an override.
+
+        Returns
+        ----------
+        ActivePlan
+            The plan.
+    """
+    catalog: RuleCatalog = RuleCatalog([
+        _rule("stable", status="stable"),
+        _rule("preview"),
+        _rule("sources", extra="applies_to = c\n", status="stable"),
+    ])
+    config: ProjectConfig = ProjectConfig(
+        rules=MappingProxyType({
+            "project:demo/stable": RuleSettings("project:demo/stable", include=("src/**", "tests/**", "*.h")),
+            "project:demo/sources": RuleSettings("project:demo/sources", exclude=("src/gen/**",)),
+        }),
+        overrides=(
+            PathOverride("src/**", disable=("project:demo/stable:two",)),
+            PathOverride("tests/**", enable=("project:demo/preview",), disable=("project:demo/sources",)),
+            PathOverride("tests/keep/**", enable=("project:demo/sources:one",), disable=("project:demo/preview:two",)),
+            PathOverride("src/main.c", enable=("project:demo/stable",)),
+        ),
+    )
+    return build_plan(catalog, config)
+
+
+def _reference_indexes(plan: ActivePlan, path: str, kind: str) -> tuple[int, ...]:
+    """
+        Checks that run on a file, computed check by check as the runner did before plan 26 (file kind, rule
+        include/exclude, then every matching override in order, later ones winning).
+
+        Parameters
+        ----------
+        plan : ActivePlan
+            The plan.
+        path : str
+            Relative POSIX path.
+        kind : str
+            File kind of the file.
+
+        Returns
+        ----------
+        tuple[int, ...]
+            Indexes of the checks, active rules then dormant ones.
+    """
+    entries = [(rule, bound, active) for rules, active in ((plan.rules, True), (plan.dormant, False)) for rule in rules for bound in rule.checks]
+    chosen: list[int] = []
+    for index, (rule, bound, active) in enumerate(entries):
+        if kind not in bound.file_kinds or not rule.accepts(path):
+            continue
+        state: bool = active
+        names: set[tuple[str, str | None]] = {(rule.rule.id, None), (rule.rule.id, bound.check.id)}
+        for override in plan.overrides:
+            if not match_glob(path, override.glob):
+                continue
+            if names & {(item.rule_id, item.check_id) for item in override.enable}:
+                state = True
+            if names & {(item.rule_id, item.check_id) for item in override.disable}:
+                state = False
+        if state:
+            chosen.append(index)
+    return tuple(chosen)
+
+
+# Files of the selection tests: (path, kind).
+SELECTION_FILES: tuple[tuple[str, str], ...] = (
+    ("src/a.c", FileKind.C), ("src/main.c", FileKind.C), ("src/gen/b.c", FileKind.C), ("tests/t.c", FileKind.C), ("tests/keep/k.c", FileKind.C),
+    ("tests/keep/k.h", FileKind.H), ("inc/x.h", FileKind.H), ("x.h", FileKind.H), ("lib/c.c", FileKind.C), ("Makefile", FileKind.MAKE), ("notes.txt", "other"),
+)
+
+
+def JT_selection_same_as_reference() -> None:
+    """
+        `CheckSelection.indexes` gives, for every file, the checks of the check-by-check filter (kind, include/exclude,
+        ordered overrides), in increasing order, and `check_enabled_for` agrees with it.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    plan: ActivePlan = _selection_plan()
+    selection: CheckSelection = CheckSelection(plan)
+    Assertion.eq([rule.rule.id for rule in plan.dormant], ["project:demo/preview"], "dormant rule missing")
+    Assertion.eq(len(selection.entries), 6, "entries are not every check")
+    for path, kind in SELECTION_FILES:
+        Assertion.eq(selection.indexes(path, kind), _reference_indexes(plan, path, kind), f"{path} selection differs")
+        for index, (rule, bound, active) in enumerate(selection.entries):
+            if kind in bound.file_kinds and rule.accepts(path):
+                Assertion.eq(plan.check_enabled_for(bound, path, active), index in selection.indexes(path, kind), f"{path} {bound.check.id} enabled differs")
+    ids = lambda path, kind: [f"{selection.entries[index][0].rule.id[13:]}:{selection.entries[index][1].check.id}" for index in selection.indexes(path, kind)]
+    Assertion.eq(ids("src/a.c", FileKind.C), ["sources:one", "sources:two", "stable:one"], "single-check override")
+    Assertion.eq(ids("src/main.c", FileKind.C), ["sources:one", "sources:two", "stable:one", "stable:two"], "later override did not win")
+    Assertion.eq(ids("src/gen/b.c", FileKind.C), ["stable:one"], "exclude ignored")
+    Assertion.eq(ids("tests/t.c", FileKind.C), ["stable:one", "stable:two", "preview:one", "preview:two"], "override on tests")
+    Assertion.eq(ids("tests/keep/k.c", FileKind.C), ["sources:one", "stable:one", "stable:two", "preview:one"], "nested overrides")
+    Assertion.eq((ids("x.h", FileKind.H), ids("inc/x.h", FileKind.H)), (["stable:one", "stable:two"], ["stable:one", "stable:two"]), "include of headers")
+    Assertion.eq(ids("lib/c.c", FileKind.C), ["sources:one", "sources:two"], "include glob matched outside")
+    Assertion.eq((ids("Makefile", FileKind.MAKE), ids("notes.txt", "other")), ([], []), "checks of another kind")
+
+
+def JT_selection_memoised() -> None:
+    """
+        `CheckSelection.indexes` evaluates each (path, kind) once and returns the same tuple afterwards; another kind
+        for the same path is computed apart; a plan without overrides selects by kind and globs only.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    plan: ActivePlan = _selection_plan()
+    selection: CheckSelection = CheckSelection(plan)
+    first: tuple[int, ...] = selection.indexes("src/a.c", FileKind.C)
+    Assertion(selection.indexes("src/a.c", FileKind.C) is first, "selection not memoised")
+    Assertion.eq(selection.indexes("src/a.c", FileKind.H), _reference_indexes(plan, "src/a.c", FileKind.H), "kind not part of the key")
+    Assertion(selection.indexes("src/a.c", FileKind.H) != first, "kinds share a result")
+    plain: ActivePlan = build_plan(CATALOG, ProjectConfig())
+    simple: CheckSelection = CheckSelection(plain)
+    Assertion.eq(simple.indexes("a.c", FileKind.C), tuple(range(len(simple.entries))), "plan without overrides")
+    Assertion.eq(simple.indexes("a.c", "unknown"), (), "unknown kind")
 
 
 # ---------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 
 Code:    sources/rules/primitives/, sources/rules/primitives/registry.py, sources/rules/primitives/base.py
 Plans:   devs/plans/03-rule-system.md, devs/plans/09-performance.md, devs/plans/21-extension-registries.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Recipe for a new check primitive: Python code that rules configure by data (`kind = <name>` in a `[check:*]`).
 Add one only when no existing primitive can express the check with parameters.
@@ -47,6 +47,9 @@ Add one only when no existing primitive can express the check with parameters.
    The result cache keys a file with `sources/analysis/project.py:ProjectContext.dependency_digest`; a read outside
    what the digest covers gives stale cached results. When the needed data is not a fact yet, add it to
    `sources/analysis/facts.py:FileFacts` and to the digest (`devs/docs/sources/analysis.md` §10).
+   A primitive of an addon language that reads other files is covered by the cache only through the frontend's
+   `dependency_digest(path, project)`, which `sources/engine/incremental.py:_addon_digest` adds to the file key:
+   extend that digest with what the primitive reads.
 5. When the findings of the primitive for one file depend on which other files are analysed in the same run, add
    its `(kind, target)` to `sources/engine/incremental.py:FILE_SET_CHECKS` so it is never cached.
 6. When some parameter combinations are invalid, override `validate(self, parameters, check)` and raise

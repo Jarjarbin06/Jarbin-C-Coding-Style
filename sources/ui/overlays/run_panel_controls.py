@@ -21,7 +21,7 @@ CONTROLS: tuple[Control, ...] = (
     Control("check", "max_errors", "run_panel.outcome", "Outcome: Max errors"),
     Control("check", "changed_only", "run_panel.scope", "Scope: Changed since <ref>, ref picker with :staged"),
     Control("check", "baseline", "run_panel.advanced.disabled", "Advanced: Baseline, shown disabled (not available yet)"),
-    Control("check", "parallel", "run_panel.advanced.disabled", "Advanced: Parallel workers, shown disabled (not available yet)"),
+    Control("check", "parallel", "run_panel.advanced.parallel", "Advanced: Parallel workers, auto or a number >= 1 (-p, --parallel)"),
     Control("check", "timeout", "run_panel.advanced.disabled", "Advanced: Timeout, shown disabled (not available yet)"),
     Control("check", "cache", "run_panel.advanced.cache", "Advanced: Cache Directory"),
     Control("check", "no_cache", "run_panel.advanced.cache", "Advanced: Cache Off"),

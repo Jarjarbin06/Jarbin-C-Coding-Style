@@ -82,3 +82,16 @@ class GenerationError(Exception):
         does not exist, a new enum member without text).
         (Exception)
     """
+
+
+class PoolRebuildError(RuntimeError):
+    """
+        A `forkserver` worker of the process pool could not rebuild the run state of the check (plan 26, section
+        5.3): the project changed on disk since the check started, or rebuilding it raised. Sent back to the checking
+        process, which then checks the files of the batch itself. Never shown to the user.
+        (RuntimeError)
+
+        Attributes
+        ----------
+        (none)
+    """

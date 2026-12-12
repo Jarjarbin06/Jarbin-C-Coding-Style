@@ -1,5 +1,6 @@
 import re
 from collections.abc import Iterator, Mapping
+from functools import lru_cache
 from typing import Any
 
 from sources.analysis.source import Line, SourceFile, visual_overflow_index, visual_width
@@ -20,6 +21,30 @@ AFTER_DECLARATIONS_REGION: str = "after:declarations"
 
 # Region value of `blank_lines` for every other line of a function body (one finding per blank line).
 FUNCTION_BODY_REGION: str = "function_body"
+
+# Bytes patterns of `text_regex` kept compiled (one per distinct pattern and flags of the loaded rules).
+BYTES_PATTERN_CACHE_SIZE: int = 256
+
+
+@lru_cache(maxsize=BYTES_PATTERN_CACHE_SIZE)
+def _bytes_pattern(pattern: str, flags: int) -> re.Pattern[bytes]:
+    """
+        Bytes version of a text pattern of `text_regex` (`on = "bytes"`), compiled once per pattern and flags (plan 26,
+        SPEED-06).
+
+        Parameters
+        ----------
+        pattern : str
+            Source of the text pattern.
+        flags : int
+            Flags of the text pattern.
+
+        Returns
+        ----------
+        re.Pattern[bytes]
+            The pattern, encoded with `surrogateescape`, without `re.UNICODE`.
+    """
+    return re.compile(pattern.encode("utf-8", "surrogateescape"), flags & ~re.UNICODE)
 
 
 def _text_files(run: CheckRun) -> Iterator[SourceFile]:
@@ -115,7 +140,7 @@ class TextRegex(Primitive):
                     yield line.number, match.start() + 1, line.number, match.end() + 1, match.group()
             return
         if on == "bytes":
-            raw_pattern: re.Pattern[bytes] = re.compile(pattern.pattern.encode("utf-8", "surrogateescape"), pattern.flags & ~re.UNICODE)
+            raw_pattern: re.Pattern[bytes] = _bytes_pattern(pattern.pattern, pattern.flags)
             for match in raw_pattern.finditer(source.raw):
                 if (anchor == "file_start" and match.start() != 0) or (anchor == "file_end" and match.end() != len(source.raw)):
                     continue

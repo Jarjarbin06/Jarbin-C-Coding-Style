@@ -119,7 +119,7 @@ def JT_run_settings_every_flag_round_trip() -> None:
         rulesets=(("c", "linux"),), only=("jccs:epitech/layout_inside_a_function_scope/*", "jccs:epitech/functions/number_of_lines"),
         overrides=(("jccs:epitech/functions/number_of_lines", "max_lines", "25"),),
         fail_on="major", max_errors=3, cache="directory", cache_dir="build/cache", record_history=True, run_log=True,
-        log_format="json", show_log=True, trace="super", min_severity="major", since_last=True, group_by="rule", top=2, explain=True,
+        log_format="json", show_log=True, trace="super", parallel=4, min_severity="major", since_last=True, group_by="rule", top=2, explain=True,
     )
     parsed: ParsedArguments = _parse(settings.to_argv("/root", session_rulesets=("gnu",)))
     flags: Any = parsed.command
@@ -139,6 +139,7 @@ def JT_run_settings_every_flag_round_trip() -> None:
     Assertion(flags["since_last"].is_called and flags["explain"].is_called, "--since-last --explain")
     Assertion.eq(str(flags["group_by"].value), "rule", "--group-by")
     Assertion.eq(flags["top"].value, 2, "--top")
+    Assertion.eq(flags["parallel"].value, 4, "--parallel")
     listed: RunSettings = RunSettings(scope="list", list_paths=("a.c",), list_nul=True, cache="off", trace="verbose", summary_only=True, group_by="file", explain=True)
     flags = _parse(listed.to_argv("/root")).command
     Assertion(flags["stdin_filelist"].is_called and flags["null"].is_called, "--stdin-filelist --null")
@@ -166,6 +167,7 @@ def JT_run_settings_never_refused() -> None:
         RunSettings(group_by="flat", top=4),
         RunSettings(scope="changed", changed_ref=":staged", paths=("src",)),
         RunSettings(scope="list", list_paths=("x.c",), list_nul=True, trace="super", record_history=True),
+        RunSettings(parallel=1),
     ]
     for settings in combinations:
         arguments: ParsedArguments = _parse(settings.to_argv("/root"))
@@ -209,6 +211,8 @@ def JT_run_settings_errors() -> None:
         Assertion.eq(RunSettings(only=()).errors(root)["only"], "No active rule.", "K12")
         Assertion("max_errors" in RunSettings(max_errors=-1).errors(root), "K10")
         Assertion("top" in RunSettings(top=0).errors(root), "K30")
+        Assertion.eq(RunSettings(parallel=0).errors(root)["parallel"], "Enter a number >= 1, or auto.", "parallel 0")
+        Assertion.eq(RunSettings(parallel=1).errors(root), {}, "parallel 1 refused")
         Assertion.eq(RunSettings(scope="paths", paths=("nope.c",)).errors(root)["paths"], "nope.c: does not exist", "missing path")
         Assertion.eq(RunSettings(scope="paths", paths=("../x",)).errors(root)["paths"], "../x: outside the project", "outside path")
         Assertion("include" in RunSettings(include=(" ",)).errors(root), "empty glob")
@@ -245,8 +249,34 @@ def JT_run_settings_json_round_trip() -> None:
     settings: RunSettings = RunSettings(rulesets=(("c", "gnu"),), only=("jccs:epitech/layout_inside_a_function_scope/*",),
                                         overrides=(("project:a/b", "c", "1"),), top=3, explain=False)
     Assertion.eq(RunSettings.from_dict(json.loads(json.dumps(settings.to_dict()))), settings, "round trip")
-    broken: RunSettings = RunSettings.from_dict({"top": "x", "fail_on": "nope", "scope": 4, "paths": "src", "only": [["layout", "*"]]})
+    broken: RunSettings = RunSettings.from_dict({"top": "x", "fail_on": "nope", "scope": 4, "paths": "src", "only": [["layout", "*"]], "parallel": 0})
     Assertion.eq(broken, RunSettings(), "wrong types accepted")
+    Assertion.eq(RunSettings.from_dict({"parallel": "auto"}).parallel, None, "parallel text accepted")
+    workers: RunSettings = RunSettings(parallel=3)
+    Assertion.eq(RunSettings.from_dict(json.loads(json.dumps(persistable(workers)))), workers, "parallel not persisted")
+
+
+def JT_run_settings_parallel_argv() -> None:
+    """
+        Parallel workers: `auto` (the default) adds nothing to the line; a count adds `--parallel <n>`, never marks
+        the report stale (the worker count never changes the result), and shows in the Advanced summary.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.ui.run_settings import summary
+
+    Assertion("--parallel" not in RunSettings().to_argv(None), "--parallel for auto")
+    argv: tuple[str, ...] = RunSettings(parallel=1).to_argv(None)
+    Assertion(argv[argv.index("--parallel"):argv.index("--parallel") + 2] == ("--parallel", "1") if "--parallel" in argv else False, f"argv: {argv}")
+    Assertion("--parallel 6" in RunSettings(parallel=6).command_line(None), "command line")
+    Assertion.eq(RunSettings(parallel=6).analysis_key(), RunSettings().analysis_key(), "parallel is an analysis field")
+    Assertion.eq(RunSettings(parallel=6).differing(), ["parallel"], "difference")
+    Assertion.eq(RunSettings(parallel=6).reset_field("parallel"), RunSettings(), "reset")
+    Assertion("6 workers" in summary(RunSettings(parallel=6), "advanced"), "summary")
+    Assertion("worker" not in summary(RunSettings(), "advanced"), "summary of auto")
 
 
 def JT_run_settings_restore_drops() -> None:
@@ -555,6 +585,56 @@ def JT_run_panel_invalid_blocks_run() -> None:
         Assertion(any("Run settings invalid: max_errors" in text for text in texts), f"toasts: {texts}")
 
 
+def JT_run_panel_parallel_field() -> None:
+    """
+        The Parallel workers field of the Advanced section shows `auto`; a count adds `--parallel <n>` without making
+        the report stale; `0` or a non-number is refused inline and disables `Run`; `auto` drops the flag.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
+        root: Path = make_project(Path(directory) / "demo")
+        app: Any = make_app(env, root)
+
+        async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
+            from sources.ui.tabs.findings.model import stale_reasons
+
+            await _report(app, pilot)
+            await pilot.press("R")
+            await wait_for(pilot, lambda: type(app.screen).__name__ == "RunPanel")
+            panel: Any = app.screen
+            panel.query_one("#section-advanced").collapsed = False
+            field: Any = panel.query_one("#parallel")
+            facts: dict[str, Any] = {"initial": field.value}
+            field.value = "3"
+            await pilot.pause()
+            facts["argv"] = app.check_argv()
+            facts["stale"] = stale_reasons(app)
+            facts["line"] = str(panel.query_one("#run-command").render())
+            for text in ("0", "two"):
+                field.value = text
+                await pilot.pause()
+                facts[text] = (panel.query_one("#run-run").disabled, str(panel.query_one("#run-error").render()), app.check_argv())
+            field.value = "auto"
+            await pilot.pause()
+            facts["auto"] = (panel.query_one("#run-run").disabled, app.check_argv())
+            return facts
+        facts: dict[str, Any] = run_pilot(app, scenario)
+        Assertion.eq(facts["initial"], "auto", "default value")
+        argv: tuple[str, ...] = facts["argv"]
+        Assertion(argv[argv.index("--parallel") + 1] == "3" if "--parallel" in argv else False, f"argv: {argv}")
+        Assertion("--parallel 3" in facts["line"], f"command line: {facts['line']}")
+        Assertion("run settings changed" not in facts["stale"], f"stale: {facts['stale']}")
+        for text in ("0", "two"):
+            disabled, error, kept = facts[text]
+            Assertion(disabled and "parallel: Enter a number >= 1, or auto." in error, f"{text} accepted: {disabled} {error}")
+            Assertion(kept[kept.index("--parallel") + 1] == "3" if "--parallel" in kept else False, f"invalid value in effect: {kept}")
+        Assertion(not facts["auto"][0] and "--parallel" not in facts["auto"][1], f"auto: {facts['auto']}")
+
+
 def JT_run_panel_reset_all() -> None:
     """
         `F9` with differing fields asks `Reset N run settings to the configuration?`; `Enter` resets (ui/04 2.7).
@@ -591,7 +671,7 @@ def JT_run_panel_reset_all() -> None:
 
 def JT_run_panel_disabled_controls() -> None:
     """
-        Baseline, parallel and timeout are shown disabled with their reason (K31); `Changed since` is disabled
+        Baseline and timeout are shown disabled with their reason (K31); `Changed since` is disabled
         outside git (ui/10 E11).
 
         Returns
@@ -612,7 +692,7 @@ def JT_run_panel_disabled_controls() -> None:
             changed: Any = panel.query_one("#scope-changed")
             return disabled, changed.disabled, str(changed.tooltip)
         disabled, changed, tooltip = run_pilot(app, scenario)
-        Assertion.eq(disabled, [True, True, True], "advanced controls enabled")
+        Assertion.eq(disabled, [True, True], "advanced controls enabled")
         Assertion(changed and ("Not a git work tree" in tooltip or "git is not installed" in tooltip), f"changed scope: {changed} {tooltip}")
 
 

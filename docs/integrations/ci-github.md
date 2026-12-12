@@ -13,6 +13,7 @@ a job summary and downloadable reports.
 - [Flag a rejected project](#flag-a-rejected-project)
 - [Upload SARIF to code scanning](#upload-sarif-to-code-scanning)
 - [Cache results between runs](#cache-results-between-runs)
+- [Use several cores](#use-several-cores)
 - [Use the JCCS action](#use-the-jccs-action)
 - [Limits](#limits)
 - [See also](#see-also)
@@ -249,6 +250,21 @@ from pushes to the default branch only, so pull requests read a cache they could
 
 A cache from another **JCCS** version is cleared on the first run, so it needs no version in its key. Read
 [CI trust model](ci-trust.md#restore-the-cache-from-trusted-runs) before you change where the cache is saved from.
+
+## Use several cores
+
+Since 3.3.0, `jccs check` checks a large project in several worker processes, one per CPU the job may use
+(`--parallel auto`, the default). The report and the exit code do not depend on the number of workers.
+
+- **CPU quota:** **JCCS** counts the CPUs in the affinity mask of the process. A container limited by a CPU time
+  quota only (`docker run --cpus`) still sees every CPU of the host: set `-p` to the quota, such as `-p 2`.
+- **Reproducible timings:** to compare the duration of the check between runs, run it in one process:
+
+  ```bash
+  jccs check --ci -p 1 --report json:jccs.json
+  ```
+
+**GitHub**-hosted runners are virtual machines: every CPU of the machine is usable.
 
 ## Use the JCCS action
 

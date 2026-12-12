@@ -1,6 +1,7 @@
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.analysis.source import build_source_file, detect_file_kind, split_lines, visual_overflow_index, visual_width
+from sources.analysis.source import Line, _new_line, build_source_file, detect_file_kind, split_lines, visual_overflow_index, visual_width
+from sources.constants import EOL_PATTERN
 from sources.enums import FileKind
 from tests.JT.helpers import suite_exit_code
 
@@ -46,6 +47,79 @@ def JT_split_lines_final_newline() -> None:
     lines = split_lines("a\r\nb\rc\n")
     Assertion.eq([line.eol for line in lines], ["\r\n", "\r", "\n"], "invalid ends of line")
     Assertion.eq([line.text for line in lines], ["a", "b", "c"], "invalid line texts")
+
+
+def _reference_lines(text: str) -> tuple[Line, ...]:
+    """
+        Lines of a text built through `EOL_PATTERN` and the dataclass `__init__`: the general path of `split_lines`.
+
+        Parameters
+        ----------
+        text : str
+            Decoded text.
+
+        Returns
+        ----------
+        tuple[Line, ...]
+            The lines, in order.
+    """
+    lines: list[Line] = []
+    start: int = 0
+    for match in EOL_PATTERN.finditer(text):
+        lines.append(Line(len(lines) + 1, start, text[start:match.start()], match.group()))
+        start = match.end()
+    if start < len(text):
+        lines.append(Line(len(lines) + 1, start, text[start:], ""))
+    return tuple(lines)
+
+
+def JT_split_lines_fast_path_same_lines() -> None:
+    """
+        The fast path of `split_lines` (no CR) gives exactly the lines of the general path, and a text with CR still
+        goes through `EOL_PATTERN`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    texts: list[str] = ["", "\n", "\n\n", "a", "a\n", "a\nb", "a\nb\n", "a\n\n\n", "a\nb\n\n  \n", "\tx\n\fy\n",
+                        "int main(void)\n{\n    return 0;\n}\n", "é\nàb\n", "a\r\n", "a\r\nb\r\n", "a\rb\r", "a\r\nb\rc\nd",
+                        "a\r\n\r\n", "\r", "\r\n", "a\n\r\nb\n\n"]
+    for text in texts:
+        lines: tuple[Line, ...] = split_lines(text)
+        Assertion.eq(lines, _reference_lines(text), f"invalid lines for {text!r}")
+        Assertion(all(type(line) is Line for line in lines), f"a line of {text!r} is not a Line")
+        Assertion.eq("".join(line.text + line.eol for line in lines), text, f"the lines of {text!r} lose characters")
+        Assertion.eq([line.number for line in lines], list(range(1, len(lines) + 1)), f"invalid numbers for {text!r}")
+        Assertion(all(text[line.start:line.end] == line.text for line in lines), f"invalid offsets for {text!r}")
+
+
+def JT_new_line_equals_line() -> None:
+    """
+        `_new_line` builds a line equal to `Line(...)`: same fields, equality, hash, properties, still frozen.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    built: Line = _new_line(3, 10, " \tx", "\r\n")
+    normal: Line = Line(3, 10, " \tx", "\r\n")
+    Assertion(type(built) is Line, "_new_line did not build a Line")
+    Assertion.eq(built, normal, "_new_line differs from Line")
+    Assertion.eq(hash(built), hash(normal), "_new_line hashes differently")
+    Assertion.eq((built.number, built.start, built.text, built.eol), (3, 10, " \tx", "\r\n"), "invalid fields")
+    Assertion.eq(built.end, 13, "invalid end")
+    Assertion(not built.is_blank, "a line with text is blank")
+    Assertion(_new_line(1, 0, " \t", "") == Line(1, 0, " \t", "") and _new_line(1, 0, " \t", "").is_blank, "invalid blank line")
+    Assertion.eq(repr(built), repr(normal), "_new_line has another repr")
+    frozen: bool = False
+    try:
+        built.text = "y"  # type: ignore[misc]
+    except AttributeError:
+        frozen = True
+    Assertion(frozen, "a line of _new_line is not frozen")
 
 
 def JT_split_lines_form_feed() -> None:

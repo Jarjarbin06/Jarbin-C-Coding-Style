@@ -39,6 +39,9 @@ class UiOptions:
         prefetch_tabs : bool
             Whether the lazy tabs are mounted in the background once the UI is idle (tests mount them on first show
             only).
+        pool_warning : str | None
+            Why the forkserver of the check workers could not start (`run_ui`, plan 26 section 5.3): the checks run
+            serial; shown as a toast at first paint.
     """
 
     root: Path | None = None
@@ -53,3 +56,4 @@ class UiOptions:
     rulesets: tuple[str, ...] = ()
     startup_doctor: bool = True
     prefetch_tabs: bool = True
+    pool_warning: str | None = None

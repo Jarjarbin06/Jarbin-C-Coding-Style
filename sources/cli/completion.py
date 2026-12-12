@@ -1,6 +1,8 @@
 import configparser
+import importlib.util
+import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from sources.cli.arguments import CommandSpec, FlagSpec, ValueSpec
@@ -10,11 +12,23 @@ from sources.constants import (
     BACKUP_ORIGIN_FILE_NAME,
     BUILTIN_PACKAGE,
     BUILTIN_PRESETS_DIRECTORY,
+    BUILD_INFO_FILE,
     BUILTIN_RULESETS_DIRECTORY,
     CONFIG_FILE_NAME,
+    DEFAULT_GITHUB_API_URL,
+    DEFAULT_PYPI_URL,
+    DISTRIBUTION_NAME,
+    GITHUB_REPOSITORY,
+    INSTALL_ROOT,
     INTERNAL_CODE_PREFIX,
+    JARTEST_SUITE,
     GLOBAL_PRESETS_DIRECTORY_NAME,
+    JOURNAL_DIRECTORY,
+    LATEST_JOURNAL,
+    METHOD_GIT,
+    METHOD_RELEASE,
     NO_PRESET,
+    PIN_LATEST,
     UI_THEME_NAMES,
     PRESET_FILE_SUFFIX,
     PRESET_NAME_PATTERN,
@@ -23,9 +37,12 @@ from sources.constants import (
     PROJECT_DIRECTORY_NAME,
     PROJECT_PACKAGE,
     RULESET_FILE_NAME,
+    SELFTEST_SUITE,
+    WATCH_DEFAULT_DEBOUNCE,
+    WATCH_DEFAULT_INTERVAL,
     WATCH_SHARED_FLAGS,
 )
-from sources.enums import Shell
+from sources.enums import ArgumentType, Shell
 from sources.languages.kinds import VANILLA_KIND_REGISTRY
 
 
@@ -95,6 +112,140 @@ THEME_FLAG_KINDS: dict[str, tuple[str, ...]] = {"theme": (KIND_ENUM_PREFIX + "|"
 # Value kinds of the flags whose values are language names (`rule --create --language`), by flag name: the vanilla
 # languages (addon languages join them when completion embeds addons, plan 18 section 11.9).
 LANGUAGE_FLAG_KINDS: dict[str, tuple[str, ...]] = {"language": (KIND_ENUM_PREFIX + "|".join(VANILLA_KIND_REGISTRY.languages),)}
+
+# Value kind of the argument name of `check -S <rule> <arg> <value>` and `rule --set`: the arguments of the rule typed
+# just before, embedded per rule when the script is generated.
+KIND_RULE_ARGUMENT: str = "rule-argument"
+
+# Value kind of the argument value of `-S` and `rule --set`: the choices of an enum or bool argument, else a message
+# made from its type and bounds.
+KIND_RULE_VALUE: str = "rule-value"
+
+# Value kinds of the flags that set a rule argument, by flag name.
+RULE_ARGUMENT_FLAG_KINDS: dict[str, tuple[str, ...]] = {
+    "override": (KIND_RULE, KIND_RULE_ARGUMENT, KIND_RULE_VALUE),
+    "set": (KIND_RULE, KIND_RULE_ARGUMENT, KIND_RULE_VALUE),
+}
+
+# Value kinds of the flags whose values are rule categories (`rule --category`), by flag name.
+CATEGORY_FLAG_KINDS: dict[str, tuple[str, ...]] = {"category": (KIND_CATEGORY,)}
+
+# Prefix of the kind of a free value, followed by its ID `<command>.<flag>` (`.<index>` after the first value): the
+# shells show its requirement (zsh message, fish description) and offer its suggestions and source candidates.
+KIND_VALUES_PREFIX: str = "values:"
+
+# Source of the candidates of `--parallel`: `auto`, then 1 to the number of CPUs (`nproc`, `getconf`, else 1).
+SOURCE_CPUS: str = "cpus"
+
+# Source of the candidates of `check --rollback`: the fix journals of the project, newest first.
+SOURCE_JOURNAL: str = "journal"
+
+# Source of the candidates of `--changed-only`: the branches and the tags of the git repository.
+SOURCE_GIT_REFS: str = "git-ref"
+
+# Source of the candidates of `history --since`: today's date (`date +%F`).
+SOURCE_TODAY: str = "today"
+
+# Source of the candidates of `update --pin`: the stable release versions of the release source of the installation,
+# fetched with curl or wget (2 s at most) and cached for 10 minutes (RELEASE_ROWS_FUNCTION).
+SOURCE_RELEASES: str = "release"
+
+# Candidates read at completion time, by value ID (only shell commands run; never python or jccs).
+VALUE_SOURCES: dict[str, str] = {
+    "check.parallel": SOURCE_CPUS,
+    "watch.parallel": SOURCE_CPUS,
+    "check.rollback": SOURCE_JOURNAL,
+    "check.changed_only": SOURCE_GIT_REFS,
+    "watch.changed_only": SOURCE_GIT_REFS,
+    "history.since": SOURCE_TODAY,
+    "update.pin": SOURCE_RELEASES,
+}
+
+# Fixed suggestions of a git ref, offered before the branches and the tags.
+GIT_REF_SUGGESTIONS: tuple[tuple[str, str], ...] = ((":staged", "the staged changes (index)"), ("HEAD", "the last commit"), ("HEAD~1", "the commit before it"))
+
+# Fixed suggestions of free values, by value ID: (value, description) pairs, offered before the source candidates.
+VALUE_SUGGESTIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    "check.rollback": ((LATEST_JOURNAL, "the most recent fix journal"),),
+    "update.pin": ((PIN_LATEST, "the latest release of the channel"),),
+    "check.changed_only": GIT_REF_SUGGESTIONS,
+    "watch.changed_only": GIT_REF_SUGGESTIONS,
+    "watch.interval": ((f"{WATCH_DEFAULT_INTERVAL:g}", "default"), *((value, "") for value in ("0.1", "0.2", "1", "2", "5", "10"))),
+    "watch.debounce": ((f"{WATCH_DEFAULT_DEBOUNCE:g}", "default"), *((value, "") for value in ("0", "0.5", "1", "2", "5"))),
+    "history.since": (("30m", "30 minutes"), ("12h", "12 hours"), ("1d", "1 day"), ("7d", "1 week"), ("2w", "2 weeks"), ("30d", "30 days")),
+}
+
+# Value ID of `jccs test --filter` (completed with the self-test groups and, in a development checkout, the JarTest
+# groups).
+TEST_FILTER_VALUE: str = "test.filter"
+
+# Value ID of `jccs addons --filter` (completed with the test groups of the addons embedded in the script).
+ADDON_FILTER_VALUE: str = "addons.filter"
+
+# Top-level groups of the self-test (`selftest/<group>/...`, sources/selftest/cases.py).
+SELFTEST_FILTER_GROUPS: tuple[str, ...] = ("environment", "rules", "golden")
+
+# Release source of an installation installed from PyPI (or of unknown origin): the PyPI JSON API.
+RELEASES_PYPI: str = "pypi"
+
+# Release source of a standalone binary: the GitHub releases API.
+RELEASES_GITHUB: str = "github"
+
+# Release source of a git checkout: the tags of its `origin` remote.
+RELEASES_GIT: str = "git"
+
+# Sort of the release versions, newest first, each once (`sort -u` compares the three keys).
+RELEASE_SORT: str = "sort -t. -k1,1nr -k2,2nr -k3,3nr -u"
+
+# URL of the release list of a release source, as `jccs update` reads it: (environment variable that replaces the
+# base URL, default base URL, path). A git checkout reads the tags of its remote instead.
+RELEASE_URLS: dict[str, tuple[str, str, str]] = {
+    RELEASES_PYPI: ("JCCS_PYPI_URL", DEFAULT_PYPI_URL, f"/{DISTRIBUTION_NAME}/json"),
+    RELEASES_GITHUB: ("JCCS_GITHUB_API_URL", DEFAULT_GITHUB_API_URL, f"/repos/{GITHUB_REPOSITORY}/releases?per_page=100"),
+}
+
+# Shell pipelines listing the stable release versions (`x.y.z`; pre-releases do not match), by release source;
+# `__DOWNLOAD__` is the download function of the shell, `$url` the URL of RELEASE_URLS and `__ROOT__` the quoted
+# installation root.
+RELEASE_PIPELINES: dict[str, str] = {
+    RELEASES_PYPI: (
+        '__DOWNLOAD__ "$url"'
+        r""" | grep -o '"[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*"[[:space:]]*:[[:space:]]*\[' | sed 's/^"\([^"]*\)".*/\1/' | """ + RELEASE_SORT
+    ),
+    RELEASES_GITHUB: (
+        '__DOWNLOAD__ "$url"'
+        r""" | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[vV]\{0,1\}[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*"'"""
+        r""" | sed 's/.*"[vV]\{0,1\}\([0-9.]*\)"$/\1/' | """ + RELEASE_SORT
+    ),
+    RELEASES_GIT: (
+        "GIT_TERMINAL_PROMPT=0 timeout 2 git -C __ROOT__ ls-remote --tags --refs origin 2>/dev/null"
+        r""" | sed -n 's#.*refs/tags/[vV]\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$#\1#p' | """ + RELEASE_SORT
+    ),
+}
+
+# Requirement suffix shown by zsh when the release versions cannot be fetched.
+RELEASES_FAILED: str = " (failed to fetch versions: offline?)"
+
+# Suite of the addon tests in `jccs addons --test` IDs (`addons/<name>/...`, sources/addons/selftest.py).
+ADDON_TEST_SUITE: str = "addons"
+
+# Groups of the tests of one addon (`addons/<name>/<group>/...`, sources/addons/selftest.py).
+ADDON_TEST_GROUPS: tuple[str, ...] = ("manifest", "rules", "selftest")
+
+# Requirement of a rule argument value, by argument type (bounds and choices are added when the rule has them).
+ARGUMENT_TYPE_REQUIREMENTS: dict[ArgumentType, str] = {
+    ArgumentType.INT: "integer",
+    ArgumentType.FLOAT: "number",
+    ArgumentType.BOOL: "true or false",
+    ArgumentType.STR: "text",
+    ArgumentType.ENUM: "one of the choices",
+    ArgumentType.REGEX: "regular expression",
+    ArgumentType.LIST: "comma-separated list",
+    ArgumentType.GLOB: "glob",
+    ArgumentType.PATH: "path",
+    ArgumentType.TEMPLATE: "template",
+    ArgumentType.WORD_SET: "comma-separated words, or file:<path>",
+}
 
 # Separator of the fields of a description row ("words<TAB>hint<TAB>description") in the bash and zsh scripts.
 ROW_SEPARATOR: str = "\t"
@@ -187,6 +338,8 @@ class FlagCompletion:
         group : str
             Group the flag is listed under ("" for the flags of the command itself, "check" for the `check` flags
             `watch` reuses, "global" for the flags inherited from the program).
+        requirements : tuple[str, ...]
+            What a valid value looks like, for each value (`ValueSpec.requirement_text`).
     """
 
     tokens: tuple[str, ...]
@@ -195,6 +348,7 @@ class FlagCompletion:
     variadic: bool
     hint: str = ""
     group: str = ""
+    requirements: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -309,11 +463,39 @@ def _flag(flag: FlagSpec) -> FlagCompletion:
         description=flag.description.rstrip("."),
         kinds=(
             BACKUP_FLAG_KINDS.get(flag.name) or PRESET_FLAG_KINDS.get(flag.name) or THEME_FLAG_KINDS.get(flag.name)
-            or RULESET_FLAG_KINDS.get(flag.name) or LANGUAGE_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values)
+            or RULESET_FLAG_KINDS.get(flag.name) or LANGUAGE_FLAG_KINDS.get(flag.name) or RULE_ARGUMENT_FLAG_KINDS.get(flag.name)
+            or CATEGORY_FLAG_KINDS.get(flag.name) or tuple(_value_kind(value) for value in flag.values)
         ),
         variadic=flag.variadic,
         hint=" ".join(_value_hint(value) for value in flag.values) + ("..." if flag.variadic and flag.values else ""),
+        requirements=tuple(value.requirement_text for value in flag.values),
     )
+
+
+def _free_values(flag: FlagCompletion, command: str, name: str) -> FlagCompletion:
+    """
+        Give each free value of a flag (KIND_TEXT) its value ID, so that the shells show its requirement and offer its
+        suggestions: `values:<command>.<flag>`, then `.<index>` for the values after the first one.
+
+        Parameters
+        ----------
+        flag : FlagCompletion
+            The flag.
+        command : str
+            Its command.
+        name : str
+            Its name.
+
+        Returns
+        ----------
+        FlagCompletion
+            The flag, its free values replaced by value kinds.
+    """
+    kinds: tuple[str, ...] = tuple(
+        KIND_VALUES_PREFIX + _safe(f"{command}.{name}" + (f".{index}" if index else "")) if kind == KIND_TEXT else kind
+        for index, kind in enumerate(flag.kinds)
+    )
+    return replace(flag, kinds=kinds)
 
 
 def _addon_kinds(flag: FlagCompletion, command: str, name: str, addons: CompletionAddons) -> FlagCompletion:
@@ -365,9 +547,15 @@ def collect_commands(root: CommandSpec, addons: CompletionAddons = NO_ADDONS) ->
     for chain in root.walk():
         command: CommandSpec = chain[-1]
         group, shared = SHARED_FLAG_GROUPS.get(command.name, ("", ()))
-        flags: list[FlagCompletion] = [_addon_kinds(replace(_flag(flag), group=group if flag.name in shared else ""), command.name, flag.name, addons) for flag in command.flags]
+        flags: list[FlagCompletion] = [
+            _free_values(_addon_kinds(replace(_flag(flag), group=group if flag.name in shared else ""), command.name, flag.name, addons), command.name, flag.name)
+            for flag in command.flags
+        ]
         for ancestor in chain[:-1]:
-            flags.extend(replace(_flag(flag), group=GLOBAL_FLAG_GROUP) for flag in ancestor.flags if flag.inherited and not command.find_flag(flag.tokens[0]))
+            flags.extend(
+                _free_values(replace(_flag(flag), group=GLOBAL_FLAG_GROUP), ancestor.name, flag.name)
+                for flag in ancestor.flags if flag.inherited and not command.find_flag(flag.tokens[0])
+            )
         commands.append(CommandCompletion(
             name=_safe(command.name),
             description=command.description.rstrip("."),
@@ -380,6 +568,27 @@ def collect_commands(root: CommandSpec, addons: CompletionAddons = NO_ADDONS) ->
             ),
         ))
     return tuple(commands)
+
+
+@dataclass(frozen=True, slots=True)
+class ArgumentCompletion:
+    """
+        What the shells offer for one argument of a rule (`check -S <rule> <arg> <value>`, `rule --set`).
+        (dataclass)
+
+        Attributes
+        ----------
+        name : str
+            Argument name (`max_lines`).
+        choices : tuple[str, ...]
+            Values offered: the choices of an enum, `true` and `false` for a bool, else none.
+        requirement : str
+            What a valid value looks like, from the type and the bounds (`integer >= 1`).
+    """
+
+    name: str
+    choices: tuple[str, ...]
+    requirement: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -397,11 +606,14 @@ class RuleCompletion:
             that code (`C-G1` of `jccs:make` after `C-G1` of `jccs:epitech`: the code selects both).
         title : str
             One-line title.
+        arguments : tuple[ArgumentCompletion, ...]
+            Arguments of the rule, in file order (not compared: two rules are the same rule by ID, code and title).
     """
 
     rule_id: str
     code: str
     title: str
+    arguments: tuple[ArgumentCompletion, ...] = field(default=(), compare=False)
 
     @property
     def words(self) -> tuple[str, ...]:
@@ -529,6 +741,98 @@ def builtin_code_prefixes() -> list[str]:
     return code_prefixes(_set_folders())
 
 
+def _number(text: str) -> str:
+    """
+        Render a bound read from a rule file (`1`, `0.5`).
+
+        Parameters
+        ----------
+        text : str
+            The bound as written.
+
+        Returns
+        ----------
+        str
+            The bound without a useless `.0`, or "" when it is not a number.
+    """
+    try:
+        return f"{float(text):g}"
+    except ValueError:
+        return ""
+
+
+def argument_requirement(kind: ArgumentType, minimum: str = "", maximum: str = "", choices: tuple[str, ...] = (), item: ArgumentType | None = None) -> str:
+    """
+        Requirement of a rule argument value, from its type, bounds and choices (`integer >= 1`, `number, 0 to 1`,
+        `comma-separated list of integer >= 0`).
+
+        Parameters
+        ----------
+        kind : ArgumentType
+            Type of the argument.
+        minimum : str
+            Smallest value as written in the rule file, or "".
+        maximum : str
+            Largest value as written in the rule file, or "".
+        choices : tuple[str, ...]
+            Choices of an enum (or of the items of a list).
+        item : ArgumentType | None
+            Type of the items of a list.
+
+        Returns
+        ----------
+        str
+            The requirement.
+    """
+    if kind is ArgumentType.LIST:
+        return f"{ARGUMENT_TYPE_REQUIREMENTS[kind]} of {argument_requirement(item or ArgumentType.STR, minimum, maximum, choices)}"
+    text: str = ARGUMENT_TYPE_REQUIREMENTS.get(kind, kind.value)
+    low, high = _number(minimum), _number(maximum)
+    if kind in (ArgumentType.INT, ArgumentType.FLOAT):
+        if low and high:
+            return f"{text}, {low} to {high}"
+        if low or high:
+            return f"{text} {'>=' if low else '<='} {low or high}"
+    if kind is ArgumentType.ENUM and choices:
+        return "one of " + ", ".join(choices)
+    return text
+
+
+def rule_arguments(parser: configparser.ConfigParser) -> tuple[ArgumentCompletion, ...]:
+    """
+        Arguments of a rule file (`[argument:<name>]` sections): name, offered values and requirement. Unsafe names
+        and choices are skipped (they would reach the scripts).
+
+        Parameters
+        ----------
+        parser : configparser.ConfigParser
+            The parsed rule file.
+
+        Returns
+        ----------
+        tuple[ArgumentCompletion, ...]
+            The arguments, in file order.
+    """
+    arguments: list[ArgumentCompletion] = []
+    for section in parser.sections():
+        if not section.startswith("argument:") or not SAFE_WORD_PATTERN.fullmatch(name := section[len("argument:"):]):
+            continue
+        try:
+            kind: ArgumentType = ArgumentType(parser.get(section, "type", fallback="").strip())
+            item: ArgumentType | None = ArgumentType(parser.get(section, "item_type").strip()) if parser.has_option(section, "item_type") else None
+        except ValueError:
+            continue
+        raw: str = parser.get(section, "choices", fallback="")
+        choices: tuple[str, ...] = tuple(word.strip() for word in re.split(r"[,\n]", raw) if word.strip())
+        if not all(SAFE_WORD_PATTERN.fullmatch(choice) for choice in choices):
+            continue
+        offered: tuple[str, ...] = choices if kind is ArgumentType.ENUM else ("true", "false") if kind is ArgumentType.BOOL else ()
+        minimum: str = parser.get(section, "min", fallback="").strip()
+        maximum: str = parser.get(section, "max", fallback="").strip()
+        arguments.append(ArgumentCompletion(name, offered, argument_requirement(kind, minimum, maximum, choices, item)))
+    return tuple(arguments)
+
+
 def set_rules(package: str, folders: list[Path], offered: set[str] | None = None) -> tuple[RuleCompletion, ...]:
     """
         Rules of a list of set folders of one package, from the rule files: qualified ID, code and title, by set
@@ -569,11 +873,11 @@ def set_rules(package: str, folders: list[Path], offered: set[str] | None = None
                 code = rule_id
             match: re.Match[str] | None = re.fullmatch(r"([A-Za-z-]*?)(\d+)", code)
             order: tuple[object, ...] = (folder.name, 1, code, 0) if match is None else (folder.name, 0, match.group(1), int(match.group(2)))
-            rules.append((order, RuleCompletion(rule_id, code, title)))
+            rules.append((order, RuleCompletion(rule_id, code, title, rule_arguments(parser))))
     seen: set[str] = offered if offered is not None else set()
     details: list[RuleCompletion] = []
     for _, rule in sorted(rules, key=lambda item: item[0]):
-        details.append(rule if rule.code not in seen else RuleCompletion(rule.rule_id, rule.rule_id, rule.title))
+        details.append(rule if rule.code not in seen else replace(rule, code=rule.rule_id))
         seen.add(rule.code)
     return tuple(details)
 
@@ -694,9 +998,191 @@ def completion_rules(addons: "CompletionAddons") -> tuple[RuleCompletion, ...]:
     offered: set[str] = {rule.code for rule in builtin}
     extra: list[RuleCompletion] = []
     for rule in addons.rules:
-        extra.append(rule if rule.code not in offered else RuleCompletion(rule.rule_id, rule.rule_id, rule.title))
+        extra.append(rule if rule.code not in offered else replace(rule, code=rule.rule_id))
         offered.add(rule.code)
     return (*builtin, *extra)
+
+
+def jartest_groups(root: Path = INSTALL_ROOT) -> tuple[str, ...]:
+    """
+        Groups of the development JarTest suite `jccs test` runs (`jartest/<GROUP>/...`), read from the file names of
+        `tests/JT/` without importing them; none when this installation has no `tests/` (a wheel) or no JarTest.
+
+        Parameters
+        ----------
+        root : Path
+            JCCS installation root.
+
+        Returns
+        ----------
+        tuple[str, ...]
+            The group names (`APPLICATION`, `Constants`), sorted.
+    """
+    if not (root / "tests" / "__main__.py").is_file() or importlib.util.find_spec("jarbin_toolkit_jartest") is None:
+        return ()
+    names: set[str] = {path.stem.removeprefix("JT_").removeprefix("JCCS_") for path in (root / "tests" / "JT").glob("JT_*.py")}
+    return tuple(sorted(name for name in names if SAFE_WORD_PATTERN.fullmatch(name)))
+
+
+def release_method(root: Path = INSTALL_ROOT, build_file: Path = BUILD_INFO_FILE) -> str:
+    """
+        Release source `jccs update` uses for this installation, read without the update code: the tags of the remote
+        for a git checkout, the GitHub releases for a standalone binary (`build_info.json` source `github-release`),
+        else PyPI.
+
+        Parameters
+        ----------
+        root : Path
+            JCCS installation root.
+        build_file : Path
+            build_info.json location.
+
+        Returns
+        ----------
+        str
+            RELEASES_GIT, RELEASES_GITHUB or RELEASES_PYPI.
+    """
+    if (root / ".git").exists():
+        return RELEASES_GIT
+    try:
+        source: object = json.loads(build_file.read_text(encoding="utf-8")).get("source")
+    except (OSError, ValueError, AttributeError):
+        source = None
+    return RELEASES_GITHUB if source == METHOD_RELEASE else RELEASES_PYPI
+
+
+def _release_functions(method: str, fish: bool) -> list[str]:
+    """
+        Functions fetching the release versions of `update --pin` for one release source: the download function
+        (curl, else wget, 2 s at most), the fetch pipeline, and the cache of 10 minutes in
+        `${XDG_CACHE_HOME:-~/.cache}/jccs/releases-<source>` (a failure is remembered for one minute).
+
+        Parameters
+        ----------
+        method : str
+            Release source (`release_method`).
+        fish : bool
+            Whether the functions are written for fish (else bash and zsh).
+
+        Returns
+        ----------
+        list[str]
+            Script lines.
+    """
+    pipeline: str = RELEASE_PIPELINES[method].replace("__ROOT__", (_fish_quote if fish else _sh_quote)(str(INSTALL_ROOT)))
+    template: str = FISH_RELEASE_FUNCTIONS if fish else RELEASE_ROWS_FUNCTION
+    if method in RELEASE_URLS:
+        variable, default, path = RELEASE_URLS[method]
+        url: str = (f"    set -l url {_fish_quote(default)}\n    set -q {variable}; and test -n \"${variable}\"; and set url ${variable}\n    set url \"$url\"{_fish_quote(path)}"
+                    if fish else f"    local url=\"${{{variable}:-{default}}}\"{_sh_quote(path)}")
+    else:
+        url = "    command -v timeout >/dev/null 2>&1; or return 1" if fish else "    command -v timeout >/dev/null 2>&1 || return 1"
+    text: str = (template.replace("__URL__", url).replace("__PIPELINE__", pipeline.replace("__DOWNLOAD__", "__jccs_download" if fish else "_jccs_download"))
+                 .replace("__CACHE__", f"releases-{method}"))
+    return text.strip("\n").split("\n")
+
+
+def value_suggestions(value_id: str, addons: CompletionAddons = NO_ADDONS) -> tuple[tuple[str, str], ...]:
+    """
+        Fixed suggestions of a free value, written in the script: VALUE_SUGGESTIONS, the test groups of
+        `test --filter` and the test groups of the embedded addons for `addons --filter`.
+
+        Parameters
+        ----------
+        value_id : str
+            Value ID (`watch.interval`).
+        addons : CompletionAddons
+            Installed addons embedded in the script.
+
+        Returns
+        ----------
+        tuple[tuple[str, str], ...]
+            (value, description) pairs, in display order.
+    """
+    if value_id == TEST_FILTER_VALUE:
+        jartest: tuple[str, ...] = jartest_groups()
+        return (
+            (SELFTEST_SUITE, "every self-test"),
+            *((f"{SELFTEST_SUITE}/{group}", "self-test group") for group in SELFTEST_FILTER_GROUPS),
+            *(((JARTEST_SUITE, "every development test"),) if jartest else ()),
+            *((f"{JARTEST_SUITE}/{group}", "JarTest group") for group in jartest),
+        )
+    if value_id == ADDON_FILTER_VALUE:
+        return tuple(
+            row for name in addons.names
+            for row in ((f"{ADDON_TEST_SUITE}/{name}", "every test of the addon"), *((f"{ADDON_TEST_SUITE}/{name}/{group}", "test group") for group in ADDON_TEST_GROUPS))
+        )
+    return VALUE_SUGGESTIONS.get(value_id, ())
+
+
+def value_groups(commands: tuple[CommandCompletion, ...], addons: CompletionAddons = NO_ADDONS) -> list[tuple[tuple[str, ...], str, str, tuple[tuple[str, str], ...]]]:
+    """
+        Free values of every flag, grouped when they share their requirement, source and suggestions (one `case`
+        branch each).
+
+        Parameters
+        ----------
+        commands : tuple[CommandCompletion, ...]
+            The commands.
+        addons : CompletionAddons
+            Installed addons embedded in the script.
+
+        Returns
+        ----------
+        list[tuple[tuple[str, ...], str, str, tuple[tuple[str, str], ...]]]
+            (value IDs, requirement, source or "", suggestions) groups, in flag order.
+    """
+    groups: dict[tuple[str, str, tuple[tuple[str, str], ...]], list[str]] = {}
+    for command in commands:
+        for flag in command.flags:
+            for kind, requirement in zip(flag.kinds, flag.requirements):
+                if not kind.startswith(KIND_VALUES_PREFIX):
+                    continue
+                value_id: str = kind[len(KIND_VALUES_PREFIX):]
+                ids: list[str] = groups.setdefault((requirement, VALUE_SOURCES.get(value_id, ""), value_suggestions(value_id, addons)), [])
+                if value_id not in ids:
+                    ids.append(value_id)
+    return [(tuple(ids), requirement, source, suggestions) for (requirement, source, suggestions), ids in groups.items()]
+
+
+def rule_argument_groups(rules: tuple[RuleCompletion, ...]) -> list[tuple[tuple[str, ...], tuple[ArgumentCompletion, ...]]]:
+    """
+        Arguments of the rules that have some, grouped by identical argument lists (one `case` branch each, which keeps
+        the scripts small).
+
+        Parameters
+        ----------
+        rules : tuple[RuleCompletion, ...]
+            The rules.
+
+        Returns
+        ----------
+        list[tuple[tuple[str, ...], tuple[ArgumentCompletion, ...]]]
+            (words selecting the rules, arguments) pairs, in rule order.
+    """
+    groups: dict[tuple[ArgumentCompletion, ...], list[str]] = {}
+    for rule in rules:
+        if rule.arguments:
+            groups.setdefault(rule.arguments, []).extend(_safe(word) for word in rule.words)
+    return [(tuple(words), arguments) for arguments, words in groups.items()]
+
+
+def _argument_row(argument: ArgumentCompletion) -> str:
+    """
+        Unquoted description row of a rule argument: "name<TAB><choices><TAB>requirement".
+
+        Parameters
+        ----------
+        argument : ArgumentCompletion
+            The argument.
+
+        Returns
+        ----------
+        str
+            The row (the hint is empty without choices).
+    """
+    hint: str = "<" + "|".join(argument.choices) + ">" if argument.choices else ""
+    return ROW_SEPARATOR.join((argument.name, hint, argument.requirement))
 
 
 def _plural(count: int) -> str:
@@ -849,6 +1335,11 @@ def _row_functions(prefix: str, commands: tuple[CommandCompletion, ...], rules: 
     lines.extend([f"{prefix}_code_rows() {{", f"    {prefix}_rule_rows", f"    printf '%s\\n' {internal_rows}", "}", ""])
     set_rows: str = " ".join(_row(f"{_safe(name)} {_safe(language)}={name}", "", f"{language}: {title}") for name, language, title in (*builtin_ruleset_rows(), *addons.rulesets))
     lines.extend([f"{prefix}_ruleset_rows() {{", f"    printf '%s\\n' {set_rows or chr(39) + chr(39)}", "}", ""])
+    lines.extend([f"{prefix}_rule_arguments() {{", '    case "$1" in'])
+    for words, arguments in rule_argument_groups(rules):
+        patterns: str = "|".join(_sh_quote(word) for word in words)
+        lines.append(f"        {patterns}) printf '%s\\n' {' '.join(_sh_quote(_argument_row(argument)) for argument in arguments)} ;;")
+    lines.extend(["        *) ;;", "    esac", "}", ""])
     return lines
 
 
@@ -910,6 +1401,21 @@ def _shared_functions(prefix: str, commands: tuple[CommandCompletion, ...], addo
         .replace("__NONE__", _safe(NO_PRESET))
     )
     lines.extend(preset_rows.strip("\n").split("\n"))
+    lines.append("")
+    lines.extend([f"{prefix}_values() {{", '    case "$1" in'])
+    for ids, requirement, source, suggestions in value_groups(commands, addons):
+        rows: str = " ".join(_row(value, "", description) for value, description in suggestions)
+        lines.append(f"        {'|'.join(ids)}) {prefix}_value_rows \"$2\" {_sh_quote(requirement)} {_sh_quote(source)}{' ' + rows if rows else ''} ;;")
+    lines.extend(["        *) printf '%s\\n' value ;;", "    esac", "}", ""])
+    value_rows: str = (
+        VALUE_ROWS_FUNCTION.replace("_jccs_", f"{prefix}_")
+        .replace("__PROJECT__", _safe(PROJECT_DIRECTORY_NAME))
+        .replace("__JOURNALS__", _safe(JOURNAL_DIRECTORY))
+        .replace("__FAILED__", RELEASES_FAILED)
+    )
+    lines.extend(value_rows.strip("\n").split("\n"))
+    lines.append("")
+    lines.extend(line.replace("_jccs_", f"{prefix}_") for line in _release_functions(release_method(), fish=False))
     lines.append("")
     custom_rows: str = (
         CUSTOM_RULE_ROWS_FUNCTION.replace("_jccs_", f"{prefix}_")
@@ -1054,6 +1560,166 @@ _jccs_custom_rule_rows() {
 """
 
 
+# Rows of a free value (bash and zsh): `_jccs_value_rows <mode> <requirement> <source> <row>...` prints the
+# requirement when the mode is `message`, else the fixed rows then the candidates of the source, read at completion
+# time with shell commands only: `cpus` (`auto`, then 1 to the number of CPUs, also shown in the requirement),
+# `journal` (the fix journals of the nearest project holding `.JCCS/`, newest first), `git-ref` (branches and tags)
+# and `today` (today's date).
+VALUE_ROWS_FUNCTION: str = r"""
+_jccs_value_rows() {
+    local mode=$1 message=$2 source=$3 count index root entry id ids=
+    shift 3
+    if [ "$source" = cpus ]; then
+        count=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null)
+        case "$count" in ''|*[!0-9]*|0) count=1 ;; esac
+        if [ "$mode" = message ]; then
+            if [ "$count" -eq 1 ]; then printf '%s (1 CPU)\n' "$message"; else printf '%s (%s CPUs)\n' "$message" "$count"; fi
+            return 0
+        fi
+        printf 'auto\t\t%s\n' 'one worker per usable CPU'
+        index=1
+        while [ "$index" -le "$count" ]; do
+            printf '%s\t\t\n' "$index"
+            index=$((index + 1))
+        done
+        return 0
+    fi
+    if [ "$mode" = message ]; then
+        if [ "$source" = release ] && ! _jccs_releases >/dev/null; then message="$message__FAILED__"; fi
+        printf '%s\n' "$message"
+        return 0
+    fi
+    if [ "$#" -gt 0 ]; then printf '%s\n' "$@"; fi
+    case "$source" in
+        release) _jccs_releases | while IFS= read -r id; do printf '%s\t\t%s\n' "$id" release; done ;;
+        today) printf '%s\t\t%s\n' "$(date +%F)" today ;;
+        git-ref)
+            git for-each-ref --format='%(refname:short)%09%09branch' refs/heads 2>/dev/null
+            git for-each-ref --format='%(refname:short)%09%09tag' refs/tags 2>/dev/null
+            ;;
+        journal)
+            if [ -n "${ZSH_VERSION-}" ]; then setopt localoptions nullglob; fi
+            root=$PWD
+            while [ ! -d "$root/__PROJECT__" ]; do
+                [ "$root" != / ] && [ -n "$root" ] || return 0
+                root=${root%/*}
+                [ -n "$root" ] || root=/
+            done
+            for entry in "$root/__PROJECT__/__JOURNALS__"/*; do
+                [ -d "$entry" ] || continue
+                id=${entry##*/}
+                case "$id" in
+                    [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+                    *) continue ;;
+                esac
+                ids="$id"$'\t\t'"${id:0:4}-${id:4:2}-${id:6:2} ${id:9:2}:${id:11:2}:${id:13:2} UTC"$'\n'"$ids"
+            done
+            printf '%s' "$ids"
+            ;;
+    esac
+}
+
+_jccs_rule_value() {
+    local mode=$1 line hint text rest choice
+    while IFS= read -r line; do
+        case "$line" in "$3"$'\t'*) ;; *) continue ;; esac
+        hint=${line#*$'\t'}
+        text=${hint#*$'\t'}
+        hint=${hint%%$'\t'*}
+        if [ "$mode" = message ]; then printf '%s: %s\n' "$3" "$text"; return 0; fi
+        rest=${hint#'<'}
+        rest=${rest%'>'}
+        while [ -n "$rest" ]; do
+            choice=${rest%%'|'*}
+            printf '%s\t\t\n' "$choice"
+            [ "$rest" != "$choice" ] || break
+            rest=${rest#*'|'}
+        done
+        return 0
+    done < <(_jccs_rule_arguments "$2")
+    if [ "$mode" = message ]; then printf '%s\n' 'value of the argument'; fi
+}
+"""
+
+
+# Release versions of `update --pin` (bash and zsh), newest first: `_jccs_releases` prints the cached list when it is
+# less than 10 minutes old, else fetches it (`_jccs_fetch_releases`: `__URL__` and `__PIPELINE__` come from
+# RELEASE_URLS and RELEASE_PIPELINES) and caches it; it fails, printing nothing, when the list cannot be fetched, and
+# remembers the failure for one minute so that the next Tab does not wait again. No error is ever printed.
+RELEASE_ROWS_FUNCTION: str = r"""
+_jccs_download() {
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsS --max-time 2 -- "$1" 2>/dev/null
+    elif command -v wget >/dev/null 2>&1; then
+        wget -q -T 2 -t 1 -O - -- "$1" 2>/dev/null
+    else
+        return 1
+    fi
+}
+
+_jccs_fetch_releases() {
+__URL__
+    __PIPELINE__
+}
+
+_jccs_releases() {
+    local dir=${XDG_CACHE_HOME:-${HOME-}/.cache}/jccs list
+    local file=$dir/__CACHE__
+    if [ -f "$file" ] && [ -n "$(find "$file" -mmin -10 2>/dev/null)" ]; then cat "$file"; return 0; fi
+    if [ -f "$file.failed" ] && [ -n "$(find "$file.failed" -mmin -1 2>/dev/null)" ]; then return 1; fi
+    list=$(_jccs_fetch_releases 2>/dev/null)
+    if [ -z "$list" ]; then
+        mkdir -p "$dir" 2>/dev/null && : > "$file.failed" 2>/dev/null
+        return 1
+    fi
+    if mkdir -p "$dir" 2>/dev/null; then printf '%s\n' "$list" > "$file" 2>/dev/null; rm -f "$file.failed"; fi
+    printf '%s\n' "$list"
+}
+"""
+
+
+# Fish version of RELEASE_ROWS_FUNCTION.
+FISH_RELEASE_FUNCTIONS: str = r"""
+function __jccs_download
+    if command -q curl
+        curl -fsS --max-time 2 -- $argv[1] 2>/dev/null
+    else if command -q wget
+        wget -q -T 2 -t 1 -O - -- $argv[1] 2>/dev/null
+    else
+        return 1
+    end
+end
+
+function __jccs_fetch_releases
+__URL__
+    __PIPELINE__
+end
+
+function __jccs_releases
+    set -l dir $HOME/.cache/jccs
+    set -q XDG_CACHE_HOME; and test -n "$XDG_CACHE_HOME"; and set dir $XDG_CACHE_HOME/jccs
+    set -l file $dir/__CACHE__
+    if test -f $file; and test -n "$(find $file -mmin -10 2>/dev/null)"
+        cat $file
+        return 0
+    end
+    if test -f $file.failed; and test -n "$(find $file.failed -mmin -1 2>/dev/null)"
+        return 1
+    end
+    set -l list (__jccs_fetch_releases 2>/dev/null)
+    if test (count $list) -eq 0
+        mkdir -p $dir 2>/dev/null; and touch $file.failed 2>/dev/null
+        return 1
+    end
+    if mkdir -p $dir 2>/dev/null
+        printf '%s\n' $list >$file 2>/dev/null
+        rm -f $file.failed
+    end
+    printf '%s\n' $list
+end
+"""
+
+
 # Fish version of CUSTOM_RULE_ROWS_FUNCTION: the custom rules of the project, read only when the token being
 # completed names one (`project:...`, or an upper-case code prefix no built-in ruleset uses).
 FISH_CUSTOM_RULES_FUNCTION: str = r"""
@@ -1126,6 +1792,75 @@ end
 """
 
 
+# Fish helpers of the free values and of the rule arguments: `__jccs_after <distance> <token>...` tells whether the
+# word <distance> words before the cursor is one of the tokens (the second and third values of `-S`),
+# `__jccs_value_source` prints the candidates read at completion time (see VALUE_ROWS_FUNCTION), and
+# `__jccs_rule_arguments` / `__jccs_rule_values` read the arguments of the rule typed before (`__jccs_rule_argument_data`).
+FISH_VALUE_FUNCTIONS: str = r"""
+function __jccs_after
+    set -l tokens (commandline -opc)
+    test (count $tokens) -ge $argv[1]; or return 1
+    set -l index -$argv[1]
+    contains -- $tokens[$index] $argv[2..-1]
+end
+
+function __jccs_value_source
+    switch $argv[1]
+        case cpus
+            set -l count (nproc 2>/dev/null; or getconf _NPROCESSORS_ONLN 2>/dev/null)
+            string match -qr '^[1-9][0-9]*$' -- "$count"; or set count 1
+            printf '%s\t%s\n' auto "one worker per usable CPU ($count CPUs)"
+            for index in (seq $count)
+                printf '%s\n' $index
+            end
+        case today
+            printf '%s\t%s\n' (date +%F) today
+        case release
+            for release in (__jccs_releases)
+                printf '%s\t%s\n' $release release
+            end
+        case git-ref
+            git for-each-ref --format='%(refname:short)%09branch' refs/heads 2>/dev/null
+            git for-each-ref --format='%(refname:short)%09tag' refs/tags 2>/dev/null
+        case journal
+            set -l root $PWD
+            while not test -d "$root/__PROJECT__"
+                test "$root" = /; and return 0
+                set root (string replace -r '/[^/]*$' '' -- $root)
+                test -n "$root"; or set root /
+            end
+            set -l entries $root/__PROJECT__/__JOURNALS__/*/
+            test (count $entries) -gt 0; or return 0
+            for entry in $entries[-1..1]
+                set -l id (basename $entry)
+                string match -qr '^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$' -- $id; or continue
+                printf '%s\t%s\n' $id (string replace -r '^(....)(..)(..)T(..)(..)(..)Z-.*$' '$1-$2-$3 $4:$5:$6 UTC' -- $id)
+            end
+    end
+    return 0
+end
+
+function __jccs_rule_arguments
+    set -l tokens (commandline -opc)
+    for line in (__jccs_rule_argument_data $tokens[-1])
+        set -l fields (string split \t -- $line)
+        printf '%s\t%s\n' $fields[1] $fields[3]
+    end
+end
+
+function __jccs_rule_values
+    set -l tokens (commandline -opc)
+    for line in (__jccs_rule_argument_data $tokens[-2])
+        set -l fields (string split \t -- $line)
+        test "$fields[1]" = "$tokens[-1]"; or continue
+        set -l choices (string trim -c '<>' -- $fields[2])
+        test -n "$choices"; and printf '%s\n' (string split '|' -- $choices)
+        return 0
+    end
+end
+"""
+
+
 # Rows of the projects saved by `--clean-all` (bash and zsh): the folder name of each project, or its full backup key
 # when two projects share that name, described by its root and its number of backups; `all` is added when the first
 # argument is "all". Read from the global directory at completion time; names with blanks cannot be offered.
@@ -1171,8 +1906,8 @@ _jccs_backup_rows() {
 
 # Parser shared by the bash and zsh scripts: it walks the words before the cursor, tracks the selected command and
 # the flag whose values are being typed, and sets `_jccs_cmd`, `_jccs_kind` (kind of the value under the cursor, or
-# empty), `_jccs_before` (word just before the cursor) and `_jccs_boundary` (1 when a variadic flag may take another
-# group of values or be followed by a flag).
+# empty), `_jccs_before` and `_jccs_before2` (the two words before the cursor: the rule and the argument of `-S`) and
+# `_jccs_boundary` (1 when a variadic flag may take another group of values or be followed by a flag).
 SHARED_PARSER: str = r"""
 _jccs_parse() {
     local word kinds spec_count index variadic
@@ -1181,11 +1916,13 @@ _jccs_parse() {
     _jccs_cmd=jccs
     _jccs_kind=
     _jccs_before=
+    _jccs_before2=
     spec=()
     spec_count=0
     index=0
     variadic=0
     for word in "$@"; do
+        _jccs_before2=$_jccs_before
         _jccs_before=$word
         if [ "$spec_count" -gt 0 ]; then
             case "$word" in
@@ -1366,6 +2103,9 @@ _jccs_complete() {
         rule) _jccs_offer "$current" _jccs_rule_rows ;;
         selector) _jccs_offer "$current" _jccs_selector_rows ;;
         ruleset) _jccs_offer "$current" _jccs_ruleset_rows ;;
+        values:*) _jccs_offer "$current" _jccs_values "${kind#values:}" rows ;;
+        rule-argument) _jccs_offer "$current" _jccs_rule_arguments "$_jccs_before" ;;
+        rule-value) _jccs_offer "$current" _jccs_rule_value rows "$_jccs_before2" "$_jccs_before" ;;
         text) COMPREPLY=() ;;
         *) _jccs_offer "$current" _jccs_flag_rows "$_jccs_cmd" ;;
     esac
@@ -1438,6 +2178,8 @@ _jccs_default_styles() {
         zstyle "$context:backups" list-colors '=(#b)([^ ]#)*=0=1;34'
     [[ -n $(zstyle -L "$context:rules" list-colors) ]] ||
         zstyle "$context:rules" list-colors '=(#b)([^ ,]#)(, [^ ]#|)*=0=1;35=1;32'
+    [[ -n $(zstyle -L "$context:arguments" list-colors) ]] ||
+        zstyle "$context:arguments" list-colors '=(#b)([^ ]#)( <[^ ]#|)*=0=1;36=33'
     [[ -n $(zstyle -L "$context:rulesets" list-colors) ]] ||
         zstyle "$context:rulesets" list-colors '=(#b)([^ ,]#)*=0=1;34'
     [[ -n $(zstyle -L "$context:values" list-colors) ]] ||
@@ -1446,7 +2188,7 @@ _jccs_default_styles() {
 
 _jccs() {
     setopt localoptions noshwordsplit
-    local current=${words[CURRENT]}
+    local current=${words[CURRENT]} label
     local -a candidates expl
     _jccs_parse "${(@)words[2,CURRENT-1]}"
     local kind=$_jccs_kind
@@ -1471,6 +2213,15 @@ _jccs() {
         (rule) _jccs_offer rules rule _jccs_rule_rows ;;
         (selector) _jccs_offer rules selector _jccs_selector_rows ;;
         (ruleset) _jccs_offer rulesets ruleset _jccs_ruleset_rows ;;
+        (values:*)
+            label=$(_jccs_values "${kind#values:}" message)
+            _jccs_offer values "$label" _jccs_values "${kind#values:}" rows || _message -e values "$label"
+            ;;
+        (rule-argument) _jccs_offer arguments 'argument of the rule' _jccs_rule_arguments "$_jccs_before" || _message -e values 'argument of the rule (none known)' ;;
+        (rule-value)
+            label=$(_jccs_rule_value message "$_jccs_before2" "$_jccs_before")
+            _jccs_offer values "$label" _jccs_rule_value rows "$_jccs_before2" "$_jccs_before" || _message -e values "$label"
+            ;;
         (text) _message -e values value ;;
         (*)
             local group groups=$(_jccs_flag_groups "$_jccs_cmd") ret=1
@@ -1604,6 +2355,8 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
     """
     root: CommandCompletion = commands[0]
     subcommand_list: str = " ".join(root.subcommands)
+    groups: list[tuple[tuple[str, ...], str, str, tuple[tuple[str, str], ...]]] = value_groups(commands, addons)
+    offered: set[str] = {value_id for ids, _, source, suggestions in groups if source or suggestions for value_id in ids}
     rule_rows: list[str] = [f"{rule.code}\t{rule.title}" for rule in rules if rule.code != rule.rule_id]
     rule_rows.extend(f"{rule.rule_id}\t{rule.code + ' ' if rule.code != rule.rule_id else ''}{rule.title}" for rule in rules)
     lines: list[str] = [
@@ -1641,6 +2394,28 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         "# Built-in rulesets, alone or as <language>=<set>.",
         "function __jccs_rulesets",
         *(f"    printf '%s\\n' {_fish_quote(f'{name}\t{language}: {title}')} {_fish_quote(f'{language}={name}\t{language}: {title}')}" for name, language, title in (*builtin_ruleset_rows(), *addons.rulesets)),
+        "end",
+        "",
+        *FISH_VALUE_FUNCTIONS.strip("\n").replace("__PROJECT__", _safe(PROJECT_DIRECTORY_NAME)).replace("__JOURNALS__", _safe(JOURNAL_DIRECTORY)).split("\n"),
+        "",
+        *_release_functions(release_method(), fish=True),
+        "",
+        "# Arguments of the rules (name, <choices>, requirement), by code and qualified ID.",
+        "function __jccs_rule_argument_data",
+        "    switch $argv[1]",
+        *(line for words, arguments in rule_argument_groups(rules)
+          for line in (f"        case {' '.join(_fish_quote(word) for word in words)}", "            printf '%s\\n' " + " ".join(_fish_quote(_argument_row(argument)) for argument in arguments))),
+        "    end",
+        "end",
+        "",
+        "# Suggestions and candidates of the free values, by value ID.",
+        "function __jccs_values",
+        "    switch $argv[1]",
+        *(line for ids, _, source, suggestions in groups if source or suggestions
+          for line in (f"        case {' '.join(ids)}",
+                       *((f"            printf '%s\\n' " + " ".join(_fish_quote(f"{value}\t{text}" if text else value) for value, text in suggestions),) if suggestions else ()),
+                       *((f"            __jccs_value_source {source}",) if source else ()))),
+        "    end",
         "end",
         "",
         "# Projects saved by --clean-all (folder name, or full key when two projects share it); 'all' with argument all.",
@@ -1691,6 +2466,7 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
         else:
             condition = f"__fish_seen_subcommand_from {command.name}"
             lines.append(f"complete -c jccs -f -n '__fish_use_subcommand' -a {command.name} -d {_fish_quote(command.description)}")
+        later: list[str] = []
         for flag in command.flags:
             parts: list[str] = ["complete -c jccs", f"-n {_fish_quote(condition)}"]
             for token in flag.tokens:
@@ -1720,12 +2496,22 @@ def generate_fish(commands: tuple[CommandCompletion, ...], rules: tuple[RuleComp
                 parts.append("-x -a '(__jccs_selectors)'")
             elif first == KIND_RULESET:
                 parts.append("-x -a '(__jccs_rulesets)'")
-            parts.append(f"-d {_fish_quote(flag.description)}")
+            elif first.startswith(KIND_VALUES_PREFIX):
+                parts.append(f"-x -a '(__jccs_values {first[len(KIND_VALUES_PREFIX):]})'" if first[len(KIND_VALUES_PREFIX):] in offered else "-x")
+            description: str = flag.description + (f" [{flag.requirements[0]}]" if first is not None and first.startswith(KIND_VALUES_PREFIX) else "")
+            parts.append(f"-d {_fish_quote(description)}")
             lines.append(" ".join(parts))
+            tokens: str = " ".join(flag.tokens)
+            for index, kind in enumerate(flag.kinds[1:], start=2):
+                later.append(f"__jccs_after {index} {tokens}")
+                if kind == KIND_RULE_ARGUMENT:
+                    lines.append(f"complete -c jccs -n {_fish_quote(f'{condition}; and __jccs_after {index} {tokens}')} -x -a '(__jccs_rule_arguments)'")
+                elif kind == KIND_RULE_VALUE:
+                    lines.append(f"complete -c jccs -n {_fish_quote(f'{condition}; and __jccs_after {index} {tokens}')} -x -a '(__jccs_rule_values)'")
         if command.name != root.name and command.operands == KIND_CODE:
             lines.append(f"complete -c jccs -f -n {_fish_quote(condition)} -a '(__jccs_codes)'")
         if command.name != root.name and command.operands == KIND_PATH:
-            lines.append(f"complete -c jccs -n {_fish_quote(condition)} -F")
+            lines.append(f"complete -c jccs -n {_fish_quote(' '.join([condition, *(f'; and not {test}' for test in later)]).replace(' ;', ';'))} -F")
         if command.name != root.name and command.operands is not None and command.operands.startswith(KIND_ENUM_PREFIX):
             lines.append(f"complete -c jccs -f -n {_fish_quote(condition)} -a {_fish_quote(' '.join(command.operands[len(KIND_ENUM_PREFIX):].split('|')))}")
         lines.append("")

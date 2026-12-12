@@ -73,7 +73,7 @@ streams and returns an `ExitCode`.
 | `prompt/command.py`    | `PromptCommand`                                                                                              |
 | `prompt/handler.py`    | `run_prompt`                                                                                                 |
 | `ui/command.py`        | `UiCommand`                                                                                                  |
-| `ui/handler.py`        | `run_ui`, start-up checks, `install_command`, `has_project`, `UiUnavailableError`, crash log                 |
+| `ui/handler.py`        | `run_ui`, start-up checks, `start_check_workers`, `install_command`, `has_project`, `UiUnavailableError`, crash log |
 | `addons/command.py`    | `AddonsCommand`                                                                                              |
 | `addons/handler.py`    | `run_addons`, `AddonsContext`, `_action`, `_installed`, `_refuse_disabled`, `_check_rows`, `_run_tests`      |
 | `addons/render.py`     | `render_list_text`, `render_list_json`, `render_show_text`, `render_show_json`, `render_check_*`, `CheckRow` |
@@ -116,7 +116,7 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 `check/handler.py:run_check`:
 
 1. `read_settings`: console level, verbosity, output format and destination, `--report` targets, CI mode, fixing
-   flags. Refuses unavailable flags (`UNAVAILABLE_FLAGS`: `--baseline`, `--parallel`, `--timeout`;
+   flags. Refuses unavailable flags (`UNAVAILABLE_FLAGS`: `--baseline`, `--timeout`;
    `FeatureUnavailableError`) and invalid combinations
    (K3: `--extreme-silent` with a machine format on stdout; K8: `--strict` with another `--fail-on`; K9: two writers
    on one destination; `--diff` with a non-text format; K20: `check_text_layout`, `--group-by` or `--top` without a
@@ -128,7 +128,9 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    `--ruleset` values (`CheckOptions.rulesets`), the thresholds. `--strict` sets both `fail_on = info` and
    `strict_heuristics = True`. Cache fields: `--no-cache` sets `use_cache = False`; `--cache <dir>` sets
    `use_cache = True` and `cache_directory` (relative to the current directory); otherwise `--ci` sets
-   `use_cache = False`, and without any of them the config decides (`use_cache = None`). `--cache` and `--no-cache`
+   `use_cache = False`, and without any of them the config decides (`use_cache = None`). `--parallel` sets
+   `CheckOptions.parallel` (None for `auto` and without the flag, else N >= 1); with `--stdin` it is always `1`
+   (plan 26 §5.1; the engine enforces it too). `--cache` and `--no-cache`
    conflict in their `FlagSpec` (`sources/constants.py:CHECK_FLAGS`), so the parser refuses both together (exit `2`).
    K19: with `--interactive`, stdin and stdout MUST both be terminals (`Services.is_tty`), else `UsageError`
    `--interactive needs a terminal.` (exit `2`). With `--since-last`, `read_reference` reads the reference snapshot now,
@@ -136,7 +138,8 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
 3. Opens the run log (`sources/utils/logging.py:RunLog`) in `.JCCS/logs/` unless `--no-log`.
 4. `--rollback`: `_run_rollback` restores a fix journal and returns (no analysis).
 5. `sources/engine/api.py:check_project` analyses the project; `_trace_report` writes warnings and verbose traces,
-   including the `describe_cache` line: `cache: off`, `cache: unusable (<reason>), every file analysed`, or
+   including `workers: <n>` (`CheckReport.workers`, the processes actually used) and the `describe_cache` line:
+   `cache: off`, `cache: unusable (<reason>), every file analysed`, or
    `cache: <hits>/<total> file(s) from cache (<directory>[; read only][; <problem>])`. Cache problems are never
    warnings or errors.
 6. `--fix`: `_run_fix` calls `check/fixing.py:run_fixes` (with `make_asker` under `--interactive`, section 4.7;
@@ -152,8 +155,9 @@ How flags reach a handler: the handler reads its own flags from `arguments.comma
    (step 6 returns first), and never creates `.JCCS/`; a write error is ignored. When `check_project` raises a
    `JccsError` other than a usage error, `run_check` writes an error status (`error - - - <epoch> <scope>`) before
    re-raising.
-8. `sources/engine/api.py:hide_below` removes the diagnostics below `--min-severity` (lowered to `--fail-on`),
-   except counted and `jccs/` ones, and records the minimum and the hidden count in the report. The outcome is
+8. `sources/engine/api.py:hide_below` removes the diagnostics below `--min-severity` (counted ones included, since
+   3.3.0), except `jccs/` ones, and records the minimum, the hidden count and the hidden counted count
+   (`CheckReport.hidden_counted`, shown as `(N counted)` by the text summary) in the report. The outcome is
    already computed and does not change. Every output below sees the filtered report; `_trace_report` (step 5) and
    the `--diff` path (step 6) and the status (step 7) see the full one. With `--since-last`, `since_last_report`
    then keeps the new diagnostics only (section 4.6). Then the optional `observe(analysed, shown)` callback of
@@ -599,7 +603,7 @@ Spec: `sources/constants.py:STATS_FLAGS`, `STATS_COMMAND` (no operands); registr
 | `--graph`            | Bars instead of tables                                                                   |
 | `--json`             | JSON output                                                                              |
 | `--fail-on <level>`  | Lowest severity of a counted (failing) finding (default: the one of the recorded check)  |
-| `--min-severity <l>` | Lowest severity entering the section tables, default `info`, lowered to `--fail-on`      |
+| `--min-severity <l>` | Lowest severity entering the section tables, default `info` (failing findings included)  |
 
 Relations checked by the parser (exit `2`): `--graph` conflicts with `--json`; `--top` below `1` and an unknown
 `--by` value are refused by their converters; a path operand and the analysis flags of `check` (`-c`, `-e`,
@@ -888,7 +892,8 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
 4. `check_text_layout` refuses `--group-by` and `--top` without a text output (W6, same as K20). A `CheckSettings` is
    built from the shared flags (`read_report_targets` for `--report`, `group_by`, `top`; no `--output`, no `--ci`, no
    history, log on), so every run has the same layout. `options_builder` returns a closure that builds `CheckOptions` at
-   each run, so `--changed-only` is computed again each time.
+   each run, so `--changed-only` is computed again each time, and passes `--parallel` as `CheckOptions.parallel`.
+   The run log line of each run is `run <n>: <outcome reason> (workers: <n>)` (`sources/watch/session.py`).
 5. Redraw mode is on when stdout is a terminal, `clear` is true and the format is text. With notifications on,
    `select_backend` picks the backend; none gives a warning and no `Notifier`.
 6. `_poller` calls `build_poller(root, targets, exclude, config, services, ...)`: root or operands, `-e` plus
@@ -937,7 +942,9 @@ or SIGTERM (plan 14 §2 to §4). The loop, the poller and the runs live in `sour
    monochrome (`--no-color`, `NO_COLOR`, `JCCS_NO_COLOR`), `config_error` and `pin_warning`. `_configuration_error`
    loads the project configuration and returns the loader message instead of raising (UIE-04): the UI opens on
    Project > Configuration.
-8. `run_app` returns `ExitCode.OK` on quit. Any exception from it is written by `_crash_log` to
+8. `start_check_workers` starts the forkserver of the check workers before Textual starts its threads (plan 26
+   §5.3, `devs/docs/sources/ui.md` §5.1); when it cannot start, its warning becomes `UiOptions.pool_warning`.
+9. `run_app` returns `ExitCode.OK` on quit. Any exception from it is written by `_crash_log` to
    `<global>/logs/ui-<UTC timestamp>.log`, else to the temporary directory, and `run_ui` prints
    `jccs: internal error: the traceback is in <file>` and returns `ExitCode.INTERNAL`.
 
@@ -1072,5 +1079,5 @@ LIMIT:     the handlers of `check`, `info`, `rule`, `test`, `explain`, `stats`, 
 `Services.color_enabled` separately; there is no shared colour policy object.
 LIMIT:     `stats` shows the project as of its last full `check`; edits since then are not counted, and a project
 checked only with paths, `--only`, `--include`, `--ci` or `--no-history` has no statistics.
-TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`, `--parallel`, `--timeout`) are refused until plans 06 and 09
-are implemented.
+TODO:      `UNAVAILABLE_FLAGS` of `check` (`--baseline`, `--timeout`) are refused until plans 06 and 09 are
+implemented.

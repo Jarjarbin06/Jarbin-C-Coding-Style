@@ -6,6 +6,14 @@ independently of JCCS.
 
 ## [Unreleased]
 
+### Changed
+
+- Faster checks: the naming entities and the node lists the declaration checks read are built once per file and
+  shared by every check, and the tree walk no longer copies and reverses every child list. Findings are unchanged.
+- Faster and parallel-friendly project checks: the class table, the enumerations, the project paths and the node
+  lists by kind are built once per run or per unit instead of once per file, and with `--parallel` the C++ index is
+  linked once before the workers start (they no longer each analyse every C++ file). Findings are unchanged.
+
 ## [1.0.1] - 2026-12-12
 
 ### Changed

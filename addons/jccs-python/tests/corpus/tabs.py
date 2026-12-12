@@ -4,4 +4,4 @@ class Tabs:
 			return 1
 
 def after():
-    return 2
+	return 2

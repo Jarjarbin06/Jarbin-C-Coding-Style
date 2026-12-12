@@ -4,7 +4,7 @@ Code:    sources/engine/
 Plans:   devs/plans/01-core-architecture.md, devs/plans/03-rule-system.md, devs/plans/05-configuration-system.md,
          devs/plans/06-diagnostic-system.md, devs/plans/09-performance.md, devs/plans/15-explanations.md,
          devs/plans/13-insights.md, devs/plans/20-language-frontends.md, devs/plans/22-rulesets.md,
-         devs/plans/18-addon-system.md
+         devs/plans/18-addon-system.md, devs/plans/26-check-speed.md
 Checked: 2026-12-12
 
 Orchestration of a check run: project discovery, rule selection, rule execution with the result cache, outcome.
@@ -20,27 +20,30 @@ Callers: `sources/subcommands/check/handler.py:run_check`, `sources/subcommands/
 `sources/fixers/engine.py:fix_project`, `sources/selftest/cases.py`.
 
 Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, `configs`, `diagnostics`, `utils`,
-`errors`; it MUST NOT import `cli`, `subcommands`, `outputs`. Only `incremental.py` and `api.py` import
-`sources/cache/`. See section 7 for the current exceptions.
+`errors`; it MUST NOT import `cli`, `subcommands`, `outputs`. Only `incremental.py`, `api.py` and `pool.py` (the codec of
+the worker results) import `sources/cache/`. See section 7 for the current exceptions.
 
 ## 2. Files
 
 | File             | Holds                                                                                                                                                                              |
 |------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run`    |
+| `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `check_project` (the public entry point), `prepare_run`, `PreparedRun`, `project_context`, `run_spec`, `rebuild_run`, `run_digest`, `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run` |
 | `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`                                              |
 | `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`, `read_project_files`: listing and reading project files                                                                             |
-| `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                                         |
-| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`, `spans_files`, `FILE_SET_CHECKS`: running checks, building diagnostics                            |
+| `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`, `CheckSelection`                                                                       |
+| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`, `compile_message`, `spans_files`, `FILE_SET_CHECKS`: running checks, building diagnostics          |
 | `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence` |
 | `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                               |
 | `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                             |
+| `pool.py`        | `resolve_workers`, `usable_cpus`, `make_batches`, `run_pool`, `BatchResult`, `PoolResult`, `RunSpec`, `LoopSpec`, `loop_spec`, `rebuild_loop`, `set_pool_start`, `pool_start`, `start_forkserver`: the process pool of the per-file checks (section 3.5.1) |
 | `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                  |
 
 ## 3. Data flow
 
 `sources/engine/api.py:check_project` runs these phases; each one is timed by `_Stopwatch` and reported in
-`CheckReport.timing` (`configure`, `discover`, `analyze`, `rules`).
+`CheckReport.timing` (`configure`, `discover`, `analyze`, `rules`). Everything up to `read_project_files` is
+`api.py:prepare_run` (a `PreparedRun`), and the project context is `api.py:project_context`: the `forkserver` workers
+of the pool rebuild the run with the same two functions (section 3.5.1).
 
 ```text
 start directory, CheckOptions
@@ -83,8 +86,12 @@ engine.incremental.load_project (with a store)                                 [
 engine.api._analysed_files: targets, include globs, restrict_to -> analysed paths
   |
   v
+engine.pool.resolve_workers(parallel, estimate_run(forecast).seconds, checked files) -> workers
+  |
+  v
 engine.incremental.run_with_cache (with a store)                               [rules]
   or engine.runner.run_plan -> RunResult (sorted, de-duplicated, fingerprinted)
+     workers > 1: the per-file part runs in engine.pool.run_pool (section 3.5.1)
   |
   v
 CacheStore.close -> CacheStatistics
@@ -105,14 +112,15 @@ catalog is loaded),
 `create_project_directory`, `restrict_to` (files from `--changed-only`), `buffer` (`--stdin` path and bytes),
 `use_cache` (None: the config decides; False: `--no-cache` or `--ci` without `--cache`; True: `--cache`) and
 `cache_directory` (the `--cache` directory, replacing `[jccs] cache_dir`), `no_addons` (`--no-addons`) and `services`
-(the `Services` whose `env` and `candidates` find the addons; None: the process), and `on_forecast` (called once
+(the `Services` whose `env` and `candidates` find the addons; None: the process), `on_forecast` (called once
 with a `RunForecast` after the files are loaded and the cache is opened, before the project context is built; never
-with a `buffer`).
+with a `buffer`) and `parallel` (`--parallel`: None for auto, 1 for serial, N workers; section 3.5.1).
 
 `CheckReport` bundles the root, config, catalog, plan, project context, result, outcome, thresholds, timing,
 `cache` (`sources/engine/incremental.py:CacheStatistics`, section 3.8), `addons` (the `AddonSet`, `EMPTY_ADDONS`
 without addons), `languages` (`CheckedLanguages`: checked, skipped, reason) and `unchecked_files` (number of project
-files of each skipped language, for the warning of `check`).
+files of each skipped language, for the warning of `check`) and `workers` (the worker processes the run used, 1
+when serial).
 `fixing` and `fixes` are set only by `sources/subcommands/check/fixing.py:_fixed_report` after `--fix`.
 `min_severity` (default `info`) and `hidden` (default `0`) are set only by `hide_below` (section 3.7).
 `since_last` (default None) is a `SinceLast` (`reference`, `new`, `fixed`) set only by
@@ -146,6 +154,7 @@ the uncached files. `long_run_warning` returns the text from `LONG_RUN_SECONDS` 
 `PROGRESS_CHECKING` counts the same files as the run forecast (section 3.1.1): `execute_plan(on_file=)` and
 `run_with_cache(on_file=)` give the paths of the files done, and `_checking_progress` counts only the paths whose
 kind is not `other`; Markdown, scripts and files of unchecked languages still get the repository checks, uncounted.
+With a process pool (section 3.5.1), `on_file` receives each batch once it is done, in completion order.
 A step with nothing to do is not reported. In `run_with_cache`, the files served by the cache count at once, then each
 miss after it is checked; the fresh checks run after the last report. `CheckProgress.text()` gives
 `Checking 80/150 files (53%)` (percentage rounded down, 100 for an empty step).
@@ -247,13 +256,34 @@ file, then `on_file(<files done>)`), then runs the checks that span the file set
 `naming` on `path_component`) once on every file. A check whose findings for a file depend only on that file gives the
 same findings run file by file as on the whole set: the result cache already relies on it.
 
+Once a file is done, `runner.check_file` drops its analysis (`ProjectContext.release`, `analysis.md` §9.2; plan 26,
+SPEED-04): its C unit or language unit and the memo of that unit, in the serial loop and in every pool worker. The
+paths of a spanning check that needs tokens or more stay (`FileLoop.kept`, built by `build_file_loop`); today's only
+spanning check reads paths, so `kept` is empty. What reads the analysis after the loop, and why the drop is safe:
+
+| Reader after the loop                                     | Reads                                                              |
+|-----------------------------------------------------------|--------------------------------------------------------------------|
+| Spanning checks (`naming` on `path_component`)            | Paths only (`Layer.REPOSITORY`)                                    |
+| `analysis_error_of` (`jccs/analysis-error`)               | `unit_failures` and the None units, never dropped                  |
+| `finish_diagnostics` (fingerprints)                       | `SourceFile.lines`                                                 |
+| `incremental.py:store_results`                            | Diagnostics and file hashes                                        |
+| `incremental.py:remember_project` (after `--fix`)         | C units still built; a released file is lexed again for its names  |
+| `fixers/engine.py:collect_fixes` (`--fix`)                | `ProjectContext.unit(path)`: a dropped C unit is parsed again      |
+
+`jccs/syntax-error` regions are read inside `check_file`, before the drop. Peak RSS on `.bench/corpus-full` (1642
+files, `ru_maxrss`): serial 1759 MiB before, 860 MiB after; with the pool (12 workers) the largest worker went from 283
+to 239 MiB and the parent stays at 294 MiB. The remaining serial peak is mostly the `lru_cache` of
+`jccs_python/primitives/code.py:_parsed`, which keeps 256 units alive (251 MiB without it, measured).
+
 1. For each analysed file, internal diagnostics (`_file_diagnostics`): `jccs/file-skipped`, `jccs/encoding`, and
    `jccs/syntax-error` when `plan.language_layer(<language of the file>)` is SYNTAX or more and the file has error
    regions (plan 20 §6.3): `_syntax_regions` takes `CUnit.errors` for a C file, else
    `LanguageFrontend.syntax_errors(ProjectContext.language_unit(path))` (none when the analysis raised). One `info`
    diagnostic at the first region, `{count} region(s) could not be parsed; syntax checks skip them`, data `regions`.
 2. For each bound check of the active and dormant rules: the files of the right kinds, accepted by the rule and
-   enabled for the path. Before the checks of a file run, `_analyse` asks `ProjectContext.language_unit` for it when a
+   enabled for the path. `plan.py:CheckSelection` gives this list per file: the checks are indexed by file kind, the
+   include/exclude globs of a rule and the overrides matching the path are evaluated once per file, and the list is
+   memoised per path; `execute_plan(selection=)` reuses the one of `PlanSigner` in a cached run. Before the checks of a file run, `_analyse` asks `ProjectContext.language_unit` for it when a
    check with `Primitive.required_layer(check) >= TOKENS` receives it; a file whose frontend raised
    (`ProjectContext.analysis_failure`, `languages.md` §4.7) is removed from every check, and gets one
    `jccs/analysis-error` diagnostic (`_analysis_error`, fatal, with `file_diagnostics` only): the language, the addon
@@ -261,8 +291,10 @@ same findings run file by file as on the whole set: the result cache already rel
    `addon`, `version`. Each such file counts in `internal_errors`. Then `_run_check` builds a `CheckRun` and calls
    `Primitive.run` on the remaining files.
 3. Findings outside the given files are dropped; the check's `report` mode de-duplicates them (`_report_key`).
-4. Each finding becomes a `Diagnostic` (`_to_diagnostic`): message from the template (`render_message`, unknown
-   placeholders kept), `data` with `value`/`limit`, review flag for non-automatic checks, fix applicability and kind.
+4. Each finding becomes a `Diagnostic` (`_to_diagnostic`): message from the template (unknown placeholders kept;
+   `compile_message` parses each template once, and a placeholder value is looked up on demand with the precedence
+   finding fields, then finding data, then rule arguments; a template with a non-plain placeholder (attribute, index,
+   positional, nested spec) goes through `string.Formatter`, as `render_message` does), `data` with `value`/`limit`, review flag for non-automatic checks, fix applicability and kind.
 5. A crashing check yields one `jccs/internal-error` diagnostic (`_internal_error`), located on the file it crashed
    on, whose `data.files` also names the files it had left; it does not run again in this run, and the other checks
    still run. `checks_run` counts the checks run on at least one file. When
@@ -270,6 +302,109 @@ same findings run file by file as on the whole set: the result cache already rel
    `plan.py:_with_addon`) name the distribution, its version and its issues page in the message and in `data.addon`.
 6. Diagnostics are de-duplicated, sorted by `Diagnostic.sort_key`, and fingerprinted
    (`sources/diagnostics/fingerprint.py:assign_fingerprints`).
+
+### 3.5.1 Process pool
+
+`check_project` picks the worker count with `sources/engine/pool.py:resolve_workers(parallel, estimate, files)` (plan
+26 §5.1): `parallel` N is kept (even above the CPUs; 1 is serial); None (auto) gives `usable_cpus()`
+(`os.process_cpu_count` when it exists, else `len(os.sched_getaffinity(0))`), but 1 when the forecast of the run
+(`forecast.estimate_run` on the `RunForecast` of section 3.1.1, size model only: the engine does not read the history)
+is below `PARALLEL_MIN_SECONDS` (2 s) or the run has fewer than `PARALLEL_MIN_FILES` (50) analysed files of a checked
+language. A `--stdin` buffer and a platform other than Linux always run serial. The forecast is built for auto even
+without `on_forecast`. `CheckReport.workers` records the count; `run_plan(workers=)` and
+`run_with_cache(workers=)` pass it to `execute_plan` (with the cache, for the misses and the fresh checks only).
+
+`execute_plan(workers=N)` with N > 1, more than one file and per-file work calls `run_pool`; otherwise it runs the
+serial loop. Both call `runner.check_file(loop, source, failures, skip, lost)` per file, the body of the serial loop
+(analysis, `_file_diagnostics`, the per-file checks), on the run state `runner.FileLoop` (plan, project, selected
+checks, `per_file`, `analysed`, `file_diagnostics`, layers).
+
+```text
+run_pool(loop, sources, workers, on_file)
+  _warm_hints: ProjectContext.language_hints of every language the loop would analyse (before the fork)
+  _warm_indexes (fork only): for each of those languages with a PROJECT check and a frontend that overrides
+                `link`, a first fork pool (_parallel_facts, _facts_batch: language_unit + facts per file, unit
+                released) computes the facts of every file; the parent links them (ContextView.link_index), so
+                the check workers inherit the index instead of each analysing every file to link its own
+  make_batches: files by weight (size + POOL_FILE_OVERHEAD_BYTES), largest first, cut into about
+                workers x POOL_BATCHES_PER_WORKER (4) batches of equal weight, each batch in path order
+  _STATE = loop                     (module variable inherited by the forked workers, nothing pickled in)
+  ProcessPoolExecutor(min(workers, batches), mp_context=get_context("fork"), initializer=_initialize_worker)
+    worker: _run_batch(paths) -> check_file per path (each drops its analysis when done) -> BatchResult
+            (diagnostics as codec dicts tagged with their check index, failed paths, encoded
+             jccs/analysis-error per path, checks run, first crashing path per check, paths)
+  parent, in completion order: on_file(batch paths)
+  _STATE = None
+  _merge: per path in path order, drop the findings of a crashed check after its first crashing path,
+          set data.files of its jccs/internal-error to that path + every later file of the check
+  -> PoolResult(diagnostics, failed, analysis_errors, ran, crashed, broken)
+execute_plan: spanning checks (parent), analysis errors in path order, pool error, then finish_diagnostics
+```
+
+The index pre-pass exists because a cross-file index is linked on first use from the units of every file of its
+language: built in each forked worker, it made every worker analyse the whole language (plan 26, step 6; `jccs-cpp`
+before 3.3.0). When a pre-pass worker fails, the parent links the index itself; a `frontend.facts` or `link` that
+raises there is left to raise again in the check that asks for the index, as serially. `forkserver` workers do not
+inherit it and link their own (no pre-pass).
+
+INVARIANT: the pre-pass changes no output: the index is the one `ContextView.index` links serially, and the analysis
+failures of the pre-pass workers are not kept (the check workers analyse their files again and record them).
+
+The start method is process-wide (`pool.py:set_pool_start`, read by `pool_start`, a `PoolStart`): `FORK` by default
+(the command line), `FORKSERVER` once `jccs ui` started its server (`start_forkserver`, `devs/docs/sources/ui.md`),
+`SERIAL` when that start failed (`resolve_workers` then always gives 1). A process-wide setting rather than a
+`CheckOptions` field, because the UI runs checks through `run_check` from an argv and every check of the UI process,
+whatever its caller, must not fork. With `FORKSERVER`, `check_project` builds a `RunSpec` (`api.py:run_spec`, plain
+picklable values) and passes it as `rebuild=` through `run_plan` / `run_with_cache` to `execute_plan`, which gives
+`run_pool` a `LoopSpec` (`pool.py:loop_spec`):
+
+| `RunSpec` field       | Content                                                                                                     |
+|-----------------------|-------------------------------------------------------------------------------------------------------------|
+| `start`, `cwd`        | Directory given to `check_project`; working directory of the checking process (the worker `chdir`s there)   |
+| `options`             | `api.py:REBUILD_OPTIONS` fields of `CheckOptions` (`argument_overrides` as dicts)                           |
+| `env`, `services_cwd` | Environment and cwd of the `Services` of the check (addon discovery, JCCS_DISABLE_ADDONS)                   |
+| `candidates`          | Injected addon candidates, or None to discover them; candidates that cannot be pickled make the run serial |
+| `digest`              | `api.py:run_digest`: BLAKE2b of the configuration file, every loaded file and every skipped file            |
+
+| `LoopSpec` field   | Content                                                                                                         |
+|--------------------|-----------------------------------------------------------------------------------------------------------------|
+| `run`              | The `RunSpec`                                                                                                   |
+| `paths`            | Files of the `execute_plan` call, in path order                                                                 |
+| `allowed`          | Per entry of the `CheckSelection`: the `include` predicate of the call (`PlanSigner.is_cached` with the cache) |
+| `entries`          | Key of each entry: rule, check, severity, active by default                                                     |
+| `file_diagnostics` | As in `execute_plan`                                                                                            |
+
+```text
+run_pool(loop, sources, workers, on_file, rebuild=LoopSpec)
+  ProcessPoolExecutor(..., mp_context=get_context("forkserver"), initializer=_initialize_rebuilt, initargs=(spec,))
+    worker: _initialize_rebuilt -> chdir(cwd) -> api.rebuild_run(spec.run)
+              prepare_run(start, CheckOptions(**options, create_project_directory=False, services=...))
+              run_digest == spec.digest, else PoolRebuildError
+              project_context(prepared, store=None)      (no cache in a worker)
+            -> pool.rebuild_loop: CheckSelection(plan), entry keys == spec.entries, every path present
+            -> runner.build_file_loop (the code of execute_plan) -> _STATE
+            a failure is kept in _REBUILD_ERROR; _run_batch then raises PoolRebuildError for each batch
+    worker: _run_batch(paths) -> _check_batch, as with fork
+  parent: a batch answered with PoolRebuildError, or every batch when submit fails (no server), is checked
+          after the pool by _check_batch on the parent loop (same code, same crash table rules)
+  _merge as with fork
+```
+
+`runner.build_file_loop` (selected checks, `per_file`, `analysed`) is shared by `execute_plan` and `rebuild_loop`,
+so check indexes agree. One pool per `execute_plan` call, not per UI session (plan 26 §5.3): the run state of a
+worker is the project contents of one check. The forkserver itself, with the interpreter and its imports, lives for
+the whole UI session. Measured on `.bench/corpus-s1` (32 files, 6787 diagnostics, digest `108bf6b7b55a4824`): 2.1 s
+serial, 0.8 s with 4 forked workers, 0.9 to 1.0 s with 4 `forkserver` workers (each rebuilds the run, about 0.2 s).
+
+A worker does not run again a check that crashed in it on a later path (`_WORKER_CRASHES`), but still runs it on an
+earlier path of a later batch, so the first crash in path order is always found. The workers ignore SIGINT; on
+Ctrl+C the parent calls `shutdown(wait=False, cancel_futures=True)` and re-raises. A worker process that dies
+(`BrokenProcessPool`) gives one `jccs/internal-error` on the first unfinished file, message
+`check 'jccs:pool' crashed: <error>`, `data` `rule`, `check`, `files` (the unfinished files, a tuple like
+`_internal_error`); it counts in `internal_errors` (exit 1) and the unfinished files are still reported to `on_file`.
+Diagnostics whose `data` the codec refuses come back as the `Diagnostic` with read-only mappings detached (`_pack`).
+Measured on the 1642-file benchmark corpus (`scripts/bench_check.py`, 12 logical CPUs, 4 P-cores with HT and 4
+E-cores): 27.9 s serial, 10.6 s with 4 workers, 8.2 s with 12 (auto); same digest.
 
 ### 3.6 Outcome
 
@@ -362,7 +497,7 @@ Keys (`_sha256` hashes each part followed by a NUL byte):
 | lexical names  | `lex:c:<CFrontend.version>:<sha256 of the content>` (`LEXICAL_KEY_PREFIX`)                                                                                           |
 | facts          | `facts:<language>:<frontend version>:<sha256 of the content>:<hints hash>` (`facts_key`); stored for C only, with the type hash as hints hash                       |
 | hints hash     | `hints_hash(loaded, language)`: C, the type hash (`_type_hash`); `other`, `""`; another language, sha256 of `jccs-hints`, language, frontend version, `_stable(frontend.settings)`, `_stable(frontend.project_files)`, `_stable(hints)` (hints computed only when the frontend overrides `hints`); None (file never cached) when they have no stable text or `hints` raised |
-| file key       | sha256 of `jccs-file`, `FILE_KEY_VERSION` (2), path, language, frontend version, content sha256, hints hash of the language, plan signature, `ProjectContext.dependency_digest(path)` |
+| file key       | sha256 of `jccs-file`, `FILE_KEY_VERSION` (2), path, language, frontend version, content sha256, hints hash of the language, plan signature, `ProjectContext.dependency_digest(path)`, then `addon-deps` and the addon digest when `_addon_digest` is not empty; no key (file never cached) when `_addon_digest` is None |
 | plan signature | `PlanSigner.signature`: sha256 of `jccs-plan`, `plan.layer`, analysis settings, text of every cached check that runs on the file                                     |
 
 The language is `SourceFile.language` (`""` for `other`) and the frontend version is `LanguageFrontend.version` of
@@ -374,13 +509,23 @@ key exists for C only, so its prefix carries `c` and `CFrontend.version` as cons
 are `2` since these keys gained the language (plan 20, LANG-08): the first run after the update empties the cache
 (`cache.md` §3).
 
+`_addon_digest(project, language, path)` is the cross-file dependency digest an addon frontend declares for a file
+(`LanguageFrontend.dependency_digest(path, project)`, plan 26 SPEED-05): the C++ frontend digests the facts of the
+headers a file includes and of the files of its base classes. It is `""` for C (C keeps
+`ProjectContext.dependency_digest`), for `other` files and for a frontend that does not override the method; then the
+key has no extra part and is the 3.2.0 key, so `FILE_KEY_VERSION` stays `2`: an entry stored without the addon digest
+is served only for a file that declares no dependency, and a file that declares one gets a key no 3.2.0 entry has. A
+digest that raises gives None: the file has no key, so it is analysed on every run and never stored, and the run goes
+on (a frontend bug costs the cache of that file only; its analysis failure, if any, is reported by the run). A
+`ConfigError` from the digest stops the run, as from `hints`.
+
 `PlanSigner._check_text` is the text of one check: rule ID, code and tags, the sha256 of the `.ini` file of a custom
 rule (built-in rules are covered by the engine fingerprint), effective arguments, check definition, bound
 parameters, severity, detection, file kinds, primitive kind, and whether the rule is dormant. `_stable` writes
 settings in a form that is the same in every process (sets sorted, patterns by source, dataclasses field by field);
 a value without such a form (an object shown by its address) or an unreadable rule file makes the check fresh.
-`PlanSigner.applicable` uses the same filter as `execute_plan` (file kind, rule include/exclude, overrides), and
-signatures are memoised per set of applicable checks.
+`PlanSigner.applicable` is `CheckSelection.indexes`, the filter of `execute_plan` (file kind, rule include/exclude,
+overrides), and signatures are memoised per set of applicable checks.
 
 `sources/engine/api.py:analysis_settings(config, languages)` gives the project settings that change diagnostics
 without changing the plan (plan 05, CFG-24), one `name=value` line each: `max_file_size` always; then, only when they
@@ -497,6 +642,10 @@ and facts of C files only (`incremental.py:load_project`); only the hints hash e
 INVARIANT: the file key of a file holds the hints hash of its language: another hints result, another
 `[addon:<name>]` value or another text of a declared project file changes the keys of that language only
 (`JT_ENGINE_JCCS_Incremental:JT_incremental_hints_hash`).
+INVARIANT: the file key of a file of an addon language holds the dependency digest its frontend declares: editing a
+file it depends on (a C++ header it includes) makes it a cache miss, the other files stay cached; a digest that
+raises leaves the file uncached without stopping the run (`JT_ENGINE_JCCS_Incremental:JT_incremental_addon_dependencies`,
+`JT_incremental_cpp_header_change`).
 INVARIANT: `jccs/syntax-error` on a file is gated by the layer of the rules of its own language: a syntax rule of one
 language never reports the error regions of another (`JT_LANG_JCCS_Mixed:JT_mixed_syntax_errors`,
 `JT_ENGINE_JCCS_AddonPlan:JT_addon_plan_language_layer`).
@@ -509,8 +658,44 @@ INVARIANT: a file whose frontend raised is never checked nor cached, and the run
 `JT_ENGINE_JCCS_Runner:JT_outcome_analysis_errors`).
 LIMIT:     with `--ci --cache`, reports of a cold and a warm run differ in `summary.files.cache_hits`
 (`api.py:check_project`).
-LIMIT:     `RuleCatalog.load()` runs twice when the project has custom rules (built-in, then built-in plus custom).
+LIMIT:     `check_project` loads the built-in catalog a second time only to write a new project config file
+(`api.py:_builtin_rules`, iterated by `ensure_project_directory` only then).
 HACK:      `examples.py` imports `sources/fixers/engine.py`, outside the engine's allowed dependencies (plan 01), to
 verify the fixes of rule examples.
-TODO:      `--parallel`, `--timeout` and `--baseline` are refused before reaching the engine (plan 02).
+TODO:      `--timeout` and `--baseline` are refused before reaching the engine (plan 02).
+INVARIANT: a run with a process pool gives the same report as a serial run: diagnostics, order, data, fingerprints,
+           counters and exit code, whatever the completion order of the batches (`pool.py:_merge`,
+           `JT_ENGINE_JCCS_Pool`, `scripts/bench_check.py` digests).
+INVARIANT: the result cache is written by the parent process only; the workers never open it
+           (`incremental.py:run_with_cache`).
+INVARIANT: the run state reaches the `fork` workers by inheritance only (`pool.py:_STATE`), set before the pool starts
+           and cleared after it; the `forkserver` workers rebuild it with `prepare_run` and `project_context`, the code
+           of `check_project` (`JT_ENGINE_JCCS_Pool:JT_pool_forkserver_same_report_c`).
+INVARIANT: a `forkserver` worker never checks a project that differs from the one the checking process loaded: the
+           run digest and the check keys must match, else the parent checks the batch
+           (`JT_pool_forkserver_rebuild_refused`, `JT_pool_forkserver_refusals`).
+INVARIANT: with `PoolStart.FORKSERVER` or `SERIAL`, the checking process never calls `os.fork`
+           (`JT_UI_JCCS_Shell:JT_shell_check_workers`).
+LIMIT:     the process pool relies on `fork` and `forkserver`, which JCCS supports on Linux only (plan 12): another
+           platform runs serial (`pool.py:resolve_workers`).
+LIMIT:     a `forkserver` worker re-imports the main module of the process (`multiprocessing` spawn rules): a script
+           that starts checks with `forkserver` MUST guard its code with `if __name__ == "__main__"`; `bin/jccs`
+           (`python -c`) and the `jccs` entry point are safe.
+LIMIT:     addon candidates injected by the test kit cannot be pickled: such a run is serial with `forkserver`
+           (`api.py:run_spec`).
+LIMIT:     `ProjectContext` units built in a worker stay there: after a pool run, the parent's context has the C units
+           built before the run only, and builds another language's unit again on demand.
+INVARIANT: the analysis of a file is dropped once its file is done, unless a spanning check needing tokens or more
+           runs on it (`FileLoop.kept`); a later reader builds it again, the same, so a context checked twice gives the
+           same diagnostics (`JT_ENGINE_JCCS_Runner:JT_runner_releases_units`,
+           `JT_ENGINE_JCCS_Incremental:JT_incremental_remember_released_units`).
+LIMIT:     the drop does not lower the peak of a C project: `build_project_context` parses every C/H file and keeps
+           its unit before the loop (facts pass); it only frees them file by file during the loop.
+LIMIT:     the units of a language whose cross-file index is built (`ContextView.index`) are all built at once and
+           dropped only as their files are done; `--fix` parses again the C files it collects fixes for.
+LIMIT:     a dropped Python unit holds reference cycles (parent links of its tree): the cyclic garbage collector frees
+           it, which costs collection time instead of being skipped at exit: about 1.5 to 3 s more on a 25 s serial
+           run of `.bench/corpus-full`, none visible with the pool. Breaking the parent links on release (measured by
+           hand) removes that cost; it belongs to the frontend that builds the tree.
+LIMIT:     auto ignores the last recorded run: its forecast uses the file sizes only (`api.py:check_project`).
 TODO:      make "spans files" an attribute of `Primitive` instead of the `FILE_SET_CHECKS` list (plan 09, section 8).

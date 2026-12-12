@@ -696,10 +696,7 @@ class Pane(TabPane):
             active: bool = severity in filters.severities
             self.query_one(f"#toggle-{key}", CheckTile).update(f"{symbols['checked'] if active else symbols['unchecked']}{label}")
         self.query_one("#toggle-review", CheckTile).update(f"{symbols['checked'] if filters.review else symbols['unchecked']}review")
-        minimum: str = f"min: {settings.min_severity}"
-        if model is not None and model.min_severity != settings.min_severity:
-            minimum = f"min: {settings.min_severity} ({model.min_severity}: fail-on)"
-        self.query_one("#findings-min", CheckTile).update(minimum)
+        self.query_one("#findings-min", CheckTile).update(f"min: {settings.min_severity}")
         self.query_one("#filter-fix", CheckTile).update(f"fix: {filters.fix}")
         language: Select[str] = self.query_one("#filter-language", Select)
         languages: tuple[str, ...] = tuple(model.languages) if model is not None else ()

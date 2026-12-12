@@ -40,7 +40,7 @@ jccs check
 [x] --summary-only - Print just the pass/fail summary line
 [x] --strict - Count heuristic review items toward failure
 [x] --include <glob> ... - Only scan files matching the given glob(s)
-[ ] -p, --parallel <n|auto> - Number of worker threads/processes for scanning large projects (deferred)
+[x] -p, --parallel <n|auto> - Number of worker processes that check the files (default auto; 1 runs in one process) (3.3.0)
 [ ] --timeout <seconds> - Abort the scan if it exceeds this time budget (deferred)
 [x] --cache <dir> - Reuse the results of unchanged files from this cache directory (2.1.0)
 [x] --no-cache - Analyse every file again, without reading or writing the result cache (2.1.0)

@@ -307,6 +307,30 @@ def JT_watch_refusals() -> None:
         Assertion.eq(_run(["watch"], root, env)[0], int(ExitCode.CONFIG), "invalid config at start")
 
 
+def JT_watch_parallel() -> None:
+    """
+        `jccs watch` accepts the `--parallel` flag of `check`: each run gets the worker count (None for auto, the
+        default), the run log records it, and `--parallel 0` exits 2.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        root, env = _project(Path(directory))
+        for argv, expected in (([], None), (["--parallel", "auto"], None), (["-p", "3"], 3)):
+            session, _, _, _, _ = _session(argv, root, env)
+            Assertion.eq(session.options().parallel, expected, f"{argv} worker count")
+        (root / ".JCCS").mkdir(exist_ok=True)
+        code, out, err = _run(["watch", "--parallel", "2"], root, env)
+        Assertion(code == 0 and "Result: FAILED" in out, f"--parallel 2: {code} {err}")
+        logs: list[Path] = list((root / ".JCCS" / "logs").glob("*.jar-log"))
+        Assertion(any("(workers: 2)" in log.read_text(encoding="utf-8") for log in logs), "worker count missing from the run log")
+        code, _, err = _run(["watch", "--parallel", "0"], root, env)
+        Assertion(code == int(ExitCode.USAGE) and "expected a number >= 1 or auto" in err, f"--parallel 0: {err}")
+
+
 def JT_watch_settings_precedence() -> None:
     """
         Watch settings come from the flag, else the project `[watch]`, else the global `[watch]`, else the default.

@@ -1,0 +1,44 @@
+# Full test gate of every pull request to main: the JCCS suite and the suite of every official addon.
+# Runs again on each push to the pull request; one failing or erroring test fails the job.
+name: Tests
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    types: [ opened, synchronize, reopened, ready_for_review ]
+
+# A new push to the same pull request cancels the run of the previous push.
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: make tests tests-addons
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      UV_PYTHON: "3.12"
+      TERM: xterm-256color
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      # The completion tests run the generated scripts in real shells when they are installed.
+      - name: Install zsh and fish
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zsh fish
+
+      - name: "Install the project (with the dev group: JarTest, Textual)"
+        run: uv sync
+
+      - name: Run the tests
+        run: make tests tests-addons

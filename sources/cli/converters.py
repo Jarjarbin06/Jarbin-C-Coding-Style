@@ -176,7 +176,10 @@ def positive_int_or_auto(raw: str) -> int | None:
     """
     if raw == AUTO_KEYWORD:
         return None
-    return positive_int(raw)
+    try:
+        return positive_int(raw)
+    except ValueConversionError as error:
+        raise ValueConversionError(f"expected a number >= 1 or {AUTO_KEYWORD}", raw) from error
 
 
 def positive_float(raw: str) -> float:
@@ -276,3 +279,16 @@ def watch_format(raw: str) -> str:
     if raw not in ("text", "json"):
         raise ValueConversionError("must be text or json with watch (write other formats with --report FORMAT:PATH)", raw)
     return raw
+
+
+# Requirement of the values each converter accepts, shown by the shell completion when a value is typed (`zsh`
+# message, `fish` description); a ValueSpec `requirement` wins over it.
+CONVERTER_REQUIREMENTS: dict[object, str] = {
+    int: "integer",
+    non_negative_int: "number >= 0",
+    positive_int: "number >= 1",
+    positive_int_or_auto: f"number >= 1 or {AUTO_KEYWORD}",
+    positive_float: "number > 0",
+    watch_interval: "seconds, 0.1 to 10",
+    watch_debounce: "seconds, 0 to 5",
+}

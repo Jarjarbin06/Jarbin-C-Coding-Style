@@ -334,8 +334,8 @@ Two flags change the numbers read from the snapshot, without running a check:
 | `--fail-on <level>`      | `fail_on` of the recorded check  | Lowest severity of a failing finding            |
 | `--min-severity <level>` | `info`                           | Lowest severity of the diagnostics in a section |
 
-`<level>` is one of `info`, `minor`, `major`, `fatal`. Totals always count every diagnostic. `--min-severity` is
-lowered to the `--fail-on` level when it is higher, so a failing finding is never left out of the sections.
+`<level>` is one of `info`, `minor`, `major`, `fatal`. Totals always count every diagnostic. `--min-severity` leaves
+out of the sections every diagnostic below it, failing findings included; the totals still count them.
 
 With another `--fail-on` level, **JCCS** recomputes what fails from the snapshot, with the rules of `jccs check`:
 

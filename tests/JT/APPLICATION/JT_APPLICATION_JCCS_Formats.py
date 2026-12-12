@@ -1,4 +1,5 @@
 import dataclasses
+import hashlib
 import io
 import json
 import tempfile
@@ -11,7 +12,7 @@ from jarbin_toolkit_jartest import JarTest, Assertion
 from sources.application import main
 from sources.diagnostics.fingerprint import assign_fingerprints, compute_fingerprint, normalize_line_text
 from sources.diagnostics.model import Diagnostic, Location
-from sources.enums import ReportFormat, SeverityLevel
+from sources.enums import Detection, FixApplicability, ReportFormat, SeverityLevel
 from sources.errors.usage import UsageError
 from sources.outputs.github.renderer import escape_data, escape_property
 from sources.outputs.registry import parse_report_target
@@ -41,6 +42,78 @@ def JT_formats_fingerprint() -> None:
     Assertion(assigned[0].fingerprint == first and assigned[1].fingerprint != first, "identical lines not told apart")
     moved = assign_fingerprints([dataclasses.replace(items[2], location=Location("src/a.c", 40, 1))], lambda path, line: "return 0;")
     Assertion.eq(moved[0].fingerprint, assigned[2].fingerprint, "fingerprint depends on the line number")
+
+
+def JT_formats_fingerprint_single_pass() -> None:
+    """
+        `assign_fingerprints` gives the fingerprints of a direct computation (sha256 of rule, path, normalised line
+        and occurrence), keeps the order and every other field, reads each (path, line) once, and counts occurrences
+        per (rule, path, text) across lines.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    Assertion.eq(compute_fingerprint("a/b", "src/a.c", "goto end;", 0), "49dfd4503fa7075474676b246b996781", "known fingerprint changed")
+    lines: dict[tuple[str, int], str] = {
+        ("src/a.c", 3): "    goto end;", ("src/a.c", 9): "goto\tend;  ", ("src/a.c", 12): "return 0;", ("src/b.c", 3): "goto end;", ("src/b.c", 5): "",
+    }
+    reads: list[tuple[str, int]] = []
+
+    def line_text(path: str, line: int) -> str:
+        """
+            Text of a line, recording each read.
+
+            Parameters
+            ----------
+            path : str
+                File.
+            line : int
+                1-based line.
+
+            Returns
+            ----------
+            str
+                The raw line.
+        """
+        reads.append((path, line))
+        return lines[(path, line)]
+
+    full: Diagnostic = Diagnostic(
+        "a/b", "c", "C-X", SeverityLevel.MINOR, "full", Location("src/a.c", 12, 4, 12, 9), Detection.HEURISTIC, True,
+        {"value": 3}, FixApplicability.SAFE, "demo:fix", ("tag",), "old",
+    )
+    items: list[Diagnostic] = [
+        Diagnostic("a/b", None, "C-X", SeverityLevel.MAJOR, "m", Location("src/a.c", 3, 1)),
+        Diagnostic("a/b", None, "C-X", SeverityLevel.MAJOR, "m", Location("src/a.c", 3, 7)),
+        Diagnostic("c/d", None, "C-Y", SeverityLevel.MAJOR, "m", Location("src/a.c", 3, 1)),
+        Diagnostic("a/b", None, "C-X", SeverityLevel.MAJOR, "m", Location("src/a.c", 9, 1)),
+        full,
+        Diagnostic("a/b", None, "C-X", SeverityLevel.MAJOR, "m", Location("src/b.c", 3, 1)),
+        Diagnostic("a/b", None, "C-X", SeverityLevel.MAJOR, "m", Location("src/b.c", 5, 1)),
+        Diagnostic("a/b", None, "C-X", SeverityLevel.MAJOR, "m", Location("src/b.c", 5, 2)),
+    ]
+    seen: dict[tuple[str, str, str], int] = {}
+    expected: list[str] = []
+    for item in items:
+        triple: tuple[str, str, str] = (item.rule_id, item.location.path, " ".join(lines[(item.location.path, item.location.line)].split()))
+        occurrence: int = seen.get(triple, 0)
+        seen[triple] = occurrence + 1
+        expected.append(hashlib.sha256("\0".join((*triple, str(occurrence))).encode("utf-8")).hexdigest()[:32])
+    assigned = assign_fingerprints(iter(items), line_text)
+    Assertion.eq([item.fingerprint for item in assigned], expected, "fingerprints differ from the direct computation")
+    Assertion.eq(list(assigned), items, "order or fields changed")
+    Assertion.eq(assigned[4], dataclasses.replace(full, fingerprint=expected[4]), "fields of a full diagnostic changed")
+    Assertion.eq(
+        (assigned[4].data, assigned[4].fix, assigned[4].fix_kind, assigned[4].tags, assigned[4].review, assigned[4].detection),
+        (full.data, full.fix, full.fix_kind, full.tags, full.review, full.detection), "fields not copied",
+    )
+    Assertion.eq(sorted(reads), sorted(set(reads)), "a line was read twice")
+    Assertion.eq(len(set(expected)), len(expected), "fingerprints collide")
+    Assertion.eq(assigned[3].fingerprint, compute_fingerprint("a/b", "src/a.c", "goto end;", 2), "occurrence not counted across lines")
+    Assertion.eq(assigned[7].fingerprint, compute_fingerprint("a/b", "src/b.c", "", 1), "occurrence on an empty line")
+    Assertion.eq(assign_fingerprints([], line_text), (), "empty input")
 
 
 def JT_formats_report_targets() -> None:

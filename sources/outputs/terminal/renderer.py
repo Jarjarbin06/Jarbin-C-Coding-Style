@@ -407,7 +407,8 @@ def render_text(view: ReportView, options: TextOptions) -> str:
             lines.append("")
         totals: dict[str, int] = view.severity_totals(view.findings)
         summary: str = ", ".join(f"{count} {name}" for name, count in totals.items())
-        hidden: str = f"  |  Hidden: {report.hidden} below {report.min_severity.value}" if report.hidden else ""
+        counted_note: str = f" ({report.hidden_counted} counted)" if report.hidden_counted else ""
+        hidden: str = f"  |  Hidden: {report.hidden} below {report.min_severity.value}{counted_note}" if report.hidden else ""
         lines.append(f"Files analysed: {len(report.result.files_analyzed)}  |  Findings: {len(view.findings)} ({summary})  |  To review: {len(view.review_items)}{hidden}")
         fixed: str | None = view.fixed_line()
         if fixed is not None:

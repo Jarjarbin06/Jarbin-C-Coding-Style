@@ -15,7 +15,7 @@ from jccs_cpp.constants import DETAIL, DETAIL_MESSAGE, FUNCTION_DECLARATION_KIND
 from jccs_cpp.facts import CppFacts
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
-from jccs_cpp.unit import CppUnit
+from jccs_cpp.unit import CppUnit, project_memo
 
 
 __all__ = [
@@ -982,7 +982,24 @@ class SpecialMembers(Primitive):
 
 def _project_classes(view: ProjectView) -> dict[str, list[dict[str, Any]]]:
     """
-        Class facts of the project by simple name.
+        Class facts of the project by simple name, built once per run (`project_memo`).
+
+        Parameters
+        ----------
+        view : ProjectView
+            The project.
+
+        Returns
+        ----------
+        dict[str, list[dict[str, Any]]]
+            Facts of each class, by simple name (shared: read only).
+    """
+    return project_memo(view, "classes", lambda: _class_table(view))
+
+
+def _class_table(view: ProjectView) -> dict[str, list[dict[str, Any]]]:
+    """
+        Class facts of the project by simple name, read from the C++ index.
 
         Parameters
         ----------
@@ -1077,7 +1094,8 @@ class BaseDestructor(Primitive):
         """
         view: ProjectView = project_view(run)
         classes: dict[str, list[dict[str, Any]]] = _project_classes(view)
-        bases: set[str] = {base_name(str(base.get("name", ""))) for entries in classes.values() for entry in entries for base in entry.get("bases", ())}
+        bases: frozenset[str] = project_memo(view, "base_names", lambda: frozenset(base_name(str(base.get("name", ""))) for entries in classes.values()
+                                                                                for entry in entries for base in entry.get("bases", ())))
         for source, unit in cpp_units(run):
             for node in unit.nodes("class_definition"):
                 name: str = str(node.fields.get("name", ""))

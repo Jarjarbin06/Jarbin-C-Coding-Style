@@ -492,7 +492,7 @@ class WatchSession:
         counted: frozenset[str] = _counted(analysed)
         new, fixed = new_and_fixed(self.shown_before, shown)
         outcome = RunOutcome(self.runs, started, time.monotonic() - clock, changed, report, None, new, fixed, analysed.exit_code)
-        self.log.log("INFO", f"run {self.runs}: {analysed.outcome.reason}", scope="watch")
+        self.log.log("INFO", f"run {self.runs}: {analysed.outcome.reason} (workers: {analysed.workers})", scope="watch")
         write_run_status(analysed.root, options, self.check_settings, analysed)
         self._render(outcome)
         self._write_reports(report)

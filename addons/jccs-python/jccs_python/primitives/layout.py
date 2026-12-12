@@ -17,6 +17,7 @@ from typing import Any, NamedTuple
 from jccs_api.primitives import ArgumentSpec, ArgumentType, CheckRun, Finding, Layer, Primitive, project_view
 from jccs_python.constants import (CLOSING_BRACKETS, COMPOUND_KEYWORDS, FSTRING_MIDDLE_KINDS, LANGUAGE, LINE_BREAK_KINDS, OPENING_BRACKETS,
                                    STRING_PREFIX_PATTERN)
+from jccs_python.frontend import unit_memo
 from jccs_python.tokens import PythonToken, line_starts
 
 
@@ -471,6 +472,9 @@ class FileLayout:
         self._logical: tuple[LogicalLine, ...] | None = None
         self._string_rows: tuple[frozenset[int], frozenset[int]] | None = None
         self._eol: str | None = None
+        self._indent_chars: tuple[dict[int, int], list[str | None]] | None = None
+        self._brackets: BracketInfo | None = None
+        self._shared: dict[tuple[Any, ...], Any] = {}
 
     # -- physical lines -------------------------------------------------------
 
@@ -727,42 +731,76 @@ class FileLayout:
         first: PythonToken | None = None
         length: int = 0
         previous: tuple[int, int] | None = None
+        source: str = self.text
+        rows: tuple[int, ...] = self.starts
+        row_count: int = len(rows)
         for token in tokens:
-            if token.kind in SKIP_KINDS:
+            kind: str = token.kind
+            if kind in SKIP_KINDS:
                 continue
             if first is None:
                 first = token
                 offsets.append(0)
                 positions.append(_start(token))
-            if token.kind == "comment":
+            if kind == "comment":
                 continue
             text: str = token.text
-            if token.kind == "string":
+            if kind == "string":
                 text = mute_string(text)
-            elif token.kind in FSTRING_MIDDLE_KINDS:
+            elif kind in FSTRING_MIDDLE_KINDS:
                 text = "x" * len(text)
             prefix: str = ""
             if previous is not None:
-                row, column = token.line, token.column - 1
+                row: int = token.line
+                column: int = token.column - 1
                 if previous[0] != row:
-                    previous_line: str = self.line_full(previous[0])
-                    previous_char: str = previous_line[previous[1] - 1] if 0 < previous[1] <= len(previous_line) else ""
+                    previous_char: str = ""
+                    if 1 <= previous[0] <= row_count and previous[1] > 0:
+                        line_start: int = rows[previous[0] - 1]
+                        line_stop: int = rows[previous[0]] if previous[0] < row_count else len(source)
+                        if line_start + previous[1] <= line_stop:
+                            previous_char = source[line_start + previous[1] - 1]
                     if previous_char == "," or (previous_char not in "{[(" and text not in "}])"):
                         prefix = " "
-                elif previous[1] != column:
-                    prefix = self.line_full(row)[previous[1]:column]
+                elif previous[1] != column and 1 <= row <= row_count:
+                    line_start = rows[row - 1]
+                    line_stop = rows[row] if row < row_count else len(source)
+                    prefix = source[line_start:line_stop][previous[1]:column]
             starts.append(length + len(prefix))
             members.append(token)
             parts.append(prefix + text)
             length += len(prefix) + len(text)
             offsets.append(length)
-            positions.append(_end(token))
-            previous = _end(token)
+            previous = (token.end_line, token.end_column - 1)
+            positions.append(previous)
         if first is None:
             return None
         indent_level: int = expand_indent(self.line_full(first.line)[:first.column - 1])
         return LogicalLine(tuple(tokens), first, indent_level, blanks, "".join(parts), tuple(offsets), tuple(positions), tuple(starts),
                            tuple(members), newline)
+
+    # -- shared results -------------------------------------------------------
+
+    def shared(self, key: tuple[Any, ...], build: Callable[[], Any]) -> Any:
+        """
+            Result of a detection step built once per layout and shared by every check that needs it (plan 26,
+            SPEED-01). The result is shared: never mutate it.
+
+            Parameters
+            ----------
+            key : tuple[Any, ...]
+                Name of the step and every parameter it depends on.
+            build : Callable[[], Any]
+                Builds the result.
+
+            Returns
+            ----------
+            Any
+                The result.
+        """
+        if key not in self._shared:
+            self._shared[key] = build()
+        return self._shared[key]
 
     # -- indentation characters -----------------------------------------------
 
@@ -775,8 +813,10 @@ class FileLayout:
             ----------
             tuple[dict[int, int], list[str | None]]
                 (0-based offset of the first mixed character by line, indentation character after each line, index 0
-                unused).
+                unused). Built once per layout and shared: never mutate it.
         """
+        if self._indent_chars is not None:
+            return self._indent_chars
         current: str | None = None
         mixed: dict[int, int] = {}
         after: list[str | None] = [None] * (self.row_count + 1)
@@ -791,7 +831,8 @@ class FileLayout:
                     current = line[0]
                     break
             after[row] = current
-        return mixed, after
+        self._indent_chars = mixed, after
+        return self._indent_chars
 
 
 # ---------------------------------------------------------------------------
@@ -951,6 +992,10 @@ def _issue(token_or_position: PythonToken | tuple[int, int], detail: str, edits:
     return Issue(token_or_position[0], token_or_position[1] + 1, detail, edits, value, limit)
 
 
+# Bracket stack entries of `bracket_info` that count in the bracket depth (brackets and f-string replacement fields).
+DEPTH_ENTRIES: frozenset[str] = OPENING_BRACKETS | {"f{"}
+
+
 class BracketInfo(NamedTuple):
     """
         Matching bracket pairs and the role of every colon of a file.
@@ -986,6 +1031,25 @@ def bracket_info(layout: FileLayout) -> BracketInfo:
         Returns
         ----------
         BracketInfo
+            The facts, built once per layout and shared: never mutate them.
+    """
+    if layout._brackets is None:
+        layout._brackets = _build_bracket_info(layout)
+    return layout._brackets
+
+
+def _build_bracket_info(layout: FileLayout) -> BracketInfo:
+    """
+        Match the brackets of a file and give each colon its role (`bracket_info` without the memo).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+
+        Returns
+        ----------
+        BracketInfo
             The facts.
     """
     pairs: dict[int, int] = {}
@@ -993,8 +1057,8 @@ def bracket_info(layout: FileLayout) -> BracketInfo:
     colons: dict[int, str] = {}
     fields: set[int] = set()
     stack: list[tuple[str, int]] = []
+    depth: int = 0
     for token in layout.stream:
-        depth: int = sum(1 for kind, _ in stack if kind in OPENING_BRACKETS or kind == "f{")
         depths[token.index] = depth
         kind: str = token.kind
         top: str = stack[-1][0] if stack else ""
@@ -1002,16 +1066,19 @@ def bracket_info(layout: FileLayout) -> BracketInfo:
             stack.append(("f", token.index))
         elif kind in FSTRING_END_KINDS:
             while stack and stack[-1][0] != "f":
-                stack.pop()
+                if stack.pop()[0] in DEPTH_ENTRIES:
+                    depth -= 1
             if stack:
                 stack.pop()
         elif kind == "keyword" and token.text == "lambda":
             stack.append(("l", token.index))
         elif kind == "newline":
             stack.clear()
+            depth = 0
         elif kind in OP_KINDS:
             text: str = token.text
             if text in OPENING_BRACKETS:
+                depth += 1
                 if text == "{" and top == "f":
                     stack.append(("f{", token.index))
                     fields.add(token.index)
@@ -1022,6 +1089,7 @@ def bracket_info(layout: FileLayout) -> BracketInfo:
                     stack.pop()
                 if stack and stack[-1][0] != "f":
                     opener: tuple[str, int] = stack.pop()
+                    depth -= 1
                     pairs[opener[1]] = token.index
                     if opener[0] == "f{":
                         fields.add(token.index)
@@ -1551,21 +1619,79 @@ def continuation_issues(layout: FileLayout, parameters: Mapping[str, Any]) -> li
                 issues.append(_issue(token, f"line break after binary operator '{token.text}'"))
         return issues
     codes: frozenset[str] = CONTINUATION_CODES[aspect]
+    for error in continuation_errors(layout, size):
+        if error.code in codes:
+            edits: tuple[Edit, ...] = _continuation_edits(layout, error)
+            issues.append(Issue(error.line, error.column + 1, CONTINUATION_MESSAGES[error.code], edits, value=error.code))
+    return issues
+
+
+def continuation_errors(layout: FileLayout, size: int) -> tuple[ContinuationError, ...]:
+    """
+        Continuation line errors of every logical line of a file, computed once per layout and indentation size and
+        shared by every aspect (plan 26, SPEED-01).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        size : int
+            Indentation size.
+
+        Returns
+        ----------
+        tuple[ContinuationError, ...]
+            The errors, in file order.
+    """
+    return layout.shared(("continuation", size), lambda: tuple(_iter_continuation_errors(layout, size)))
+
+
+def _iter_continuation_errors(layout: FileLayout, size: int) -> Iterator[ContinuationError]:
+    """
+        Continuation line errors of every logical line of a file (`continuation_errors` without the memo).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        size : int
+            Indentation size.
+
+        Returns
+        ----------
+        Iterator[ContinuationError]
+            The errors, in file order.
+    """
     _, chars = layout.indent_chars()
     for line in layout.logical:
         indent_char: str | None = chars[min(line.last_row, layout.row_count)] if layout.row_count else None
-        for error in continued_indentation(layout, line, indent_char, size):
-            if error.code not in codes:
-                continue
-            edits: tuple[Edit, ...] = ()
-            if error.expected is not None and not layout.in_string(error.line):
-                old: str = layout.indentation(error.line)
-                replacement: str = " " * error.expected
-                if old != replacement:
-                    row_start: int = layout.row_start(error.line)
-                    edits = (Edit(row_start, row_start + len(old), replacement),)
-            issues.append(Issue(error.line, error.column + 1, CONTINUATION_MESSAGES[error.code], edits, value=error.code))
-    return issues
+        yield from continued_indentation(layout, line, indent_char, size)
+
+
+def _continuation_edits(layout: FileLayout, error: ContinuationError) -> tuple[Edit, ...]:
+    """
+        Fix of a continuation line error: the line re-indented to the expected column.
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        error : ContinuationError
+            The error.
+
+        Returns
+        ----------
+        tuple[Edit, ...]
+            The edit, or nothing when the column is unknown, the line starts inside a string or is already right.
+    """
+    if error.expected is None or layout.in_string(error.line):
+        return ()
+    old: str = layout.indentation(error.line)
+    replacement: str = " " * error.expected
+    if old == replacement:
+        return ()
+    row_start: int = layout.row_start(error.line)
+    return (Edit(row_start, row_start + len(old), replacement),)
 
 
 # ---------------------------------------------------------------------------
@@ -1802,28 +1928,92 @@ def _operator_runs(layout: FileLayout, side: str, tabs: bool, operators: frozens
             The issues.
     """
     issues: list[Issue] = []
+    for run in _operator_gaps(layout):
+        if operators and run.operator.text not in operators:
+            continue
+        for which, gap, offset in (("before", run.before, run.before_offset), ("after", run.after, run.after_offset)):
+            if not _wanted(side, which) or not gap:
+                continue
+            has_tab: bool = "\t" in gap
+            if tabs != has_tab or (not tabs and len(gap) <= 1):
+                continue
+            if allow_alignment and which == "before" and _aligned(layout, run.operator):
+                continue
+            neighbour: PythonToken | None = _neighbour(layout, run.operator, -1 if which == "before" else 1)
+            edits: tuple[Edit, ...] = ()
+            if neighbour is not None:
+                edits = _space_edit(layout, neighbour, run.operator, " ") if which == "before" else _space_edit(layout, run.operator, neighbour, " ")
+            kind: str = "tab" if tabs else "multiple spaces"
+            issues.append(_issue(run.line.position(offset), f"{kind} {which} operator", edits))
+    return issues
+
+
+class OperatorGap(NamedTuple):
+    """
+        Whitespace around one operator of a logical line (a match of `OPERATOR_PATTERN`).
+        (NamedTuple)
+
+        Attributes
+        ----------
+        line : LogicalLine
+            The logical line.
+        operator : PythonToken
+            The operator token.
+        before : str
+            Whitespace before the operator.
+        after : str
+            Whitespace after the operator.
+        before_offset : int
+            Offset of the whitespace before, in the logical line text.
+        after_offset : int
+            Offset of the whitespace after, in the logical line text.
+    """
+
+    line: LogicalLine
+    operator: PythonToken
+    before: str
+    after: str
+    before_offset: int
+    after_offset: int
+
+
+def _operator_gaps(layout: FileLayout) -> tuple[OperatorGap, ...]:
+    """
+        Whitespace around every operator of the logical lines, computed once per layout and shared by the operator
+        aspects.
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+
+        Returns
+        ----------
+        tuple[OperatorGap, ...]
+            The gaps, in file order (operators that are not a token of the line left out).
+    """
+    return layout.shared(("operator_gaps",), lambda: tuple(_iter_operator_gaps(layout)))
+
+
+def _iter_operator_gaps(layout: FileLayout) -> Iterator[OperatorGap]:
+    """
+        Whitespace around every operator of the logical lines (`_operator_gaps` without the memo).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+
+        Returns
+        ----------
+        Iterator[OperatorGap]
+            The gaps, in file order.
+    """
     for line in layout.logical:
         for match in OPERATOR_PATTERN.finditer(line.text):
-            before, after = match.groups()
-            operator_start: int = match.end(1)
-            operator: PythonToken | None = line.member_at(operator_start)
-            if operator is None or (operators and operator.text not in operators):
-                continue
-            for which, gap, offset in (("before", before, match.start(1)), ("after", after, match.start(2))):
-                if not _wanted(side, which) or not gap:
-                    continue
-                has_tab: bool = "\t" in gap
-                if tabs != has_tab or (not tabs and len(gap) <= 1):
-                    continue
-                if allow_alignment and which == "before" and _aligned(layout, operator):
-                    continue
-                neighbour: PythonToken | None = _neighbour(layout, operator, -1 if which == "before" else 1)
-                edits: tuple[Edit, ...] = ()
-                if neighbour is not None:
-                    edits = _space_edit(layout, neighbour, operator, " ") if which == "before" else _space_edit(layout, operator, neighbour, " ")
-                kind: str = "tab" if tabs else "multiple spaces"
-                issues.append(_issue(line.position(offset), f"{kind} {which} operator", edits))
-    return issues
+            operator: PythonToken | None = line.member_at(match.end(1))
+            if operator is not None:
+                yield OperatorGap(line, operator, match.group(1), match.group(2), match.start(1), match.start(2))
 
 
 def _aligned(layout: FileLayout, operator: PythonToken) -> bool:
@@ -1996,7 +2186,7 @@ def _before_call_paren(layout: FileLayout) -> list[Issue]:
 def _parameter_equals(layout: FileLayout, annotated: bool) -> list[Issue]:
     """
         Spaces around the `=` of a keyword argument or a default value (pycodestyle E251), or missing spaces around
-        the `=` of an annotated parameter (E252).
+        the `=` of an annotated parameter (E252). Both are found in one pass, shared by the two aspects.
 
         Parameters
         ----------
@@ -2010,7 +2200,26 @@ def _parameter_equals(layout: FileLayout, annotated: bool) -> list[Issue]:
         list[Issue]
             The issues.
     """
-    issues: list[Issue] = []
+    both: tuple[tuple[Issue, ...], tuple[Issue, ...]] = layout.shared(("parameter_equals",), lambda: _parameter_equals_both(layout))
+    return list(both[1] if annotated else both[0])
+
+
+def _parameter_equals_both(layout: FileLayout) -> tuple[tuple[Issue, ...], tuple[Issue, ...]]:
+    """
+        Issues of `_parameter_equals`, for E251 and E252 at once.
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+
+        Returns
+        ----------
+        tuple[tuple[Issue, ...], tuple[Issue, ...]]
+            The E251 issues, then the E252 issues.
+    """
+    keyword_issues: list[Issue] = []
+    annotated_issues: list[Issue] = []
     for line in layout.logical:
         parens: int = 0
         no_space: bool = False
@@ -2026,13 +2235,13 @@ def _parameter_equals(layout: FileLayout, annotated: bool) -> list[Issue]:
             start: tuple[int, int] = _start(token)
             if no_space:
                 no_space = False
-                if start != previous_end and not annotated and equals is not None and previous_end is not None:
-                    issues.append(_issue(previous_end, "unexpected spaces around keyword / parameter equals", _space_edit(layout, equals, token, "")))
+                if start != previous_end and equals is not None and previous_end is not None:
+                    keyword_issues.append(_issue(previous_end, "unexpected spaces around keyword / parameter equals", _space_edit(layout, equals, token, "")))
             if require_space:
                 require_space = False
-                if start == previous_end and annotated and previous_end is not None:
+                if start == previous_end and previous_end is not None:
                     offset: int = layout.offset(*previous_end)
-                    issues.append(_issue(previous_end, "missing whitespace around parameter equals", (Edit(offset, offset, " "),)))
+                    annotated_issues.append(_issue(previous_end, "missing whitespace around parameter equals", (Edit(offset, offset, " "),)))
             if token.kind in OP_KINDS:
                 text: str = token.text
                 if text in "([":
@@ -2046,19 +2255,19 @@ def _parameter_equals(layout: FileLayout, annotated: bool) -> list[Issue]:
                 elif parens and text == "=":
                     if annotated_argument and parens == 1:
                         require_space = True
-                        if start == previous_end and annotated and previous_end is not None:
+                        if start == previous_end and previous_end is not None:
                             offset = layout.offset(*previous_end)
-                            issues.append(_issue(previous_end, "missing whitespace around parameter equals", (Edit(offset, offset, " "),)))
+                            annotated_issues.append(_issue(previous_end, "missing whitespace around parameter equals", (Edit(offset, offset, " "),)))
                     else:
                         no_space = True
                         equals = token
-                        if start != previous_end and not annotated and previous_end is not None and previous is not None:
-                            issues.append(_issue(previous_end, "unexpected spaces around keyword / parameter equals", _space_edit(layout, previous, token, "")))
+                        if start != previous_end and previous_end is not None and previous is not None:
+                            keyword_issues.append(_issue(previous_end, "unexpected spaces around keyword / parameter equals", _space_edit(layout, previous, token, "")))
                 if not parens:
                     annotated_argument = False
             previous_end = _end(token)
             previous = token
-    return issues
+    return tuple(keyword_issues), tuple(annotated_issues)
 
 
 def _after_punctuation(layout: FileLayout, info: BracketInfo) -> list[Issue]:
@@ -2531,10 +2740,10 @@ class BlankFinding(NamedTuple):
     expected: int
 
 
-def _blank_findings(layout: FileLayout, parameters: Mapping[str, Any]) -> list[BlankFinding]:
+def _blank_findings(layout: FileLayout, parameters: Mapping[str, Any]) -> tuple[BlankFinding, ...]:
     """
         Blank line problems of every aspect, following pycodestyle blank_lines (E301, E302, E303, E305) and Google 3.5
-        (no blank line after a `def` line).
+        (no blank line after a `def` line), computed once per layout and parameter values and shared by every aspect.
 
         Parameters
         ----------
@@ -2545,14 +2754,38 @@ def _blank_findings(layout: FileLayout, parameters: Mapping[str, Any]) -> list[B
 
         Returns
         ----------
+        tuple[BlankFinding, ...]
+            The problems.
+    """
+    count: int = parameters["count"]
+    maximum: int = parameters["max"]
+    nested_maximum: int = parameters["nested_max"]
+    key: tuple[Any, ...] = ("blank_lines", count, maximum, nested_maximum)
+    return layout.shared(key, lambda: tuple(_build_blank_findings(layout, count, maximum, nested_maximum)))
+
+
+def _build_blank_findings(layout: FileLayout, count: int, maximum: int, nested_maximum: int) -> list[BlankFinding]:
+    """
+        Blank line problems of every aspect (`_blank_findings` without the memo).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        count : int
+            Blank lines expected (top_level, after_top_level, method).
+        maximum : int
+            Most consecutive blank lines at the top level.
+        nested_maximum : int
+            Most consecutive blank lines inside a block.
+
+        Returns
+        ----------
         list[BlankFinding]
             The problems.
     """
     findings: list[BlankFinding] = []
     lines: tuple[LogicalLine, ...] = layout.logical
-    count: int = parameters["count"]
-    maximum: int = parameters["max"]
-    nested_maximum: int = parameters["nested_max"]
     blank_before: int = 0
     previous_logical: str = ""
     previous_unindented: str = ""
@@ -2607,20 +2840,61 @@ def _nested_definition(layout: FileLayout, line: LogicalLine) -> bool:
         Returns
         ----------
         bool
+            True when its closest less indented ancestor line is a `def` (computed once per layout and line).
+    """
+    return layout.shared(("nested_definition", line.first.line, line.indent_level), lambda: _find_nested_definition(layout, line))
+
+
+def _find_nested_definition(layout: FileLayout, line: LogicalLine) -> bool:
+    """
+        Whether a definition is nested in a function (`_nested_definition` without the memo).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+        line : LogicalLine
+            The definition.
+
+        Returns
+        ----------
+        bool
             True when its closest less indented ancestor line is a `def`.
     """
     ancestor: int = line.indent_level
     nested: bool = False
-    row: int = line.first.line - TOP_LEVEL_LINES + 1
+    indents: tuple[int, ...] = layout.shared(("row_indents",), lambda: _row_indents(layout))
+    row: int = min(line.first.line - TOP_LEVEL_LINES + 1, len(indents))
     while row >= 1:
-        text: str = layout.line_full(row)
-        if text.strip() and expand_indent(text) < ancestor:
-            ancestor = expand_indent(text)
-            nested = bool(DEF_PATTERN.match(text.lstrip()))
+        indent: int = indents[row - 1]
+        if 0 <= indent < ancestor:
+            ancestor = indent
+            nested = bool(DEF_PATTERN.match(layout.line_full(row).lstrip()))
             if nested or ancestor == 0:
                 break
         row -= 1
     return nested
+
+
+def _row_indents(layout: FileLayout) -> tuple[int, ...]:
+    """
+        Indentation of every physical line (`expand_indent`), -1 for a blank line.
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+
+        Returns
+        ----------
+        tuple[int, ...]
+            The indentations, by 0-based line index.
+    """
+    indents: list[int] = []
+    for row in range(1, layout.row_count + 1):
+        text: str = layout.line_full(row)
+        indents.append(expand_indent(text) if text.strip() else -1)
+    return tuple(indents)
 
 
 def _blank_rows_before(line: LogicalLine) -> range:
@@ -2934,7 +3208,7 @@ class Literal(NamedTuple):
 
 def literals(layout: FileLayout) -> list[Literal]:
     """
-        String literals of a file.
+        String literals of a file, found once per layout (`FileLayout.shared`).
 
         Parameters
         ----------
@@ -2944,7 +3218,24 @@ def literals(layout: FileLayout) -> list[Literal]:
         Returns
         ----------
         list[Literal]
-            The literals, in order (unterminated ones skipped).
+            The literals, in order (unterminated ones skipped; a new list each call).
+    """
+    return list(layout.shared(("literals",), lambda: tuple(_literals(layout))))
+
+
+def _literals(layout: FileLayout) -> list[Literal]:
+    """
+        String literals of a file (see `literals`).
+
+        Parameters
+        ----------
+        layout : FileLayout
+            The file.
+
+        Returns
+        ----------
+        list[Literal]
+            The literals, in order.
     """
     found: list[Literal] = []
     opened: list[tuple[PythonToken, str, str]] = []
@@ -3185,7 +3476,8 @@ def trailing_commas_issues(layout: FileLayout, parameters: Mapping[str, Any]) ->
 
 def _unit_layout(view: Any, path: str) -> FileLayout | None:
     """
-        Layout of a Python file of the project.
+        Layout of a Python file of the project, built once per unit and shared by every check of the run (plan 26,
+        SPEED-01): its logical lines, strings, brackets and continuation errors are computed once.
 
         Parameters
         ----------
@@ -3204,7 +3496,7 @@ def _unit_layout(view: Any, path: str) -> FileLayout | None:
     source: Any = getattr(unit, "source", None)
     if tokens is None or source is None:
         return None
-    return FileLayout(source.text, tokens)
+    return unit_memo(unit, "layout", lambda: FileLayout(source.text, tokens))
 
 
 class LayoutPrimitive(Primitive):
@@ -3263,11 +3555,12 @@ class LayoutPrimitive(Primitive):
                 One finding per issue.
         """
         view: Any = project_view(run)
+        values: dict[str, Any] = with_defaults(run.parameters, self.parameters)
         for source in run.files:
             layout: FileLayout | None = _unit_layout(view, source.path)
             if layout is None:
                 continue
-            for issue in self.issues(layout, run.parameters):
+            for issue in type(self).detect(layout, values):
                 yield Finding(source.path, issue.line, issue.column, value=issue.value, limit=issue.limit, data={"detail": issue.detail})
 
 

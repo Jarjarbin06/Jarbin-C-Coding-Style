@@ -1,13 +1,22 @@
+import re
+from collections.abc import Iterator
+from types import SimpleNamespace
+from typing import Any
+
 from jarbin_toolkit_jartest import JarTest, Assertion
 
-from sources.analysis.project import build_project_context
+from jccs_api.testing import CheckResult, run_check
+from sources.analysis.project import ProjectContext, build_project_context
 from sources.configs.project import ProjectConfig
 from sources.diagnostics.model import Diagnostic
 from sources.engine.plan import build_plan
 from sources.engine.runner import run_plan
 from sources.rules.catalog import RuleCatalog
 from sources.rules.loader import load_rule_text
+from sources.rules.primitives.generic import WALK_MEMO_KEY, _group_by_kind, nodes_of_kinds, walk_nodes
+from sources.rules.primitives.text import _bytes_pattern
 from tests.JT.helpers import suite_exit_code
+from tests.JT.LANG.demo_addon.addon import ADDON as DEMO
 
 
 def _run(checks: str, files: dict[str, bytes], applies_to: str = "c, h", arguments: str = "") -> list[Diagnostic]:
@@ -227,6 +236,282 @@ def JT_symbol_linkage_project_context() -> None:
     Assertion.eq(_keys(_run(check, files)), ["lib.c:2:5:x", "lib.c:7:5:x"], "invalid unused symbols")
     only_functions = _run("[check:x]\nkind = symbol_linkage\nsymbol_kinds = function\nexempt = main\n", files)
     Assertion.eq(_keys(only_functions), ["lib.c:7:5:x"], "symbol_kinds ignored")
+
+
+# ---------------------------------------------------------------------------
+# Shared walks and caches (plan 26)
+# ---------------------------------------------------------------------------
+
+class _FakeNode:
+    """
+        Node of a fake tree: only the generic `kind` and `children` of the `Node` protocol.
+
+        Attributes
+        ----------
+        kind : str
+            Node kind.
+        name : str
+            Name used by the assertions.
+        lazy : bool
+            Whether `children` gives an iterator instead of a list.
+    """
+
+    def __init__(self, kind: str, name: str, children: list["_FakeNode"] | None = None, lazy: bool = False) -> None:
+        """
+            Build a node.
+
+            Parameters
+            ----------
+            kind : str
+                Node kind.
+            name : str
+                Name used by the assertions.
+            children : list[_FakeNode] | None
+                Child nodes (None: a leaf).
+            lazy : bool
+                Whether `children` gives an iterator instead of a list.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.kind: str = kind
+        self.name: str = name
+        self._children: list[_FakeNode] = children or []
+        self.lazy: bool = lazy
+
+    @property
+    def children(self) -> Any:
+        """
+            Child nodes, as a list or as an iterator.
+
+            Returns
+            ----------
+            Any
+                The children.
+        """
+        return iter(self._children) if self.lazy else self._children
+
+
+def _fake_tree(lazy: bool = False) -> _FakeNode:
+    """
+        Fake tree `a(file) [b(block) [d(leaf), e(block) [f(leaf)]], c(leaf)]`.
+
+        Parameters
+        ----------
+        lazy : bool
+            Whether every node gives its children as an iterator.
+
+        Returns
+        ----------
+        _FakeNode
+            The root.
+    """
+    f: _FakeNode = _FakeNode("leaf", "f", lazy=lazy)
+    e: _FakeNode = _FakeNode("block", "e", [f], lazy=lazy)
+    b: _FakeNode = _FakeNode("block", "b", [_FakeNode("leaf", "d", lazy=lazy), e], lazy=lazy)
+    return _FakeNode("file", "a", [b, _FakeNode("leaf", "c", lazy=lazy)], lazy=lazy)
+
+
+def _names(pairs: Iterator[tuple[Any, tuple[Any, ...]]]) -> list[tuple[str, str]]:
+    """
+        "node" and "ancestors" names of (node, ancestors) pairs of a fake tree.
+
+        Parameters
+        ----------
+        pairs : Iterator[tuple[Any, tuple[Any, ...]]]
+            The pairs.
+
+        Returns
+        ----------
+        list[tuple[str, str]]
+            (node name, ancestor names joined) pairs, in order.
+    """
+    return [(node.name, "".join(item.name for item in ancestors)) for node, ancestors in pairs]
+
+
+def _filtered_walk(tree: Any, kinds: set[Any]) -> list[tuple[Any, tuple[Any, ...]]]:
+    """
+        `walk_nodes` filtered by kind: what `nodes_of_kinds` must give.
+
+        Parameters
+        ----------
+        tree : Any
+            Root node.
+        kinds : set[Any]
+            Wanted kinds.
+
+        Returns
+        ----------
+        list[tuple[Any, tuple[Any, ...]]]
+            (node, ancestors) pairs, in source order.
+    """
+    return [(node, ancestors) for node, ancestors in walk_nodes(tree) if node.kind in kinds]
+
+
+def _same_pairs(found: list[tuple[Any, tuple[Any, ...]]], expected: list[tuple[Any, tuple[Any, ...]]]) -> bool:
+    """
+        Whether two lists of (node, ancestors) pairs hold the same node objects, in the same order.
+
+        Parameters
+        ----------
+        found : list[tuple[Any, tuple[Any, ...]]]
+            Pairs found.
+        expected : list[tuple[Any, tuple[Any, ...]]]
+            Pairs expected.
+
+        Returns
+        ----------
+        bool
+            True when nodes and ancestors are the same objects.
+    """
+    return len(found) == len(expected) and all(
+        node is other and len(ancestors) == len(others) and all(x is y for x, y in zip(ancestors, others))
+        for (node, ancestors), (other, others) in zip(found, expected)
+    )
+
+
+def JT_walk_nodes_ancestors() -> None:
+    """
+        `walk_nodes` gives every node depth first in source order with its ancestors from the root, whether the
+        children are a list or an iterator; a leaf root gives itself only.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    expected: list[tuple[str, str]] = [("a", ""), ("b", "a"), ("d", "ab"), ("e", "ab"), ("f", "abe"), ("c", "a")]
+    Assertion.eq(_names(walk_nodes(_fake_tree())), expected, "invalid walk of a list tree")
+    Assertion.eq(_names(walk_nodes(_fake_tree(lazy=True))), expected, "invalid walk of an iterator tree")
+    Assertion.eq(_names(walk_nodes(_FakeNode("leaf", "x"))), [("x", "")], "invalid walk of a leaf")
+
+
+def JT_group_by_kind_source_order() -> None:
+    """
+        `_group_by_kind` walks once and groups (position, node, ancestors) entries by kind, each in source order.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    grouped = _group_by_kind(_fake_tree())
+    Assertion.eq(sorted(grouped), ["block", "file", "leaf"], "invalid kinds")
+    shape: dict[str, list[tuple[int, str, str]]] = {kind: [(position, node.name, "".join(item.name for item in ancestors)) for position, node, ancestors in entries] for kind, entries in grouped.items()}
+    Assertion.eq(shape, {"file": [(0, "a", "")], "block": [(1, "b", "a"), (3, "e", "ab")], "leaf": [(2, "d", "ab"), (4, "f", "abe"), (5, "c", "a")]}, "invalid groups")
+    Assertion(all(isinstance(entries, tuple) for entries in grouped.values()), "a group is not a tuple")
+
+
+def JT_nodes_of_kinds_c_unit() -> None:
+    """
+        On a C unit (no `memo`), `nodes_of_kinds` gives what `walk_nodes` filtered by kind gives, for one kind, several
+        kinds in any order and absent kinds; the walk is kept in one slot of the project memo, compared by tree
+        identity, and replaced by the tree of the next unit.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    code: bytes = b"int f(int a)\n{\n    while (a)\n        a--;\n    for (;;)\n        break;\n    return a;\n}\nint g(void)\n{\n    do {\n    } while (0);\n    return 0;\n}\n"
+    project: ProjectContext = build_project_context({"a.c": code, "b.c": b"int h(void)\n{\n    return 1;\n}\n"})
+    run: Any = SimpleNamespace(project=project)
+    unit: Any = project.unit("a.c")
+    kinds: list[Any] = sorted({node.kind for node, _ in walk_nodes(unit.tree)}, key=str)
+    Assertion(len(kinds) > 3, "the C tree has too few kinds")
+    for wanted in ([kinds[0]], kinds[:3], list(reversed(kinds[:3])), kinds, ["no_such_kind"], []):
+        found: list[tuple[Any, tuple[Any, ...]]] = list(nodes_of_kinds(run, unit, wanted))
+        Assertion(_same_pairs(found, _filtered_walk(unit.tree, set(wanted))), f"invalid nodes of {wanted}")
+    slot: Any = project._memo.get(WALK_MEMO_KEY)
+    Assertion(slot is not None and slot[0] is unit.tree, "walk not kept in the project memo")
+    list(nodes_of_kinds(run, unit, kinds[:1]))
+    Assertion(project._memo[WALK_MEMO_KEY][1] is slot[1], "walk of the same tree done again")
+    other: Any = project.unit("b.c")
+    found_other: list[tuple[Any, tuple[Any, ...]]] = list(nodes_of_kinds(run, other, kinds))
+    Assertion(_same_pairs(found_other, _filtered_walk(other.tree, set(kinds))), "invalid nodes of the second unit")
+    Assertion(project._memo[WALK_MEMO_KEY][0] is other.tree, "slot not replaced by the next tree")
+    again: list[tuple[Any, tuple[Any, ...]]] = list(nodes_of_kinds(run, unit, kinds))
+    Assertion(_same_pairs(again, _filtered_walk(unit.tree, set(kinds))), "stale walk given for the first unit")
+
+
+def JT_nodes_of_kinds_fake_unit() -> None:
+    """
+        On a fake unit, the walk is kept in the unit's `memo` dict when it has one (the project memo stays
+        untouched), in the project memo otherwise, and done each time when neither has a memo; the nodes are the
+        same in every case.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    tree: _FakeNode = _fake_tree()
+    project_memo: dict[str, Any] = {}
+    run: Any = SimpleNamespace(project=SimpleNamespace(_memo=project_memo))
+    with_memo: Any = SimpleNamespace(tree=tree, memo={})
+    Assertion.eq(_names(nodes_of_kinds(run, with_memo, ["leaf"])), [("d", "ab"), ("f", "abe"), ("c", "a")], "one kind")
+    Assertion.eq(_names(nodes_of_kinds(run, with_memo, ["leaf", "block"])), [("b", "a"), ("d", "ab"), ("e", "ab"), ("f", "abe"), ("c", "a")], "two kinds")
+    Assertion.eq(_names(nodes_of_kinds(run, with_memo, ("block", "file", "missing"))), [("a", ""), ("b", "a"), ("e", "ab")], "kinds with a missing one")
+    grouped: Any = with_memo.memo.get(WALK_MEMO_KEY)
+    Assertion(grouped is not None and WALK_MEMO_KEY not in project_memo, "walk not kept in the unit memo only")
+    list(nodes_of_kinds(run, with_memo, ["leaf"]))
+    Assertion(with_memo.memo[WALK_MEMO_KEY] is grouped, "walk of the unit done again")
+    without_memo: Any = SimpleNamespace(tree=tree)
+    Assertion.eq(_names(nodes_of_kinds(run, without_memo, ["block"])), [("b", "a"), ("e", "ab")], "unit without memo")
+    Assertion(project_memo[WALK_MEMO_KEY][0] is tree, "walk not kept in the project memo")
+    not_a_dict: Any = SimpleNamespace(tree=_fake_tree(lazy=True), memo=None)
+    bare_run: Any = SimpleNamespace(project=SimpleNamespace())
+    Assertion.eq(_names(nodes_of_kinds(bare_run, not_a_dict, ["leaf", "file"])), [("a", ""), ("d", "ab"), ("f", "abe"), ("c", "a")], "no memo at all")
+    Assertion.eq(_names(nodes_of_kinds(bare_run, not_a_dict, [])), [], "no kind")
+
+
+def JT_manual_review_generic_walk() -> None:
+    """
+        `manual_review` on an addon language (generic walk by kind) gives one review item per function, in source
+        order, with its question, run after run; the C path is unchanged.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    review: str = "demo:demo/review/functions"
+    files: dict[str, str] = {"a.demo": "fn first(a)\n    print a\nend\nfn second(b)\n    while b\n    end\nend\n", "b.demo": "fn third()\nend\n"}
+    for _ in range(2):
+        result: CheckResult = run_check(files, addons=(DEMO,), only=(review,))
+        Assertion.eq(result.codes, (f"a.demo:1:{review}", f"a.demo:4:{review}", f"b.demo:1:{review}"), "invalid review items")
+        Assertion.eq([item.message.split(": ", 1)[1] for item in result.diagnostics], ["Does first do one thing?", "Does second do one thing?", "Does third do one thing?"], "invalid questions")
+        Assertion(all(item.review for item in result.diagnostics), "not review items")
+    check: str = "[check:x]\nkind = manual_review\ntarget = function_definition\ndetection = manual\nquestion = Is '{name}' fine?\n"
+    items: list[Diagnostic] = _run(check, {"a.c": b"int f(void)\n{\n    return 0;\n}\nstatic int g(void)\n{\n    return 1;\n}\n"})
+    Assertion.eq(_keys(items), ["a.c:1:1:x", "a.c:5:1:x"], "invalid C review items")
+
+
+def JT_text_regex_bytes_pattern_cache() -> None:
+    """
+        `_bytes_pattern` compiles a bytes pattern once per pattern and flags, without `re.UNICODE`; `text_regex` with
+        `on = bytes` gives the same findings run after run.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    first: re.Pattern[bytes] = _bytes_pattern("\\r$", re.UNICODE)
+    Assertion(_bytes_pattern("\\r$", re.UNICODE) is first, "pattern compiled twice")
+    Assertion(_bytes_pattern("\\r$", re.UNICODE | re.IGNORECASE) is not first, "flags ignored by the cache")
+    Assertion(_bytes_pattern("\\n", re.UNICODE) is not first, "pattern ignored by the cache")
+    Assertion.eq(first.pattern, b"\\r$", "invalid bytes pattern")
+    Assertion(not first.flags & re.UNICODE, "re.UNICODE kept")
+    Assertion.eq(_bytes_pattern("\udcff", 0).pattern, b"\xff", "surrogateescape not used")
+    Assertion.eq(_bytes_pattern("é", re.UNICODE).pattern, "é".encode(), "invalid UTF-8 pattern")
+    files: dict[str, bytes] = {"a.c": b"int x;\r\nint y;\r\n", "b.c": b"int z;\r\n"}
+    check: str = "[check:x]\nkind = text_regex\non = bytes\npattern = \\r\n"
+    expected: list[str] = ["a.c:1:7:x", "a.c:2:7:x", "b.c:1:7:x"]
+    Assertion.eq(_keys(_run(check, files)), expected, "invalid bytes findings")
+    Assertion.eq(_keys(_run(check, files)), expected, "bytes findings changed on a second run")
 
 
 # ---------------------------------------------------------------------------

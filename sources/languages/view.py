@@ -7,6 +7,11 @@ from sources.analysis.source import SourceFile
 from sources.languages.frontend import LanguageFrontend, LanguageIndex, Unit
 
 
+# Key of the cross-file indexes in the memo of a `ProjectContext`: every `ContextView` of a project shares them, so an
+# index is linked once per run even when each check builds its own view (`project_view`, plan 26, SPEED-06).
+INDEXES_MEMO_KEY: str = "view:indexes"
+
+
 @runtime_checkable
 class ProjectView(Protocol):
     """
@@ -93,7 +98,8 @@ class ProjectView(Protocol):
 class ContextView:
     """
         `ProjectView` over a `ProjectContext`: what JCCS hands to addon primitives instead of the context itself (plan
-        19, section 5.3). Built once per run; units and indexes come from the context and are kept.
+        19, section 5.3). Units come from the context; the indexes are kept in the memo of the context (`_memo`), so
+        every view of one context shares them (plan 26, SPEED-06).
 
         Attributes
         ----------
@@ -119,7 +125,8 @@ class ContextView:
         """
         self.context: Any = context
         self._settings: Mapping[str, Mapping[str, Any]] = MappingProxyType(dict(settings if settings is not None else getattr(context, "addon_settings", {})))
-        self._indexes: dict[str, LanguageIndex | None] = {}
+        memo: Any = getattr(context, "_memo", None)
+        self._indexes: dict[str, LanguageIndex | None] = memo.setdefault(INDEXES_MEMO_KEY, {}) if isinstance(memo, dict) else {}
 
     @property
     def root(self) -> Path:
@@ -187,20 +194,63 @@ class ContextView:
                 The index, or None when the language has no frontend in this run.
         """
         if language not in self._indexes:
-            registry: Any = self.context.languages
-            configured: Any = getattr(self.context, "frontend", None)
-            frontend: LanguageFrontend | None = configured(language) if callable(configured) else registry.frontend(language) if registry is not None else None
-            if frontend is None:
-                self._indexes[language] = None
-            else:
-                sources: dict[str, SourceFile] = {source.path: source for source in self.files(language)}
-                facts: dict[str, Any] = {}
-                for path in sources:
-                    unit: Unit | None = self.unit(path)
-                    if unit is not None:
-                        facts[path] = frontend.facts(unit)
-                self._indexes[language] = frontend.link(MappingProxyType(facts), MappingProxyType(sources))
+            self.link_index(language, None)
         return self._indexes[language]
+
+    def frontend(self, language: str) -> LanguageFrontend | None:
+        """
+            Frontend of a language, configured for the project when the context configures it.
+
+            Parameters
+            ----------
+            language : str
+                The language.
+
+            Returns
+            ----------
+            LanguageFrontend | None
+                The frontend, or None when the language has no frontend in this run.
+        """
+        registry: Any = self.context.languages
+        configured: Any = getattr(self.context, "frontend", None)
+        frontend: LanguageFrontend | None = configured(language) if callable(configured) else registry.frontend(language) if registry is not None else None
+        return frontend
+
+    def link_index(self, language: str, known: Mapping[str, Any] | None) -> LanguageIndex | None:
+        """
+            Link the cross-file index of a language and keep it in the memo of the context. The facts of a file come
+            from `known` when given (the process pool computes them in its workers before it forks the checks, plan
+            26 step 6: a path missing from it has no unit), else from the unit of the file.
+
+            Parameters
+            ----------
+            language : str
+                The language.
+            known : Mapping[str, Any] | None
+                Facts by path of the files whose unit exists (None: build the units here).
+
+            Returns
+            ----------
+            LanguageIndex | None
+                The index, or None when the language has no frontend in this run.
+        """
+        frontend: LanguageFrontend | None = self.frontend(language)
+        if frontend is None:
+            self._indexes[language] = None
+            return None
+        sources: dict[str, SourceFile] = {source.path: source for source in self.files(language)}
+        facts: dict[str, Any] = {}
+        for path in sources:
+            if known is not None:
+                if path in known:
+                    facts[path] = known[path]
+                continue
+            unit: Unit | None = self.unit(path)
+            if unit is not None:
+                facts[path] = frontend.facts(unit)
+        index: LanguageIndex = frontend.link(MappingProxyType(facts), MappingProxyType(sources))
+        self._indexes[language] = index
+        return index
 
     def settings(self, addon: str) -> Mapping[str, Any]:
         """

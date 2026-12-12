@@ -373,7 +373,8 @@ def _stdin_filelist(services: Services, *, nul: bool) -> list[Path]:
 def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions:
     """
         Translate the engine flags of `check` into check options. The result cache is off with `--no-cache`, and
-        under `--ci` unless `--cache` names a directory (plan 09, section 6).
+        under `--ci` unless `--cache` names a directory (plan 09, section 6). `--parallel` sets the worker count (None
+        for auto); a `--stdin` buffer always runs in one process (plan 26, section 5.1).
 
         Parameters
         ----------
@@ -436,6 +437,7 @@ def read_options(arguments: ParsedArguments, services: Services) -> CheckOptions
         cache_directory=cache_directory,
         rulesets=tuple(flags["ruleset"].value),
         no_addons=bool(arguments.value("no_addons")),
+        parallel=1 if buffer is not None else flags["parallel"].value,
         services=services,
     )
 
@@ -641,6 +643,7 @@ def _trace_report(report: CheckReport, settings: CheckSettings, services: Servic
     _trace(services, settings, log, "INFO", f"config: {report.config.source or 'defaults'}")
     _trace(services, settings, log, "INFO", f"active rules: {len(report.plan.rules)}, files in context: {len(report.project.files)}, files analysed: {len(report.result.files_analyzed)}")
     _trace(services, settings, log, "INFO", describe_cache(report))
+    _trace(services, settings, log, "INFO", f"workers: {report.workers}")
     _trace(services, settings, log, "INFO", f"outcome: {report.outcome.reason}")
     for phase, duration in report.timing.items():
         _trace(services, settings, log, "DEBUG", f"phase {phase}: {duration:.1f} ms", verbosity=2)

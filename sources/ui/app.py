@@ -345,7 +345,7 @@ class JccsApp(App[int]):
             self.screen.add_class("-mono")
         if ui.animations is False or self.options.monochrome:
             self.animation_level = "none"
-        for problem in (self.options.pin_warning, theme_warning, self.global_info.config_problem, *self.key_warnings):
+        for problem in (self.options.pin_warning, self.options.pool_warning, theme_warning, self.global_info.config_problem, *self.key_warnings):
             if problem:
                 self.toast(problem, "warning")
         root: Path | None = self.options.root

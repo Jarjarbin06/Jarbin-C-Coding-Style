@@ -134,7 +134,7 @@ class ManualReview(Primitive):
             if language_unit.tree is None:
                 continue
             kinds: frozenset[str] = vocabulary.node_kinds_of(target)
-            for item, ancestors in generic.walk_nodes(language_unit.tree):
-                if item.kind in kinds and generic.node_selected(run, vocabulary, item, ancestors):
+            for item, ancestors in generic.nodes_of_kinds(run, language_unit, kinds):
+                if generic.node_selected(run, vocabulary, item, ancestors):
                     label: Any = generic.node_name(item) or "<anonymous>"
                     yield generic.node_finding(language_unit.source.path, item, review=True, data={"question": question.replace("{name}", label)})

@@ -69,14 +69,14 @@ Scan the project against rules. Details: [`jccs check`](cli/check.md).
 | [`--report`](cli/check.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html) |
 | [`--ci`](cli/check.md#--ci) | - | off | Bundle: no-color, non-interactive, deterministic exit codes |
 | [`--fail-on`](cli/check.md#--fail-on) | `<info\|minor\|major\|fatal>` | `minor` | Fail only on findings at or above this severity |
-| [`--min-severity`](cli/check.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (counted findings stay shown) |
+| [`--min-severity`](cli/check.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change) |
 | [`--max-errors`](cli/check.md#--max-errors) | `<n>` | `0` | Allow up to N counted findings before failing (progressive adoption) |
 | [`--changed-only`](cli/check.md#--changed-only) | `<git-ref>` | - | Report only on files changed since a git ref, or ':staged' for the index (fast PR checks) |
 | [`--baseline`](cli/check.md#--baseline) | `<path>` | - | Not available yet: ignore known findings listed in a baseline file |
 | [`--summary-only`](cli/check.md#--summary-only) | - | off | Print just the pass/fail summary line |
 | [`--strict`](cli/check.md#--strict) | - | off | Count heuristic review items toward failure |
 | [`--include`](cli/check.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
-| [`-p`, `--parallel`](cli/check.md#--parallel) | `<n>` | auto | Not available yet: number of worker threads/processes for scanning large projects ('auto' by default) |
+| [`-p`, `--parallel`](cli/check.md#--parallel) | `<n>` | auto | Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
 | [`--timeout`](cli/check.md#--timeout) | `<seconds>` | - | Not available yet: abort the scan if it exceeds this time budget (CI pipeline safety) |
 | [`--cache`](cli/check.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/check.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
@@ -114,12 +114,13 @@ watch`](cli/watch.md).
 | [`-f`, `--format`](cli/watch.md#--format) | `<text\|json>` | `text` | Text screen, or one JSON object per run (json); other formats with --report FORMAT:PATH |
 | [`--report`](cli/watch.md#--report) | `<path>` | none | Write an extra report file, [FORMAT:]PATH; without FORMAT, the extension decides (.txt, .json, .xml, .sarif, .html) |
 | [`--fail-on`](cli/watch.md#--fail-on) | `<info\|minor\|major\|fatal>` | `minor` | Fail only on findings at or above this severity |
-| [`--min-severity`](cli/watch.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (counted findings stay shown) |
+| [`--min-severity`](cli/watch.md#--min-severity) | `<info\|minor\|major\|fatal>` | `minor` | Hide diagnostics below this severity from the output and the reports (the verdict and the exit code do not change) |
 | [`--max-errors`](cli/watch.md#--max-errors) | `<n>` | `0` | Allow up to N counted findings before failing (progressive adoption) |
 | [`--changed-only`](cli/watch.md#--changed-only) | `<git-ref>` | - | Report only on files changed since a git ref, or ':staged' for the index (fast PR checks) |
 | [`--summary-only`](cli/watch.md#--summary-only) | - | off | Print just the pass/fail summary line |
 | [`--strict`](cli/watch.md#--strict) | - | off | Count heuristic review items toward failure |
 | [`--include`](cli/watch.md#--include) | `<glob>` | none | Only scan files matching the given glob(s) |
+| [`-p`, `--parallel`](cli/watch.md#--parallel) | `<n>` | auto | Number of worker processes that check the files (default: auto, one per usable CPU, serial for a small run); 1 runs in one process |
 | [`--cache`](cli/watch.md#--cache) | `<dir>` | - | Reuse the results of unchanged files from this cache directory, relative to the current directory (default: the [jccs] cache_dir key, .JCCS/cache; turns the cache on under --ci) |
 | [`--no-cache`](cli/watch.md#--no-cache) | - | off | Analyse every file again, without reading or writing the result cache |
 | [`--explain`](cli/watch.md#--explain) | - | off | Print why each shown diagnostic matters and the jccs explain command to learn more (text, json, sarif and html) |

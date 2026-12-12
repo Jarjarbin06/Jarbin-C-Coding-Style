@@ -1,3 +1,5 @@
+from collections.abc import Mapping
+from types import SimpleNamespace
 from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
@@ -10,6 +12,7 @@ from sources.languages.c.frontend import CFrontend, CVerifier
 from sources.languages.frontend import LanguageFrontend, LanguageIndex, TextUnit, Unit, Vocabulary
 from sources.languages.make.frontend import MakeFrontend
 from sources.languages.registry import VANILLA_LANGUAGES
+from sources.languages.view import INDEXES_MEMO_KEY, ContextView
 from tests.JT.helpers import suite_exit_code
 from tests.JT.LANG.demo_addon.frontend import DemoFrontend, VOCABULARY
 
@@ -327,6 +330,118 @@ def JT_project_analysis_failure() -> None:
     Assertion.eq(broken.language_unit("b.demo"), None, "unit despite hints failure")
     Assertion.eq((str(broken.analysis_failure("b.demo")), str(broken.hints_failure("demo"))), ("demo hints bug", "demo hints bug"), "hints failure")
     Assertion.eq(broken.hints_failure("c"), None, "C hints failure")
+
+
+class _CountingFrontend:
+    """
+        Fake frontend for `ContextView.index`: counts its `link` calls.
+
+        Attributes
+        ----------
+        links : int
+            Number of `link` calls.
+    """
+
+    def __init__(self) -> None:
+        """
+            Build the frontend.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.links: int = 0
+
+    def facts(self, unit: Any) -> Any:
+        """
+            Facts of a unit (none here).
+
+            Parameters
+            ----------
+            unit : Any
+                The unit.
+
+            Returns
+            ----------
+            Any
+                None.
+        """
+        return None
+
+    def link(self, facts: Mapping[str, Any], sources: Mapping[str, SourceFile]) -> LanguageIndex:
+        """
+            Build a new index and count the call.
+
+            Parameters
+            ----------
+            facts : Mapping[str, Any]
+                Facts by path.
+            sources : Mapping[str, SourceFile]
+                Files by path.
+
+            Returns
+            ----------
+            LanguageIndex
+                A new index.
+        """
+        self.links += 1
+        return LanguageIndex({"links": self.links})
+
+
+def _fake_context(frontend: _CountingFrontend, memo: bool = True) -> Any:
+    """
+        Fake project context for `ContextView`: no file, one frontend for every language.
+
+        Parameters
+        ----------
+        frontend : _CountingFrontend
+            The frontend.
+        memo : bool
+            Whether the context has a `_memo` dict.
+
+        Returns
+        ----------
+        Any
+            The context.
+    """
+    context: Any = SimpleNamespace(files={}, languages=None, addon_settings={}, frontend=lambda language: frontend)
+    if memo:
+        context._memo = {}
+    return context
+
+
+def JT_context_view_shared_indexes() -> None:
+    """
+        The indexes of a `ContextView` live in the memo of its context: two views of one context share them (one
+        `link` per language), another context builds its own, and a context without `_memo` keeps them per view.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    project: ProjectContext = build_project_context({"a.c": b"int f(void)\n{\n    return 0;\n}\n", "Makefile": b"all:\n"})
+    first: ContextView = ContextView(project)
+    second: ContextView = ContextView(project)
+    index: LanguageIndex | None = first.index("c")
+    Assertion(index is not None and second.index("c") is index, "views of one context do not share the C index")
+    Assertion(project._memo[INDEXES_MEMO_KEY]["c"] is index, "index not kept in the context memo")
+    Assertion(second.index("perl") is None and "perl" in project._memo[INDEXES_MEMO_KEY], "missing frontend not kept")
+    other: ProjectContext = build_project_context({"a.c": b"int f(void)\n{\n    return 0;\n}\n"})
+    Assertion(ContextView(other).index("c") is not index, "another context shares the index")
+    frontend: _CountingFrontend = _CountingFrontend()
+    context: Any = _fake_context(frontend)
+    views: list[ContextView] = [ContextView(context) for _ in range(3)]
+    indexes: list[LanguageIndex | None] = [view.index("demo") for view in views]
+    Assertion.eq(frontend.links, 1, "index linked more than once for one context")
+    Assertion(all(item is indexes[0] for item in indexes), "views of one context give other indexes")
+    ContextView(_fake_context(frontend)).index("demo")
+    Assertion.eq(frontend.links, 2, "another context did not link its own index")
+    bare: Any = _fake_context(frontend, memo=False)
+    ContextView(bare).index("demo")
+    ContextView(bare).index("demo")
+    Assertion.eq(frontend.links, 4, "views of a context without memo share indexes")
 
 
 # ---------------------------------------------------------------------------

@@ -208,18 +208,26 @@ class CppNode:
 
     def walk(self) -> Iterator["CppNode"]:
         """
-            The node and every node below it, depth first, in source order (iterative: deep trees are safe).
+            The node and every node below it, depth first, in source order (iterative: deep trees are safe). A stack of
+            child iterators avoids pushing and reversing every child list (plan 26, SPEED-01).
 
             Returns
             ----------
             Iterator[CppNode]
                 The nodes.
         """
-        stack: list[CppNode] = [self]
+        yield self
+        stack: list[Iterator[CppNode]] = [iter(self.children)]
+        push: Any = stack.append
+        pop: Any = stack.pop
         while stack:
-            node: CppNode = stack.pop()
-            yield node
-            stack.extend(reversed(node.children))
+            for node in stack[-1]:
+                yield node
+                if node.children:
+                    push(iter(node.children))
+                    break
+            else:
+                pop()
 
     def descendants(self, *kinds: str) -> Iterator["CppNode"]:
         """

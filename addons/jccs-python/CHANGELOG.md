@@ -6,6 +6,23 @@ independently of JCCS.
 
 ## [Unreleased]
 
+### Changed
+
+- Checks are about 4 times faster: the models derived from a file (layout, logical lines, continuation errors,
+  bracket depths, AST view, sorted nodes, bindings, docstring definitions) are built once per file and shared by
+  every check, and each file is parsed by `ast` once. The findings do not change.
+- Internal: `PythonUnit` has a `memo` field and `jccs_python.frontend.unit_memo` builds a model once per unit.
+- Adding, removing or renaming a Python module no longer invalidates the result cache of every Python file: the
+  module names left the frontend hints (`modules`), and `PythonFrontend.dependency_digest` keys each file with the
+  module names of the packages it imports from (read by `PYGOOGLE-I1`). The first-party names of the hints and the
+  module names of `PYGOOGLE-I1` now come from one module index over the same files (the Python files that are neither
+  binary nor skipped); before, `PYGOOGLE-I1` also counted binary and skipped files.
+- Lower memory use and faster serial runs: a released unit cuts the parent links of its tree (`UnitMemo.clear`), so
+  it is freed without the cyclic garbage collector, and the parsed `ast` views are no longer kept in a 256-entry LRU
+  cache (each unit keeps its own view in its memo).
+- Internal: `jccs_python.frontend` adds `ModuleIndex`, `UnitMemo`, `indexed_paths`, `project_index`,
+  `first_party_names`, `relative_package` and `imported_packages`; the hint key `MODULES_HINT` is removed.
+
 ## [1.0.1] - 2026-12-12
 
 ### Changed

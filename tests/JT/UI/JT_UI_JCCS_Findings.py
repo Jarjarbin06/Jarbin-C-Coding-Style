@@ -294,7 +294,7 @@ def JT_findings_language_select_without_addons() -> None:
 
 def JT_findings_min_severity_live() -> None:
     """
-        `>` raises the minimum severity without a run; a counted finding is never hidden (`hide_below`, UIK-11).
+        `>` raises the minimum severity without a run; counted findings below it are hidden too (`hide_below`, UIK-11).
 
         Returns
         ----------
@@ -319,8 +319,8 @@ def JT_findings_min_severity_live() -> None:
             return ([row.severity for row in pane.listed], str(app.query_one("#findings-min").render()),
                     sum(1 for job in app.jobs.jobs if job.kind is JobKind.CHECK) - checks, app.check_argv())
         severities, minimum, started, argv = run_pilot(app, scenario)
-        Assertion("minor" in severities and "major" in severities, f"counted rows hidden: {severities}")
-        Assertion("min: fatal (minor: fail-on)" in minimum, f"min select: {minimum}")
+        Assertion("minor" not in severities and "major" not in severities, f"rows below fatal shown: {severities}")
+        Assertion("min: fatal" in minimum and "fail-on" not in minimum, f"min select: {minimum}")
         Assertion.eq(started, 0, "a display change ran a check")
         Assertion("--min-severity" in argv and argv[argv.index("--min-severity") + 1] == "fatal", f"argv: {argv}")
 

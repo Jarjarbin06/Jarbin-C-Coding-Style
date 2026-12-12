@@ -1,8 +1,9 @@
 # scripts
 
 Code:    scripts/write_build_info.py, sources/utils/build_info.py, scripts/generate_docs.py, sources/explain/links.py,
-         sources/docs/
-Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md
+         sources/docs/, scripts/bench_check.py
+Plans:   devs/plans/12-distribution-and-maintenance.md, devs/plans/15-explanations.md, devs/plans/19-public-api.md,
+         devs/plans/26-check-speed.md
 Checked: 2026-12-12
 
 Maintenance scripts run by maintainers or by the release pipeline, never by `jccs` itself.
@@ -19,6 +20,7 @@ Maintenance scripts run by maintainers or by the release pipeline, never by `jcc
 |-----------------------|-------------------------------------------------------------------------|
 | `write_build_info.py` | Writes `sources/build_info.json`, the build record of a release install |
 | `generate_docs.py`    | Generates the reference pages of `docs/` from the code                  |
+| `bench_check.py`      | Times a cold `check_project` and prints a digest of its diagnostics     |
 
 ## 2. write_build_info.py
 
@@ -206,3 +208,29 @@ LIMIT:     links from generated pages to hand-written pages (`docs/README.md`) a
 `JT_docs_style_and_links`; `JT_docs_handwritten_pages` checks them in `docs/`.
 LIMIT:     an API page documents the names of `__all__` only; a method inherited from a base class is listed on the
 page of the class that defines it, not on its subclasses.
+
+## 5. bench_check.py
+
+The benchmark of plan 26 (`devs/plans/26-check-speed.md`, step 1): an optimisation of the check MUST keep the report
+identical, and this script proves it.
+
+```bash
+.venv/bin/python scripts/bench_check.py . --target sources/engine --json
+.venv/bin/python scripts/bench_check.py <project> --repeat 3
+```
+
+| Option       | Default | Meaning                                                                            |
+|--------------|---------|------------------------------------------------------------------------------------|
+| `root`       | -       | Project directory (the configuration of the project applies)                       |
+| `--target`   | none    | File or directory to analyse, relative to the root; repeatable (none: everything)  |
+| `--repeat`   | `1`     | Runs; `best_s` is the fastest                                                      |
+| `--parallel` | engine  | Worker count passed to `CheckOptions.parallel` (plan 26 SPEED-03); none: auto      |
+| `--json`     | off     | One JSON object instead of `key: value` lines                                      |
+
+Each run is cold: `use_cache=False`, no `.JCCS` is created. The output gives the best and every wall time, the
+phases of `CheckReport.timing`, the analysed files, the diagnostics, and `digest`: the first 16 hexadecimal digits of
+a SHA-256 over every diagnostic (rule, check, location, message, severity, detection, fingerprint) in report order.
+Two runs with the same digest give the same report.
+
+LIMIT:     timings depend on the machine and its load; compare runs made on the same machine, one at a time.
+

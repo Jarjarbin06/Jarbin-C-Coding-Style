@@ -16,7 +16,7 @@ from jccs_cpp.errors import CppArgumentError
 from jccs_cpp.lexer import CppToken
 from jccs_cpp.nodes import CppNode
 from jccs_cpp.settings import project_identifier, standard_of
-from jccs_cpp.unit import CppUnit
+from jccs_cpp.unit import CppUnit, unit_memo
 
 
 __all__ = [
@@ -174,6 +174,23 @@ INITIALIZATION_SCOPES: tuple[str, ...] = ("local",)
 
 # Function names that move or forward a parameter (a by-value parameter moved from is a sink, F.18).
 MOVE_NAMES: frozenset[str] = frozenset({"move", "forward"})
+
+# Key of the naming entities in the memo of a unit (`unit_memo`, plan 26 SPEED-01).
+ENTITIES_MEMO_KEY: str = "declarations.entities"
+
+# Prefix of the keys of the node lists by kinds in the memo of a unit (the kinds follow, comma-separated).
+NODES_MEMO_PREFIX: str = "declarations.nodes:"
+
+# Key of the declaration nodes `cpp:declarators` reads, in the memo of a unit.
+DECLARATOR_NODES_MEMO_KEY: str = "declarations.declarator_nodes"
+
+# Key of the nodes `cpp:shadowing` reads (outermost functions and lambdas, field declarations), in the memo of a unit.
+SHADOWING_NODES_MEMO_KEY: str = "declarations.shadowing_nodes"
+
+# Node kinds `cpp:declarators` reports on (every other node gives no finding).
+DECLARATOR_KINDS: frozenset[str] = frozenset({
+    "variable_declaration", "field_declaration", "typedef", "parameter", "function_definition", "function_declaration", "alias_declaration",
+})
 
 
 @dataclass(frozen=True, slots=True)
@@ -561,10 +578,31 @@ def _namespace_entities(unit: CppUnit, node: CppNode) -> Iterator[Entity]:
             yield Entity("namespace", token.text, token, node, scope=_scope_of(node))
 
 
+def _nodes(unit: CppUnit, *kinds: str) -> list[CppNode]:
+    """
+        Nodes of some kinds, in source order, built once per unit and shared by every check (callers never change the
+        list).
+
+        Parameters
+        ----------
+        unit : CppUnit
+            The unit.
+        *kinds : str
+            Kinds kept.
+
+        Returns
+        ----------
+        list[CppNode]
+            The nodes.
+    """
+    return unit_memo(unit, NODES_MEMO_PREFIX + ",".join(kinds), lambda: unit.nodes(*kinds))
+
+
 def collect_entities(unit: CppUnit) -> list[Entity]:
     """
         Every name a C++ file declares, in source order: types, concepts, functions, methods, variables, constants,
-        data members, parameters, enumerators, namespaces, template parameters and macros.
+        data members, parameters, enumerators, namespaces, template parameters and macros. Built once per unit and
+        shared by every check (callers never change the list).
 
         Parameters
         ----------
@@ -575,6 +613,23 @@ def collect_entities(unit: CppUnit) -> list[Entity]:
         ----------
         list[Entity]
             The entities.
+    """
+    return unit_memo(unit, ENTITIES_MEMO_KEY, lambda: _entities(unit))
+
+
+def _entities(unit: CppUnit) -> list[Entity]:
+    """
+        Build the list of `collect_entities`.
+
+        Parameters
+        ----------
+        unit : CppUnit
+            The unit.
+
+        Returns
+        ----------
+        list[Entity]
+            The entities, in source order.
     """
     entities: list[Entity] = []
     for node in unit.tree.walk():
@@ -1150,10 +1205,8 @@ class CppDeclarators(_UnitPrimitive):
         """
         findings: list[Finding] = []
         max_names: int = int(self.value(context, "max_names") or 0)
-        for node in unit.tree.walk():
+        for node, name, storage in unit_memo(unit, DECLARATOR_NODES_MEMO_KEY, lambda: self._candidates(unit)):
             kind: str = node.kind
-            storage: frozenset[str] = frozenset(node.fields.get("storage") or ())
-            name: str = str(node.fields.get("name") or "")
             if not _selected(context.selection, name, storage):
                 continue
             if kind in ("variable_declaration", "field_declaration"):
@@ -1168,6 +1221,23 @@ class CppDeclarators(_UnitPrimitive):
                     findings.append(_finding(path, token, node, name or token.text, data={"aspect": f"'{token.text}' after the type"}))
         findings.sort(key=lambda item: (item.line, item.column))
         return iter(findings)
+
+    @staticmethod
+    def _candidates(unit: CppUnit) -> list[tuple[CppNode, str, frozenset[str]]]:
+        """
+            Nodes `scan` reports on (kinds of DECLARATOR_KINDS), in source order, with their name and storage.
+
+            Parameters
+            ----------
+            unit : CppUnit
+                The unit.
+
+            Returns
+            ----------
+            list[tuple[CppNode, str, frozenset[str]]]
+                Node, name ("" for none) and storage class specifiers.
+        """
+        return [(node, str(node.fields.get("name") or ""), frozenset(node.fields.get("storage") or ())) for node in unit.tree.walk() if node.kind in DECLARATOR_KINDS]
 
     def _multiple(self, path: str, unit: CppUnit, node: CppNode, max_names: int, context: ScanContext) -> Iterator[Finding]:
         """
@@ -1425,8 +1495,8 @@ class CppInitialization(_UnitPrimitive):
                 One finding per variable.
         """
         builtin_only: bool = bool(self.value(context, "builtin_only"))
-        enums: frozenset[str] = frozenset(str(node.fields.get("name") or "").split("::")[-1] for node in unit.nodes("enum_definition")) - {""}
-        for node in unit.nodes("variable_declaration"):
+        enums: frozenset[str] = frozenset(str(node.fields.get("name") or "").split("::")[-1] for node in _nodes(unit, "enum_definition")) - {""}
+        for node in _nodes(unit, "variable_declaration"):
             parent: CppNode | None = node.parent
             if node.fields.get("scope") != "block" or (parent is not None and parent.kind == "range_for_statement"):
                 continue
@@ -1507,15 +1577,15 @@ class CppShadowing(_UnitPrimitive):
         scopes: Sequence[str] = self.value(context, "scopes")
         globals_: dict[str, tuple[str, int]] = {}
         if "global" in scopes:
-            for node in unit.nodes("variable_declaration"):
+            for node in _nodes(unit, "variable_declaration"):
                 if node.fields.get("scope") in ("file", "namespace"):
                     for declarator in _declarators(node):
                         name: str = str(declarator.fields.get("name") or "")
                         if name and name not in globals_:
                             globals_[name] = ("global variable", declarator.line)
         findings: list[Finding] = []
-        for node in unit.tree.walk():
-            if node.kind in ("function_definition", "lambda") and node.nearest("function_definition", "lambda") is None:
+        for node in unit_memo(unit, SHADOWING_NODES_MEMO_KEY, lambda: self._candidates(unit)):
+            if node.kind in ("function_definition", "lambda"):
                 outer: dict[str, tuple[str, int]] = dict(globals_)
                 if "class" in scopes and node.kind == "function_definition":
                     outer.update(self._members(unit, node))
@@ -1528,6 +1598,24 @@ class CppShadowing(_UnitPrimitive):
                         findings.append(_finding(path, _name_token(unit, declarator, name), declarator, name, data={"outer": label, "outer_line": line}))
         findings.sort(key=lambda item: (item.line, item.column))
         return iter(findings)
+
+    @staticmethod
+    def _candidates(unit: CppUnit) -> list[CppNode]:
+        """
+            Nodes `scan` reads, in source order: outermost function definitions and lambdas, field declarations.
+
+            Parameters
+            ----------
+            unit : CppUnit
+                The unit.
+
+            Returns
+            ----------
+            list[CppNode]
+                The nodes.
+        """
+        return [node for node in unit.tree.walk() if node.kind == "field_declaration"
+                or node.kind in ("function_definition", "lambda") and node.nearest("function_definition", "lambda") is None]
 
     @staticmethod
     def _members(unit: CppUnit, function: CppNode) -> dict[str, tuple[str, int]]:
@@ -1550,7 +1638,7 @@ class CppShadowing(_UnitPrimitive):
         owner: CppNode | None = _enclosing_class(function)
         member_of: str = str(function.fields.get("member_of") or "").split("<")[0].split("::")[-1]
         if owner is None and member_of:
-            owner = next((node for node in unit.nodes("class_definition") if node.fields.get("name") == member_of), None)
+            owner = next((node for node in _nodes(unit, "class_definition") if node.fields.get("name") == member_of), None)
         result: dict[str, tuple[str, int]] = {}
         if owner is None:
             return result
@@ -1761,7 +1849,7 @@ class CppGlobalVariables(_UnitPrimitive):
         non_trivial: bool = self.value(context, "aspect") == "non_trivial"
         allow: frozenset[str] = frozenset(self.value(context, "allow"))
         words: frozenset[str] = frozenset(self.value(context, "non_trivial_types"))
-        for node in unit.nodes("variable_declaration", "field_declaration"):
+        for node in _nodes(unit, "variable_declaration", "field_declaration"):
             specifiers: frozenset[str] = node.fields.get("specifiers") or frozenset()
             storage: frozenset[str] = frozenset(node.fields.get("storage") or ())
             scope: str = str(node.fields.get("scope") or "")
@@ -1861,7 +1949,7 @@ class CppUsingDirective(_UnitPrimitive):
         """
         wanted: str = self.value(context, "scope")
         allowed: tuple[str, ...] = tuple(item.replace(" ", "").lstrip(":") for item in self.value(context, "allow_namespaces"))
-        for node in unit.nodes("using_directive"):
+        for node in _nodes(unit, "using_directive"):
             name: str = str(node.fields.get("name") or "").replace(" ", "").lstrip(":")
             if any(name == item or name.startswith(item + "::") for item in allowed):
                 continue
@@ -1936,7 +2024,7 @@ class CppHeaderContent(_UnitPrimitive):
             Iterator[Finding]
                 One finding per definition.
         """
-        for node in unit.nodes("function_definition", "function_declaration", "variable_declaration"):
+        for node in _nodes(unit, "function_definition", "function_declaration", "variable_declaration"):
             fields: dict[str, Any] = node.fields
             if fields.get("scope") not in ("file", "namespace"):
                 continue
@@ -2040,7 +2128,7 @@ class CppParameterPassing(_UnitPrimitive):
                 One finding per parameter.
         """
         words: frozenset[str] = frozenset(self.value(context, "expensive_types"))
-        for function in unit.nodes("function_definition"):
+        for function in _nodes(unit, "function_definition"):
             body: Any = function.fields.get("body")
             moved: frozenset[str] = self._moved(unit, body) if isinstance(body, CppNode) else frozenset()
             for parameter in function.fields.get("parameters") or ():
@@ -2134,7 +2222,7 @@ class CppTemplateConstraints(_UnitPrimitive):
         """
         if standard_of(context.settings) < int(self.value(context, "min_standard")):
             return
-        for template in unit.nodes("template_declaration"):
+        for template in _nodes(unit, "template_declaration"):
             clauses: list[CppNode] = [child for child in template.children if child.kind == "requires_clause"]
             declaration: Any = template.fields.get("declaration")
             if isinstance(declaration, CppNode):

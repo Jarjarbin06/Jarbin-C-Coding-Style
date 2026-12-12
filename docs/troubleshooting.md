@@ -59,6 +59,7 @@ produced by `jccs` itself; paths in them are examples.
 - [Unknown theme](#unknown-theme)
 - [Terminal too small](#terminal-too-small)
 - [Mouse does nothing in tmux](#mouse-does-nothing-in-tmux)
+- [UI checks run on one core](#ui-checks-run-on-one-core)
 - [Copy does not reach the clipboard](#copy-does-not-reach-the-clipboard)
 - [Global configuration ignored](#global-configuration-ignored)
 - [Addon is not installed](#addon-is-not-installed)
@@ -73,6 +74,7 @@ produced by `jccs` itself; paths in them are examples.
 - [Rule of an addon refused](#rule-of-an-addon-refused)
 - [Addon test fails](#addon-test-fails)
 - [A frontend raised on a file](#a-frontend-raised-on-a-file)
+- [A worker process crashed](#a-worker-process-crashed)
 - [Addon setting refused](#addon-setting-refused)
 - [Unreadable project file](#unreadable-project-file)
 - [See also](#see-also)
@@ -96,7 +98,7 @@ means and what `--fix` repairs.
 |       `2` | Bad command line                          | [Flag is not available yet](#flag-is-not-available-yet), [Unknown flag or command](#unknown-flag-or-command), [Flags cannot be used together](#flags-cannot-be-used-together), [Group-by needs the text format](#group-by-needs-the-text-format), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [Interactive fix needs a terminal](#interactive-fix-needs-a-terminal), [Unknown code for explain](#unknown-code-for-explain), [Project is already set up](#project-is-already-set-up), [Unknown preset](#unknown-preset), [Format not available with watch](#format-not-available-with-watch), [Notify-on needs notify](#notify-on-needs-notify), [jccs ui needs a terminal](#jccs-ui-needs-a-terminal), [TERM cannot draw the UI](#term-cannot-draw-the-ui), [Screen needs a project](#screen-needs-a-project), [Unknown theme](#unknown-theme)                                                     |
 |       `3` | Invalid configuration                     | [Error in jccs.ini](#error-in-jccsini), [Configuration from JCCS 2.x](#configuration-from-jccs-2x), [Rule ID from JCCS 2.x](#rule-id-from-jccs-2x), [Unknown ruleset](#unknown-ruleset), [No active rule](#no-active-rule), [Unknown rule selector](#unknown-rule-selector), [Wrong custom rule code prefix](#wrong-custom-rule-code-prefix), [Invalid preset](#invalid-preset), [Preset from JCCS 2.x](#preset-from-jccs-2x), [Addon requirement refused](#addon-requirement-refused), [Addon section of a disabled addon](#addon-section-of-a-disabled-addon), [Unknown language](#unknown-language), [Addon written for another API](#addon-written-for-another-api), [Invalid addon manifest](#invalid-addon-manifest), [Broken addon reference](#broken-addon-reference), [Rule of an addon refused](#rule-of-an-addon-refused), [Addon setting refused](#addon-setting-refused), [Unreadable project file](#unreadable-project-file)  |
 |       `4` | Environment problem (git, network, files) | [Start with jccs doctor](#start-with-jccs-doctor), launcher, git, paths, environment check, rollback and `jccs init` entries, [Textual is not installed](#textual-is-not-installed), [Addon is not installed](#addon-is-not-installed), [Addon version out of range](#addon-version-out-of-range), [No language to check](#no-language-to-check)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-|       `1` | A check or a frontend crashed             | [A frontend raised on a file](#a-frontend-raised-on-a-file)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+|       `1` | A check or a frontend crashed             | [A frontend raised on a file](#a-frontend-raised-on-a-file), [A worker process crashed](#a-worker-process-crashed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 |      `84` | Findings at or above the threshold        | Not a problem: see [Findings and review items](concepts/findings-and-review-items.md), [Failed within max_errors](#failed-within-max_errors), [Addon test fails](#addon-test-fails)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 |     `127` | The shell found no `jccs` command         | [Command not found](#command-not-found)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
@@ -172,11 +174,11 @@ jccs info --check-env
 ## Flag is not available yet
 
 ```text
-jccs: error: '--parallel' is not available yet in this version of JCCS.
+jccs: error: '--timeout' is not available yet in this version of JCCS.
 ```
 
-**Cause:** the flag is part of the command line but not implemented yet. `--baseline`, `--parallel` and `--timeout`
-of `jccs check` exit with code `2`. `--cache` and `--no-cache` work since 2.1.0.
+**Cause:** the flag is part of the command line but not implemented yet. `--baseline` and `--timeout` of `jccs check`
+exit with code `2`. `--cache` and `--no-cache` work since 2.1.0, `--parallel` since 3.3.0.
 
 **Fix:** remove the flag. To tolerate existing findings without `--baseline`, set a tolerance at the current count:
 
@@ -506,8 +508,8 @@ Most review items, and `info` findings, have the severity `info`. The `Hidden` c
 jccs check --min-severity info
 ```
 
-A rule whose findings are `info` looks silent for the same reason. `--fail-on info` and `--strict` also show `info`
-results, because a result that counts toward failure is never hidden.
+A rule whose findings are `info` looks silent for the same reason, even when `--fail-on info` or `--strict` makes
+them count: the summary line then says how many hidden results count (`Hidden: 26 below minor (3 counted)`).
 
 ## Results look out of date
 
@@ -971,6 +973,19 @@ set -g mouse on
 To keep the selection of your terminal instead, start the UI with `jccs ui --no-mouse`, or set `mouse = false` in the
 [`[ui]` section](reference/configuration-file.md#ui).
 
+## UI checks run on one core
+
+```text
+Checks run on one core: the check workers could not start (PermissionError: [Errno 1] Operation not permitted).
+```
+
+**Cause:** at start, `jccs ui` starts a server for the worker processes of its checks. A sandbox or a security policy
+that forbids local sockets or new processes keeps it from starting. The UI then checks every file in its own process:
+the results are the same, only slower on a large project.
+
+**Fix:** run `jccs ui` outside the sandbox, or allow it to create local sockets. The warning stays in the
+notifications drawer until the UI quits.
+
 ## Copy does not reach the clipboard
 
 **Cause:** `jccs ui` copies with the clipboard tool of your session (`wl-copy` on Wayland, `xclip` or `xsel` on X11,
@@ -1236,6 +1251,30 @@ jccs check --no-addons
 ```
 
 `jccs explain jccs/analysis-error` prints this advice. See [When a frontend raises](addons/frontend.md#when-a-frontend-raises).
+
+## A worker process crashed
+
+```text
+src/f1.c:1:1: fatal [jccs/internal-error] check 'jccs:pool' crashed: concurrent.futures.process.BrokenProcessPool: A process in the process pool was terminated abruptly while the future was running or pending.
+```
+
+```text
+Result: ERROR (1 check(s) crashed)
+```
+
+**Cause:** a worker process of `--parallel` stopped while it checked files: killed by the system (often for lack of
+memory), or crashed by a native library. The files it was checking get no result; the finding names the first one,
+and `data.files` of the JSON report lists them all. `jccs check` exits with `1`, even with `--exit-zero`.
+
+**Fix:** check the project in one process, which uses less memory and shows the real error if there is one:
+
+```bash
+jccs check -p 1
+```
+
+If the crash comes back with `-p 1`, report it with the output of `jccs info --build`. On a machine with little
+memory, a smaller worker count, such as `-p 2`, also helps. See
+[Run on several cores](guides/caching.md#run-on-several-cores).
 
 ## Addon setting refused
 

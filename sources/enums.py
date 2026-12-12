@@ -1566,3 +1566,26 @@ class AddonState(StrEnum):
     INVALID = "invalid"
     # Disabled on this machine or for this run.
     DISABLED = "disabled"
+
+
+class PoolStart(StrEnum):
+    """
+        How the process pool of a check starts its worker processes in this process (plan 26, sections 5.2 and 5.3).
+        (StrEnum)
+
+        Attributes
+        ----------
+        FORK : str
+            `fork`: the workers inherit the run state (command line).
+        FORKSERVER : str
+            `forkserver`: the workers are forked from the server `jccs ui` started, and rebuild the run state.
+        SERIAL : str
+            No worker process: every check runs serial (`jccs ui` could not start its server).
+    """
+
+    # Forked from the checking process (command line).
+    FORK = "fork"
+    # Forked from the forkserver started by `jccs ui`.
+    FORKSERVER = "forkserver"
+    # No worker process.
+    SERIAL = "serial"

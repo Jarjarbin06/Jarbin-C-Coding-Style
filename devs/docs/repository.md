@@ -4,7 +4,7 @@ Code:    .gitignore, .pre-commit-hooks.yaml, .python-version, action.yml, CHANGE
          VERSION, addons/
 Plans:   devs/plans/10-integrations.md, devs/plans/12-distribution-and-maintenance.md, devs/plans/17-terminal-ui.md,
          devs/plans/19-public-api.md, devs/plans/18-addon-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The files at the root of the repository that are not code: project metadata, build and install entry points,
 integration definitions and version records.
@@ -24,6 +24,9 @@ integration definitions and version records.
 | `addons/`                | Official addons, each its own distribution (§10)      | `make tests-addons`, JCCS tests (fixtures)     |
 
 `.github/workflows/codeql.yml` (CodeQL analysis of this repository) is not part of JCCS and is not documented here.
+`.github/workflows/tests.yml` runs `make tests tests-addons` (Python 3.12 through `uv`, zsh and fish installed for
+the completion tests) on every pull request to `main` and on each push to it; one failing or erroring test fails the
+job, and a new push cancels the previous run.
 
 ## 2. pyproject.toml
 

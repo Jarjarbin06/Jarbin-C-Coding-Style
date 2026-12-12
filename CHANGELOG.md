@@ -5,8 +5,38 @@ Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Seman
 
 ## [Unreleased]
 
+### Added
+
+- `--parallel` (`-p`) of `jccs check` and `jccs watch`: the files are checked in several worker processes, `auto` by
+  default (one per usable CPU, one process for small runs); `-p 1` checks in one process. The report does not depend
+  on the number of workers; the run log records it.
+- `jccs ui`: the **Parallel workers** field of the Run panel (Advanced section) is now available: `auto` by default or
+  a number of workers, saved with the run settings and presets; it does not mark the result stale.
+- `jccs ui` checks use the worker processes too: the UI starts their server before it draws, so a check never forks
+  the running UI. When the server cannot start, the checks run in one process and the UI says so at start.
+- Shell completion completes or describes every flag value: `auto` and 1 to the CPU count for `--parallel`, the fix
+  journals for `--rollback`, `:staged`, branches and tags for `--changed-only`, the rule arguments and their enum
+  values for `check -S` and `rule --set`, the categories for `rule --category`, the test groups for `--filter`,
+  durations and today's date for `history --since`, the released versions for `update --pin` (fetched in 2 s at most,
+  cached 10 minutes); Zsh shows the requirement of the other values (`-- number >= 0 --`), fish adds it to the flag
+  description.
+
+### Changed
+
+- `--min-severity` of `check` and `watch` (and the minimum severity of `jccs ui` and `jccs stats`) now hides every
+  result below it, including the results that count toward failure: before, the minimum dropped to `--fail-on`. The
+  verdict and the exit code do not change, and the summary line names the hidden results that count:
+  `Hidden: 26 below major (19 counted)`.
+- `jccs check` is several times faster on large projects, with the same report: on the JCCS repository (1642 files,
+  `python:pep8`) a cold check takes 23 s in one process and 7 s with `--parallel auto` on 12 CPUs, against 129 s in
+  3.2.0; on 480 C++ files, 5 s and 3 s against 12 min.
+- `jccs check` uses about half the memory on large projects: the analysis of a file is freed once its checks ran.
+- `jccs watch` and `jccs ui` start each check faster: addon rule files that did not change are read once per session.
+
 ### Fixed
 
+- The result cache now follows the cross-file dependencies declared by addons (a C++ header change re-checks the files
+  that include it).
 - The `Checking` progress of `jccs check` and `jccs ui` counts the files of the checked languages only, the same files
   as the long-check warning (`Checking 50/692 files` instead of `Checking 50/1641 files`); other files, such as
   Markdown, are still checked, without counting.

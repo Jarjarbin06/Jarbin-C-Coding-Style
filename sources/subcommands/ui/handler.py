@@ -1,6 +1,7 @@
 import importlib.util
 import time
 import traceback
+from dataclasses import replace
 from importlib import metadata
 from pathlib import Path
 
@@ -245,6 +246,39 @@ def _crash_log(services: Services, text: str) -> Path | None:
     return None
 
 
+def start_check_workers(services: Services) -> str | None:
+    """
+        Start the forkserver of the check workers of the UI (plan 26, section 5.3), before Textual starts its
+        threads: it imports the JCCS modules of FORKSERVER_PRELOAD and the manifests of the installed addons (none
+        with JCCS_DISABLE_ADDONS), so the UI checks never fork from a job thread. Without it, the UI checks run
+        serial.
+
+        Parameters
+        ----------
+        services : Services
+            Process seams (environment of the addon discovery).
+
+        Returns
+        ----------
+        str | None
+            None when the server runs, else the warning the UI shows at start.
+    """
+    from sources.addons.discovery import addons_disabled
+    from sources.constants import FORKSERVER_PRELOAD
+    from sources.engine.pool import start_forkserver
+
+    modules: list[str] = list(FORKSERVER_PRELOAD)
+    if not addons_disabled(services.env):
+        try:
+            modules.extend(candidate.module for candidate in services.candidates() if candidate.problem is None)
+        except Exception:
+            pass
+    problem: str | None = start_forkserver(modules)
+    if problem is None:
+        return None
+    return f"Checks run on one core: the check workers could not start ({problem})."
+
+
 def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
     """
         `jccs ui`: run the start-up checks of plan 17 section 10 (extended by ui/10 UIE-04 and UIE-05), then the
@@ -313,12 +347,12 @@ def run_ui(arguments: ParsedArguments, services: Services) -> ExitCode:
         rulesets=rulesets,
     )
     if arguments.value("no_addons"):
-        from dataclasses import replace
         from types import MappingProxyType
 
         from sources.constants import DISABLE_ADDONS_VARIABLE
 
         services = replace(services, env=MappingProxyType({**services.env, DISABLE_ADDONS_VARIABLE: "1"}))
+    options = replace(options, pool_warning=start_check_workers(services))
     try:
         return run_app(options, services)
     except Exception:

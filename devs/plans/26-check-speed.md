@@ -8,7 +8,7 @@ Code:    sources/engine/runner.py, sources/engine/api.py, sources/engine/increme
 Plans:   02-cli-specification.md, 09-performance.md, 14-watch-and-shell.md, 17-terminal-ui.md,
          20-language-frontends.md, 23-python-addon.md, 24-cpp-addon.md
 Checked: 2026-12-12
-Status:  accepted
+Status:  implemented
 Version: 3.3.0
 Prefix:  SPEED-
 
@@ -137,16 +137,22 @@ stream locks); a worker can then deadlock, and 3.12+ warns about it. The UI MUST
 
 The UI starts a `forkserver` before Textual starts its threads (`multiprocessing.set_forkserver_preload` with the
 JCCS modules and the enabled addons), so every later worker is a fork of a single-threaded, already-imported
-process: no import cost, no lock copied. The UI pool keeps its workers between checks (one pool per session,
-rebuilt when the addons or the global configuration change).
+process: no import cost, no lock copied. The server lives for the whole session; the pool itself is one per check
+(one per `execute_plan` call), not one per session: the run state of a worker is the project of one check (its
+configuration, plan and file contents), which a later check changes anyway, so kept workers would have to rebuild it
+at every check, and a pool per check needs no invalidation when the addons, the configuration or the files change.
+Starting the workers from a running server costs a few milliseconds each.
 
-A `forkserver` worker does not inherit the project context of the check. Per check, each worker receives once
-(initializer of the batch): the configuration path and the run settings, to rebuild the plan (the catalog is
-already imported); the project-wide data the checks read (language hints, C typedef names and facts as their
-codec dicts). Each batch then carries its paths; the worker reads the files and builds the units of its batch only.
+A `forkserver` worker does not inherit the project context of the check. Per check, each worker receives once (the
+initializer, `pool.RunSpec` and `pool.LoopSpec`): the start directory, the working directory, the `CheckOptions`
+fields that define the run, the environment of the addon discovery, the include mask of the checks and the files of
+the call, and a digest of the files and configuration the check loaded. It then rebuilds the run with the code of
+`check_project` (`api.prepare_run`, `api.project_context`, without cache) and `runner.build_file_loop`, and refuses
+a project whose digest or check list differs (`PoolRebuildError`): the checking process then checks that batch
+itself. Each batch carries its paths, as with `fork`.
 
-Cost per check: plan rebuild in every worker in parallel (about 0.3 s once), against several seconds saved on a
-large project. Small runs stay serial (section 5.1). Rejected: forking from the job thread (deadlock risk), and
+Cost per check: the run rebuild in every worker in parallel (about 0.2 s on `.bench/corpus-s1`), against several
+seconds saved on a large project. Small runs stay serial (section 5.1). Rejected: forking from the job thread (deadlock risk), and
 running the whole check in a child `jccs check --format json` (loses the structured report the UI reads in-process).
 
 ## 6. Memory (SPEED-04)
@@ -157,13 +163,20 @@ check or a cross-file index still needs it. With the pool, each worker only hold
 
 ## 7. Result cache (SPEED-05)
 
-The cache already serves unchanged files. Two defects make it miss more than needed:
+The cache already serves unchanged files. Three defects make it miss more than needed, or not enough:
 
 - `hints_hash` (incremental.py) hashes every Python hint, including `MODULES_HINT` (every module path). Adding,
-  removing or renaming any `.py` file invalidates every Python cache entry, though no shipped primitive reads the
-  module list (checked 2026-12-12: the primitives read neither hint; `code.py:_party_names` recomputes the parties).
-  Decision: `MODULES_HINT` leaves the hints of `jccs-python`; `_party_names` reads `FIRST_PARTY_HINT` instead of
-  rebuilding the module index. The hints hash then changes only when a top-level first-party name changes.
+  removing or renaming any `.py` file invalidates every Python cache entry. The module list is read by one check:
+  `PYGOOGLE-I1` (`code.py:_modules_only`) decides with it whether `from pkg import name` imports a module, so its
+  findings on a file depend on the other files of the project (corrected 2026-12-12; an earlier version of this plan
+  said no check read it).
+- `LanguageFrontend.dependency_digest` exists but `_file_keys` never calls it: only the C digest
+  (`ProjectContext.dependency_digest`) enters the file keys, so the cross-file dependencies of addon languages
+  (C++ headers, Python modules) are not tracked by the cache.
+- Decision: `_file_keys` adds the frontend's `dependency_digest(path)` for addon languages; the Python frontend
+  digests, per file, the module names under the first-party packages the file imports from. `MODULES_HINT` then
+  leaves the hints of `jccs-python`, and `_party_names` reads the first-party names from the hints, computed by the
+  same function as the check used. Adding a module invalidates only the files that import from its package.
 - The cache is off under `--ci` (PERF-10) unless `--cache` is given; `jccs ui` runs keep the project cache on.
 
 Also cacheable across runs, keyed by mtime and size: the two `RuleCatalog.load` calls of `check_project`
@@ -203,18 +216,29 @@ All steps ship together in 3.3.0.
 Each step MUST keep the diagnostics identical (same sorted list and fingerprints on the reference run and on the
 test corpora), measured before and after.
 
+Results (2026-12-12, `scripts/bench_check.py`, cold runs without cache, Python 3.12, 12 CPUs: 4 performance cores
+with hyper-threading and 4 efficiency cores), every digest identical to the 3.2.0 code:
+
+| Corpus (`.bench/`, local)                      | Files |   3.2.0 | 3.3.0, `-p 1` | 3.3.0, `auto`             |
+|------------------------------------------------|------:|--------:|--------------:|---------------------------|
+| This repository, `python:pep8` (`corpus-full`) |  1642 | 129.5 s |        22.9 s | 6.7 s                     |
+| C, rule examples x3 (`corpus-c`)               |   777 |   2.7 s |         0.9 s | 1.0 s (small run: serial) |
+| C++, jccs-cpp corpus x60 (`corpus-cpp`)        |   480 | 743.5 s |         5.1 s | 2.7 s                     |
+
+Peak memory of the serial run of `corpus-full`: 1759 MB in 3.2.0, 255 MB in 3.3.0.
+
 ## 11. Decisions
 
-| ID         | Topic                 | Decision                                                                                           | Status   |
-|------------|-----------------------|----------------------------------------------------------------------------------------------------|----------|
-| `SPEED-01` | Per-file memoisation  | Derived models (layout, logical lines, AST nodes, bindings, parse) built once per file             | accepted |
-| `SPEED-02` | Rule selection        | Checks grouped and indexed by file kind; one per-path check list shared by the run                 | accepted |
-| `SPEED-03` | Parallelism           | Process pool over files; `--parallel auto` by default; `fork` for the CLI, `forkserver` for the UI | accepted |
-| `SPEED-04` | Memory                | Units and their memo dropped once their file is done                                               | accepted |
-| `SPEED-05` | Cache keys            | `MODULES_HINT` removed; party names from `FIRST_PARTY_HINT`; catalog loads cached by mtime         | accepted |
-| `SPEED-06` | Small costs           | Precompiled message templates, single fingerprint pass, compiled regexes, one catalog load         | accepted |
-| `SPEED-07` | Python version        | Stay on `>=3.12`; newer interpreters are a bonus, free threading later                             | accepted |
-| `SPEED-08` | Release               | Ships in 3.3.0 (minor: `--parallel` becomes available); PERF-02 becomes implemented                | accepted |
+| ID         | Topic                 | Decision                                                                                           | Status      |
+|------------|-----------------------|----------------------------------------------------------------------------------------------------|-------------|
+| `SPEED-01` | Per-file memoisation  | Derived models (layout, logical lines, AST nodes, bindings, parse) built once per file             | implemented |
+| `SPEED-02` | Rule selection        | Checks grouped and indexed by file kind; one per-path check list shared by the run                 | implemented |
+| `SPEED-03` | Parallelism           | Process pool over files; `--parallel auto` by default; `fork` for the CLI, `forkserver` for the UI | implemented |
+| `SPEED-04` | Memory                | Units and their memo dropped once their file is done                                               | implemented |
+| `SPEED-05` | Cache keys            | Addon `dependency_digest` in file keys; then `MODULES_HINT` removed; catalog cache if it pays      | implemented |
+| `SPEED-06` | Small costs           | Precompiled message templates, single fingerprint pass, compiled regexes, one catalog load         | implemented |
+| `SPEED-07` | Python version        | Stay on `>=3.12`; newer interpreters are a bonus, free threading later                             | implemented |
+| `SPEED-08` | Release               | Ships in 3.3.0 (minor: `--parallel` becomes available); PERF-02 becomes implemented                | implemented |
 
 ## 12. Invariants and limits
 
@@ -223,6 +247,10 @@ INVARIANT: `--parallel 1` and a serial small run give the same output as the poo
 LIMIT:     the process pool relies on `fork` and `forkserver`, which JCCS supports on Linux only (plan 12); another
            platform runs serial.
 INVARIANT: `jccs ui` never forks from a thread of the running app (section 5.3).
+LIMIT:     a project-wide index of an addon (the C++ class index) is linked once before the fork for the CLI
+           (`pool.py:_warm_indexes`); `forkserver` workers of `jccs ui` link it again each, so C++ checks of the UI
+           scale less than CLI checks.
+LIMIT:     the `hints` pre-pass of a language (lexing every C++ file) runs serial in the parent before the pool.
 LIMIT:     the profile shares (section 2) come from one Python project; a C project spends a larger share in the
            analysis phase (plan 09 §2).
 TODO:      the benchmark harness of PERF-01 is still missing; step 1 of section 10 builds it.

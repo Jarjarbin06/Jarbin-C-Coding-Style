@@ -67,6 +67,7 @@ GLOBAL_PAGE: str = "global"
 DEFAULT_TEXTS: dict[tuple[str, str], str] = {
     ("check", "output"): "stdout",
     ("check", "parallel"): "auto",
+    ("watch", "parallel"): "auto",
     ("init", "gitignore"): "on",
     ("check", "max_annotations"): "all",
     ("check", "config"): "auto",
@@ -127,7 +128,9 @@ EXAMPLE_OVERRIDES: dict[tuple[str, str], str] = {
     ("score", "badge"): "jccs score --badge docs/coding-style.svg",
     ("doctor", "only"): "jccs doctor --only shell --only project",
     ("doctor", "yes"): "jccs doctor --fix -y",
+    ("check", "parallel"): "jccs check --parallel 4",
     ("watch", "cache"): "jccs watch --cache .JCCS/cache",
+    ("watch", "parallel"): "jccs watch -p 1",
     ("watch", "only"): "jccs watch -R C-F4 C-F5",
     ("watch", "format"): "jccs watch -f json",
     ("watch", "report"): "jccs watch --report html:report.html",
@@ -191,9 +194,10 @@ FLAG_NOTES: dict[tuple[str, str], str] = {
     ("check", "ci"): "In GitHub Actions, it also selects `--format github` when `--format` is not given, and writes "
                      "the job summary and the step outputs.",
     ("check", "strict"): "Cannot be combined with a `--fail-on` level other than `info`.",
-    ("check", "min_severity"): "A diagnostic that counts toward failure is never hidden: when `--fail-on` is lower, "
-                               "it is the minimum. Internal `jccs/` diagnostics are never hidden. The summary line "
-                               "gives the number of hidden diagnostics, and the exit code does not change.",
+    ("check", "min_severity"): "Diagnostics that count toward failure are hidden too when they are below it; internal "
+                               "`jccs/` diagnostics are never hidden. The summary line gives the number of hidden "
+                               "diagnostics and how many of them count (`Hidden: 26 below major (19 counted)`); the "
+                               "verdict and the exit code do not change.",
     ("check", "diff"): "Only with the `text` format; use `--report` for a machine-readable report next to the diff.",
     ("check", "extreme_silent"): "With a format other than `text`, the report needs `--output`.",
 }

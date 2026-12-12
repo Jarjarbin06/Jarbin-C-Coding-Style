@@ -1,5 +1,7 @@
 from bisect import bisect_right
 from dataclasses import dataclass, field
+from itertools import accumulate, repeat
+from typing import Any
 
 from sources.constants import EOL_PATTERN, UTF8_BOM
 from sources.languages.kinds import VANILLA_KIND_REGISTRY, assign_kind
@@ -122,10 +124,45 @@ class Line:
         return not self.text.strip(" \t\f\v")
 
 
+# Slot setters of `Line`: `_new_line` fills a line through them, about twice as fast as the generated frozen
+# `__init__` (plan 26, SPEED-06); `Line` has no `__post_init__` to skip.
+LINE_SETTERS: tuple[Any, Any, Any, Any] = (Line.number.__set__, Line.start.__set__, Line.text.__set__, Line.eol.__set__)  # type: ignore[attr-defined]
+
+
+def _new_line(number: int, start: int, text: str, eol: str) -> Line:
+    """
+        Build a line like `Line(number, start, text, eol)` does, without the frozen `__init__`.
+
+        Parameters
+        ----------
+        number : int
+            1-based line number.
+        start : int
+            Offset of the first character of the line.
+        text : str
+            Content of the line, without its end of line.
+        eol : str
+            End of line of the line.
+
+        Returns
+        ----------
+        Line
+            The line.
+    """
+    line: Line = object.__new__(Line)
+    set_number, set_start, set_text, set_eol = LINE_SETTERS
+    set_number(line, number)
+    set_start(line, start)
+    set_text(line, text)
+    set_eol(line, eol)
+    return line
+
+
 def split_lines(text: str) -> tuple[Line, ...]:
     """
         Split a decoded text into physical lines. A last line without end of line exists only when it is
-        not empty, so "a\\n" has one line and "a\\n\\n" has two.
+        not empty, so "a\\n" has one line and "a\\n\\n" has two. A text without CR is split with `str.split`
+        (plan 26, SPEED-06); the others go through `EOL_PATTERN`.
 
         Parameters
         ----------
@@ -137,13 +174,22 @@ def split_lines(text: str) -> tuple[Line, ...]:
         tuple[Line, ...]
             The lines, in order.
     """
-    lines: list[Line] = []
+    lines: list[Line]
+    if "\r" not in text:
+        parts: list[str] = text.split("\n")
+        last: str = parts.pop()
+        starts: list[int] = [total + index for index, total in enumerate(accumulate(map(len, parts), initial=0))]
+        lines = list(map(_new_line, range(1, len(parts) + 1), starts, parts, repeat("\n")))
+        if last:
+            lines.append(_new_line(len(parts) + 1, starts[-1], last, ""))
+        return tuple(lines)
+    lines = []
     start: int = 0
     for match in EOL_PATTERN.finditer(text):
-        lines.append(Line(len(lines) + 1, start, text[start:match.start()], match.group()))
+        lines.append(_new_line(len(lines) + 1, start, text[start:match.start()], match.group()))
         start = match.end()
     if start < len(text):
-        lines.append(Line(len(lines) + 1, start, text[start:], ""))
+        lines.append(_new_line(len(lines) + 1, start, text[start:], ""))
     return tuple(lines)
 
 

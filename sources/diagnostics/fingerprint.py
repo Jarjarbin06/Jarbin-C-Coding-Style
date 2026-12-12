@@ -1,9 +1,8 @@
-import dataclasses
 import hashlib
 from collections import Counter
 from collections.abc import Callable, Iterable
 
-from sources.diagnostics.model import Diagnostic
+from sources.diagnostics.model import Diagnostic, Location
 
 
 # Number of hexadecimal characters kept from the SHA-256 digest (plan 06, DIAG-03).
@@ -56,8 +55,9 @@ def compute_fingerprint(rule_id: str, path: str, line_text: str, occurrence: int
 
 def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[str, int], str]) -> tuple[Diagnostic, ...]:
     """
-        Give every diagnostic its fingerprint. The diagnostics must be in their final, sorted order: the
-        occurrence index counts identical triples in that order.
+        Give every diagnostic its fingerprint, in one pass that builds each final diagnostic once and normalises
+        each line once (plan 26, SPEED-06). The diagnostics must be in their final, sorted order: the occurrence
+        index counts identical triples in that order.
 
         Parameters
         ----------
@@ -72,11 +72,19 @@ def assign_fingerprints(diagnostics: Iterable[Diagnostic], line_text: Callable[[
             The same diagnostics, in the same order, with `fingerprint` set.
     """
     seen: Counter[tuple[str, str, str]] = Counter()
+    texts: dict[tuple[str, int], str] = {}
     result: list[Diagnostic] = []
-    for diagnostic in diagnostics:
-        text: str = normalize_line_text(line_text(diagnostic.location.path, diagnostic.location.line))
-        triple: tuple[str, str, str] = (diagnostic.rule_id, diagnostic.location.path, text)
-        fingerprint: str = compute_fingerprint(*triple, seen[triple])
-        seen[triple] += 1
-        result.append(dataclasses.replace(diagnostic, fingerprint=fingerprint))
+    for item in diagnostics:
+        location: Location = item.location
+        place: tuple[str, int] = (location.path, location.line)
+        text: str | None = texts.get(place)
+        if text is None:
+            text = texts[place] = normalize_line_text(line_text(*place))
+        triple: tuple[str, str, str] = (item.rule_id, location.path, text)
+        occurrence: int = seen[triple]
+        seen[triple] = occurrence + 1
+        result.append(Diagnostic(
+            item.rule_id, item.check_id, item.code, item.severity, item.message, location, item.detection, item.review, item.data, item.fix,
+            item.fix_kind, item.tags, compute_fingerprint(*triple, occurrence),
+        ))
     return tuple(result)

@@ -2,7 +2,7 @@
 
 Code:    sources/diagnostics/
 Plans:   devs/plans/06-diagnostic-system.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 The diagnostic model shared by the engine, the fixers and every output format, and the fingerprints that identify
 a finding across edits.
@@ -76,7 +76,8 @@ occurrence index, separated by NUL, with SHA-256 truncated to 32 hexadecimal cha
 - Line numbers are not part of the hash: inserting lines above a finding keeps its fingerprint.
 
 `fingerprint.py:assign_fingerprints` takes the diagnostics in their final sorted order and a `line_text(path, line)`
-callback, and returns copies with `fingerprint` set.
+callback, and returns copies with `fingerprint` set, in one pass: each copy is built once, and each (path, line) text
+is read and normalised once.
 
 ## 5. Data flow
 

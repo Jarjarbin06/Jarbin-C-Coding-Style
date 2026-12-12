@@ -200,6 +200,21 @@ identifier token, directives and macro bodies included).
 the unit. `build_project_context` stores the units it builds for files without given facts (`LazyUnits.store`), so
 they are never parsed twice. `LazyUnits.built` lists the paths whose unit exists.
 
+`ProjectContext.release(path)` drops the analysis of one file once the engine is done with it (plan 26, SPEED-04;
+`engine.md` §3.5): `LazyUnits.release` for a C file, else its entry in `_memo["language_units"]`, whose `memo` dict
+(models derived from the unit, plan 26 SPEED-01) is emptied too, so that a model still referenced elsewhere does not
+keep the others alive. A later `unit(path)` or `language_unit(path)` builds the unit again from the same content and
+typedef names, so callers never see the drop; a unit built again stays until the next `release` of its path.
+
+| `LazyUnits` member | Content                                                                         |
+|--------------------|---------------------------------------------------------------------------------|
+| `built`            | Paths whose unit exists now, sorted                                             |
+| `released`         | Paths dropped by `release` and not built again since                            |
+| `parsed`           | Paths parsed at least once (`built` or `released`): what the cache tests assert |
+
+A `None` entry of `language_units` (no frontend, `hints` or `analyse` raised) and the `unit_failures` entries are
+never dropped, so `analysis_failure` gives the same answer before and after `release`.
+
 `build_project_context` parameters:
 
 | Parameter          | Role                                                                                       |
@@ -254,6 +269,15 @@ INVARIANT: with every fact given, `build_project_context` parses nothing, and `u
 (`JT_facts_lazy_units`).
 INVARIANT: the dependency digest changes when another file changes a fact about a name the file uses, and not when
 it only moves code (`JT_facts_dependency_digest`).
+INVARIANT: `release(path)` never changes what a later query returns: the unit is built again, equal, on the next
+`unit(path)` or `language_unit(path)`, and `analysis_failure(path)` is kept (`JT_project_release_c_unit`,
+`JT_project_release_language_unit`, `JT_project_release_keeps_failure`).
+LIMIT:     a unit read after its `release` costs a second parse; the cross-file index of a language
+(`ContextView.index`) builds the units of every file of the language at once, so they stay until their own file is
+done.
+LIMIT:     a model derived from a unit and kept outside its `memo` keeps that unit alive after `release`: the
+`lru_cache` of `jccs_python/primitives/code.py:_parsed` (256 entries) and the `generic:nodes_by_kind` slot of
+`_memo` (one C tree).
 LIMIT:     no preprocessing: macros are not expanded, conditionals are not evaluated, includes are not read.
 LIMIT:     a typedef from an unseen header is unknown unless it ends in `_t` or is in `STANDARD_TYPE_NAMES`;
 declarations using it may parse as expressions.

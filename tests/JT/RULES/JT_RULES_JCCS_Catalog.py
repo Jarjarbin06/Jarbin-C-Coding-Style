@@ -3,12 +3,18 @@ from pathlib import Path
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
+from sources.addons.addon_set import AddonSet
+from sources.addons.loader import load_addons, parse_requirements
 from sources.errors.base import error_message
 from sources.errors.config import BareRuleIdError, RuleDefinitionError, UnknownSelectorError
 from sources.rules.catalog import RuleCatalog, SelectedRule
 from sources.rules.loader import load_rule_text
+from tests.JT.ADDONS.sandbox import addon_sandbox
 from tests.JT.helpers import expect_error, suite_exit_code
 
+
+# Custom rule file of the catalog cache test (`project:demo/todo`).
+CUSTOM_RULE: str = "[rule]\nschema = 2\nid = demo/todo\nseverity = minor\napplies_to = c\n[check:todo]\nkind = text_regex\npattern = TODO\n"
 
 # Built-in catalog shared by the tests (loading is deterministic and read-only).
 BUILTIN: RuleCatalog = RuleCatalog.load()
@@ -134,6 +140,35 @@ def JT_catalog_duplicate_alias() -> None:
     text: str = "[rule]\nschema = 2\nid = demo/{name}\nseverity = minor\naliases = SAME\n[check:x]\nkind = text_regex\npattern = a\n"
     rules = [load_rule_text(text.format(name=name), "demo", name) for name in ("one", "two")]
     expect_error(RuleDefinitionError, RuleCatalog, rules)
+
+
+def JT_catalog_addon_rules_kept() -> None:
+    """
+        A process that loads the catalog again (`jccs watch`, `jccs ui`) reuses the rules of unchanged addon rule
+        files (plan 26, SPEED-05); an edited file, or another set of addons, loads its rule again.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    rule_id: str = "fake:fakelang/lines/marker"
+    with addon_sandbox() as sandbox:
+        addons: AddonSet = load_addons(parse_requirements(["fake"]), sandbox.candidates(sandbox.fake_with_rules()))
+        first: RuleCatalog = RuleCatalog.load(addons=addons)
+        second: RuleCatalog = RuleCatalog.load(addons=addons)
+        Assertion(second.rules[rule_id] is first.rules[rule_id], "unchanged addon rule loaded again")
+        Assertion.eq(sorted(second.rules), sorted(first.rules), "different catalog")
+        path: Path = Path(first.rules[rule_id].source)
+        path.write_text(path.read_text(encoding="utf-8").replace("title = Marker", "title = Marker of fake files"), encoding="utf-8")
+        edited: RuleCatalog = RuleCatalog.load(addons=addons)
+        Assertion.eq(edited.rules[rule_id].title, "Marker of fake files", "edited addon rule not loaded again")
+        other: AddonSet = load_addons(parse_requirements(["fake"]), sandbox.candidates(sandbox.fake_with_rules(version="1.3.0")))
+        Assertion(RuleCatalog.load(addons=other).rules[rule_id] is not edited.rules[rule_id], "rule of another addon version reused")
+        custom: Path = sandbox.root / "custom"
+        (custom / "demo").mkdir(parents=True)
+        (custom / "demo" / "todo.ini").write_text(CUSTOM_RULE, encoding="utf-8")
+        Assertion(RuleCatalog.load([custom]).rules["project:demo/todo"] is not RuleCatalog.load([custom]).rules["project:demo/todo"], "custom rule kept")
 
 
 # ---------------------------------------------------------------------------

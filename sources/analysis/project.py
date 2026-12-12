@@ -77,15 +77,19 @@ def _hash_lines(lines: list[str]) -> str:
 
 class LazyUnits(Mapping[str, CUnit]):
     """
-        Analysis of the C/H files of a project, built on first access and kept (plan 09, section 8): listing,
-        counting and membership tests parse nothing; `units[path]` lexes and parses that file only, with the
-        typedef names of the whole project.
+        Analysis of the C/H files of a project, built on first access and kept until `release` (plan 09, section 8;
+        plan 26, section 6): listing, counting and membership tests parse nothing; `units[path]` lexes and parses
+        that file only, with the typedef names of the whole project, again after a `release`.
         (Mapping)
 
         Attributes
         ----------
         built : tuple[str, ...]
             Paths whose unit exists already, sorted.
+        released : frozenset[str]
+            Paths whose unit was dropped by `release` and not built again since.
+        parsed : frozenset[str]
+            Paths parsed at least once: built now or released.
     """
 
     def __init__(self, sources: Mapping[str, SourceFile], type_names: frozenset[str]) -> None:
@@ -107,6 +111,7 @@ class LazyUnits(Mapping[str, CUnit]):
         self._sources: Mapping[str, SourceFile] = sources
         self._type_names: frozenset[str] = type_names
         self._units: dict[str, CUnit] = {}
+        self._released: set[str] = set()
 
     def __getitem__(self, path: str) -> CUnit:
         """
@@ -131,6 +136,7 @@ class LazyUnits(Mapping[str, CUnit]):
         if unit is None:
             unit = build_unit(self._sources[path], self._type_names)
             self._units[path] = unit
+            self._released.discard(path)
         return unit
 
     def __iter__(self) -> Iterator[str]:
@@ -186,6 +192,26 @@ class LazyUnits(Mapping[str, CUnit]):
                 Nothing.
         """
         self._units[unit.path] = unit
+        self._released.discard(unit.path)
+
+    def release(self, path: str) -> CUnit | None:
+        """
+            Drop the unit of a file (plan 26, section 6): the next `units[path]` parses the file again.
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+
+            Returns
+            ----------
+            CUnit | None
+                The dropped unit, or None when it was not built.
+        """
+        unit: CUnit | None = self._units.pop(path, None)
+        if unit is not None:
+            self._released.add(path)
+        return unit
 
     @property
     def built(self) -> tuple[str, ...]:
@@ -199,13 +225,38 @@ class LazyUnits(Mapping[str, CUnit]):
         """
         return tuple(sorted(self._units))
 
+    @property
+    def released(self) -> frozenset[str]:
+        """
+            Paths whose unit was dropped by `release` and not built again since.
+
+            Returns
+            ----------
+            frozenset[str]
+                The paths.
+        """
+        return frozenset(self._released)
+
+    @property
+    def parsed(self) -> frozenset[str]:
+        """
+            Paths parsed at least once by this mapping: built now or dropped by `release`.
+
+            Returns
+            ----------
+            frozenset[str]
+                The paths.
+        """
+        return frozenset(self._units) | self._released
+
 
 @dataclass(frozen=True, slots=True)
 class ProjectContext:
     """
         The whole project, shared (read-only) by every rule: every file, the per-file facts of every C/H file,
         the cross-file indexes built from those facts only (functions, calls, references, variables, typedefs,
-        macros, include graph), and the analysis of each C/H file, built lazily on first `unit(path)`.
+        macros, include graph), and the analysis of each C/H file, built lazily on first `unit(path)` and dropped by
+        `release(path)` once the checks of the file ran.
         (dataclass)
 
         Attributes
@@ -383,8 +434,8 @@ class ProjectContext:
     def language_unit(self, path: str) -> Any:
         """
             Analysis of any file by the frontend of its language (plan 20, LANG-06): the CUnit of a C file, the unit
-            of the language's frontend otherwise (built on first access and kept). A frontend that raises on the file
-            gives None and an analysis failure (`analysis_failure`, plan 20 section 6.3).
+            of the language's frontend otherwise (built on first access, kept until `release`). A frontend that raises
+            on the file gives None and an analysis failure (`analysis_failure`, plan 20 section 6.3).
 
             Parameters
             ----------
@@ -440,6 +491,36 @@ class ProjectContext:
         if source is None or "language_units" not in self._memo or path not in self._memo["language_units"]:
             return None
         return self.hints_failure(source.language)
+
+    def release(self, path: str) -> None:
+        """
+            Drop the analysis of a file once its checks ran (plan 26, section 6): its C unit or its language unit,
+            whose `memo` (models derived from the unit, plan 26 SPEED-01) is emptied too, so that a model still
+            referenced elsewhere does not keep the others alive. A later `unit(path)` or `language_unit(path)` builds
+            it again, the same; a unit built again stays until the next `release` of its path. The analysis failures
+            and the None units (no frontend, analysis or hints that raised) are kept, so `analysis_failure` gives the
+            same answer.
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        if path in self.units:
+            self.units.release(path)
+            return
+        cache: dict[str, Any] = self._memo.get("language_units", {})
+        unit: Any = cache.get(path)
+        if unit is not None:
+            del cache[path]
+            memo: Any = getattr(unit, "memo", None)
+            if isinstance(memo, dict):
+                memo.clear()
 
     def files_of_language(self, language: str) -> tuple[SourceFile, ...]:
         """

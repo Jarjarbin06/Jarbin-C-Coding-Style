@@ -11,6 +11,7 @@ shell commands and reads JUnit reports.
 - [Install JCCS in the job](#install-jccs-in-the-job)
 - [Run the check](#run-the-check)
 - [Cache results between jobs](#cache-results-between-jobs)
+- [Use several cores](#use-several-cores)
 - [Gate on the score](#gate-on-the-score)
 - [Jenkins](#jenkins)
 - [Other services](#other-services)
@@ -105,6 +106,19 @@ workspace that is not wiped). Follow these rules:
 - **Expect one varying field:** the JSON and HTML reports carry `summary.files.cache_hits`, which differs between a
   run with an empty cache and a run with a full one. The other reports and the exit code do not change.
 - **No version in the key:** a cache from another **JCCS** version is cleared on the first run.
+
+## Use several cores
+
+Since 3.3.0, `jccs check` checks a large project in several worker processes, one per CPU the job may use
+(`--parallel auto`, the default). The report and the exit code do not depend on the number of workers.
+
+- **CPU quota:** **JCCS** counts the CPUs in the affinity mask of the process. A container limited by a CPU time
+  quota only (`docker run --cpus`) still sees every CPU of the host: set `-p` to the quota, such as `-p 2`.
+- **Reproducible timings:** to compare the duration of the check between jobs, run it in one process:
+
+  ```bash
+  jccs check --ci -p 1 --report json:jccs.json
+  ```
 
 ## Gate on the score
 

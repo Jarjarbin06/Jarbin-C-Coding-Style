@@ -7,6 +7,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Any
 
+from sources.cli.converters import CONVERTER_REQUIREMENTS
 from sources.enums import RepeatPolicy
 from sources.errors.internal import FlagDefinitionError
 from sources.errors.usage import ValueConversionError
@@ -43,11 +44,15 @@ class ValueSpec:
         allowed : tuple[str, ...]
             Accepted raw values of a converter that is not an Enum (shown in usage and offered by completion);
             empty when any value may be accepted or the converter is an Enum.
+        requirement : str
+            What a valid value looks like ("seconds > 0", "glob, e.g. src/*.c"), shown by the shell completion; empty
+            to use the requirement of the converter (CONVERTER_REQUIREMENTS).
     """
 
     metavar: str
     converter: Converter = str
     allowed: tuple[str, ...] = ()
+    requirement: str = ""
 
     def __post_init__(self) -> None:
         """
@@ -81,6 +86,18 @@ class ValueSpec:
         if isinstance(self.converter, type) and issubclass(self.converter, Enum):
             return tuple(str(member.value) for member in self.converter)
         return self.allowed or None
+
+    @property
+    def requirement_text(self) -> str:
+        """
+            What a valid value looks like: `requirement`, else the requirement of the converter, else the metavar.
+
+            Returns
+            ----------
+            str
+                The text, e.g. "number >= 0".
+        """
+        return self.requirement or CONVERTER_REQUIREMENTS.get(self.converter, "") or self.metavar
 
     def display(self) -> str:
         """

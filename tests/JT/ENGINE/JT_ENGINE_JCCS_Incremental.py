@@ -1,20 +1,32 @@
 import dataclasses
+import hashlib
+import io
 import os
 import stat
 import tempfile
 from pathlib import Path
+from types import MappingProxyType
+from typing import Any
 
 from jarbin_toolkit_jartest import JarTest, Assertion
 
 from sources.cache.codec import encode_diagnostic
+from sources.configs.project import PathOverride, ProjectConfig, RuleSettings
 from sources.constants import CACHE_FILE_NAME, CONFIG_FILE_NAME, PROJECT_DIRECTORY_NAME
 from sources.diagnostics.model import Diagnostic, Location
 from sources.engine.api import CheckOptions, CheckReport, analysis_settings, check_project
 from sources.analysis.project import build_project_context
-from sources.engine.incremental import CacheStatistics, CachedProject, PlanSigner, _decode, _stable, facts_key, hints_hash, spans_files
+from sources.engine.incremental import (
+    LEXICAL_KEY_PREFIX, CacheStatistics, CachedProject, PlanSigner, _decode, _stable, facts_key, hints_hash, open_cache, remember_project, spans_files,
+)
+from sources.engine.plan import ActivePlan, CheckSelection, build_plan
+from sources.engine.runner import run_plan
 from sources.enums import SeverityLevel
-from tests.JT.helpers import suite_exit_code
+from sources.rules.catalog import RuleCatalog
+from sources.services import Services
+from tests.JT.helpers import module_command, require, suite_exit_code
 from tests.JT.LANG.demo_addon.addon import ADDON as DEMO
+from tests.JT.LANG.demo_addon.frontend import DemoFrontend
 
 
 # Header every sample C file starts with (C-G1).
@@ -222,7 +234,7 @@ def JT_incremental_differential() -> None:
         Assertion.eq(warm.cache.directory, root / ".JCCS/cache", "invalid cache directory")
         Assertion((root / ".JCCS/cache" / CACHE_FILE_NAME).is_file(), "cache file not written")
         Assertion.eq(fresh.cache, CacheStatistics(analysed=total), "uncached run has cache statistics")
-        Assertion(not warm.project.units.built, "warm run parsed files")
+        Assertion(not warm.project.units.parsed, "warm run parsed files")
 
 
 def JT_incremental_content_change() -> None:
@@ -241,7 +253,7 @@ def JT_incremental_content_change() -> None:
         warm: CheckReport = _check(root)
         _same(warm, _check(root, use_cache=False), "content change")
         Assertion(warm.cache.analysed >= 1 and warm.cache.hits >= len(PROJECT) - 2, f"invalid statistics {warm.cache}")
-        Assertion("src/main.c" in warm.project.units.built and "Lib_Dir/first.c" not in warm.project.units.built, "unchanged file parsed")
+        Assertion("src/main.c" in warm.project.units.parsed and "Lib_Dir/first.c" not in warm.project.units.parsed, "unchanged file parsed")
 
 
 def JT_incremental_typedef_added() -> None:
@@ -260,7 +272,7 @@ def JT_incremental_typedef_added() -> None:
         (root / "src/point.c").write_text(PROJECT["src/point.c"].replace("int value)\n{", "number_t value)\n{"), encoding="utf-8")
         warm: CheckReport = _check(root)
         _same(warm, _check(root, use_cache=False), "typedef added")
-        Assertion("src/main.c" in warm.project.units.built and "src/point.c" in warm.project.units.built, "dependent files not analysed")
+        Assertion("src/main.c" in warm.project.units.parsed and "src/point.c" in warm.project.units.parsed, "dependent files not analysed")
 
 
 def JT_incremental_new_caller() -> None:
@@ -539,6 +551,229 @@ def JT_incremental_stable_settings() -> None:
         Assertion.eq(type(error).__name__, "UnstableValueError", "invalid error")
 
 
+def JT_incremental_signer_selection() -> None:
+    """
+        `PlanSigner.applicable` (through its `CheckSelection`) gives the checks of the check-by-check filter (kind,
+        rule include/exclude, path overrides) for a plan with include/exclude globs and overrides, hence the same
+        file signatures; files with the same checks share a signature, files with other checks do not.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    macros: str = "jccs:epitech/header_files/macros"
+    lines: str = "jccs:epitech/layout_inside_a_function_scope/code_line_content"
+    config: ProjectConfig = ProjectConfig(
+        rules={macros: RuleSettings(macros, include=("src/**", "*.h")), lines: RuleSettings(lines, exclude=("src/gen/**",))},
+        overrides=(PathOverride("src/**", disable=(f"{lines}:several_assignments",)), PathOverride("src/keep.c", enable=(lines,))),
+    )
+    plan: ActivePlan = build_plan(RuleCatalog.load(), config, only=(macros, lines))
+    signer: PlanSigner = PlanSigner(plan, "settings")
+    old_entries = tuple((rule, bound, active) for rules, active in ((plan.rules, True), (plan.dormant, False)) for rule in rules for bound in rule.checks)
+    Assertion(isinstance(signer.selection, CheckSelection) and signer.entries == old_entries, "entries changed")
+    Assertion(not signer.fresh, "built-in checks are fresh")
+    paths: tuple[str, ...] = ("src/a.c", "src/b.c", "src/keep.c", "src/gen/g.c", "lib/l.c", "lib/l.h", "Makefile")
+    project = build_project_context({path: b"int x;\n" for path in paths})
+    signatures: dict[str, str] = {}
+    for path, source in project.files.items():
+        reference: tuple[int, ...] = tuple(
+            index for index, (rule, bound, active) in enumerate(old_entries)
+            if source.kind in bound.file_kinds and rule.accepts(source.path) and plan.check_enabled_for(bound, source.path, active)
+        )
+        Assertion.eq(signer.applicable(source), reference, f"{path} checks differ")
+        signatures[path] = signer.signature(signer.applicable(source))
+        Assertion.eq(signatures[path], PlanSigner(plan, "settings").signature(reference), f"{path} signature differs")
+    counts = lambda path: [sum(1 for index in signer.applicable(project.files[path]) if old_entries[index][0].rule.id == rule) for rule in (macros, lines)]
+    Assertion.eq((counts("src/a.c"), counts("src/keep.c")), ([3, 7], [3, 8]), "overrides")
+    Assertion.eq((counts("src/gen/g.c"), counts("lib/l.c"), counts("lib/l.h")), ([3, 0], [0, 8], [3, 8]), "include and exclude")
+    Assertion.eq(counts("Makefile"), [0, 0], "checks of another kind")
+    Assertion.eq(signatures["src/a.c"], signatures["src/b.c"], "same checks, different signatures")
+    Assertion(len({signatures[path] for path in ("src/a.c", "src/keep.c", "src/gen/g.c", "lib/l.c", "Makefile")}) == 5, "different checks share a signature")
+
+def JT_incremental_remember_released_units() -> None:
+    """
+        `remember_project` after a run that dropped the C units of its files (the analysis after `--fix`, plan 26
+        SPEED-04) still stores the lexical typedef names of every C/H file, the same as before the run.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    contents: dict[str, bytes] = {"a.h": b"typedef int t_id;\n", "a.c": b"#include \"a.h\"\nt_id f(void);\n", "Makefile": b"all:\n"}
+    plan: ActivePlan = build_plan(RuleCatalog.load(), ProjectConfig(), only=("jccs:epitech/global_scope/trailing_spaces",))
+    stored: list[dict[str, object]] = []
+    for run in (False, True):
+        project = build_project_context(contents)
+        if run:
+            run_plan(plan, project)
+            Assertion.eq((project.units.built, project.units.released), ((), frozenset({"a.c", "a.h"})), "units not dropped")
+        with tempfile.TemporaryDirectory() as directory:
+            store, _ = open_cache(Path(directory), writable=True)
+            Assertion(store is not None, "no cache")
+            with store:
+                loaded: CachedProject = remember_project(project, store)
+                stored.append({path: store.get_facts(LEXICAL_KEY_PREFIX + loaded.hashes[path]) for path in ("a.c", "a.h")})
+    Assertion.eq(stored[0]["a.h"], {"names": ["t_id"]}, "invalid names")
+    Assertion.eq(stored[1], stored[0], "names of dropped units differ")
+
+
+# ---------------------------------------------------------------------------
+# Cross-file dependencies declared by addon frontends (plan 26, SPEED-05)
+# ---------------------------------------------------------------------------
+
+# Word that makes `DependentFrontend.dependency_digest` raise (a deliberate frontend bug).
+DIGEST_CRASH_WORD: str = "DIGESTBUG"
+
+
+class DependentFrontend(DemoFrontend):
+    """
+        Demo frontend whose files depend on the files they name in `use <path>` lines (`dependency_digest`).
+        (DemoFrontend)
+    """
+
+    def dependency_digest(self, path: str, project: Any) -> str:
+        """
+            Hash of the text of the files a file uses.
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+            project : Any
+                The project context.
+
+            Returns
+            ----------
+            str
+                The digest ("" when the file uses no file).
+
+            Raises
+            ----------
+            RuntimeError
+                The file contains DIGEST_CRASH_WORD.
+        """
+        text: str = project.files[path].text
+        if DIGEST_CRASH_WORD in text:
+            raise RuntimeError("demo digest bug")
+        used: list[str] = sorted(line.split()[1] for line in text.splitlines() if line.startswith("use ") and len(line.split()) == 2)
+        if not used:
+            return ""
+        return hashlib.sha256("\0".join(f"{name}:{project.files[name].text if name in project.files else ''}" for name in used).encode()).hexdigest()
+
+
+def _addon_check(root: Path, addons: tuple[Any, ...], only: tuple[str, ...], use_cache: bool = True) -> CheckReport:
+    """
+        Check a project with some addon manifests (enabled by its configuration), with or without the cache.
+
+        Parameters
+        ----------
+        root : Path
+            Project root.
+        addons : tuple[Any, ...]
+            Addon manifests JCCS can see.
+        only : tuple[str, ...]
+            Selectors replacing the active rules.
+        use_cache : bool
+            Whether the result cache is used.
+
+        Returns
+        ----------
+        CheckReport
+            The report.
+    """
+    from jccs_api._rulesets import addon_set
+
+    candidates: tuple[Any, ...] = tuple(addon.candidate for addon in addon_set(addons))
+    services: Services = Services(io.StringIO(), io.StringIO(), io.StringIO(), MappingProxyType({}), root, addon_candidates=candidates)
+    return check_project(root, CheckOptions(only=only, use_cache=use_cache, services=services))
+
+
+def _addon_project(directory: str, files: dict[str, str], addon: str) -> Path:
+    """
+        Create a project that enables an addon.
+
+        Parameters
+        ----------
+        directory : str
+            Temporary directory.
+        files : dict[str, str]
+            Content by relative path.
+        addon : str
+            Name of the addon.
+
+        Returns
+        ----------
+        Path
+            The project root.
+    """
+    root: Path = Path(directory).resolve()
+    (root / ".git").mkdir()
+    _write(root, {**files, f"{PROJECT_DIRECTORY_NAME}/{CONFIG_FILE_NAME}": f"[jccs]\nversion = 3\n\n[addons]\nenable = {addon}\n"})
+    return root
+
+
+def JT_incremental_addon_dependencies() -> None:
+    """
+        The file key holds the dependency digest an addon frontend declares: editing a file another file uses makes
+        both a cache miss and keeps the other files cached; a digest that raises does not stop the run, its file is
+        never cached (analysed on every run) and the results stay those of an uncached run.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    language: Any = dataclasses.replace(DEMO.languages[0], frontend=DependentFrontend)
+    addon: Any = dataclasses.replace(DEMO, languages=(language,))
+    only: tuple[str, ...] = ("demo:demo/layout/spaces",)
+    files: dict[str, str] = {"a.demo": "use lib.demo\nprint a\n", "b.demo": "print b\n", "lib.demo": "print  lib\n", "boom.demo": "print DIGESTBUG\n"}
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _addon_project(directory, files, "demo")
+        cold: CheckReport = _addon_check(root, (addon,), only)
+        total: int = cold.cache.hits + cold.cache.analysed
+        Assertion.eq((cold.cache.hits, cold.result.internal_errors), (0, 0), "cold run")
+        warm: CheckReport = _addon_check(root, (addon,), only)
+        Assertion.eq(warm.cache.hits, total - 1, "unchanged files not served from the cache (or the failed digest was)")
+        _same(warm, _addon_check(root, (addon,), only, use_cache=False), "warm addon run")
+        _write(root, {"lib.demo": "print lib\n"})
+        edited: CheckReport = _addon_check(root, (addon,), only)
+        Assertion.eq(edited.cache.hits, total - 3, "the file using the edited file was served from the cache")
+        _same(edited, _addon_check(root, (addon,), only, use_cache=False), "edited dependency")
+        _write(root, {"b.demo": "print  b\n"})
+        Assertion.eq(_addon_check(root, (addon,), only).cache.hits, total - 2, "a file nobody uses invalidated another file")
+
+
+def JT_incremental_cpp_header_change() -> None:
+    """
+        With the real `jccs-cpp` addon, editing a header included by a .cpp file makes that file a cache miss on the
+        next run, and its findings follow the header (C.47 initialisation order of an out-of-class constructor).
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from jccs_cpp.addon import ADDON as CPP
+
+    order: str = "cpp:core/classes/initialization_order"
+    header: str = "#pragma once\nclass Point {\npublic:\n    Point();\nprivate:\n    int x_;\n    int y_;\n};\n"
+    files: dict[str, str] = {"src/point.hpp": header, "src/point.cpp": "#include \"point.hpp\"\n\nPoint::Point() : y_(0), x_(0) {}\n",
+                             "src/main.cpp": "int main() {\n    return 0;\n}\n"}
+    with tempfile.TemporaryDirectory() as directory:
+        root: Path = _addon_project(directory, files, "cpp")
+        cold: CheckReport = _addon_check(root, (CPP,), (order,))
+        Assertion.eq([item.location.path for item in cold.result.diagnostics if item.rule_id.endswith("initialization_order")], ["src/point.cpp"], "no order finding")
+        total: int = cold.cache.hits + cold.cache.analysed
+        Assertion.eq(_addon_check(root, (CPP,), (order,)).cache.hits, total, "warm run analysed a file")
+        _write(root, {"src/point.hpp": header.replace("    int x_;\n    int y_;\n", "    int y_;\n    int x_;\n")})
+        edited: CheckReport = _addon_check(root, (CPP,), (order,))
+        Assertion.eq(edited.cache.hits, total - 2, "the .cpp file including the edited header was served from the cache")
+        Assertion.eq([item for item in edited.result.diagnostics if item.rule_id.endswith("initialization_order")], [], "stale order finding")
+        _same(edited, _addon_check(root, (CPP,), (order,), use_cache=False), "edited header")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
@@ -546,6 +781,7 @@ def JT_incremental_stable_settings() -> None:
 # Test group of sources/engine/incremental.py (result cache integration).
 JTT_JCCS_ENGINE_Incremental: JarTest = JarTest()
 JTT_JCCS_ENGINE_Incremental.fetch()
+require(JTT_JCCS_ENGINE_Incremental, "JT_incremental_cpp_header_change", module_command("jccs_cpp"))
 
 if __name__ == "__main__":
     JTT_EXIT_CODE: int = JTT_JCCS_ENGINE_Incremental.run()

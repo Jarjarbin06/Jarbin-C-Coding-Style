@@ -195,17 +195,112 @@ class ActivePlan:
             bool
                 True when the check runs on the file.
         """
-        state: bool = active_by_default
-        whole: SelectedRule = SelectedRule(bound.rule.id)
-        single: SelectedRule = SelectedRule(bound.rule.id, bound.check.id)
-        for override in self.overrides:
-            if not match_glob(path, override.glob):
-                continue
-            if whole in override.enable or single in override.enable:
-                state = True
-            if whole in override.disable or single in override.disable:
-                state = False
-        return state
+        return _enabled(bound, (override for override in self.overrides if match_glob(path, override.glob)), active_by_default)
+
+
+class CheckSelection:
+    """
+        Per-file selection of the checks of a plan (plan 26, SPEED-02): the checks are indexed by file kind, so a
+        file only visits the checks of its kind, each rule's include/exclude globs and the path overrides are
+        evaluated once per file, and the list of each file is memoised. Same filter as
+        `source.kind in bound.file_kinds and rule.accepts(path) and plan.check_enabled_for(bound, path, active)`.
+        (class)
+
+        Attributes
+        ----------
+        plan : ActivePlan
+            The plan.
+        entries : tuple[tuple[BoundRule, BoundCheck, bool], ...]
+            Every check of the plan with its rule and whether the rule is active by default, in run order (active
+            rules, then dormant ones).
+    """
+
+    def __init__(self, plan: ActivePlan) -> None:
+        """
+            Index the checks of a plan by file kind.
+
+            Parameters
+            ----------
+            plan : ActivePlan
+                The plan.
+
+            Returns
+            ----------
+            None
+                Nothing.
+        """
+        self.plan: ActivePlan = plan
+        self.entries: tuple[tuple[BoundRule, BoundCheck, bool], ...] = tuple(
+            (rule, bound, active) for rules, active in ((plan.rules, True), (plan.dormant, False)) for rule in rules for bound in rule.checks
+        )
+        self._by_kind: dict[str, list[int]] = {}
+        for index, (_, bound, _) in enumerate(self.entries):
+            for kind in bound.file_kinds:
+                self._by_kind.setdefault(kind, []).append(index)
+        self._memo: dict[tuple[str, str], tuple[int, ...]] = {}
+
+    def indexes(self, path: str, kind: str) -> tuple[int, ...]:
+        """
+            Checks that run on a file.
+
+            Parameters
+            ----------
+            path : str
+                Relative POSIX path.
+            kind : str
+                File kind of the file.
+
+            Returns
+            ----------
+            tuple[int, ...]
+                Their indexes in `entries`, in increasing order.
+        """
+        selected: tuple[int, ...] | None = self._memo.get((path, kind))
+        if selected is not None:
+            return selected
+        overrides: list[ResolvedOverride] = [override for override in self.plan.overrides if match_glob(path, override.glob)]
+        accepted: dict[int, bool] = {}
+        chosen: list[int] = []
+        for index in self._by_kind.get(kind, ()):
+            rule, bound, active = self.entries[index]
+            accepts: bool | None = accepted.get(id(rule))
+            if accepts is None:
+                accepts = accepted[id(rule)] = rule.accepts(path)
+            if accepts and _enabled(bound, overrides, active):
+                chosen.append(index)
+        selected = self._memo[(path, kind)] = tuple(chosen)
+        return selected
+
+
+def _enabled(bound: BoundCheck, overrides: Iterable[ResolvedOverride], active_by_default: bool) -> bool:
+    """
+        Whether a check runs on a file once the overrides matching the file are applied (later overrides win).
+
+        Parameters
+        ----------
+        bound : BoundCheck
+            The check.
+        overrides : Iterable[ResolvedOverride]
+            Overrides whose glob matches the file, in config order.
+        active_by_default : bool
+            Whether the check is active without overrides.
+
+        Returns
+        ----------
+        bool
+            True when the check runs on the file.
+    """
+    state: bool = active_by_default
+    whole: SelectedRule | None = None
+    single: SelectedRule | None = None
+    for override in overrides:
+        if whole is None or single is None:
+            whole, single = SelectedRule(bound.rule.id), SelectedRule(bound.rule.id, bound.check.id)
+        if whole in override.enable or single in override.enable:
+            state = True
+        if whole in override.disable or single in override.disable:
+            state = False
+    return state
 
 
 def _qualified(rule: RuleDefinition, name: str) -> str:

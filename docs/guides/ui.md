@@ -200,6 +200,8 @@ With the mouse, click a tab, a button, a row or a header part. Drag over text to
 
 <kbd>r</kbd> runs `jccs check` on the project with the current run settings. A new check replaces the result of the
 previous one, and every tab follows the new result. The header shows the progress of the running check.
+Large checks use every core, like `jccs check`: the UI starts its worker processes once, when it opens, and a project
+with few files is checked in one process ([UI checks run on one core](../troubleshooting.md#ui-checks-run-on-one-core)).
 A check estimated to last 10 seconds or more shows a warning notification with the estimate when it starts, the one
 `jccs check` prints ([Check may take a while](../troubleshooting.md#check-may-take-a-while)).
 
@@ -218,6 +220,9 @@ Overrides, Outcome, Display and Advanced. It shows the equivalent command line, 
 
 - **Display fields** (minimum severity, since last, group by, top) change the shown result at once, without a run.
 - **Analysis fields** (scope, files, rules, outcome) mark the result `(stale)` until the next run.
+- **Parallel workers** (Advanced section): `auto` by default, or a number of worker processes (`1` runs in one
+  process), as `--parallel` of `jccs check`. `0` or a word other than `auto` is refused in the field. The worker count
+  never changes the result, so a change does not mark it `(stale)`.
 - **Saved per project:** the UI keeps the run settings and presets of each project for the next session.
 - **Rule IDs:** the command line names rules by qualified ID, as `-R jccs:epitech/functions/*` and
   `-S jccs:epitech/functions/number_of_lines max_lines 30`. A saved setting with a 2.x rule ID is dropped when the
@@ -549,8 +554,7 @@ Every key is in [Configuration file](../reference/configuration-file.md#ui). The
   [Copy does not reach the clipboard](../troubleshooting.md#copy-does-not-reach-the-clipboard)). Large rule payloads
   (over 64 KiB) are saved to a file instead.
 - **tmux:** inside **tmux**, the mouse needs `set -g mouse on` in your `~/.tmux.conf`. The keys work without it.
-- **Run panel:** the Baseline, Parallel workers and Timeout fields are shown but disabled, as the flags are not
-  available yet.
+- **Run panel:** the Baseline and Timeout fields are shown but disabled, as the flags are not available yet.
 - **One project at a time:** opening another project closes the current one.
 - **Crash:** the UI restores the terminal, prints `jccs: internal error: the traceback is in <file>`, and exits with
   exit code `1`. The file is `~/.JCCS-global/logs/ui-<time>.log`; **System** > **Logs** lists it.

@@ -137,9 +137,10 @@ jccs check --min-severity info
 | `major`          | `major` and `fatal` results                    |
 | `fatal`          | `fatal` results only                           |
 
-The setting applies to the console report and to every `--output` and `--report` file. It never hides a result that
-counts toward failure, nor an internal `jccs/*` item: with `--fail-on info` or `--strict`, `info` results show. The
-exit code does not change. The summary of a plain `jccs check` counts what was left out:
+The setting applies to the console report and to every `--output` and `--report` file, and hides results that count
+toward failure too; it never hides an internal `jccs/*` item. The verdict and the exit code do not change. The summary
+of a plain `jccs check` counts what was left out, and how many of the hidden results count
+(`Hidden: 26 below major (19 counted)`):
 
 ```text
 Files analysed: 4  |  Findings: 8 (0 fatal, 1 major, 7 minor, 0 info)  |  To review: 0  |  Hidden: 26 below minor
