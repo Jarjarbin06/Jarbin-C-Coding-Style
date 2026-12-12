@@ -5,7 +5,7 @@ Plans:   03-rule-system.md, 07-automatic-fixing.md, 09-performance.md, 11-testin
          18-addon-system.md, 19-public-api.md, 20-language-frontends.md, 21-extension-registries.md, 22-rulesets.md,
          23-python-addon.md, 24-cpp-addon.md, 25-inline-suppression.md, 26-check-speed.md
 Checked: 2026-12-12
-Status:  draft
+Status:  accepted
 Version: jccs-typescript 1.0.0 (after JCCS 3.4.0)
 Prefix:  TS-
 
@@ -49,7 +49,7 @@ Out of scope:
 |---------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Type checking, inference, assignability, overload resolution                                                              | Needs the TypeScript compiler; JCCS is a style checker (plan 04 §1). Rules that need types are heuristic on a syntactic subset or not rules (sections 9.6 and 10.13) |
 | Running `tsc`, Node.js or any npm package                                                                                 | No native or Node dependency (TS-02)                                                                                                                                 |
-| JavaScript files (`*.js`, `*.mjs`, `*.cjs`, `*.jsx`)                                                                      | The requested guides are TypeScript guides; a `javascript` language is a later minor release of this addon or another addon (section 18, question 3)                 |
+| JavaScript files (`*.js`, `*.mjs`, `*.cjs`, `*.jsx`)                                                                      | A later, separate addon (TS-21), even though the Google page is now titled "TS/JS Style Guide"                                                                       |
 | Embedded TypeScript (Vue, Svelte, Astro single-file components, Angular templates, Markdown code blocks)                  | One language per file (plan 20, LIMIT)                                                                                                                               |
 | Formatting whole files (Prettier, dprint, clang-format)                                                                   | JCCS fixes findings one by one (plan 07); neither guide states a full format                                                                                         |
 | Module resolution of packages (`node_modules`, `exports` maps of dependencies)                                            | Only project files are read (CPP-06 principle); external modules are opaque                                                                                          |
@@ -109,8 +109,8 @@ Not sources of `core` (TS-29): the `.dprint.jsonc` and `eslint.config.mjs` of `m
 configuration of one repository (its `main` branch is now the Go compiler), they borrow typescript-eslint presets the
 team did not write, and they contradict the wiki in places (camelCase or PascalCase functions, leading `_` allowed).
 Where the wiki is silent (semicolons, trailing commas, line endings, `let` versus `var`), `core` has no rule; a
-project that wants the repository's formatter settings adds rules of another set or a later ruleset (section 18,
-question 2).
+project that wants the repository's formatter settings adds rules of another set; no ruleset is built from that
+configuration (TS-29).
 
 Why `google` is the default (TS-13): it is a complete, maintained, public guide for user code; the wiki says it is
 not one, and has not changed since 2021.
@@ -1026,7 +1026,7 @@ Notes:
 | `TSGOOGLE-N17` | `naming/underscore_unused`          | `#underscore-_-prefixsuffix` | info  | H   | `typescript:naming` (`underscore = unused_only`)                                                             | -   |
 | `TSGOOGLE-N18` | `naming/trailing_underscore`        | `#underscore-_-prefixsuffix` | minor | A   | `typescript:naming` (`underscore = forbid_trailing`)                                                         | -   |
 | `TSGOOGLE-N19` | `naming/namespace_import_aliases`   | `#imports-1`                 | minor | A   | `typescript:naming` (namespace import: `lower_camel`, `allow_names = $, THREE`)                              | -   |
-| `TSGOOGLE-N20` | `naming/file_names`                 | `#imports-1`                 | minor | A   | `path_pattern` (`^[a-z0-9_]+(\.[a-z0-9_]+)*\.(d\.)?[mc]?tsx?$`)                                              | -   |
+| `TSGOOGLE-N20` | `naming/file_names`                 | `#imports-1`                 | info  | H   | `path_pattern` (`^[a-z0-9_]+(\.[a-z0-9_]+)*\.(d\.)?[mc]?tsx?$`)                                              | -   |
 | `TSGOOGLE-N21` | `naming/aliases`                    | `#aliases`                   | info  | H   | `typescript:naming` (aliases: same format, `const` or `readonly`)                                            | -   |
 
 Notes:
@@ -1039,7 +1039,8 @@ Notes:
   functions; local aliases with the same name as their source member and `static readonly` constants are exempt.
 - `TSGOOGLE-N16` and `TSGOOGLE-N17` skip test names (`test_files`, `#test-names`) and class methods meant to be
   overridden (methods of abstract classes).
-- `TSGOOGLE-N20` derives "files are snake_case" from `#imports-1`; test and declaration suffixes are allowed.
+- `TSGOOGLE-N20` is heuristic (TS-32): the guide does not state a file-name rule; "files are snake_case" is derived
+  from a sentence of `#imports-1`. Test and declaration suffixes are allowed.
 
 ### 10.10 Type system
 
@@ -1152,16 +1153,17 @@ Notes:
 
 ### 11.1 Presets
 
-| Preset              | `[rulesets]`          | `[jccs]`                                                                           | `[addon:typescript]` | Effect                                      |
-|---------------------|-----------------------|------------------------------------------------------------------------------------|----------------------|---------------------------------------------|
-| `typescript:google` | `typescript = google` | `languages = typescript`, `exclude = node_modules, dist, build`, `fail_on = minor` | defaults             | A TypeScript project, Google style          |
-| `typescript:core`   | `typescript = core`   | `languages = typescript`, `exclude = node_modules, dist, build`, `fail_on = minor` | defaults             | A TypeScript project, TypeScript team style |
+| Preset              | `[rulesets]`          | `[jccs]`                                                 | `[addon:typescript]` | Effect                                      |
+|---------------------|-----------------------|----------------------------------------------------------|----------------------|---------------------------------------------|
+| `typescript:google` | `typescript = google` | `exclude = node_modules, dist, build`, `fail_on = minor` | defaults             | A TypeScript project, Google style          |
+| `typescript:core`   | `typescript = core`   | `exclude = node_modules, dist, build`, `fail_on = minor` | defaults             | A TypeScript project, TypeScript team style |
 
 - Each ruleset ships the preset of its name (SET-10). `jccs init --preset typescript:google` adds `typescript` to
   `[addons] enable` (plan 18 §7.5).
-- `languages = typescript` drops C and Make, which a TypeScript project rarely holds; `exclude` keeps dependencies
-  and build output out of projects that are not git repositories (`use_gitignore` already covers the others).
-- Presets set only their ruleset, `languages`, `exclude` and `fail_on`, never a rule argument, so conventions are
+- The presets leave `[jccs] languages` alone: no vanilla language claims TypeScript files, so C and Make stay
+  active for the files they claim (TS-14). `exclude` keeps dependencies and build output out of projects that are not
+  git repositories (`use_gitignore` already covers the others).
+- Presets set only their ruleset, `exclude` and `fail_on`, never a rule argument, so conventions are
   not mixed (CPP-32 practice, TS-14).
 
 ### 11.2 `[addon:typescript]`
@@ -1315,36 +1317,38 @@ Each milestone leaves the addon suite and `make tests` green.
 
 | ID      | Topic                  | Decision                                                                                                                                                                                       | Status   |
 |---------|------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------|
-| `TS-01` | Identity               | Distribution `jccs-typescript`, entry point and addon `typescript`, package `jccs_typescript`, language `typescript`, in `addons/jccs-typescript/`                                             | proposed |
-| `TS-02` | Frontend technology    | Hand-written lossless lexer and error-tolerant recursive-descent parser in pure Python; no tree-sitter, no `tsc`, no Node.js                                                                   | proposed |
-| `TS-03` | Code reuse             | Imports `jccs_api` only; reuses the design of the C and C++ frontends, not their code                                                                                                          | proposed |
-| `TS-04` | Kinds                  | `source`, `declaration`, `tsx`; `*.d.ts` claimed through multi-dot globs and the specific-claim rule of JCCS 3.4.0                                                                             | proposed |
-| `TS-05` | Determinism            | The output depends only on the files, `tsconfig` content and `[addon:typescript]` settings                                                                                                     | proposed |
-| `TS-06` | Lexing                 | The parser drives rescanning of `/`, `}`, `>` and JSX, as the TypeScript compiler does; no lexer-only guess survives in the token stream of a parsed region                                    | proposed |
-| `TS-07` | Ambiguities            | Decided by the TypeScript compiler's own lookahead rules (arrows, type arguments, contextual keywords), never by types                                                                         | proposed |
-| `TS-08` | Module resolution      | Relative and `paths` specifiers resolved to project files with the TypeScript extension and `.js` mapping rules; packages are external                                                         | proposed |
-| `TS-09` | Codes and aliases      | `TSGOOGLE-` and `TSCORE-` + category letter + number; no aliases (the guides number nothing); ESLint names only in the `names` table of native suppression                                     | proposed |
-| `TS-10` | No mixed conventions   | A ruleset holds only rules stated by its guidance, each citing the exact section in `[standard] ref`; users combine sets with `[rules] enable`                                                 | proposed |
-| `TS-11` | Primitives             | Vanilla generic primitives wherever they fit; `typescript:` primitives parameterised and shared by both sets                                                                                   | proposed |
-| `TS-12` | Severities             | `major` defects and security hazards, `minor` decidable rules, `info` heuristics, "prefer" statements and review items                                                                         | proposed |
-| `TS-13` | Default set            | `google` is the default; `core` is opt-in, because the TypeScript team's wiki says it is not prescriptive for the community                                                                    | proposed |
-| `TS-14` | Addon keys and presets | `[addon:typescript]` holds `tsconfig`, `entry_points`, `test_files`; presets set the ruleset, `languages`, `exclude`, `fail_on` only                                                           | proposed |
-| `TS-15` | Inline suppression     | Designed by plan 25; 1.0.0 declares `comment_syntax` only; 1.1.0 declares the ESLint forms                                                                                                     | proposed |
-| `TS-16` | JSDoc                  | JSDoc blocks are parsed and attached to declarations by the frontend; comment rules read that model                                                                                            | proposed |
-| `TS-17` | Fixers                 | Safe fixers are proven by the whitespace proof or the normalised-tree proof of section 5.9; every other token change is `unsafe`                                                               | proposed |
-| `TS-18` | JCCS prerequisites     | Multi-dot glob claims and specific claims within a language ship in JCCS 3.4.0, before the addon                                                                                               | proposed |
-| `TS-19` | Scopes                 | The frontend builds scopes and references so rules can tell shadowed built-ins, reassignment and unused bindings without types                                                                 | proposed |
-| `TS-20` | Project files          | `tsconfig.json` (with in-project `extends`) and `package.json` are read once per run by `hints`; a JSONC reader tolerates comments and trailing commas                                         | proposed |
-| `TS-21` | JavaScript             | Not claimed in 1.x unless question 3 decides otherwise                                                                                                                                         | proposed |
-| `TS-22` | Syntax coverage        | TypeScript 5.x and ECMAScript 2025 syntax; later syntax is an `error` node until the frontend `version` is bumped                                                                              | proposed |
-| `TS-23` | Do's and Don'ts scope  | Its rules apply to every kind; a project narrows them with `applies_to`                                                                                                                        | proposed |
-| `TS-24` | Scope of 1.0.0         | Every automatic, heuristic and manual rule of both rulesets ships in 1.0.0 (211 `google` rules, 39 `core` rules; section 17)                                                                   | proposed |
-| `TS-25` | `core` type names      | `TSCORE-N1` does not cover type parameters (not stated by the wiki)                                                                                                                            | proposed |
-| `TS-26` | Google formatting      | No indentation, line length, brace or trailing-comma rule in `google`: the guide states none                                                                                                   | proposed |
-| `TS-27` | Google ambiguities     | Leading zeros exempt `0`, `0.x`, `0e`; one-statement-per-line applies to control blocks only; `{}` is a review item; the tag subset is manual; `isolatedDeclarations` follows the guide's text | proposed |
-| `TS-28` | Robustness gate        | Real-world corpus: no analysis error, lossless, at most 0.5 % of significant tokens in error nodes                                                                                             | proposed |
-| `TS-29` | Tool configuration     | The dprint and ESLint configuration of `microsoft/TypeScript` is not a source of `core`                                                                                                        | proposed |
-| `TS-30` | Guide snapshots        | `[standard] version` is the date the page was read; every page re-read before each minor release of the addon                                                                                  | proposed |
+| `TS-01` | Identity               | Distribution `jccs-typescript`, entry point and addon `typescript`, package `jccs_typescript`, language `typescript`, in `addons/jccs-typescript/`                                             | accepted |
+| `TS-02` | Frontend technology    | Hand-written lossless lexer and error-tolerant recursive-descent parser in pure Python; no tree-sitter, no `tsc`, no Node.js                                                                   | accepted |
+| `TS-03` | Code reuse             | Imports `jccs_api` only; reuses the design of the C and C++ frontends, not their code                                                                                                          | accepted |
+| `TS-04` | Kinds                  | `source`, `declaration`, `tsx`; `*.d.ts` claimed through multi-dot globs and the specific-claim rule of JCCS 3.4.0                                                                             | accepted |
+| `TS-05` | Determinism            | The output depends only on the files, `tsconfig` content and `[addon:typescript]` settings                                                                                                     | accepted |
+| `TS-06` | Lexing                 | The parser drives rescanning of `/`, `}`, `>` and JSX, as the TypeScript compiler does; no lexer-only guess survives in the token stream of a parsed region                                    | accepted |
+| `TS-07` | Ambiguities            | Decided by the TypeScript compiler's own lookahead rules (arrows, type arguments, contextual keywords), never by types                                                                         | accepted |
+| `TS-08` | Module resolution      | Relative and `paths` specifiers resolved to project files with the TypeScript extension and `.js` mapping rules; packages are external                                                         | accepted |
+| `TS-09` | Codes and aliases      | `TSGOOGLE-` and `TSCORE-` + category letter + number; no aliases (the guides number nothing); ESLint names only in the `names` table of native suppression                                     | accepted |
+| `TS-10` | No mixed conventions   | A ruleset holds only rules stated by its guidance, each citing the exact section in `[standard] ref`; users combine sets with `[rules] enable`                                                 | accepted |
+| `TS-11` | Primitives             | Vanilla generic primitives wherever they fit; `typescript:` primitives parameterised and shared by both sets                                                                                   | accepted |
+| `TS-12` | Severities             | `major` defects and security hazards, `minor` decidable rules, `info` heuristics, "prefer" statements and review items                                                                         | accepted |
+| `TS-13` | Default set            | `google` is the default; `core` is opt-in, because the TypeScript team's wiki says it is not prescriptive for the community (user decision, 2026-12-12)                                        | accepted |
+| `TS-14` | Addon keys and presets | `[addon:typescript]` holds `tsconfig`, `entry_points`, `test_files`; presets set the ruleset, `exclude`, `fail_on` only, never `languages` (user decision, 2026-12-12)                         | accepted |
+| `TS-15` | Inline suppression     | Designed by plan 25; 1.0.0 declares `comment_syntax` only; 1.1.0 declares the ESLint forms                                                                                                     | accepted |
+| `TS-16` | JSDoc                  | JSDoc blocks are parsed and attached to declarations by the frontend; comment rules read that model                                                                                            | accepted |
+| `TS-17` | Fixers                 | Safe fixers are proven by the whitespace proof or the normalised-tree proof of section 5.9; every other token change is `unsafe`                                                               | accepted |
+| `TS-18` | JCCS prerequisites     | Multi-dot glob claims and specific claims within a language ship in JCCS 3.4.0 (a minor release: kind assignment changes), before the addon (user decision, 2026-12-12)                        | accepted |
+| `TS-19` | Scopes                 | The frontend builds scopes and references so rules can tell shadowed built-ins, reassignment and unused bindings without types                                                                 | accepted |
+| `TS-20` | Project files          | `tsconfig.json` (with in-project `extends`) and `package.json` are read once per run by `hints`; a JSONC reader tolerates comments and trailing commas                                         | accepted |
+| `TS-21` | JavaScript             | Not claimed by this addon; JavaScript gets its own addon later (user decision, 2026-12-12). Presets combining several addons are a possible later JCCS feature, not planned                    | accepted |
+| `TS-22` | Syntax coverage        | TypeScript 5.x and ECMAScript 2025 syntax; later syntax is an `error` node until the frontend `version` is bumped                                                                              | accepted |
+| `TS-23` | Do's and Don'ts scope  | Its rules apply to every kind; a project narrows them with `applies_to`                                                                                                                        | accepted |
+| `TS-24` | Scope of 1.0.0         | Every automatic, heuristic and manual rule of both rulesets ships in 1.0.0 (211 `google` rules, 39 `core` rules; section 17)                                                                   | accepted |
+| `TS-25` | `core` type names      | `TSCORE-N1` does not cover type parameters (not stated by the wiki)                                                                                                                            | accepted |
+| `TS-26` | Google formatting      | No indentation, line length, brace or trailing-comma rule in `google`: the guide states none                                                                                                   | accepted |
+| `TS-27` | Google ambiguities     | Leading zeros exempt `0`, `0.x`, `0e`; one-statement-per-line applies to control blocks only; `{}` is a review item; the tag subset is manual; `isolatedDeclarations` follows the guide's text | accepted |
+| `TS-28` | Robustness gate        | Real-world corpus: no analysis error, lossless, at most 0.5 % of significant tokens in error nodes                                                                                             | accepted |
+| `TS-29` | Tool configuration     | The dprint and ESLint configuration of `microsoft/TypeScript` is not a source of `core`, and no third ruleset is built from it (user decision, 2026-12-12)                                     | accepted |
+| `TS-30` | Guide snapshots        | `[standard] version` is the date the page was read; every page re-read before each minor release of the addon                                                                                  | accepted |
+| `TS-31` | `TSCORE-T3`            | Kept as a heuristic generalisation of the wiki's "components" to project modules (user decision, 2026-12-12)                                                                                   | accepted |
+| `TS-32` | `TSGOOGLE-N20`         | File names in snake_case is a heuristic `info` rule: derived from `#imports-1`, not stated as a rule (user decision, 2026-12-12)                                                               | accepted |
 
 ## 17. Invariants and limits
 
@@ -1370,17 +1374,11 @@ Rule counts of 1.0.0:
 
 | Set      | Automatic | Heuristic | Manual | Total |
 |----------|-----------|-----------|--------|-------|
-| `google` | 107       | 67        | 37     | 211   |
+| `google` | 106       | 68        | 37     | 211   |
 | `core`   | 26        | 10        | 3      | 39    |
 
 ## 18. Open questions
 
-1. Default ruleset: `google` (TS-13, recommended) or `core`?
-2. The TypeScript repository's formatter and lint settings (4 spaces, double quotes, semicolons always, trailing
-   commas on multi-line, Stroustrup `else`): leave them out (TS-29, recommended), or ship them later as a third,
-   separate ruleset `tsrepo` that cites `.dprint.jsonc` and `eslint.config.mjs`?
-3. JavaScript: the Google page is now titled "TS/JS Style Guide". Claim `*.js`, `*.mjs`, `*.cjs`, `*.jsx` as a
-   second language `javascript` of this addon in a later minor release (the frontend parses JavaScript as a subset),
-   or leave JavaScript to a separate addon?
-4. `TSCORE-T3` (unshared exports): keep it as a heuristic generalisation of the wiki's "components" wording, or drop
-   it as repo-internal like the rest of that section?
+None: decided on 2026-12-12 (`google` by default, no ruleset from the TypeScript repository's tool configuration,
+JavaScript in a later separate addon, `TSCORE-T3` kept as a heuristic, JCCS 3.4.0 for the prerequisites,
+`TSGOOGLE-N20` heuristic, presets without `languages`).
