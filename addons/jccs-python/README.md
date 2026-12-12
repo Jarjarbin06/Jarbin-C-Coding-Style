@@ -2,7 +2,7 @@
 
 The official **Python** addon of **JCCS**: the language `python` on the standard `tokenize` and `ast` modules, and
 three rulesets that each hold only what their own guide states: **PEP 8**, the **Google Python Style Guide** and
-**PEP 257**. It requires **JCCS** 3.0 or later (`jarbin-c-coding-style>=3.0,<4`) and **Python** 3.12 or later.
+**PEP 257**. It requires **JCCS** 3.3 or later (`jarbin-c-coding-style>=3.3,<4`) and **Python** 3.12 or later.
 
 ## Contents
 
@@ -104,7 +104,7 @@ jccs check
 ```
 
 ```text
-Addons: python 1.0.1
+Addons: python 1.1.0
 
 app.py:1:1: minor [PYPEP8-P801] missing docstring in public module 'app.py'
 app.py:2:1: minor [PYPEP8-E302] expected 2 blank lines, found 0

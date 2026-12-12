@@ -4,10 +4,12 @@ All notable changes to `jccs-python` are documented in this file. The format fol
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the addon uses [semantic versioning](https://semver.org/),
 independently of JCCS.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-12
 
 ### Changed
 
+- Requires JCCS 3.3 or later (`jarbin-c-coding-style>=3.3,<4`): the result cache keys each Python file with
+  `PythonFrontend.dependency_digest`, which JCCS calls from 3.3.0 only.
 - Checks are about 4 times faster: the models derived from a file (layout, logical lines, continuation errors,
   bracket depths, AST view, sorted nodes, bindings, docstring definitions) are built once per file and shared by
   every check, and each file is parsed by `ast` once. The findings do not change.
