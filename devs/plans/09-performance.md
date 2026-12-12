@@ -171,6 +171,9 @@ Plan 20 §7 and plan 18 §10.4 change the keys (ADD-11, LANG-08):
 
 ## 7. Parallelism and run timeout (PERF-02, PERF-09: deferred)
 
+Update of 2026-12-12: plan 26 (`26-check-speed.md`, SPEED-03) reactivates PERF-02 for 3.3.0 with a process pool
+over files and `--parallel auto` by default; `--timeout` (PERF-09) stays deferred.
+
 Decision of 2026-12-04: `--parallel` (`-p`) and `check --timeout` are not built for now. Both flags stay declared and
 are refused (`sources/constants.py:UNAVAILABLE_FLAGS`); exit code 5 (`TIMEOUT`) stays reserved and
 unused. Reason: on 837 files the rules phase is ~1.3 s against ~2.0 s for analysis (section 2), a rules-only pool gains

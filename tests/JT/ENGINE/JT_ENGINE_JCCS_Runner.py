@@ -150,7 +150,7 @@ def JT_runner_crash_on_several_files() -> None:
     """
         Files are checked one by one: a check that crashes on the first file gives one jccs/internal-error naming that
         file and the files it still had to check, and is not run again; the other checks run on every file, and
-        `on_file` counts each file once, in order.
+        `on_file` gets each file once, in order.
 
         Returns
         ----------
@@ -161,13 +161,13 @@ def JT_runner_crash_on_several_files() -> None:
     good = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",)).rules[0]
     crashing = BoundCheck(rule, rule.checks[0], CrashingPrimitive(), MappingProxyType({}), SeverityLevel.MINOR, Detection.AUTOMATIC, frozenset({FileKind.C}))
     plan = ActivePlan((BoundRule(rule, MappingProxyType({}), (crashing,)), good), layer=Layer.TEXT)
-    done: list[int] = []
-    result = run_plan(plan, build_project_context({"a.c": b"TODO\n", "b.c": b"TODO\n", "c.c": b"TODO\n"}), on_file=done.append)
+    done: list[str] = []
+    result = run_plan(plan, build_project_context({"a.c": b"TODO\n", "b.c": b"TODO\n", "c.c": b"TODO\n"}), on_file=done.extend)
     crashes: list[Diagnostic] = [item for item in result.diagnostics if item.rule_id == "jccs/internal-error"]
     Assertion.eq((result.internal_errors, len(crashes)), (1, 1), "one crash per check")
     Assertion.eq((crashes[0].location.path, crashes[0].data["files"]), ("a.c", ("a.c", "b.c", "c.c")), "crash files")
     Assertion.eq([item.location.path for item in result.diagnostics if item.rule_id == "project:demo/todo"], ["a.c", "b.c", "c.c"], "other check")
-    Assertion.eq((done, result.checks_run), ([1, 2, 3], 2), "files done and checks run")
+    Assertion.eq((done, result.checks_run), (["a.c", "b.c", "c.c"], 2), "files done and checks run")
 
 
 def JT_runner_file_diagnostics() -> None:

@@ -3,6 +3,14 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [Unreleased]
+
+### Fixed
+
+- The `Checking` progress of `jccs check` and `jccs ui` counts the files of the checked languages only, the same files
+  as the long-check warning (`Checking 50/692 files` instead of `Checking 50/1641 files`); other files, such as
+  Markdown, are still checked, without counting.
+
 ## [3.2.0] - 2026-12-12
 
 Addon API: 1.0

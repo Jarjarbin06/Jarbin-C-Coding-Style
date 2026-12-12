@@ -398,7 +398,7 @@ def execute_plan(
         *,
         include: Callable[[BoundCheck], bool] | None = None,
         file_diagnostics: bool = True,
-        on_file: Callable[[int], None] | None = None,
+        on_file: Callable[[Sequence[str]], None] | None = None,
 ) -> tuple[list[Diagnostic], tuple[str, ...], int, int]:
     """
         Run the active checks on the files to analyse, without merging the diagnostics (see `run_plan`). The files
@@ -420,9 +420,9 @@ def execute_plan(
         file_diagnostics : bool
             Whether the internal diagnostics about the files themselves (skipped, invalid UTF-8, syntax errors,
             analysis errors) are produced; they parse every C/H target. A file whose analysis raised is never checked.
-        on_file : Callable[[int], None] | None
-            Called with the number of files done after each file (the checks spanning the file set run after the
-            last call).
+        on_file : Callable[[Sequence[str]], None] | None
+            Called with the path of each file once it is done, as a one-item sequence (the checks spanning the file
+            set run after the last call).
 
         Returns
         ----------
@@ -455,7 +455,7 @@ def execute_plan(
     failures: dict[str, BaseException] = {}
     ran: set[int] = set()
     crashed: set[int] = set()
-    for done, source in enumerate(sources, 1):
+    for source in sources:
         if source.path in analysed:
             failure: BaseException | None = _analyse(project, source.path)
             if failure is not None:
@@ -476,7 +476,7 @@ def execute_plan(
                     crashed.add(index)
                 diagnostics.extend(produced)
         if on_file is not None:
-            on_file(done)
+            on_file((source.path,))
     for index, (rule, bound, files) in enumerate(selected):
         if not spans_files(bound):
             continue
@@ -522,7 +522,7 @@ def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic
     return assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line))
 
 
-def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] | None = None, on_file: Callable[[int], None] | None = None) -> RunResult:
+def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] | None = None, on_file: Callable[[Sequence[str]], None] | None = None) -> RunResult:
     """
         Run every active check on the files to analyse. Every check receives the whole project context and
         the files it must analyse (filtered by file kind, rule include/exclude and path overrides).
@@ -535,8 +535,8 @@ def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] |
             The whole project, loaded in memory.
         targets : Iterable[str] | None
             Files to analyse (relative paths); None analyses every file of the project.
-        on_file : Callable[[int], None] | None
-            Called with the number of files done after each file (`execute_plan`).
+        on_file : Callable[[Sequence[str]], None] | None
+            Called with the path of each file once it is done (`execute_plan`).
 
         Returns
         ----------

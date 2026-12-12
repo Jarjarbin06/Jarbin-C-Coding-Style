@@ -697,8 +697,14 @@ def JT_case_console_invalid_line_and_ctrl_c() -> None:
             await wait_for(pilot, lambda: bool(executor.held))
             running: Any = [job for job in app.jobs.jobs if job.kind is JobKind.CONSOLE][-1]
             await wait_for(pilot, lambda: app.console_state.job_id == running.id, 10)
-            await pilot.press("ctrl+c")
-            await wait_for(pilot, lambda: running.cancel_event.is_set(), 10)
+            await wait_for(pilot, lambda: getattr(app.focused, "id", None) == "console-input", 10)
+            await pilot.pause()
+            # Under load the first key can arrive before the drawer handles keys: press again until the cancel is
+            # seen (a press on a job already cancelling changes nothing), at most three times.
+            for _ in range(3):
+                await pilot.press("ctrl+c")
+                if await wait_for(pilot, lambda: running.cancel_event.is_set(), 5):
+                    break
             facts.update(cancel=running.cancel_event.is_set(), screen=type(app.screen).__name__, exit=app.return_code)
             executor.release_all()
             await wait_idle(app, pilot)

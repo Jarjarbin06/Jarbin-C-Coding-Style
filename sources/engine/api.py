@@ -1,5 +1,5 @@
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -95,7 +95,9 @@ class CheckOptions:
         on_progress : Callable[[CheckProgress], None] | None
             Called after each file of each step: `PROGRESS_READING` and `PROGRESS_PARSING` (C/H files lexed, then
             parsed; files whose names or facts come from the result cache are not counted), then `PROGRESS_CHECKING`
-            (every file to analyse; the files served by the result cache count at once). `jccs check` shows it on
+            (the files to analyse of a checked language, as the run forecast counts them, `_checking_progress`; files of
+            kind `other` are checked but not counted; the files served by the result cache count at once).
+            `jccs check` shows it on
             stderr, `jccs ui` in the header.
     """
 
@@ -684,6 +686,38 @@ def _unchecked_files(paths: Iterable[str], languages: CheckedLanguages) -> dict[
             counts[language] = count
     return counts
 
+def _checking_progress(step: StepCallback, project: ProjectContext, analysed: Iterable[str]) -> Callable[[Sequence[str]], None]:
+    """
+        Callback of the files done of a run (`run_plan`, `run_with_cache`) that reports `PROGRESS_CHECKING` over the
+        analysed files of a checked language only: the same files as the run forecast (`_language_files`). Files of
+        kind `other` (Markdown, scripts, files of unchecked languages) are still checked, by the cheap repository
+        checks, but are not counted.
+
+        Parameters
+        ----------
+        step : StepCallback
+            Progress callback of the run.
+        project : ProjectContext
+            The project context (file kinds).
+        analysed : Iterable[str]
+            Analysed paths.
+
+        Returns
+        ----------
+        Callable[[Sequence[str]], None]
+            The callback.
+    """
+    counted: frozenset[str] = frozenset(path for path in analysed if path in project.files and project.files[path].kind != OTHER_KIND)
+    done: list[int] = [0]
+
+    def report(paths: Sequence[str]) -> None:
+        added: int = sum(1 for path in paths if path in counted)
+        if added:
+            done[0] += added
+            step(PROGRESS_CHECKING, done[0], len(counted))
+    return report
+
+
 def check_project(start: Path, options: CheckOptions | None = None) -> CheckReport:
     """
         Check a project end to end: find the root, create `.JCCS` if needed, load the config and the rules,
@@ -771,8 +805,7 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         project: ProjectContext = cached.project if cached is not None else build_project_context(contents, root=str(root), skipped=skipped, **context)
         watch.lap("analyze")
         analysed: list[str] = _analysed_files(root, project.files, settings, include, buffered)
-        checked: int = len(set(analysed) & set(project.files))
-        on_file: Callable[[int], None] | None = (lambda done: step(PROGRESS_CHECKING, done, checked)) if step is not None else None
+        on_file: Callable[[Sequence[str]], None] | None = _checking_progress(step, project, analysed) if step is not None else None
         result: RunResult
         hits: int = 0
         if store is not None and cached is not None:

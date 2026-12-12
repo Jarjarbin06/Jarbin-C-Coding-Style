@@ -141,8 +141,11 @@ the uncached files. `long_run_warning` returns the text from `LONG_RUN_SECONDS` 
 |-------------------------------|----------------------------------------------------------------|-------------------------------------------------------------------------|
 | `PROGRESS_READING`            | C/H files lexed for their typedef names (not the cached names) | `analysis/project.py:build_project_context`, `incremental.load_project` |
 | `PROGRESS_PARSING`            | C/H files parsed into units and facts (not the cached facts)   | `build_project_context`                                                 |
-| `PROGRESS_CHECKING`           | Analysed files of the project context (section 3.5)            | `runner.execute_plan(on_file=)`, `incremental.run_with_cache`           |
+| `PROGRESS_CHECKING`           | Analysed files of a checked language (not of kind `other`)     | `api._checking_progress`, fed by `execute_plan` and `run_with_cache`    |
 
+`PROGRESS_CHECKING` counts the same files as the run forecast (section 3.1.1): `execute_plan(on_file=)` and
+`run_with_cache(on_file=)` give the paths of the files done, and `_checking_progress` counts only the paths whose
+kind is not `other`; Markdown, scripts and files of unchecked languages still get the repository checks, uncounted.
 A step with nothing to do is not reported. In `run_with_cache`, the files served by the cache count at once, then each
 miss after it is checked; the fresh checks run after the last report. `CheckProgress.text()` gives
 `Checking 80/150 files (53%)` (percentage rounded down, 100 for an empty step).

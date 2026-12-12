@@ -6,6 +6,7 @@ from jarbin_toolkit_jartest import Assertion, JarTest
 
 from sources.constants import PROGRESS_CHECKING, PROGRESS_PARSING, PROGRESS_READING
 from sources.engine.api import CheckOptions, CheckReport, check_project
+from sources.engine.forecast import RunForecast
 from sources.engine.progress import CheckProgress
 from tests.JT.helpers import suite_exit_code
 
@@ -77,9 +78,10 @@ def JT_progress_text() -> None:
 
 def JT_progress_check_project_steps() -> None:
     """
-        Without cache, `check_project` reports `Reading` then `Parsing` for every C/H file, then `Checking` for every
-        file to analyse, each step counting from 1 to its total, once per file; the report is the same as without
-        the callback.
+        Without cache, `check_project` reports `Reading` then `Parsing` for every C/H file, then `Checking` for the
+        files to analyse of a checked language (the files of the run forecast: Markdown and the `.JCCS` files are
+        checked but not counted), each step counting from 1 to its total, once per file; the report is the same as
+        without the callback.
 
         Returns
         ----------
@@ -90,13 +92,14 @@ def JT_progress_check_project_steps() -> None:
         root: Path = _project(directory, 4)
         seen: list[CheckProgress] = []
         options: CheckOptions = CheckOptions(use_cache=False)
-        report: CheckReport = check_project(root, replace(options, on_progress=seen.append))
+        forecasts: list[RunForecast] = []
+        report: CheckReport = check_project(root, replace(options, on_progress=seen.append, on_forecast=forecasts.append))
         steps: dict[str, list[tuple[int, int]]] = _steps(seen)
         Assertion.eq(list(steps), [PROGRESS_READING, PROGRESS_PARSING, PROGRESS_CHECKING], "step order")
         Assertion.eq(steps[PROGRESS_READING], [(done, 5) for done in range(1, 6)], "reading")
         Assertion.eq(steps[PROGRESS_PARSING], [(done, 5) for done in range(1, 6)], "parsing")
-        files: int = len(report.result.files_analyzed)
-        Assertion.eq(steps[PROGRESS_CHECKING], [(done, files) for done in range(1, files + 1)], "checking")
+        Assertion.eq(steps[PROGRESS_CHECKING], [(done, 5) for done in range(1, 6)], "checking: the C and header files")
+        Assertion.eq((forecasts[0].files, len(report.result.files_analyzed) > 5), (5, True), "same count as the forecast, other files still checked")
         plain: CheckReport = check_project(root, options)
         Assertion.eq(report.result.diagnostics, plain.result.diagnostics, "same diagnostics")
         targeted: list[CheckProgress] = []
@@ -106,8 +109,8 @@ def JT_progress_check_project_steps() -> None:
 
 def JT_progress_check_project_cache() -> None:
     """
-        With a warm result cache nothing is read or parsed, and the cached files count at once in `Checking`; a
-        changed file is read, parsed and checked after them.
+        With a warm result cache nothing is read or parsed, and the cached files (3 C files and a header) count at
+        once in `Checking`; a changed file is read, parsed and checked after them.
 
         Returns
         ----------
@@ -119,8 +122,8 @@ def JT_progress_check_project_cache() -> None:
         options: CheckOptions = CheckOptions(use_cache=True)
         check_project(root, options)
         seen: list[CheckProgress] = []
-        report: CheckReport = check_project(root, replace(options, on_progress=seen.append))
-        files: int = len(report.result.files_analyzed)
+        check_project(root, replace(options, on_progress=seen.append))
+        files: int = 4
         Assertion.eq(_steps(seen), {PROGRESS_CHECKING: [(files, files)]}, "warm cache")
         (root / "src" / "file_0.c").write_text(SOURCE + "int g(void);\n", encoding="utf-8")
         seen.clear()

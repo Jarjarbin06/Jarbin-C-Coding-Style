@@ -110,7 +110,9 @@ Result: FAILED (3 finding(s) >= minor exceeded max_errors 0)
 The report has two parts: the findings and the summary. The review items are hidden by default.
 
 While the check runs, a terminal shows its progress on one line of stderr, rewritten in place and erased before the
-report: `Reading`, then `Parsing` the C files, then `Checking` every file to analyse.
+report: `Reading`, then `Parsing` the C files, then `Checking` the files of the checked languages, the same files as
+the [long-check warning](../troubleshooting.md#check-may-take-a-while). Other files, such as Markdown, are checked
+too, without counting.
 
 ```text
 Checking 80/150 files (53%)

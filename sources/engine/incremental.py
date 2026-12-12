@@ -1,7 +1,7 @@
 import dataclasses
 import hashlib
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path, PurePath
@@ -697,7 +697,7 @@ def _frontend_version(project: ProjectContext, language: str) -> str:
 
 
 def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[str], store: CacheStore, settings: str,
-                   on_file: Callable[[int], None] | None = None) -> tuple[RunResult, int]:
+                   on_file: Callable[[Sequence[str]], None] | None = None) -> tuple[RunResult, int]:
     """
         Run a plan like `run_plan`, reusing the cached diagnostics of the files whose key did not change (plan 09,
         section 8). The other files are parsed and checked in one run, and their diagnostics are stored unless a
@@ -718,9 +718,9 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
             The cache.
         settings : str
             Text of the analysis settings that change diagnostics (part of the plan signature).
-        on_file : Callable[[int], None] | None
-            Called with the number of files done: once for the files served from the cache, then after each other
-            file (the fresh checks run after the last call).
+        on_file : Callable[[Sequence[str]], None] | None
+            Called with the paths of the files done: once with every file served from the cache, then with each
+            other file (the fresh checks run after the last call).
 
         Returns
         ----------
@@ -741,12 +741,11 @@ def run_with_cache(plan: ActivePlan, loaded: CachedProject, targets: Iterable[st
             cached.extend(decoded)
     fresh: list[Diagnostic] = []
     crashes: int = 0
-    served: int = len(paths) - len(misses)
-    if on_file is not None and served:
-        on_file(served)
+    if on_file is not None and len(misses) < len(paths):
+        missed: set[str] = set(misses)
+        on_file([path for path in paths if path not in missed])
     if misses:
-        fresh, _, _, crashes = execute_plan(plan, project, misses, include=signer.is_cached,
-                                            on_file=(lambda done: on_file(served + done)) if on_file is not None else None)
+        fresh, _, _, crashes = execute_plan(plan, project, misses, include=signer.is_cached, on_file=on_file)
         if not crashes:
             _store_files(store, {path: keys[path] for path in misses if path in keys}, fresh)
     spanning: list[Diagnostic] = []
