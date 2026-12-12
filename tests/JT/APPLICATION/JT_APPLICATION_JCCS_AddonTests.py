@@ -72,7 +72,7 @@ def _run(argv: list[str], cwd: Path, candidates: Sequence[AddonCandidate], env: 
 @contextmanager
 def _project(enable: str = "") -> Iterator[tuple[Path, AddonSandbox]]:
     """
-        A project (git marker, `.JCCS/.jccs.ini` enabling some addons) and an addon sandbox.
+        A project (git marker, `.JCCS/jccs.ini` enabling some addons) and an addon sandbox.
 
         Parameters
         ----------
@@ -367,7 +367,7 @@ def JT_explain_addon_error() -> None:
         with _project(enable) as (root, _):
             code, out, err = _run(["explain", "sample:E0001", "--no-color"], root, candidates)
             Assertion.eq((code, err), (ExitCode.OK, ""), f"exit code ({enable or 'installed only'})")
-            Assertion(out.startswith("sample:E0001  The `[addon:sample]` section of `.jccs.ini` holds a value"), f"title: {out}")
+            Assertion(out.startswith("sample:E0001  The `[addon:sample]` section of `jccs.ini` holds a value"), f"title: {out}")
             Assertion("Set max_statements in [addon:sample] to a whole number of 1 or more." in out and "(ConfigError)" not in out, f"advice: {out}")
             code, out, _ = _run(["explain", "sample:E0001", "--json"], root, candidates)
             Assertion.eq((code, json.loads(out)["matched_by"]), (ExitCode.OK, "addon_error"), "json")

@@ -60,6 +60,28 @@ def report_error(services: Services, error: JccsError) -> None:
             services.stderr.write(f"{style.notice('hint')}: {line}\n")
 
 
+def _report_renamed_configs(services: Services) -> None:
+    """
+        Print a notice on stderr for each project config file renamed from `.jccs.ini` to `jccs.ini` during the run
+        (until 4.0.0).
+
+        Parameters
+        ----------
+        services : Services
+            Process seams.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.configs.legacy import take_renamed_configs
+    from sources.constants import LEGACY_CONFIG_FILE_NAME
+
+    for path in take_renamed_configs():
+        services.stderr.write(f"{PROGRAM_NAME}: notice: renamed {path.with_name(LEGACY_CONFIG_FILE_NAME)} to {path.name} (JCCS 3.2.0); commit the rename.\n")
+
+
 def main(argv: Sequence[str] | None = None, services: Services | None = None) -> int:
     """
         Process entry point: parse the command line, dispatch it, and turn every error into its exit code. This
@@ -97,6 +119,7 @@ def main(argv: Sequence[str] | None = None, services: Services | None = None) ->
             services.stderr.write(f"hint: set {DEBUG_VARIABLE}=1 to print the traceback, and please report the issue.\n")
         return int(ExitCode.INTERNAL)
     finally:
+        _report_renamed_configs(services)
         try:
             services.stdout.flush()
             services.stderr.flush()

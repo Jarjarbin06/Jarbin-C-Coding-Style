@@ -188,15 +188,15 @@ def JT_check_rulesets() -> None:
         _, out, _ = run_main(["check", "--no-log", "--ci", "-R", "C-C3", "CLINUX-G1"], root)
         Assertion("[C-C3]" in out and "[CLINUX-G1]" in out and "[C-G7]" not in out, "rule of an unselected set not added by --only")
         (root / ".JCCS").mkdir(exist_ok=True)
-        (root / ".JCCS/.jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = linux\n", encoding="utf-8")
+        (root / ".JCCS/jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = linux\n", encoding="utf-8")
         _, out, _ = run_main(["check", "--no-log", "--ci"], root)
         Assertion("[CLINUX-G1]" in out and "[C-" not in out and "Rulesets: c=linux" in out, "[rulesets] c = linux ignored")
         _, out, _ = run_main(["check", "--no-log", "--ci", "--ruleset", "epitech"], root)
         Assertion("[C-C3]" in out and "[CLINUX-" not in out, "--ruleset did not win over [rulesets]")
-        (root / ".JCCS/.jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = nope\n", encoding="utf-8")
+        (root / ".JCCS/jccs.ini").write_text("[jccs]\nversion = 3\n\n[rulesets]\nc = nope\n", encoding="utf-8")
         code, _, err = run_main(["check", "--no-log"], root)
         Assertion(code == 3 and "Unknown ruleset 'nope' for c in [rulesets]." in err and "epitech, gnu, linux" in err, "unknown [rulesets] set accepted")
-        (root / ".JCCS/.jccs.ini").write_text("[jccs]\nversion = 2\n", encoding="utf-8")
+        (root / ".JCCS/jccs.ini").write_text("[jccs]\nversion = 2\n", encoding="utf-8")
         code, _, err = run_main(["check", "--no-log"], root)
         Assertion(code == 3 and "configuration schema 2 is from JCCS 2.x; JCCS 3.0.0 and later need schema 3." in err, "2.x configuration accepted")
 
@@ -273,7 +273,7 @@ def JT_check_usage_errors() -> None:
         Assertion.eq(run_main(["check", "missing.c"], root)[0], 4, "missing operand not an environment error")
         Assertion.eq(run_main(["check", "-r", "nowhere"], root)[0], 4, "missing root not an environment error")
         (root / ".JCCS").mkdir(exist_ok=True)
-        (root / ".JCCS/.jccs.ini").write_text("[jccs]\nfail_onn = minor\n", encoding="utf-8")
+        (root / ".JCCS/jccs.ini").write_text("[jccs]\nfail_onn = minor\n", encoding="utf-8")
         code, _, err = run_main(["check", "--no-log"], root)
         Assertion(code == 3 and "hint: Did you mean 'fail_on'?" in err, "invalid config not exit 3")
 
@@ -293,7 +293,7 @@ def JT_check_limits_outputs() -> None:
         root = Path(directory)
         (root / ".git").mkdir()
         (root / ".JCCS").mkdir()
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = fatal\n\n[limits]\nname = Epitech TA\nfatal = 0\nmajor = 0\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nfail_on = fatal\n\n[limits]\nname = Epitech TA\nfatal = 0\nmajor = 0\n", encoding="utf-8")
         (root / "a.c").write_text("int helper(void)\n{\n    goto x;\nx:\n    return 1;\n}\n", encoding="utf-8")
         code, out, _ = run_main(["check", "--no-history"], root)
         Assertion(code == 84 and "Limits (Epitech TA): REJECTED - fatal 0/0, major " in out and "Epitech TA would reject this project: major " in out, f"text: {out}")
@@ -314,10 +314,10 @@ def JT_check_limits_outputs() -> None:
         main(["check", "--ci", "--no-history"], Services(io.StringIO(), stdout, stderr, services_env, root, addon_candidates=()))
         Assertion("::error title=Epitech TA limits::Epitech TA would reject this project" in stdout.getvalue(), f"annotation: {stdout.getvalue()}")
         Assertion("limits=rejected" in output.read_text(encoding="utf-8") and "**Epitech TA limits: rejected**" in summary.read_text(encoding="utf-8"), "step output and summary")
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = fatal\n\n[limits]\nname = Epitech TA\nmajor = 50\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nfail_on = fatal\n\n[limits]\nname = Epitech TA\nmajor = 50\n", encoding="utf-8")
         code, out, _ = run_main(["check", "--no-history"], root)
         Assertion(code == 0 and "Limits (Epitech TA): ACCEPTED - major " in out and "Epitech TA would accept this project." in out, f"accepted: {out}")
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = fatal\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nfail_on = fatal\n", encoding="utf-8")
         code, out, err = run_main(["check", "--ci", "-f", "json", "--no-history"], root)
         Assertion(json.loads(out)["run"]["limits"] is None and "Limits (" not in out and "limits:" not in err, "no limits")
 
@@ -378,22 +378,22 @@ def JT_check_cache_config_keys() -> None:
         defaults: ProjectConfig = load_project_config(None)
         Assertion(defaults.cache is True and defaults.cache_dir == Path(".JCCS/cache"), "invalid cache defaults")
         jccs: Path = ensure_project_directory(root)
-        template: str = (jccs / ".jccs.ini").read_text(encoding="utf-8")
+        template: str = (jccs / "jccs.ini").read_text(encoding="utf-8")
         Assertion("\ncache = true\n" in template and "\ncache_dir = .JCCS/cache\n" in template, "cache keys missing from the template")
         generated: ProjectConfig = load_project_config(jccs)
         Assertion(generated.cache is True and generated.cache_dir == Path(".JCCS/cache"), "template values differ from the defaults")
-        (jccs / ".jccs.ini").write_text("[jccs]\ncache = false\ncache_dir = build/jccs-cache\n", encoding="utf-8")
+        (jccs / "jccs.ini").write_text("[jccs]\ncache = false\ncache_dir = build/jccs-cache\n", encoding="utf-8")
         config: ProjectConfig = load_project_config(jccs)
         Assertion(config.cache is False and config.cache_dir == Path("build/jccs-cache"), "cache keys not read")
         Assertion.eq(config.cache_directory(root), root / "build/jccs-cache", "cache_dir not resolved against the root")
-        (jccs / ".jccs.ini").write_text("[jccs]\nfail_on = minor\n\ncache = maybe\n", encoding="utf-8")
+        (jccs / "jccs.ini").write_text("[jccs]\nfail_on = minor\n\ncache = maybe\n", encoding="utf-8")
         try:
             load_project_config(jccs)
             Assertion(False, "invalid cache value accepted")
         except ProjectConfigError as error:
             Assertion(error.line == 4 and "'cache'" in str(error), f"invalid location: {error}")
         code, _, err = run_main(["check", "--no-log"], root)
-        Assertion(code == 3 and f"{jccs / '.jccs.ini'}:4: Invalid value 'maybe' for 'cache' in [jccs]" in err, f"invalid cache value not exit 3: {err}")
+        Assertion(code == 3 and f"{jccs / 'jccs.ini'}:4: Invalid value 'maybe' for 'cache' in [jccs]" in err, f"invalid cache value not exit 3: {err}")
 
 
 def JT_check_cache_flags() -> None:
@@ -469,9 +469,9 @@ def JT_check_cache_paths() -> None:
         code, out, _ = run_main(["--paths"], root / "src")
         Assertion(code == 0 and f"cache: {root / '.JCCS' / 'cache'}" in out.splitlines(), f"cache path missing: {out}")
         (root / ".JCCS").mkdir()
-        (root / ".JCCS/.jccs.ini").write_text("[jccs]\ncache_dir = /var/tmp/jccs\n", encoding="utf-8")
+        (root / ".JCCS/jccs.ini").write_text("[jccs]\ncache_dir = /var/tmp/jccs\n", encoding="utf-8")
         Assertion(("cache", Path("/var/tmp/jccs")) in project_paths(root), "absolute cache_dir not kept")
-        (root / ".JCCS/.jccs.ini").write_text("[jccs]\ncache = false\n", encoding="utf-8")
+        (root / ".JCCS/jccs.ini").write_text("[jccs]\ncache = false\n", encoding="utf-8")
         code, out, _ = run_main(["--paths"], root)
         Assertion(code == 0 and f"cache: {CACHE_DISABLED}" in out.splitlines(), f"disabled cache not reported: {out}")
 
@@ -585,6 +585,73 @@ def JT_check_long_run_warning() -> None:
                   f"warning: {err}")
         Assertion(json_code == 0 and json.loads(json_out) and "files to analyse" in json_err, "json run")
         Assertion("files to analyse" not in silent, f"--silent printed it: {silent}")
+
+
+class _Terminal(io.StringIO):
+    """
+        In-memory stream that says it is a terminal.
+        (StringIO -> _Terminal)
+    """
+
+    def isatty(self) -> bool:
+        """
+            Claim to be a terminal.
+
+            Returns
+            ----------
+            bool
+                Always True.
+        """
+        return True
+
+
+def _run_on_terminal(argv: list[str], root: Path, stdin: str = "") -> tuple[int, str, str]:
+    """
+        Run the entry point with a stderr that is a terminal.
+
+        Parameters
+        ----------
+        argv : list[str]
+            Command-line arguments.
+        root : Path
+            Working directory.
+        stdin : str
+            Standard input.
+
+        Returns
+        ----------
+        tuple[int, str, str]
+            Exit code, stdout and stderr.
+    """
+    stdout: io.StringIO = io.StringIO()
+    stderr: _Terminal = _Terminal()
+    code: int = main(argv, Services(io.StringIO(stdin), stdout, stderr, {}, root, addon_candidates=()))
+    return code, stdout.getvalue(), stderr.getvalue()
+
+
+def JT_check_progress_line() -> None:
+    """
+        On a terminal stderr, `jccs check` rewrites one progress line in place (carriage return, erase line):
+        `Reading`, `Parsing` then `Checking <done>/<total> files (<percent>%)`, and erases it before the report;
+        stdout never gets it. Not printed when stderr is not a terminal, with `--silent`, `--ci` or `--stdin`.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    erase: str = "\r\x1b[2K"
+    with tempfile.TemporaryDirectory() as directory:
+        root = _project(directory, {"src/main.c": CLEAN_SOURCE, "src/other.c": DIRTY_SOURCE})
+        code, out, err = _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history"], root)
+        steps: list[str] = ["Reading 1/2 files (50%)", "Reading 2/2 files (100%)", "Parsing 1/2 files (50%)", "Parsing 2/2 files (100%)",
+                            "Checking 1/2 files (50%)", "Checking 2/2 files (100%)"]
+        Assertion.eq(err, "".join(erase + step for step in steps) + erase, "progress line")
+        Assertion(code == 84 and erase not in out and "Checking" not in out, f"stdout: {out!r}")
+        for argv in (["-s"], ["--ci"]):
+            Assertion(erase not in _run_on_terminal(["check", "--no-log", "--no-cache", "--no-history", *argv], root)[2], f"{argv} printed the line")
+        Assertion(erase not in _run_on_terminal(["check", "--no-log", "--no-cache", "--stdin", "--stdin-filename", "src/main.c"], root, CLEAN_SOURCE)[2], "--stdin printed it")
+        Assertion(erase not in run_main(["check", "--no-log", "--no-cache", "--no-history"], root)[2], "not a terminal")
 
 
 # ---------------------------------------------------------------------------

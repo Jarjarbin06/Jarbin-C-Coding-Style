@@ -48,7 +48,7 @@ In a new git repository, with `SHELL=/bin/zsh`, the output looks like this:
 ```text
 jccs init: /home/user/project
 created   .JCCS/
-created   .JCCS/.jccs.ini                  preset epitech
+created   .JCCS/jccs.ini                   preset epitech
 created   .JCCS/rules/
 created   .JCCS/.gitignore                 cache/, logs/, fix-journal/, status
 created   .gitignore                       .JCCS/cache/, .JCCS/logs/, .JCCS/status
@@ -69,7 +69,7 @@ Run it again and every step is `kept`:
 
 ```text
 jccs init: /home/user/project
-kept      .JCCS/.jccs.ini                  already set up (--force replaces it, after a backup)
+kept      .JCCS/jccs.ini                   already set up (--force replaces it, after a backup)
 kept      .gitignore                       local state already ignored
 
 Next steps:
@@ -122,7 +122,7 @@ apply, and the defaults fill the rest.
 
 ## Use a preset
 
-A preset is a set of values and comments for `.JCCS/.jccs.ini`, written once and reused for every project. List the
+A preset is a set of values and comments for `.JCCS/jccs.ini`, written once and reused for every project. List the
 presets you can use:
 
 ```bash
@@ -179,7 +179,7 @@ preset (see [Write your own preset](#write-your-own-preset)): `relaxed` was `fai
 
 Every value is in the [built-in presets](../reference/preset-format.md#built-in-presets) reference.
 
-The new `.JCCS/.jccs.ini` keeps the layout of the generated file. Its header names the preset, every key the preset
+The new `.JCCS/jccs.ini` keeps the layout of the generated file. Its header names the preset, every key the preset
 sets carries the preset value and comments, and the `[rule:<id>]` and `[override:<glob>]` sections of the preset are
 written active:
 
@@ -244,7 +244,7 @@ stops with `Unknown preset 'demo:strict'.`. The vanilla presets also answer to `
 ## Write your own preset
 
 Your presets live in `~/.JCCS-global/presets/<name>.ini`, or in the `presets/` folder of `JCCS_GLOBAL_DIR` when it is
-set. A preset is a `[preset]` section followed by any section and key of `.JCCS/.jccs.ini`.
+set. A preset is a `[preset]` section followed by any section and key of `.JCCS/jccs.ini`.
 
 1. Create the folder:
 
@@ -302,9 +302,9 @@ set. A preset is a `[preset]` section followed by any section and key of `.JCCS/
   [Migrate to JCCS 3](migrating-to-3.md#update-custom-rules-and-presets).
 - **`[rulesets]`:** the ruleset of each language, such as `c = linux`; it decides the group the preset is listed in.
 - **`extends`:** the base preset, applied first; the keys of this preset win. Chains hold up to 8 presets.
-- **Comments:** the comment lines written right above a section or a key are copied into `.JCCS/.jccs.ini`.
+- **Comments:** the comment lines written right above a section or a key are copied into `.JCCS/jccs.ini`.
 
-A preset is checked like `.JCCS/.jccs.ini` itself, before anything is written: an unknown key, a wrong value or an
+A preset is checked like `.JCCS/jccs.ini` itself, before anything is written: an unknown key, a wrong value or an
 unknown rule stops `jccs init` with exit code `3` and the line of the problem. Every rule is in the
 [preset format](../reference/preset-format.md) reference.
 
@@ -319,7 +319,7 @@ The steps always run in this order. `--dry-run` lists them without writing.
 | Step               | Path                                 | Written when                                          |
 |--------------------|--------------------------------------|-------------------------------------------------------|
 | Project directory  | `.JCCS/`                             | It does not exist                                     |
-| Configuration      | `.JCCS/.jccs.ini`                    | Absent, never edited, or with `--force`               |
+| Configuration      | `.JCCS/jccs.ini`                     | Absent, never edited, or with `--force`               |
 | Custom rules       | `.JCCS/rules/`                       | It does not exist                                     |
 | Local state ignore | `.JCCS/.gitignore`                   | Absent, or a generated file missing a line            |
 | Root ignore        | `.gitignore`                         | Lines missing, inside a git work tree or file present |
@@ -359,7 +359,7 @@ The output looks like this:
 ```text
 jccs init: dry run, nothing is written.
 create    .JCCS/
-create    .JCCS/.jccs.ini                  preset epitech
+create    .JCCS/jccs.ini                   preset epitech
 create    .JCCS/rules/
 create    .JCCS/.gitignore                 cache/, logs/, fix-journal/, status
 create    .gitignore                       .JCCS/cache/, .JCCS/logs/, .JCCS/status
@@ -374,7 +374,7 @@ left. In a terminal, the questions are still asked first.
 
 ## Existing configuration and backups
 
-`jccs init` compares `.JCCS/.jccs.ini` with the file this version of **JCCS** generates:
+`jccs init` compares `.JCCS/jccs.ini` with the file this version of **JCCS** generates:
 
 | Configuration                                          | No `--preset`                                  | `--preset <name>`      | `--preset <name> --force` |
 |--------------------------------------------------------|------------------------------------------------|------------------------|---------------------------|
@@ -394,14 +394,14 @@ A project created by `jccs check` and never edited takes a preset without `--for
 
 ```text
 jccs init: /home/user/project
-replaced  .JCCS/.jccs.ini                  preset team (the generated file was never edited)
+replaced  .JCCS/jccs.ini                   preset team (the generated file was never edited)
 created   .gitignore                       .JCCS/cache/, .JCCS/logs/, .JCCS/status
 ```
 
 An edited file is refused when `--preset` would replace it:
 
 ```text
-jccs: error: /home/user/project is already set up (.JCCS/.jccs.ini was edited).
+jccs: error: /home/user/project is already set up (.JCCS/jccs.ini was edited).
 hint: Use --force to replace it (a backup is kept).
 ```
 
@@ -409,12 +409,12 @@ With `--force`, the file is copied first:
 
 ```text
 jccs init: /home/user/project
-backed up .JCCS/.jccs.ini                  -> .JCCS/.jccs.ini.bak
-replaced  .JCCS/.jccs.ini                  preset school
+backed up .JCCS/jccs.ini                   -> .JCCS/jccs.ini.bak
+replaced  .JCCS/jccs.ini                   preset school
 kept      .gitignore                       local state already ignored
 ```
 
-The first backup is `.jccs.ini.bak`, then `.jccs.ini.bak.1`, `.jccs.ini.bak.2`: a backup is never overwritten. The
+The first backup is `jccs.ini.bak`, then `jccs.ini.bak.1`, `jccs.ini.bak.2`: a backup is never overwritten. The
 same rule applies to a hook or a completion file replaced with `--force`.
 
 ## Git hooks
@@ -428,7 +428,7 @@ same rule applies to a hook or a completion file replaced with `--force`.
 
 ```bash
 #!/bin/sh
-# jccs-hook: 1 (installed by jccs init 3.1.0; checked by jccs doctor)
+# jccs-hook: 1 (installed by jccs init 3.2.0; checked by jccs doctor)
 # Checks the staged C files with JCCS. Skip it once with: git commit --no-verify
 if ! command -v jccs >/dev/null 2>&1; then
     echo "jccs pre-commit hook: jccs is not on PATH; install it or commit with --no-verify" >&2
@@ -452,7 +452,7 @@ exec jccs check --changed-only :staged --ci --cache .JCCS/cache
 # pre-commit configuration (created by jccs init).
 repos:
   - repo: https://github.com/Jarjarbin06/Jarbin-C-Coding-Style
-    rev: v3.1.0
+    rev: v3.2.0
     hooks:
       - id: jccs-check
         args: [--cache, .JCCS/cache]
@@ -519,7 +519,7 @@ others are not.
 
 | Message or problem                                              | Cause and fix                                                  |
 |-----------------------------------------------------------------|----------------------------------------------------------------|
-| `... is already set up (.JCCS/.jccs.ini was edited).`           | Drop `--preset`, or add `--force` to replace it after a backup |
+| `... is already set up (.JCCS/jccs.ini was edited).`            | Drop `--preset`, or add `--force` to replace it after a backup |
 | `Unknown preset 'tem'.`                                         | Use a name of `jccs init --list-presets`                       |
 | `No preset file at './nope.ini'.`                               | A value with `/` or `.ini` is a path: check it                 |
 | `<file>:<line>: ...` with exit code `3`                         | Correct the preset at that line: see the preset format         |

@@ -23,7 +23,7 @@ repair the safe cases with `--fix`.
 - **After an installation or an update:** to see that Python, the pinned dependencies and the built-in rulesets
   load.
 - **When completion misbehaves:** `jccs doctor` finds completion scripts saved by another version.
-- **When a project acts strangely:** an invalid `.JCCS/.jccs.ini`, a corrupt result cache, local state that git
+- **When a project acts strangely:** an invalid `.JCCS/jccs.ini`, a corrupt result cache, local state that git
   does not ignore.
 - **When the history fails:** a corrupt `~/.JCCS-global/history-3.sqlite` or snapshot.
 - **Before you report a bug:** paste the output, or the [JSON output](#use-the-json-output), in the report.
@@ -60,7 +60,7 @@ shell
   ok       prompt                not installed (optional)
 project
   ok       directory             /home/user/project/.JCCS
-  ok       config                .JCCS/.jccs.ini valid
+  ok       config                .JCCS/jccs.ini valid
   ok       rules                 no custom rules
   warning  cache                 ~/project/.JCCS/cache/cache.sqlite: corrupt (file is not a database)
            fix: moved aside by jccs doctor --fix; the next check rebuilds it
@@ -120,8 +120,8 @@ used by the [JSON output](#use-the-json-output).
 `git ls-remote`, and a failure is a `warning`, never an `error`. Online, its line reads one of:
 
 ```text
-  ok       update                3.1.0 is the latest release
-  warning  update                <version> is available (running 3.1.0)
+  ok       update                3.2.0 is the latest release
+  warning  update                <version> is available (running 3.2.0)
   warning  update                could not check for updates: git ls-remote failed: fatal: Could not read from remote repository
 ```
 
@@ -172,7 +172,7 @@ name it with `-r`. Elsewhere they are all `skipped` with `not inside a project`.
 | Check               | Looks at                                                        | Typical fix                           |
 |---------------------|-----------------------------------------------------------------|---------------------------------------|
 | `project.directory` | `.JCCS/` exists; when missing, the other project checks skip    | `jccs init`, `jccs check`, or `--fix` |
-| `project.config`    | `.JCCS/.jccs.ini` is valid, rule selectors and rulesets too     | Fix the key named in the message      |
+| `project.config`    | `.JCCS/jccs.ini` is valid, rule selectors and rulesets too      | Fix the key named in the message      |
 | `project.rules`     | The custom rules of the project load; `error` otherwise         | `jccs rule --validate <file>`         |
 | `project.cache`     | The result cache opens, is not corrupt, and stays under 512 MiB | `--fix` when corrupt, `jccs --clean`  |
 | `project.journal`   | Every fix journal has a readable manifest                       | Delete the journal directories named  |
@@ -361,7 +361,7 @@ jccs doctor --offline --only global --json
 ```json
 {
   "schema_version": 2,
-  "jccs_version": "3.1.0",
+  "jccs_version": "3.2.0",
   "root": "/home/user/project",
   "offline": true,
   "groups": [

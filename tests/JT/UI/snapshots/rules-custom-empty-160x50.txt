@@ -1,7 +1,7 @@
  jccs 0.0.0 │ ~/demo │ run #1 │ 00:00:00 │ 0 s │ ✔ PASSED 0                                                                                                 [?]
  0 Projects  1 Overview•  2 Findings  3 Rules  4 Insights  5 Fixes  6 Live  7 Project  8 System
  Catalogue  Detail  Editor  Custom  Explain
- writes .JCCS/.jccs.ini
+ writes .JCCS/jccs.ini
  Custom rules (0)                      │
  .JCCS/rules/                          │
  ▊▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▎ │

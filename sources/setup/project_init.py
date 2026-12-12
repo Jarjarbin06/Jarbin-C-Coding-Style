@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from sources.cli.completion import generate_completion
+from sources.configs.legacy import current_config_path
 from sources.configs.preset import AddonPresets, Preset, PresetListing, bare_message, find_preset, global_presets_directory, load_preset
 from sources.configs.project import (
     ProjectConfig,
@@ -78,7 +79,7 @@ class InitChoices:
         Attributes
         ----------
         write_config : bool
-            Whether `.JCCS/.jccs.ini` is (re)written.
+            Whether `.JCCS/jccs.ini` is (re)written.
         preset : Preset | None
             Preset of the new configuration, or None for the built-in defaults.
         hooks : HookKind
@@ -162,7 +163,7 @@ def config_state(path: Path, rules: list[Any], env: Mapping[str, str] | None = N
         Parameters
         ----------
         path : Path
-            `.JCCS/.jccs.ini`.
+            `.JCCS/jccs.ini`.
         rules : list[Any]
             Built-in rules.
         env : Mapping[str, str] | None
@@ -175,6 +176,7 @@ def config_state(path: Path, rules: list[Any], env: Mapping[str, str] | None = N
         str
             CONFIG_ABSENT, CONFIG_UNTOUCHED or CONFIG_EDITED.
     """
+    path = current_config_path(path)
     if not path.is_file():
         return CONFIG_ABSENT
     try:
@@ -789,7 +791,7 @@ def initial_preset(value: str | None, state: str, config_path: Path, services: S
         state : str
             State of the existing configuration.
         config_path : Path
-            `.JCCS/.jccs.ini`.
+            `.JCCS/jccs.ini`.
         services : Services
             Process seams.
         addons : Sequence[AddonPresets]

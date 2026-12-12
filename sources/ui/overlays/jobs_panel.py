@@ -43,7 +43,7 @@ def job_result_text(job: Job) -> str:
     if job.state is JobState.RUNNING and job.progress is not None:
         progress = job.progress
         if progress.done is not None and progress.total:
-            return f"{progress.phase} [{progress.done}/{progress.total}]".strip()
+            return f"{progress.phase} [{progress.done}/{progress.total}] {progress.done * 100 // progress.total}%".strip()
         return progress.phase
     if job.error is not None:
         message: str = str(job.error.args[0]) if job.error.args else type(job.error).__name__

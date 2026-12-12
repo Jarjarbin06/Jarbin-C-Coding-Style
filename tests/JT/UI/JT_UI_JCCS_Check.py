@@ -459,7 +459,7 @@ def JT_run_panel_ruleset_field() -> None:
     from sources.ui.options import UiOptions
 
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": "[jccs]\nversion = 3\n\n[rulesets]\nc = epitech\n"})
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/jccs.ini": "[jccs]\nversion = 3\n\n[rulesets]\nc = epitech\n"})
         app: Any = make_app(env, root)
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
@@ -829,7 +829,7 @@ def JT_run_invalid_settings_refused() -> None:
 
 def JT_run_panel_write_config() -> None:
     """
-        `Write to configuration` previews the diff of `.jccs.ini`, writes it in a `config-write` job, and the written
+        `Write to configuration` previews the diff of `jccs.ini`, writes it in a `config-write` job, and the written
         fields return to None (ui/04 section 2.8, UIK-06).
 
         Returns
@@ -860,7 +860,7 @@ def JT_run_panel_write_config() -> None:
             await pilot.pause()
             return screens, current(app.session)
         screens, settings = run_pilot(app, scenario)
-        text: str = (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+        text: str = (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8")
         Assertion.eq(screens, ["FieldChoiceModal", "DiffPreviewModal"], "write steps")
         Assertion("fail_on = major" in text, "fail_on not written")
         Assertion(settings.fail_on is None, f"written field kept: {settings}")

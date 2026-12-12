@@ -3,7 +3,7 @@
 Code:    sources/analysis/
 Plans:   devs/plans/04-c-source-analysis.md, devs/plans/01-core-architecture.md, devs/plans/09-performance.md,
          devs/plans/20-language-frontends.md
-Checked: 2026-12-11
+Checked: 2026-12-12
 
 Reading, tokenising and parsing of the project files, and the in-memory project context every rule receives.
 
@@ -63,7 +63,9 @@ keys files with `dependency_digest`), `sources/rules/primitives/` (reads it), `s
 Every file is lexed before any file is parsed, so a file can use a typedef declared in another file
 (`project.py:build_project_context`). Files whose facts are given are not parsed; their unit is built on the first
 `ProjectContext.unit(path)` (section 9.2). `extra_type_names` adds names from outside the given contents; the fix engine
-uses it to re-analyse one file of a larger project (`sources/fixers/engine.py:_single_file`).
+uses it to re-analyse one file of a larger project (`sources/fixers/engine.py:_single_file`). `progress` is called
+with `PROGRESS_READING` after each file lexed, then `PROGRESS_PARSING` after each file parsed, with the files done and
+the files of the step (the progress of `jccs check`, `devs/docs/sources/engine.md` §3.1.2).
 
 ## 4. Source files
 

@@ -388,6 +388,41 @@ def JT_jobs_group_override() -> None:
     Assertion.eq(job.group, LockGroup.WRITE, "console job group")
 
 
+def JT_jobs_check_progress() -> None:
+    """
+        A check job reports its file progress only when the step or the percentage changes; the header shows the
+        progress of the running check (`Checking 200/200 files (100%)`), not of other jobs or of a phase without
+        files, and the jobs panel adds the percentage.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    from sources.constants import PROGRESS_CHECKING, PROGRESS_PARSING
+    from sources.engine.progress import CheckProgress
+    from sources.ui.backend.check import _job_progress
+    from sources.ui.jobs import JobProgress
+    from sources.ui.overlays.jobs_panel import job_result_text
+    from sources.ui.shell.bars import check_progress_text
+
+    job: Job = Job(1, _spec(JobKind.CHECK), LockGroup.ANALYSIS, JobState.RUNNING)
+    changes: list[JobProgress | None] = []
+    report: Callable[[CheckProgress], None] = _job_progress(JobContext(job, Services(io.StringIO(), io.StringIO(), io.StringIO(), MappingProxyType({}), Path.cwd()),
+                                                                       lambda changed: changes.append(changed.progress)))
+    for done in range(1, 201):
+        report(CheckProgress(PROGRESS_PARSING if done <= 100 else PROGRESS_CHECKING, done if done <= 100 else done - 100, 100))
+    Assertion.eq(len(changes), 200, "one change per percentage")
+    for done in (1, 1, 1):
+        report(CheckProgress(PROGRESS_CHECKING, 100, 100))
+    Assertion.eq(len(changes), 200, "same state reported again")
+    Assertion.eq(check_progress_text([job]), "Checking 100/100 files (100%)", "header")
+    Assertion.eq(job_result_text(job), "Checking [100/100] 100%", "jobs panel")
+    other: Job = Job(2, _spec(JobKind.READ), LockGroup.ANALYSIS, JobState.RUNNING, JobProgress("Checking", 1, 2))
+    phase: Job = Job(3, _spec(JobKind.CHECK), LockGroup.ANALYSIS, JobState.RUNNING, JobProgress("analyze"))
+    Assertion.eq((check_progress_text([other, phase]), check_progress_text([])), (None, None), "no file progress")
+
+
 # ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------

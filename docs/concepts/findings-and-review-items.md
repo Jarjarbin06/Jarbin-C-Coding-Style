@@ -64,7 +64,7 @@ Every result has one severity, from lowest to highest:
 
 A rule has a severity, and each of its checks can have its own: rule `C-O3` is `major`, but its manual question about
 logical entities is `info`. `jccs rule --show <rule>` prints both. You can change them per project in
-`.JCCS/.jccs.ini` with the `severity` and `check.<check_id>.severity` keys of a `[rule:<id>]` section.
+`.JCCS/jccs.ini` with the `severity` and `check.<check_id>.severity` keys of a `[rule:<id>]` section.
 
 ## Detection kinds
 
@@ -106,7 +106,7 @@ with `--exit-zero`: a crash never hides findings behind a success. The other che
 A result counts toward failure when all of these hold:
 
 - it is not a manual review item, and not `jccs/file-skipped` or `jccs/fix-rejected`;
-- it is not a heuristic review item, unless `--strict` is given or `strict_heuristics = true` in `.JCCS/.jccs.ini`;
+- it is not a heuristic review item, unless `--strict` is given or `strict_heuristics = true` in `.JCCS/jccs.ini`;
 - its severity is at or above the `fail_on` threshold.
 
 The run fails with exit code `84` when the number of counted results is greater than `max_errors`. The last line of
@@ -136,7 +136,7 @@ the `Result` line can say `FAILED` while no finding is listed. The exit code sti
 
 ## Thresholds
 
-Each threshold has a project default in `.JCCS/.jccs.ini` and a flag that overrides it for one run:
+Each threshold has a project default in `.JCCS/jccs.ini` and a flag that overrides it for one run:
 
 | Setting             | Flag                | Effect                                                     |
 |---------------------|---------------------|------------------------------------------------------------|
@@ -146,19 +146,19 @@ Each threshold has a project default in `.JCCS/.jccs.ini` and a flag that overri
 | -                   | `--exit-zero`       | Exit code `0` instead of `84`; a crash still gives `1`     |
 | `[limits]`          | -                   | Findings tolerated per severity by an external grader      |
 
-The defaults are written, with their comments, in the `.JCCS/.jccs.ini` that **JCCS** creates, and in the
+The defaults are written, with their comments, in the `.JCCS/jccs.ini` that **JCCS** creates, and in the
 [`--fail-on`](../reference/cli/check.md#--fail-on) and [`--max-errors`](../reference/cli/check.md#--max-errors)
 reference.
 
 Most heuristic checks have the severity `info`, so `--strict` also lowers the threshold to `info`, and refuses another
-`--fail-on`. In `.JCCS/.jccs.ini`, set both `strict_heuristics = true` and `fail_on = info` for the same effect.
+`--fail-on`. In `.JCCS/jccs.ini`, set both `strict_heuristics = true` and `fail_on = info` for the same effect.
 `--max-errors` suits progressive adoption: set it to the current count, then lower it as the project improves.
 
 ## Grader limits
 
 `fail_on` and `max_errors` describe your own gate: one threshold and one total. A grader such as the **Epitech**
 automated tests judges differently: it tolerates a number of findings for each severity. Since 2.2.0, the `[limits]`
-section of `.JCCS/.jccs.ini` describes that second gate, and every run says whether the grader would accept the
+section of `.JCCS/jccs.ini` describes that second gate, and every run says whether the grader would accept the
 project.
 
 The limits count the same results as `fail_on`, with the same exclusions: manual review items never count, heuristic
@@ -173,5 +173,5 @@ and its counts can differ from the grader's. See [Compare with grader limits](..
 
 - [How JCCS works](how-jccs-works.md): the run from discovery to the exit code
 - [Reviewing](../guides/reviewing.md): go through the review items of a project
-- [Configuration file](../reference/configuration-file.md): every key of `.JCCS/.jccs.ini`
+- [Configuration file](../reference/configuration-file.md): every key of `.JCCS/jccs.ini`
 - [Exit codes](../reference/exit-codes.md): every exit code of every command

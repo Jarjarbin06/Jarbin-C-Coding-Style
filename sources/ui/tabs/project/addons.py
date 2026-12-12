@@ -361,7 +361,7 @@ class AddonsView(Vertical):
             return (f"Addons are disabled for this session ({SESSION_DISABLED_REASON}): every addon is off, and the languages "
                     "only addons provide are not checked. Start jccs ui without --no-addons to use them.")
         session: Any = self.jccs.session
-        config: str = ".JCCS/.jccs.ini"
+        config: str = ".JCCS/jccs.ini"
         if session.root is not None:
             path: Path | None = self.jccs.backend.project.config_path(session.root, session.config_file)[0]
             if path is not None:
@@ -1296,7 +1296,7 @@ class AddonSettingsModal(JccsModal):
                         yield Static(spec.description, markup=False, classes="addon-setting-help")
                     yield Input(self.values.get(spec.name, ""), placeholder=default_text(spec) or "not set", id=f"setting-{spec.name}", compact=True)
                     yield Static("", id=f"setting-error-{spec.name}", classes="field-error", markup=False)
-            yield Static("Empty field: the default of the addon. Save shows the diff of .jccs.ini first.", classes="addon-setting-help", markup=False)
+            yield Static("Empty field: the default of the addon. Save shows the diff of jccs.ini first.", classes="addon-setting-help", markup=False)
             with Horizontal(classes="dialog-buttons"):
                 yield Button("Cancel", id="cancel")
                 yield Button("Save", id="confirm", variant="primary")

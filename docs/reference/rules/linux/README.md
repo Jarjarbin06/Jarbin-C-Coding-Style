@@ -19,7 +19,7 @@ kernel: tabs of 8, 80 columns, K&R braces, short functions, plain naming.
 | Rules | 32 |
 
 Select this ruleset for one run with `jccs check --ruleset linux`, or for the project with `[rulesets] c = linux` in
-`.JCCS/.jccs.ini`.
+`.JCCS/jccs.ini`.
 
 ## Categories
 

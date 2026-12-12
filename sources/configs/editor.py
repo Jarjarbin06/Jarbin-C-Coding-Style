@@ -271,7 +271,7 @@ def edit_config_file(path: Path, change: Callable[[IniEditor], Any]) -> str:
         Parameters
         ----------
         path : Path
-            The config file (`.JCCS/.jccs.ini`, or a `-c` file).
+            The config file (`.JCCS/jccs.ini`, or a `-c` file).
         change : Callable[[IniEditor], Any]
             Callable receiving the IniEditor.
 

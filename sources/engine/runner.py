@@ -15,6 +15,12 @@ from sources.enums import Detection, Layer, ReportMode, SeverityLevel
 from sources.rules.primitives.base import CheckRun, Finding
 
 
+# Checks whose findings for one file depend on the other files analysed in the same run, as (primitive kind,
+# target): `naming` on `path_component` reports each directory once, on the first analysed file inside it. They are
+# never cached: they run on every analysed file at each run (cheap, no parsing) (plan 09, section 8).
+FILE_SET_CHECKS: frozenset[tuple[str, str]] = frozenset({("naming", "path_component")})
+
+
 @dataclass(frozen=True, slots=True)
 class RunResult:
     """
@@ -28,7 +34,7 @@ class RunResult:
         files_analyzed : tuple[str, ...]
             Files that were analysed.
         checks_run : int
-            Number of (check, file set) executions.
+            Number of checks run on at least one file.
         internal_errors : int
             Number of checks that crashed, plus the files whose analysis raised (`jccs/analysis-error`).
     """
@@ -239,36 +245,44 @@ def _analysis_error(project: ProjectContext, source: SourceFile, error: BaseExce
     )
 
 
-def _analysed(project: ProjectContext, checks: Iterable[tuple[BoundCheck, tuple[SourceFile, ...]]]) -> dict[str, BaseException]:
+def spans_files(bound: BoundCheck) -> bool:
     """
-        Analyse, before any check runs, every file that a check needing tokens or more receives (plan 20, section
-        6.2: a file is analysed only when a rule of its language needs it), and collect the files whose frontend raised.
+        Whether the findings of a check for one file depend on the other files analysed with it (FILE_SET_CHECKS).
+
+        Parameters
+        ----------
+        bound : BoundCheck
+            The check.
+
+        Returns
+        ----------
+        bool
+            True for a check that runs on the whole file set at once (never per file, never cached).
+    """
+    target: str = bound.check.selection.target or (bound.primitive.targets[0] if bound.primitive.targets else "")
+    return (bound.primitive.kind, target) in FILE_SET_CHECKS
+
+
+def _analyse(project: ProjectContext, path: str) -> BaseException | None:
+    """
+        Analyse a file before the checks that need its tokens or more run on it (plan 20, section 6.2: a file is
+        analysed only when a rule of its language needs it).
 
         Parameters
         ----------
         project : ProjectContext
             The project.
-        checks : Iterable[tuple[BoundCheck, tuple[SourceFile, ...]]]
-            Every check of the run with the files it receives.
+        path : str
+            The file.
 
         Returns
         ----------
-        dict[str, BaseException]
-            The exception of every file whose analysis raised, by path.
+        BaseException | None
+            The exception its frontend raised, None when the analysis worked.
     """
-    wanted: dict[str, SourceFile] = {}
-    for bound, files in checks:
-        if bound.primitive.required_layer(bound.check) >= Layer.TOKENS:
-            wanted.update((source.path, source) for source in files)
-    failures: dict[str, BaseException] = {}
-    for path in sorted(wanted):
-        if path in project.units:
-            continue
+    if path not in project.units:
         project.language_unit(path)
-        failure: BaseException | None = project.analysis_failure(path)
-        if failure is not None:
-            failures[path] = failure
-    return failures
+    return project.analysis_failure(path)
 
 
 def _syntax_regions(project: ProjectContext, source: SourceFile) -> Sequence[Any]:
@@ -335,7 +349,8 @@ def _file_diagnostics(project: ProjectContext, source: SourceFile, layer: Layer)
     return diagnostics
 
 
-def _run_check(bound: BoundCheck, rule: BoundRule, project: ProjectContext, files: tuple[SourceFile, ...]) -> tuple[list[Diagnostic], bool]:
+def _run_check(bound: BoundCheck, rule: BoundRule, project: ProjectContext, files: tuple[SourceFile, ...],
+               lost: Callable[[], tuple[SourceFile, ...]] | None = None) -> tuple[list[Diagnostic], bool]:
     """
         Run one check on a set of files and convert its findings.
 
@@ -349,6 +364,9 @@ def _run_check(bound: BoundCheck, rule: BoundRule, project: ProjectContext, file
             The whole project.
         files : tuple[SourceFile, ...]
             Files to analyse.
+        lost : Callable[[], tuple[SourceFile, ...]] | None
+            Gives the other files the check will not run on if it crashes now, named by the `jccs/internal-error`
+            diagnostic (called on a crash only).
 
         Returns
         ----------
@@ -360,7 +378,7 @@ def _run_check(bound: BoundCheck, rule: BoundRule, project: ProjectContext, file
     try:
         findings: list[Finding] = [finding for finding in bound.primitive.run(run) if finding.path in allowed]
     except Exception as error:
-        return [_internal_error(bound, files, error, rule)], True
+        return [_internal_error(bound, files + (lost() if lost is not None else ()), error, rule)], True
     seen: set[Any] = set()
     diagnostics: list[Diagnostic] = []
     for finding in findings:
@@ -380,9 +398,14 @@ def execute_plan(
         *,
         include: Callable[[BoundCheck], bool] | None = None,
         file_diagnostics: bool = True,
+        on_file: Callable[[int], None] | None = None,
 ) -> tuple[list[Diagnostic], tuple[str, ...], int, int]:
     """
-        Run the active checks on the files to analyse, without merging the diagnostics (see `run_plan`).
+        Run the active checks on the files to analyse, without merging the diagnostics (see `run_plan`). The files
+        are processed one by one, in path order: the file is analysed when a check needing its tokens or more
+        receives it, then every check whose findings for a file depend on that file only runs on it. The checks that
+        span the file set (`spans_files`) run last, on every file at once. A check that crashes on a file gives one
+        `jccs/internal-error` naming that file and the files it still had to check, and is not run again.
 
         Parameters
         ----------
@@ -397,24 +420,20 @@ def execute_plan(
         file_diagnostics : bool
             Whether the internal diagnostics about the files themselves (skipped, invalid UTF-8, syntax errors,
             analysis errors) are produced; they parse every C/H target. A file whose analysis raised is never checked.
+        on_file : Callable[[int], None] | None
+            Called with the number of files done after each file (the checks spanning the file set run after the
+            last call).
 
         Returns
         ----------
         tuple[list[Diagnostic], tuple[str, ...], int, int]
-            The raw diagnostics, the files analysed (sorted), the number of (check, file set) executions and the
+            The raw diagnostics, the files analysed (sorted), the number of checks run on at least one file and the
             number of checks that crashed plus the files whose analysis raised.
     """
     paths: list[str] = sorted(set(targets)) if targets is not None else list(project.files)
     sources: list[SourceFile] = [project.files[path] for path in paths if path in project.files]
     diagnostics: list[Diagnostic] = []
-    checks_run: int = 0
-    internal_errors: int = 0
-    if file_diagnostics:
-        layers: dict[str, Layer] = {}
-        for source in sources:
-            if source.language not in layers:
-                layers[source.language] = plan.language_layer(source.language) if source.language else Layer.REPOSITORY
-            diagnostics.extend(_file_diagnostics(project, source, layers[source.language]))
+    layers: dict[str, Layer] = {}
     selected: list[tuple[BoundRule, BoundCheck, tuple[SourceFile, ...]]] = []
     for rules, active in ((plan.rules, True), (plan.dormant, False)):
         for rule in rules:
@@ -427,22 +446,56 @@ def execute_plan(
                 )
                 if files:
                     selected.append((rule, bound, files))
-    failures: dict[str, BaseException] = _analysed(project, ((bound, files) for _, bound, files in selected))
-    for rule, bound, files in selected:
+    analysed: set[str] = {source.path for _, bound, files in selected if bound.primitive.required_layer(bound.check) >= Layer.TOKENS for source in files}
+    per_file: dict[str, list[int]] = {}
+    for index, (_, bound, files) in enumerate(selected):
+        if not spans_files(bound):
+            for source in files:
+                per_file.setdefault(source.path, []).append(index)
+    failures: dict[str, BaseException] = {}
+    ran: set[int] = set()
+    crashed: set[int] = set()
+    for done, source in enumerate(sources, 1):
+        if source.path in analysed:
+            failure: BaseException | None = _analyse(project, source.path)
+            if failure is not None:
+                failures[source.path] = failure
+        if file_diagnostics:
+            if source.language not in layers:
+                layers[source.language] = plan.language_layer(source.language) if source.language else Layer.REPOSITORY
+            diagnostics.extend(_file_diagnostics(project, source, layers[source.language]))
+        if source.path not in failures:
+            for index in per_file.get(source.path, ()):
+                if index in crashed:
+                    continue
+                rule, bound, files = selected[index]
+                produced, crash = _run_check(bound, rule, project, (source,),
+                                             lambda files=files, path=source.path: tuple(other for other in files if other.path > path and other.path not in failures))
+                ran.add(index)
+                if crash:
+                    crashed.add(index)
+                diagnostics.extend(produced)
+        if on_file is not None:
+            on_file(done)
+    for index, (rule, bound, files) in enumerate(selected):
+        if not spans_files(bound):
+            continue
         kept: tuple[SourceFile, ...] = tuple(source for source in files if source.path not in failures)
         if not kept:
             continue
-        produced, crashed = _run_check(bound, rule, project, kept)
-        checks_run += 1
-        internal_errors += int(crashed)
+        produced, crash = _run_check(bound, rule, project, kept)
+        ran.add(index)
+        if crash:
+            crashed.add(index)
         diagnostics.extend(produced)
+    internal_errors: int = len(crashed)
     if file_diagnostics:
         for source in sources:
-            failure: BaseException | None = failures.get(source.path) or project.analysis_failure(source.path)
+            failure = failures.get(source.path) or project.analysis_failure(source.path)
             if failure is not None:
                 diagnostics.append(_analysis_error(project, source, failure))
                 internal_errors += 1
-    return diagnostics, tuple(source.path for source in sources), checks_run, internal_errors
+    return diagnostics, tuple(source.path for source in sources), len(ran), internal_errors
 
 
 def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic]) -> tuple[Diagnostic, ...]:
@@ -469,7 +522,7 @@ def finish_diagnostics(project: ProjectContext, diagnostics: Iterable[Diagnostic
     return assign_fingerprints(ordered, lambda path, line: _line_text(project, path, line))
 
 
-def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] | None = None) -> RunResult:
+def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] | None = None, on_file: Callable[[int], None] | None = None) -> RunResult:
     """
         Run every active check on the files to analyse. Every check receives the whole project context and
         the files it must analyse (filtered by file kind, rule include/exclude and path overrides).
@@ -482,13 +535,15 @@ def run_plan(plan: ActivePlan, project: ProjectContext, targets: Iterable[str] |
             The whole project, loaded in memory.
         targets : Iterable[str] | None
             Files to analyse (relative paths); None analyses every file of the project.
+        on_file : Callable[[int], None] | None
+            Called with the number of files done after each file (`execute_plan`).
 
         Returns
         ----------
         RunResult
             Sorted, de-duplicated diagnostics and counters.
     """
-    diagnostics, analysed, checks_run, internal_errors = execute_plan(plan, project, targets)
+    diagnostics, analysed, checks_run, internal_errors = execute_plan(plan, project, targets, on_file=on_file)
     return RunResult(finish_diagnostics(project, diagnostics), analysed, checks_run, internal_errors)
 
 

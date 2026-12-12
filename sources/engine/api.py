@@ -20,6 +20,7 @@ from sources.constants import (
     CACHE_FILE_NAME,
     INTERNAL_CODE_PREFIX,
     OTHER_KIND,
+    PROGRESS_CHECKING,
     PROJECT_DIRECTORY_NAME,
     SEVERITY_RANK,
     VANILLA_LANGUAGES,
@@ -27,6 +28,7 @@ from sources.constants import (
 from sources.services import Services
 from sources.diagnostics.model import Diagnostic
 from sources.engine.forecast import RunForecast
+from sources.engine.progress import CheckProgress, StepCallback
 from sources.engine.incremental import CachedProject, CacheStatistics, load_project, open_cache, remember_project, run_with_cache, store_results
 from sources.engine.outcome import Outcome, counts_toward_failure, describe_outcome
 from sources.engine.plan import ActivePlan, build_plan, with_ruleset_flags
@@ -58,7 +60,7 @@ class CheckOptions:
         argument_overrides : Mapping[str, Mapping[str, str]]
             Raw rule argument values by rule ID or alias.
         config_file : Path | None
-            Config file or directory replacing the discovered `.JCCS/.jccs.ini`.
+            Config file or directory replacing the discovered `.JCCS/jccs.ini`.
         include : tuple[str, ...]
             Globs added to the config `include` list.
         exclude : tuple[str, ...]
@@ -90,6 +92,11 @@ class CheckOptions:
         on_forecast : Callable[[RunForecast], None] | None
             Called once the files to analyse are known, before the analysis (not under `--stdin`): `jccs check`
             warns about a long run with it.
+        on_progress : Callable[[CheckProgress], None] | None
+            Called after each file of each step: `PROGRESS_READING` and `PROGRESS_PARSING` (C/H files lexed, then
+            parsed; files whose names or facts come from the result cache are not counted), then `PROGRESS_CHECKING`
+            (every file to analyse; the files served by the result cache count at once). `jccs check` shows it on
+            stderr, `jccs ui` in the header.
     """
 
     targets: tuple[Path, ...] = ()
@@ -110,6 +117,7 @@ class CheckOptions:
     no_addons: bool = False
     services: Any = None
     on_forecast: Callable[[RunForecast], None] | None = None
+    on_progress: Callable[[CheckProgress], None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -753,18 +761,24 @@ def check_project(start: Path, options: CheckOptions | None = None) -> CheckRepo
         if settings.on_forecast is not None and buffered is None:
             analysed_paths: list[str] = _analysed_files(root, (path for path in contents if path not in skipped), settings, include, None)
             settings.on_forecast(_forecast(root, _language_files(analysed_paths, contents, registry, languages.checked, config.files), contents, store))
+        step: StepCallback | None = None
+        if settings.on_progress is not None:
+            report_step: Callable[[CheckProgress], None] = settings.on_progress
+            step = lambda name, done, total: report_step(CheckProgress(name, done, total))  # noqa: E731
         context: dict[str, Any] = {"languages": registry, "checked": languages.checked, "file_kinds": config.files,
-                                   "addon_settings": config.addon_settings, "project_files": project_files}
+                                   "addon_settings": config.addon_settings, "project_files": project_files, "progress": step}
         cached: CachedProject | None = load_project(contents, root=str(root), skipped=skipped, store=store, **context) if store is not None else None
         project: ProjectContext = cached.project if cached is not None else build_project_context(contents, root=str(root), skipped=skipped, **context)
         watch.lap("analyze")
         analysed: list[str] = _analysed_files(root, project.files, settings, include, buffered)
+        checked: int = len(set(analysed) & set(project.files))
+        on_file: Callable[[int], None] | None = (lambda done: step(PROGRESS_CHECKING, done, checked)) if step is not None else None
         result: RunResult
         hits: int = 0
         if store is not None and cached is not None:
-            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked))
+            result, hits = run_with_cache(plan, cached, analysed, store, analysis_settings(config, languages.checked), on_file)
         else:
-            result = run_plan(plan, project, analysed)
+            result = run_plan(plan, project, analysed, on_file)
     finally:
         if store is not None:
             store.close()

@@ -21,7 +21,7 @@ format. It works through its generic CI contract: `jccs check --ci`, a JUnit rep
 
 ## Before you start
 
-- The project holds the C sources to check, and its `.JCCS/.jccs.ini` if you tuned the rules.
+- The project holds the C sources to check, and its `.JCCS/jccs.ini` if you tuned the rules.
 - The runner can reach **PyPI** to install **JCCS**.
 - You know the **JCCS** version to install: a release of
   [jarbin-c-coding-style](https://pypi.org/project/jarbin-c-coding-style/).
@@ -35,7 +35,7 @@ jccs:
   image: python:3.12
   variables:
     GIT_DEPTH: "0"
-    JCCS_VERSION: "3.1.0"
+    JCCS_VERSION: "3.2.0"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
@@ -111,7 +111,7 @@ The job fails when `jccs check` exits with a non-zero code. Choose how strict it
 
 ## Detect a rejected project
 
-Since 2.2.0, when `.JCCS/.jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), as the `epitech`
+Since 2.2.0, when `.JCCS/jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), as the `epitech`
 preset of `jccs init` does, a severity over its limit fails the job with exit code `84`. The log then holds the
 `Limits (Epitech TA): REJECTED` line after the result, and `--ci` adds a line for scripts on standard error:
 

@@ -38,7 +38,7 @@ INIT_KEYS: tuple[KeyBinding, ...] = (
     KeyBinding("project.init.previous_step", ("alt+b",), SCOPE_INIT, "Previous step"),
     KeyBinding("project.init.apply", ("ctrl+s",), SCOPE_INIT, "Apply (Review step)"),
     KeyBinding("project.init.copy_command", ("y",), SCOPE_INIT, "Copy the command line"),
-    KeyBinding("project.init.preview_mode", ("t",), SCOPE_INIT, "Preview: description or .jccs.ini", show=False),
+    KeyBinding("project.init.preview_mode", ("t",), SCOPE_INIT, "Preview: description or jccs.ini", show=False),
     *(KeyBinding(f"project.init.step_{index}", (f"alt+{index}",), SCOPE_INIT, f"Go to step {index}", show=False) for index in range(1, 8)),
 )
 

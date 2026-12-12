@@ -63,7 +63,7 @@ class PresetEntry:
         Attributes
         ----------
         key : str
-            The key (lower case, as `.jccs.ini` reads it).
+            The key (lower case, as `jccs.ini` reads it).
         values : tuple[str, ...]
             Text after `=` (may be empty), then the continuation lines, stripped.
         comments : tuple[str, ...]
@@ -80,7 +80,7 @@ class PresetEntry:
     @property
     def text(self) -> str:
         """
-            Value as `.jccs.ini` reads it: the lines joined with newlines, without empty lines.
+            Value as `jccs.ini` reads it: the lines joined with newlines, without empty lines.
 
             Returns
             ----------
@@ -117,7 +117,7 @@ class PresetSection:
 @dataclass(frozen=True, slots=True)
 class Preset:
     """
-        A loaded preset (plan 16, section 2): its description and the `.jccs.ini` sections it sets, with the
+        A loaded preset (plan 16, section 2): its description and the `jccs.ini` sections it sets, with the
         sections of the presets it extends merged under it.
         (dataclass)
 
@@ -136,7 +136,7 @@ class Preset:
         min_jccs_version : str
             Oldest JCCS version able to use it ("" for any).
         sections : Mapping[str, PresetSection]
-            Sections copied into `.jccs.ini` (every section but `[preset]`), merged with its bases.
+            Sections copied into `jccs.ini` (every section but `[preset]`), merged with its bases.
         addons : tuple[str, ...]
             Addons writing it enables (`[addons] enable`): the addon of every addon preset of the chain and the
             addons they require (plan 18, section 7.5); empty for a vanilla chain.
@@ -226,7 +226,7 @@ class PresetListing:
 
 def parse_preset_text(text: str, path: str) -> dict[str, PresetSection]:
     """
-        Read the sections, entries and comments of a preset. The dialect is the one of `.jccs.ini` (keys followed by
+        Read the sections, entries and comments of a preset. The dialect is the one of `jccs.ini` (keys followed by
         `=` or `:`, values continued on indented lines, full-line comments); values are only split here, they are
         validated by `load_config_text`.
 
@@ -553,7 +553,7 @@ def load_preset_file(path: Path, source: PresetSource, global_directory: Path | 
         ----------
         PresetError
             The file cannot be read, its `[preset]` section is invalid, its `extends` chain is broken, or its
-            content is not valid `.jccs.ini` content.
+            content is not valid `jccs.ini` content.
     """
     text_path: str = str(path)
     if path in seen:

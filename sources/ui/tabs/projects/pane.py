@@ -8,7 +8,9 @@ from textual.containers import Horizontal, Vertical
 from textual.widget import Widget
 from textual.widgets import Button, Checkbox, DataTable, Input, Static
 
-from sources.constants import EVENT_HISTORY, EVENT_PROJECT, RELOAD_HISTORY
+from sources.configs.legacy import current_config_path
+from sources.constants import CONFIG_FILE_NAME, EVENT_HISTORY, EVENT_PROJECT, PROJECT_DIRECTORY_NAME, RELOAD_HISTORY
+from sources.errors.base import JccsError
 from sources.ui.backend.project import ProjectListing, ProjectRow
 from sources.ui.jobs import Job, JobKind, JobSpec, JobState
 from sources.ui.modals.dialogs import ChoiceModal, TypedConfirmModal
@@ -788,12 +790,16 @@ class Pane(TabPane):
         row: ProjectRow | None = self.selected_row()
         if row is None:
             return
-        config: Path = row.root / ".JCCS" / ".jccs.ini"
+        config: Path = row.root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
+        try:
+            config = current_config_path(config)
+        except JccsError:
+            pass  # Both names exist: opening the project reports it.
         entries: list[MenuEntry] = [
             MenuEntry("Open", self.action_open_selected, key="Enter"),
             MenuEntry("Set up", self.action_set_up if not row.missing else None, "missing" if row.missing else "", "i"),
             MenuEntry("Copy path", lambda: self.jccs.copy(str(row.root), "the path")),
-            MenuEntry("Open in $EDITOR", (lambda: self.edit_file(config)) if config.is_file() else None, "" if config.is_file() else "no .JCCS/.jccs.ini"),
+            MenuEntry("Open in $EDITOR", (lambda: self.edit_file(config)) if config.is_file() else None, "" if config.is_file() else "no .JCCS/jccs.ini"),
             MenuEntry("Forget history", self.action_forget if row.in_store else None, "" if row.in_store else "never checked", "d"),
             MenuEntry("Remove from recent", (lambda: self._remove_recent(row)) if row.source != "store" else None, "" if row.source != "store" else "not in the recent list"),
         ]

@@ -122,7 +122,7 @@ def JT_explain_resolution() -> None:
 
 def JT_explain_project_values() -> None:
     """
-        Inside a project, the effective severity and arguments come from .jccs.ini, the rule is said enabled, and
+        Inside a project, the effective severity and arguments come from jccs.ini, the rule is said enabled, and
         Turn off lists the override that disables it; an invalid config gives a warning and the built-in values.
 
         Returns
@@ -132,7 +132,7 @@ def JT_explain_project_values() -> None:
     """
     with tempfile.TemporaryDirectory() as directory:
         root: Path = _project(Path(directory) / "demo")
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         config.write_text(config.read_text(encoding="utf-8") + PROJECT_SETTINGS, encoding="utf-8")
         before: list[str] = _tree(root)
         code, out, _ = run_main(["explain", "C-F4", "--no-examples"], root / "src")
@@ -294,7 +294,7 @@ def JT_check_explain() -> None:
         Assertion(all("explanation" not in item for item in plain_document["diagnostics"]), "JSON explanation without --explain")
         code, _, err = run_main(["check", "--explain", "--summary-only"], root)
         Assertion(code == int(ExitCode.USAGE) and "cannot be used together" in err, "--explain with --summary-only")
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         config.write_text(config.read_text(encoding="utf-8").replace("explain = false", "explain = true", 1), encoding="utf-8")
         _, out, _ = run_main(["check", "--no-history"], root)
         Assertion("    why: " in out, "[jccs] explain = true")

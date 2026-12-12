@@ -103,7 +103,7 @@ def make_rig(env: dict[str, str], root: Path | None, *, hold_checks: bool = Fals
     base: Path = root or Path(env["HOME"])
     services = make_services(env, base)
     backend: Backend = Backend.engine(services, FakeChildLauncher())
-    poller: FakePoller = FakePoller(base, clock=clock, cost=cost, inputs=(base / ".JCCS" / ".jccs.ini",))
+    poller: FakePoller = FakePoller(base, clock=clock, cost=cost, inputs=(base / ".JCCS" / "jccs.ini",))
     live, notifier, hook = live_backend(services, backend.core, poller, clock, backend_name)
     backend.live = live
     app: Any = make_app(env, root, executor=executor, backend=backend, clock=clock, start_tab=start_tab, options=options)
@@ -660,9 +660,9 @@ def JT_live_error_run_and_recovery() -> None:
             live.hook_confirmed.add("make -s")
             live.hook_on = True
             await start_live(rig, pilot)
-            config: Path = root / ".JCCS" / ".jccs.ini"
+            config: Path = root / ".JCCS" / "jccs.ini"
             config.write_text(CONFIG_INVALID, encoding="utf-8")
-            await change(rig, pilot, ".JCCS/.jccs.ini")
+            await change(rig, pilot, ".JCCS/jccs.ini")
             await wait_for(pilot, lambda: len(runs(rig)) == 2 and live.current is None)
             await tick(rig, pilot)
             error_row: Any = runs(rig)[-1]
@@ -672,7 +672,7 @@ def JT_live_error_run_and_recovery() -> None:
             await wait_for(pilot, lambda: len(runs(rig)) == 3 and live.current is None)
             await tick(rig, pilot)
             config.write_text("[jccs]\n", encoding="utf-8")
-            await change(rig, pilot, ".JCCS/.jccs.ini")
+            await change(rig, pilot, ".JCCS/jccs.ini")
             await wait_for(pilot, lambda: len(runs(rig)) == 4 and live.current is None)
             await tick(rig, pilot)
             return {"row": error_row, "banner": banner, "header": header, "notices": notices(rig), "rows": runs(rig),
@@ -1043,10 +1043,10 @@ def JT_live_session_fields_and_save() -> None:
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root: Path = make_project(Path(directory) / "demo")
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         config.write_text(CONFIG_V3, encoding="utf-8")
         old: Path = make_project(Path(directory) / "old")
-        (old / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 1\n", encoding="utf-8")
+        (old / ".JCCS" / "jccs.ini").write_text("[jccs]\nversion = 1\n", encoding="utf-8")
         rig: Rig = make_rig(env, root)
         other: Rig = make_rig(env, old)
 

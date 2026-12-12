@@ -106,7 +106,7 @@ def JT_group_by_layouts() -> None:
         _, flat, _ = _run(["check", "--no-history"], root, env)
         _, by_file, _ = _run(["check", "--no-history", "--group-by", "file"], root, env)
         Assertion.eq(by_file, flat, "file is the default layout")
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         config.write_text(config.read_text(encoding="utf-8").replace("group_by = file", "group_by = severity"), encoding="utf-8")
         _, out, _ = _run(["check", "--no-history", "--report", "text:report.txt"], root, env)
         Assertion(out.startswith("major (4)") and (root / "report.txt").read_text(encoding="utf-8").startswith("major (4)"), "config key")

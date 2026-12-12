@@ -395,7 +395,7 @@ class EditorView(Horizontal):
             section: str = model.rules[change.rule_id].section if model is not None and change.rule_id in model.rules else ""
             commands.append(change.command_text(section))
         if model is not None and model.session_config and changes:
-            commands.append(f"jccs rule writes .JCCS/.jccs.ini; this session writes {model.config_label}")
+            commands.append(f"jccs rule writes .JCCS/jccs.ini; this session writes {model.config_label}")
         self.query_one("#rules-pending-commands", Static).update("\n".join(commands) or "-")
         validation: str = "all fields valid" if not pane.invalid_fields else "\n".join(f"{name}: {reason}" for name, reason in pane.invalid_fields.items())
         self.query_one("#rules-pending-validation", Static).update(validation)

@@ -172,7 +172,7 @@ def JT_prompt_status_skipped() -> None:
         Assertion(not _status(root), "status written for --stdin")
         run_main(["check", "--fix", "--diff"], cwd=root)
         Assertion(not _status(root), "status written for --diff")
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = never\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nfail_on = never\n", encoding="utf-8")
         Assertion.eq(run_main(["check"], cwd=root)[0], 3, "config error exit code")
         fields: list[str] = _status(root)
         Assertion.eq(fields[:4], ["error", "-", "-", "-"], "error status")

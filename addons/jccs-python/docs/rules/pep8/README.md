@@ -19,7 +19,7 @@ whitespace, comments, naming and programming recommendations.
 | Rules       | 103                                                                       |
 
 Select this ruleset for one run with `jccs check --ruleset pep8`, or for the project with `[rulesets] python = pep8` in
-`.JCCS/.jccs.ini`. It is the default ruleset of its language.
+`.JCCS/jccs.ini`. It is the default ruleset of its language.
 
 ## Categories
 

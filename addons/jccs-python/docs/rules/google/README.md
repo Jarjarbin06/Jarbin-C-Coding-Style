@@ -19,7 +19,7 @@ and style rules of the Google Python Style Guide.
 | Rules       | 91                                                                            |
 
 Select this ruleset for one run with `jccs check --ruleset google`, or for the project with `[rulesets] python = google`
-in `.JCCS/.jccs.ini`.
+in `.JCCS/jccs.ini`.
 
 ## Categories
 

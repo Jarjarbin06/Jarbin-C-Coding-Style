@@ -10,8 +10,9 @@ from typing import Any
 
 from sources.cli.context import ParsedArguments
 from sources.cli.parser import ArgumentParser
-from sources.constants import ANY_RULE, INTERNAL_CODE_PREFIX, ROOT_COMMAND, SEVERITY_NAMES_ASCENDING
+from sources.constants import ANY_RULE, CONFIG_FILE_NAME, INTERNAL_CODE_PREFIX, PROJECT_DIRECTORY_NAME, ROOT_COMMAND, SEVERITY_NAMES_ASCENDING
 from sources.engine.api import CheckReport
+from sources.engine.progress import CheckProgress
 from sources.enums import ExitCode
 from sources.services import Services
 from sources.ui.jobs import JobContext, JobResult
@@ -47,6 +48,33 @@ class ScoreInfo:
     grade: str
     density: float
     lines: int
+
+
+def _job_progress(context: JobContext) -> Callable[[CheckProgress], None]:
+    """
+        Progress callback of a check job: the job progress takes the step, the files done and the files of the step
+        (`Reading`, `Parsing`, `Checking`), only when the step or its percentage changes, so the header redraws at
+        most about a hundred times per step.
+
+        Parameters
+        ----------
+        context : JobContext
+            The job.
+
+        Returns
+        ----------
+        Callable[[CheckProgress], None]
+            The callback.
+    """
+    shown: list[tuple[str, int]] = []
+
+    def report(progress: CheckProgress) -> None:
+        state: tuple[str, int] = (progress.step, progress.percent)
+        if shown and shown[0] == state:
+            return
+        shown[:] = [state]
+        context.progress(progress.step, progress.done, progress.total)
+    return report
 
 
 @dataclass(frozen=True, slots=True)
@@ -586,7 +614,7 @@ class CheckBackend:
                 context.check_cancelled()
                 context.progress("analyze")
                 code: ExitCode = run_check(arguments, services, observe=lambda analysed, shown: reports.append((analysed, shown)),
-                                           notice=context.notice)
+                                           notice=context.notice, progress=_job_progress(context))
             except JccsError as error:
                 report_error(services, error)
                 return JobResult(error.exit_code, CheckRun(None, None))
@@ -1505,7 +1533,7 @@ class CheckBackend:
     @staticmethod
     def config_file(root: Path, config_file: Path | None, report: CheckReport | None) -> Path:
         """
-            Configuration file a write goes to: the `-c` file, the file of the report, or `.JCCS/.jccs.ini`.
+            Configuration file a write goes to: the `-c` file, the file of the report, or `.JCCS/jccs.ini`.
 
             Parameters
             ----------
@@ -1530,7 +1558,7 @@ class CheckBackend:
                 return config_file
         if report is not None and report.config.source:
             return Path(report.config.source)
-        return root / ".JCCS" / ".jccs.ini"
+        return root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
 
     @staticmethod
     def _apply_edits(editor: Any, report: CheckReport, edits: Sequence[tuple[str, ...]]) -> None:

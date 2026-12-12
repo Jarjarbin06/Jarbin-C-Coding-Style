@@ -45,7 +45,7 @@ jccs score
 The output of `jccs score` looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.1.0)
+jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.2.0)
 
 Score    56/100 (E)                 100 is best; A from 90, B 80, C 70, D 60, E 50, F below
 Density  8.0 per kLOC               weighted failing findings: fatal 10, major 3, minor 1
@@ -96,7 +96,7 @@ In the example, 2 `major` and 2 `minor` findings give `weighted = 6 + 2 = 8`. Th
 density is 8 and the score is `100 / 1.8 = 55.6`, rounded to `56`: grade `E`.
 
 > [!NOTE]
-> The score follows the project `fail_on`. With `fail_on = major` in `.JCCS/.jccs.ini`, `minor` findings do not
+> The score follows the project `fail_on`. With `fail_on = major` in `.JCCS/jccs.ini`, `minor` findings do not
 > fail the check, so they do not lower the score.
 
 ## Refresh the score
@@ -126,7 +126,7 @@ jccs score --strict
 The output looks like this:
 
 ```text
-jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.1.0)
+jccs score  /home/user/demo  (last check 2026-12-10 14:13, jccs 3.2.0)
 
 Score    42/100 (F)                            100 is best; A from 90, B 80, C 70, D 60, E 50, F below
 Density  14.0 per kLOC                         weighted failing findings: fatal 10, major 3, minor 1, review 0.5
@@ -193,7 +193,7 @@ committing it again changes nothing until the score changes. Show it in the proj
 
 > [!NOTE]
 > `jccs check` checks the badge too: it adds one line of code and a manual review item (`C-O1`). Add it to
-> `exclude` in `.JCCS/.jccs.ini` (`exclude = docs/coding-style.svg`) to leave it out.
+> `exclude` in `.JCCS/jccs.ini` (`exclude = docs/coding-style.svg`) to leave it out.
 
 Changing `exclude` changes the rule selection: the next checks start a new [trend](#follow-the-trend).
 
@@ -268,7 +268,7 @@ jccs score --json
   "run": {
     "id": 3,
     "started_at": "2026-12-10T13:13:00Z",
-    "version": "3.1.0",
+    "version": "3.2.0",
     "scope": "full",
     "selection": "dfc1a58ed05082d7",
     "fail_on": "minor",

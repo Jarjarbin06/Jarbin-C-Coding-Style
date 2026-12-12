@@ -21,7 +21,7 @@ from tests.JT.helpers import suite_exit_code
 # Built-in rules, listed as commented examples in the rendered configurations.
 RULES: list = list(RuleCatalog.load().rules.values())
 
-# A preset that sets a value in every kind of section `.jccs.ini` accepts.
+# A preset that sets a value in every kind of section `jccs.ini` accepts.
 FULL_PRESET: str = """[preset]
 name = full
 description = Sets every kind of key.
@@ -140,7 +140,7 @@ def _error(callable_: object) -> JccsError | None:
 def JT_preset_parse_keeps_layout() -> None:
     """
         The preset reader keeps the comments above sections and keys, the continuation lines of a value and the
-        line numbers, and lower-cases the keys as `.jccs.ini` does.
+        line numbers, and lower-cases the keys as `jccs.ini` does.
 
         Returns
         ----------
@@ -162,7 +162,7 @@ def JT_preset_parse_keeps_layout() -> None:
 
 def JT_preset_sets_any_key() -> None:
     """
-        A preset can set every key of every `.jccs.ini` section, `[rule:<id>]` (universal, check and argument keys)
+        A preset can set every key of every `jccs.ini` section, `[rule:<id>]` (universal, check and argument keys)
         and `[override:<glob>]` sections: the rendered configuration loads and gives exactly the preset values.
 
         Returns
@@ -253,7 +253,7 @@ def JT_preset_refusals() -> None:
         Every malformed preset is refused with a located PresetError (exit 3): no `[preset]`, unknown key, missing
         name or description, reserved or invalid name, name and file name that differ, newer format, newer JCCS,
         the format of JCCS 2.x (preset schema 1) and a 2.x configuration schema (plan 22, SET-11), and content
-        `.jccs.ini` rejects; an unknown name or path is an UnknownPresetError (exit 2).
+        `jccs.ini` rejects; an unknown name or path is an UnknownPresetError (exit 2).
 
         Returns
         ----------

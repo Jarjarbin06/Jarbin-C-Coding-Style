@@ -3,6 +3,28 @@
 Every notable change to **JCCS** (Jarbin C Coding Style). Versions follow [Semantic Versioning](https://semver.org).
 `jccs update --notes` prints the section of a version from this file.
 
+## [3.2.0] - 2026-12-12
+
+Addon API: 1.0
+
+### Added
+
+- `jccs check` shows its progress on one line of stderr when stderr is a terminal: `Reading`, `Parsing` (C files),
+  then `Checking <done>/<total> files (<percent>%)`. The line is rewritten in place and erased before the report; it
+  is not shown with `-s` and quieter levels, `--ci`, `--stdin`, or when stderr is not a terminal. `jccs ui` shows the
+  same progress in its header while a check runs, and the jobs panel adds the percentage to a running job.
+
+### Changed
+
+- Checks now run file by file (the checks that span the file set still run once, at the end): the findings are the
+  same. A check that crashes gives one `jccs/internal-error` located on the file it crashed on, whose `data.files`
+  also names the files it had left; the findings it produced on the files before are kept.
+- The project configuration file is now `.JCCS/jccs.ini` (it was `.JCCS/.jccs.ini`; the `.JCCS` directory is
+  already hidden). Every command renames an existing `.jccs.ini` before it loads the configuration: only the name
+  changes, never the content or the schema version, and a notice asks you to commit the rename. `--config
+  .JCCS/.jccs.ini` reads the renamed file. With both names present, JCCS stops with exit code 3. The rename is
+  done until 4.0.0.
+
 ## [3.1.0] - 2026-12-12
 
 Addon API: 1.0

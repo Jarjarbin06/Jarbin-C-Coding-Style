@@ -20,7 +20,7 @@ parentheses, 79 columns, comments, naming and robust code.
 | Rules | 49 |
 
 Select this ruleset for one run with `jccs check --ruleset gnu`, or for the project with `[rulesets] c = gnu` in
-`.JCCS/.jccs.ini`.
+`.JCCS/jccs.ini`.
 
 ## Categories
 

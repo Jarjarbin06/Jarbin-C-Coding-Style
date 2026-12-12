@@ -531,7 +531,7 @@ def JT_completion_custom_rules() -> None:
         root: Path = Path(directory).resolve() / "demo"
         (root / "src").mkdir(parents=True)
         (root / ".JCCS" / "team_rules" / "team").mkdir(parents=True)
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nversion = 3\n\n[paths]\nrules_dir = team_rules\n\n[rules]\ncustom_prefix = TEAM-\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nversion = 3\n\n[paths]\nrules_dir = team_rules\n\n[rules]\ncustom_prefix = TEAM-\n", encoding="utf-8")
         (root / ".JCCS" / "team_rules" / "team" / "no_todo.ini").write_text(CUSTOM_RULE_TEXT.format(category="team", name="no_todo", code="TEAM-1", title="No TODO"), encoding="utf-8")
         (root / ".JCCS" / "team_rules" / "team" / "plain.ini").write_text(CUSTOM_RULE_TEXT.format(category="team", name="plain", code="", title="Plain"), encoding="utf-8")
         (root / ".JCCS" / "team_rules" / "team" / "moved.ini").write_text(CUSTOM_RULE_TEXT.format(category="other", name="moved", code="TEAM-2", title="Misplaced"), encoding="utf-8")

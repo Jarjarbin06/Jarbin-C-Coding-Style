@@ -28,13 +28,14 @@ Dependency rules (plan 01): the engine MAY import `analysis`, `cache`, `rules`, 
 | File             | Holds                                                                                                                                                                              |
 |------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `api.py`         | `CheckOptions`, `CheckReport`, `FixRecord`, `SinceLast`, `check_project` (the public entry point), `hide_below`, `resolve_cache_directory`, `analysis_settings`, `remember_run`    |
-| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`, `FILE_SET_CHECKS`                           |
+| `incremental.py` | `CacheStatistics`, `CachedProject`, `PlanSigner`, `open_cache`, `load_project`, `remember_project`, `run_with_cache`, `store_results`                                              |
 | `scanner.py`     | `discover_files`, `load_files`, `LoadedFiles`, `read_project_files`: listing and reading project files                                                                             |
 | `plan.py`        | `build_plan`, `rule_settings`, `ActivePlan`, `BoundRule`, `BoundCheck`, `ResolvedOverride`                                                                                         |
-| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`: running checks, building diagnostics                                                              |
+| `runner.py`      | `run_plan`, `execute_plan`, `finish_diagnostics`, `RunResult`, `render_message`, `spans_files`, `FILE_SET_CHECKS`: running checks, building diagnostics                            |
 | `outcome.py`     | `counts_toward_failure`, `evaluate_outcome`, `describe_outcome`, `Outcome`, `LimitsVerdict`, `judge_limits`, `limits_status`, `limits_payload`, `limits_record`, `limits_sentence` |
 | `examples.py`    | `run_example`, `run_rule_examples`, `ExampleResult`: rule `[example:*]` verification                                                                                               |
 | `forecast.py`    | `RunForecast`, `RunEstimate`, `estimate_run`, `describe_duration`, `long_run_warning`: the long-run warning of `check`                                                             |
+| `progress.py`    | `CheckProgress` (`percent`, `text`), `StepCallback`: the file progress of a check (section 3.1.2)                                                                                  |
 
 ## 3. Data flow
 
@@ -97,7 +98,7 @@ CheckReport
 
 ### 3.1 Options and report
 
-`CheckOptions` holds what does not come from `.jccs.ini`: `targets` (positional paths), `only`, `argument_overrides`,
+`CheckOptions` holds what does not come from `jccs.ini`: `targets` (positional paths), `only`, `argument_overrides`,
 `rulesets` (the `--ruleset` values, merged over `[rulesets]` by `sources/engine/plan.py:with_ruleset_flags` once the
 catalog is loaded),
 `config_file`, `include`/`exclude` (added to the config lists), `fail_on`, `max_errors`, `strict_heuristics`,
@@ -131,6 +132,26 @@ the uncached files. `long_run_warning` returns the text from `LONG_RUN_SECONDS` 
 `<n> files to analyse: this check may take about <d> (estimated from the last run|the file sizes)`.
 `sources/subcommands/check/handler.py:_warn_long_run` reads the last run (`_last_run`: `HistoryStore.open_reader`,
 `runs(limit=1)`), prints the warning on stderr below `--silent`, logs it and passes it to `run_check(notice=...)`.
+
+### 3.1.2 Progress
+
+`CheckOptions.on_progress` receives a `CheckProgress(step, done, total)` after each file of each step, in this order:
+
+| Step (`sources/constants.py`) | Files counted                                                  | Reported by                                                             |
+|-------------------------------|----------------------------------------------------------------|-------------------------------------------------------------------------|
+| `PROGRESS_READING`            | C/H files lexed for their typedef names (not the cached names) | `analysis/project.py:build_project_context`, `incremental.load_project` |
+| `PROGRESS_PARSING`            | C/H files parsed into units and facts (not the cached facts)   | `build_project_context`                                                 |
+| `PROGRESS_CHECKING`           | Analysed files of the project context (section 3.5)            | `runner.execute_plan(on_file=)`, `incremental.run_with_cache`           |
+
+A step with nothing to do is not reported. In `run_with_cache`, the files served by the cache count at once, then each
+miss after it is checked; the fresh checks run after the last report. `CheckProgress.text()` gives
+`Checking 80/150 files (53%)` (percentage rounded down, 100 for an empty step).
+
+`sources/subcommands/check/handler.py:run_check` shows it with `sources/outputs/terminal/progress.py:ProgressLine`
+when `_progress_line` allows it (stderr is a terminal, below `--silent`, no `--ci`, no `--stdin`): the line is
+rewritten with a carriage return and `ScreenErase.erase_line` only when the step or the percentage changes, and erased
+when `check_project` returns or raises, before any other output. `jccs ui` passes `run_check(progress=...)` instead
+(`devs/docs/sources/ui.md`).
 
 ### 3.2 Context versus analysed files
 
@@ -218,7 +239,10 @@ addon (`devs/docs/sources/rules.md`).
 `sources/engine/runner.py:run_plan` is `execute_plan` (steps 1 to 5, raw diagnostics and counters) followed by
 `finish_diagnostics` (step 6). `execute_plan` takes `include` (a filter on `BoundCheck`; only accepted checks run) and
 `file_diagnostics` (False skips step 1, which parses every C/H target); `sources/engine/incremental.py:run_with_cache`
-uses both to run part of the plan.
+uses both to run part of the plan. It processes the analysed files one by one, in path order (steps 1 to 5 for one
+file, then `on_file(<files done>)`), then runs the checks that span the file set (`spans_files`: `FILE_SET_CHECKS`,
+`naming` on `path_component`) once on every file. A check whose findings for a file depend only on that file gives the
+same findings run file by file as on the whole set: the result cache already relies on it.
 
 1. For each analysed file, internal diagnostics (`_file_diagnostics`): `jccs/file-skipped`, `jccs/encoding`, and
    `jccs/syntax-error` when `plan.language_layer(<language of the file>)` is SYNTAX or more and the file has error
@@ -226,8 +250,8 @@ uses both to run part of the plan.
    `LanguageFrontend.syntax_errors(ProjectContext.language_unit(path))` (none when the analysis raised). One `info`
    diagnostic at the first region, `{count} region(s) could not be parsed; syntax checks skip them`, data `regions`.
 2. For each bound check of the active and dormant rules: the files of the right kinds, accepted by the rule and
-   enabled for the path. Before any check runs, `_analysed` asks `ProjectContext.language_unit` for every file a
-   check with `Primitive.required_layer(check) >= TOKENS` receives; a file whose frontend raised
+   enabled for the path. Before the checks of a file run, `_analyse` asks `ProjectContext.language_unit` for it when a
+   check with `Primitive.required_layer(check) >= TOKENS` receives it; a file whose frontend raised
    (`ProjectContext.analysis_failure`, `languages.md` §4.7) is removed from every check, and gets one
    `jccs/analysis-error` diagnostic (`_analysis_error`, fatal, with `file_diagnostics` only): the language, the addon
    and its version from `LanguageRegistry.origin`, the exception, and the issues page; `data` holds `language`,
@@ -236,7 +260,9 @@ uses both to run part of the plan.
 3. Findings outside the given files are dropped; the check's `report` mode de-duplicates them (`_report_key`).
 4. Each finding becomes a `Diagnostic` (`_to_diagnostic`): message from the template (`render_message`, unknown
    placeholders kept), `data` with `value`/`limit`, review flag for non-automatic checks, fix applicability and kind.
-5. A crashing check yields one `jccs/internal-error` diagnostic (`_internal_error`); other checks still run. When
+5. A crashing check yields one `jccs/internal-error` diagnostic (`_internal_error`), located on the file it crashed
+   on, whose `data.files` also names the files it had left; it does not run again in this run, and the other checks
+   still run. `checks_run` counts the checks run on at least one file. When
    the rule or one of its primitives comes from an addon, `BoundRule.addon` and `addon_issues` (set by
    `plan.py:_with_addon`) name the distribution, its version and its issues page in the message and in `data.addon`.
 6. Diagnostics are de-duplicated, sorted by `Diagnostic.sort_key`, and fingerprinted
@@ -457,6 +483,10 @@ LIMIT:     the run forecast counts a file with any cache row as reused: a file c
            estimated as cached; the last recorded run includes rendering, `--fix` and interactive time.
 INVARIANT: the long-run warning goes to stderr only, never to the report or its exit code
            (`JT_APPLICATION_JCCS_Check:JT_check_long_run_warning`).
+INVARIANT: the progress line goes to a terminal stderr only and is erased before the report; a run gives the same
+           diagnostics with or without `on_progress` (`JT_ENGINE_JCCS_Progress`, `JT_APPLICATION_JCCS_Check:JT_check_progress_line`).
+LIMIT:     a check run file by file costs one `CheckRun` and one `Primitive.run` call per file: about 5 % more time on
+           the rules phase than one call per file set (benchmark of 150 C files and of `tests/`).
 LIMIT:     a typedef name added or removed anywhere changes the type hash, so it invalidates every file of the project
 (`incremental.py:_type_hash`).
 LIMIT:     the hints and facts of a language other than C are not stored: `load_project` reads and stores lexical names

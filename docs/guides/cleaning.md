@@ -29,7 +29,7 @@ cleaned /home/user/demo: .JCCS/cache, .JCCS/logs, .JCCS/status
 | `logs/`            | Run logs                                | Removed   | Removed         |
 | `fix-journal/`     | Backups of `jccs check --fix`           | Removed   | Removed         |
 | `status`           | Last result, read by the shell prompt   | Removed   | Removed         |
-| `.jccs.ini`        | Project configuration                   | Kept      | Saved, removed  |
+| `jccs.ini`         | Project configuration                   | Kept      | Saved, removed  |
 | `rules/`           | Custom rules                            | Kept      | Saved, removed  |
 | `.gitignore`       | Local state ignored by git              | Kept      | Saved, removed  |
 
@@ -80,7 +80,7 @@ restore it with: jccs --restore demo
 ```
 
 - **JCCS** asks for a confirmation; answer `y` or `yes`. Any other answer removes nothing.
-- Before removing, **JCCS** copies `.jccs.ini`, `rules/` and every other file except the generated ones to
+- Before removing, **JCCS** copies `jccs.ini`, `rules/` and every other file except the generated ones to
   `~/.JCCS-global/backups/<folder name>-<id>/<date>/`. Each project keeps its last 5 backups.
 - `--clean-all` runs alone: with a command (`jccs --clean-all check`, `jccs check --clean-all`), it stops with exit
   code `2` and asks nothing. Run `jccs check` afterwards to start again from a default configuration.
@@ -97,7 +97,7 @@ jccs --restore demo
 ```
 
 ```text
-restored .JCCS/.gitignore, .JCCS/.jccs.ini, .JCCS/rules from /home/user/.JCCS-global/backups/demo-8c51b738/20261207T132618Z
+restored .JCCS/.gitignore, .JCCS/jccs.ini, .JCCS/rules from /home/user/.JCCS-global/backups/demo-8c51b738/20261207T132618Z
 ```
 
 - The latest backup of that project is copied into the `.JCCS/` of the current project. Its files replace the files

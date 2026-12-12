@@ -19,7 +19,7 @@ a job summary and downloadable reports.
 
 ## Before you start
 
-- The repository holds the C sources to check, and its `.JCCS/.jccs.ini` if you tuned the rules.
+- The repository holds the C sources to check, and its `.JCCS/jccs.ini` if you tuned the rules.
 - You know the **JCCS** version to install: a release of
   [jarbin-c-coding-style](https://pypi.org/project/jarbin-c-coding-style/) on **PyPI**. Read [CI trust model](ci-trust.md) before
   you gate pull requests from forks.
@@ -50,7 +50,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.1.0"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.2.0"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -143,7 +143,7 @@ Read them in a later step as `${{ steps.jccs.outputs.findings }}`, where `jccs` 
 
 ## Flag a rejected project
 
-Since 2.2.0, a project whose `.JCCS/.jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), such as
+Since 2.2.0, a project whose `.JCCS/jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), such as
 one created by `jccs init` with the `epitech` preset, gets a verdict in every channel of the job:
 
 - **Annotation:** after the summary line, `::error` when a severity is over its limit, `::notice` otherwise:
@@ -264,7 +264,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.1.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.2.0
         with:
           fail-on: minor
           sarif: true
@@ -275,7 +275,7 @@ jobs:
 | `version`         | empty   | Version installed with **pipx**; empty installs the latest release             |
 | `path`            | empty   | Space-separated files or directories to check; empty checks the whole project  |
 | `root`            | `.`     | `--root`                                                                       |
-| `config`          | empty   | `--config`; empty uses the project `.JCCS/.jccs.ini`                           |
+| `config`          | empty   | `--config`; empty uses the project `.JCCS/jccs.ini`                            |
 | `fail-on`         | empty   | `--fail-on`; empty uses the configuration                                      |
 | `max-errors`      | empty   | `--max-errors`; empty uses the configuration                                   |
 | `changed-only`    | `auto`  | `--changed-only`; `auto` uses the pull request base, `none` checks everything  |
@@ -298,7 +298,7 @@ check without the cache.
   SARIF upload does not.
 - **Code scanning:** it needs a repository where code scanning is available. Private repositories may need
   **GitHub Advanced Security**.
-- **Gate strength:** a pull request can edit `.JCCS/.jccs.ini` in the same change. See
+- **Gate strength:** a pull request can edit `.JCCS/jccs.ini` in the same change. See
   [CI trust model](ci-trust.md) to protect the configuration.
 
 ## See also

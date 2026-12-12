@@ -17,7 +17,7 @@ One line per term used in the code, with the symbol that defines it.
 |--------------------|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
 | project root       | Nearest directory upwards holding `.JCCS` or `.git`, else the start directory                     | `sources/configs/project.py:find_project_root`                     |
 | project directory  | `.JCCS/` at the project root: config, custom rules, logs, fix journal, cache                      | `sources/constants.py:PROJECT_DIRECTORY_NAME`                      |
-| project config     | Resolved `.JCCS/.jccs.ini` (or defaults)                                                          | `sources/configs/project.py:ProjectConfig`                         |
+| project config     | Resolved `.JCCS/jccs.ini` (or defaults)                                                           | `sources/configs/project.py:ProjectConfig`                         |
 | path override      | `[override:<glob>]` section enabling or disabling rules for some files                            | `sources/configs/project.py:PathOverride`                          |
 | source file        | One decoded file with its physical lines                                                          | `sources/analysis/source.py:SourceFile`                            |
 | line               | One physical line: text, start offset, end of line                                                | `sources/analysis/source.py:Line`                                  |
@@ -41,6 +41,7 @@ One line per term used in the code, with the symbol that defines it.
 | layer              | Analysis depth a check needs: repository, text, tokens, syntax, project                           | `sources/enums.py:Layer`                                           |
 | code context       | Where a token or node sits (file scope, function body, condition...)                              | `sources/enums.py:CodeContext`                                     |
 | run forecast       | Files a check is about to analyse, cached count and new bytes, for the long-run warning           | `sources/engine/forecast.py:RunForecast`                           |
+| check progress     | Step of a running check (reading, parsing, checking) and its files done out of the files to do    | `sources/engine/progress.py:CheckProgress`                         |
 
 ## 2. Rules
 
@@ -110,7 +111,7 @@ One line per term used in the code, with the symbol that defines it.
 | grader        | The external judge the limits model, such as the Epitech automated tests (TA)            | `[limits] name`, `DEFAULT_LIMITS_NAME`                   |
 | TA            | Epitech automated tests; the `epitech` preset names its limits `Epitech TA`              | `sources/configs/presets/epitech.ini`                    |
 | verdict       | `accepted` or `rejected`: a run compared with the limits, every severity counted         | `sources/engine/outcome.py:LimitsVerdict`                |
-| schema        | `[jccs] version` of `.jccs.ini`: `1` or `2`; a section may need a later one              | `sources/constants.py:CONFIG_SECTION_SCHEMAS`            |
+| schema        | `[jccs] version` of `jccs.ini`: `1` or `2`; a section may need a later one               | `sources/constants.py:CONFIG_SECTION_SCHEMAS`            |
 
 ## 4. Fixes
 
@@ -230,12 +231,12 @@ One line per term used in the code, with the symbol that defines it.
 
 | Term               | Meaning                                                                                  | Defined by                                   |
 |--------------------|------------------------------------------------------------------------------------------|----------------------------------------------|
-| preset             | `.jccs.ini` overlay with a `[preset]` section, rendered by `jccs init --preset`          | `sources/configs/preset.py:Preset`           |
+| preset             | `jccs.ini` overlay with a `[preset]` section, rendered by `jccs init --preset`           | `sources/configs/preset.py:Preset`           |
 | default preset     | Preset of `init` without `--preset`: `epitech`; `none` means no preset                   | `sources/constants.py:DEFAULT_PRESET`        |
 | preset source      | Where a preset was found: `built-in`, `global` (`<global>/presets/`) or `file` (a path)  | `sources/enums.py:PresetSource`              |
 | preset chain       | Names of the presets applied through `extends`, deepest base first                       | `sources/configs/preset.py:Preset.chain`     |
-| untouched config   | `.JCCS/.jccs.ini` whose bytes equal the built-in rendering of the running version        | `sources/setup/project_init.py:config_state` |
-| edited config      | Any other existing `.JCCS/.jccs.ini`; only `--force` replaces it, after a backup         | `sources/setup/project_init.py:config_state` |
+| untouched config   | `.JCCS/jccs.ini` whose bytes equal the built-in rendering of the running version         | `sources/setup/project_init.py:config_state` |
+| edited config      | Any other existing `.JCCS/jccs.ini`; only `--force` replaces it, after a backup          | `sources/setup/project_init.py:config_state` |
 | step (init action) | One planned operation of `init`: kind, target, detail, apply callable                    | `sources/setup/actions.py:Action`            |
 | JCCS-owned file    | Git hook with the `# jccs-hook:` marker, or completion file with the JCCS header         | `sources/setup/hooks.py:hook_state`          |
 | next steps         | The `print` steps of `init`, listed after the applied ones                               | `sources/setup/project_init.py:next_step`    |

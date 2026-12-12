@@ -29,7 +29,7 @@ CUSTOM_RULE: str = (
 
 def _project(directory: Path, config: str = "", rules: dict[str, str] | None = None) -> Path:
     """
-        A project with the sample file, a TODO file, a `.jccs.ini` (schema 3) and custom rules.
+        A project with the sample file, a TODO file, a `jccs.ini` (schema 3) and custom rules.
 
         Parameters
         ----------

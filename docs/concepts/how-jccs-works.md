@@ -22,7 +22,7 @@ decides whether the run fails. Read it to understand why a file is or is not che
 
 ```mermaid
 flowchart TD
-    A[Find the project root] --> B[Load .JCCS/.jccs.ini and the rules]
+    A[Find the project root] --> B[Load .JCCS/jccs.ini and the rules]
     B --> C[Select the active rules]
     C --> D[Discover and read every file]
     D --> K{Valid result in the cache for a file?}
@@ -52,7 +52,7 @@ after the last phase and work on its result.
 **JCCS** checks a project, not a list of files. It walks up from the current directory (or `--root`) and stops at the
 first directory that holds a `.JCCS/` directory or a `.git` entry. Without either, the start directory is the root.
 
-On the first run, **JCCS** creates `.JCCS/` at the root, with the project configuration `.JCCS/.jccs.ini`, a `rules/`
+On the first run, **JCCS** creates `.JCCS/` at the root, with the project configuration `.JCCS/jccs.ini`, a `rules/`
 directory for custom rules and a `.gitignore` for its local state (logs, fix journals, result cache). Every path in
 a report is relative to that root, and a path outside it is refused with exit code `4`. `jccs --clean` resets the local
 state; see [Cleaning](../guides/cleaning.md).
@@ -160,8 +160,9 @@ The active rules are the stable rules of the selected rulesets, plus what `[rule
 replaces this selection for one run. Custom rules from `.JCCS/rules/` are loaded with the built-in ones and follow the
 same format. `jccs rule --list` prints the rules of your version and whether each is active.
 
-Each check runs on the analysed files of the kinds it targets. A check that crashes produces one `jccs/internal-error`
-item; the other checks still run. A file whose language frontend crashes gets one `jccs/analysis-error` item and no
+Each check runs on the analysed files of the kinds it targets, one file after the other. A check that crashes
+produces one `jccs/internal-error` item on the file it crashed on and stops for the rest of the run; the other checks
+still run. A file whose language frontend crashes gets one `jccs/analysis-error` item and no
 check; the other files are still checked. Results are sorted by path, line, column and rule, and duplicates are
 removed, so two runs on the same input give the same report.
 

@@ -14,7 +14,7 @@ __all__ = ["CppArgumentError", "CppSettingsError", "ParseFailure", "TooDeep"]
 
 class CppSettingsError(ConfigError):
     """
-        The `[addon:cpp]` section of `.jccs.ini` holds a value the addon cannot use: `project_name` gives an empty
+        The `[addon:cpp]` section of `jccs.ini` holds a value the addon cannot use: `project_name` gives an empty
         identifier once its non-identifier characters are replaced, or `standard` is not a known C++ standard. Raised
         by the settings validator of the manifest when the configuration loads, with the key it is about.
         (ConfigError)

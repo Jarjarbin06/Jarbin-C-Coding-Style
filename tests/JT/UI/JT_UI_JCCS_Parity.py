@@ -432,7 +432,7 @@ def JT_parity_fix_all() -> None:
 
 def JT_parity_rule_toggle_save() -> None:
     """
-        A rule disabled in Rules > Catalogue and saved writes the `.jccs.ini` of its `jccs rule` command (UI-08).
+        A rule disabled in Rules > Catalogue and saved writes the `jccs.ini` of its `jccs rule` command (UI-08).
 
         Returns
         ----------
@@ -460,7 +460,7 @@ def JT_parity_rule_toggle_save() -> None:
         await wait_for(pilot, lambda: any(job.argv[:1] == ("rule",) and job.finished for job in app.jobs.jobs))
     ran, _, _, _, tree = run_parity({"src/main.c": CLEAN_SOURCE}, scenario)
     Assertion(has_job(ran, "rule", "--disable"), f"no rule job: {[job.argv for job in ran]}")
-    Assertion("enabled = false" in tree.get(".JCCS/.jccs.ini", ""), "rule not disabled")
+    Assertion("enabled = false" in tree.get(".JCCS/jccs.ini", ""), "rule not disabled")
 
 
 def JT_parity_init_wizard() -> None:
@@ -488,7 +488,7 @@ def JT_parity_init_wizard() -> None:
         await wait_for(pilot, lambda: any(job.title == "Init" and job.finished for job in app.jobs.jobs))
     ran, _, _, _, tree = run_parity({"src/main.c": CLEAN_SOURCE}, scenario, open_project=False, jccs=False)
     Assertion(has_job(ran, "init"), f"no init job: {[job.argv for job in ran]}")
-    Assertion(".JCCS/.jccs.ini" in tree, "init wrote nothing")
+    Assertion(".JCCS/jccs.ini" in tree, "init wrote nothing")
 
 
 def JT_parity_export_report() -> None:

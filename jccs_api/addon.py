@@ -463,7 +463,7 @@ class Language:
 @dataclass(frozen=True)
 class ConfigKey:
     """
-        One key of the `[addon:<name>]` section of `.jccs.ini` (plan 18, section 7.3), typed like a rule argument.
+        One key of the `[addon:<name>]` section of `jccs.ini` (plan 18, section 7.3), typed like a rule argument.
         (dataclass)
 
         Attributes

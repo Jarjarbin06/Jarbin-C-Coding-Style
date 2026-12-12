@@ -118,7 +118,12 @@ when its generation is the newest, then broadcasts `EVENT_REPORT`.
   `last_project`, broadcasts `EVENT_PROJECT`, then shows the last tab of the project and runs a check. An invalid
   configuration shows Project > Configuration and runs nothing (UIE-04). `CoreBackend.validate_config` loads the file,
   then resolves its selectors with `sources/engine/plan.py:build_plan`, so a bare 2.x rule ID is refused there.
-- `HeaderBar.parts` builds the header; parts are dropped in `HEADER_DROP_ORDER` when the line is too long.
+- `HeaderBar.parts` builds the header; parts are dropped in `HEADER_DROP_ORDER` when the line is too long. The
+  `progress` part is `check_progress_text(app.jobs.running())`: the `CheckProgress.text()` of the first running CHECK
+  job whose `JobProgress` has a total; a click opens the jobs panel. `CheckBackend.check_body` passes
+  `run_check(progress=_job_progress(context))`, which sets the job progress (step, files done, files of the step) only
+  when the step or its percentage changes, so the header redraws at most about a hundred times per step. The jobs
+  panel (`overlays/jobs_panel.py:job_result_text`) shows `<phase> [<done>/<total>] <percent>%`.
   `TabBar` uses the short titles below `SHORT_TABS_BELOW` (120) columns.
 - `toast` adds a `Notice` to `NoticeCenter`, shows a Textual notification and rings the bell on errors when `[ui]
   bell` is true. `confirm` and `show_error` push `ConfirmModal` and `ErrorModal`.
@@ -415,7 +420,7 @@ INVARIANT: the Ruleset action writes `[rulesets]` only after the validation and 
 LIMIT:     the Catalogue tree has no language level: the Ruleset action sits on the package and ruleset nodes.
 INVARIANT: the `[jccs]` title offers `U upgrade to schema 3` only when the draft `version` is absent or below 3
 (`ConfigurationView._schema_below_current`, `JT_UI_JCCS_Project:JT_project_configuration_upgrade_hint`).
-INVARIANT: Project > Addons never installs nor removes an addon, and writes `.jccs.ini` or `config.ini` only through
+INVARIANT: Project > Addons never installs nor removes an addon, and writes `jccs.ini` or `config.ini` only through
 `ConfigurationView.propose_change` after the diff (`JT_UI_JCCS_Addons:JT_addons_subtab_screen`,
 `JT_addons_enable_settings_disable`).
 INVARIANT: Disable leaves a file `jccs check` accepts (`JT_UI_JCCS_Addons:JT_addons_backend_config_edits`).

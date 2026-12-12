@@ -30,7 +30,7 @@ finds the rest of the addon:
 | Fixers | Fix implementations that rule files name with `fix.kind =` | [Primitives and fixers](primitives-and-fixers.md) |
 | Rulesets | Rule files, in the [rule file format](../reference/rule-file-format.md) | [Write an addon](writing-an-addon.md#write-the-rules) |
 | Presets | Project configurations for `jccs init --preset <name>:<preset>` | [Write an addon](writing-an-addon.md#add-presets) |
-| Settings | Keys of the `[addon:<name>]` section of `.JCCS/.jccs.ini` | [Manifest](manifest.md#configkey) |
+| Settings | Keys of the `[addon:<name>]` section of `.JCCS/jccs.ini`  | [Manifest](manifest.md#configkey) |
 | Errors | Error classes with codes that `jccs explain` reads | [Write an addon](writing-an-addon.md#define-errors) |
 | Self-test | Cases that `jccs addons --test` runs on an installed addon | [Test an addon](testing.md#ship-self-test-cases) |
 

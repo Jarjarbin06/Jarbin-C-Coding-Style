@@ -180,7 +180,7 @@ def JT_shell_invalid_config_opens_configuration() -> None:
             Nothing.
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": "[nope]\n"})
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/jccs.ini": "[nope]\n"})
         app: Any = make_app(env, root)
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, dict[str, str], int]:

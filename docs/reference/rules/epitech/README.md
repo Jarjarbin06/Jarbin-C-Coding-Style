@@ -19,7 +19,7 @@ for C projects: files, functions, layout, naming, headers and control structures
 | Rules       | 42                             |
 
 Select this ruleset for one run with `jccs check --ruleset epitech`, or for the project with `[rulesets] c = epitech` in
-`.JCCS/.jccs.ini`. It is the default ruleset of its language.
+`.JCCS/jccs.ini`. It is the default ruleset of its language.
 
 ## Categories
 

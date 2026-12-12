@@ -43,7 +43,7 @@ An installed addon is used only by the projects that enable it. The quickest way
 jccs init --preset python:pep8 --yes
 ```
 
-Or enable it by hand in `.JCCS/.jccs.ini`:
+Or enable it by hand in `.JCCS/jccs.ini`:
 
 ```ini
 [jccs]
@@ -127,7 +127,7 @@ Result: PASSED (0 finding(s) >= major within max_errors 0)
 ## Combine rulesets
 
 A project selects one ruleset per language, and adds the rules of another one by name. To check **PEP 8** and the
-docstrings of **PEP 257**, start from `python:pep8` and enable the `pep257` rules in `.JCCS/.jccs.ini`:
+docstrings of **PEP 257**, start from `python:pep8` and enable the `pep257` rules in `.JCCS/jccs.ini`:
 
 ```ini
 [rulesets]
@@ -153,7 +153,7 @@ Result: FAILED (6 finding(s) >= minor exceeded max_errors 0)
 
 ## Settings
 
-Keys of `[addon:python]` in `.JCCS/.jccs.ini`:
+Keys of `[addon:python]` in `.JCCS/jccs.ini`:
 
 | Key                 | Type | Default                              | Meaning                                                      |
 |---------------------|------|--------------------------------------|--------------------------------------------------------------|

@@ -35,7 +35,7 @@ How-to guides, one task per page.
 | Page                                              | Task                                                        |
 |---------------------------------------------------|-------------------------------------------------------------|
 | [Set up a project](guides/init.md)                | Create `.JCCS/` from a preset, with hooks and completion    |
-| [Configuration](guides/configuration.md)          | Configure a project with `.JCCS/.jccs.ini`                  |
+| [Configuration](guides/configuration.md)          | Configure a project with `.JCCS/jccs.ini`                   |
 | [Grader limits](guides/limits.md)                 | Tell whether the Epitech TA would accept the project        |
 | [Selecting rules](guides/selecting-rules.md)      | Choose a ruleset, run only some rules, or tune them         |
 | [Custom rules](guides/custom-rules.md)            | Create and manage your own rules with `jccs rule`           |
@@ -107,7 +107,7 @@ Exact descriptions, looked up rather than read. The pages marked generated are b
 | [`jccs ui`](reference/cli/ui.md)                              | The terminal UI command (generated)                 |
 | [`jccs addons`](reference/cli/addons.md)                      | The addons command (generated)                      |
 | [Rules](reference/rules/README.md)                            | Every ruleset and its rules (generated)             |
-| [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/.jccs.ini`                      |
+| [Configuration file](reference/configuration-file.md)         | Every key of `.JCCS/jccs.ini`                       |
 | [Rule file format](reference/rule-file-format.md)             | The schema of rule files                            |
 | [Preset format](reference/preset-format.md)                   | The format of the presets of `jccs init`            |
 | [Report formats](reference/report-formats.md)                 | What each report format contains                    |

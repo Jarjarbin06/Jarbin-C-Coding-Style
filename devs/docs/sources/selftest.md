@@ -42,7 +42,7 @@ The environment checks are computed once per run and cached (`_environment`, `fu
 | Name              | Checks                                                                                                                            |
 |-------------------|-----------------------------------------------------------------------------------------------------------------------------------|
 | `lexer_lossless`  | `LEXER_SAMPLE` (CRLF, directives, splices, strings, comments) is rebuilt byte for byte from its tokens and parses to one function |
-| `config_template` | The `.jccs.ini` template (`sources/configs/project.py:render_config_template`) loads without error                                |
+| `config_template` | The `jccs.ini` template (`sources/configs/project.py:render_config_template`) loads without error                                 |
 | `project_run`     | `SAMPLE_PROJECT` checked from disk gives exactly `SAMPLE_EXPECTED` and exit code `84`                                             |
 | `report_formats`  | The sample report renders in JSON (valid against `report.schema.json`), JUnit, SARIF, HTML and GitHub                             |
 | `fix_roundtrip`   | Fixing the sample reaches a fixpoint without rejected fixes, and fixing again changes nothing                                     |

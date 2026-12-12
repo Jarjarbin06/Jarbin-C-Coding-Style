@@ -125,7 +125,7 @@ class RuleDefinitionError(ConfigError):
 
 class ProjectConfigError(ConfigError):
     """
-        The project configuration (`.JCCS/.jccs.ini`) is invalid.
+        The project configuration (`.JCCS/jccs.ini`) is invalid.
         (JException -> JccsError -> ConfigError)
 
         Attributes
@@ -138,7 +138,7 @@ class ProjectConfigError(ConfigError):
 class PresetError(ConfigError):
     """
         A preset of `jccs init --preset` is invalid: bad `[preset]` section, broken `extends` chain, or content that
-        `.jccs.ini` does not accept (plan 16, section 2).
+        `jccs.ini` does not accept (plan 16, section 2).
         (JException -> JccsError -> ConfigError)
 
         Attributes

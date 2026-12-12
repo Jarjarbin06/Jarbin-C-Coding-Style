@@ -60,7 +60,7 @@ def addon_project(config: str = ADDON_CONFIG, *, broken: bool = False, disabled:
         Parameters
         ----------
         config : str
-            Content of `.JCCS/.jccs.ini`.
+            Content of `.JCCS/jccs.ini`.
         broken : bool
             Whether the sandbox also holds the broken addon.
         disabled : bool
@@ -73,7 +73,7 @@ def addon_project(config: str = ADDON_CONFIG, *, broken: bool = False, disabled:
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory, addon_sandbox() as sandbox:
         root: Path = make_project(Path(directory) / "demo", ADDON_FILES)
-        (root / ".JCCS" / ".jccs.ini").write_text(config, encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text(config, encoding="utf-8")
         sources: list[Path] = [sandbox.fake_with_rules("fake")]
         if broken:
             sources.append(sandbox.minimal("broken", api="99"))
@@ -199,8 +199,8 @@ def JT_addons_backend_list_show_check() -> None:
         Assertion.eq([(row.name, row.state) for row in rows.values()], [("broken", "invalid"), ("fake", "enabled"), ("ghost", "missing")], "states")
         Assertion(rows["broken"].text.startswith("invalid: jccs-broken 1.0.0 targets API 99"), f"invalid row: {rows['broken'].text}")
         Assertion.eq((rows["fake"].version, rows["fake"].source, rows["fake"].api), ("1.2.0", "path", "1"), "fake row")
-        message: str = missing_message(rows["ghost"], ".JCCS/.jccs.ini")
-        Assertion(message.startswith("Addon ghost is enabled in .JCCS/.jccs.ini but not installed. Install it: ") and message.endswith(
+        message: str = missing_message(rows["ghost"], ".JCCS/jccs.ini")
+        Assertion(message.startswith("Addon ghost is enabled in .JCCS/jccs.ini but not installed. Install it: ") and message.endswith(
             "jccs-ghost, or remove it from [addons] enable."), f"E135: {message}")
         shown: AddonsOutput = run_addons_command(services, root, ("--show", "fake"))
         Assertion(shown.text.startswith("fake 1.2.0: Fake\n") and "\x1b[" not in shown.text and "rulesets      fakelang" in shown.text, f"show: {shown.text}")
@@ -283,7 +283,7 @@ def JT_addons_init_inspection_addon_preset() -> None:
         backend: Any = Backend.engine(_services(env, root, candidates), FakeChildLauncher()).project
         inspection: Any = backend.inspect(root)
         Assertion.eq((inspection.state, inspection.current_preset), ("untouched", "demo:strict"), "addon preset file")
-        (root / ".JCCS" / ".jccs.ini").write_text((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8") + "\n# mine\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text((root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8") + "\n# mine\n", encoding="utf-8")
         Assertion.eq(backend.inspect(root).state, "edited", "edited file")
         rows: dict[str, Any] = {row.name: row for row in backend.presets()}
         Assertion("demo:strict" in rows and "demo:relaxed" in rows, f"presets: {sorted(rows)}")
@@ -374,7 +374,7 @@ def JT_addons_subtab_screen() -> None:
     """
     with addon_project(ADDON_CONFIG.replace("enable = fake\n", "enable = fake, ghost\n"), broken=True) as (root, env, candidates):
         app: Any = make_app(env, root, addon_candidates=candidates)
-        before: str = (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8")
+        before: str = (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8")
         global_dir: Path = Path(env["JCCS_GLOBAL_DIR"])
 
         async def scenario(app: Any, pilot: Any) -> dict[str, Any]:
@@ -404,12 +404,12 @@ def JT_addons_subtab_screen() -> None:
             return facts
         facts: dict[str, Any] = run_pilot(app, scenario)
         Assertion.eq(facts["rows"], [("broken", "invalid"), ("fake", "enabled"), ("ghost", "missing")], "rows")
-        Assertion("Addon ghost is enabled in .JCCS/.jccs.ini but not installed" in facts["banner"], f"banner: {facts['banner']}")
+        Assertion("Addon ghost is enabled in .JCCS/jccs.ini but not installed" in facts["banner"], f"banner: {facts['banner']}")
         Assertion("fake 1.2.0: Fake" in facts["detail"] and "rulesets      fakelang" in facts["detail"], f"detail: {facts['detail']}")
         Assertion("1 ok, 1 broken" in facts["check"], f"check: {facts['check']}")
         Assertion(any("addons --check exits 3" in text for text in facts["toasts"]), f"toasts: {facts['toasts']}")
         Assertion.eq([item["name"] for item in json.loads(facts["clipboard"])["addons"]], ["broken", "fake", "ghost"], "JSON copy")
-        Assertion.eq((root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), before, "configuration written")
+        Assertion.eq((root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), before, "configuration written")
         Assertion.eq(facts["written"], [], "the Addons sub-tab wrote files")
 
 
@@ -431,7 +431,7 @@ def JT_addons_enable_settings_disable() -> None:
 
     with addon_project("[jccs]\nversion = 3\n", broken=True) as (root, env, candidates):
         app: Any = make_app(env, root, addon_candidates=candidates)
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
 
         async def confirm(app: Any, pilot: Any) -> list[str]:
             await wait_for(pilot, lambda: isinstance(app.screen, DiffPreviewModal))

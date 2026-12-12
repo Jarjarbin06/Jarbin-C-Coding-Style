@@ -25,7 +25,7 @@ generated from the docstrings: import them as `from jccs_api.addon import <name>
 | Name | Summary |
 |---|---|
 | [`Addon`](#addon) | The manifest of an addon: what the entry point `jccs.addons` of the distribution `jccs-<name>` points to |
-| [`ConfigKey`](#configkey) | One key of the `[addon:<name>]` section of `.jccs.ini`, typed like a rule argument |
+| [`ConfigKey`](#configkey) | One key of the `[addon:<name>]` section of `jccs.ini`, typed like a rule argument |
 | [`Language`](#language) | A language an addon provides: its file kinds with the patterns that claim files, its shebang words and its frontend |
 | [`LazyRef`](#lazyref) | A lazy reference to a module or a module attribute, imported on first `resolve` only, so that importing a manifest stays cheap |
 | [`RESERVED_NAMES`](#reserved_names) | Names an addon or a language can never take: keywords, aliases and selector prefixes of **JCCS**, the vanilla languages, and the packages of built-in and custom rules |
@@ -81,7 +81,7 @@ class ConfigKey
 ConfigKey(name: str, type: ArgumentType, default: Any = None, minimum: float | None = None, maximum: float | None = None, choices: tuple[str, ...] = (), description: str = '') -> None
 ```
 
-Dataclass. One key of the `[addon:<name>]` section of `.jccs.ini`, typed like a rule argument.
+Dataclass. One key of the `[addon:<name>]` section of `jccs.ini`, typed like a rule argument.
 
 Attributes:
 

@@ -807,7 +807,7 @@ class RulesModel:
         config_path : Path
             File the settings are written to.
         config_label : str
-            Project-relative name of that file (`.JCCS/.jccs.ini`).
+            Project-relative name of that file (`.JCCS/jccs.ini`).
         session_config : bool
             Whether the session uses a `-c` file (UIR-22).
         config_exists : bool
@@ -1311,7 +1311,7 @@ class RulesBackend:
 
     def config_path(self, root: Path, config_file: Path | None) -> Path:
         """
-            File the settings of a session are written to: the `-c` file, else `.JCCS/.jccs.ini` (UIR-22).
+            File the settings of a session are written to: the `-c` file, else `.JCCS/jccs.ini` (UIR-22).
 
             Parameters
             ----------

@@ -86,7 +86,7 @@ class DiffPreviewModal(JccsModal):
             Parameters
             ----------
             title : str
-                Title (`Preview of .JCCS/.jccs.ini`).
+                Title (`Preview of .JCCS/jccs.ini`).
             hunks : list[Hunk]
                 The hunks.
             confirm : str

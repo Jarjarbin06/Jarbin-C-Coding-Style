@@ -20,7 +20,7 @@ interfaces, templates and the type and bounds profiles.
 | Rules       | 74                                                                                               |
 
 Select this ruleset for one run with `jccs check --ruleset core`, or for the project with `[rulesets] cpp = core` in
-`.JCCS/.jccs.ini`. It is the default ruleset of its language.
+`.JCCS/jccs.ini`. It is the default ruleset of its language.
 
 ## Categories
 

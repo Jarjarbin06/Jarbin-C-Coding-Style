@@ -173,7 +173,7 @@ src/helper.c:1:1: minor [C-G1:c_header] missing or invalid standard header
 
 `--explain` never changes the exit code, the counts nor the order of the results. It is refused with
 `--summary-only`, `--super-silent` and `--extreme-silent` (exit code `2`). To turn it on for every run of a project,
-set `explain = true` in `[jccs]` of `.JCCS/.jccs.ini`. See [Understand a rule](explaining.md).
+set `explain = true` in `[jccs]` of `.JCCS/jccs.ini`. See [Understand a rule](explaining.md).
 
 ## Group the text report
 
@@ -231,7 +231,7 @@ minor (7)
 - The rule totals, the summary and the exit code do not change.
 - Text files written with `--report text:<path>` use the same layout.
 
-To choose the layout for every run of a project, set `group_by` in `[jccs]` of `.JCCS/.jccs.ini`; `--group-by`
+To choose the layout for every run of a project, set `group_by` in `[jccs]` of `.JCCS/jccs.ini`; `--group-by`
 wins over it. See [Configuration file](../reference/configuration-file.md#jccs).
 
 ```ini
@@ -340,7 +340,7 @@ paragraph, and the other formats list the new findings only. See [Report formats
 ## Read the rulesets of a run
 
 Since 3.0.0, each language is checked against one ruleset: `epitech` by default for C, or the one chosen with
-`--ruleset` or `[rulesets]` in `.JCCS/.jccs.ini` (see [Select rules](selecting-rules.md)). The reports say which:
+`--ruleset` or `[rulesets]` in `.JCCS/jccs.ini` (see [Select rules](selecting-rules.md)). The reports say which:
 
 ```bash
 jccs check --ruleset linux
@@ -406,7 +406,7 @@ the history: it checks fewer languages, so it cannot be compared with the others
 
 ## Read the limits verdict
 
-Since 2.2.0, when `.JCCS/.jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), such as the
+Since 2.2.0, when `.JCCS/jccs.ini` sets [`[limits]`](../reference/configuration-file.md#limits), such as the
 `epitech` preset of `jccs init` does, every report carries the verdict:
 
 | Report   | Where                                                                |

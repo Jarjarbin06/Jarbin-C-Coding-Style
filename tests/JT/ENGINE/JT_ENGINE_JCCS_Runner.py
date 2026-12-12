@@ -146,6 +146,30 @@ def JT_runner_crash_isolation() -> None:
     Assertion(evaluate_outcome(result.diagnostics, fail_on=SeverityLevel.FATAL, max_errors=99, strict_heuristics=False) is ExitCode.INTERNAL, "crash masked")
 
 
+def JT_runner_crash_on_several_files() -> None:
+    """
+        Files are checked one by one: a check that crashes on the first file gives one jccs/internal-error naming that
+        file and the files it still had to check, and is not run again; the other checks run on every file, and
+        `on_file` counts each file once, in order.
+
+        Returns
+        ----------
+        None
+            Nothing.
+    """
+    rule = load_rule_text(RULE_TEXT, "demo", "todo")
+    good = build_plan(RuleCatalog([rule]), ProjectConfig(), only=("project:demo/todo",)).rules[0]
+    crashing = BoundCheck(rule, rule.checks[0], CrashingPrimitive(), MappingProxyType({}), SeverityLevel.MINOR, Detection.AUTOMATIC, frozenset({FileKind.C}))
+    plan = ActivePlan((BoundRule(rule, MappingProxyType({}), (crashing,)), good), layer=Layer.TEXT)
+    done: list[int] = []
+    result = run_plan(plan, build_project_context({"a.c": b"TODO\n", "b.c": b"TODO\n", "c.c": b"TODO\n"}), on_file=done.append)
+    crashes: list[Diagnostic] = [item for item in result.diagnostics if item.rule_id == "jccs/internal-error"]
+    Assertion.eq((result.internal_errors, len(crashes)), (1, 1), "one crash per check")
+    Assertion.eq((crashes[0].location.path, crashes[0].data["files"]), ("a.c", ("a.c", "b.c", "c.c")), "crash files")
+    Assertion.eq([item.location.path for item in result.diagnostics if item.rule_id == "project:demo/todo"], ["a.c", "b.c", "c.c"], "other check")
+    Assertion.eq((done, result.checks_run), ([1, 2, 3], 2), "files done and checks run")
+
+
 def JT_runner_file_diagnostics() -> None:
     """
         Skipped, invalid UTF-8 and partially parsed files get internal diagnostics.

@@ -108,7 +108,7 @@ of the input does not stop it. Stop it with a signal.
 when a file is added, removed or changed among:
 
 - the C sources, headers and `Makefile` files under the project root, or under the paths you gave;
-- the project configuration `.JCCS/.jccs.ini`, or the file given with `-c`;
+- the project configuration `.JCCS/jccs.ini`, or the file given with `-c`;
 - the custom rules, every `*.ini` file under `.JCCS/rules/`;
 - the global configuration `~/.JCCS-global/config.ini`;
 - the `.gitignore` file at the project root;
@@ -144,7 +144,7 @@ A change made during a run is not lost: the next scan sees it and starts another
 A problem found when `jccs watch` starts stops it, with the exit code of `jccs check`:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+jccs: error: /home/user/project/.JCCS/jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
 ```
 
 The same problem after the start does not stop it. The run shows the error, `.JCCS/status` says `error`, and
@@ -153,7 +153,7 @@ The same problem after the start does not stop it. The run shows the error, `.JC
 ```text
 jccs watch  /home/user/project  run #4  13:43:26  0.01 s
 
-error: /home/user/project/.JCCS/.jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
+error: /home/user/project/.JCCS/jccs.ini:27: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal.
 waiting for a change...
 ```
 
@@ -255,8 +255,8 @@ The output looks like this, with each `report` object replaced by `{}` to keep t
 ```text
 {"schema_version": 2, "kind": "run", "run": 1, "started_at": "2026-12-10T21:52:49Z", "duration_ms": 89, "changed": [], "exit_code": 0, "new": 0, "fixed": 0, "report": {}}
 {"schema_version": 2, "kind": "run", "run": 2, "started_at": "2026-12-10T21:52:52Z", "duration_ms": 12, "changed": ["src/main.c"], "exit_code": 84, "new": 1, "fixed": 0, "report": {}}
-{"schema_version": 2, "kind": "error", "run": 3, "started_at": "2026-12-10T21:52:55Z", "exit_code": 3, "message": "/home/user/project/.JCCS/.jccs.ini:22: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
-{"schema_version": 2, "kind": "run", "run": 4, "started_at": "2026-12-10T21:52:58Z", "duration_ms": 9, "changed": [".JCCS/.jccs.ini"], "exit_code": 84, "new": 0, "fixed": 0, "report": {}}
+{"schema_version": 2, "kind": "error", "run": 3, "started_at": "2026-12-10T21:52:55Z", "exit_code": 3, "message": "/home/user/project/.JCCS/jccs.ini:22: Invalid value 'mnor' for 'fail_on' in [jccs]: must be one of: info, minor, major, fatal."}
+{"schema_version": 2, "kind": "run", "run": 4, "started_at": "2026-12-10T21:52:58Z", "duration_ms": 9, "changed": [".JCCS/jccs.ini"], "exit_code": 84, "new": 0, "fixed": 0, "report": {}}
 {"schema_version": 2, "kind": "stop", "runs": 4}
 ```
 
@@ -288,7 +288,7 @@ Every format of `jccs check` is accepted here, `sarif` and `junit` included. Onl
 
 ## Settings in the configuration
 
-The `[watch]` section sets your defaults. It goes in the project configuration `.JCCS/.jccs.ini` or in your global
+The `[watch]` section sets your defaults. It goes in the project configuration `.JCCS/jccs.ini` or in your global
 configuration `~/.JCCS-global/config.ini`:
 
 ```ini
@@ -343,7 +343,7 @@ C-G7 jccs:epitech/global_scope/trailing_spaces (1)
 
 Each group is headed by the code and the qualified ID of its rule.
 
-Without `--group-by`, the `group_by` key of `[jccs]` in `.JCCS/.jccs.ini` decides. Both flags change the text
+Without `--group-by`, the `group_by` key of `[jccs]` in `.JCCS/jccs.ini` decides. Both flags change the text
 layout only: with `-f json` and no text `--report`, they stop with exit code `2`. See
 [Group the text report](reports.md#group-the-text-report).
 

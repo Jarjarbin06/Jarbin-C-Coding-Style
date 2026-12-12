@@ -272,7 +272,7 @@ def _turn_off_lines(explanation: Explanation) -> list[str]:
     """
     turn_off = explanation.turn_off
     assert turn_off is not None
-    lines: list[str] = [f"{TEXT_INDENT}For the whole project, in .JCCS/.jccs.ini:"]
+    lines: list[str] = [f"{TEXT_INDENT}For the whole project, in .JCCS/jccs.ini:"]
     lines.extend(f"{TEXT_INDENT * 2}{line}" for line in turn_off.project.splitlines())
     lines.append(f"{TEXT_INDENT}For some files only:")
     lines.extend(f"{TEXT_INDENT * 2}{line}" for line in turn_off.per_file.splitlines())

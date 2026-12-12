@@ -1286,7 +1286,7 @@ class ConfigurationView(Vertical):
             try:
                 path: Path = self.jccs.backend.project.resolve_config_file(value)
             except Exception as error:
-                self.jccs.show_error("Cannot use this configuration", str(error), "Choose a .ini file, or a directory holding .jccs.ini or .JCCS/.jccs.ini.")
+                self.jccs.show_error("Cannot use this configuration", str(error), "Choose a .ini file, or a directory holding jccs.ini or .JCCS/jccs.ini.")
                 return
             self.use_config_file(path.resolve())
         self.jccs.push_screen(FilePickerModal("Configuration file (-c)", root, must_exist=True, confirm="Use"), answer)

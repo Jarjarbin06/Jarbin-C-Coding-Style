@@ -1096,7 +1096,7 @@ class PresetRow:
         text : str
             Text of the preset file.
         rendered : str
-            `.jccs.ini` that `init --preset <name>` writes ("" when invalid).
+            `jccs.ini` that `init --preset <name>` writes ("" when invalid).
         keys : tuple[str, ...]
             `key = value` lines of the keys it sets, for the summary.
     """
@@ -1640,7 +1640,7 @@ class ProjectBackend:
 
     def config_path(self, root: Path | None, config_file: Path | None) -> tuple[Path | None, str]:
         """
-            File the project editor edits: the `-c` file, else `<root>/.JCCS/.jccs.ini`.
+            File the project editor edits: the `-c` file, else `<root>/.JCCS/jccs.ini`.
 
             Parameters
             ----------
@@ -2235,7 +2235,7 @@ class ProjectBackend:
     def presets(self, directory: Path | None = None) -> list[PresetRow]:
         """
             Every preset (ui/08 section 6.1): `available_presets`, the data of `init --list-presets` (SETUP-34), with
-            the file text and the rendered `.jccs.ini`; addon presets follow, qualified (`python:pep8`, source `addon`).
+            the file text and the rendered `jccs.ini`; addon presets follow, qualified (`python:pep8`, source `addon`).
 
             Parameters
             ----------
@@ -2292,7 +2292,7 @@ class ProjectBackend:
     def validate_preset(self, name: str, text: str, original: str | None, existing: list[PresetRow]) -> tuple[list[Problem], str]:
         """
             Validation of the global preset editor (ui/08 section 6.2, UIP-14): the name rules, then `load_preset_file`
-            on the text (the `[preset]` keys, the `.jccs.ini` loader, each base of `extends`), then the binding of the
+            on the text (the `[preset]` keys, the `jccs.ini` loader, each base of `extends`), then the binding of the
             rendering with `build_plan`.
 
             Parameters
@@ -2309,7 +2309,7 @@ class ProjectBackend:
             Returns
             ----------
             tuple[list[Problem], str]
-                The problems, and the rendered `.jccs.ini` ("" when invalid).
+                The problems, and the rendered `jccs.ini` ("" when invalid).
         """
         problems: list[Problem] = []
         if not PRESET_NAME_PATTERN.fullmatch(name) or name == NO_PRESET:

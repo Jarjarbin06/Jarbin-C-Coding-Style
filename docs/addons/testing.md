@@ -136,7 +136,7 @@ def JT_check_default_set() -> None:
 | Argument    | Meaning                                                                                 |
 |-------------|-----------------------------------------------------------------------------------------|
 | `files`     | Content by relative path, `str` or `bytes`                                              |
-| `config`    | Content of `.JCCS/.jccs.ini`; `""` for the defaults                                     |
+| `config`    | Content of `.JCCS/jccs.ini`; `""` for the defaults                                      |
 | `addons`    | Manifests to load, added to `[addons] enable`; give the addons they require too         |
 | `languages` | Languages to check, written to `[jccs] languages`; `None` lets the configuration decide |
 | `only`      | Selectors that replace the active rules, like `--only`                                  |

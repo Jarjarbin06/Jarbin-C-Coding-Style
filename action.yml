@@ -21,7 +21,7 @@ inputs:
     required: false
     default: "."
   config:
-    description: "Config file passed to --config (empty: the project .JCCS/.jccs.ini)."
+    description: "Config file passed to --config (empty: the project .JCCS/jccs.ini)."
     required: false
     default: ""
   fail-on:

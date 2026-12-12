@@ -10,7 +10,7 @@ __all__ = ["SampleSettingsError"]
 
 class SampleSettingsError(ConfigError):
     """
-        The `[addon:sample]` section of `.jccs.ini` holds a value the sample primitives cannot use.
+        The `[addon:sample]` section of `jccs.ini` holds a value the sample primitives cannot use.
         (ConfigError)
 
         Attributes

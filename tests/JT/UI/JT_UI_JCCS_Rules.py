@@ -53,9 +53,9 @@ def _config(root: Path) -> Path:
         Returns
         ----------
         Path
-            `.JCCS/.jccs.ini`.
+            `.JCCS/jccs.ini`.
     """
-    return root / ".JCCS" / ".jccs.ini"
+    return root / ".JCCS" / "jccs.ini"
 
 
 def _project(directory: str, settings: str = PROJECT_SETTINGS) -> Path:
@@ -67,7 +67,7 @@ def _project(directory: str, settings: str = PROJECT_SETTINGS) -> Path:
         directory : str
             Temporary directory.
         settings : str
-            Text of `.jccs.ini`.
+            Text of `jccs.ini`.
 
         Returns
         ----------
@@ -251,7 +251,7 @@ def JT_rules_edit_config_file_restores() -> None:
             Nothing.
     """
     with tempfile.TemporaryDirectory() as directory:
-        path: Path = Path(directory) / ".jccs.ini"
+        path: Path = Path(directory) / "jccs.ini"
         path.write_text("[jccs]\nfail_on = minor\n", encoding="utf-8")
         try:
             edit_config_file(path, lambda editor: editor.set("jccs", "not_a_key", "1"))

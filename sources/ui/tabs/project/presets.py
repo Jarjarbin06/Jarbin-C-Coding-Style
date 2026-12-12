@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 VIEW_MODES: tuple[str, ...] = ("file", "rendered", "diff")
 
 # Titles of the view modes.
-VIEW_TITLES: dict[str, str] = {"file": "Preset file", "rendered": "Rendered .jccs.ini", "diff": "Diff with current config"}
+VIEW_TITLES: dict[str, str] = {"file": "Preset file", "rendered": "Rendered jccs.ini", "diff": "Diff with current config"}
 
 # Read-only tooltip of built-in presets (ui/08 section 6.1).
 READ_ONLY_TEXT: str = "Built-in and addon presets are read-only; duplicate it as a global preset"
@@ -105,7 +105,7 @@ def split_preset(text: str) -> tuple[dict[str, str], str]:
 class PresetEditorModal(JccsModal):
     """
         Global preset editor (ui/08 section 6.2, UIP-14): the header form, the overlay sections in the raw INI editor,
-        the problems of `load_preset_file` and `build_plan`, and the rendered `.jccs.ini`. Result: (name, text), or
+        the problems of `load_preset_file` and `build_plan`, and the rendered `jccs.ini`. Result: (name, text), or
         None when cancelled.
         (JccsModal -> PresetEditorModal)
     """
@@ -501,7 +501,7 @@ class PresetsView(Vertical):
                 detail.update("Open a project to compare with its configuration.")
                 return
             before: str = read_disk(current)[1] or ""
-            diff: list[str] = list(difflib.unified_diff(before.splitlines(True), row.rendered.splitlines(True), "current .jccs.ini", f"preset {row.name}"))
+            diff: list[str] = list(difflib.unified_diff(before.splitlines(True), row.rendered.splitlines(True), "current jccs.ini", f"preset {row.name}"))
             detail.update("".join(diff) or "Same as the current configuration.")
 
     def current_config(self) -> Path | None:
@@ -582,7 +582,7 @@ class PresetsView(Vertical):
 
     def action_view_mode(self) -> None:
         """
-            `t`: preset file, rendered `.jccs.ini`, diff with the current configuration.
+            `t`: preset file, rendered `jccs.ini`, diff with the current configuration.
 
             Returns
             ----------

@@ -501,7 +501,7 @@ class RulesActions:
             section: str = model.rules[change.rule_id].section if change.rule_id in model.rules else ""
             lines.append(f"  {change.command_text(section)}")
         if model.session_config:
-            lines.append(f"  jccs rule writes .JCCS/.jccs.ini; this session writes {model.config_label}")
+            lines.append(f"  jccs rule writes .JCCS/jccs.ini; this session writes {model.config_label}")
         if not model.config_exists and not model.session_config:
             lines.append("  .JCCS/ does not exist yet: the first save creates it, like jccs rule.")
         if title_note:

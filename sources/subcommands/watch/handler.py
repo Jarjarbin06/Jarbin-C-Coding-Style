@@ -16,6 +16,7 @@ from sources.configs.project import (
     resolve_config_argument,
 )
 from sources.constants import (
+    CONFIG_FILE_NAME,
     GLOBAL_CONFIG_FILE_NAME,
     LEVEL_NORMAL,
     LEVEL_SILENT,
@@ -363,7 +364,7 @@ def build_poller(root: Path, targets: tuple[Path, ...], exclude: tuple[str, ...]
         Poller
             The poller.
     """
-    inputs: list[Path] = [Path(config.source) if config.source else root / PROJECT_DIRECTORY_NAME / ".jccs.ini", root / ".gitignore"]
+    inputs: list[Path] = [Path(config.source) if config.source else root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME, root / ".gitignore"]
     try:
         home: Path | None = global_directory(services.env)
     except JccsError:

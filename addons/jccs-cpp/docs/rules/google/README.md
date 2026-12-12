@@ -19,7 +19,7 @@ files, scoping, classes, functions, other C++ features, naming, comments and for
 | Rules       | 70                                                                                       |
 
 Select this ruleset for one run with `jccs check --ruleset google`, or for the project with `[rulesets] cpp = google` in
-`.JCCS/.jccs.ini`.
+`.JCCS/jccs.ini`.
 
 ## Categories
 

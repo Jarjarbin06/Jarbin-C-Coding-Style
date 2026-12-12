@@ -42,7 +42,7 @@ def _project(config: str = "") -> Any:
         Parameters
         ----------
         config : str
-            Content of `.JCCS/.jccs.ini`, after the `[rules]` section that turns the rules of the addon off.
+            Content of `.JCCS/jccs.ini`, after the `[rules]` section that turns the rules of the addon off.
 
         Returns
         ----------
@@ -98,7 +98,7 @@ def _project_with(files: dict[str, str], config: str = "") -> Any:
         files : dict[str, str]
             Files added to the project (`pyproject.toml`).
         config : str
-            Content of `.JCCS/.jccs.ini`, after the `[rules]` section.
+            Content of `.JCCS/jccs.ini`, after the `[rules]` section.
 
         Returns
         ----------
@@ -177,7 +177,7 @@ def JT_check_validate_settings() -> None:
 def JT_check_invalid_settings() -> None:
     """
         An invalid `[addon:python]` value stops `jccs check` when the configuration loads, before any file is analysed:
-        `python:E0001` or `python:E0002`, exit code 3, located at the line of the key in `.JCCS/.jccs.ini`.
+        `python:E0001` or `python:E0002`, exit code 3, located at the line of the key in `.JCCS/jccs.ini`.
 
         Returns
         ----------
@@ -193,7 +193,7 @@ def JT_check_invalid_settings() -> None:
         label: str = config.splitlines()[1]
         Assertion(isinstance(raised, expected), f"{label}: {raised!r}")
         Assertion.eq((getattr(raised, "code", None), getattr(raised, "exit_code", None)), (expected.code, ExitCode.CONFIG), f"{label}: code and exit code")
-        Assertion.eq((str(getattr(raised, "path", "")).endswith(".jccs.ini"), getattr(raised, "line", None)), (True, 2), f"{label}: location")
+        Assertion.eq((str(getattr(raised, "path", "")).endswith("jccs.ini"), getattr(raised, "line", None)), (True, 2), f"{label}: location")
 
 
 # ---------------------------------------------------------------------------

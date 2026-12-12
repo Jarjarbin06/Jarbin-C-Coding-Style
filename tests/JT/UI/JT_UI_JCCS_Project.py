@@ -189,7 +189,7 @@ def JT_project_init_refusals() -> None:
             Nothing.
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {".JCCS/.jccs.ini": EDITED_CONFIG})
+        root: Path = make_project(Path(directory) / "demo", {".JCCS/jccs.ini": EDITED_CONFIG})
         backend: ProjectBackend = _backend(env, root)
         refused: list[str] = []
         for answers in (InitAnswers(root, "epitech"), InitAnswers(root, None, hooks=HookKind.GIT), InitAnswers(root / "missing")):
@@ -282,7 +282,7 @@ def JT_project_draft_edits() -> None:
             Nothing.
     """
     text: str = "# Head comment.\n[jccs]\n# Keep me.\nfail_on = minor\nversion = 3\n\n[override:a/**]\ndisable = functions\n"
-    draft: ConfigDraft = ConfigDraft(Path("/x/.jccs.ini"), SCOPE_PROJECT, text)
+    draft: ConfigDraft = ConfigDraft(Path("/x/jccs.ini"), SCOPE_PROJECT, text)
     draft.set_value("jccs", "fail_on", "major")
     Assertion("# Head comment.\n[jccs]\n# Keep me.\nfail_on = major\n" in draft.text, f"comments lost: {draft.text!r}")
     draft.set_value("limits", "minor", "3")
@@ -323,7 +323,7 @@ def JT_project_draft_validation() -> None:
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
         root: Path = make_project(Path(directory) / "demo")
         backend: ProjectBackend = _backend(env, root)
-        path: Path = root / ".JCCS" / ".jccs.ini"
+        path: Path = root / ".JCCS" / "jccs.ini"
         bad = backend.validate(path, SCOPE_PROJECT, "[jccs]\nversion = 3\nfail_on = bogus\n", root, 4)
         Assertion(len(bad.problems) == 1 and bad.problems[0].line == 3 and str(path) in bad.problems[0].message, f"{bad.problems}")
         Assertion.eq(bad.generation, 4, "generation")
@@ -351,9 +351,9 @@ def JT_project_save_conflict_restore_and_global() -> None:
             Nothing.
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {".JCCS/.jccs.ini": EDITED_CONFIG})
+        root: Path = make_project(Path(directory) / "demo", {".JCCS/jccs.ini": EDITED_CONFIG})
         backend: ProjectBackend = _backend(env, root)
-        path: Path = root / ".JCCS" / ".jccs.ini"
+        path: Path = root / ".JCCS" / "jccs.ini"
         draft: ConfigDraft = backend.open_draft(path, SCOPE_PROJECT)
         draft.set_value("jccs", "max_errors", "3")
         path.write_text(EDITED_CONFIG + "# outside\n", encoding="utf-8")
@@ -375,7 +375,7 @@ def JT_project_save_conflict_restore_and_global() -> None:
         backend.save_config(global_path, CONFIG_SCOPE_GLOBAL, global_draft.text, global_draft.base_hash, None)
         Assertion.eq((stat.S_IMODE(global_path.stat().st_mode), global_path.read_text(encoding="utf-8")), (0o600, "[ui]\ntheme = jccs-light\n"), "global file")
         bare: Path = make_project(Path(directory) / "bare", jccs=False)
-        bare_path: Path = bare / ".JCCS" / ".jccs.ini"
+        bare_path: Path = bare / ".JCCS" / "jccs.ini"
         bare_draft: ConfigDraft = backend.open_draft(bare_path, SCOPE_PROJECT)
         Assertion(bare_draft.base_text is None and "[jccs]" in bare_draft.text, "absent file template")
         bare_draft.set_value("jccs", "fail_on", "major")
@@ -409,8 +409,8 @@ def JT_project_maintenance_backend() -> None:
         message: str = backend.clean_all(root)
         Assertion("saved" in message and "removed" in message and not (root / ".JCCS").exists(), message)
         rows = backend.backups()
-        Assertion(len(rows) == 1 and rows[0].latest and ".jccs.ini" in rows[0].files, f"{rows}")
-        Assertion("restored" in backend.restore(rows[0].key, root) and (root / ".JCCS" / ".jccs.ini").is_file(), "restore")
+        Assertion(len(rows) == 1 and rows[0].latest and "jccs.ini" in rows[0].files, f"{rows}")
+        Assertion("restored" in backend.restore(rows[0].key, root) and (root / ".JCCS" / "jccs.ini").is_file(), "restore")
         Assertion("removed 1 backup" in backend.delete_backups(rows[0].key), "delete")
         Assertion.eq(backend.delete_backups("all"), "no backup to remove", "delete all of nothing")
 
@@ -433,7 +433,7 @@ def JT_project_paths_rows() -> None:
         Assertion.eq(result.text.strip(), out.strip(), "--paths text")
         Assertion.eq([row.name for row in result.rows if row.group == "project"], [line.split(":")[0] for line in out.strip().splitlines()], "order")
         Assertion("global_directory" in [row.name for row in result.rows], "global rows")
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = bogus\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nfail_on = bogus\n", encoding="utf-8")
         broken = backend.paths(root)
         Assertion(broken.error and all(row.group == "global" for row in broken.rows), "invalid configuration")
 
@@ -704,7 +704,7 @@ def JT_project_configuration_edit_and_save() -> None:
         Assertion.eq(modal, ChoiceModal.__name__, "fail_on editor")
         Assertion(title.endswith(app.symbols["badge"]), f"sub-tab mark: {title}")
         Assertion("+fail_on = major" in diff and "-fail_on = minor" in diff, diff)
-        Assertion("fail_on = major" in (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), "not saved")
+        Assertion("fail_on = major" in (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), "not saved")
         Assertion(after > before, "no check after the save")
 
 
@@ -734,7 +734,7 @@ def JT_project_configuration_upgrade_hint() -> None:
             view.render_all()
             return current, missing, str(view.query_one("#config-section-title").render())
         current, missing, limits = run_pilot(app, scenario)
-        Assertion("version = 3" in (root / ".JCCS" / ".jccs.ini").read_text(encoding="utf-8"), "project at schema 3")
+        Assertion("version = 3" in (root / ".JCCS" / "jccs.ini").read_text(encoding="utf-8"), "project at schema 3")
         Assertion(current.startswith("[jccs]") and "upgrade" not in current, f"schema 3 title: {current}")
         Assertion("U upgrade to schema 3" in missing, f"title without version: {missing}")
         Assertion("upgrade" not in limits, f"other section: {limits}")
@@ -751,8 +751,8 @@ def JT_project_configuration_external_change() -> None:
             Nothing.
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": EDITED_CONFIG})
-        path: Path = root / ".JCCS" / ".jccs.ini"
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/jccs.ini": EDITED_CONFIG})
+        path: Path = root / ".JCCS" / "jccs.ini"
         app: Any = make_app(env, root)
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str, str]:
@@ -789,7 +789,7 @@ def JT_project_invalid_configuration_start() -> None:
             Nothing.
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": "[jccs]\nversion = 3\nfail_on = bogus\n"})
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/jccs.ini": "[jccs]\nversion = 3\nfail_on = bogus\n"})
         app: Any = make_app(env, root)
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str | None, bool, str, Any]:
@@ -891,7 +891,7 @@ def JT_project_init_wizard_applies() -> None:
         Assertion.eq(command, "jccs init -r " + str(root) + " --preset epitech --hooks none --gitignore -y", "command line")
         Assertion.eq(argv, tuple(command.split()[1:]), "job argv")
         Assertion.eq(step, 7, "result step")
-        Assertion((root / ".JCCS" / ".jccs.ini").is_file(), "nothing written")
+        Assertion((root / ".JCCS" / "jccs.ini").is_file(), "nothing written")
         Assertion("Next steps" in text, f"result: {text}")
 
 
@@ -906,7 +906,7 @@ def JT_project_init_wizard_force_gate() -> None:
             Nothing.
     """
     with temporary_global() as env, tempfile.TemporaryDirectory() as directory:
-        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/.jccs.ini": EDITED_CONFIG})
+        root: Path = make_project(Path(directory) / "demo", {"src/main.c": CLEAN_SOURCE, ".JCCS/jccs.ini": EDITED_CONFIG})
         app: Any = make_app(env, root)
 
         async def scenario(app: Any, pilot: Any) -> tuple[str, str | None, str | None, str]:
@@ -988,7 +988,7 @@ def JT_project_maintenance_clean_all_and_restore() -> None:
             await pilot.pause()
             app.screen.dismiss(True)
             await wait_idle(app, pilot)
-            restored: bool = (root / ".JCCS" / ".jccs.ini").is_file()
+            restored: bool = (root / ".JCCS" / "jccs.ini").is_file()
             await wait_for(pilot, lambda: bool(view._shown))
             await pilot.press("d")
             await pilot.pause()

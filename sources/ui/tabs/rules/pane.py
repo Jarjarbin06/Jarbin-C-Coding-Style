@@ -768,7 +768,7 @@ class Pane(RulesActions, TabPane):
         else:
             status = f"writes {model.config_label}"
             if model.session_config:
-                status += "  (jccs rule writes .JCCS/.jccs.ini; this session writes the -c file)"
+                status += "  (jccs rule writes .JCCS/jccs.ini; this session writes the -c file)"
             if self._loading:
                 status += "  reloading..."
         if self.saving and model is not None:

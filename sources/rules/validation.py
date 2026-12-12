@@ -242,7 +242,7 @@ def _origin(path: Path, result: RuleValidation) -> _Origin:
         config, addons = load_project(directory, Services.from_process())
     except (ConfigError, ProjectEnvironmentError) as error:
         result.problem(f"the configuration of the project {root} does not load: {error_message(error)}",
-                       error.hint or "Fix .JCCS/.jccs.ini first: jccs check refuses to run until then.")
+                       error.hint or "Fix .JCCS/jccs.ini first: jccs check refuses to run until then.")
         return _Origin(None, root, None, directory / "rules")
     return _Origin(None, root, config, config.custom_rules_directory or directory / "rules", addons)
 
@@ -544,7 +544,7 @@ def _check_project(result: RuleValidation, rule: RuleDefinition, catalog: RuleCa
         try:
             validate_setting(rule, key, value)
         except JccsError as error:
-            result.problem(f"the project configuration sets an invalid value for this rule: {_bare(error)}", error.hint or "Fix the [rule:<id>] section of .JCCS/.jccs.ini.")
+            result.problem(f"the project configuration sets an invalid value for this rule: {_bare(error)}", error.hint or "Fix the [rule:<id>] section of .JCCS/jccs.ini.")
     try:
         plan: ActivePlan = build_plan(catalog, origin.config)
     except JccsError as error:
@@ -554,7 +554,7 @@ def _check_project(result: RuleValidation, rule: RuleDefinition, catalog: RuleCa
         return
     if plan.rulesets is not None and not rule_in_scope(rule, plan.rulesets):
         result.note(f"jccs check does not run this rule in the project: it runs only with the rulesets {', '.join(rule.rulesets)}, and the project uses {plan.rulesets.text()}",
-                    "Change [rulesets] of .JCCS/.jccs.ini, or the rulesets key of the rule.")
+                    "Change [rulesets] of .JCCS/jccs.ini, or the rulesets key of the rule.")
     elif rule.status is RuleStatus.PREVIEW:
         result.note("jccs check does not run this rule in the project: it is in preview", f"Turn it on with: jccs rule --enable {rule.id}")
     else:

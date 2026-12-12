@@ -114,9 +114,9 @@ def JT_config_error_key_and_locate() -> None:
 
     error: WidthError = WidthError("Invalid width.", "Use a number.", key="width")
     Assertion.eq((error.path, error.line, error.key, error.detail, error_message(error)), (None, None, "width", "Invalid width.", "Invalid width."), "unlocated")
-    error.locate(".JCCS/.jccs.ini", 7)
+    error.locate(".JCCS/jccs.ini", 7)
     Assertion.eq((error.path, error.line, error.key, error_message(error), error.hint, error.code, int(error.exit_code)),
-                 (".JCCS/.jccs.ini", 7, "width", ".JCCS/.jccs.ini:7: Invalid width.", "Use a number.", "demo:E9", 3), "located")
+                 (".JCCS/jccs.ini", 7, "width", ".JCCS/jccs.ini:7: Invalid width.", "Use a number.", "demo:E9", 3), "located")
     error.locate("other.ini", None)
     Assertion.eq(error_message(error), "other.ini: Invalid width.", "located again without line")
     Assertion.eq(ConfigError("x", path="a.ini", line=2).key, None, "default key")

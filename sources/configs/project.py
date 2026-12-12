@@ -51,6 +51,7 @@ from sources.constants import (
     RULESETS_KEYS,
     VANILLA_LANGUAGES,
 )
+from sources.configs.legacy import current_config_path, rename_legacy_config
 from sources.enums import SeverityLevel
 from sources.errors.base import JccsError
 from sources.errors.config import ConfigError, ProjectConfigError
@@ -237,7 +238,7 @@ class UiConfig:
 @dataclass(frozen=True, slots=True)
 class ProjectConfig:
     """
-        The resolved project configuration (`.JCCS/.jccs.ini`, or the defaults).
+        The resolved project configuration (`.JCCS/jccs.ini`, or the defaults).
         (dataclass)
 
         Attributes
@@ -374,7 +375,8 @@ def find_project_root(start: Path) -> Path:
     """
         Find the project root (plan 05, section 5): walking up from `start`, the first directory holding a `.JCCS`
         directory; the search stops at the root of the enclosing git repository, which is the project root when
-        no `.JCCS` was found below it; without a repository, `start` itself.
+        no `.JCCS` was found below it; without a repository, `start` itself. The `.jccs.ini` of a JCCS 3.1.0 project
+        found there is renamed to `jccs.ini` (`rename_legacy_config`, until 4.0.0).
 
         Parameters
         ----------
@@ -388,7 +390,13 @@ def find_project_root(start: Path) -> Path:
     """
     start = start.resolve()
     for directory in (start, *start.parents):
-        if (directory / PROJECT_DIRECTORY_NAME).is_dir() or (directory / GIT_MARKER).exists():
+        if (directory / PROJECT_DIRECTORY_NAME).is_dir():
+            try:
+                rename_legacy_config(directory / PROJECT_DIRECTORY_NAME)
+            except JccsError:
+                pass  # The config load that follows reports it.
+            return directory
+        if (directory / GIT_MARKER).exists():
             return directory
     return start
 
@@ -513,7 +521,7 @@ def _enable_entry(given: "PresetSection | None", addons: tuple[str, ...]) -> "Pr
 
 def _addon_lines(preset: "Preset | None") -> list[str]:
     """
-        `[addon:<name>]` blocks of a new `.jccs.ini` (plan 18, section 7.3): for each addon the preset enables, its
+        `[addon:<name>]` blocks of a new `jccs.ini` (plan 18, section 7.3): for each addon the preset enables, its
         section as the preset writes it, else a commented block with each key, its description and its default;
         then the other `[addon:<name>]` sections of the preset.
 
@@ -552,7 +560,7 @@ def _addon_lines(preset: "Preset | None") -> list[str]:
 
 def render_config_template(rules: Iterable[Any] = (), preset: "Preset | None" = None) -> str:
     """
-        Text of a new `.jccs.ini`: every key with its documented default, and one commented `[rule:<id>]`
+        Text of a new `jccs.ini`: every key with its documented default, and one commented `[rule:<id>]`
         block per known rule listing its arguments and default values. With a preset (plan 16, section 2.3), its
         name and description go in the header, its values and comments replace the defaults of the keys it sets,
         and its `[rule:<id>]` and `[override:<glob>]` sections are written as active sections. A preset of an addon
@@ -706,6 +714,7 @@ def ensure_project_directory(root: Path, rules: Iterable[Any] = ()) -> Path:
             The directory or its files cannot be created.
     """
     directory: Path = root / PROJECT_DIRECTORY_NAME
+    rename_legacy_config(directory)
     try:
         directory.mkdir(exist_ok=True)
         (directory / "rules").mkdir(exist_ok=True)
@@ -724,7 +733,7 @@ def ensure_project_directory(root: Path, rules: Iterable[Any] = ()) -> Path:
 
 class _ConfigReader:
     """
-        Typed access to a `.jccs.ini` opened with jarbin-toolkit-config.
+        Typed access to a `jccs.ini` opened with jarbin-toolkit-config.
 
         Attributes
         ----------
@@ -968,7 +977,7 @@ def _open_config(path: Path) -> ConfigParser:
 
 def load_project_config(directory: Path | None, addons: Any = None) -> ProjectConfig:
     """
-        Load `.JCCS/.jccs.ini`. Without directory or file, the defaults apply.
+        Load `.JCCS/jccs.ini`. Without directory or file, the defaults apply.
 
         Parameters
         ----------
@@ -987,6 +996,7 @@ def load_project_config(directory: Path | None, addons: Any = None) -> ProjectCo
         ProjectEnvironmentError
             The file cannot be read.
     """
+    rename_legacy_config(directory)
     if directory is None or not (directory / CONFIG_FILE_NAME).is_file():
         return ProjectConfig(directory=directory, addons_bound=addons is not None)
     return load_project_config_file(directory / CONFIG_FILE_NAME, addons)
@@ -994,7 +1004,7 @@ def load_project_config(directory: Path | None, addons: Any = None) -> ProjectCo
 
 def resolve_config_argument(argument: Path) -> Path:
     """
-        Config file named by `--config`: the file itself, or `.jccs.ini` inside a directory (a `.JCCS` directory,
+        Config file named by `--config`: the file itself, or `jccs.ini` inside a directory (a `.JCCS` directory,
         or a project root holding one).
 
         Parameters
@@ -1012,6 +1022,8 @@ def resolve_config_argument(argument: Path) -> Path:
         ProjectEnvironmentError
             No config file exists there.
     """
+    rename_legacy_config(argument if argument.is_dir() else None)
+    argument = current_config_path(argument)
     candidates: list[Path] = [argument] if not argument.is_dir() else [argument / CONFIG_FILE_NAME, argument / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME]
     for candidate in candidates:
         if candidate.is_file():
@@ -1041,12 +1053,13 @@ def load_project_config_file(config_file: Path, addons: Any = None) -> ProjectCo
         ProjectEnvironmentError
             The file cannot be read.
     """
+    config_file = current_config_path(config_file)
     return _build_config(_ConfigReader(str(config_file), _open_config(config_file)), config_file.parent, addons=addons)
 
 
 def load_config_text(text: str, path: str, directory: Path, ignored_sections: Iterable[str] = (), addons: Any = None) -> ProjectConfig:
     """
-        Load a project configuration from a text with the same rules as `.jccs.ini` (validation of a preset, or of
+        Load a project configuration from a text with the same rules as `jccs.ini` (validation of a preset, or of
         a file before it is written). Messages name `path`, and give line numbers when `path` is a file holding
         the same text.
 

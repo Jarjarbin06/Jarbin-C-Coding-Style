@@ -89,12 +89,12 @@ def _fake(sandbox: AddonSandbox, version: str = "1.2.0") -> Path:
 @contextmanager
 def _project(config: str = ADDON_CONFIG) -> Iterator[tuple[Path, AddonSandbox, dict[str, str]]]:
     """
-        A project (git marker, `.JCCS/.jccs.ini`, FILES), an addon sandbox and an environment with a global directory.
+        A project (git marker, `.JCCS/jccs.ini`, FILES), an addon sandbox and an environment with a global directory.
 
         Parameters
         ----------
         config : str
-            Content of `.JCCS/.jccs.ini` ("" writes none).
+            Content of `.JCCS/jccs.ini` ("" writes none).
 
         Returns
         ----------

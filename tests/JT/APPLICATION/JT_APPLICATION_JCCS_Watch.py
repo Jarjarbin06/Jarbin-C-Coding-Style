@@ -303,7 +303,7 @@ def JT_watch_refusals() -> None:
             Assertion.eq(_run(argv, root, env)[0], int(ExitCode.USAGE), f"{argv}")
         Assertion.eq(_run(["watch", "-r", "missing"], root, env)[0], int(ExitCode.ENVIRONMENT), "missing root")
         (root / ".JCCS").mkdir(exist_ok=True)
-        (root / ".JCCS" / ".jccs.ini").write_text("[jccs]\nfail_on = never\n", encoding="utf-8")
+        (root / ".JCCS" / "jccs.ini").write_text("[jccs]\nfail_on = never\n", encoding="utf-8")
         Assertion.eq(_run(["watch"], root, env)[0], int(ExitCode.CONFIG), "invalid config at start")
 
 
@@ -352,10 +352,10 @@ def JT_watch_session_runs() -> None:
         Assertion("New: " + str(second.new) + "  Fixed: 0\n" in out.getvalue(), "New/Fixed line")
         written: dict = json.loads((root / "report.json").read_text(encoding="utf-8"))
         Assertion.eq(written["summary"]["counted"], second.report.outcome.counted, "report rewritten after the run")
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         saved: str = config.read_text(encoding="utf-8")
         config.write_text("[jccs]\nfail_on = never\n", encoding="utf-8")
-        broken = session.run((".JCCS/.jccs.ini",))
+        broken = session.run((".JCCS/jccs.ini",))
         Assertion(broken.report is None and broken.exit_code is ExitCode.CONFIG, "error run")
         Assertion("error: " in out.getvalue() and "waiting for a change..." in out.getvalue(), "error frame")
         config.write_text(saved, encoding="utf-8")
@@ -385,7 +385,7 @@ def JT_watch_poller_and_loop() -> None:
         (root / "vendor").mkdir()
         (root / "vendor" / "lib.c").write_text("int x;\n", encoding="utf-8")
         (root / "notes.txt").write_text("x\n", encoding="utf-8")
-        config: Path = root / ".JCCS" / ".jccs.ini"
+        config: Path = root / ".JCCS" / "jccs.ini"
         poller: Poller = Poller(root=root, exclude=("vendor",), inputs=(config,))
         before = poller.snapshot()
         Assertion(str(root / "main.c") in before and str(root / "vendor" / "lib.c") not in before and str(root / "notes.txt") not in before, f"{sorted(before)}")
@@ -396,7 +396,7 @@ def JT_watch_poller_and_loop() -> None:
         (root / ".git" / "x.c").write_text("x\n", encoding="utf-8")
         config.parent.mkdir(exist_ok=True)
         config.write_text("[jccs]\n", encoding="utf-8")
-        Assertion.eq(changed_paths(before, poller.snapshot(), root), [".JCCS/.jccs.ini", "main.c", "new.h"], "changes")
+        Assertion.eq(changed_paths(before, poller.snapshot(), root), [".JCCS/jccs.ini", "main.c", "new.h"], "changes")
 
     root = Path("/p")
     a, b, c = {"/p/a.c": (1, 1)}, {"/p/a.c": (2, 1)}, {"/p/a.c": (2, 1), "/p/b.c": (1, 1)}

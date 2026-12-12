@@ -2,7 +2,7 @@
 
 [Documentation](../README.md) › Guides › Configuration
 
-Set the files, thresholds, rule arguments and active rules of a project in `.JCCS/.jccs.ini`, so that every run and
+Set the files, thresholds, rule arguments and active rules of a project in `.JCCS/jccs.ini`, so that every run and
 every team member uses the same settings.
 
 ## Contents
@@ -43,14 +43,14 @@ The directory then holds:
 ```text
 .JCCS/
 ├── .gitignore      Local state never committed: cache/, logs/, fix-journal/, status
-├── .jccs.ini       Project configuration
+├── jccs.ini        Project configuration
 └── rules/          Custom rules, <category>/<name>.ini
 ```
 
-The generated `.jccs.ini` lists every key of `[jccs]`, `[paths]`, `[rules]`, `[rulesets]`, `[history]` and
+The generated `jccs.ini` lists every key of `[jccs]`, `[paths]`, `[rules]`, `[rulesets]`, `[history]` and
 `[limits]` with its default value, then one commented `[rule:<id>]` block per built-in rule of every ruleset with its
 arguments and defaults. Uncomment and edit what you need.
-Commit `.JCCS/.jccs.ini` and `.JCCS/rules/` with your code.
+Commit `.JCCS/jccs.ini` and `.JCCS/rules/` with your code.
 
 Since 2.2.0, `jccs init` creates the same directory on purpose, from the built-in `epitech` preset unless you name
 another one with `--preset <name>`: the built-in `linux` or `gnu` (each selects its ruleset), or one of your own. A
@@ -267,7 +267,7 @@ The keys are described in [Configuration file](../reference/configuration-file.m
 ## Set your UI preferences
 
 Since 2.2.0, the `[ui]` section of `~/.JCCS-global/config.ini` holds your settings of [`jccs ui`](ui.md): theme,
-mouse, keys, bell, symbols and animations. It belongs to the global file only: in `.JCCS/.jccs.ini`, `[ui]` is an
+mouse, keys, bell, symbols and animations. It belongs to the global file only: in `.JCCS/jccs.ini`, `[ui]` is an
 unknown section and stops the command with exit code `3`.
 
 ```ini
@@ -290,14 +290,14 @@ scripts.
 |------------------|-------------------------------------------|
 | `root`           | Project root                              |
 | `jccs_directory` | The `.JCCS/` directory                    |
-| `config`         | The `.jccs.ini` file                      |
+| `config`         | The `jccs.ini` file                       |
 | `custom_rules`   | Directory of custom rules (`rules_dir`)   |
 | `builtin_rules`  | Built-in rulesets, `sources/rules/sets`   |
 | `logs`           | Run logs                                  |
 | `fix_journal`    | Backups written by `jccs check --fix`     |
 | `cache`          | Result cache, or `disabled`               |
 
-To see the values in effect for a rule, list its category. A `(configured)` mark shows a value set in `.jccs.ini`,
+To see the values in effect for a rule, list its category. A `(configured)` mark shows a value set in `jccs.ini`,
 and the `on` / `off` column shows whether the rule runs:
 
 ```bash
@@ -329,7 +329,7 @@ the key, with a suggestion for a typo: `Unknown key 'max_error' in [jccs].` come
 Since 2.1.0, an invalid value also gives its line number after the path, and since 3.0.0 an unknown key does too:
 
 ```text
-jccs: error: /home/user/project/.JCCS/.jccs.ini:28: Invalid value 'maybe' for 'cache' in [jccs]: must be 'true' or 'false'.
+jccs: error: /home/user/project/.JCCS/jccs.ini:28: Invalid value 'maybe' for 'cache' in [jccs]: must be 'true' or 'false'.
 ```
 
 ## Combine with command-line flags
@@ -338,7 +338,7 @@ Command-line flags apply to one run and never change the file. The configuration
 
 | Flag                                | Effect on the configuration                                    |
 |-------------------------------------|----------------------------------------------------------------|
-| `--config <path>`                   | Reads this file instead of `.JCCS/.jccs.ini` (no merge)        |
+| `--config <path>`                   | Reads this file instead of `.JCCS/jccs.ini` (no merge)         |
 | `--exclude <path> ...`              | Added to `exclude`                                             |
 | `--include <glob> ...`              | Added to `include`                                             |
 | `--fail-on <level>`                 | Replaces `fail_on`                                             |
@@ -358,7 +358,7 @@ findings:
 jccs check --fail-on major --exclude tests
 ```
 
-`--config` accepts a file, or a directory holding `.jccs.ini` or `.JCCS/.jccs.ini`. A relative `rules_dir` in that
+`--config` accepts a file, or a directory holding `jccs.ini` or `.JCCS/jccs.ini`. A relative `rules_dir` in that
 file is resolved from the directory of the file. See [`--config`](../reference/cli/check.md#--config) for the details.
 
 ## See also

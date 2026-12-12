@@ -37,7 +37,7 @@ Checking addons (jccs.addons entry points):
 
 ## Enable it
 
-Start a C++ project from a preset, which enables the addon and writes `.JCCS/.jccs.ini`:
+Start a C++ project from a preset, which enables the addon and writes `.JCCS/jccs.ini`:
 
 ```sh
 jccs init --preset cpp:core --yes
@@ -46,7 +46,7 @@ jccs init --preset cpp:core --yes
 ```text
 jccs init: /tmp/p5cpp/core
 created   .JCCS/
-created   .JCCS/.jccs.ini                  preset cpp:core
+created   .JCCS/jccs.ini                   preset cpp:core
 created   .JCCS/rules/
 created   .JCCS/.gitignore                 cache/, logs/, fix-journal/, status
 kept      .gitignore                       not a git work tree
@@ -73,7 +73,7 @@ Both presets are for C++-only projects: `languages = cpp` drops C, so `*.h` file
 argument: the conventions of a guide, such as the 80 columns of the Google guide, are the defaults of its rules.
 
 > [!WARNING]
-> **JCCS** 3.0.0 does not copy the `[files]` section of a preset into `.JCCS/.jccs.ini`. With `languages = cpp` the
+> **JCCS** 3.0.0 does not copy the `[files]` section of a preset into `.JCCS/jccs.ini`. With `languages = cpp` the
 > `*.h` files are C++ anyway; add `[files]` by hand in a project that checks C too.
 
 A first check with `cpp:core`, on a header with `#pragma once` and a source with a `malloc` and a C-style cast:
@@ -226,7 +226,7 @@ other setting is a rule argument, in `[rule:<code>]`.
 A value the addon cannot use stops the run with exit code `3` at the line of the key (`jccs explain cpp:E0001`):
 
 ```text
-jccs: error: /tmp/p5cpp/bad/.JCCS/.jccs.ini:10: [addon:cpp] project_name = '--' gives an empty identifier.
+jccs: error: /tmp/p5cpp/bad/.JCCS/jccs.ini:10: [addon:cpp] project_name = '--' gives an empty identifier.
 hint: Set project_name in [addon:cpp] to a name with at least one letter or digit, or remove it to use the project directory name.
 ```
 

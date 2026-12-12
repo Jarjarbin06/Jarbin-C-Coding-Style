@@ -83,7 +83,7 @@ class KeywordCase(Primitive):
 
 class StatementCount(Primitive):
     """
-        Files with at most `max_statements` statements (`[addon:sample]` of `.jccs.ini`).
+        Files with at most `max_statements` statements (`[addon:sample]` of `jccs.ini`).
         (Primitive)
 
         Attributes

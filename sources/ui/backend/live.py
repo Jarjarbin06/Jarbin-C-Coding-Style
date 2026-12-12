@@ -11,7 +11,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
 
-from sources.constants import CHECK_FLAGS, GLOBAL_CONFIG_FILE_NAME, LEVEL_NORMAL, PROJECT_DIRECTORY_NAME, WATCH_SHARED_FLAGS
+from sources.constants import CHECK_FLAGS, CONFIG_FILE_NAME, GLOBAL_CONFIG_FILE_NAME, LEVEL_NORMAL, PROJECT_DIRECTORY_NAME, WATCH_SHARED_FLAGS
 from sources.engine.api import CheckReport, hide_below
 from sources.enums import ExitCode, FileKind, GroupBy, NotifyOn, OutputFormat, SeverityLevel
 from sources.errors.base import JccsError, error_message
@@ -1452,7 +1452,7 @@ class LiveBackend:
         settings = merge_watch_settings(project.watch, global_config.watch)
         path: Path | None = Path(project.source) if project.source else (config_file if config_file is not None else None)
         if path is None:
-            candidate: Path = root / PROJECT_DIRECTORY_NAME / ".jccs.ini"
+            candidate: Path = root / PROJECT_DIRECTORY_NAME / CONFIG_FILE_NAME
             path = candidate if candidate.is_file() else None
         reason: str = ""
         if error_text is not None:
