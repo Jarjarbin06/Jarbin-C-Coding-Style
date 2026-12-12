@@ -51,7 +51,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install jccs
-        run: pipx install --python python3.12 "jarbin-c-coding-style==3.2.0"
+        run: pipx install --python python3.12 "jarbin-c-coding-style==3.3.0"
       - run: jccs info --check-env
       - name: Run jccs
         id: jccs
@@ -280,7 +280,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.2.0
+      - uses: Jarjarbin06/Jarbin-C-Coding-Style@v3.3.0
         with:
           fail-on: minor
           sarif: true
