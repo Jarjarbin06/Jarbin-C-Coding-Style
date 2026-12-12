@@ -87,7 +87,6 @@ tests:
 	@echo -e "$(YELLOW) [TESTS] ($(SCRIPT_NAME)) Running unit tests (JarTest)$(NC)"
 	@$(UV) run python -m tests
 	@echo -e "$(GREEN) [TESTS] ($(SCRIPT_NAME)) Unit tests passed$(NC)"
-	@make --no-print-directory tests-addons
 
 # Suite of each official addon, in its own process, from its folder, with the addon on the module path (ADD-21).
 tests-addons:
