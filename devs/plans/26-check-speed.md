@@ -6,7 +6,7 @@ Code:    sources/engine/runner.py, sources/engine/api.py, sources/engine/increme
          addons/jccs-python/jccs_python/primitives/, addons/jccs-python/jccs_python/frontend.py,
          addons/jccs-python/jccs_python/tree.py, addons/jccs-cpp/jccs_cpp/primitives/
 Plans:   02-cli-specification.md, 09-performance.md, 14-watch-and-shell.md, 17-terminal-ui.md,
-         20-language-frontends.md, 23-python-addon.md, 24-cpp-addon.md
+         20-language-frontends.md, 23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md
 Checked: 2026-12-12
 Status:  implemented
 Version: 3.3.0

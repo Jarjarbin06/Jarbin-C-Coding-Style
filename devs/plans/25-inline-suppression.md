@@ -6,8 +6,8 @@ Code:    sources/diagnostics/directives.py, sources/diagnostics/suppression.py, 
 Plans:   03-rule-system.md, 05-configuration-system.md, 06-diagnostic-system.md, 07-automatic-fixing.md,
          08-output-and-reporting.md, 09-performance.md, 13-insights.md, 14-watch-and-shell.md, 15-explanations.md,
          16-project-setup.md, 17-terminal-ui.md, 19-public-api.md, 20-language-frontends.md, 22-rulesets.md,
-         23-python-addon.md, 24-cpp-addon.md
-Checked: 2026-12-11
+         23-python-addon.md, 24-cpp-addon.md, 27-typescript-addon.md
+Checked: 2026-12-12
 Status:  accepted
 Version: 3.1.0
 Prefix:  SUP-

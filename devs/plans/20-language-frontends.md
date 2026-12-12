@@ -2,8 +2,8 @@
 
 Code:    sources/languages/, sources/analysis/, sources/engine/, sources/fixers/engine.py, jccs_api/frontend.py
 Plans:   01-core-architecture.md, 04-c-source-analysis.md, 07-automatic-fixing.md, 09-performance.md,
-         18-addon-system.md, 19-public-api.md, 21-extension-registries.md
-Checked: 2026-12-10
+         18-addon-system.md, 19-public-api.md, 21-extension-registries.md, 27-typescript-addon.md
+Checked: 2026-12-12
 Status:  accepted
 Version: 3.0.0
 Prefix:  LANG-
