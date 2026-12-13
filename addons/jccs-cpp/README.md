@@ -31,7 +31,7 @@ jccs addons --check cpp
 
 ```text
 Checking addons (jccs.addons entry points):
-  cpp  1.0.2  ok
+  cpp  1.1.0  ok
 1 addon checked: 1 ok, 0 broken.
 ```
 
@@ -79,7 +79,7 @@ argument: the conventions of a guide, such as the 80 columns of the Google guide
 A first check with `cpp:core`, on a header with `#pragma once` and a source with a `malloc` and a C-style cast:
 
 ```text
-Addons: cpp 1.0.2
+Addons: cpp 1.1.0
 
 include/shapes.h:1:1: major [CPPCORE-SF8] #pragma once is not standard: use a #define guard
 include/shapes.h:8:10: minor [CPPCORE-NL10:methods] method name 'Area' is not snake_case
@@ -101,7 +101,7 @@ Result: FAILED (2 finding(s) >= major exceeded max_errors 0)
 The same files with `cpp:google`:
 
 ```text
-Addons: cpp 1.0.2
+Addons: cpp 1.1.0
 Rulesets: cpp=google
 
 include/shapes.h:1:1: major [CPPGOOGLE-H1] #pragma once is not standard: use a #define guard

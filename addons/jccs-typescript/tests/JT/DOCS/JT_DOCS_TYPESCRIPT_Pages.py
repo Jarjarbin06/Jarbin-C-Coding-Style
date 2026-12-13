@@ -87,7 +87,8 @@ def JT_relative_links() -> None:
 
 def JT_changelog_unreleased() -> None:
     """
-        The CHANGELOG of the addon starts its entries with an `[Unreleased]` section.
+        The CHANGELOG of the addon starts its entries with an `[Unreleased]` section, or, on a release, with the
+        section of the version of `pyproject.toml`, dated.
 
         Returns
         ----------
@@ -95,7 +96,12 @@ def JT_changelog_unreleased() -> None:
             Nothing.
     """
     text: str = (ADDON_DIRECTORY / "CHANGELOG.md").read_text(encoding="utf-8")
-    Assertion.eq(re.findall(r"^## \[([^\]]+)\]", text, re.MULTILINE)[:1], ["Unreleased"], "first section")
+    first: list[str] = re.findall(r"^## \[([^\]]+)\](.*)$", text, re.MULTILINE)[:1]
+    version: str = re.findall(r'^version = "([^"]+)"', (ADDON_DIRECTORY / "pyproject.toml").read_text(encoding="utf-8"), re.MULTILINE)[0]
+    Assertion(bool(first), "the CHANGELOG has a section")
+    name, rest = first[0]
+    Assertion(name == "Unreleased" or (name == version and re.fullmatch(r" - \d{4}-\d{2}-\d{2}", rest) is not None),
+              f"first section: [{name}]{rest} (expected [Unreleased] or [{version}] - <date>)")
 
 
 def JT_rulesets_sources() -> None:

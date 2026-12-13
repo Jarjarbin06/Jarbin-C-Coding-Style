@@ -105,7 +105,7 @@ jccs check
 ```
 
 ```text
-Addons: python 1.1.0
+Addons: python 1.2.0
 
 app.py:1:1: minor [PYPEP8-P801] missing docstring in public module 'app.py'
 app.py:2:1: minor [PYPEP8-E302] expected 2 blank lines, found 0
